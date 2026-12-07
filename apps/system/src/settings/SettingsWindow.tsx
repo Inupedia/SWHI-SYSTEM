@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Button,
+  CloseButton,
   SettingsGroup,
   SettingsRow,
   Switch,
@@ -127,14 +128,18 @@ export const SettingsWindow: React.FC = () => {
             className="flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
             style={{ background: 'var(--swhi-window-chrome)' }}
           >
-            <div className="flex items-center gap-2">
+            <div className="group/lights flex items-center gap-2">
               <button
                 type="button"
                 aria-label="关闭系统设置"
                 onClick={() => core.setSettingsOpen(false)}
-                className="flex h-3 w-3 items-center justify-center rounded-full bg-[#ff5f57] hover:opacity-90"
+                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{ background: 'var(--swhi-traffic-red)' }}
               >
-                <X className="h-2 w-2 text-[#690000] opacity-0 hover:opacity-100" />
+                <X
+                  className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                  strokeWidth={2.5}
+                />
               </button>
               <span className="ml-2 text-sm font-semibold">系统设置</span>
             </div>
@@ -150,14 +155,11 @@ export const SettingsWindow: React.FC = () => {
                       ? '存在冲突'
                       : '已同步'}
               </span>
-              <button
-                type="button"
+              <CloseButton
+                size="sm"
                 aria-label="关闭设置窗口"
                 onClick={() => core.setSettingsOpen(false)}
-                className="rounded-md p-1 hover:bg-secondary"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              />
             </div>
           </div>
 

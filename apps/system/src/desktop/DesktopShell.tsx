@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { WallpaperLayer } from '@swhi/system-ui';
-import { AlertCircle, Monitor, X } from 'lucide-react';
+import { CloseButton, WallpaperLayer } from '@swhi/system-ui';
+import { AlertCircle, Monitor } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { ControlCenterPanel } from '../control-center/ControlCenterPanel';
@@ -70,14 +70,12 @@ export const DesktopShell: React.FC = () => {
         <div className="fixed left-1/2 top-9 z-[540] flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-4 py-1.5 text-xs text-white backdrop-blur-md">
           <Monitor className="h-3.5 w-3.5 text-primary" />
           <span>当前视窗较窄，建议使用桌面宽屏（≥1280×720）以获得完整多窗口体验</span>
-          <button
-            type="button"
+          <CloseButton
+            size="sm"
+            tone="on-dark"
             aria-label="关闭提示"
             onClick={() => setNarrowWarning(false)}
-            className="rounded-full p-0.5 hover:bg-white/20"
-          >
-            <X className="h-3 w-3" />
-          </button>
+          />
         </div>
       )}
 
@@ -90,14 +88,13 @@ export const DesktopShell: React.FC = () => {
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
           <span>{banner.text}</span>
-          <button
-            type="button"
+          <CloseButton
+            size="sm"
+            tone="on-dark"
             aria-label="关闭系统提示"
             onClick={() => workspace.clearBanner()}
-            className="ml-1 rounded-md p-0.5 hover:bg-white/15"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+            className="ml-1"
+          />
         </div>
       )}
 

@@ -1,5 +1,6 @@
 export { cn } from './lib/cn.js';
 export { Button, type ButtonProps } from './primitives/Button.js';
+export { CloseButton, type CloseButtonProps } from './primitives/CloseButton.js';
 export { Input } from './primitives/Input.js';
 export { Switch } from './primitives/Switch.js';
 export {

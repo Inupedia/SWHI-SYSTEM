@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue } from 'framer-motion';
 import type { WindowBounds, WindowInstance } from '@swhi/system-contracts';
+import { clampWindowBounds } from '@swhi/system-core';
 import {
   Button,
   Dialog,
@@ -29,6 +30,8 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const [interaction, setInteraction] = useState<'idle' | 'drag' | 'resize'>('idle');
   const [draftBounds, setDraftBounds] = useState<WindowBounds | null>(null);
   const [dirtyDialogOpen, setDirtyDialogOpen] = useState(false);
+  const [modeTransitioning, setModeTransitioning] = useState(false);
+  const prevModeRef = useRef(win.mode);
 
   // GPU-composited drag delta: updates at native 60/120Hz with ZERO React re-renders or layout reflows
   const dragX = useMotionValue(0);
@@ -44,7 +47,22 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const latestBoundsRef = useRef<WindowBounds>(win.bounds);
   const rafRef = useRef<number | null>(null);
 
-  // Reset GPU drag offset in lockstep with committed core bounds to guarantee zero post-drop flicker
+  // Enable smooth CSS geometry transition ONLY on normal <-> maximized transitions (NEVER on drag/resize drop!)
+  useLayoutEffect(() => {
+    const prevMode = prevModeRef.current;
+    prevModeRef.current = win.mode;
+    const isMaxToggle =
+      (prevMode === 'normal' && win.mode === 'maximized') ||
+      (prevMode === 'maximized' && win.mode === 'normal');
+    if (isMaxToggle && !reduceMotion) {
+      setModeTransitioning(true);
+      const timer = window.setTimeout(() => setModeTransitioning(false), 280);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [win.mode, reduceMotion]);
+
+  // Reset GPU drag offset in lockstep with committed core bounds to guarantee zero post-drop jump/flash
   useLayoutEffect(() => {
     if (interaction === 'idle') {
       dragX.set(0);
@@ -62,16 +80,19 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
       const dy = e.clientY - meta.startY;
 
       if (meta.kind === 'drag') {
-        const clampedY = Math.max(28, meta.orig.y + dy);
-        const appliedDy = clampedY - meta.orig.y;
-        latestBoundsRef.current = {
-          ...meta.orig,
-          x: meta.orig.x + dx,
-          y: clampedY,
-        };
-        // Direct GPU transform update — zero React state updates during drag
-        dragX.set(dx);
-        dragY.set(appliedDy);
+        const clamped = clampWindowBounds(
+          {
+            ...meta.orig,
+            x: meta.orig.x + dx,
+            y: meta.orig.y + dy,
+          },
+          core.getState().workArea,
+          { minWidth: win.minWidth, minHeight: win.minHeight }
+        );
+        latestBoundsRef.current = clamped;
+        // Direct GPU transform update — exact 1:1 match with committed Core bounds, zero post-drop jump
+        dragX.set(clamped.x - meta.orig.x);
+        dragY.set(clamped.y - meta.orig.y);
         return;
       }
 
@@ -167,9 +188,9 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
     }
   };
 
-  // Smooth maximize/restore geometry transitions only when NOT actively dragging or resizing
+  // Smooth maximize/restore geometry transitions ONLY during explicit normal <-> maximized toggles
   const geometryTransition =
-    !reduceMotion && interaction === 'idle'
+    !reduceMotion && interaction === 'idle' && modeTransitioning
       ? 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease, box-shadow 200ms ease'
       : undefined;
 

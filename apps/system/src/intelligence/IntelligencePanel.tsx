@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ShieldAlert, Sparkles, X } from 'lucide-react';
+import { CloseButton } from '@swhi/system-ui';
+import { ShieldAlert, Sparkles } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
@@ -64,14 +65,11 @@ export const IntelligencePanel: React.FC = () => {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
+            <CloseButton
+              size="md"
               aria-label="关闭智能助手面板"
               onClick={() => core.setOverlay('none')}
-              className="rounded-lg p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            />
           </div>
 
           <div className="mt-3 rounded-2xl border border-border bg-secondary/50 p-3 text-xs leading-relaxed text-muted-foreground">

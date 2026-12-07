@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Button, Input } from '@swhi/system-ui';
+import { Button, CloseButton, Input } from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -101,30 +101,37 @@ export const NotificationCenterPanel: React.FC = () => {
               <button
                 type="button"
                 title="新建个人提醒"
+                aria-label="新建个人提醒"
                 onClick={() => setComposeOpen((o) => !o)}
-                className="rounded-md p-1 hover:bg-secondary"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-foreground/10 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
               </button>
               <button
                 type="button"
                 title="刷新通知"
+                aria-label="刷新通知"
                 onClick={() => void workspace.refreshNotifications()}
-                className="rounded-md p-1 hover:bg-secondary"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-foreground/10 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3.5 w-3.5" strokeWidth={2.2} />
               </button>
               {unreadCount > 0 && (
                 <button
                   type="button"
                   data-testid="notifications-read-all"
                   onClick={() => void workspace.markAllNotificationsRead()}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-primary hover:bg-secondary"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-primary transition-colors duration-150 hover:bg-foreground/10"
                 >
-                  <CheckCheck className="h-3.5 w-3.5" />
+                  <CheckCheck className="h-3.5 w-3.5" strokeWidth={2.2} />
                   全部已读
                 </button>
               )}
+              <CloseButton
+                size="sm"
+                aria-label="关闭通知中心"
+                onClick={() => core.setOverlay('none')}
+              />
             </div>
           </div>
 
