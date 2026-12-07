@@ -1,0 +1,240 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { GrantedApp } from '@swhi/system-contracts';
+import { RPC_PROTOCOL, RPC_VERSION } from '@swhi/system-contracts';
+import { HostRpcBridge, type HostBridgeHandlers } from './host-rpc-bridge';
+
+function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']): GrantedApp {
+  return {
+    manifest: {
+      schemaVersion: 1,
+      id: 'example.sdk-test',
+      version: '0.1.0',
+      name: 'SDK 验证应用',
+      description: 'test',
+      aliases: [],
+      icon: 'icon:terminal',
+      category: 'testing',
+      entry: 'http://127.0.0.1:5174/',
+      allowedOrigins: ['http://127.0.0.1:5174'],
+      defaultRoute: '/',
+      window: {
+        defaultMode: 'normal',
+        defaultWidth: 800,
+        defaultHeight: 540,
+        minWidth: 480,
+        minHeight: 320,
+        singleton: true,
+        resizable: true,
+        maximizable: true,
+      },
+      sandbox: { allowSameOrigin: false, allowForms: true },
+      capabilities: [
+        'window:title',
+        'window:control',
+        'theme:read',
+        'notification:create',
+        'context:write',
+        'session:summary',
+      ],
+      sdkVersion: { min: 1, max: 1 },
+    },
+    grantedCapabilities,
+    enabled: true,
+    revision: 1,
+  };
+}
+
+function makeHandlers(): HostBridgeHandlers {
+  return {
+    getTheme: () => ({ resolvedTheme: 'dark', reducedMotion: false }),
+    getUserSummary: () => ({ id: '11111111-1111-4111-8111-111111111111', displayName: '张敏', login: 'alice' }),
+    getCurrentRoute: () => '/',
+    onReady: vi.fn(),
+    onHandshakeFailed: vi.fn(),
+    onSetTitle: vi.fn(),
+    onRequestClose: vi.fn(),
+    onMinimize: vi.fn(),
+    onFocus: vi.fn(),
+    onSetDirty: vi.fn(),
+    onCreateNotification: vi.fn(async () => ({ id: '22222222-2222-4222-8222-222222222222' })),
+    onPublishContext: vi.fn(),
+  };
+}
+
+function sendAndWait(port: MessagePort, msg: unknown): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    const onMsg = (e: MessageEvent) => {
+      port.removeEventListener('message', onMsg);
+      resolve(e.data as Record<string, unknown>);
+    };
+    port.addEventListener('message', onMsg);
+    port.start?.();
+    port.postMessage(msg);
+  });
+}
+
+describe('HostRpcBridge — Adversarial RPC & Port Revocation Tests (T14, T15)', () => {
+  it('validates window message source & exact origin strictly (T14)', () => {
+    const bridge = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title']),
+      instanceId: 'inst-1',
+      windowId: 'win-1',
+      handlers: makeHandlers(),
+    });
+    const fakeIframeWindow = { tag: 'iframe' };
+    const otherWindow = { tag: 'other' };
+
+    expect(
+      bridge.validateWindowMessageSource(fakeIframeWindow, fakeIframeWindow, 'http://127.0.0.1:5174')
+    ).toBe(true);
+    expect(
+      bridge.validateWindowMessageSource(otherWindow, fakeIframeWindow, 'http://127.0.0.1:5174')
+    ).toBe(false);
+    expect(
+      bridge.validateWindowMessageSource(fakeIframeWindow, fakeIframeWindow, 'https://evil.example.com')
+    ).toBe(false);
+    bridge.dispose();
+  });
+
+  it('rejects wrong nonce on handshake:ack and times out unresponsive iframes (T14, T19)', async () => {
+    const handlers = makeHandlers();
+    const bridge = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title']),
+      instanceId: 'inst-1',
+      windowId: 'win-1',
+      handlers,
+      handshakeTimeoutMs: 50,
+    });
+
+    const ch = new MessageChannel();
+    bridge.attachPortForTesting(ch.port1);
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: '0'.repeat(48), // wrong nonce
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    expect(handlers.onHandshakeFailed).toHaveBeenCalledWith('UNAUTHORIZED', expect.any(String));
+    expect(bridge.isDisposed()).toBe(true);
+    ch.port2.close();
+
+    // Unresponsive iframe triggers TIMEOUT
+    const handlers2 = makeHandlers();
+    const bridge2 = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title']),
+      instanceId: 'inst-2',
+      windowId: 'win-2',
+      handlers: handlers2,
+      handshakeTimeoutMs: 40,
+    });
+    const fakeTarget = { postMessage: vi.fn() };
+    bridge2.initiateHandshake(fakeTarget);
+    // Must use exact targetOrigin, never '*'
+    expect(fakeTarget.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'handshake:init', nonce: bridge2.nonce }),
+      'http://127.0.0.1:5174',
+      expect.any(Array)
+    );
+    await new Promise((r) => setTimeout(r, 70));
+    expect(handlers2.onHandshakeFailed).toHaveBeenCalledWith('TIMEOUT', expect.any(String));
+  });
+
+  it('rejects pre-handshake requests, wrong version, oversized payloads, ungranted capabilities, and revoked port calls (T14, T15)', async () => {
+    const handlers = makeHandlers();
+    // Grant ONLY window:title and theme:read (NOT session:summary or context:write)
+    const bridge = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title', 'theme:read']),
+      instanceId: 'inst-1',
+      windowId: 'win-1',
+      handlers,
+      maxRequestsPer10s: 20,
+    });
+
+    const ch = new MessageChannel();
+    bridge.attachPortForTesting(ch.port1);
+
+    // Request BEFORE handshake -> UNAUTHORIZED
+    const preResp = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'pre-1',
+      method: 'theme.get',
+    });
+    expect(preResp.ok).toBe(false);
+    expect((preResp.error as { code: string }).code).toBe('UNAUTHORIZED');
+
+    // Complete valid handshake
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: bridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(bridge.isHandshakeComplete()).toBe(true);
+
+    // Wrong protocol version -> UNSUPPORTED_VERSION
+    const badVer = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: 99,
+      kind: 'request',
+      requestId: 'ver-1',
+      method: 'theme.get',
+    });
+    expect(badVer.ok).toBe(false);
+    expect((badVer.error as { code: string }).code).toBe('UNSUPPORTED_VERSION');
+
+    // Oversized payload > 64 KiB -> PAYLOAD_TOO_LARGE
+    const huge = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'big-1',
+      method: 'window.setTitle',
+      payload: { title: 'x'.repeat(70_000) },
+    });
+    expect(huge.ok).toBe(false);
+    expect((huge.error as { code: string }).code).toBe('PAYLOAD_TOO_LARGE');
+
+    // Ungranted capability -> CAPABILITY_DENIED
+    const denied = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'cap-1',
+      method: 'session.getUserSummary',
+    });
+    expect(denied.ok).toBe(false);
+    expect((denied.error as { code: string }).code).toBe('CAPABILITY_DENIED');
+
+    // Granted capability succeeds
+    const allowed = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'ok-1',
+      method: 'window.setTitle',
+      payload: { title: '合法标题' },
+    });
+    expect(allowed.ok).toBe(true);
+    expect(handlers.onSetTitle).toHaveBeenCalledWith('合法标题');
+
+    // Dispose (simulating window close / logout) -> subsequent RPC over stale port must NOT mutate state (T15)
+    bridge.dispose();
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'stale-1',
+      method: 'window.setTitle',
+      payload: { title: '幽灵修改' },
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    expect(handlers.onSetTitle).toHaveBeenCalledTimes(1);
+    ch.port2.close();
+  });
+});

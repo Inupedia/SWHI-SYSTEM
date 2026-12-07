@@ -11,11 +11,11 @@
 | S1 | Monorepo 与工程基线 | **DONE** | [S1-plan.md](sprints/S1-plan.md) | [S1-validation.md](sprints/S1-validation.md) | T02/T03 PASS；8 个 workspace 包、边界检查脚本、ESLint 约束与 CI 全部绿灯 |
 | S2 | Headless Core 与 React Bindings | **DONE** | [S2-plan.md](sprints/S2-plan.md) | [S2-validation.md](sprints/S2-validation.md) | Core 纯 Node 单测全绿（Branch 81.58%），完成状态机、服务容器与 React bindings |
 | S3 | 真实 Platform API 与 Web Runtime | **DONE** | [S3-plan.md](sprints/S3-plan.md) | [S3-validation.md](sprints/S3-validation.md) | 真实 PG 16 迁移与安全集成测试全绿（T04–T08/T16/T18/T22/T23） |
-| S4 | System Shell 产品化 | **IN PROGRESS** | [S4-plan.md](sprints/S4-plan.md) | — | 登录/锁屏、桌面、顶栏、Dock、Launchpad、Spotlight、控制中心、设置与真实后端联调 |
-| S5 | SDK + Application Host | PENDING | — | — | Manifest 校验、独立 origin iframe、MessagePort RPC、深链与故障隔离、独立测试应用 |
-| S6 | Widgets / Notifications / AI 占位 | PENDING | — | — | 标准 Widget renderer 与布局、真实持久化通知、系统级 AI 未开放入口 |
+| S4 | System Shell 产品化 | **DONE** | [S4-plan.md](sprints/S4-plan.md) | [S4-validation.md](sprints/S4-validation.md) | 完成全部桌面 Shell、真实登录/锁屏、偏好同步、Dock/Launchpad/Spotlight/Settings，`pnpm check` 全绿 |
+| S5 | SDK + Application Host | **DONE** | [S5-plan.md](sprints/S5-plan.md) | [S5-validation.md](sprints/S5-validation.md) | `@swhi/system-sdk`、`HostRpcBridge` 对抗测试（T14/T15）、`EmbeddedAppHost` 与独立 origin 测试应用全部绿灯 |
+| S6 | Widgets / Notifications / AI 占位 | **IN PROGRESS** | [S6-plan.md](sprints/S6-plan.md) | — | 标准 Widget renderer 与排序布局、真实持久化通知中心、系统级 AI 未开放面板 |
 | S7 | 系统验收与发布交付 | PENDING | — | — | T01–T25 完整回归、安全负例、性能与生命周期回收、WebKit 预筛、生产配置与运维文档 |
 
 ## 下一步
 
-进入 **Sprint 1**：建立 pnpm Workspace + Turborepo Monorepo、五个共享核心包（`system-contracts`、`system-core`、`system-sdk`、`system-runtime`、`system-ui`）、`apps/system` 可运行桌面壳基线、依赖边界检查脚本与 GitHub Actions CI 工作流。
+进入 **Sprint 6**：实现桌面 WidgetHost（时钟/月历 + 标准 metric/list/timeline 受控渲染器、添加/删除/排序与错误隔离）、真实持久化 NotificationCenter 面板与系统级 AI 内置未开放面板（零模型请求）。
