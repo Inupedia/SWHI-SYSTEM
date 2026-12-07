@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { HealthResponseSchema } from '@swhi/system-contracts';
 import { LocalAuthProvider, type AuthProvider } from './auth/auth-provider.js';
+import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
 import type { PlatformApiConfig } from './config/env.js';
@@ -16,12 +17,20 @@ import {
 import { resolveActiveSession } from './middleware/session.js';
 import { registerNotificationRoutes } from './notifications/routes.js';
 import { registerPreferencesRoutes } from './preferences/routes.js';
+import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
+import {
+  createDefaultWidgetProviderRegistry,
+  registerWidgetRoutes,
+  type ServerWidgetProviderRegistry,
+} from './widgets/widget-routes.js';
 
 export interface BuildPlatformApiOptions {
   config: PlatformApiConfig;
   pool?: Pool;
   authProvider?: AuthProvider;
+  widgetProviders?: ServerWidgetProviderRegistry;
+  todoAggregator?: TodoAggregatorService;
   logger?: boolean;
 }
 
@@ -115,10 +124,16 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     }
   });
 
+  const widgetProviders = options.widgetProviders ?? createDefaultWidgetProviderRegistry();
+  const todoAggregator = options.todoAggregator ?? new TodoAggregatorService();
+
   registerAuthRoutes(app, { pool, config, authProvider, authRateLimiter });
+  registerLaunchTicketRoutes(app, pool, config);
   registerCatalogRoutes(app, pool, config);
   registerPreferencesRoutes(app, pool, config);
   registerNotificationRoutes(app, pool, config);
+  registerWidgetRoutes(app, pool, config, widgetProviders);
+  registerTodoRoutes(app, pool, config, todoAggregator);
   registerUserAdminRoutes(app, pool, config);
 
   return {

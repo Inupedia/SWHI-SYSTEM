@@ -6,6 +6,7 @@ import {
   type SessionInfo,
   type ThemeMode,
   type UserPreferences,
+  type WidgetDefinition,
 } from '@swhi/system-contracts';
 import {
   computeWorkArea,
@@ -14,17 +15,20 @@ import {
   type SystemCore,
 } from '@swhi/system-core';
 import { createWebRuntime, type SystemRuntime } from '@swhi/system-runtime';
+import {
+  consumePendingDeepLink as readPendingDeepLink,
+  savePendingDeepLink as persistPendingDeepLink,
+  type PendingDeepLink,
+} from './pending-deep-link';
 import { PlatformApiClient, PlatformApiError } from './platform-api-client';
 
+export type { PendingDeepLink };
 export type SyncState = 'idle' | 'saving' | 'unsynced' | 'conflict';
-
-export interface PendingDeepLink {
-  appId: string;
-  route: string;
-}
 
 export interface WorkspaceRuntimeSnapshot {
   booting: boolean;
+  /** Monotonic epoch incremented on every login/logout/user-switch to discard stale async replies (P0-04). */
+  sessionEpoch: number;
   session: SessionInfo | null;
   preferences: UserPreferences;
   preferencesRevision: number;
@@ -33,12 +37,11 @@ export interface WorkspaceRuntimeSnapshot {
   notifications: NotificationItem[];
   unreadCount: number;
   notificationsError: string | null;
+  widgetCatalog: WidgetDefinition[];
   online: boolean;
   resolvedTheme: 'light' | 'dark';
   bannerMessage: { kind: 'info' | 'error'; text: string } | null;
 }
-
-const PENDING_LINK_STORAGE_KEY = 'swhi:pending-open:v1';
 
 function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
   if (mode === 'light' || mode === 'dark') return mode;
@@ -83,6 +86,7 @@ export class WorkspaceController {
 
     this.state = {
       booting: true,
+      sessionEpoch: 0,
       session: null,
       preferences: initialPrefs,
       preferencesRevision: 1,
@@ -91,6 +95,7 @@ export class WorkspaceController {
       notifications: [],
       unreadCount: 0,
       notificationsError: null,
+      widgetCatalog: [],
       online: this.runtime.lifecycle.isOnline(),
       resolvedTheme: resolveTheme(initialPrefs.theme),
       bannerMessage: null,
@@ -140,12 +145,26 @@ export class WorkspaceController {
         critical: false,
         dependencies: ['session-catalog'],
         initialize: async (_ctx, signal) => {
+          const epoch = this.state.sessionEpoch;
           const list = await this.api.listNotifications({ limit: 30 }, signal);
+          if (this.state.sessionEpoch !== epoch) return;
           this.patchState({
             notifications: list.items,
             unreadCount: list.unreadCount,
             notificationsError: null,
           });
+        },
+      })
+      .register({
+        id: 'session-widgets',
+        scope: 'session',
+        critical: false,
+        dependencies: ['session-catalog'],
+        initialize: async (_ctx, signal) => {
+          const epoch = this.state.sessionEpoch;
+          const res = await this.api.getWidgetCatalog(signal);
+          if (this.state.sessionEpoch !== epoch) return;
+          this.patchState({ widgetCatalog: res.widgets });
         },
       });
   }
@@ -174,7 +193,11 @@ export class WorkspaceController {
     this.disposers.push(
       this.runtime.lifecycle.onVisibilityChange((visible) => {
         if (visible && this.state.session && this.state.session.status !== 'unauthenticated') {
-          void this.refreshSession();
+          void this.refreshSession().then((info) => {
+            if (info?.status === 'authenticated') {
+              void this.refreshCatalog();
+            }
+          });
         }
       })
     );
@@ -312,9 +335,15 @@ export class WorkspaceController {
       this.patchState({ session: info });
 
       if (info.status === 'authenticated') {
+        const userSwitched = Boolean(prevUserId && info.user && prevUserId !== info.user.id);
         const needsSessionHydration =
-          prevStatus !== 'authenticated' || prevUserId !== info.user?.id;
+          prevStatus !== 'authenticated' || userSwitched;
         if (needsSessionHydration) {
+          if (userSwitched) {
+            this.clearSensitiveSessionState('user-switched');
+          }
+          const nextEpoch = this.state.sessionEpoch + 1;
+          this.patchState({ sessionEpoch: nextEpoch, session: info });
           // Pre-warm non-authoritative preference cache for current user while fetching authoritative copy
           if (info.user) {
             const cached = this.runtime.storage.readUserPreferences(info.user.id);
@@ -322,7 +351,7 @@ export class WorkspaceController {
               this.applyLoadedPreferences(cached.preferences, cached.revision);
             }
           }
-          await this.hydrateAuthenticatedSession(restoreWindows);
+          await this.hydrateAuthenticatedSession(restoreWindows, nextEpoch);
         }
       }
       return info;
@@ -334,9 +363,11 @@ export class WorkspaceController {
     }
   }
 
-  private async hydrateAuthenticatedSession(restoreWindows: boolean): Promise<void> {
+  private async hydrateAuthenticatedSession(restoreWindows: boolean, epoch: number): Promise<void> {
     await this.core.services.disposeScope('session');
+    if (this.state.sessionEpoch !== epoch) return;
     await this.core.services.bootScope('session');
+    if (this.state.sessionEpoch !== epoch) return;
 
     if (restoreWindows && this.state.preferences.windowRestore.length > 0) {
       this.core.restoreWindows(this.state.preferences.windowRestore);
@@ -350,8 +381,9 @@ export class WorkspaceController {
 
   async login(login: string, password: string): Promise<void> {
     const info = await this.api.login(login, password);
-    this.patchState({ session: info, bannerMessage: null });
-    await this.hydrateAuthenticatedSession(true);
+    const nextEpoch = this.state.sessionEpoch + 1;
+    this.patchState({ sessionEpoch: nextEpoch, session: info, bannerMessage: null });
+    await this.hydrateAuthenticatedSession(true, nextEpoch);
   }
 
   async lock(): Promise<void> {
@@ -421,6 +453,7 @@ export class WorkspaceController {
     const cleanPrefs: UserPreferences = { ...DEFAULT_USER_PREFERENCES, theme: deviceTheme };
     this.applyDomPreferences(cleanPrefs);
     this.patchState({
+      sessionEpoch: this.state.sessionEpoch + 1,
       preferences: cleanPrefs,
       preferencesRevision: 1,
       preferencesSync: 'idle',
@@ -428,15 +461,23 @@ export class WorkspaceController {
       notifications: [],
       unreadCount: 0,
       notificationsError: null,
+      widgetCatalog: [],
       resolvedTheme: resolveTheme(cleanPrefs.theme),
     });
   }
 
   async refreshCatalog(): Promise<void> {
+    const epoch = this.state.sessionEpoch;
     try {
-      const apps = await this.api.getMyApps();
+      const [apps, widgetRes] = await Promise.all([
+        this.api.getMyApps(),
+        this.api.getWidgetCatalog(),
+      ]);
+      if (this.state.sessionEpoch !== epoch) return;
       this.core.registerCatalog(apps);
+      this.patchState({ widgetCatalog: widgetRes.widgets });
     } catch (err) {
+      if (this.state.sessionEpoch !== epoch) return;
       if (err instanceof PlatformApiError && (err.status === 401 || err.status === 423)) return;
       this.setBanner('error', '刷新应用目录失败，请稍后重试');
     }
@@ -472,11 +513,13 @@ export class WorkspaceController {
       return;
     }
 
+    const epoch = this.state.sessionEpoch;
     const expectedRevision = this.state.preferencesRevision;
     const payload = this.state.preferences;
 
     try {
       const updated = await this.api.updatePreferences(expectedRevision, payload);
+      if (this.state.sessionEpoch !== epoch) return;
       if (this.state.session?.user) {
         this.runtime.storage.writeUserPreferences({
           schemaVersion: 1,
@@ -512,10 +555,13 @@ export class WorkspaceController {
   }
 
   async reloadPreferencesFromServer(): Promise<void> {
+    const epoch = this.state.sessionEpoch;
     try {
       const env = await this.api.getPreferences();
+      if (this.state.sessionEpoch !== epoch) return;
       this.applyLoadedPreferences(env.preferences, env.revision);
     } catch {
+      if (this.state.sessionEpoch !== epoch) return;
       this.patchState({ preferencesSync: 'unsynced', preferencesError: '拉取服务器配置失败' });
     }
   }
@@ -526,29 +572,37 @@ export class WorkspaceController {
   }
 
   async refreshNotifications(): Promise<void> {
+    const epoch = this.state.sessionEpoch;
     try {
       const list = await this.api.listNotifications({ limit: 30 });
+      if (this.state.sessionEpoch !== epoch) return;
       this.patchState({
         notifications: list.items,
         unreadCount: list.unreadCount,
         notificationsError: null,
       });
     } catch {
+      if (this.state.sessionEpoch !== epoch) return;
       this.patchState({ notificationsError: '通知拉取失败' });
     }
   }
 
   async createNotification(payload: CreateNotificationRequest): Promise<NotificationItem> {
+    const epoch = this.state.sessionEpoch;
     const item = await this.api.createNotification(payload);
-    this.patchState({
-      notifications: [item, ...this.state.notifications],
-      unreadCount: this.state.unreadCount + 1,
-    });
+    if (this.state.sessionEpoch === epoch) {
+      this.patchState({
+        notifications: [item, ...this.state.notifications],
+        unreadCount: this.state.unreadCount + 1,
+      });
+    }
     return item;
   }
 
   async markNotificationRead(id: string, read: boolean): Promise<void> {
+    const epoch = this.state.sessionEpoch;
     const res = await this.api.markNotificationRead(id, read);
+    if (this.state.sessionEpoch !== epoch) return;
     const nextList = this.state.notifications.map((n) =>
       n.id === id ? { ...n, readAt: res.readAt } : n
     );
@@ -557,7 +611,9 @@ export class WorkspaceController {
   }
 
   async markAllNotificationsRead(): Promise<void> {
+    const epoch = this.state.sessionEpoch;
     await this.api.markAllNotificationsRead();
+    if (this.state.sessionEpoch !== epoch) return;
     const nowIso = new Date().toISOString();
     const nextList = this.state.notifications.map((n) => ({
       ...n,
@@ -577,32 +633,11 @@ export class WorkspaceController {
   }
 
   savePendingDeepLink(appId: string, route: string): void {
-    const validRoute = SafeRelativeRouteSchema.safeParse(route);
-    if (!validRoute.success) return;
-    try {
-      sessionStorage.setItem(
-        PENDING_LINK_STORAGE_KEY,
-        JSON.stringify({ appId, route: validRoute.data, ts: Date.now() })
-      );
-    } catch {
-      // Ignore storage failures
-    }
+    persistPendingDeepLink(appId, route);
   }
 
   consumePendingDeepLink(): PendingDeepLink | null {
-    try {
-      const raw = sessionStorage.getItem(PENDING_LINK_STORAGE_KEY);
-      if (!raw) return null;
-      sessionStorage.removeItem(PENDING_LINK_STORAGE_KEY);
-      const parsed = JSON.parse(raw) as { appId?: string; route?: string; ts?: number };
-      // Expire pending deep link after 10 minutes
-      if (!parsed.appId || !parsed.route || !parsed.ts || Date.now() - parsed.ts > 600_000) {
-        return null;
-      }
-      return { appId: parsed.appId, route: parsed.route };
-    } catch {
-      return null;
-    }
+    return readPendingDeepLink();
   }
 
   openDeepLink(appId: string, route: string): { ok: boolean; error?: string } {

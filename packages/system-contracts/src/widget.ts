@@ -14,9 +14,23 @@ export const WidgetDefinitionSchema = z.object({
   allowedSizes: z.array(WidgetSizeSchema).min(1),
   defaultSize: WidgetSizeSchema,
   dataVersion: z.literal(1),
+  /** Server-registered controlled provider key for backend-fetched widgets (never arbitrary external URL). */
+  dataProviderKey: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/).optional(),
   refreshIntervalMs: z.number().int().min(5000).max(3_600_000).optional(),
 });
 export type WidgetDefinition = z.infer<typeof WidgetDefinitionSchema>;
+
+export const WidgetCatalogResponseSchema = z.object({
+  widgets: z.array(WidgetDefinitionSchema),
+});
+export type WidgetCatalogResponse = z.infer<typeof WidgetCatalogResponseSchema>;
+
+export const WidgetDataResponseSchema = z.object({
+  widgetId: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  source: z.union([z.literal('system'), AppIdSchema]),
+  data: z.unknown(),
+});
+export type WidgetDataResponse = z.infer<typeof WidgetDataResponseSchema>;
 
 export const WidgetMetricDataSchema = z.object({
   kind: z.literal('metric'),

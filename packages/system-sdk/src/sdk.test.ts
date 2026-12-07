@@ -20,6 +20,7 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
       aliases: ['sdk'],
       icon: 'icon:terminal',
       category: 'testing',
+      trustMode: 'trusted_internal',
       entry: 'http://127.0.0.1:5174/',
       allowedOrigins: ['http://127.0.0.1:5174'],
       defaultRoute: '/',
@@ -33,7 +34,8 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         resizable: true,
         maximizable: true,
       },
-      sandbox: { allowSameOrigin: false, allowForms: true },
+      sandbox: { allowSameOrigin: true, allowForms: true },
+      widgets: [],
       capabilities: ['window:title', 'theme:read'],
       sdkVersion: { min: 1, max: 1 },
     });

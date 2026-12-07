@@ -1,65 +1,57 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { selectGrantedApps, selectVisibleWindows } from '@swhi/system-core';
+import type { WidgetDefinition } from '@swhi/system-contracts';
 import { GlassPanel } from '@swhi/system-ui';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
-import { WIDGET_CATALOG } from './widget-registry';
+import { ProviderBackedWidgetView } from './ProviderBackedWidgetView';
+import { resolveEffectiveWidgetCatalog } from './widget-registry';
 import { CalendarWidgetView, ClockWidgetView, StandardDataWidgetView } from './WidgetRenderers';
 
+/**
+ * Extensible Desktop Widget Host (P1-02, ADR-012):
+ * - Zero hardcoded `switch(widgetId)` logic
+ * - Driven dynamically by server-authorized Widget Catalog (system + granted app widgets)
+ * - Standard data widgets pull live validated payloads from controlled backend providers
+ *   even when their owning business app window is closed
+ * - Zero desktop scrollbars or clipped ambient shadows
+ */
 export const WidgetBoard: React.FC = () => {
-  const core = useSystemCore();
   const workspace = useWorkspace();
 
   const items = useWorkspaceSnapshot((s) => s.preferences.widgets.items);
-  const notifications = useWorkspaceSnapshot((s) => s.notifications);
-  const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
-  const online = useWorkspaceSnapshot((s) => s.online);
-  const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
+  const serverCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
-  const catalog = useSystemSelector((s) => s.catalog);
-  const windows = useSystemSelector((s) => s.windows);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
 
-  const sortedItems = useMemo(() => [...items].sort((a, b) => a.order - b.order), [items]);
-  const grantedCount = useMemo(
-    () =>
-      selectGrantedApps({
-        catalog,
-        instances: {},
-        windows: {},
-        focusedWindowId: null,
-        nextZIndex: 20,
-        workArea: core.getState().workArea,
-        activeOverlay: 'none',
-        settingsOpen: false,
-        activeContext: null,
-      }).length,
-    [catalog, core]
+  const effectiveCatalog = useMemo(
+    () => resolveEffectiveWidgetCatalog(serverCatalog),
+    [serverCatalog]
   );
-  const visibleWinCount = useMemo(
+
+  const catalogById = useMemo(() => {
+    const map = new Map<string, WidgetDefinition>();
+    for (const def of effectiveCatalog) {
+      map.set(def.id, def);
+    }
+    return map;
+  }, [effectiveCatalog]);
+
+  // Only display widgets currently authorized in effectiveCatalog (auto-hides widgets of revoked apps)
+  const sortedItems = useMemo(
     () =>
-      selectVisibleWindows({
-        catalog: {},
-        instances: {},
-        windows,
-        focusedWindowId: null,
-        nextZIndex: 20,
-        workArea: core.getState().workArea,
-        activeOverlay: 'none',
-        settingsOpen: false,
-        activeContext: null,
-      }).length,
-    [windows, core]
+      [...items]
+        .filter((item) => catalogById.has(item.widgetId))
+        .sort((a, b) => a.order - b.order),
+    [items, catalogById]
   );
 
   const addWidget = (widgetId: string) => {
-    const def = WIDGET_CATALOG.find((d) => d.id === widgetId);
+    const def = catalogById.get(widgetId);
     if (!def) return;
     workspace.updatePreferences((prev) => ({
       ...prev,
@@ -104,102 +96,36 @@ export const WidgetBoard: React.FC = () => {
     }));
   };
 
-  const availableToAdd = WIDGET_CATALOG.filter(
+  const availableToAdd = effectiveCatalog.filter(
     (def) => !sortedItems.some((item) => item.widgetId === def.id)
   );
 
-  const renderWidgetContent = (widgetId: string) => {
-    const nowIso = new Date().toISOString();
-    switch (widgetId) {
-      case 'system.clock':
-        return <ClockWidgetView timezone={timezone} />;
-      case 'system.calendar':
-        return <CalendarWidgetView timezone={timezone} />;
-      case 'system.workspace-metric':
-        return (
-          <StandardDataWidgetView
-            rawData={{
-              kind: 'metric',
-              headline: '已授权业务应用',
-              value: String(grantedCount),
-              unit: '个应用',
-              delta: `当前活跃窗口 ${visibleWinCount} 个 · 未读通知 ${unreadCount} 条`,
-              status: grantedCount > 0 ? 'positive' : 'neutral',
-              updatedAt: nowIso,
-            }}
-          />
-        );
-      case 'system.recent-notifications':
-        return (
-          <StandardDataWidgetView
-            rawData={{
-              kind: 'list',
-              heading: '近期通知',
-              emptyText: '暂无新通知',
-              items: notifications.slice(0, 4).map((n) => ({
-                id: n.id,
-                title: n.title,
-                subtitle: n.sourceLabel,
-                badge: n.readAt ? undefined : '未读',
-                action: n.action
-                  ? { appId: n.action.appId, route: n.action.route }
-                  : undefined,
-              })),
-              updatedAt: nowIso,
-            }}
-            onAction={(appId, route) => {
-              workspace.openDeepLink(appId, route);
-            }}
-          />
-        );
-      case 'system.session-timeline':
-        return (
-          <StandardDataWidgetView
-            rawData={{
-              kind: 'timeline',
-              heading: '工作空间状态',
-              events: [
-                {
-                  id: 'tl-net',
-                  timeLabel: online ? '在线' : '离线',
-                  title: '平台服务连接',
-                  detail: online ? '与 Platform API 保持通信' : '网络断开，只读降级',
-                  state: online ? 'done' : 'upcoming',
-                },
-                {
-                  id: 'tl-pref',
-                  timeLabel: prefSync === 'idle' ? '已同步' : prefSync,
-                  title: '个人偏好持久化',
-                  detail: '支持多端 revision 乐观锁',
-                  state: prefSync === 'idle' ? 'done' : 'active',
-                },
-                {
-                  id: 'tl-catalog',
-                  timeLabel: `${grantedCount} 项`,
-                  title: '授权应用目录',
-                  detail: '按最小权限实时同步',
-                  state: 'active',
-                },
-              ],
-              updatedAt: nowIso,
-            }}
-          />
-        );
-      default:
-        return (
-          <StandardDataWidgetView
-            rawData={{ invalid: true }}
-          />
-        );
+  // Pluggable renderer dispatch based purely on WidgetDefinition.rendererKind + dataProviderKey
+  const renderByDefinition = (def: WidgetDefinition) => {
+    if (def.rendererKind === 'clock') {
+      return <ClockWidgetView timezone={timezone} />;
     }
+    if (def.rendererKind === 'calendar') {
+      return <CalendarWidgetView timezone={timezone} />;
+    }
+    if (def.dataProviderKey) {
+      return (
+        <ProviderBackedWidgetView
+          definition={def}
+          onAction={(appId, route) => {
+            workspace.openDeepLink(appId, route);
+          }}
+        />
+      );
+    }
+    return <StandardDataWidgetView rawData={{ invalid: true }} />;
   };
 
-  // Group widgets into desktop columns (each column holds 2-unit grid rows) so desktop widgets
-  // NEVER scroll or clip ambient shadows — additional widgets naturally flow to a 2nd column!
+  // Multi-column desktop flow (never scrolls or clips ambient glass shadows)
   const widgetColumns = useMemo(() => {
     const cols: Array<typeof sortedItems> = [[]];
     let unitsInCurrentCol = 0;
-    const MAX_UNITS_PER_COL = 6; // 2 small (1 unit each) + 2 medium (2 units each) = fits comfortably on 768p+
+    const MAX_UNITS_PER_COL = 6;
     for (const item of sortedItems) {
       const units = item.size === 'sm' ? 1 : 2;
       if (unitsInCurrentCol > 0 && unitsInCurrentCol + units > MAX_UNITS_PER_COL) {
@@ -225,7 +151,7 @@ export const WidgetBoard: React.FC = () => {
             <AnimatePresence initial={false}>
               {colItems.map((item) => {
                 const idx = sortedItems.findIndex((i) => i.instanceId === item.instanceId);
-                const def = WIDGET_CATALOG.find((d) => d.id === item.widgetId);
+                const def = catalogById.get(item.widgetId)!;
                 const spanClass = item.size === 'sm' ? 'col-span-1' : 'col-span-2';
                 return (
                   <motion.div
@@ -250,7 +176,7 @@ export const WidgetBoard: React.FC = () => {
                         <button
                           type="button"
                           disabled={idx <= 0}
-                          aria-label={`前移 ${def?.title ?? item.widgetId}`}
+                          aria-label={`前移 ${def.title}`}
                           data-testid={`widget-move-up-${item.widgetId}`}
                           onClick={() => moveWidget(idx, -1)}
                           className="rounded p-1 text-white/80 transition-colors hover:bg-white/20 disabled:opacity-30"
@@ -260,7 +186,7 @@ export const WidgetBoard: React.FC = () => {
                         <button
                           type="button"
                           disabled={idx >= sortedItems.length - 1}
-                          aria-label={`后移 ${def?.title ?? item.widgetId}`}
+                          aria-label={`后移 ${def.title}`}
                           data-testid={`widget-move-down-${item.widgetId}`}
                           onClick={() => moveWidget(idx, 1)}
                           className="rounded p-1 text-white/80 transition-colors hover:bg-white/20 disabled:opacity-30"
@@ -269,7 +195,7 @@ export const WidgetBoard: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          aria-label={`移除 ${def?.title ?? item.widgetId}`}
+                          aria-label={`移除 ${def.title}`}
                           data-testid={`widget-remove-${item.widgetId}`}
                           onClick={() => removeWidget(item.instanceId)}
                           className="rounded p-1 text-rose-200 transition-colors hover:bg-rose-500/40"
@@ -278,8 +204,8 @@ export const WidgetBoard: React.FC = () => {
                         </button>
                       </div>
 
-                      <ShellErrorBoundary areaLabel={`小组件「${def?.title ?? item.widgetId}」`}>
-                        {renderWidgetContent(item.widgetId)}
+                      <ShellErrorBoundary areaLabel={`小组件「${def.title}」`}>
+                        {renderByDefinition(def)}
                       </ShellErrorBoundary>
                     </div>
                   </motion.div>
@@ -319,7 +245,7 @@ export const WidgetBoard: React.FC = () => {
               >
                 {availableToAdd.length === 0 ? (
                   <div className="px-2 py-2 text-xs text-muted-foreground">
-                    全部可用系统小组件均已添加到桌面
+                    全部可用授权小组件均已添加到桌面
                   </div>
                 ) : (
                   <div className="space-y-1">
@@ -331,7 +257,12 @@ export const WidgetBoard: React.FC = () => {
                         onClick={() => addWidget(def.id)}
                         className="flex w-full flex-col rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-primary hover:text-primary-foreground"
                       >
-                        <span className="text-xs font-semibold">{def.title}</span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold">{def.title}</span>
+                          <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] opacity-75 dark:bg-white/10">
+                            {def.source === 'system' ? '系统' : def.source}
+                          </span>
+                        </div>
                         <span className="text-[11px] opacity-75">{def.description}</span>
                       </button>
                     ))}

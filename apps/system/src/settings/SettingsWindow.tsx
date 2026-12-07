@@ -24,7 +24,7 @@ import {
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
-import { WIDGET_CATALOG } from '../widgets/widget-registry';
+import { resolveEffectiveWidgetCatalog } from '../widgets/widget-registry';
 
 type SettingsTab = 'appearance' | 'dock' | 'widgets' | 'accessibility' | 'account' | 'about';
 
@@ -36,7 +36,10 @@ export const SettingsWindow: React.FC = () => {
   const revision = useWorkspaceSnapshot((s) => s.preferencesRevision);
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
   const prefError = useWorkspaceSnapshot((s) => s.preferencesError);
+  const serverWidgetCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
   const session = useWorkspaceSnapshot((s) => s.session);
+
+  const effectiveWidgets = resolveEffectiveWidgetCatalog(serverWidgetCatalog);
 
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities | null>(null);
@@ -64,7 +67,7 @@ export const SettingsWindow: React.FC = () => {
           },
         };
       }
-      const def = WIDGET_CATALOG.find((d) => d.id === widgetId);
+      const def = effectiveWidgets.find((d) => d.id === widgetId);
       if (!def) return prev;
       return {
         ...prev,
@@ -373,12 +376,12 @@ export const SettingsWindow: React.FC = () => {
                   title="桌面小组件管理"
                   description="仅包含系统原生组件与标准受控数据渲染器，不执行外部任意脚本"
                 >
-                  {WIDGET_CATALOG.map((def) => {
+                  {effectiveWidgets.map((def) => {
                     const enabled = prefs.widgets.items.some((w) => w.widgetId === def.id);
                     return (
                       <SettingsRow
                         key={def.id}
-                        label={def.title}
+                        label={`${def.title}${def.source === 'system' ? '' : ` (${def.source})`}`}
                         hint={def.description}
                         control={
                           <Switch

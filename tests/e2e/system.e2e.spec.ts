@@ -3,11 +3,12 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { hashPassword } from '../../services/platform-api/dist/auth/crypto.js';
 import { createDbPool } from '../../services/platform-api/dist/db/pool.js';
+import { assertIsolatedTestDatabaseUrl } from '../../services/platform-api/dist/db/test-db-guard.js';
 import { runMigrations } from '../../services/platform-api/dist/scripts/migrate.js';
 
 const MIGRATION_URL =
   process.env.DATABASE_MIGRATION_URL ||
-  'postgresql://swhi_migrator:swhi_dev_migrator_password@127.0.0.1:54329/swhi_system';
+  'postgresql://swhi_migrator:swhi_dev_migrator_password@127.0.0.1:54329/swhi_system_test';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/sprints/s7-screenshots');
 
@@ -16,7 +17,23 @@ const ALICE_PASS = 'AliceE2eStrong!2026';
 const BOB_LOGIN = 'e2e.bob';
 const BOB_PASS = 'BobE2eStrong!2026';
 
+async function revokeAliceAppGrant(appId: string) {
+  assertIsolatedTestDatabaseUrl(MIGRATION_URL, 'DATABASE_MIGRATION_URL');
+  const client = createDbPool(MIGRATION_URL);
+  try {
+    await client.query(
+      `DELETE FROM app_grants g
+       USING users u
+       WHERE g.user_id = u.id AND u.login = $1 AND g.app_id = $2`,
+      [ALICE_LOGIN, appId]
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 async function seedE2eDatabase() {
+  assertIsolatedTestDatabaseUrl(MIGRATION_URL, 'DATABASE_MIGRATION_URL');
   await runMigrations(MIGRATION_URL);
   const client = createDbPool(MIGRATION_URL);
   try {
@@ -55,6 +72,7 @@ async function seedE2eDatabase() {
       icon: 'icon:terminal',
       accentColor: '#0ea5e9',
       category: 'testing',
+      trustMode: 'trusted_internal',
       entry: 'http://127.0.0.1:5174/',
       allowedOrigins: ['http://127.0.0.1:5174'],
       defaultRoute: '/',
@@ -78,6 +96,18 @@ async function seedE2eDatabase() {
         'navigation:receive',
         'session:summary',
       ],
+      widgets: [
+        {
+          id: 'sdk-test.app-summary',
+          title: 'SDK 应用受控指标',
+          description: '无需打开窗口即可拉取授权业务指标',
+          rendererKind: 'metric',
+          allowedSizes: ['sm', 'md'],
+          defaultSize: 'sm',
+          dataProviderKey: 'app.notification-summary',
+          refreshIntervalMs: 30000,
+        },
+      ],
       sdkVersion: { min: 1, max: 1 },
     };
 
@@ -89,6 +119,7 @@ async function seedE2eDatabase() {
       aliases: ['hang', 'fault'],
       icon: 'icon:tools',
       entry: 'http://127.0.0.1:5174/?simulate=hang',
+      widgets: [],
     };
 
     await client.query(
@@ -118,16 +149,17 @@ async function loginAs(page: Page, login: string, password: string) {
   await expect(page).toHaveURL(/\/desktop$/);
 }
 
-test.describe('SWHI System Full-Stack E2E Verification (T04-T22)', () => {
-  test.beforeAll(async () => {
+test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hardening)', () => {
+  test.beforeEach(async () => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
     await seedE2eDatabase();
   });
 
-  test('full desktop lifecycle: auth, lock/unlock, preferences, widgets, independent-origin SDK, AI placeholder & visual baselines', async ({
+  test('full desktop lifecycle: auth, lock/unlock, preferences, offline app widgets, Dock tooltip contrast, iframe reload & lock freeze, live revocation & DOM cleanup', async ({
     browser,
     browserName,
   }) => {
+    test.setTimeout(120_000);
     const contextA = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const page = await contextA.newPage();
 
@@ -174,10 +206,34 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22)', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('intelligence-panel')).not.toBeVisible();
 
-    // T17: Widget add, reorder, persist across reload
+    // Dock hover tooltip visibility & readable dark contrast check
+    await page.getByTestId('dock-launchpad').hover();
+    const dockTooltip = page.getByTestId('dock-launchpad-tooltip');
+    await expect(dockTooltip).toBeVisible();
+    await expect(dockTooltip).toHaveText('启动台');
+    await expect(dockTooltip).toHaveCSS('opacity', '1');
+    const tooltipStyles = await dockTooltip.evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return { bg: style.backgroundColor, color: style.color };
+    });
+    expect(tooltipStyles.bg).not.toBe('rgba(0, 0, 0, 0)');
+    expect(tooltipStyles.bg).not.toBe('transparent');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-dock-hover-${browserName}-1366x768.png`) });
+    await page.mouse.move(10, 10);
+
+    // T17 + P1-02: Add BOTH a system widget AND an app-declared widget BEFORE opening the app window!
+    expect(await page.locator('[data-testid="window-example.sdk-test"]').count()).toBe(0);
     await page.getByTestId('widget-add-trigger').click();
     await page.getByTestId('widget-add-option-system.workspace-metric').click();
     await expect(page.getByTestId('widget-card-system.workspace-metric')).toBeVisible();
+
+    await page.getByTestId('widget-add-trigger').click();
+    await page.getByTestId('widget-add-option-sdk-test.app-summary').click();
+    const appWidgetCard = page.getByTestId('widget-card-sdk-test.app-summary');
+    await expect(appWidgetCard).toBeVisible();
+    await expect(appWidgetCard).toContainText('条应用通知', { timeout: 8000 });
+    // Confirm the owning business app window was NEVER opened while fetching its authorized widget data
+    expect(await page.locator('[data-testid="window-example.sdk-test"]').count()).toBe(0);
     // Wait for 500ms debounced preference save
     await page.waitForTimeout(900);
 
@@ -262,6 +318,37 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22)', () => {
     await page.locator('[data-testid^="notification-action-"]').first().click();
     await expect(iframe.getByTestId('sdk-current-route')).toHaveText('/notifications/verified');
 
+    // P0-04: iframe internal reload re-establishes fresh MessagePort handshake under new Window Generation
+    await iframe.getByTestId('sdk-btn-reload').click();
+    await expect(iframe.getByTestId('sdk-status-badge')).toHaveText('已连接宿主', { timeout: 12_000 });
+    await iframe.getByTestId('sdk-title-input').fill('重载后已重连');
+    await iframe.getByTestId('sdk-btn-set-title').click();
+    await expect(page.getByTestId('window-title-example.sdk-test')).toContainText('重载后已重连');
+
+    // T06 + P0-04: Server-enforced Lock Screen freezes mounted iframe RPC + syncs across tabs (T07)
+    const tab2 = await contextA.newPage();
+    await tab2.goto('/desktop');
+    await expect(tab2.getByTestId('desktop-shell')).toBeVisible();
+
+    await page.getByTestId('menubar-user-menu').click();
+    await page.locator('[role="menuitem"]:has-text("锁定屏幕")').click();
+    await expect(page.locator('#swhi-unlock-password')).toBeVisible();
+    await expect(page.getByTestId('app-host-frozen-example.sdk-test')).toBeAttached();
+    // Tab 2 receives BroadcastChannel signal and re-verifies with server -> also locks!
+    await expect(tab2.locator('#swhi-unlock-password')).toBeVisible({ timeout: 8000 });
+
+    // Unlock on tab 1 with wrong password fails, right password succeeds & unfreezes iframe RPC
+    await page.fill('#swhi-unlock-password', 'wrong');
+    await page.click('button:has-text("解锁工作空间")');
+    await expect(page.locator('[role="alert"]')).toContainText('密码验证失败');
+    await page.fill('#swhi-unlock-password', ALICE_PASS);
+    await page.click('button:has-text("解锁工作空间")');
+    await expect(page.locator('#swhi-unlock-password')).not.toBeVisible();
+    await expect(page.getByTestId('app-host-frozen-example.sdk-test')).not.toBeAttached();
+    await iframe.getByTestId('sdk-title-input').fill('解锁后恢复通信');
+    await iframe.getByTestId('sdk-btn-set-title').click();
+    await expect(page.getByTestId('window-title-example.sdk-test')).toContainText('解锁后恢复通信');
+
     // T13/T15: Dirty close guard (cancel keeps window open, confirm closes)
     await iframe.getByTestId('sdk-btn-toggle-dirty').click();
     await expect(page.getByTestId('window-title-example.sdk-test')).toContainText('●');
@@ -273,34 +360,40 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22)', () => {
     await page.getByTestId('dirty-close-confirm').click();
     await expect(winLocator).not.toBeVisible();
 
-    // T11 & T21: Multi-viewport responsive check (1920x1080 & 1280x720) in Chromium
+    // P2: Real browser multi-cycle iframe/window open-close DOM & resource cleanup check (Chromium)
     if (browserName === 'chromium') {
+      for (let cycle = 0; cycle < 8; cycle += 1) {
+        await page.keyboard.press('Control+k');
+        await page.getByTestId('spotlight-input').fill('yanzheng');
+        await page.keyboard.press('Enter');
+        await expect(winLocator).toBeVisible();
+        await expect(iframe.getByTestId('sdk-status-badge')).toHaveText('已连接宿主', { timeout: 10_000 });
+        await page.getByTestId('window-close-example.sdk-test').click();
+        await expect(winLocator).not.toBeVisible();
+      }
+      expect(await page.locator('iframe').count()).toBe(0);
+      expect(await page.locator('[data-testid^="window-"]').count()).toBe(0);
+
+      // T11 & T21: Multi-viewport responsive check (1920x1080 & 1280x720) in Chromium
       await page.setViewportSize({ width: 1920, height: 1080 });
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-desktop-${browserName}-1920x1080.png`) });
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-desktop-${browserName}-1280x720.png`) });
+      await page.setViewportSize({ width: 1366, height: 768 });
+
+      // P0-04: Live admin permission revocation automatically closes active window & removes revoked widget
+      await page.keyboard.press('Control+k');
+      await page.getByTestId('spotlight-input').fill('yanzheng');
+      await page.keyboard.press('Enter');
+      await expect(winLocator).toBeVisible();
+      await revokeAliceAppGrant('example.sdk-test');
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect(winLocator).not.toBeVisible({ timeout: 8000 });
+      await expect(page.getByTestId('dock-app-example.sdk-test')).not.toBeVisible({ timeout: 8000 });
+      await expect(page.getByTestId('widget-card-sdk-test.app-summary')).not.toBeVisible({ timeout: 8000 });
     }
-
-    // T06: Server-enforced Lock Screen + cross-tab sync (T07)
-    const tab2 = await contextA.newPage();
-    await tab2.goto('/desktop');
-    await expect(tab2.getByTestId('desktop-shell')).toBeVisible();
-
-    await page.getByTestId('menubar-user-menu').click();
-    await page.locator('[role="menuitem"]:has-text("锁定屏幕")').click();
-    await expect(page.locator('#swhi-unlock-password')).toBeVisible();
-    // Tab 2 receives BroadcastChannel signal and re-verifies with server -> also locks!
-    await expect(tab2.locator('#swhi-unlock-password')).toBeVisible({ timeout: 8000 });
-
-    // Unlock on tab 1 with wrong password fails, right password succeeds
-    await page.fill('#swhi-unlock-password', 'wrong');
-    await page.click('button:has-text("解锁工作空间")');
-    await expect(page.locator('[role="alert"]')).toContainText('密码验证失败');
-    await page.fill('#swhi-unlock-password', ALICE_PASS);
-    await page.click('button:has-text("解锁工作空间")');
-    await expect(page.locator('#swhi-unlock-password')).not.toBeVisible();
 
     // T07 & T08: User Bob in isolated context sees ZERO apps (empty state), own default theme, and none of Alice's notifications
     const contextB = await browser.newContext({ viewport: { width: 1366, height: 768 } });

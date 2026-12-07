@@ -1,8 +1,8 @@
 # SWHI System 实施进度（docs/progress.md）
 
-> **基准计划**：`plan.md` v1.0  
+> **基准计划**：`plan.md` v1.0 + Phase 1.1 架构审阅整改（基于提交 `829572c`）  
 > **最后更新**：2026-12-07  
-> **阶段状态**：**Phase 1（S0–S7）全部完成并通过验收**
+> **阶段状态**：**Phase 1.1（S0–S8 硬化与接入就绪基线）完成并通过实测验收**（注：代表可进入 Phase 2 接入 S01 的工程基线，不宣称已完成企业生产级正式安全认证）
 
 ## 阶段总览
 
@@ -15,13 +15,14 @@
 | S4 | System Shell 产品化 | **DONE** | [S4-plan.md](sprints/S4-plan.md) | [S4-validation.md](sprints/S4-validation.md) | 完成全部桌面 Shell、真实登录/锁屏、偏好同步、Dock/Launchpad/Spotlight/Settings，`pnpm check` 全绿 |
 | S5 | SDK + Application Host | **DONE** | [S5-plan.md](sprints/S5-plan.md) | [S5-validation.md](sprints/S5-validation.md) | `@swhi/system-sdk`、`HostRpcBridge` 对抗测试（T14/T15）、`EmbeddedAppHost` 与独立 origin 测试应用全部绿灯 |
 | S6 | Widgets / Notifications / AI 占位 | **DONE** | [S6-plan.md](sprints/S6-plan.md) | [S6-validation.md](sprints/S6-validation.md) | WidgetHost 5 种渲染器与增删排序、真实持久化通知中心与系统级 AI 占位全部绿灯 |
-| S7 | 系统验收与发布交付 | **DONE** | [S7-plan.md](sprints/S7-plan.md) | [S7-validation.md](sprints/S7-validation.md) | T01–T25 全量 PASS；Chromium + WebKit E2E、0 高危依赖审计、50 并发压测与隔离库恢复演练、生产配置与完整交付文档齐备 |
+| S7 | 系统验收与初始发布交付 | **DONE** | [S7-plan.md](sprints/S7-plan.md) | [S7-validation.md](sprints/S7-validation.md) | 完成初始 Chromium + WebKit E2E、50 并发压测与隔离库恢复演练 |
+| **S8** | **Phase 1.1 系统硬化与业务接入就绪** | **DONE** | 架构审阅整改项（P0-01~P2） | [S8-hardening-validation.md](sprints/S8-hardening-validation.md) | 修复 CI 假绿与测试库隔离（P0-01）、新增 Launch Assertion Ticket 与 ADR-011（P0-02）、显式 `trustMode`（P0-03）、`sessionEpoch`/`windowGeneration` 重载重握手与锁屏冻结（P0-04）、Core 按域拆分（P1-01）、动态受控 Widget Registry 与统一 Todo 契约 ADR-012（P1-02/P1-03）、动态 CSP 与私有配置解耦（P1-04）、Dock Tooltip 修复与真机 Chromium+WebKit E2E 全量 PASS |
 
-## Phase 1 交付摘要
+## Phase 1.1 交付摘要
 
-- **核心工程**：5 个共享核心包（`@swhi/system-contracts`、`@swhi/system-core`、`@swhi/system-sdk`、`@swhi/system-runtime`、`@swhi/system-ui`）、桌面应用 `apps/system`、真实 PostgreSQL 平台服务 `services/platform-api` 与独立 Origin SDK 验证应用 `examples/sdk-test-app`。
-- **关键文档**：[`README.md`](../README.md)、[`AGENTS.md`](../AGENTS.md)、[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)、[`docs/architecture/overview.md`](architecture/overview.md)、[`docs/design/design-system.md`](design/design-system.md)、[`docs/sdk/integration-guide.md`](sdk/integration-guide.md)、[`docs/security/threat-model.md`](security/threat-model.md)、[`docs/operations/deployment-and-recovery.md`](operations/deployment-and-recovery.md) 及 ADR-001 至 ADR-010。
+- **核心工程**：5 个共享核心包（`@swhi/system-contracts`、`@swhi/system-core`、`@swhi/system-sdk`、`@swhi/system-runtime`、`@swhi/system-ui`）、桌面应用 `apps/system`、真实 PostgreSQL 平台服务 `services/platform-api`（含 `0002_launch_tickets.sql` 迁移、动态 Widget Provider 与 TodoAggregatorService）与独立 Origin SDK 验证应用 `examples/sdk-test-app`。
+- **关键文档**：[`README.md`](../README.md)、[`AGENTS.md`](../AGENTS.md)、[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)、[`docs/architecture/overview.md`](architecture/overview.md)、[`docs/design/design-system.md`](design/design-system.md)、[`docs/sdk/integration-guide.md`](sdk/integration-guide.md)、[`docs/security/threat-model.md`](security/threat-model.md)、[`docs/operations/deployment-and-recovery.md`](operations/deployment-and-recovery.md) 及 ADR-001 至 **ADR-012**。
 
 ## 下一阶段交接（Phase 2，本阶段不实施）
 
-- System 已具备稳定版本化 SDK 与独立 Origin Application Host；后续迁入 **S01** 业务系统时，先通过 `@swhi/system-sdk` 以独立应用形式接入并注册 Manifest，再将 S01 工作台摘要/待办/项目节点转换为受授权的标准化 Widget/Notification 数据源，保持 S01 后端独立权限体系，不将 S01 Store 或 Mock 代码复制到 System。
+- System 已具备稳定版本化 SDK、Launch Assertion Ticket 跨应用身份兑换契约、显式 `trustMode`、动态受控 Widget Registry 与独立 `TodoProvider` 契约；后续迁入 **S01** 业务系统时，先按 ADR-011 接入 BFF 票据兑换（或企业 OIDC）与 `@swhi/system-sdk`，再按 ADR-012 注册 S01 后端 Widget Provider 与 Todo Provider，保持 S01 后端独立权限体系，不将 S01 Store 或 Mock 代码复制到 System。

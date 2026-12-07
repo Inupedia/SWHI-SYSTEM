@@ -8,9 +8,9 @@ const webkitLaunchOptions = fs.existsSync(cachedWebkit)
   ? { executablePath: cachedWebkit }
   : undefined;
 
-const devDbAppUrl =
+const testDbAppUrl =
   process.env.DATABASE_URL ||
-  'postgresql://swhi_app:swhi_dev_app_password@127.0.0.1:54329/swhi_system';
+  'postgresql://swhi_app:swhi_dev_app_password@127.0.0.1:54329/swhi_system_test';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -52,7 +52,7 @@ export default defineConfig({
         NODE_ENV: 'development',
         PLATFORM_API_HOST: '127.0.0.1',
         PLATFORM_API_PORT: '3001',
-        DATABASE_URL: devDbAppUrl,
+        DATABASE_URL: testDbAppUrl,
         TRUSTED_ORIGINS: 'http://127.0.0.1:5173,http://localhost:5173',
         ALLOWED_APP_ORIGINS: 'http://127.0.0.1:5174,http://localhost:5174',
         LOGIN_RATE_LIMIT_MAX: '200',

@@ -2,15 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
 import { buildPlatformApiApp, type PlatformApiInstance } from './app.js';
 import { loadConfig } from './config/env.js';
+import { assertIsolatedTestDatabaseUrl } from './db/test-db-guard.js';
 import { bootstrapAdmin } from './scripts/bootstrap-admin.js';
 import { runMigrations } from './scripts/migrate.js';
+import { TodoAggregatorService } from './todos/todo-routes.js';
 
 const MIGRATION_URL =
   process.env.DATABASE_MIGRATION_URL ||
-  'postgresql://swhi_migrator:swhi_dev_migrator_password@127.0.0.1:54329/swhi_system';
+  'postgresql://swhi_migrator:swhi_dev_migrator_password@127.0.0.1:54329/swhi_system_test';
 const APP_DB_URL =
   process.env.DATABASE_URL ||
-  'postgresql://swhi_app:swhi_dev_app_password@127.0.0.1:54329/swhi_system';
+  'postgresql://swhi_app:swhi_dev_app_password@127.0.0.1:54329/swhi_system_test';
 const ORIGIN = 'http://127.0.0.1:5173';
 
 function extractCookie(res: { headers: Record<string, unknown> }, name: string): string | null {
@@ -54,48 +56,59 @@ describe('Platform API configuration security (T24)', () => {
       })
     ).toThrow(/SESSION_CSRF_SECRET/);
   });
+
+  it('refuses destructive tests against non-test databases (P0-01)', () => {
+    expect(() =>
+      assertIsolatedTestDatabaseUrl('postgresql://swhi_migrator:pw@127.0.0.1:54329/swhi_system')
+    ).toThrow(/SAFETY GUARD/);
+    expect(() =>
+      assertIsolatedTestDatabaseUrl('postgresql://swhi_migrator:pw@127.0.0.1:54329/swhi_prod')
+    ).toThrow(/SAFETY GUARD/);
+    expect(
+      assertIsolatedTestDatabaseUrl('postgresql://swhi_migrator:pw@127.0.0.1:54329/swhi_system_test')
+    ).toBe('swhi_system_test');
+  });
 });
 
 describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08, T16, T18, T22)', () => {
   let api: PlatformApiInstance;
-  let dbAvailable = false;
 
   beforeAll(async () => {
-    try {
-      await runMigrations(MIGRATION_URL);
-      // Verify idempotency of migrations
-      const second = await runMigrations(MIGRATION_URL);
-      expect(second.applied).toEqual([]);
+    // P0-01: Hard-fail if DB is unreachable or not an isolated *_test database — NEVER silently skip!
+    assertIsolatedTestDatabaseUrl(MIGRATION_URL, 'DATABASE_MIGRATION_URL');
+    assertIsolatedTestDatabaseUrl(APP_DB_URL, 'DATABASE_URL');
 
-      // Clean test data cleanly using migrator before test run
-      const cleaner = new Client({ connectionString: MIGRATION_URL });
-      await cleaner.connect();
-      await cleaner.query(
-        `TRUNCATE TABLE notifications, user_preferences, app_grants, apps, sessions, user_roles, audit_events, users CASCADE`
-      );
-      await cleaner.end();
+    await runMigrations(MIGRATION_URL);
+    // Verify idempotency of migrations
+    const second = await runMigrations(MIGRATION_URL);
+    expect(second.applied).toEqual([]);
 
-      await bootstrapAdmin({
-        connectionString: MIGRATION_URL,
-        login: 'admin.test',
-        displayName: '测试管理员',
-        password: 'AdminStrongPassword!2026',
-      });
+    // Clean isolated test database cleanly using migrator before test run
+    const cleaner = new Client({ connectionString: MIGRATION_URL });
+    await cleaner.connect();
+    await cleaner.query(
+      `TRUNCATE TABLE notifications, user_preferences, app_grants, apps, sessions, user_roles, audit_events, users CASCADE`
+    );
+    await cleaner.end();
 
-      const config = loadConfig({
-        NODE_ENV: 'test',
-        DATABASE_URL: APP_DB_URL,
-        TRUSTED_ORIGINS: ORIGIN,
-        ALLOWED_APP_ORIGINS: 'http://127.0.0.1:5174',
-        LOGIN_RATE_LIMIT_MAX: '5',
-        LOGIN_RATE_LIMIT_WINDOW_MS: '60000',
-      });
-      api = buildPlatformApiApp({ config, logger: false });
-      await api.app.ready();
-      dbAvailable = true;
-    } catch (err) {
-      console.warn('PostgreSQL unavailable for integration tests:', err);
-    }
+    await bootstrapAdmin({
+      connectionString: MIGRATION_URL,
+      login: 'admin.test',
+      displayName: '测试管理员',
+      password: 'AdminStrongPassword!2026',
+    });
+
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: APP_DB_URL,
+      TRUSTED_ORIGINS: ORIGIN,
+      ALLOWED_APP_ORIGINS: 'http://127.0.0.1:5174',
+      INTERNAL_SERVICE_SECRET: 'internal-service-secret-for-test-only-0123456789',
+      LOGIN_RATE_LIMIT_MAX: '5',
+      LOGIN_RATE_LIMIT_WINDOW_MS: '60000',
+    });
+    api = buildPlatformApiApp({ config, logger: false });
+    await api.app.ready();
   }, 30_000);
 
   afterAll(async () => {
@@ -103,14 +116,12 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
   });
 
   it('verifies least-privilege DB role swhi_app cannot run DDL', async () => {
-    if (!dbAvailable) return;
     await expect(
       api.pool.query('CREATE TABLE should_fail_ddl (id int)')
     ).rejects.toThrow(/permission denied/i);
   });
 
   it('enforces health endpoints, security headers, unauthenticated denial, login, CSRF, and origin checks (T04, T22)', async () => {
-    if (!dbAvailable) return;
 
     const ready = await api.app.inject({ method: 'GET', url: '/health/ready' });
     expect(ready.statusCode).toBe(200);
@@ -181,7 +192,6 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
   });
 
   it('enforces server-side lock screen, unlock token rotation, catalog grants, preference revisions, and user isolation (T05-T08, T16, T18, T22)', async () => {
-    if (!dbAvailable) return;
 
     // 1. Login as admin
     const adminLogin = await api.app.inject({
@@ -438,5 +448,247 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
       headers: { cookie: aliceCookie },
     });
     expect(aliceAfterDisable.statusCode).toBe(401);
+  });
+
+  it('enforces trustMode/origin allowlist, single-use launch tickets, dynamic app widget providers, and TodoProvider boundary (P0-02, P0-03, P1-02, P1-03, P1-04)', async () => {
+    const adminLogin = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      headers: { origin: ORIGIN },
+      payload: { login: 'admin.test', password: 'AdminStrongPassword!2026' },
+    });
+    expect(adminLogin.statusCode).toBe(200);
+    const adminCookie = extractCookie(adminLogin, 'swhi_dev_session')!;
+    const adminBody = adminLogin.json() as { csrfToken: string; user: { id: string } };
+    const adminCsrf = adminBody.csrfToken;
+    const adminId = adminBody.user.id;
+
+    // P0-03: restricted_external is explicitly rejected in Phase 1.1
+    const badTrust = await api.app.inject({
+      method: 'PUT',
+      url: '/api/v1/admin/apps/ext.restricted',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: {
+        manifest: {
+          schemaVersion: 1,
+          id: 'ext.restricted',
+          version: '0.1.0',
+          name: '受限外部应用',
+          icon: 'icon:compass',
+          trustMode: 'restricted_external',
+          entry: 'http://127.0.0.1:5174/',
+          allowedOrigins: ['http://127.0.0.1:5174'],
+          sandbox: { allowSameOrigin: false, allowForms: false },
+          capabilities: [],
+          sdkVersion: { min: 1, max: 1 },
+        },
+        enabled: true,
+      },
+    });
+    expect(badTrust.statusCode).toBe(400);
+
+    // P1-04: unallowlisted origin is rejected by ALLOWED_APP_ORIGINS
+    const unallowlisted = await api.app.inject({
+      method: 'PUT',
+      url: '/api/v1/admin/apps/evil.app',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: {
+        manifest: {
+          schemaVersion: 1,
+          id: 'evil.app',
+          version: '0.1.0',
+          name: '未备案应用',
+          icon: 'icon:compass',
+          trustMode: 'trusted_internal',
+          entry: 'https://unapproved.example.com/',
+          allowedOrigins: ['https://unapproved.example.com'],
+          sandbox: { allowSameOrigin: true, allowForms: true },
+          capabilities: ['theme:read'],
+          sdkVersion: { min: 1, max: 1 },
+        },
+        enabled: true,
+      },
+    });
+    expect(unallowlisted.statusCode).toBe(400);
+
+    // Register example.sdk-test WITH an app-declared widget (P1-02)
+    const upsertSdk = await api.app.inject({
+      method: 'PUT',
+      url: '/api/v1/admin/apps/example.sdk-test',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: {
+        manifest: {
+          schemaVersion: 1,
+          id: 'example.sdk-test',
+          version: '0.2.0',
+          name: 'SDK 验证应用',
+          icon: 'icon:terminal',
+          category: 'testing',
+          trustMode: 'trusted_internal',
+          entry: 'http://127.0.0.1:5174/',
+          allowedOrigins: ['http://127.0.0.1:5174'],
+          sandbox: { allowSameOrigin: true, allowForms: true },
+          capabilities: ['window:title', 'theme:read', 'notification:create'],
+          widgets: [
+            {
+              id: 'sdk-test.workspace-probe',
+              title: 'SDK 应用受控指标',
+              description: '无需打开窗口即可拉取授权业务指标',
+              rendererKind: 'metric',
+              allowedSizes: ['sm', 'md'],
+              defaultSize: 'sm',
+              dataProviderKey: 'app.notification-summary',
+              refreshIntervalMs: 30000,
+            },
+          ],
+          sdkVersion: { min: 1, max: 1 },
+        },
+        enabled: true,
+      },
+    });
+    expect(upsertSdk.statusCode).toBe(200);
+
+    // Grant example.sdk-test to admin
+    const grantAdmin = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/grants',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: {
+        userId: adminId,
+        appId: 'example.sdk-test',
+        allowedCapabilities: ['window:title', 'theme:read', 'notification:create'],
+      },
+    });
+    expect(grantAdmin.statusCode).toBe(200);
+
+    // P0-02: Mint single-use Launch Assertion Ticket and redeem server-to-server
+    const ticketRes = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/apps/example.sdk-test/launch-ticket',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+    });
+    expect(ticketRes.statusCode).toBe(201);
+    const { ticket, audienceOrigin } = ticketRes.json() as { ticket: string; audienceOrigin: string };
+    expect(audienceOrigin).toBe('http://127.0.0.1:5174');
+
+    // Wrong internal service secret -> 401
+    const badSvc = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/internal/launch-tickets/redeem',
+      headers: { 'x-swhi-service-secret': 'wrong-secret' },
+      payload: { ticket, appId: 'example.sdk-test', audienceOrigin },
+    });
+    expect(badSvc.statusCode).toBe(401);
+
+    // Wrong audienceOrigin -> 401 (does NOT consume ticket for wrong audience)
+    const wrongOrigin = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/internal/launch-tickets/redeem',
+      headers: { 'x-swhi-service-secret': 'internal-service-secret-for-test-only-0123456789' },
+      payload: { ticket, appId: 'example.sdk-test', audienceOrigin: 'https://evil.example.com' },
+    });
+    expect(wrongOrigin.statusCode).toBe(401);
+
+    // Legitimate BFF server-to-server redemption succeeds ONCE
+    const redeemOk = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/internal/launch-tickets/redeem',
+      headers: { 'x-swhi-service-secret': 'internal-service-secret-for-test-only-0123456789' },
+      payload: { ticket, appId: 'example.sdk-test', audienceOrigin },
+    });
+    expect(redeemOk.statusCode).toBe(200);
+    const redeemed = redeemOk.json() as { verified: boolean; user: { login: string }; grantedCapabilities: string[] };
+    expect(redeemed.verified).toBe(true);
+    expect(redeemed.user.login).toBe('admin.test');
+    expect(redeemed.grantedCapabilities).toContain('window:title');
+
+    // Replay of same ticket -> 401
+    const replay = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/internal/launch-tickets/redeem',
+      headers: { 'x-swhi-service-secret': 'internal-service-secret-for-test-only-0123456789' },
+      payload: { ticket, appId: 'example.sdk-test', audienceOrigin },
+    });
+    expect(replay.statusCode).toBe(401);
+
+    // P1-02: App-declared widget appears in dynamic catalog and returns live validated data
+    const widgetCat = await api.app.inject({
+      method: 'GET',
+      url: '/api/v1/me/widgets/catalog',
+      headers: { cookie: adminCookie },
+    });
+    expect(widgetCat.statusCode).toBe(200);
+    const widgets = (widgetCat.json() as { widgets: Array<{ id: string }> }).widgets;
+    expect(widgets.some((w) => w.id === 'sdk-test.workspace-probe')).toBe(true);
+
+    const widgetData = await api.app.inject({
+      method: 'GET',
+      url: '/api/v1/me/widgets/sdk-test.workspace-probe/data',
+      headers: { cookie: adminCookie },
+    });
+    expect(widgetData.statusCode).toBe(200);
+    expect((widgetData.json() as { data: { kind: string; headline: string } }).data.kind).toBe('metric');
+
+    // P1-03: /api/v1/me/todos returns empty list by default (zero fabricated todos)
+    const todosRes = await api.app.inject({
+      method: 'GET',
+      url: '/api/v1/me/todos',
+      headers: { cookie: adminCookie },
+    });
+    expect(todosRes.statusCode).toBe(200);
+    expect((todosRes.json() as { items: unknown[]; providers: unknown[] }).items).toEqual([]);
+
+    // P1-03: TodoAggregatorService enforces app authorization, ownership & error isolation
+    const aggregator = new TodoAggregatorService();
+    aggregator.registerProvider({
+      id: 's01.prod',
+      appId: 's01.production',
+      label: 'S01 生产管理',
+      fetchUserTodos: async () => [
+        {
+          id: 't1',
+          providerId: 's01.prod',
+          appId: 's01.production',
+          externalId: 'EXT-1',
+          title: '待审批生产计划',
+          status: 'pending',
+          priority: 'high',
+          dueAt: null,
+          sourceLabel: 'S01',
+          deepLink: { appId: 's01.production', route: '/projects/1' },
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: 't-spoof',
+          providerId: 's01.prod',
+          appId: 'other.app',
+          externalId: 'EXT-2',
+          title: '越权冒充其他应用',
+          status: 'pending',
+          priority: 'normal',
+          dueAt: null,
+          sourceLabel: 'Spoof',
+          deepLink: { appId: 'other.app', route: '/' },
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    aggregator.registerProvider({
+      id: 'broken.provider',
+      appId: 'example.sdk-test',
+      label: '故障数据源',
+      fetchUserTodos: async () => {
+        throw new Error('upstream timeout');
+      },
+    });
+    const aggOut = await aggregator.aggregateForUser({
+      userId: adminId,
+      grantedAppIds: new Set(['s01.production', 'example.sdk-test']),
+      status: 'open',
+      limit: 20,
+    });
+    expect(aggOut.items).toHaveLength(1);
+    expect(aggOut.items[0]!.id).toBe('t1');
+    expect(aggOut.providers.find((p) => p.id === 'broken.provider')?.status).toBe('degraded');
   });
 });

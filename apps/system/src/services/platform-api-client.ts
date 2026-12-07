@@ -4,8 +4,11 @@ import type {
   NotificationItem,
   NotificationsListResponse,
   SessionInfo,
+  TodoListResponse,
   UserPreferences,
   UserPreferencesEnvelope,
+  WidgetCatalogResponse,
+  WidgetDataResponse,
 } from '@swhi/system-contracts';
 
 export class PlatformApiError extends Error {
@@ -181,5 +184,29 @@ export class PlatformApiClient {
 
   async markAllNotificationsRead(): Promise<{ updatedCount: number }> {
     return this.request<{ updatedCount: number }>('POST', '/me/notifications/read-all');
+  }
+
+  async getWidgetCatalog(signal?: AbortSignal): Promise<WidgetCatalogResponse> {
+    return this.request<WidgetCatalogResponse>('GET', '/me/widgets/catalog', { signal });
+  }
+
+  async getWidgetData(widgetId: string, signal?: AbortSignal): Promise<WidgetDataResponse> {
+    return this.request<WidgetDataResponse>(
+      'GET',
+      `/me/widgets/${encodeURIComponent(widgetId)}/data`,
+      { signal }
+    );
+  }
+
+  async listTodos(
+    params?: { status?: 'open' | 'all'; appId?: string; limit?: number },
+    signal?: AbortSignal
+  ): Promise<TodoListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.appId) qs.set('appId', params.appId);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request<TodoListResponse>('GET', `/me/todos${suffix}`, { signal });
   }
 }

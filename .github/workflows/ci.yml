@@ -8,20 +8,24 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: swhi_migrator
-          POSTGRES_PASSWORD: ci_dev_password
-          POSTGRES_DB: swhi_system
+          POSTGRES_PASSWORD: ci_migrator_password
+          POSTGRES_DB: swhi_system_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U swhi_migrator -d swhi_system_test"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 15
+    env:
+      DATABASE_MIGRATION_URL: postgresql://swhi_migrator:ci_migrator_password@127.0.0.1:5432/swhi_system_test
+      DATABASE_URL: postgresql://swhi_app:ci_app_password@127.0.0.1:5432/swhi_system_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,13 +43,34 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
-      - name: Unit and contract tests
-        run: pnpm test
       - name: Build all packages and apps
         run: pnpm build
-      - name: Run DB migrations
-        env:
-          DATABASE_MIGRATION_URL: postgresql://swhi_migrator:ci_dev_password@127.0.0.1:5432/swhi_system
-        run: pnpm db:migrate
-      - name: Security audit (production dependencies)
-        run: pnpm audit --prod --audit-level=high || true
+      - name: Verify production artifacts (T24)
+        run: node scripts/verify-prod-artifacts.mjs
+      - name: Provision least-privilege swhi_app role on isolated test DB
+        run: |
+          psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'swhi_app') THEN
+              CREATE ROLE swhi_app LOGIN PASSWORD 'ci_app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+            END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE swhi_system_test TO swhi_app;
+          GRANT USAGE ON SCHEMA public TO swhi_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE swhi_migrator IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO swhi_app;
+          SQL
+      - name: Run DB migrations (idempotent)
+        run: |
+          pnpm db:migrate
+          pnpm db:migrate
+      - name: Unit, contract & real PostgreSQL integration tests (fail-closed)
+        run: pnpm test
+      - name: Install Playwright browsers (Chromium & WebKit)
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Run Playwright E2E (Chromium & WebKit)
+        run: pnpm test:e2e
+      - name: Security audit (production dependencies, strict high/critical gate)
+        run: pnpm audit --prod --audit-level=high

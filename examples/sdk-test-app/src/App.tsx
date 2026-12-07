@@ -37,8 +37,9 @@ export const App: React.FC = () => {
     let unsubTheme: (() => void) | null = null;
     let unsubRoute: (() => void) | null = null;
     let cancelled = false;
+    const abortController = new AbortController();
 
-    createWorkspaceClient({ timeoutMs: 10_000 })
+    createWorkspaceClient({ timeoutMs: 10_000, signal: abortController.signal })
       .then(async (client) => {
         if (cancelled) {
           client.dispose();
@@ -70,6 +71,7 @@ export const App: React.FC = () => {
 
     return () => {
       cancelled = true;
+      abortController.abort();
       unsubTheme?.();
       unsubRoute?.();
       clientRef.current?.dispose();
@@ -281,12 +283,21 @@ export const App: React.FC = () => {
               onClick={() =>
                 void runAction('请求脱敏用户摘要', async (c) => {
                   const u = await c.session.getUserSummary();
-                  setLastResult(`用户摘要：${u.displayName} (@${u.login})`);
+                  return `用户摘要：${u.displayName} (@${u.login})`;
                 })
               }
               style={btnStyle}
             >
               读取用户摘要（测权限）
+            </button>
+
+            <button
+              type="button"
+              data-testid="sdk-btn-reload"
+              onClick={() => window.location.reload()}
+              style={{ ...btnStyle, background: '#475569' }}
+            >
+              iframe 内部刷新（测重握手）
             </button>
           </div>
         </section>

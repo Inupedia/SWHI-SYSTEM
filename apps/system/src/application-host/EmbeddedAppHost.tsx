@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RPC_PROTOCOL, RPC_VERSION, type GrantedApp, type WindowInstance } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
-import { AlertCircle, Loader2, RotateCcw } from 'lucide-react';
+import { AlertCircle, ExternalLink, Loader2, Lock, RotateCcw } from 'lucide-react';
 import { useSystemCore } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { HostRpcBridge } from './host-rpc-bridge';
@@ -25,14 +25,18 @@ function buildSandboxAttribute(grantedApp: GrantedApp): string {
   if (grantedApp.manifest.sandbox.allowForms) {
     tokens.push('allow-forms');
   }
-  // allow-same-origin is permitted ONLY when explicitly audited in manifest AND app is cross-origin
-  // from the Host (so same-origin policy still isolates the app from Host cookies/DOM, plan.md §9.4).
+  // P0-03: allow-same-origin is permitted ONLY for audited `trusted_internal` cross-origin apps
+  // (browser SOP still isolates cross-origin iframe from Host cookies/DOM).
   const entryOrigin = new URL(grantedApp.manifest.entry).origin;
   const hostOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-  if (grantedApp.manifest.sandbox.allowSameOrigin && entryOrigin !== hostOrigin) {
+  if (
+    grantedApp.manifest.trustMode === 'trusted_internal' &&
+    grantedApp.manifest.sandbox.allowSameOrigin &&
+    entryOrigin !== hostOrigin
+  ) {
     tokens.push('allow-same-origin');
   }
-  // Explicitly NEVER enable allow-top-navigation, allow-popups, allow-downloads by default (plan.md §9.4)
+  // Explicitly NEVER enable allow-top-navigation, allow-popups, allow-downloads by default
   return tokens.join(' ');
 }
 
@@ -41,129 +45,206 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const workspace = useWorkspace();
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const sessionStatus = useWorkspaceSnapshot((s) => s.session?.status ?? null);
+  const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
 
   const [mountKey, setMountKey] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<HostRpcBridge | null>(null);
+  const grantedAppRef = useRef(grantedApp);
+  grantedAppRef.current = grantedApp;
+  const generationRef = useRef(0);
   const initialRouteRef = useRef(win.route);
   const lastStatusRef = useRef(win.status);
 
-  // Re-mount iframe with fresh nonce when retryApp transitions failed -> loading
+  const grantedCapabilitiesKey = [...grantedApp.grantedCapabilities].sort().join(',');
+  const appConfigKey = `${grantedApp.manifest.id}@rev:${grantedApp.revision}@caps:${grantedCapabilitiesKey}@trust:${grantedApp.manifest.trustMode}`;
+  const lastAppConfigKeyRef = useRef(appConfigKey);
+
+  const entryOrigin = new URL(grantedApp.manifest.entry).origin;
+  const hostOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const isSameOriginConflict =
+    grantedApp.manifest.trustMode === 'trusted_internal' && entryOrigin === hostOrigin;
+
+  // Re-mount BOTH iframe and bridge together ONLY when retryApp transitions failed -> loading
+  // OR when manifest revision / granted capabilities materially change (P0-04).
+  // Benign catalog refreshes with identical revision & grants must NEVER drop live MessagePorts!
   useEffect(() => {
-    if (lastStatusRef.current === 'failed' && win.status === 'loading') {
+    const retried = lastStatusRef.current === 'failed' && win.status === 'loading';
+    const configChanged = lastAppConfigKeyRef.current !== appConfigKey;
+    if (retried || configChanged) {
       initialRouteRef.current = win.route;
       setMountKey((k) => k + 1);
     }
     lastStatusRef.current = win.status;
-  }, [win.status, win.route]);
+    lastAppConfigKeyRef.current = appConfigKey;
+  }, [win.status, win.route, appConfigKey]);
 
-  // Create & tear down per-mount HostRpcBridge
+  // Create & tear down per-mount HostRpcBridge, supporting seamless iframe reload re-handshake via Window Generation (P0-04)
   useEffect(() => {
-    const bridge = new HostRpcBridge({
-      grantedApp,
-      instanceId: win.instanceId,
-      windowId: win.id,
-      handshakeTimeoutMs: 10_000,
-      handlers: {
-        getTheme: () => {
-          const snap = workspace.getSnapshot();
-          return {
-            resolvedTheme: snap.resolvedTheme,
-            reducedMotion: snap.preferences.accessibility.reduceMotion,
-          };
-        },
-        getUserSummary: () => {
-          const u = workspace.getSnapshot().session?.user;
-          if (!u) return null;
-          return { id: u.id, displayName: u.displayName, login: u.login };
-        },
-        getCurrentRoute: () => core.getState().windows[win.id]?.route ?? '/',
-        onReady: () => {
-          core.markAppReady(win.instanceId);
-        },
-        onHandshakeFailed: (code, message) => {
-          core.markAppFailed(win.instanceId, code, message);
-        },
-        onSetTitle: (title) => {
-          core.setWindowTitle(win.id, title);
-        },
-        onRequestClose: () => {
-          core.closeWindow(win.id);
-        },
-        onMinimize: () => {
-          core.minimizeWindow(win.id);
-        },
-        onFocus: () => {
-          core.focusWindow(win.id);
-        },
-        onSetDirty: (dirty) => {
-          core.setWindowDirty(win.id, dirty);
-        },
-        onCreateNotification: async (input) => {
-          const created = await workspace.createNotification({
-            sourceAppId: grantedApp.manifest.id,
-            title: input.title,
-            body: input.body,
-            action: input.route
-              ? {
-                  kind: 'open-app',
-                  appId: grantedApp.manifest.id,
-                  route: input.route,
-                  label: '查看详情',
-                }
-              : undefined,
-          });
-          return { id: created.id };
-        },
-        onPublishContext: (context) => {
-          core.publishContext(win.id, context);
-        },
-      },
-    });
-    bridgeRef.current = bridge;
-    bridge.armHandshakeTimeout();
+    const activeApp = grantedAppRef.current;
+    if (activeApp.manifest.trustMode !== 'trusted_internal' || isSameOriginConflict) {
+      return;
+    }
 
-    // Listen for iframe SDK handshake:ready signal, strictly validating source & allowedOrigins
+    const createBridgeForGeneration = (): HostRpcBridge => {
+      const currentApp = grantedAppRef.current;
+      if (bridgeRef.current) {
+        bridgeRef.current.dispose();
+      }
+      generationRef.current += 1;
+      const capturedGeneration = generationRef.current;
+      const capturedEpoch = workspace.getSnapshot().sessionEpoch;
+
+      const isStale = () =>
+        generationRef.current !== capturedGeneration ||
+        workspace.getSnapshot().sessionEpoch !== capturedEpoch;
+
+      const bridge = new HostRpcBridge({
+        grantedApp: currentApp,
+        instanceId: win.instanceId,
+        windowId: win.id,
+        generation: capturedGeneration,
+        sessionEpoch: capturedEpoch,
+        handshakeTimeoutMs: 10_000,
+        handlers: {
+          getTheme: () => {
+            const snap = workspace.getSnapshot();
+            return {
+              resolvedTheme: snap.resolvedTheme,
+              reducedMotion: snap.preferences.accessibility.reduceMotion,
+            };
+          },
+          getUserSummary: () => {
+            if (isStale()) return null;
+            const snap = workspace.getSnapshot();
+            if (snap.session?.status !== 'authenticated' || !snap.session.user) return null;
+            const u = snap.session.user;
+            return { id: u.id, displayName: u.displayName, login: u.login };
+          },
+          getCurrentRoute: () => core.getState().windows[win.id]?.route ?? '/',
+          onReady: () => {
+            if (isStale()) return;
+            core.markAppReady(win.instanceId);
+          },
+          onHandshakeFailed: (code, message) => {
+            if (isStale()) return;
+            core.markAppFailed(win.instanceId, code, message);
+          },
+          onSetTitle: (title) => {
+            if (isStale()) return;
+            core.setWindowTitle(win.id, title);
+          },
+          onRequestClose: () => {
+            if (isStale()) return;
+            core.closeWindow(win.id);
+          },
+          onMinimize: () => {
+            if (isStale()) return;
+            core.minimizeWindow(win.id);
+          },
+          onFocus: () => {
+            if (isStale()) return;
+            core.focusWindow(win.id);
+          },
+          onSetDirty: (dirty) => {
+            if (isStale()) return;
+            core.setWindowDirty(win.id, dirty);
+          },
+          onCreateNotification: async (input) => {
+            if (isStale()) {
+              throw new Error('Stale window generation or session epoch');
+            }
+            const created = await workspace.createNotification({
+              sourceAppId: currentApp.manifest.id,
+              title: input.title,
+              body: input.body,
+              action: input.route
+                ? {
+                    kind: 'open-app',
+                    appId: currentApp.manifest.id,
+                    route: input.route,
+                    label: '查看详情',
+                  }
+                : undefined,
+            });
+            return { id: created.id };
+          },
+          onPublishContext: (context) => {
+            if (isStale()) return;
+            core.publishContext(win.id, context);
+          },
+        },
+      });
+
+      if (workspace.getSnapshot().session?.status === 'locked') {
+        bridge.setFrozen(true);
+      }
+
+      bridgeRef.current = bridge;
+      bridge.armHandshakeTimeout();
+      return bridge;
+    };
+
+    createBridgeForGeneration();
+
+    // Listen for iframe SDK handshake:ready signal — handles BOTH initial mount AND iframe internal reloads (P0-04)!
     const onWindowMessage = (event: MessageEvent) => {
       const iframeWin = iframeRef.current?.contentWindow;
-      if (!iframeWin || bridge.isDisposed() || bridge.hasInitiatedHandshake()) return;
-      if (!bridge.validateWindowMessageSource(event.source, iframeWin, event.origin)) return;
+      const current = bridgeRef.current;
+      if (!iframeWin || !current) return;
+      if (!current.validateWindowMessageSource(event.source, iframeWin, event.origin)) return;
+
       const data = event.data as { protocol?: string; version?: number; kind?: string } | null;
       if (
-        data &&
-        data.protocol === RPC_PROTOCOL &&
-        data.version === RPC_VERSION &&
-        data.kind === 'handshake:ready'
+        !data ||
+        data.protocol !== RPC_PROTOCOL ||
+        data.version !== RPC_VERSION ||
+        data.kind !== 'handshake:ready'
       ) {
-        try {
-          bridge.initiateHandshake(iframeWin);
-        } catch (err) {
-          core.markAppFailed(
-            win.instanceId,
-            'INTERNAL',
-            err instanceof Error ? err.message : '握手初始化失败'
-          );
-        }
+        return;
+      }
+
+      // Ignore duplicate handshake:ready while a handshake is already in-flight (e.g., React 18
+      // StrictMode double-mount in dev) so we do not prematurely revoke the active MessageChannel.
+      if (current.hasInitiatedHandshake() && !current.isHandshakeComplete() && !current.isDisposed()) {
+        return;
+      }
+
+      // If previous bridge already completed handshake (or was disposed), the iframe reloaded a
+      // fresh document: revoke old MessagePort permanently, advance Window Generation, and establish a new channel.
+      const activeBridge =
+        current.isDisposed() || current.isHandshakeComplete()
+          ? createBridgeForGeneration()
+          : current;
+
+      try {
+        activeBridge.initiateHandshake(iframeWin);
+      } catch (err) {
+        core.markAppFailed(
+          win.instanceId,
+          'INTERNAL',
+          err instanceof Error ? err.message : '握手初始化失败'
+        );
       }
     };
     window.addEventListener('message', onWindowMessage);
 
     const unsubRoute = core.events.on('window.routeChanged', (evt) => {
       if (evt.windowId === win.id) {
-        bridge.sendEvent('navigation.openRoute', { route: evt.route });
+        bridgeRef.current?.sendEvent('navigation.openRoute', { route: evt.route });
       }
     });
 
     return () => {
       window.removeEventListener('message', onWindowMessage);
       unsubRoute();
-      bridge.dispose();
-      if (bridgeRef.current === bridge) {
-        bridgeRef.current = null;
-      }
+      generationRef.current += 1;
+      bridgeRef.current?.dispose();
+      bridgeRef.current = null;
     };
-  }, [grantedApp, win.instanceId, win.id, core, workspace, mountKey]);
+  }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict]);
 
   // Push live theme changes over dedicated MessagePort
   useEffect(() => {
@@ -173,18 +254,70 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     });
   }, [resolvedTheme, reduceMotion]);
 
-  // Revoke bridge immediately if user logs out
+  // P0-04: Freeze bridge on Lock Screen, unfreeze on authenticated unlock, permanently dispose on logout
   useEffect(() => {
-    if (!user) {
-      bridgeRef.current?.dispose();
+    const bridge = bridgeRef.current;
+    if (!bridge) return;
+    if (!user || sessionStatus === 'unauthenticated') {
+      bridge.dispose();
+    } else if (sessionStatus === 'locked') {
+      bridge.setFrozen(true);
+    } else if (sessionStatus === 'authenticated') {
+      bridge.setFrozen(false);
     }
-  }, [user]);
+  }, [user, sessionStatus]);
 
   const handleIframeLoad = () => {
     const bridge = bridgeRef.current;
     if (!bridge || bridge.isDisposed()) return;
-    bridge.armHandshakeTimeout();
+    // If iframe reloaded/navigated away after a previous handshake completed, verify fresh handshake or time out!
+    if (bridge.isHandshakeComplete()) {
+      bridge.armHandshakeTimeout();
+    } else {
+      bridge.armHandshakeTimeout();
+    }
   };
+
+  // P0-03: External Link trust mode (no iframe, no SDK bridge, safe noopener/noreferrer launch)
+  if (grantedApp.manifest.trustMode === 'external_link') {
+    return (
+      <div
+        data-testid={`app-host-external-${grantedApp.manifest.id}`}
+        className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
+      >
+        <ExternalLink className="h-8 w-8 text-primary" aria-hidden="true" />
+        <div className="text-sm font-semibold">{grantedApp.manifest.name}</div>
+        <p className="max-w-md text-xs text-muted-foreground">
+          该应用配置为独立外部链接模式（external_link），不嵌入工作空间 iframe，也不建立 SDK 通信。
+        </p>
+        <Button
+          size="sm"
+          onClick={() => window.open(grantedApp.manifest.entry, '_blank', 'noopener,noreferrer')}
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          在新标签页打开
+        </Button>
+      </div>
+    );
+  }
+
+  // P0-03: Fail closed on unsupported trustMode or unsafe same-origin embedding
+  if (grantedApp.manifest.trustMode !== 'trusted_internal' || isSameOriginConflict) {
+    return (
+      <div
+        data-testid={`app-host-unsupported-${grantedApp.manifest.id}`}
+        className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
+      >
+        <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
+        <div className="text-sm font-semibold">无法以当前安全策略启动「{grantedApp.manifest.name}」</div>
+        <p className="max-w-md text-xs text-muted-foreground">
+          {isSameOriginConflict
+            ? '受信任内部应用必须部署在独立 Origin，禁止与桌面宿主同源加载（防止绕过 iframe 沙箱隔离）。'
+            : `当前阶段不支持 trustMode="${grantedApp.manifest.trustMode}"。`}
+        </p>
+      </div>
+    );
+  }
 
   if (win.status === 'failed') {
     return (
@@ -220,6 +353,16 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
 
   return (
     <div className="relative h-full w-full">
+      {sessionStatus === 'locked' && (
+        <div
+          data-testid={`app-host-frozen-${grantedApp.manifest.id}`}
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-background/90 text-muted-foreground backdrop-blur-md"
+        >
+          <Lock className="h-5 w-5" />
+          <span className="text-xs">会话已锁屏，应用通信已冻结</span>
+        </div>
+      )}
+
       {win.status === 'loading' && (
         <div
           data-testid={`app-host-loading-${grantedApp.manifest.id}`}

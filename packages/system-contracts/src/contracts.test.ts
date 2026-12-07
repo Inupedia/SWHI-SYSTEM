@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   AppManifestSchema,
+  RedeemLaunchTicketRequestSchema,
   SafeRelativeRouteSchema,
   RpcRequestEnvelopeSchema,
   RPC_PROTOCOL,
   RPC_VERSION,
+  TodoItemSchema,
   UserPreferencesSchema,
   WorkspaceContextRefSchema,
 } from './index.js';
@@ -97,6 +99,95 @@ describe('@swhi/system-contracts', () => {
         type: 'example.record',
         id: 'rec-1',
         attributes: tooMany,
+      }).success
+    ).toBe(false);
+  });
+
+  it('enforces explicit AppTrustMode and sandbox compatibility invariants (P0-03)', () => {
+    const parsed = AppManifestSchema.parse(validManifest);
+    expect(parsed.trustMode).toBe('trusted_internal');
+    expect(parsed.sandbox.allowSameOrigin).toBe(true);
+
+    // Contradictory: trusted_internal with opaque sandbox (allowSameOrigin: false) MUST fail
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        trustMode: 'trusted_internal',
+        sandbox: { allowSameOrigin: false, allowForms: true },
+      }).success
+    ).toBe(false);
+
+    // restricted_external cannot declare capabilities or allowSameOrigin
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        trustMode: 'restricted_external',
+        sandbox: { allowSameOrigin: false, allowForms: true },
+        capabilities: ['theme:read'],
+      }).success
+    ).toBe(false);
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        trustMode: 'restricted_external',
+        sandbox: { allowSameOrigin: false, allowForms: true },
+        capabilities: [],
+      }).success
+    ).toBe(true);
+
+    // external_link cannot declare SDK capabilities
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        trustMode: 'external_link',
+        capabilities: ['window:title'],
+      }).success
+    ).toBe(false);
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        trustMode: 'external_link',
+        capabilities: [],
+      }).success
+    ).toBe(true);
+  });
+
+  it('validates launch ticket and unified TodoProvider contracts (P0-02, P1-03)', () => {
+    expect(
+      RedeemLaunchTicketRequestSchema.safeParse({
+        ticket: 'a'.repeat(48),
+        appId: 'example.sdk-test',
+        audienceOrigin: 'https://s01.apps.example.internal',
+      }).success
+    ).toBe(true);
+
+    expect(
+      TodoItemSchema.safeParse({
+        id: 'todo-1',
+        providerId: 's01.production',
+        appId: 's01.production',
+        externalId: 'TASK-1024',
+        title: '校审图纸批次 #12',
+        status: 'pending',
+        priority: 'high',
+        sourceLabel: 'S01 生产管理',
+        deepLink: { appId: 's01.production', route: '/projects/p1/tasks/1024' },
+        updatedAt: new Date().toISOString(),
+      }).success
+    ).toBe(true);
+
+    // Unsafe deepLink route in Todo must be rejected
+    expect(
+      TodoItemSchema.safeParse({
+        id: 'todo-bad',
+        providerId: 's01.production',
+        appId: 's01.production',
+        externalId: 'TASK-999',
+        title: '非法跳转',
+        status: 'pending',
+        sourceLabel: 'S01',
+        deepLink: { appId: 's01.production', route: '//evil.example.com/phish' },
+        updatedAt: new Date().toISOString(),
       }).success
     ).toBe(false);
   });

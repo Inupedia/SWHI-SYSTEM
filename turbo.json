@@ -12,6 +12,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
+      "env": ["DATABASE_URL", "DATABASE_MIGRATION_URL", "INTERNAL_SERVICE_SECRET"],
       "outputs": []
     },
     "dev": {

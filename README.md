@@ -51,23 +51,19 @@ ALLOWED_APP_ORIGINS="http://127.0.0.1:5174" \
 - System Shell：`http://127.0.0.1:5173`（Vite 代理 `/api` 与 `/health` 至 `127.0.0.1:3001`）
 - 独立 Origin SDK 测试应用：`http://127.0.0.1:5174`（由管理员注册并授权后在桌面内打开）
 
-## 一键部署与更新到 `ssh local`（Docker）
+## 一键部署与增量更新（Docker / SSH）
 
-日常修改代码后，在本地工作区根目录运行**一条命令**即可自动增量同步源码到 `ssh local:/srv/data/ydjm-dev/swhi-system`、利用远程 BuildKit 缓存快速构建镜像、自动执行幂等数据库迁移并完成健康检查（PostgreSQL 数据卷与 `.env.local-server` 密钥自动保留）：
+将 [.env.deploy.example](.env.deploy.example) 复制为本地忽略的 `.env.deploy.local` 并填入目标 SSH 主机别名与远端目录（私有内网地址与目录不进入公开仓库）。配置完成后，在项目根目录运行**一条命令**即可增量同步源码、利用远端 BuildKit 缓存构建、自动同步 Nginx 动态 CSP `frame-src` 与 `ALLOWED_APP_ORIGINS`、执行幂等迁移并完成健康检查：
 
 ```bash
 pnpm deploy:local                # 全量增量同步 + 重建 API & Web + 自动迁移 + 健康检查
 pnpm deploy:local:web            # 仅修改前端 UI 时使用（跳过 API/DB，秒级热更新）
 pnpm deploy:local:api            # 仅修改后端 API/迁移时使用（自动执行迁移并更新 API）
-pnpm deploy:local:sdk            # 同时启停独立 Origin SDK 验证应用（:3081，仅测试环境使用）
-pnpm deploy:local -- --status    # 查看 ssh local 容器与健康状态
+pnpm deploy:local:sdk            # 同时启停独立 Origin SDK 验证应用（仅测试环境使用）
+pnpm deploy:local -- --status    # 查看远端容器与健康状态
 pnpm deploy:local -- --logs      # 实时查看容器日志（可追加服务名如 platform-api）
 pnpm deploy:local -- --down      # 停止容器（保留 PostgreSQL 数据卷）
 ```
-
-部署完成后访问：
-- SWHI System：`http://10.20.148.209:3080`
-- 独立 Origin SDK 验证应用（开启 `deploy:local:sdk` 时）：`http://10.20.148.209:3081`
 
 ## 常用验证命令
 

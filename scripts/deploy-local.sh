@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-command incremental Docker deployment to `ssh local` (Ubuntu x86_64)
+# One-command incremental Docker deployment to a configured SSH target (P1-04).
+# Reads private host/dir settings from `.env.deploy.local` (gitignored; see `.env.deploy.example`).
 # Usage:
 #   pnpm deploy:local                # Sync changed files, rebuild & update API + Web, run migrations
-#   pnpm deploy:local:web            # Ultra-fast frontend-only rebuild & hot swap (~5s)
-#   pnpm deploy:local:api            # Ultra-fast API-only rebuild, migrate & hot swap (~6s)
-#   pnpm deploy:local:sdk            # Deploy with optional independent-origin SDK test app (:3081)
+#   pnpm deploy:local:web            # Ultra-fast frontend-only rebuild & hot swap
+#   pnpm deploy:local:api            # Ultra-fast API-only rebuild, migrate & hot swap
+#   pnpm deploy:local:sdk            # Deploy with optional independent-origin SDK test app
 #   pnpm deploy:local -- --status    # Show container status and health
 #   pnpm deploy:local -- --logs      # Tail recent container logs (optional service name)
 #   pnpm deploy:local -- --down      # Stop containers (preserves PostgreSQL data volume)
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SSH_HOST="${SWHI_DEPLOY_HOST:-local}"
-REMOTE_DIR="${SWHI_REMOTE_DIR:-/srv/data/ydjm-dev/swhi-system}"
+if [[ -f "${ROOT_DIR}/.env.deploy.local" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${ROOT_DIR}/.env.deploy.local"
+  set +a
+fi
+
+SSH_HOST="${SWHI_DEPLOY_HOST:-}"
+REMOTE_DIR="${SWHI_REMOTE_DIR:-}"
 SYSTEM_PORT="${SYSTEM_HTTP_PORT:-3080}"
 SDK_PORT="${SDK_TEST_HTTP_PORT:-3081}"
 COMPOSE_FILE="infra/compose.local-server.yml"
 ENV_FILE=".env.local-server"
+
+if [[ -z "$SSH_HOST" || -z "$REMOTE_DIR" ]]; then
+  echo "ERROR: Missing SWHI_DEPLOY_HOST or SWHI_REMOTE_DIR." >&2
+  echo "Copy .env.deploy.example to .env.deploy.local (gitignored) or set env vars." >&2
+  exit 1
+fi
 
 MODE="all"
 WITH_SDK_DEMO=0
@@ -57,7 +71,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      sed -n '4,13p' "$0"
+      sed -n '4,14p' "$0"
       exit 0
       ;;
     *)
@@ -104,11 +118,12 @@ rsync -az --delete \
   --exclude='docs/upstream/screenshots' \
   --exclude='.env' \
   --exclude='.env.local' \
+  --exclude='.env.deploy.local' \
   --exclude='.env.local-server' \
   --exclude='.DS_Store' \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
 
-echo "==> [2/4] Ensuring remote secrets & runtime env (${ENV_FILE}) ..."
+echo "==> [2/4] Ensuring remote secrets, service keys & dynamic CSP env (${ENV_FILE}) ..."
 ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
@@ -124,23 +139,41 @@ if [[ ! -f "$ENV_FILE" ]]; then
   MIGRATOR_PASS="$(openssl rand -hex 20)"
   APP_PASS="$(openssl rand -hex 20)"
   CSRF_SECRET="$(openssl rand -hex 32)"
+  INTERNAL_SECRET="$(openssl rand -hex 32)"
   cat > "$ENV_FILE" <<EOF
-# Auto-generated runtime environment for SWHI System on ssh local (DO NOT COMMIT)
+# Auto-generated runtime environment for SWHI System (DO NOT COMMIT)
 POSTGRES_DB=swhi_system
 POSTGRES_MIGRATOR_USER=swhi_migrator
 POSTGRES_MIGRATOR_PASSWORD=${MIGRATOR_PASS}
 POSTGRES_APP_USER=swhi_app
 POSTGRES_APP_PASSWORD=${APP_PASS}
 SESSION_CSRF_SECRET=${CSRF_SECRET}
+INTERNAL_SERVICE_SECRET=${INTERNAL_SECRET}
 SYSTEM_HTTP_PORT=${SYSTEM_PORT}
 SDK_TEST_HTTP_PORT=${SDK_PORT}
+SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
 TRUSTED_ORIGINS=http://${REMOTE_IP}:${SYSTEM_PORT},http://127.0.0.1:${SYSTEM_PORT},http://localhost:${SYSTEM_PORT}
 ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT}
+CSP_FRAME_SRC_ORIGINS=http://${REMOTE_IP}:${SDK_PORT}
 EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random secrets."
 else
-  echo "    Reusing existing ${ENV_FILE} (DB & session secrets preserved)."
+  # Backfill Phase 1.1 keys cleanly without disturbing existing DB passwords or CSRF secrets
+  if ! grep -q '^INTERNAL_SERVICE_SECRET=' "$ENV_FILE"; then
+    echo "INTERNAL_SERVICE_SECRET=$(openssl rand -hex 32)" >> "$ENV_FILE"
+  fi
+  if ! grep -q '^SYSTEM_PUBLIC_ORIGIN=' "$ENV_FILE"; then
+    echo "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" >> "$ENV_FILE"
+  fi
+  # Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
+  ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+  CSP_VALUE="$(echo "$ALLOWED_LINE" | tr ',' ' ' | xargs || true)"
+  grep -v '^CSP_FRAME_SRC_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
+  echo "CSP_FRAME_SRC_ORIGINS=${CSP_VALUE}" >> "${ENV_FILE}.tmp"
+  mv "${ENV_FILE}.tmp" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; dynamic CSP synced from ALLOWED_APP_ORIGINS)."
 fi
 REMOTE_ENV
 
@@ -157,7 +190,6 @@ cd "$REMOTE_DIR"
 export DOCKER_BUILDKIT=1
 export COMPOSE_DOCKER_CLI_BUILD=1
 
-# Load env for migration URL construction
 set -a
 source "$ENV_FILE"
 set +a
@@ -170,23 +202,22 @@ MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWO
 
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
-  "${DC[@]}" up -d --no-deps system-web
+  "${DC[@]}" up -d --no-deps --force-recreate system-web
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
   "${DC[@]}" build platform-api
-  "${DC[@]}" run --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
-  "${DC[@]}" up -d --no-deps platform-api
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+  "${DC[@]}" up -d --no-deps --force-recreate platform-api
 else
   "${DC[@]}" up -d postgres
   "${DC[@]}" build
-  # Wait for postgres healthy before migrating
   for i in $(seq 1 30); do
     if "${DC[@]}" exec -T postgres pg_isready -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
       break
     fi
     sleep 1
   done
-  "${DC[@]}" run --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
   "${DC[@]}" up -d --remove-orphans
 fi
 REMOTE_DEPLOY
@@ -208,7 +239,7 @@ REMOTE_HEALTH
 
 echo ""
 echo "=========================================================="
-echo " SWHI System deployed on ssh local (${REMOTE_IP})"
+echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP})"
 echo " Web System URL : http://${REMOTE_IP}:${SYSTEM_PORT}"
 if [[ "$WITH_SDK_DEMO" -eq 1 ]]; then
   echo " SDK Test App   : http://${REMOTE_IP}:${SDK_PORT}"

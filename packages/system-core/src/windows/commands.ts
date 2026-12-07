@@ -1,0 +1,387 @@
+import {
+  SafeRelativeRouteSchema,
+  type WindowBounds,
+  type WindowId,
+  type WindowInstance,
+  type WindowRestoreEntry,
+  type WorkArea,
+} from '@swhi/system-contracts';
+import type { ApplicationCommands } from '../applications/commands.js';
+import {
+  findHighestVisibleWindowId,
+  type CommandResult,
+  type CoreCommandContext,
+} from '../core-context.js';
+import { clampWindowBounds, getMaximizedBounds } from './bounds.js';
+
+export interface WindowCommands {
+  focusWindow(windowId: WindowId): CommandResult;
+  moveWindow(windowId: WindowId, position: { x: number; y: number }): CommandResult<WindowBounds>;
+  resizeWindow(windowId: WindowId, bounds: WindowBounds): CommandResult<WindowBounds>;
+  minimizeWindow(windowId: WindowId): CommandResult;
+  maximizeWindow(windowId: WindowId): CommandResult;
+  restoreWindow(windowId: WindowId): CommandResult;
+  closeWindow(windowId: WindowId, options?: { force?: boolean }): CommandResult;
+  minimizeAllWindows(): CommandResult;
+  setWindowTitle(windowId: WindowId, title: string): CommandResult;
+  setWindowRoute(windowId: WindowId, route: string): CommandResult;
+  setWindowDirty(windowId: WindowId, dirty: boolean): CommandResult;
+  updateViewport(workArea: WorkArea): CommandResult;
+  restoreWindows(entries: readonly WindowRestoreEntry[]): CommandResult<{ restoredCount: number }>;
+}
+
+export function createWindowCommands(
+  ctx: CoreCommandContext,
+  apps: ApplicationCommands
+): WindowCommands {
+  const { store, events, ok, fail } = ctx;
+
+  const commands: WindowCommands = {
+    focusWindow(windowId) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (win.mode === 'minimized') {
+        return commands.restoreWindow(windowId);
+      }
+
+      if (state.focusedWindowId === windowId) {
+        return ok(undefined);
+      }
+
+      const zIndex = state.nextZIndex + 1;
+      store.setState({
+        windows: { ...state.windows, [windowId]: { ...win, zIndex } },
+        focusedWindowId: windowId,
+        nextZIndex: zIndex,
+      });
+      events.emit('window.focused', { windowId });
+      return ok(undefined);
+    },
+
+    moveWindow(windowId, position) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (win.mode !== 'normal') {
+        return fail('ACTION_NOT_ALLOWED', 'Only normal windows can be moved');
+      }
+
+      const clamped = clampWindowBounds(
+        { ...win.bounds, x: position.x, y: position.y },
+        state.workArea,
+        { minWidth: win.minWidth, minHeight: win.minHeight }
+      );
+      store.setState({
+        windows: { ...state.windows, [windowId]: { ...win, bounds: clamped } },
+      });
+      events.emit('window.moved', { windowId, bounds: clamped });
+      return ok(clamped);
+    },
+
+    resizeWindow(windowId, bounds) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (win.mode !== 'normal' || !win.resizable) {
+        return fail('ACTION_NOT_ALLOWED', 'Window is not resizable in current state');
+      }
+
+      const clamped = clampWindowBounds(bounds, state.workArea, {
+        minWidth: win.minWidth,
+        minHeight: win.minHeight,
+      });
+      store.setState({
+        windows: { ...state.windows, [windowId]: { ...win, bounds: clamped } },
+      });
+      events.emit('window.resized', { windowId, bounds: clamped });
+      return ok(clamped);
+    },
+
+    minimizeWindow(windowId) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (win.mode === 'minimized') return ok(undefined);
+
+      const updated: WindowInstance = {
+        ...win,
+        mode: 'minimized',
+        restoreMode: win.mode,
+      };
+      const nextWindows = { ...state.windows, [windowId]: updated };
+      const nextFocused =
+        state.focusedWindowId === windowId
+          ? findHighestVisibleWindowId(nextWindows, windowId)
+          : state.focusedWindowId;
+
+      store.setState({
+        windows: nextWindows,
+        focusedWindowId: nextFocused,
+      });
+
+      events.emit('window.minimized', { windowId });
+      if (nextFocused !== state.focusedWindowId) {
+        events.emit('window.focused', { windowId: nextFocused });
+      }
+      return ok(undefined);
+    },
+
+    maximizeWindow(windowId) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (!win.maximizable) {
+        return fail('ACTION_NOT_ALLOWED', 'Window does not support maximize');
+      }
+
+      if (win.mode === 'maximized') {
+        return commands.restoreWindow(windowId);
+      }
+
+      const zIndex = state.nextZIndex + 1;
+      const savedNormal =
+        win.mode === 'normal' ? win.bounds : (win.restoreBounds ?? win.bounds);
+      const updated: WindowInstance = {
+        ...win,
+        mode: 'maximized',
+        restoreBounds: savedNormal,
+        restoreMode: undefined,
+        bounds: getMaximizedBounds(state.workArea),
+        zIndex,
+      };
+
+      store.setState({
+        windows: { ...state.windows, [windowId]: updated },
+        focusedWindowId: windowId,
+        nextZIndex: zIndex,
+      });
+
+      events.emit('window.maximized', { windowId });
+      events.emit('window.focused', { windowId });
+      return ok(undefined);
+    },
+
+    restoreWindow(windowId) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+
+      const zIndex = state.nextZIndex + 1;
+      let targetMode: 'normal' | 'maximized' = 'normal';
+      let targetBounds: WindowBounds;
+      let nextRestoreBounds = win.restoreBounds;
+
+      if (win.mode === 'minimized') {
+        targetMode = win.restoreMode ?? 'normal';
+        targetBounds =
+          targetMode === 'maximized'
+            ? getMaximizedBounds(state.workArea)
+            : clampWindowBounds(win.bounds, state.workArea, {
+                minWidth: win.minWidth,
+                minHeight: win.minHeight,
+              });
+      } else if (win.mode === 'maximized') {
+        targetMode = 'normal';
+        const prevBounds = win.restoreBounds ?? win.bounds;
+        targetBounds = clampWindowBounds(prevBounds, state.workArea, {
+          minWidth: win.minWidth,
+          minHeight: win.minHeight,
+        });
+        nextRestoreBounds = undefined;
+      } else {
+        targetBounds = clampWindowBounds(win.bounds, state.workArea, {
+          minWidth: win.minWidth,
+          minHeight: win.minHeight,
+        });
+      }
+
+      const updated: WindowInstance = {
+        ...win,
+        mode: targetMode,
+        bounds: targetBounds,
+        restoreBounds: nextRestoreBounds,
+        restoreMode: undefined,
+        zIndex,
+      };
+
+      store.setState({
+        windows: { ...state.windows, [windowId]: updated },
+        focusedWindowId: windowId,
+        nextZIndex: zIndex,
+      });
+
+      events.emit('window.restored', { windowId });
+      events.emit('window.focused', { windowId });
+      return ok(undefined);
+    },
+
+    closeWindow(windowId, closeOpts) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (win.dirty && !closeOpts?.force) {
+        return fail('WINDOW_DIRTY', 'Window has unsaved changes; confirm before closing');
+      }
+
+      const nextWindows = { ...state.windows };
+      delete nextWindows[windowId];
+
+      // Terminate instance when its last window closes
+      const hasRemainingForInstance = Object.values(nextWindows).some(
+        (w) => w.instanceId === win.instanceId
+      );
+      const nextInstances = { ...state.instances };
+      if (!hasRemainingForInstance) {
+        delete nextInstances[win.instanceId];
+      }
+
+      const nextFocused =
+        state.focusedWindowId === windowId
+          ? findHighestVisibleWindowId(nextWindows)
+          : state.focusedWindowId;
+
+      const nextActiveContext =
+        state.activeContext?.windowId === windowId ? null : state.activeContext;
+
+      store.setState({
+        windows: nextWindows,
+        instances: nextInstances,
+        focusedWindowId: nextFocused,
+        activeContext: nextActiveContext,
+      });
+
+      events.emit('window.closed', {
+        windowId,
+        appId: win.appId,
+        instanceId: win.instanceId,
+      });
+      if (!hasRemainingForInstance) {
+        events.emit('app.terminated', { appId: win.appId, instanceId: win.instanceId });
+      }
+      if (nextFocused !== state.focusedWindowId) {
+        events.emit('window.focused', { windowId: nextFocused });
+      }
+      return ok(undefined);
+    },
+
+    minimizeAllWindows() {
+      const state = store.getState();
+      const nextWindows: Record<WindowId, WindowInstance> = {};
+      const minimizedIds: WindowId[] = [];
+
+      for (const [id, win] of Object.entries(state.windows)) {
+        if (win.mode !== 'minimized') {
+          nextWindows[id] = { ...win, mode: 'minimized', restoreMode: win.mode };
+          minimizedIds.push(id);
+        } else {
+          nextWindows[id] = win;
+        }
+      }
+
+      store.setState({
+        windows: nextWindows,
+        focusedWindowId: null,
+      });
+
+      for (const id of minimizedIds) {
+        events.emit('window.minimized', { windowId: id });
+      }
+      if (state.focusedWindowId !== null) {
+        events.emit('window.focused', { windowId: null });
+      }
+      return ok(undefined);
+    },
+
+    setWindowTitle(windowId, title) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      const trimmed = title.trim().slice(0, 120);
+      if (!trimmed) return ok(undefined);
+
+      store.setState({
+        windows: { ...state.windows, [windowId]: { ...win, title: trimmed } },
+      });
+      events.emit('window.titleChanged', { windowId, title: trimmed });
+      return ok(undefined);
+    },
+
+    setWindowRoute(windowId, route) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      const parsed = SafeRelativeRouteSchema.safeParse(route);
+      if (!parsed.success) {
+        return fail('INVALID_ROUTE', parsed.error.issues[0]?.message ?? 'Invalid route');
+      }
+
+      store.setState({
+        windows: { ...state.windows, [windowId]: { ...win, route: parsed.data } },
+      });
+      events.emit('window.routeChanged', { windowId, appId: win.appId, route: parsed.data });
+      return ok(undefined);
+    },
+
+    setWindowDirty(windowId, dirty) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      store.setState({
+        windows: { ...state.windows, [windowId]: { ...win, dirty } },
+      });
+      return ok(undefined);
+    },
+
+    updateViewport(workArea) {
+      const state = store.getState();
+      const nextWindows: Record<WindowId, WindowInstance> = {};
+
+      for (const [id, win] of Object.entries(state.windows)) {
+        if (win.mode === 'maximized') {
+          nextWindows[id] = {
+            ...win,
+            bounds: getMaximizedBounds(workArea),
+            restoreBounds: win.restoreBounds
+              ? clampWindowBounds(win.restoreBounds, workArea, {
+                  minWidth: win.minWidth,
+                  minHeight: win.minHeight,
+                })
+              : undefined,
+          };
+        } else {
+          nextWindows[id] = {
+            ...win,
+            bounds: clampWindowBounds(win.bounds, workArea, {
+              minWidth: win.minWidth,
+              minHeight: win.minHeight,
+            }),
+          };
+        }
+      }
+
+      store.setState({
+        workArea,
+        windows: nextWindows,
+      });
+      return ok(undefined);
+    },
+
+    restoreWindows(entries) {
+      let restoredCount = 0;
+      for (const item of entries) {
+        const res = apps.launchApp(item.appId, {
+          route: item.route,
+          bounds: item.bounds,
+          mode: item.mode,
+        });
+        if (res.ok && !res.value.reused) {
+          restoredCount += 1;
+        }
+      }
+      return ok({ restoredCount });
+    },
+  };
+
+  return commands;
+}

@@ -2,9 +2,10 @@
 
 ## 1. 生产部署拓扑（参考 `infra/compose.prod.example.yml`）
 
-- **TLS 反向代理（Nginx unprivileged）**：对外暴露 HTTPS，同源托管 `apps/system/dist` 静态产物并将 `/api/` 与 `/health/` 转发至私网 `platform-api:3001`；强制下发 HSTS、CSP 与 `frame-ancestors 'none'`。
-- **Platform API**：以非 root 用户（`10001:10001`）、只读根文件系统运行；使用最小权限数据库账号 `swhi_app`（无 DDL 权限）；生产环境缺少 `__Host-` Cookie 名、HTTPS `TRUSTED_ORIGINS` 或 `SESSION_CSRF_SECRET` 时主动拒绝启动。
-- **PostgreSQL 16**：位于内部私网，挂载持久卷 `swhi_pgdata_prod`，禁止对公网暴露端口。
+- **TLS 反向代理（Nginx unprivileged + 动态 CSP 模板）**：对外暴露 HTTPS，同源托管 `apps/system/dist` 静态产物并将 `/api/` 与 `/health/` 转发至私网 `platform-api:3001`；强制下发 HSTS、`frame-ancestors 'none'` 以及由 `CSP_FRAME_SRC_ORIGINS`（通过 Nginx `envsubst` 模板自动与 `ALLOWED_APP_ORIGINS` 同步）驱动的动态 `frame-src`。
+- **Platform API**：以非 root 用户（`10001:10001`）、只读根文件系统运行；使用最小权限数据库账号 `swhi_app`（无 DDL 权限）；生产环境缺少 `__Host-` Cookie 名、HTTPS `TRUSTED_ORIGINS` 或 `SESSION_CSRF_SECRET` 时主动拒绝启动；面向业务 BFF 的 Launch Ticket 兑换需显式配置 `INTERNAL_SERVICE_SECRET`。
+- **PostgreSQL 16 与测试库隔离**：位于内部私网，挂载持久卷 `swhi_pgdata_prod`，禁止对公网暴露端口。开发/CI 自动化测试强制运行在以 `_test` 结尾的专用测试库（如 `swhi_system_test`），由 `assertIsolatedTestDatabaseUrl()` 在破坏性清理前拦截任何非测试库连接。
+- **部署环境敏感配置解耦**：私有内网 IP、SSH 别名与目标目录全部收口至被 `.gitignore` 忽略的本地 `.env.deploy.local`（模板见 `.env.deploy.example`），严禁写入受版本控制的公共源码或文档。
 - **严禁事项**：生产环境不得部署 Vite dev server、不得部署 `examples/sdk-test-app`、不得在镜像或代码内预设管理员密码。
 
 ## 2. 初始化与升级流程

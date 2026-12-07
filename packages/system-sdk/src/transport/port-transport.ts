@@ -222,6 +222,7 @@ export function createMessagePortTransport(
 export interface IframeHandshakeOptions extends PortTransportOptions {
   allowedHostOrigins?: readonly string[];
   handshakeTimeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 /**
@@ -241,6 +242,10 @@ export function connectIframePortTransport(
     );
   }
 
+  if (options.signal?.aborted) {
+    return Promise.reject(new WorkspaceSdkError('DISCONNECTED', 'Handshake aborted'));
+  }
+
   const handshakeTimeoutMs = options.handshakeTimeoutMs ?? options.timeoutMs ?? RPC_DEFAULT_TIMEOUT_MS;
 
   return new Promise<RpcTransport>((resolve, reject) => {
@@ -248,8 +253,18 @@ export function connectIframePortTransport(
 
     const cleanup = () => {
       window.removeEventListener('message', onWindowMessage);
+      options.signal?.removeEventListener('abort', onAbort);
       clearTimeout(timer);
     };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new WorkspaceSdkError('DISCONNECTED', 'Handshake aborted'));
+    };
+
+    options.signal?.addEventListener('abort', onAbort, { once: true });
 
     const timer = setTimeout(() => {
       if (settled) return;
@@ -321,18 +336,28 @@ export function connectIframePortTransport(
       parentOrigin = options.allowedHostOrigins[0]!;
     } else if (typeof document !== 'undefined' && document.referrer) {
       try {
-        parentOrigin = new URL(document.referrer).origin;
+        const refOrigin = new URL(document.referrer).origin;
+        // In Chromium, iframe window.location.reload() sets document.referrer to the iframe's own
+        // URL/origin rather than window.parent's origin; never target self-origin for window.parent.
+        if (refOrigin !== window.location.origin) {
+          parentOrigin = refOrigin;
+        }
       } catch {
         parentOrigin = '*';
       }
     }
-    window.parent.postMessage(
-      {
-        protocol: RPC_PROTOCOL,
-        version: RPC_VERSION,
-        kind: 'handshake:ready',
-      },
-      parentOrigin
-    );
+    // Defer handshake:ready by one microtask so synchronous mount->abort->remount cycles
+    // (e.g., React 18 StrictMode with AbortSignal) never emit a stale handshake:ready.
+    queueMicrotask(() => {
+      if (settled || options.signal?.aborted) return;
+      window.parent.postMessage(
+        {
+          protocol: RPC_PROTOCOL,
+          version: RPC_VERSION,
+          kind: 'handshake:ready',
+        },
+        parentOrigin
+      );
+    });
   });
 }

@@ -114,6 +114,17 @@ export function registerCatalogRoutes(
       );
     }
 
+    // P0-03: Explicitly refuse unimplemented trustMode in Phase 1.1
+    if (parsed.data.manifest.trustMode === 'restricted_external') {
+      return sendApiError(
+        reply,
+        400,
+        'UNSUPPORTED_TRUST_MODE',
+        'Phase 1.1 only enables trusted_internal and external_link apps; restricted_external is not yet supported',
+        request.id
+      );
+    }
+
     // In production, forbid registering test category apps into production catalog (plan.md §7.2, T24)
     if (config.nodeEnv === 'production' && parsed.data.manifest.category === 'testing') {
       return sendApiError(
@@ -123,6 +134,25 @@ export function registerCatalogRoutes(
         'Testing apps cannot be registered in production catalog',
         request.id
       );
+    }
+
+    // P1-04: Enforce ALLOWED_APP_ORIGINS allowlist for trusted_internal apps when configured
+    if (
+      parsed.data.manifest.trustMode === 'trusted_internal' &&
+      config.allowedAppOrigins.length > 0
+    ) {
+      const unallowed = parsed.data.manifest.allowedOrigins.find(
+        (origin) => !config.allowedAppOrigins.includes(origin)
+      );
+      if (unallowed) {
+        return sendApiError(
+          reply,
+          400,
+          'ORIGIN_NOT_ALLOWLISTED',
+          `Origin "${unallowed}" is not in platform ALLOWED_APP_ORIGINS`,
+          request.id
+        );
+      }
     }
 
     const res = await pool.query<{ revision: number }>(

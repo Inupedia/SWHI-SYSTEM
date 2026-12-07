@@ -1,3 +1,4 @@
+# Rendered dynamically at Nginx container startup via envsubst (P1-04).
 server {
     listen 8080;
     server_name _;
@@ -5,10 +6,10 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # Allow embedding ONLY by the SWHI System Host on LAN (:3080)
+    # Allow embedding ONLY by the configured SWHI System Host origin
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors http://10.20.148.209:3080; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" always;
 
     location /assets/ {
         expires 1y;

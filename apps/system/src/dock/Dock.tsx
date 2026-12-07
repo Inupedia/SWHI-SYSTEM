@@ -250,7 +250,7 @@ export const Dock: React.FC = () => {
         {dockEntries.length > 0 && (
           <div
             aria-hidden="true"
-            className="shrink-0 self-center rounded-full bg-white/20 dark:bg-white/18"
+            className="shrink-0 self-center rounded-full bg-black/15 dark:bg-white/20"
             style={
               isVertical
                 ? { height: 1, width: Math.round(baseSize * 0.68), margin: '6px 0' }
@@ -294,7 +294,7 @@ export const Dock: React.FC = () => {
 
         <div
           aria-hidden="true"
-          className="shrink-0 self-center rounded-full bg-white/20 dark:bg-white/18"
+          className="shrink-0 self-center rounded-full bg-black/15 dark:bg-white/20"
           style={
             isVertical
               ? { height: 1, width: Math.round(baseSize * 0.68), margin: '6px 0' }
@@ -435,16 +435,17 @@ const DockTile: React.FC<DockTileProps> = ({
         height: smoothSize,
       }}
     >
-      {/* Floating macOS-style label tooltip with subtle caret */}
+        {/* Floating macOS-style label tooltip with crisp contrast on light & dark surfaces */}
       <div
         role="tooltip"
-        className={`pointer-events-none absolute ${tooltipPosClass} z-20 translate-y-1 whitespace-nowrap rounded-lg border border-white/15 bg-neutral-900/88 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100`}
+        data-testid={testId ? `${testId}-tooltip` : undefined}
+        className={`pointer-events-none absolute ${tooltipPosClass} z-50 translate-y-1 whitespace-nowrap rounded-lg border border-white/20 bg-neutral-950/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100`}
       >
         {label}
         {!isVertical && (
           <span
             aria-hidden="true"
-            className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-white/15 bg-neutral-900/88"
+            className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-white/20 bg-neutral-950/95"
           />
         )}
       </div>

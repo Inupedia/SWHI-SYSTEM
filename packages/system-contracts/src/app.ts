@@ -103,8 +103,29 @@ export const AppWindowConfigSchema = z.object({
 });
 export type AppWindowConfig = z.infer<typeof AppWindowConfigSchema>;
 
+export const AppTrustModeSchema = z.enum([
+  'trusted_internal',
+  'restricted_external',
+  'external_link',
+]);
+export type AppTrustMode = z.infer<typeof AppTrustModeSchema>;
+
+export const AppWidgetDeclarationSchema = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  title: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(160).default(''),
+  rendererKind: z.enum(['metric', 'list', 'timeline']),
+  allowedSizes: z.array(z.enum(['sm', 'md', 'lg'])).min(1),
+  defaultSize: z.enum(['sm', 'md', 'lg']),
+  dataProviderKey: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  refreshIntervalMs: z.number().int().min(15_000).max(3_600_000).default(60_000),
+});
+export type AppWidgetDeclaration = z.infer<typeof AppWidgetDeclarationSchema>;
+
 export const AppSandboxPolicySchema = z.object({
-  allowSameOrigin: z.boolean().default(false),
+  // P0-03: Default true because `trusted_internal` independent-origin iframes MUST retain
+  // their real origin (SOP-isolated from Host) to complete exact-origin MessageChannel handshake.
+  allowSameOrigin: z.boolean().default(true),
   allowForms: z.boolean().default(true),
 });
 export type AppSandboxPolicy = z.infer<typeof AppSandboxPolicySchema>;
@@ -120,12 +141,14 @@ export const AppManifestSchema = z
     icon: SafeIconSchema,
     accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     category: AppCategorySchema.default('productivity'),
+    trustMode: AppTrustModeSchema.default('trusted_internal'),
     entry: SafeEntryUrlSchema,
     allowedOrigins: z.array(SafeOriginSchema).min(1).max(8),
     defaultRoute: SafeRelativeRouteSchema.default('/'),
     window: AppWindowConfigSchema.prefault({}),
     sandbox: AppSandboxPolicySchema.prefault({}),
     capabilities: z.array(AppCapabilitySchema).max(16).default([]),
+    widgets: z.array(AppWidgetDeclarationSchema).max(6).default([]),
     sdkVersion: z
       .object({
         min: z.number().int().min(1).max(1),
@@ -133,17 +156,59 @@ export const AppManifestSchema = z
       })
       .refine((v) => v.min <= v.max, 'sdkVersion.min must be <= sdkVersion.max'),
   })
-  .refine(
-    (manifest) => {
-      try {
-        const entryOrigin = new URL(manifest.entry).origin;
-        return manifest.allowedOrigins.includes(entryOrigin);
-      } catch {
-        return false;
+  .superRefine((manifest, ctx) => {
+    try {
+      const entryOrigin = new URL(manifest.entry).origin;
+      if (!manifest.allowedOrigins.includes(entryOrigin)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Manifest entry origin must be included in allowedOrigins',
+          path: ['allowedOrigins'],
+        });
       }
-    },
-    { message: 'Manifest entry origin must be included in allowedOrigins', path: ['allowedOrigins'] }
-  );
+    } catch {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Invalid entry URL',
+        path: ['entry'],
+      });
+    }
+
+    // P0-03: Reject contradictory trustMode / sandbox / capabilities combinations
+    if (manifest.trustMode === 'trusted_internal' && !manifest.sandbox.allowSameOrigin) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'trusted_internal apps require sandbox.allowSameOrigin=true so independent-origin iframes have a non-opaque origin for exact-origin MessageChannel handshake',
+        path: ['sandbox', 'allowSameOrigin'],
+      });
+    }
+
+    if (manifest.trustMode === 'restricted_external') {
+      if (manifest.sandbox.allowSameOrigin) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'restricted_external apps must enforce sandbox.allowSameOrigin=false',
+          path: ['sandbox', 'allowSameOrigin'],
+        });
+      }
+      if (manifest.capabilities.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'restricted_external apps cannot declare SDK capabilities',
+          path: ['capabilities'],
+        });
+      }
+    }
+
+    if (manifest.trustMode === 'external_link' && manifest.capabilities.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'external_link apps open outside iframe host and cannot declare SDK capabilities',
+        path: ['capabilities'],
+      });
+    }
+  });
 
 export type AppManifest = z.infer<typeof AppManifestSchema>;
 

@@ -14,6 +14,7 @@ function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']):
       aliases: [],
       icon: 'icon:terminal',
       category: 'testing',
+      trustMode: 'trusted_internal',
       entry: 'http://127.0.0.1:5174/',
       allowedOrigins: ['http://127.0.0.1:5174'],
       defaultRoute: '/',
@@ -27,7 +28,8 @@ function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']):
         resizable: true,
         maximizable: true,
       },
-      sandbox: { allowSameOrigin: false, allowForms: true },
+      sandbox: { allowSameOrigin: true, allowForms: true },
+      widgets: [],
       capabilities: [
         'window:title',
         'window:control',
@@ -270,5 +272,60 @@ describe('HostRpcBridge — Adversarial RPC & Port Revocation Tests (T14, T15)',
       ch.port2.close();
       expect(bridge.isDisposed()).toBe(true);
     }
+  });
+
+  it('freezes RPC while session is locked and resumes cleanly after unlock (P0-04)', async () => {
+    const handlers = makeHandlers();
+    const bridge = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title']),
+      instanceId: 'inst-lock',
+      windowId: 'win-lock',
+      generation: 2,
+      sessionEpoch: 5,
+      handlers,
+    });
+    const ch = new MessageChannel();
+    bridge.attachPortForTesting(ch.port1);
+
+    // Complete handshake
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: bridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Freeze on lock screen -> RPC must be rejected with UNAUTHORIZED without calling handler
+    bridge.setFrozen(true);
+    expect(bridge.isFrozen()).toBe(true);
+    const frozenRes = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'locked-1',
+      method: 'window.setTitle',
+      payload: { title: '锁屏期间越权改标题' },
+    });
+    expect(frozenRes.ok).toBe(false);
+    expect((frozenRes.error as { code: string }).code).toBe('UNAUTHORIZED');
+    expect(handlers.onSetTitle).not.toHaveBeenCalled();
+
+    // Unfreeze on unlock -> RPC succeeds
+    bridge.setFrozen(false);
+    const resumedRes = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'unlocked-1',
+      method: 'window.setTitle',
+      payload: { title: '解锁后合法标题' },
+    });
+    expect(resumedRes.ok).toBe(true);
+    expect(handlers.onSetTitle).toHaveBeenCalledWith('解锁后合法标题');
+
+    bridge.dispose();
+    ch.port2.close();
   });
 });

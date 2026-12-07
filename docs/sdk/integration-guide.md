@@ -6,9 +6,16 @@
 
 ## 1. 接入架构与信任边界
 
-- 业务应用独立构建、独立部署于受控独立 origin（例如 `https://s01.apps.example.internal`），由 SWHI System 的 `Application Host` 通过沙箱 `iframe` 挂载。
+- 业务应用独立构建、独立部署于受控独立 origin（例如 `https://s01.apps.example.internal`），由 SWHI System 的 `Application Host` 通过沙箱 `iframe` 挂载，且 origin 必须列入部署侧 `ALLOWED_APP_ORIGINS` 白名单（与反向代理 CSP `frame-src` 同步）。
 - 业务应用 **只需安装 `@swhi/system-sdk`**，严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime` 内部源码。
-- **身份与授权边界**：Host 绝不通过 SDK 透传 Cookie、access token 或 refresh token；业务应用的后端接口鉴权必须由业务自身（或未来企业 SSO 联邦）独立保障。
+- **身份与授权边界（见 ADR-011）**：
+  - Host **绝不**通过 SDK 透传平台 Session Cookie、access token 或 refresh token。
+  - `session.getUserSummary()` 仅用于展示当前登录员工姓名/账号，**严禁**作为业务后端接口的认证依据。
+  - 业务系统（如 S01）接入统一身份时，须采用**同站点独立子域 + 服务端一次性的 Launch Assertion Ticket 兑换**（`POST /api/v1/apps/:appId/launch-ticket` → 业务 BFF 后端携带 `X-SWHI-Service-Secret` 调用 `POST /api/v1/internal/launch-tickets/redeem` 原子核销并签发业务自身 `HttpOnly` 会话）或企业统一 OIDC SSO。
+- **显式信任模式（`trustMode`）**：
+  - `trusted_internal`（Phase 1.1 默认支持）：经过审核的独立 Origin 企业内部应用，必须配置 `sandbox.allowSameOrigin: true` 且严禁与宿主同源，允许建立完整受控 SDK 通信。
+  - `external_link`（Phase 1.1 支持）：在新标签页以 `noopener,noreferrer` 打开，不嵌入 iframe、不建立 SDK 通信（`capabilities` 与 `widgets` 必须为空）。
+  - `restricted_external`（Phase 1.1 显式拒绝）：严格隔离的外部应用模式，待后续独立安全评审后再启用。
 - **能力最小权限（Default Deny）**：应用实际可执行的方法取 `Manifest 声明 ∩ 管理员授予 ∩ Host 支持` 交集，未授权调用返回 `WorkspaceSdkError('CAPABILITY_DENIED')`。
 
 ## 2. Manifest 规范（Schema v1）
@@ -25,6 +32,7 @@
   "aliases": ["xiangmu", "s01", "project"],
   "icon": "icon:projects",
   "category": "engineering",
+  "trustMode": "trusted_internal",
   "entry": "https://s01.apps.example.internal/",
   "allowedOrigins": ["https://s01.apps.example.internal"],
   "defaultRoute": "/projects",
@@ -39,21 +47,36 @@
     "maximizable": true
   },
   "sandbox": {
-    "allowSameOrigin": false,
+    "allowSameOrigin": true,
     "allowForms": true
   },
   "capabilities": ["window:title", "window:control", "theme:read", "navigation:receive"],
+  "widgets": [
+    {
+      "id": "s01.notification-summary",
+      "title": "S01 消息概览",
+      "description": "无需打开窗口即可查看 S01 未读动态",
+      "rendererKind": "metric",
+      "allowedSizes": ["sm", "md"],
+      "defaultSize": "sm",
+      "dataProviderKey": "app.notification-summary",
+      "refreshIntervalMs": 30000
+    }
+  ],
   "sdkVersion": { "min": 1, "max": 1 }
 }
 ```
 
-## 3. 快速接入示例
+## 3. 快速接入示例（含 React 18 StrictMode 兼容）
 
 ```ts
 import { createWorkspaceClient, WorkspaceSdkError } from '@swhi/system-sdk';
 
+// 在 React useEffect 中建议传入 AbortController.signal，确保 StrictMode 卸载时安全中止握手
+const ac = new AbortController();
 const client = await createWorkspaceClient({
   timeoutMs: 10_000,
+  signal: ac.signal,
   // 生产环境强烈建议锁定可信桌面 Host origin
   allowedHostOrigins: ['https://workspace.example.internal'],
 });
@@ -68,8 +91,10 @@ const unsubNav = client.navigation.onOpenRoute((route) => {
 
 await client.window.setTitle('项目概况');
 
-// 卸载/页面退出时务必清理资源
+// 卸载/页面退出时务必清理资源；若 iframe 内部调用 window.location.reload()，
+// Host 会自动递增 Window Generation、吊销旧端口并重新建立干净的 MessagePort 握手。
 window.addEventListener('beforeunload', () => {
+  ac.abort();
   unsubTheme();
   unsubNav();
   client.dispose();

@@ -57,6 +57,8 @@ export interface HostRpcBridgeOptions {
   grantedApp: GrantedApp;
   instanceId: string;
   windowId: string;
+  generation?: number;
+  sessionEpoch?: number;
   handlers: HostBridgeHandlers;
   handshakeTimeoutMs?: number;
   maxRequestsPer10s?: number;
@@ -87,6 +89,8 @@ function estimateBytes(value: unknown): number {
 export class HostRpcBridge {
   readonly nonce: string;
   readonly targetOrigin: string;
+  readonly generation: number;
+  readonly sessionEpoch: number;
 
   private readonly opts: HostRpcBridgeOptions;
   private readonly grantedCaps: Set<AppCapability>;
@@ -98,6 +102,7 @@ export class HostRpcBridge {
   private handshakeInitiated = false;
   private handshakeCompleted = false;
   private readyReceived = false;
+  private frozen = false;
   private disposed = false;
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -105,8 +110,24 @@ export class HostRpcBridge {
     this.opts = options;
     this.nonce = generateNonce();
     this.targetOrigin = new URL(options.grantedApp.manifest.entry).origin;
+    this.generation = options.generation ?? 1;
+    this.sessionEpoch = options.sessionEpoch ?? 0;
     this.grantedCaps = new Set(options.grantedApp.grantedCapabilities);
     this.maxReqPer10s = options.maxRequestsPer10s ?? 30;
+  }
+
+  /**
+   * Freezes/unfreezes the bridge when the desktop session is locked/unlocked (P0-04).
+   * While frozen, incoming RPC requests immediately return UNAUTHORIZED without invoking
+   * handlers, and outgoing host events are suppressed.
+   */
+  setFrozen(frozen: boolean): void {
+    if (this.disposed) return;
+    this.frozen = frozen;
+  }
+
+  isFrozen(): boolean {
+    return this.frozen;
   }
 
   /**
@@ -199,7 +220,7 @@ export class HostRpcBridge {
   }
 
   sendEvent(event: RpcEventName, payload: unknown): void {
-    if (this.disposed || !this.channel) return;
+    if (this.disposed || this.frozen || !this.channel) return;
     if (event === 'navigation.openRoute') {
       const route = (payload as { route?: string })?.route;
       if (!route || !SafeRelativeRouteSchema.safeParse(route).success) return;
@@ -326,7 +347,15 @@ export class HostRpcBridge {
       return;
     }
 
-    // 2. Reject any request arriving before valid handshake completes
+    // 2. Reject any request arriving while session is locked (P0-04)
+    if (this.frozen) {
+      if (typeof rawObj.requestId === 'string') {
+        this.replyError(rawObj.requestId, 'UNAUTHORIZED', 'Session is locked; RPC is temporarily frozen');
+      }
+      return;
+    }
+
+    // 2b. Reject any request arriving before valid handshake completes
     if (!this.handshakeCompleted) {
       if (typeof rawObj.requestId === 'string') {
         this.replyError(rawObj.requestId, 'UNAUTHORIZED', 'RPC handshake not completed');
@@ -469,6 +498,8 @@ export class HostRpcBridge {
             return;
           }
           const created = await this.opts.handlers.onCreateNotification(parsed.data);
+          // Guard against stale async completion after dispose/reload/lock/logout (P0-04)
+          if (this.disposed || this.frozen) return;
           this.replyOk(requestId, created);
           return;
         }

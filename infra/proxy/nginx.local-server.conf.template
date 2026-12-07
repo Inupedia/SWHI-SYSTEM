@@ -1,3 +1,5 @@
+# Rendered dynamically at Nginx container startup via envsubst (P1-04).
+# CSP frame-src stays strictly synchronized with Platform API ALLOWED_APP_ORIGINS.
 server {
     listen 8080;
     server_name _;
@@ -5,12 +7,12 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # Security Headers (LAN HTTP staging; production TLS uses nginx.prod.example.conf)
+    # Security Headers (LAN HTTP staging; TLS production uses nginx.prod.example.conf)
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
-    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' http://10.20.148.209:3081; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self';" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' ${CSP_FRAME_SRC_ORIGINS}; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self';" always;
 
     # Same-origin Platform API reverse proxy
     location /api/ {
