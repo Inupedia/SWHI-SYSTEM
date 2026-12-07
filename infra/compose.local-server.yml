@@ -89,6 +89,50 @@ services:
       timeout: 3s
       retries: 10
 
+  # Independent S01 business backend (@swhi/production-api, isolated swhi_production DB)
+  production-api:
+    build:
+      context: ..
+      dockerfile: services/production-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      PRODUCTION_API_HOST: 0.0.0.0
+      PRODUCTION_API_PORT: 3002
+      DATABASE_URL: postgresql://${POSTGRES_PROD_APP_USER:-swhi_prod_app}:${POSTGRES_PROD_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_PROD_DB:-swhi_production}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: s01.production
+      SWHI_SERVICE_ID: s01.production
+      SWHI_SERVICE_SECRET: ${S01_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${S01_PUBLIC_ORIGIN:?required}
+      PROVIDER_TOKEN: ${S01_PROVIDER_TOKEN:?required}
+      TRUSTED_ORIGINS: ${S01_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_s01_session
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
   # S01 Production Management independent-origin enterprise app (Phase 2)
   s01-production:
     build:
@@ -101,7 +145,10 @@ services:
       NGINX_ENVSUBST_FILTER: 'SYSTEM_PUBLIC_ORIGIN'
       SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
     volumes:
-      - ./proxy/nginx.sdk-test-app.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./proxy/nginx.s01-production.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      production-api:
+        condition: service_healthy
     networks:
       - internal
 

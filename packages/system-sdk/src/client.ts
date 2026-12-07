@@ -1,6 +1,8 @@
 import {
   BootInfoSchema,
+  LifecycleStateChangedEventSchema,
   NavigationOpenRouteEventSchema,
+  SdkLaunchTicketSchema,
   SdkNotificationPayloadSchema,
   SdkThemePayloadSchema,
   SdkUserSummarySchema,
@@ -9,6 +11,7 @@ import {
   SetTitlePayloadSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
+  type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
   type SpotlightCommandItem,
@@ -48,6 +51,10 @@ export interface WorkspaceClient {
   };
   readonly session: {
     getUserSummary(): Promise<SdkUserSummary>;
+    getLaunchTicket(): Promise<SdkLaunchTicket>;
+  };
+  readonly lifecycle: {
+    onStateChange(listener: (state: 'active' | 'idle') => void): () => void;
   };
   readonly spotlight: {
     setCommands(commands: SpotlightCommandItem[]): Promise<void>;
@@ -162,6 +169,21 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
       async getUserSummary() {
         const res = await transport.request('session.getUserSummary');
         return SdkUserSummarySchema.parse(res);
+      },
+      async getLaunchTicket() {
+        const res = await transport.request('session.getLaunchTicket');
+        return SdkLaunchTicketSchema.parse(res);
+      },
+    },
+
+    lifecycle: {
+      onStateChange(listener) {
+        return transport.onEvent('lifecycle.stateChanged', (raw) => {
+          const parsed = LifecycleStateChangedEventSchema.safeParse(raw);
+          if (parsed.success) {
+            listener(parsed.data.state);
+          }
+        });
       },
     },
 

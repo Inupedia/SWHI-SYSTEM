@@ -18,6 +18,7 @@ import {
   type RpcErrorCode,
   type RpcEventName,
   type RpcMethod,
+  type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
   type SpotlightCommandItem,
@@ -34,12 +35,14 @@ const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'notification.create': 'notification:create',
   'context.publish': 'context:write',
   'session.getUserSummary': 'session:summary',
+  'session.getLaunchTicket': 'session:summary',
   'spotlight.setCommands': 'navigation:receive',
 };
 
 export interface HostBridgeHandlers {
   getTheme(): SdkThemeState;
   getUserSummary(): SdkUserSummary | null;
+  getLaunchTicket?(): Promise<SdkLaunchTicket>;
   getCurrentRoute(): string;
   onReady(): void;
   onHandshakeFailed(code: RpcErrorCode, message: string): void;
@@ -527,6 +530,17 @@ export class HostRpcBridge {
             return;
           }
           this.replyOk(requestId, user);
+          return;
+        }
+
+        case 'session.getLaunchTicket': {
+          if (!this.opts.handlers.getLaunchTicket) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Launch ticket exchange is not configured');
+            return;
+          }
+          const ticket = await this.opts.handlers.getLaunchTicket();
+          if (this.disposed || this.frozen) return;
+          this.replyOk(requestId, ticket);
           return;
         }
 

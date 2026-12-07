@@ -1,0 +1,57 @@
+import {
+  BusinessSessionStatusResponseSchema,
+  RedeemLaunchTicketResponseSchema,
+  type BusinessSessionStatusResponse,
+  type RedeemLaunchTicketResponse,
+} from '@swhi/system-contracts';
+import type { ProductionApiConfig } from '../config/env.js';
+
+export interface PlatformAuthClient {
+  redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null>;
+  checkBusinessSessionStatus(businessSessionId: string): Promise<BusinessSessionStatusResponse>;
+}
+
+export function createPlatformAuthClient(config: ProductionApiConfig): PlatformAuthClient {
+  const serviceHeaders = {
+    'content-type': 'application/json',
+    'x-swhi-service-id': config.serviceId,
+    'x-swhi-service-secret': config.serviceSecret,
+  };
+
+  return {
+    async redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null> {
+      const res = await fetch(`${config.platformApiInternalUrl}/api/v1/internal/launch-tickets/redeem`, {
+        method: 'POST',
+        headers: serviceHeaders,
+        body: JSON.stringify({
+          ticket,
+          appId: config.appId,
+          audienceOrigin: config.audienceOrigin,
+        }),
+      });
+      if (!res.ok) return null;
+      const body = await res.json();
+      const parsed = RedeemLaunchTicketResponseSchema.safeParse(body);
+      return parsed.success ? parsed.data : null;
+    },
+
+    async checkBusinessSessionStatus(
+      businessSessionId: string
+    ): Promise<BusinessSessionStatusResponse> {
+      const res = await fetch(
+        `${config.platformApiInternalUrl}/api/v1/internal/business-sessions/status`,
+        {
+          method: 'POST',
+          headers: serviceHeaders,
+          body: JSON.stringify({ businessSessionId }),
+        }
+      );
+      if (!res.ok) {
+        return { status: 'inactive' };
+      }
+      const body = await res.json();
+      const parsed = BusinessSessionStatusResponseSchema.safeParse(body);
+      return parsed.success ? parsed.data : { status: 'inactive' };
+    },
+  };
+}

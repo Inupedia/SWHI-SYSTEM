@@ -10,6 +10,9 @@ export type WindowMode = z.infer<typeof WindowModeSchema>;
 export const WindowStatusSchema = z.enum(['loading', 'ready', 'failed']);
 export type WindowStatus = z.infer<typeof WindowStatusSchema>;
 
+export const AppRuntimeStateSchema = z.enum(['active', 'idle', 'unloaded']);
+export type AppRuntimeState = z.infer<typeof AppRuntimeStateSchema>;
+
 export const WindowBoundsSchema = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
@@ -41,6 +44,7 @@ export const WindowInstanceSchema = z.object({
   maximizable: z.boolean().default(true),
   zIndex: z.number().int().min(1),
   status: WindowStatusSchema,
+  runtimeState: AppRuntimeStateSchema.default('active'),
   dirty: z.boolean().default(false),
   route: SafeRelativeRouteSchema.default('/'),
   errorMessage: z.string().optional(),

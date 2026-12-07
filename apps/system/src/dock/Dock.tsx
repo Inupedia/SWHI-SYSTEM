@@ -9,7 +9,7 @@ import {
 } from 'framer-motion';
 import { selectDockEntries } from '@swhi/system-core';
 import { AppIcon } from '@swhi/system-ui';
-import { Pin, PinOff, X } from 'lucide-react';
+import { PauseCircle, Pin, PinOff, X } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
@@ -345,6 +345,23 @@ export const Dock: React.FC = () => {
               {contextMenu.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
               <span>{contextMenu.pinned ? '从程序坞移除' : '固定到程序坞'}</span>
             </button>
+            {contextMenu.windowId &&
+              windows[contextMenu.windowId]?.runtimeState !== 'unloaded' &&
+              !windows[contextMenu.windowId]?.dirty && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid={`dock-suspend-${contextMenu.appId}`}
+                  onClick={() => {
+                    core.unloadWindow(contextMenu.windowId!);
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-primary hover:text-primary-foreground"
+                >
+                  <PauseCircle className="h-3.5 w-3.5" />
+                  <span>挂起释放内存</span>
+                </button>
+              )}
             {contextMenu.windowId && (
               <button
                 type="button"

@@ -1,5 +1,6 @@
 import type {
   AppId,
+  AppRuntimeState,
   InstanceId,
   WindowBounds,
   WindowId,
@@ -30,6 +31,7 @@ export interface SystemEventMap {
   'window.closed': { windowId: WindowId; appId: AppId; instanceId: InstanceId };
   'window.titleChanged': { windowId: WindowId; title: string };
   'window.routeChanged': { windowId: WindowId; appId: AppId; route: string };
+  'window.runtimeStateChanged': { windowId: WindowId; runtimeState: AppRuntimeState };
   'context.published': { windowId: WindowId; appId: AppId; context: WorkspaceContextRef };
   'overlay.changed': { overlay: OverlayKind };
   'session.expired': { reason: string };

@@ -599,6 +599,10 @@ export class WorkspaceController {
     return item;
   }
 
+  async createLaunchTicket(appId: string) {
+    return this.api.createLaunchTicket(appId);
+  }
+
   async markNotificationRead(id: string, read: boolean): Promise<void> {
     const epoch = this.state.sessionEpoch;
     const res = await this.api.markNotificationRead(id, read);

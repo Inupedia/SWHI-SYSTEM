@@ -491,4 +491,38 @@ describe('ServiceContainer — Topological boot, rollback, and reverse dispose',
     const bundles3 = selectActiveAppSpotlightCommands(sys.getState());
     expect(bundles3.map((b) => b.appId)).toEqual(['beta']);
   });
+
+  it('manages 3-state app resource lifecycle (active/idle/unloaded) and protects dirty drafts', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('s01')]);
+    const res = sys.launchApp('s01', { route: '/projects/project-1/stages/stage-1/planning' });
+    if (!res.ok) throw new Error('launch failed');
+    const winId = res.value.window.id;
+
+    expect(sys.getState().windows[winId]?.runtimeState).toBe('active');
+
+    // Minimizing transitions active -> idle
+    sys.minimizeWindow(winId);
+    expect(sys.getState().windows[winId]?.runtimeState).toBe('idle');
+
+    // Dirty window cannot be unloaded
+    sys.setWindowDirty(winId, true);
+    const blocked = sys.unloadWindow(winId);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.code).toBe('WINDOW_DIRTY');
+
+    // Clean window unloads while preserving route & metadata
+    sys.setWindowDirty(winId, false);
+    expect(sys.unloadWindow(winId).ok).toBe(true);
+    const unloaded = sys.getState().windows[winId]!;
+    expect(unloaded.runtimeState).toBe('unloaded');
+    expect(unloaded.route).toBe('/projects/project-1/stages/stage-1/planning');
+
+    // Restoring transitions unloaded -> active and marks loading for clean iframe remount
+    sys.restoreWindow(winId);
+    const restored = sys.getState().windows[winId]!;
+    expect(restored.runtimeState).toBe('active');
+    expect(restored.status).toBe('loading');
+    expect(restored.route).toBe('/projects/project-1/stages/stage-1/planning');
+  });
 });

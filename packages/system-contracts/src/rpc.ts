@@ -38,6 +38,7 @@ export const RpcMethodSchema = z.enum([
   'notification.create',
   'context.publish',
   'session.getUserSummary',
+  'session.getLaunchTicket',
   'spotlight.setCommands',
   'spotlight.open',
 ]);
@@ -48,6 +49,7 @@ export const RpcEventNameSchema = z.enum([
   'navigation.openRoute',
   'window.closeRequested',
   'session.locked',
+  'lifecycle.stateChanged',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
 
@@ -184,3 +186,16 @@ export const SetSpotlightCommandsPayloadSchema = z.object({
   commands: z.array(SpotlightCommandItemSchema).max(60),
 });
 export type SetSpotlightCommandsPayload = z.infer<typeof SetSpotlightCommandsPayloadSchema>;
+
+export const SdkLaunchTicketSchema = z.object({
+  ticket: z.string().min(32).max(128),
+  appId: AppIdSchema,
+  audienceOrigin: z.string().min(1).max(256),
+  expiresAt: z.string().datetime(),
+});
+export type SdkLaunchTicket = z.infer<typeof SdkLaunchTicketSchema>;
+
+export const LifecycleStateChangedEventSchema = z.object({
+  state: z.enum(['active', 'idle']),
+});
+export type LifecycleStateChangedEvent = z.infer<typeof LifecycleStateChangedEventSchema>;

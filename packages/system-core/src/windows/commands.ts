@@ -21,6 +21,7 @@ export interface WindowCommands {
   moveWindow(windowId: WindowId, position: { x: number; y: number }): CommandResult<WindowBounds>;
   resizeWindow(windowId: WindowId, bounds: WindowBounds): CommandResult<WindowBounds>;
   minimizeWindow(windowId: WindowId): CommandResult;
+  unloadWindow(windowId: WindowId): CommandResult;
   maximizeWindow(windowId: WindowId): CommandResult;
   restoreWindow(windowId: WindowId): CommandResult;
   closeWindow(windowId: WindowId, options?: { force?: boolean }): CommandResult;
@@ -107,10 +108,12 @@ export function createWindowCommands(
       if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
       if (win.mode === 'minimized') return ok(undefined);
 
+      const nextRuntimeState = win.runtimeState === 'unloaded' ? 'unloaded' : 'idle';
       const updated: WindowInstance = {
         ...win,
         mode: 'minimized',
         restoreMode: win.mode,
+        runtimeState: nextRuntimeState,
       };
       const nextWindows = { ...state.windows, [windowId]: updated };
       const nextFocused =
@@ -124,6 +127,50 @@ export function createWindowCommands(
       });
 
       events.emit('window.minimized', { windowId });
+      if (nextRuntimeState !== win.runtimeState) {
+        events.emit('window.runtimeStateChanged', { windowId, runtimeState: nextRuntimeState });
+      }
+      if (nextFocused !== state.focusedWindowId) {
+        events.emit('window.focused', { windowId: nextFocused });
+      }
+      return ok(undefined);
+    },
+
+    unloadWindow(windowId) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      // Never unload a window with unsaved drafts (P0-03 draft protection)
+      if (win.dirty) {
+        return fail('WINDOW_DIRTY', 'Window has unsaved changes and cannot be unloaded');
+      }
+      if (win.runtimeState === 'unloaded' && win.mode === 'minimized') {
+        return ok(undefined);
+      }
+
+      const restoreMode = win.mode === 'minimized' ? (win.restoreMode ?? 'normal') : win.mode;
+      const updated: WindowInstance = {
+        ...win,
+        mode: 'minimized',
+        restoreMode,
+        runtimeState: 'unloaded',
+        status: 'loading',
+      };
+      const nextWindows = { ...state.windows, [windowId]: updated };
+      const nextFocused =
+        state.focusedWindowId === windowId
+          ? findHighestVisibleWindowId(nextWindows, windowId)
+          : state.focusedWindowId;
+
+      store.setState({
+        windows: nextWindows,
+        focusedWindowId: nextFocused,
+      });
+
+      if (win.mode !== 'minimized') {
+        events.emit('window.minimized', { windowId });
+      }
+      events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'unloaded' });
       if (nextFocused !== state.focusedWindowId) {
         events.emit('window.focused', { windowId: nextFocused });
       }
@@ -145,6 +192,7 @@ export function createWindowCommands(
       const zIndex = state.nextZIndex + 1;
       const savedNormal =
         win.mode === 'normal' ? win.bounds : (win.restoreBounds ?? win.bounds);
+      const wasUnloaded = win.runtimeState === 'unloaded';
       const updated: WindowInstance = {
         ...win,
         mode: 'maximized',
@@ -152,6 +200,8 @@ export function createWindowCommands(
         restoreMode: undefined,
         bounds: getMaximizedBounds(state.workArea),
         zIndex,
+        runtimeState: 'active',
+        status: wasUnloaded ? 'loading' : win.status,
       };
 
       store.setState({
@@ -161,6 +211,9 @@ export function createWindowCommands(
       });
 
       events.emit('window.maximized', { windowId });
+      if (win.runtimeState !== 'active') {
+        events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'active' });
+      }
       events.emit('window.focused', { windowId });
       return ok(undefined);
     },
@@ -199,6 +252,7 @@ export function createWindowCommands(
         });
       }
 
+      const wasUnloaded = win.runtimeState === 'unloaded';
       const updated: WindowInstance = {
         ...win,
         mode: targetMode,
@@ -206,6 +260,8 @@ export function createWindowCommands(
         restoreBounds: nextRestoreBounds,
         restoreMode: undefined,
         zIndex,
+        runtimeState: 'active',
+        status: wasUnloaded ? 'loading' : win.status,
       };
 
       store.setState({
@@ -215,6 +271,9 @@ export function createWindowCommands(
       });
 
       events.emit('window.restored', { windowId });
+      if (win.runtimeState !== 'active') {
+        events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'active' });
+      }
       events.emit('window.focused', { windowId });
       return ok(undefined);
     },
@@ -279,7 +338,12 @@ export function createWindowCommands(
 
       for (const [id, win] of Object.entries(state.windows)) {
         if (win.mode !== 'minimized') {
-          nextWindows[id] = { ...win, mode: 'minimized', restoreMode: win.mode };
+          nextWindows[id] = {
+            ...win,
+            mode: 'minimized',
+            restoreMode: win.mode,
+            runtimeState: win.runtimeState === 'unloaded' ? 'unloaded' : 'idle',
+          };
           minimizedIds.push(id);
         } else {
           nextWindows[id] = win;

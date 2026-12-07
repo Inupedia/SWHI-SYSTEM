@@ -10,6 +10,7 @@ import { useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
 import { stagePath } from '@/app/utils'
 import { useSystemHostStatus } from './host-status'
+import { checkProductionSession, redeemProductionLaunchTicket } from './production-api'
 
 const WORKSPACE_COMMANDS: ReadonlyArray<{
   id: string
@@ -148,6 +149,7 @@ export function SystemSdkBridge() {
     const ac = new AbortController()
     let unsubRoute: (() => void) | null = null
     let unsubTheme: (() => void) | null = null
+    let unsubLifecycle: (() => void) | null = null
 
     createWorkspaceClient({ timeoutMs: 10_000, signal: ac.signal })
       .then(async (client) => {
@@ -169,7 +171,50 @@ export function SystemSdkBridge() {
           }
         }
 
-        useSystemHostStatus.setState({ hosted: true, connected: true, userSummary })
+        useSystemHostStatus.setState({
+          hosted: true,
+          connected: true,
+          businessAuth: 'sdk_only',
+          runtimeState: 'active',
+          userSummary,
+        })
+
+        // ADR-011: Establish real HttpOnly S01 business session via Launch Assertion Ticket
+        if (boot.capabilities.includes('session:summary')) {
+          void (async () => {
+            const existing = await checkProductionSession()
+            if (ac.signal.aborted) return
+            if (existing?.authenticated) {
+              useSystemHostStatus.setState({
+                businessAuth: 'authenticated',
+                userSummary: {
+                  id: existing.user.id,
+                  displayName: existing.user.displayName,
+                  login: existing.user.login,
+                },
+              })
+              return
+            }
+            try {
+              const issued = await client.session.getLaunchTicket()
+              if (ac.signal.aborted) return
+              const redeemed = await redeemProductionLaunchTicket(issued.ticket)
+              if (ac.signal.aborted) return
+              if (redeemed?.authenticated) {
+                useSystemHostStatus.setState({
+                  businessAuth: 'authenticated',
+                  userSummary: {
+                    id: redeemed.user.id,
+                    displayName: redeemed.user.displayName,
+                    login: redeemed.user.login,
+                  },
+                })
+              }
+            } catch {
+              // Keep sdk_only if backend ticket service is not enabled in local preview
+            }
+          })()
+        }
 
         if (
           boot.initialRoute &&
@@ -183,6 +228,10 @@ export function SystemSdkBridge() {
           applyTheme(next.resolvedTheme, next.reducedMotion)
         })
 
+        unsubLifecycle = client.lifecycle.onStateChange((state) => {
+          useSystemHostStatus.setState({ runtimeState: state })
+        })
+
         unsubRoute = client.navigation.onOpenRoute((route) => {
           if (route && route.startsWith('/')) {
             navigateRef.current(route)
@@ -191,7 +240,12 @@ export function SystemSdkBridge() {
       })
       .catch(() => {
         if (!ac.signal.aborted) {
-          useSystemHostStatus.setState({ hosted: true, connected: false, userSummary: null })
+          useSystemHostStatus.setState({
+            hosted: true,
+            connected: false,
+            businessAuth: 'idle',
+            userSummary: null,
+          })
         }
       })
 
@@ -200,12 +254,13 @@ export function SystemSdkBridge() {
       ac.abort()
       unsubRoute?.()
       unsubTheme?.()
+      unsubLifecycle?.()
       clientRef.current?.dispose()
       clientRef.current = null
       lastTitleRef.current = null
       lastContextRef.current = null
       lastCommandsRef.current = null
-      useSystemHostStatus.setState({ connected: false, userSummary: null })
+      useSystemHostStatus.setState({ connected: false, businessAuth: 'idle', userSummary: null })
     }
   }, [])
 

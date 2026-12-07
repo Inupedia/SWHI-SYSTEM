@@ -54,7 +54,15 @@ flowchart TB
 
 ---
 
-## 四、后续真实后端演进（尚未实施，待用户确认排期）
+## 四、Phase 2.1 纵向业务后端与多应用资源治理（已落地）
 
-- 接入独立 `services/production-api` + PostgreSQL 业务库，按 ADR-011 通过 Launch Ticket 兑换业务独立 `HttpOnly` 会话。
-- 按 ADR-012 接入 S01 实时桌面 Widget Provider 与统一待办汇聚。
+- **独立业务后端 `services/production-api`（`@swhi/production-api`）**：
+  - 仅依赖 `@swhi/system-contracts` 与 `@swhi/production-domain`（复用 `computeTaskCompletionRate`、`validateWbsTree` 作为服务端权威规则，消除领域包闲置）。
+  - 独立 PostgreSQL 数据库 `swhi_production` + 最小权限运行账号 `swhi_prod_app`（与 `swhi_system` 库隔离）。
+  - **ADR-011 统一认证闭环**：Host 通过受控 `MessagePort` 交付 `session.getLaunchTicket()` → `POST /api/v1/auth/redeem-ticket` → 服务端核销并签发 `HttpOnly` 业务会话 Cookie，定期核验平台锁屏/注销状态；S01 顶部状态实时显示 `SWHI 统一认证`。
+  - **P0-01 服务端分页查询**：`GET /api/v1/projects` 实现 PostgreSQL 筛选、排序、分页与任务统计聚合；`GET /api/v1/projects/:projectId` 与 `GET /api/v1/workbench/summary` 按需拉取。
+  - **ADR-012 远程 Provider 网关**：`POST /api/v1/internal/providers/widget-summary` 与 `POST /api/v1/internal/providers/todos` 在 S01 未打开时直接向桌面提供实时在建项目指标与待办聚合。
+- **3 态应用资源生命周期（`active` / `idle` / `unloaded`）**：
+  - 最小化切 `idle` 并经 SDK `lifecycle.stateChanged` 通知应用暂停非必要活动；支持 Dock 右键「挂起释放内存」及 5 分钟空闲自动卸载（`dirty` 未保存草稿严格保护，卸载时移除 iframe 并释放 `MessagePort`，恢复时按原路由重挂载）。
+- **真实性能与集成基线**：见 [phase2-1-baseline.md](../perf/phase2-1-baseline.md) 与 [perf-s01-baseline.mjs](../../scripts/perf-s01-baseline.mjs)。
+- **后续演进边界**：P06–P21 其余细粒度业务写操作仍保留无损本地数据层，按排期逐步迁移至 `services/production-api` PostgreSQL 事务表。

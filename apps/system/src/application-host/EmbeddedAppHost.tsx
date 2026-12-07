@@ -67,24 +67,29 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const isSameOriginConflict =
     grantedApp.manifest.trustMode === 'trusted_internal' && entryOrigin === hostOrigin;
 
-  // Re-mount BOTH iframe and bridge together ONLY when retryApp transitions failed -> loading
-  // OR when manifest revision / granted capabilities materially change (P0-04).
+  const isUnloaded = win.runtimeState === 'unloaded';
+  const prevRuntimeStateRef = useRef(win.runtimeState);
+
+  // Re-mount BOTH iframe and bridge together ONLY when retryApp transitions failed -> loading,
+  // when resuming from `unloaded` -> `active`, OR when manifest revision / granted capabilities change (P0-04, P0-03).
   // Benign catalog refreshes with identical revision & grants must NEVER drop live MessagePorts!
   useEffect(() => {
     const retried = lastStatusRef.current === 'failed' && win.status === 'loading';
+    const resumedFromUnload = prevRuntimeStateRef.current === 'unloaded' && win.runtimeState !== 'unloaded';
     const configChanged = lastAppConfigKeyRef.current !== appConfigKey;
-    if (retried || configChanged) {
+    if (retried || resumedFromUnload || configChanged) {
       initialRouteRef.current = win.route;
       setMountKey((k) => k + 1);
     }
     lastStatusRef.current = win.status;
+    prevRuntimeStateRef.current = win.runtimeState;
     lastAppConfigKeyRef.current = appConfigKey;
-  }, [win.status, win.route, appConfigKey]);
+  }, [win.status, win.route, win.runtimeState, appConfigKey]);
 
   // Create & tear down per-mount HostRpcBridge, supporting seamless iframe reload re-handshake via Window Generation (P0-04)
   useEffect(() => {
     const activeApp = grantedAppRef.current;
-    if (activeApp.manifest.trustMode !== 'trusted_internal' || isSameOriginConflict) {
+    if (isUnloaded || activeApp.manifest.trustMode !== 'trusted_internal' || isSameOriginConflict) {
       return;
     }
 
@@ -122,6 +127,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (snap.session?.status !== 'authenticated' || !snap.session.user) return null;
             const u = snap.session.user;
             return { id: u.id, displayName: u.displayName, login: u.login };
+          },
+          getLaunchTicket: async () => {
+            if (isStale()) {
+              throw new Error('Stale window generation or session epoch');
+            }
+            return workspace.createLaunchTicket(currentApp.manifest.id);
           },
           getCurrentRoute: () => core.getState().windows[win.id]?.route ?? '/',
           onReady: () => {
@@ -252,7 +263,24 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       bridgeRef.current?.dispose();
       bridgeRef.current = null;
     };
-  }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict]);
+  }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict, isUnloaded]);
+
+  // Notify live iframe when runtime state shifts between active <-> idle, and auto-unload clean idle windows after 5 min
+  useEffect(() => {
+    if (win.runtimeState === 'active' || win.runtimeState === 'idle') {
+      bridgeRef.current?.sendEvent('lifecycle.stateChanged', { state: win.runtimeState });
+    }
+    if (win.runtimeState === 'idle' && !win.dirty) {
+      const timer = window.setTimeout(() => {
+        const latest = core.getState().windows[win.id];
+        if (latest && latest.runtimeState === 'idle' && !latest.dirty) {
+          core.unloadWindow(win.id);
+        }
+      }, 5 * 60 * 1000);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [win.runtimeState, win.dirty, win.id, core]);
 
   // Push live theme changes over dedicated MessagePort
   useEffect(() => {
@@ -355,6 +383,17 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             关闭窗口
           </Button>
         </div>
+      </div>
+    );
+  }
+
+  if (isUnloaded) {
+    return (
+      <div
+        data-testid={`app-host-unloaded-${grantedApp.manifest.id}`}
+        className="flex h-full w-full flex-col items-center justify-center gap-2 bg-background p-6 text-center text-muted-foreground"
+      >
+        <span className="text-xs">「{grantedApp.manifest.name}」已挂起释放内存，点击窗口或程序坞图标即可按原路径恢复</span>
       </div>
     );
   }

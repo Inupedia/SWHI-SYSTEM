@@ -4,6 +4,8 @@ import type { SdkUserSummary } from '@swhi/system-sdk'
 export interface SystemHostState {
   hosted: boolean
   connected: boolean
+  businessAuth: 'idle' | 'authenticated' | 'sdk_only'
+  runtimeState: 'active' | 'idle'
   userSummary: SdkUserSummary | null
 }
 
@@ -18,5 +20,7 @@ function detectHosted(): boolean {
 export const useSystemHostStatus = create<SystemHostState>(() => ({
   hosted: detectHosted(),
   connected: false,
+  businessAuth: 'idle',
+  runtimeState: 'active',
   userSummary: null,
 }))

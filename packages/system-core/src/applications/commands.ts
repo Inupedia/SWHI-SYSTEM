@@ -153,12 +153,15 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
                     minHeight: existingWin.minHeight,
                   });
             const routeChanged = launchOpts?.route !== undefined && targetRoute !== existingWin.route;
+            const wasUnloaded = existingWin.runtimeState === 'unloaded';
             const updatedWin: WindowInstance = {
               ...existingWin,
               mode: restoredMode,
               bounds: updatedBounds,
               zIndex,
               route: routeChanged ? targetRoute : existingWin.route,
+              runtimeState: 'active',
+              status: wasUnloaded ? 'loading' : existingWin.status,
             };
 
             store.setState({
@@ -173,6 +176,12 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
 
             if (existingWin.mode === 'minimized') {
               events.emit('window.restored', { windowId: updatedWin.id });
+            }
+            if (existingWin.runtimeState !== 'active') {
+              events.emit('window.runtimeStateChanged', {
+                windowId: updatedWin.id,
+                runtimeState: 'active',
+              });
             }
             if (routeChanged) {
               events.emit('window.routeChanged', {
@@ -230,6 +239,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         maximizable: winCfg.maximizable,
         zIndex,
         status: 'loading',
+        runtimeState: 'active',
         dirty: false,
         route: targetRoute,
       };

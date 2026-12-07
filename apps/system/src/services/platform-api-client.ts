@@ -1,4 +1,5 @@
 import type {
+  CreateLaunchTicketResponse,
   CreateNotificationRequest,
   GrantedApp,
   NotificationItem,
@@ -208,5 +209,12 @@ export class PlatformApiClient {
     if (params?.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return this.request<TodoListResponse>('GET', `/me/todos${suffix}`, { signal });
+  }
+
+  async createLaunchTicket(appId: string): Promise<CreateLaunchTicketResponse> {
+    return this.request<CreateLaunchTicketResponse>(
+      'POST',
+      `/apps/${encodeURIComponent(appId)}/launch-ticket`
+    );
   }
 }

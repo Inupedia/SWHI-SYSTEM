@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
+import { useSystemHostStatus } from '../integration/host-status'
+import { queryServerProjects } from '../integration/production-api'
 import { CURRENT_PERSON, type Database, type PageResult, type Project, type ProjectQuery, type Scenario, type Stage } from '../types/domain'
 interface State {
   data: Database | null
@@ -101,7 +103,13 @@ export const useProduction = create<State>((set, get) => ({
     const version = ++queryVersion
     set({ projectQuery: query, listLoading: true, listError: null })
     try {
-      const list = await productionService.queryProjects(query, get().scenario, get().actorId)
+      let list: PageResult | null = null
+      if (get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated') {
+        list = await queryServerProjects(query)
+      }
+      if (!list) {
+        list = await productionService.queryProjects(query, get().scenario, get().actorId)
+      }
       if (version === queryVersion) set({ list, listLoading: false })
     } catch (error) {
       if (version === queryVersion)

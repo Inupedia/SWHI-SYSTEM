@@ -185,9 +185,45 @@ else
   grep -v '^CSP_FRAME_SRC_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
   echo "CSP_FRAME_SRC_ORIGINS=\"${CSP_VALUE}\"" >> "${ENV_FILE}.tmp"
   mv "${ENV_FILE}.tmp" "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
   echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; S01 origin & dynamic CSP synced)."
 fi
+
+# Ensure S01 Production API isolated DB secrets, Launch Ticket service credentials, and Provider Gateway endpoints
+set_env_var() {
+  local key="$1"
+  local val="$2"
+  grep -v "^${key}=" "$ENV_FILE" > "${ENV_FILE}.tmp" || true
+  printf '%s=%s\n' "$key" "$val" >> "${ENV_FILE}.tmp"
+  mv "${ENV_FILE}.tmp" "$ENV_FILE"
+}
+
+if ! grep -q '^POSTGRES_PROD_DB=' "$ENV_FILE"; then
+  set_env_var "POSTGRES_PROD_DB" "swhi_production"
+fi
+if ! grep -q '^POSTGRES_PROD_APP_USER=' "$ENV_FILE"; then
+  set_env_var "POSTGRES_PROD_APP_USER" "swhi_prod_app"
+fi
+if ! grep -q '^POSTGRES_PROD_APP_PASSWORD=' "$ENV_FILE"; then
+  set_env_var "POSTGRES_PROD_APP_PASSWORD" "$(openssl rand -hex 20)"
+fi
+if ! grep -q '^S01_SERVICE_SECRET=' "$ENV_FILE"; then
+  set_env_var "S01_SERVICE_SECRET" "$(openssl rand -hex 24)"
+fi
+if ! grep -q '^S01_PROVIDER_TOKEN=' "$ENV_FILE"; then
+  set_env_var "S01_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+fi
+set_env_var "S01_PUBLIC_ORIGIN" "${S01_ORIGIN}"
+
+S01_SECRET_VAL="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+S01_TOKEN_VAL="$(grep '^S01_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+S01_SECRET_HASH="$(printf '%s' "$S01_SECRET_VAL" | sha256sum | awk '{print $1}')"
+
+SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\"}]"
+PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"s01.production\",\"id\":\"s01.production.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"s01.production\",\"id\":\"s01.production.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${S01_TOKEN_VAL}\"}]"
+
+set_env_var "INTERNAL_SERVICE_CREDENTIALS" "'${SERVICE_CREDS_JSON}'"
+set_env_var "APP_PROVIDER_ENDPOINTS" "'${PROVIDERS_JSON}'"
+chmod 600 "$ENV_FILE"
 REMOTE_ENV
 
 echo "==> [3/4] Building & updating Docker containers on ${SSH_HOST} (mode=${MODE}, sdk_demo=${WITH_SDK_DEMO}) ..."
@@ -212,23 +248,58 @@ if [[ "$WITH_SDK_DEMO" == "1" ]]; then
   DC+=(--profile sdk-demo)
 fi
 MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+PROD_MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_PROD_DB}"
+
+ensure_production_db() {
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
+    -v prod_db="$POSTGRES_PROD_DB" \
+    -v prod_user="$POSTGRES_PROD_APP_USER" \
+    -v prod_pass="$POSTGRES_PROD_APP_PASSWORD" <<'EOSQL'
+SELECT format('CREATE DATABASE %I', :'prod_db')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'prod_db')\gexec
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', :'prod_user', :'prod_pass')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'prod_user')\gexec
+SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'prod_user', :'prod_pass')\gexec
+EOSQL
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_PROD_DB" \
+    -v prod_db="$POSTGRES_PROD_DB" \
+    -v prod_user="$POSTGRES_PROD_APP_USER" \
+    -v migrator_user="$POSTGRES_MIGRATOR_USER" <<'EOSQL'
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'prod_db', :'prod_user')\gexec
+SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'prod_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'migrator_user', :'prod_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'migrator_user', :'prod_user')\gexec
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'prod_user')\gexec
+SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'prod_user')\gexec
+EOSQL
+}
 
 migrate_platform_api() {
-  "${DC[@]}" stop platform-api
+  "${DC[@]}" stop platform-api || true
   "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+}
+
+migrate_production_api() {
+  ensure_production_db
+  "${DC[@]}" stop production-api || true
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${PROD_MIGRATION_URL}" production-api node services/production-api/dist/scripts/migrate.js
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${PROD_MIGRATION_URL}" production-api node services/production-api/dist/scripts/seed.js
+  ensure_production_db
 }
 
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
 elif [[ "$MODE" == "s01" ]]; then
-  "${DC[@]}" build s01-production
-  "${DC[@]}" up -d --no-deps --force-recreate s01-production
+  "${DC[@]}" build production-api s01-production
+  migrate_production_api
+  "${DC[@]}" up -d --no-deps --force-recreate production-api s01-production
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
-  "${DC[@]}" build platform-api
+  "${DC[@]}" build platform-api production-api
   migrate_platform_api
-  "${DC[@]}" up -d --no-deps --force-recreate platform-api
+  migrate_production_api
+  "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api
 else
   "${DC[@]}" up -d postgres
   "${DC[@]}" build
@@ -239,6 +310,7 @@ else
     sleep 1
   done
   migrate_platform_api
+  migrate_production_api
   "${DC[@]}" up -d --remove-orphans
 fi
 REMOTE_DEPLOY

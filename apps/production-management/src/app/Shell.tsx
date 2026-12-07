@@ -782,10 +782,11 @@ export function Shell() {
             {hostStatus.connected ? (
               <span
                 data-testid="s01-system-connected"
+                data-auth-mode={hostStatus.businessAuth}
                 className="hidden items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-2.5 py-1 text-supporting font-medium text-success sm:inline-flex"
               >
                 <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                已接入 SWHI
+                {hostStatus.businessAuth === 'authenticated' ? 'SWHI 统一认证' : '已接入 SWHI'}
               </span>
             ) : null}
             {!hostStatus.hosted ? (
