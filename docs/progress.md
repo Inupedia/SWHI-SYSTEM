@@ -23,6 +23,11 @@
 - **核心工程**：5 个共享核心包（`@swhi/system-contracts`、`@swhi/system-core`、`@swhi/system-sdk`、`@swhi/system-runtime`、`@swhi/system-ui`）、桌面应用 `apps/system`、真实 PostgreSQL 平台服务 `services/platform-api`（含 `0002_launch_tickets.sql` 迁移、动态 Widget Provider 与 TodoAggregatorService）与独立 Origin SDK 验证应用 `examples/sdk-test-app`。
 - **关键文档**：[`README.md`](../README.md)、[`AGENTS.md`](../AGENTS.md)、[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)、[`docs/architecture/overview.md`](architecture/overview.md)、[`docs/design/design-system.md`](design/design-system.md)、[`docs/sdk/integration-guide.md`](sdk/integration-guide.md)、[`docs/security/threat-model.md`](security/threat-model.md)、[`docs/operations/deployment-and-recovery.md`](operations/deployment-and-recovery.md) 及 ADR-001 至 **ADR-012**。
 
-## 下一阶段交接（Phase 2，本阶段不实施）
+## S8 第二轮评审整改
 
-- System 已具备稳定版本化 SDK、Launch Assertion Ticket 跨应用身份兑换契约、显式 `trustMode`、动态受控 Widget Registry 与独立 `TodoProvider` 契约；后续迁入 **S01** 业务系统时，先按 ADR-011 接入 BFF 票据兑换（或企业 OIDC）与 `@swhi/system-sdk`，再按 ADR-012 注册 S01 后端 Widget Provider 与 Todo Provider，保持 S01 后端独立权限体系，不将 S01 Store 或 Mock 代码复制到 System。
+- [整改计划](sprints/S8-plan.md) · [验收结果](sprints/S8-validation.md)
+- 跨 App 核销按独立服务凭据和 Origin 限制，业务会话绑定使用平台会话族。Widget 按 App 命名空间和数据源归属隔离，受控 HTTP Provider 与 Todo 共享请求治理，刷新失败时显示旧数据时间。
+
+## 下一阶段交接（Phase 2）
+
+- **S01** 业务接入时按 ADR-011 完成 Host 向已握手 iframe 交付票据、S01 BFF 签发业务 Cookie 及逐请求核验平台会话状态，或接入企业 OIDC。按 ADR-012 配置 S01 的 Widget 与 Todo Provider，验证真实业务数据与独立权限体系。

@@ -8,7 +8,7 @@ import { AppCapabilitySchema, AppIdSchema, SafeOriginSchema } from './app.js';
  * - Business backends MUST NEVER trust SDK `session.getUserSummary()` as auth proof.
  * - Platform Session cookies/tokens MUST NEVER be forwarded to iframes.
  * - Tickets are single-use, short-lived (<= 30s), bound to (userId, sessionId, appId, audienceOrigin),
- *   and redeemable ONLY server-to-server by the target business backend with an internal service secret.
+ *   and redeemable ONLY server-to-server by the backend credential for that app and origin.
  */
 export const CreateLaunchTicketResponseSchema = z.object({
   ticket: z.string().min(32).max(128),
@@ -36,6 +36,19 @@ export const RedeemLaunchTicketResponseSchema = z.object({
   appId: AppIdSchema,
   audienceOrigin: SafeOriginSchema,
   grantedCapabilities: z.array(AppCapabilitySchema),
+  businessSessionId: z.string().uuid(),
   sessionExpiresAt: z.string().datetime(),
 });
 export type RedeemLaunchTicketResponse = z.infer<typeof RedeemLaunchTicketResponseSchema>;
+
+export const BusinessSessionStatusRequestSchema = z.object({
+  businessSessionId: z.string().uuid(),
+});
+export type BusinessSessionStatusRequest = z.infer<typeof BusinessSessionStatusRequestSchema>;
+
+export const BusinessSessionStatusResponseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('active'), expiresAt: z.string().datetime() }),
+  z.object({ status: z.literal('locked'), expiresAt: z.string().datetime() }),
+  z.object({ status: z.literal('inactive') }),
+]);
+export type BusinessSessionStatusResponse = z.infer<typeof BusinessSessionStatusResponseSchema>;

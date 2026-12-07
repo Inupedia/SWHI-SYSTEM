@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AppCapabilitySchema, AppIdSchema, AppManifestSchema, GrantedAppSchema } from './app.js';
+import { AppCapabilitySchema, AppIdSchema, AppManifestSchema, GrantedAppSchema, isAppWidgetId } from './app.js';
 import { UserRoleSchema, UserStatusSchema, UserSummarySchema } from './session.js';
 
 export const ApiErrorEnvelopeSchema = z.object({
@@ -46,6 +46,18 @@ export type AdminUpdateUserRequest = z.infer<typeof AdminUpdateUserRequestSchema
 export const AdminUpsertAppRequestSchema = z.object({
   manifest: AppManifestSchema,
   enabled: z.boolean().default(true),
+}).superRefine(({ manifest }, ctx) => {
+  const ids = new Set<string>();
+  manifest.widgets.forEach((widget, index) => {
+    if (!isAppWidgetId(manifest.id, widget.id) || ids.has(widget.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['manifest', 'widgets', index, 'id'],
+        message: 'Widget ID must be unique and use <appId>.<name> with a dot-free local name',
+      });
+    }
+    ids.add(widget.id);
+  });
 });
 export type AdminUpsertAppRequest = z.infer<typeof AdminUpsertAppRequestSchema>;
 

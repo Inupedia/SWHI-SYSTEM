@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import { HealthResponseSchema } from '@swhi/system-contracts';
+import { HealthResponseSchema, MAX_WIDGET_ID_LENGTH } from '@swhi/system-contracts';
 import { LocalAuthProvider, type AuthProvider } from './auth/auth-provider.js';
 import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -17,6 +17,8 @@ import {
 import { resolveActiveSession } from './middleware/session.js';
 import { registerNotificationRoutes } from './notifications/routes.js';
 import { registerPreferencesRoutes } from './preferences/routes.js';
+import { ProviderRunner } from './providers/provider-runner.js';
+import { registerRemoteProviders } from './providers/remote-providers.js';
 import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
 import {
@@ -57,11 +59,13 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
             'req.headers.cookie',
             'req.headers.authorization',
             'req.headers["x-csrf-token"]',
+            'req.headers["x-swhi-service-secret"]',
             'body.password',
           ],
         }
       : false,
     bodyLimit: 128 * 1024, // 128 KiB JSON body limit (plan.md §9.4)
+    routerOptions: { maxParamLength: MAX_WIDGET_ID_LENGTH },
     genReqId: () => crypto.randomUUID(),
   });
 
@@ -74,7 +78,9 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     reply.header('X-Request-Id', request.id);
     if (request.url.startsWith('/api/')) {
       reply.header('Cache-Control', 'no-store');
-      request.activeSession = await resolveActiveSession(pool, config, request);
+      if (!request.url.startsWith('/api/v1/internal/')) {
+        request.activeSession = await resolveActiveSession(pool, config, request);
+      }
     }
   });
 
@@ -124,15 +130,17 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     }
   });
 
-  const widgetProviders = options.widgetProviders ?? createDefaultWidgetProviderRegistry();
-  const todoAggregator = options.todoAggregator ?? new TodoAggregatorService();
+  const widgetProviders = options.widgetProviders ?? createDefaultWidgetProviderRegistry(pool);
+  const providerRunner = new ProviderRunner();
+  const todoAggregator = options.todoAggregator ?? new TodoAggregatorService(providerRunner);
+  registerRemoteProviders(config.remoteProviders, widgetProviders, todoAggregator);
 
   registerAuthRoutes(app, { pool, config, authProvider, authRateLimiter });
   registerLaunchTicketRoutes(app, pool, config);
   registerCatalogRoutes(app, pool, config);
   registerPreferencesRoutes(app, pool, config);
   registerNotificationRoutes(app, pool, config);
-  registerWidgetRoutes(app, pool, config, widgetProviders);
+  registerWidgetRoutes(app, pool, config, widgetProviders, providerRunner);
   registerTodoRoutes(app, pool, config, todoAggregator);
   registerUserAdminRoutes(app, pool, config);
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AdminUpsertAppRequestSchema,
   AppManifestSchema,
   RedeemLaunchTicketRequestSchema,
   SafeRelativeRouteSchema,
@@ -32,6 +33,25 @@ describe('@swhi/system-contracts', () => {
     const parsed = AppManifestSchema.parse(validManifest);
     expect(parsed.id).toBe('example.sdk-test');
     expect(parsed.window.resizable).toBe(true);
+  });
+
+  it('accepts a namespaced widget at the maximum app and local ID lengths', () => {
+    const appId = 'a'.repeat(64);
+    const widgetId = `${appId}.${'w'.repeat(64)}`;
+    const widget = {
+      id: widgetId,
+      title: '项目数',
+      rendererKind: 'metric',
+      allowedSizes: ['sm'],
+      defaultSize: 'sm',
+      dataProviderKey: 'project-count',
+    };
+    expect(AdminUpsertAppRequestSchema.safeParse({
+      manifest: { ...validManifest, id: appId, widgets: [widget] },
+    }).success).toBe(true);
+    expect(UserPreferencesSchema.safeParse({
+      widgets: { items: [{ instanceId: 'some-widget', widgetId, order: 0 }] },
+    }).success).toBe(true);
   });
 
   it('rejects manifest whose entry origin is not in allowedOrigins', () => {

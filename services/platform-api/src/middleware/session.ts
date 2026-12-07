@@ -19,6 +19,7 @@ export function deriveCsrfToken(
 
 export interface ActiveSessionRecord {
   sessionId: string;
+  familyId: string;
   userId: string;
   csrfHash: string;
   expiresAt: Date;
@@ -43,6 +44,7 @@ export async function resolveActiveSession(
   const tokenHash = sha256Hex(rawToken);
   const res = await pool.query<{
     session_id: string;
+    family_id: string;
     user_id: string;
     csrf_hash: string;
     expires_at: Date;
@@ -52,10 +54,11 @@ export async function resolveActiveSession(
     status: UserStatus;
     roles: UserRole[] | null;
   }>(
-    `SELECT s.id AS session_id, s.user_id, s.csrf_hash, s.expires_at, s.locked_at,
+    `SELECT s.id AS session_id, s.family_id, s.user_id, s.csrf_hash, s.expires_at, s.locked_at,
             u.login, u.display_name, u.status,
             COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
      FROM sessions s
+     INNER JOIN session_families f ON f.id = s.family_id AND f.revoked_at IS NULL
      INNER JOIN users u ON u.id = s.user_id
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      WHERE s.token_hash = $1
@@ -70,12 +73,15 @@ export async function resolveActiveSession(
 
   // Enforce live account active status on every request (plan.md §9.4, T05, T22)
   if (row.status !== 'active') {
-    await pool.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1`, [row.session_id]);
+    await pool.query(`UPDATE session_families SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`, [
+      row.family_id,
+    ]);
     return null;
   }
 
   return {
     sessionId: row.session_id,
+    familyId: row.family_id,
     userId: row.user_id,
     csrfHash: row.csrf_hash,
     expiresAt: new Date(row.expires_at),

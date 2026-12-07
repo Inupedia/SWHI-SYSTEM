@@ -110,8 +110,11 @@ export const AppTrustModeSchema = z.enum([
 ]);
 export type AppTrustMode = z.infer<typeof AppTrustModeSchema>;
 
+export const MAX_WIDGET_ID_LENGTH = 129;
+export const WidgetIdSchema = z.string().max(MAX_WIDGET_ID_LENGTH).regex(/^[a-z][a-z0-9._-]+$/);
+
 export const AppWidgetDeclarationSchema = z.object({
-  id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  id: WidgetIdSchema,
   title: z.string().trim().min(1).max(60),
   description: z.string().trim().max(160).default(''),
   rendererKind: z.enum(['metric', 'list', 'timeline']),
@@ -121,6 +124,11 @@ export const AppWidgetDeclarationSchema = z.object({
   refreshIntervalMs: z.number().int().min(15_000).max(3_600_000).default(60_000),
 });
 export type AppWidgetDeclaration = z.infer<typeof AppWidgetDeclarationSchema>;
+
+export function isAppWidgetId(appId: string, widgetId: string): boolean {
+  if (appId === 'system' || !widgetId.startsWith(`${appId}.`)) return false;
+  return /^[a-z0-9_-]{1,64}$/.test(widgetId.slice(appId.length + 1));
+}
 
 export const AppSandboxPolicySchema = z.object({
   // P0-03: Default true because `trusted_internal` independent-origin iframes MUST retain

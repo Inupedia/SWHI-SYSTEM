@@ -2,8 +2,8 @@
 
 ## 1. 生产部署拓扑（参考 `infra/compose.prod.example.yml`）
 
-- **TLS 反向代理（Nginx unprivileged + 动态 CSP 模板）**：对外暴露 HTTPS，同源托管 `apps/system/dist` 静态产物并将 `/api/` 与 `/health/` 转发至私网 `platform-api:3001`；强制下发 HSTS、`frame-ancestors 'none'` 以及由 `CSP_FRAME_SRC_ORIGINS`（通过 Nginx `envsubst` 模板自动与 `ALLOWED_APP_ORIGINS` 同步）驱动的动态 `frame-src`。
-- **Platform API**：以非 root 用户（`10001:10001`）、只读根文件系统运行；使用最小权限数据库账号 `swhi_app`（无 DDL 权限）；生产环境缺少 `__Host-` Cookie 名、HTTPS `TRUSTED_ORIGINS` 或 `SESSION_CSRF_SECRET` 时主动拒绝启动；面向业务 BFF 的 Launch Ticket 兑换需显式配置 `INTERNAL_SERVICE_SECRET`。
+- **TLS 反向代理（Nginx unprivileged）**：对外同源托管 `apps/system/dist`，将公开 `/api/` 与 `/health/` 转发至私网，屏蔽 `/api/v1/internal/`。生产按已批准的应用 Origin 配置 CSP `frame-src`。
+- **Platform API**：以非 root 用户（`10001:10001`）、只读根文件系统运行，使用无 DDL 权限的数据库账号 `swhi_app`。生产启动要求 `__Host-` Cookie 名、HTTPS `TRUSTED_ORIGINS` 和 `SESSION_CSRF_SECRET`。
 - **PostgreSQL 16 与测试库隔离**：位于内部私网，挂载持久卷 `swhi_pgdata_prod`，禁止对公网暴露端口。开发/CI 自动化测试强制运行在以 `_test` 结尾的专用测试库（如 `swhi_system_test`），由 `assertIsolatedTestDatabaseUrl()` 在破坏性清理前拦截任何非测试库连接。
 - **部署环境敏感配置解耦**：私有内网 IP、SSH 别名与目标目录全部收口至被 `.gitignore` 忽略的本地 `.env.deploy.local`（模板见 `.env.deploy.example`），严禁写入受版本控制的公共源码或文档。
 - **严禁事项**：生产环境不得部署 Vite dev server、不得部署 `examples/sdk-test-app`、不得在镜像或代码内预设管理员密码。
@@ -22,6 +22,19 @@ BOOTSTRAP_ADMIN_DISPLAY_NAME="平台管理员" \
 BOOTSTRAP_ADMIN_PASSWORD="<strong-secret>" \
   pnpm bootstrap:admin
 ```
+
+升级时先运行 `0003_session_families.sql` 迁移，再替换 Platform API 实例。该迁移为已有会话回填会话族并保留会话及原绝对到期时间。部署期间应暂停旧版本的认证写入，避免旧写入方继续使用迁移前的会话结构。
+
+### 业务 BFF 凭据与轮换
+
+- `INTERNAL_SERVICE_CREDENTIALS` 接收 JSON 数组。每项包含 `id`、`appId`、`audienceOrigin` 和 `secretHash`，其中 `secretHash` 是随机 256-bit 密钥文本的 SHA-256 小写十六进制摘要。使用 `openssl rand -hex 32` 生成密钥时，对生成的 64 字符文本求摘要，不包含换行。明文密钥由对应 BFF 的密钥库保存，Platform API 保存摘要。服务 ID 与密钥摘要必须分别唯一，受众 Origin 必须列入 `ALLOWED_APP_ORIGINS`。
+- 公共 Nginx 路由屏蔽内部端点。业务 BFF 使用部署方提供的受控私网 TLS 通道，通过 `X-SWHI-Service-Id` 与 `X-SWHI-Service-Secret` 调用 Platform API。注册表默认为空，应用缺少对应凭据时签发接口返回 `503`。从旧版本升级时，移除旧的全局 `INTERNAL_SERVICE_SECRET` 并为每个接入 App 单独配置。
+- 轮换时先为同一 App 与 Origin 发布新 ID 与摘要，待所有 Platform API 实例加载后切换 BFF。发布移除旧 ID 的配置以完成轮换。现有业务会话绑定随 App 和 Origin 继续有效，BFF 改用新凭据即可核验。
+
+### 业务 Provider
+
+- `APP_PROVIDER_ENDPOINTS` 接收 JSON 数组。每项包含 `kind`（`widget` 或 `todo`）、`id`、`appId`、`endpoint` 与 `token`，Todo 另需 `label`。通过密钥库注入每个 App 的随机出站 token，生产端点使用已批准的 HTTPS URL。Widget 的 `id` 对应 Manifest 中的 `dataProviderKey`。
+- Platform API 向固定端点发出 JSON POST，携带 `Authorization: Bearer <token>`。共同字段是 `appId`、`providerId`、`userId`。Widget 额外接收 `widgetId`，返回单个 `WidgetData`。Todo 额外接收 `status`，返回最多 100 个 `TodoItem`。Provider 校验出站 token 和业务数据权限后才读取对应用户的数据。
 
 ## 3. 日常运维操作
 

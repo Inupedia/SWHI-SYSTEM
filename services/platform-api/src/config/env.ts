@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
+import { loadServiceCredentials } from '../auth/service-credentials.js';
+import { loadRemoteProviders } from '../providers/remote-providers.js';
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -14,7 +16,8 @@ const EnvSchema = z.object({
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(1000).default(10),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
   SESSION_CSRF_SECRET: z.string().min(32).optional(),
-  INTERNAL_SERVICE_SECRET: z.string().min(32).optional(),
+  INTERNAL_SERVICE_CREDENTIALS: z.string().default('[]'),
+  APP_PROVIDER_ENDPOINTS: z.string().default('[]'),
 });
 
 export interface PlatformApiConfig {
@@ -26,7 +29,8 @@ export interface PlatformApiConfig {
   sessionCookieName: string;
   cookieSecure: boolean;
   csrfSecret: string;
-  internalServiceSecret: string | null;
+  serviceCredentials: ReturnType<typeof loadServiceCredentials>;
+  remoteProviders: ReturnType<typeof loadRemoteProviders>;
   trustedOrigins: string[];
   allowedAppOrigins: string[];
   businessTimezone: string;
@@ -90,7 +94,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     csrfSecret:
       parsed.SESSION_CSRF_SECRET ??
       crypto.createHash('sha256').update(parsed.DATABASE_URL).digest('hex'),
-    internalServiceSecret: parsed.INTERNAL_SERVICE_SECRET ?? null,
+    serviceCredentials: loadServiceCredentials(parsed.INTERNAL_SERVICE_CREDENTIALS, allowedAppOrigins),
+    remoteProviders: loadRemoteProviders(parsed.APP_PROVIDER_ENDPOINTS, isProd),
     trustedOrigins,
     allowedAppOrigins,
     businessTimezone: parsed.BUSINESS_TIMEZONE,

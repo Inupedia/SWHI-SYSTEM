@@ -5,21 +5,25 @@ import {
   WidgetCatalogResponseSchema,
   WidgetDataResponseSchema,
   WidgetDataSchema,
+  isAppWidgetId,
   type WidgetData,
   type WidgetDefinition,
 } from '@swhi/system-contracts';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
+import { ProviderRunner, whileClientConnected } from '../providers/provider-runner.js';
 
 export interface WidgetProviderContext {
   userId: string;
   widgetId: string;
   sourceAppId: string;
-  pool: Pool;
+  signal: AbortSignal;
 }
 
-export type ServerWidgetDataProvider = (ctx: WidgetProviderContext) => Promise<WidgetData>;
+export type ServerWidgetDataProvider = (ctx: WidgetProviderContext) => Promise<unknown>;
+
+const APP_NOTIFICATION_PROVIDER = 'app.notification-summary';
 
 export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
   {
@@ -83,19 +87,28 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
 export class ServerWidgetProviderRegistry {
   private readonly providers = new Map<string, ServerWidgetDataProvider>();
 
-  register(providerKey: string, handler: ServerWidgetDataProvider): void {
-    this.providers.set(providerKey, handler);
+  constructor(private readonly appNotificationProvider?: ServerWidgetDataProvider) {}
+
+  register(owner: string, providerKey: string, handler: ServerWidgetDataProvider): void {
+    const key = `${owner}:${providerKey}`;
+    if (providerKey === APP_NOTIFICATION_PROVIDER || this.providers.has(key)) {
+      throw new Error(`Widget provider key is reserved or already registered: ${key}`);
+    }
+    this.providers.set(key, handler);
   }
 
-  get(providerKey: string): ServerWidgetDataProvider | undefined {
-    return this.providers.get(providerKey);
+  get(owner: string, providerKey: string): ServerWidgetDataProvider | undefined {
+    if (owner !== 'system' && providerKey === APP_NOTIFICATION_PROVIDER) return this.appNotificationProvider;
+    return this.providers.get(`${owner}:${providerKey}`);
   }
 }
 
-export function createDefaultWidgetProviderRegistry(): ServerWidgetProviderRegistry {
-  const registry = new ServerWidgetProviderRegistry();
+export function createDefaultWidgetProviderRegistry(pool: Pool): ServerWidgetProviderRegistry {
+  const registry = new ServerWidgetProviderRegistry(({ userId, sourceAppId }) =>
+    fetchAppNotificationSummary(pool, userId, sourceAppId)
+  );
 
-  registry.register('system.workspace-metric', async ({ userId, pool }) => {
+  registry.register('system', 'system.workspace-metric', async ({ userId }) => {
     const [appsRes, unreadRes] = await Promise.all([
       pool.query<{ cnt: string }>(
         `SELECT COUNT(*)::text AS cnt
@@ -122,7 +135,7 @@ export function createDefaultWidgetProviderRegistry(): ServerWidgetProviderRegis
     };
   });
 
-  registry.register('system.recent-notifications', async ({ userId, pool }) => {
+  registry.register('system', 'system.recent-notifications', async ({ userId }) => {
     const res = await pool.query<{
       id: string;
       title: string;
@@ -155,7 +168,7 @@ export function createDefaultWidgetProviderRegistry(): ServerWidgetProviderRegis
     };
   });
 
-  registry.register('system.session-timeline', async ({ userId, pool }) => {
+  registry.register('system', 'system.session-timeline', async ({ userId }) => {
     const [grantRes, notifRes] = await Promise.all([
       pool.query<{ cnt: string }>(
         `SELECT COUNT(*)::text AS cnt
@@ -198,54 +211,37 @@ export function createDefaultWidgetProviderRegistry(): ServerWidgetProviderRegis
     };
   });
 
-  // Generic controlled per-app metric provider: any authorized business app whose manifest
-  // declares dataProviderKey = 'app.notification-summary' can surface live backend metrics
-  // on the desktop widget board without opening its iframe window (P1-02).
-  registry.register('app.notification-summary', async ({ userId, sourceAppId, pool }) => {
-    const res = await pool.query<{ cnt: string; unread: string }>(
-      `SELECT COUNT(*)::text AS cnt,
-              COUNT(*) FILTER (WHERE read_at IS NULL)::text AS unread
-       FROM notifications
-       WHERE user_id = $1 AND source_app_id = $2`,
-      [userId, sourceAppId]
-    );
-    const total = res.rows[0]?.cnt ?? '0';
-    const unread = res.rows[0]?.unread ?? '0';
-    return {
-      kind: 'metric',
-      headline: '应用消息概览',
-      value: total,
-      unit: '条应用通知',
-      delta: `未读 ${unread} 条 · 后端受控拉取`,
-      status: Number(unread) > 0 ? 'warning' : 'positive',
-      updatedAt: new Date().toISOString(),
-    };
-  });
-
   return registry;
 }
 
-const PROVIDER_TIMEOUT_MS = 5_000;
-
-async function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('Widget data provider timed out')), timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+// Shared implementation. The authorized catalog supplies the app ID for every invocation.
+async function fetchAppNotificationSummary(pool: Pool, userId: string, sourceAppId: string): Promise<WidgetData> {
+  const res = await pool.query<{ cnt: string; unread: string }>(
+    `SELECT COUNT(*)::text AS cnt,
+              COUNT(*) FILTER (WHERE read_at IS NULL)::text AS unread
+       FROM notifications
+       WHERE user_id = $1 AND source_app_id = $2`,
+    [userId, sourceAppId]
+  );
+  const total = res.rows[0]?.cnt ?? '0';
+  const unread = res.rows[0]?.unread ?? '0';
+  return {
+    kind: 'metric',
+    headline: '应用消息概览',
+    value: total,
+    unit: '条应用通知',
+    delta: `未读 ${unread} 条 · 后端受控拉取`,
+    status: Number(unread) > 0 ? 'warning' : 'positive',
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 export function registerWidgetRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: PlatformApiConfig,
-  providerRegistry: ServerWidgetProviderRegistry
+  providerRegistry: ServerWidgetProviderRegistry,
+  runner: ProviderRunner
 ): void {
   async function loadAuthorizedWidgetsForUser(userId: string): Promise<WidgetDefinition[]> {
     const res = await pool.query<{ id: string; manifest: unknown }>(
@@ -257,12 +253,14 @@ export function registerWidgetRoutes(
       [userId]
     );
 
-    const dynamicWidgets: WidgetDefinition[] = [];
+    const widgets = new Map(BUILTIN_SYSTEM_WIDGETS.map((widget) => [widget.id, widget]));
     for (const row of res.rows) {
       const parsed = AppManifestSchema.safeParse(row.manifest);
-      if (!parsed.success) continue;
+      if (!parsed.success || parsed.data.id !== row.id) continue;
       for (const decl of parsed.data.widgets) {
-        dynamicWidgets.push({
+        if (!isAppWidgetId(row.id, decl.id) || widgets.has(decl.id) ||
+            !providerRegistry.get(row.id, decl.dataProviderKey)) continue;
+        widgets.set(decl.id, {
           id: decl.id,
           source: parsed.data.id,
           title: decl.title,
@@ -277,7 +275,7 @@ export function registerWidgetRoutes(
       }
     }
 
-    return [...BUILTIN_SYSTEM_WIDGETS, ...dynamicWidgets];
+    return [...widgets.values()];
   }
 
   app.get('/api/v1/me/widgets/catalog', async (request, reply) => {
@@ -303,7 +301,7 @@ export function registerWidgetRoutes(
       return sendApiError(reply, 400, 'WIDGET_NO_DATA_PROVIDER', '该小组件为纯本地系统组件', request.id);
     }
 
-    const provider = providerRegistry.get(widget.dataProviderKey);
+    const provider = providerRegistry.get(widget.source, widget.dataProviderKey);
     if (!provider) {
       return sendApiError(
         reply,
@@ -315,17 +313,20 @@ export function registerWidgetRoutes(
     }
 
     try {
-      const rawData = await runWithTimeout(
-        provider({
+      const rawData = await whileClientConnected(reply, (signal) => runner.run(
+        (providerSignal) => provider({
           userId: session.userId,
           widgetId: widget.id,
           sourceAppId: widget.source,
-          pool,
+          signal: providerSignal,
         }),
-        PROVIDER_TIMEOUT_MS
-      );
+        signal
+      ));
+      if (reply.raw.destroyed) return;
       const validated = WidgetDataSchema.safeParse(rawData);
-      if (!validated.success) {
+      if (!validated.success || validated.data.kind !== widget.rendererKind ||
+          (widget.source !== 'system' && validated.data.kind === 'list' &&
+            validated.data.items.some((item) => item.action && item.action.appId !== widget.source))) {
         return sendApiError(reply, 502, 'WIDGET_DATA_INVALID', '小组件数据源返回格式非法', request.id);
       }
 
@@ -337,6 +338,7 @@ export function registerWidgetRoutes(
         })
       );
     } catch {
+      if (reply.raw.destroyed) return;
       return sendApiError(reply, 504, 'WIDGET_PROVIDER_FAILED', '小组件数据拉取失败或超时', request.id);
     }
   });

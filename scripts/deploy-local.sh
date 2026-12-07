@@ -123,7 +123,7 @@ rsync -az --delete \
   --exclude='.DS_Store' \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
 
-echo "==> [2/4] Ensuring remote secrets, service keys & dynamic CSP env (${ENV_FILE}) ..."
+echo "==> [2/4] Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
 ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
@@ -139,7 +139,6 @@ if [[ ! -f "$ENV_FILE" ]]; then
   MIGRATOR_PASS="$(openssl rand -hex 20)"
   APP_PASS="$(openssl rand -hex 20)"
   CSRF_SECRET="$(openssl rand -hex 32)"
-  INTERNAL_SECRET="$(openssl rand -hex 32)"
   cat > "$ENV_FILE" <<EOF
 # Auto-generated runtime environment for SWHI System (DO NOT COMMIT)
 POSTGRES_DB=swhi_system
@@ -148,7 +147,6 @@ POSTGRES_MIGRATOR_PASSWORD=${MIGRATOR_PASS}
 POSTGRES_APP_USER=swhi_app
 POSTGRES_APP_PASSWORD=${APP_PASS}
 SESSION_CSRF_SECRET=${CSRF_SECRET}
-INTERNAL_SERVICE_SECRET=${INTERNAL_SECRET}
 SYSTEM_HTTP_PORT=${SYSTEM_PORT}
 SDK_TEST_HTTP_PORT=${SDK_PORT}
 SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
@@ -159,10 +157,7 @@ EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random secrets."
 else
-  # Backfill Phase 1.1 keys cleanly without disturbing existing DB passwords or CSRF secrets
-  if ! grep -q '^INTERNAL_SERVICE_SECRET=' "$ENV_FILE"; then
-    echo "INTERNAL_SERVICE_SECRET=$(openssl rand -hex 32)" >> "$ENV_FILE"
-  fi
+  # Backfill the public origin without disturbing existing credentials.
   if ! grep -q '^SYSTEM_PUBLIC_ORIGIN=' "$ENV_FILE"; then
     echo "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" >> "$ENV_FILE"
   fi
@@ -200,13 +195,18 @@ if [[ "$WITH_SDK_DEMO" == "1" ]]; then
 fi
 MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}"
 
+migrate_platform_api() {
+  "${DC[@]}" stop platform-api
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+}
+
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
   "${DC[@]}" build platform-api
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+  migrate_platform_api
   "${DC[@]}" up -d --no-deps --force-recreate platform-api
 else
   "${DC[@]}" up -d postgres
@@ -217,7 +217,7 @@ else
     fi
     sleep 1
   done
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+  migrate_platform_api
   "${DC[@]}" up -d --remove-orphans
 fi
 REMOTE_DEPLOY

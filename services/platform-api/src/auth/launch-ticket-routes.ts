@@ -1,29 +1,48 @@
-import crypto from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import {
   AppCapabilitySchema,
   AppIdSchema,
   AppManifestSchema,
+  BusinessSessionStatusRequestSchema,
+  BusinessSessionStatusResponseSchema,
   CreateLaunchTicketResponseSchema,
   RedeemLaunchTicketRequestSchema,
   RedeemLaunchTicketResponseSchema,
   type AppCapability,
+  type RedeemLaunchTicketResponse,
 } from '@swhi/system-contracts';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { generateOpaqueToken, sha256Hex } from './crypto.js';
+import { authenticateService, type ServiceIdentity } from './service-credentials.js';
 
 const LAUNCH_TICKET_TTL_MS = 30_000;
 
-function verifyServiceSecret(provided: string | undefined, expected: string): boolean {
-  if (!provided) return false;
-  const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(expected, 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+function requireService(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  config: PlatformApiConfig
+): ServiceIdentity | null {
+  if (config.serviceCredentials.size === 0) {
+    sendApiError(reply, 503, 'INTERNAL_AUTH_DISABLED', 'No internal service credentials configured', request.id);
+    return null;
+  }
+  const identity = authenticateService(request, config.serviceCredentials);
+  if (!identity) {
+    sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal service credential', request.id);
+  }
+  return identity;
+}
+
+function currentAudienceManifest(manifest: unknown, service: ServiceIdentity) {
+  const parsed = AppManifestSchema.safeParse(manifest);
+  if (!parsed.success || parsed.data.id !== service.appId ||
+      parsed.data.trustMode !== 'trusted_internal' ||
+      new URL(parsed.data.entry).origin !== service.audienceOrigin) return null;
+  return parsed.data;
 }
 
 /**
@@ -49,10 +68,8 @@ export function registerLaunchTicketRoutes(
 
     const grantRes = await pool.query<{
       manifest: unknown;
-      enabled: boolean;
-      allowed_capabilities: string[];
     }>(
-      `SELECT a.manifest, a.enabled, g.allowed_capabilities
+      `SELECT a.manifest
        FROM app_grants g
        INNER JOIN apps a ON a.id = g.app_id
        WHERE g.user_id = $1 AND g.app_id = $2 AND a.enabled = true`,
@@ -76,6 +93,11 @@ export function registerLaunchTicketRoutes(
     }
 
     const audienceOrigin = new URL(parsedManifest.data.entry).origin;
+    if (![...config.serviceCredentials.values()].some(
+      (credential) => credential.appId === validAppId.data && credential.audienceOrigin === audienceOrigin
+    )) {
+      return sendApiError(reply, 503, 'INTERNAL_AUTH_DISABLED', 'No credential configured for this app origin', request.id);
+    }
     const rawTicket = generateOpaqueToken(32);
     const ticketHash = sha256Hex(rawTicket);
     const expiresAt = new Date(Date.now() + LAUNCH_TICKET_TTL_MS);
@@ -108,72 +130,28 @@ export function registerLaunchTicketRoutes(
 
   // Server-to-server atomic single-use redemption endpoint for business app backends (e.g. S01 BFF)
   app.post('/api/v1/internal/launch-tickets/redeem', async (request, reply) => {
-    if (!config.internalServiceSecret) {
-      return sendApiError(
-        reply,
-        503,
-        'INTERNAL_AUTH_DISABLED',
-        'Internal ticket redemption requires INTERNAL_SERVICE_SECRET',
-        request.id
-      );
-    }
-
-    const secretHeader = request.headers['x-swhi-service-secret'];
-    const provided = Array.isArray(secretHeader) ? secretHeader[0] : secretHeader;
-    if (!verifyServiceSecret(provided, config.internalServiceSecret)) {
-      return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal service credential', request.id);
-    }
+    const service = requireService(request, reply, config);
+    if (!service) return;
 
     const parsed = RedeemLaunchTicketRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid ticket redeem payload', request.id);
     }
 
-    const ticketHash = sha256Hex(parsed.data.ticket);
-
-    // Atomic single-use consumption + active unlocked parent session + live grant verification
-    const redeemed = await pool.query<{
-      user_id: string;
-      login: string;
-      display_name: string;
-      user_status: string;
-      session_expires_at: Date;
-      manifest: unknown;
-      allowed_capabilities: string[];
-    }>(
-      `UPDATE app_launch_tickets t
-       SET consumed_at = now()
-       FROM sessions s, users u, apps a, app_grants g
-       WHERE t.ticket_hash = $1
-         AND t.app_id = $2
-         AND t.audience_origin = $3
-         AND t.consumed_at IS NULL
-         AND t.expires_at > now()
-         AND s.id = t.session_id
-         AND s.revoked_at IS NULL
-         AND s.locked_at IS NULL
-         AND s.expires_at > now()
-         AND u.id = t.user_id
-         AND u.status = 'active'
-         AND a.id = t.app_id
-         AND a.enabled = true
-         AND g.user_id = t.user_id
-         AND g.app_id = t.app_id
-       RETURNING u.id AS user_id, u.login, u.display_name, u.status AS user_status,
-                 s.expires_at AS session_expires_at, a.manifest, g.allowed_capabilities`,
-      [ticketHash, parsed.data.appId, parsed.data.audienceOrigin]
-    );
-
-    const row = redeemed.rows[0];
-    if (!row) {
+    const matchesIdentity = parsed.data.appId === service.appId &&
+      parsed.data.audienceOrigin === service.audienceOrigin;
+    const redeemed = matchesIdentity
+      ? await redeemLaunchTicket(pool, service, sha256Hex(parsed.data.ticket), request.id)
+      : null;
+    if (!redeemed) {
       await recordAuditEvent(pool, {
         actorId: null,
         action: 'auth.launch_ticket.redeem',
         targetType: 'app',
-        targetId: parsed.data.appId,
+        targetId: service.appId,
         outcome: 'denied',
         requestId: request.id,
-        metadata: { audienceOrigin: parsed.data.audienceOrigin },
+        metadata: { audienceOrigin: service.audienceOrigin },
       });
       return sendApiError(
         reply,
@@ -184,42 +162,115 @@ export function registerLaunchTicketRoutes(
       );
     }
 
-    const rolesRes = await pool.query<{ role_name: string }>(
+    return reply.code(200).send(redeemed);
+  });
+
+  app.post('/api/v1/internal/business-sessions/status', async (request, reply) => {
+    const service = requireService(request, reply, config);
+    if (!service) return;
+    const parsed = BusinessSessionStatusRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid business session identifier', request.id);
+    }
+    const result = await pool.query<{ locked_at: Date | null; expires_at: Date; manifest: unknown }>(
+      `SELECT s.locked_at, s.expires_at, a.manifest
+       FROM business_session_bindings b
+       JOIN session_families f ON f.id = b.family_id AND f.revoked_at IS NULL
+       JOIN sessions s ON s.family_id = f.id AND s.revoked_at IS NULL AND s.expires_at > now()
+       JOIN users u ON u.id = f.user_id AND u.status = 'active'
+       JOIN apps a ON a.id = b.app_id AND a.enabled = true
+       JOIN app_grants g ON g.user_id = f.user_id AND g.app_id = a.id
+       WHERE b.id = $1 AND b.app_id = $2 AND b.audience_origin = $3`,
+      [parsed.data.businessSessionId, service.appId, service.audienceOrigin]
+    );
+    const row = result.rows[0];
+    return reply.send(BusinessSessionStatusResponseSchema.parse(
+      row && currentAudienceManifest(row.manifest, service)
+        ? { status: row.locked_at ? 'locked' : 'active', expiresAt: row.expires_at.toISOString() }
+        : { status: 'inactive' }
+    ));
+  });
+}
+
+async function redeemLaunchTicket(
+  pool: Pool,
+  service: ServiceIdentity,
+  ticketHash: string,
+  requestId: string
+): Promise<RedeemLaunchTicketResponse | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const redeemed = await client.query<{
+      user_id: string;
+      login: string;
+      display_name: string;
+      family_id: string;
+      expires_at: Date;
+      manifest: unknown;
+      allowed_capabilities: string[];
+    }>(
+      `UPDATE app_launch_tickets t SET consumed_at = now()
+       FROM sessions s, session_families f, users u, apps a, app_grants g
+       WHERE t.ticket_hash = $1 AND t.app_id = $2 AND t.audience_origin = $3
+         AND t.consumed_at IS NULL AND t.expires_at > now()
+         AND s.id = t.session_id AND s.user_id = t.user_id
+         AND s.revoked_at IS NULL AND s.locked_at IS NULL AND s.expires_at > now()
+         AND f.id = s.family_id AND f.revoked_at IS NULL
+         AND u.id = t.user_id AND u.status = 'active'
+         AND a.id = t.app_id AND a.enabled = true
+         AND g.user_id = t.user_id AND g.app_id = t.app_id
+       RETURNING u.id AS user_id, u.login, u.display_name, s.family_id,
+                 s.expires_at, a.manifest, g.allowed_capabilities`,
+      [ticketHash, service.appId, service.audienceOrigin]
+    );
+    const row = redeemed.rows[0];
+    const manifest = row && currentAudienceManifest(row.manifest, service);
+    if (!row || !manifest) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const roles = await client.query<{ role_name: string }>(
       `SELECT role_name FROM user_roles WHERE user_id = $1 ORDER BY role_name ASC`,
       [row.user_id]
     );
-
-    const parsedManifest = AppManifestSchema.safeParse(row.manifest);
-    const declared = parsedManifest.success ? parsedManifest.data.capabilities : [];
-    const grantedSet = new Set(
-      row.allowed_capabilities.filter((c): c is AppCapability => AppCapabilitySchema.safeParse(c).success)
+    const binding = await client.query<{ id: string }>(
+      `INSERT INTO business_session_bindings (family_id, user_id, app_id, audience_origin)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [row.family_id, row.user_id, service.appId, service.audienceOrigin]
     );
-    const effectiveCapabilities = declared.filter((c) => grantedSet.has(c));
-
-    await recordAuditEvent(pool, {
+    const granted = new Set(row.allowed_capabilities.filter(
+      (capability): capability is AppCapability => AppCapabilitySchema.safeParse(capability).success
+    ));
+    const response = RedeemLaunchTicketResponseSchema.parse({
+      verified: true,
+      user: {
+        id: row.user_id,
+        login: row.login,
+        displayName: row.display_name,
+        roles: roles.rows.map((role) => role.role_name),
+      },
+      appId: service.appId,
+      audienceOrigin: service.audienceOrigin,
+      grantedCapabilities: manifest.capabilities.filter((capability) => granted.has(capability)),
+      businessSessionId: binding.rows[0]!.id,
+      sessionExpiresAt: row.expires_at.toISOString(),
+    });
+    await recordAuditEvent(client, {
       actorId: row.user_id,
       action: 'auth.launch_ticket.redeem',
       targetType: 'app',
-      targetId: parsed.data.appId,
+      targetId: service.appId,
       outcome: 'success',
-      requestId: request.id,
-      metadata: { audienceOrigin: parsed.data.audienceOrigin },
+      requestId,
+      metadata: { audienceOrigin: service.audienceOrigin },
     });
-
-    return reply.code(200).send(
-      RedeemLaunchTicketResponseSchema.parse({
-        verified: true,
-        user: {
-          id: row.user_id,
-          login: row.login,
-          displayName: row.display_name,
-          roles: rolesRes.rows.map((r) => r.role_name),
-        },
-        appId: parsed.data.appId,
-        audienceOrigin: parsed.data.audienceOrigin,
-        grantedCapabilities: effectiveCapabilities,
-        sessionExpiresAt: new Date(row.session_expires_at).toISOString(),
-      })
-    );
-  });
+    await client.query('COMMIT');
+    return response;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }

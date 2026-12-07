@@ -179,7 +179,7 @@ export function registerUserAdminRoutes(
       // Immediately revoke all active sessions when disabling user or resetting password (plan.md §9.4, T05, T22)
       if (parsed.data.status === 'disabled' || parsed.data.password !== undefined) {
         await client.query(
-          `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
+          `UPDATE session_families SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
           [idRes.data]
         );
       }

@@ -131,7 +131,7 @@ export const WidgetBoard: React.FC = () => {
         items: [
           ...prev.widgets.items,
           {
-            instanceId: `w-${widgetId.replace(/[^a-z0-9]/gi, '-')}-${Date.now().toString(36)}`,
+            instanceId: `w-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`,
             widgetId: def.id,
             size: def.defaultSize,
             order: prev.widgets.items.length,

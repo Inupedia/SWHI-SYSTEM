@@ -98,7 +98,7 @@ async function seedE2eDatabase() {
       ],
       widgets: [
         {
-          id: 'sdk-test.app-summary',
+          id: 'example.sdk-test.app-summary',
           title: 'SDK 应用受控指标',
           description: '无需打开窗口即可拉取授权业务指标',
           rendererKind: 'metric',
@@ -149,10 +149,56 @@ async function loginAs(page: Page, login: string, password: string) {
   await expect(page).toHaveURL(/\/desktop$/);
 }
 
+async function searchForSdkApp(page: Page) {
+  await page.keyboard.press('Control+k');
+  const input = page.getByTestId('spotlight-input');
+  await expect(input).toBeFocused();
+  await input.fill('yanzheng');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await expect(page.getByRole('option', { selected: true })
+    .getByTestId('spotlight-item-app:example.sdk-test')).toBeVisible();
+}
+
 test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hardening)', () => {
   test.beforeEach(async () => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
     await seedE2eDatabase();
+  });
+
+  test('retains timestamped widget data across a failed refresh and retries without overlapping', async ({ page }) => {
+    await page.clock.install();
+    await loginAs(page, ALICE_LOGIN, ALICE_PASS);
+    await page.getByTestId('widget-add-trigger').click();
+    await page.getByTestId('widget-add-option-example.sdk-test.app-summary').click();
+    const card = page.getByTestId('widget-card-example.sdk-test.app-summary');
+    await expect(card.getByText('应用消息概览')).toBeVisible();
+
+    // Fault-inject the browser transport after the initial real Platform API response.
+    const widgetDataUrl = '**/api/v1/me/widgets/example.sdk-test.app-summary/data';
+    let refreshes = 0;
+    let failRefresh!: () => void;
+    const refreshFailure = new Promise<void>((resolve) => { failRefresh = resolve; });
+    await page.route(widgetDataUrl, async (route) => {
+      refreshes += 1;
+      await refreshFailure;
+      await route.abort('failed');
+    });
+    try {
+      await page.clock.fastForward(31_000);
+      await expect.poll(() => refreshes).toBe(1);
+      await page.clock.fastForward(31_000);
+      expect(refreshes).toBe(1);
+    } finally {
+      failRefresh();
+    }
+
+    const staleStatus = card.getByRole('status');
+    await expect(staleStatus).toContainText('刷新失败 · 旧数据');
+    await expect(staleStatus.locator('time')).toHaveAttribute('datetime', /T.*Z$/);
+    await expect(card.getByText('应用消息概览')).toBeVisible();
+    await page.unroute(widgetDataUrl);
+    await card.getByRole('button', { name: '重试' }).click();
+    await expect(staleStatus).toHaveCount(0);
   });
 
   test('full desktop lifecycle: auth, lock/unlock, preferences, offline app widgets, Dock tooltip contrast, iframe reload & lock freeze, live revocation & DOM cleanup', async ({
@@ -228,8 +274,8 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await expect(page.getByTestId('widget-card-system.workspace-metric')).toBeVisible();
 
     await page.getByTestId('widget-add-trigger').click();
-    await page.getByTestId('widget-add-option-sdk-test.app-summary').click();
-    const appWidgetCard = page.getByTestId('widget-card-sdk-test.app-summary');
+    await page.getByTestId('widget-add-option-example.sdk-test.app-summary').click();
+    const appWidgetCard = page.getByTestId('widget-card-example.sdk-test.app-summary');
     await expect(appWidgetCard).toBeVisible();
     await expect(appWidgetCard).toContainText('条应用通知', { timeout: 8000 });
     // Confirm the owning business app window was NEVER opened while fetching its authorized widget data
@@ -255,10 +301,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-launchpad-${browserName}-1366x768.png`) });
     await page.keyboard.press('Escape');
 
-    await page.keyboard.press('Control+k');
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible();
-    await page.getByTestId('spotlight-input').fill('yanzheng');
-    await expect(page.getByTestId('spotlight-item-app:example.sdk-test')).toBeVisible();
+    await searchForSdkApp(page);
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-spotlight-${browserName}-1366x768.png`) });
     await page.keyboard.press('Enter');
@@ -363,8 +406,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     // P2: Real browser multi-cycle iframe/window open-close DOM & resource cleanup check (Chromium)
     if (browserName === 'chromium') {
       for (let cycle = 0; cycle < 8; cycle += 1) {
-        await page.keyboard.press('Control+k');
-        await page.getByTestId('spotlight-input').fill('yanzheng');
+        await searchForSdkApp(page);
         await page.keyboard.press('Enter');
         await expect(winLocator).toBeVisible();
         await expect(iframe.getByTestId('sdk-status-badge')).toHaveText('已连接宿主', { timeout: 10_000 });
@@ -384,15 +426,14 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
       await page.setViewportSize({ width: 1366, height: 768 });
 
       // P0-04: Live admin permission revocation automatically closes active window & removes revoked widget
-      await page.keyboard.press('Control+k');
-      await page.getByTestId('spotlight-input').fill('yanzheng');
+      await searchForSdkApp(page);
       await page.keyboard.press('Enter');
       await expect(winLocator).toBeVisible();
       await revokeAliceAppGrant('example.sdk-test');
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
       await expect(winLocator).not.toBeVisible({ timeout: 8000 });
       await expect(page.getByTestId('dock-app-example.sdk-test')).not.toBeVisible({ timeout: 8000 });
-      await expect(page.getByTestId('widget-card-sdk-test.app-summary')).not.toBeVisible({ timeout: 8000 });
+      await expect(page.getByTestId('widget-card-example.sdk-test.app-summary')).not.toBeVisible({ timeout: 8000 });
     }
 
     // T07 & T08: User Bob in isolated context sees ZERO apps (empty state), own default theme, and none of Alice's notifications

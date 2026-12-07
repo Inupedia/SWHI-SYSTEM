@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
 import { buildPlatformApiApp, type PlatformApiInstance } from './app.js';
+import { sha256Hex } from './auth/crypto.js';
 import { loadConfig } from './config/env.js';
 import { assertIsolatedTestDatabaseUrl } from './db/test-db-guard.js';
 import { bootstrapAdmin } from './scripts/bootstrap-admin.js';
 import { runMigrations } from './scripts/migrate.js';
 import { TodoAggregatorService } from './todos/todo-routes.js';
+import { ProviderRunner } from './providers/provider-runner.js';
 
 const MIGRATION_URL =
   process.env.DATABASE_MIGRATION_URL ||
@@ -14,6 +16,17 @@ const APP_DB_URL =
   process.env.DATABASE_URL ||
   'postgresql://swhi_app:swhi_dev_app_password@127.0.0.1:54329/swhi_system_test';
 const ORIGIN = 'http://127.0.0.1:5173';
+const APP_ORIGIN = 'http://127.0.0.1:5174';
+const TEST_CREDENTIALS = [
+  { id: 'sdk-current', appId: 'example.sdk-test', audienceOrigin: APP_ORIGIN, secret: 'a'.repeat(43) },
+  { id: 'sdk-next', appId: 'example.sdk-test', audienceOrigin: APP_ORIGIN, secret: 'b'.repeat(43) },
+  { id: 'other-current', appId: 'other.app', audienceOrigin: APP_ORIGIN, secret: 'c'.repeat(43) },
+] as const;
+
+const serviceHeaders = ({ id, secret }: typeof TEST_CREDENTIALS[number]) => ({
+  'x-swhi-service-id': id,
+  'x-swhi-service-secret': secret,
+});
 
 function extractCookie(res: { headers: Record<string, unknown> }, name: string): string | null {
   const raw = res.headers['set-cookie'];
@@ -68,6 +81,18 @@ describe('Platform API configuration security (T24)', () => {
       assertIsolatedTestDatabaseUrl('postgresql://swhi_migrator:pw@127.0.0.1:54329/swhi_system_test')
     ).toBe('swhi_system_test');
   });
+
+  it('rejects service credentials reused across apps', () => {
+    const [first, , other] = TEST_CREDENTIALS;
+    expect(() => loadConfig({
+      DATABASE_URL: APP_DB_URL,
+      ALLOWED_APP_ORIGINS: APP_ORIGIN,
+      INTERNAL_SERVICE_CREDENTIALS: JSON.stringify([first, other].map(({ secret: _secret, ...credential }) => ({
+        ...credential,
+        secretHash: sha256Hex(first.secret),
+      }))),
+    })).toThrow(/unique IDs and secret hashes/);
+  });
 });
 
 describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08, T16, T18, T22)', () => {
@@ -102,8 +127,11 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
       NODE_ENV: 'test',
       DATABASE_URL: APP_DB_URL,
       TRUSTED_ORIGINS: ORIGIN,
-      ALLOWED_APP_ORIGINS: 'http://127.0.0.1:5174',
-      INTERNAL_SERVICE_SECRET: 'internal-service-secret-for-test-only-0123456789',
+      ALLOWED_APP_ORIGINS: APP_ORIGIN,
+      INTERNAL_SERVICE_CREDENTIALS: JSON.stringify(TEST_CREDENTIALS.map(({ secret, ...credential }) => ({
+        ...credential,
+        secretHash: sha256Hex(secret),
+      }))),
       LOGIN_RATE_LIMIT_MAX: '5',
       LOGIN_RATE_LIMIT_WINDOW_MS: '60000',
     });
@@ -531,7 +559,7 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
           capabilities: ['window:title', 'theme:read', 'notification:create'],
           widgets: [
             {
-              id: 'sdk-test.workspace-probe',
+              id: 'example.sdk-test.workspace-probe',
               title: 'SDK 应用受控指标',
               description: '无需打开窗口即可拉取授权业务指标',
               rendererKind: 'metric',
@@ -547,6 +575,27 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
       },
     });
     expect(upsertSdk.statusCode).toBe(200);
+    const sdkManifest = upsertSdk.json().manifest;
+    const scopedWidget = sdkManifest.widgets[0];
+    const crossNamespace = await api.app.inject({
+      method: 'PUT',
+      url: '/api/v1/admin/apps/example.sdk-test',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: {
+        manifest: { ...sdkManifest, widgets: [{ ...scopedWidget, id: 'other.app.workspace-probe' }] },
+      },
+    });
+    expect(crossNamespace.statusCode).toBe(400);
+    const foreignProvider = await api.app.inject({
+      method: 'PUT',
+      url: '/api/v1/admin/apps/example.sdk-test',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: { manifest: { ...sdkManifest, widgets: [
+        scopedWidget,
+        { ...scopedWidget, id: 'example.sdk-test.foreign', dataProviderKey: 'system.workspace-metric' },
+      ] } },
+    });
+    expect(foreignProvider.statusCode).toBe(200);
 
     // Grant example.sdk-test to admin
     const grantAdmin = await api.app.inject({
@@ -562,69 +611,92 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
     expect(grantAdmin.statusCode).toBe(200);
 
     // P0-02: Mint single-use Launch Assertion Ticket and redeem server-to-server
-    const ticketRes = await api.app.inject({
+    const mint = (cookie = adminCookie, csrf = adminCsrf) => api.app.inject({
       method: 'POST',
       url: '/api/v1/apps/example.sdk-test/launch-ticket',
-      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      headers: { origin: ORIGIN, cookie, 'x-csrf-token': csrf },
     });
+    const ticketRes = await mint();
     expect(ticketRes.statusCode).toBe(201);
     const { ticket, audienceOrigin } = ticketRes.json() as { ticket: string; audienceOrigin: string };
     expect(audienceOrigin).toBe('http://127.0.0.1:5174');
 
-    // Wrong internal service secret -> 401
-    const badSvc = await api.app.inject({
+    const [currentKey, nextKey, otherKey] = TEST_CREDENTIALS;
+    const redeem = (
+      headers: Record<string, string>,
+      payload: object = { ticket, appId: 'example.sdk-test', audienceOrigin }
+    ) => api.app.inject({
       method: 'POST',
       url: '/api/v1/internal/launch-tickets/redeem',
-      headers: { 'x-swhi-service-secret': 'wrong-secret' },
-      payload: { ticket, appId: 'example.sdk-test', audienceOrigin },
+      headers,
+      payload,
     });
-    expect(badSvc.statusCode).toBe(401);
+    expect((await redeem({ ...serviceHeaders(currentKey), 'x-swhi-service-secret': nextKey.secret })).statusCode).toBe(401);
+    expect((await redeem(serviceHeaders(otherKey))).statusCode).toBe(401);
+    expect((await redeem(serviceHeaders(otherKey), { ticket, appId: otherKey.appId, audienceOrigin })).statusCode).toBe(401);
+    expect((await redeem({ ...serviceHeaders(currentKey), origin: ORIGIN })).statusCode).toBe(401);
+    expect((await redeem(serviceHeaders(currentKey), {
+      ticket, appId: currentKey.appId, audienceOrigin: 'https://other.example.com',
+    })).statusCode).toBe(401);
 
-    // Wrong audienceOrigin -> 401 (does NOT consume ticket for wrong audience)
-    const wrongOrigin = await api.app.inject({
-      method: 'POST',
-      url: '/api/v1/internal/launch-tickets/redeem',
-      headers: { 'x-swhi-service-secret': 'internal-service-secret-for-test-only-0123456789' },
-      payload: { ticket, appId: 'example.sdk-test', audienceOrigin: 'https://evil.example.com' },
-    });
-    expect(wrongOrigin.statusCode).toBe(401);
-
-    // Legitimate BFF server-to-server redemption succeeds ONCE
-    const redeemOk = await api.app.inject({
-      method: 'POST',
-      url: '/api/v1/internal/launch-tickets/redeem',
-      headers: { 'x-swhi-service-secret': 'internal-service-secret-for-test-only-0123456789' },
-      payload: { ticket, appId: 'example.sdk-test', audienceOrigin },
-    });
-    expect(redeemOk.statusCode).toBe(200);
-    const redeemed = redeemOk.json() as { verified: boolean; user: { login: string }; grantedCapabilities: string[] };
+    // Overlapping rotation credentials can both authenticate; the ticket can still succeed only once.
+    const attempts = await Promise.all([redeem(serviceHeaders(currentKey)), redeem(serviceHeaders(nextKey))]);
+    expect(attempts.map((attempt) => attempt.statusCode).sort()).toEqual([200, 401]);
+    const redeemed = attempts.find((attempt) => attempt.statusCode === 200)!.json();
     expect(redeemed.verified).toBe(true);
     expect(redeemed.user.login).toBe('admin.test');
     expect(redeemed.grantedCapabilities).toContain('window:title');
 
-    // Replay of same ticket -> 401
-    const replay = await api.app.inject({
+    const businessStatus = async (credential = nextKey as typeof TEST_CREDENTIALS[number]) => {
+      const response = await api.app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/business-sessions/status',
+        headers: serviceHeaders(credential),
+        payload: { businessSessionId: redeemed.businessSessionId },
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json();
+    };
+    expect(await businessStatus()).toEqual({ status: 'active', expiresAt: redeemed.sessionExpiresAt });
+    expect(await businessStatus(otherKey)).toEqual({ status: 'inactive' });
+    const mintedBeforeLock = await mint();
+    expect(mintedBeforeLock.statusCode).toBe(201);
+    const pendingTicket = mintedBeforeLock.json();
+    const lock = await api.app.inject({
       method: 'POST',
-      url: '/api/v1/internal/launch-tickets/redeem',
-      headers: { 'x-swhi-service-secret': 'internal-service-secret-for-test-only-0123456789' },
-      payload: { ticket, appId: 'example.sdk-test', audienceOrigin },
+      url: '/api/v1/auth/lock',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
     });
-    expect(replay.statusCode).toBe(401);
+    expect(lock.statusCode).toBe(200);
+    expect((await businessStatus()).status).toBe('locked');
+    expect((await redeem(serviceHeaders(nextKey), pendingTicket)).statusCode).toBe(401);
+    const unlock = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/unlock',
+      headers: { origin: ORIGIN, cookie: adminCookie, 'x-csrf-token': adminCsrf },
+      payload: { password: 'AdminStrongPassword!2026' },
+    });
+    expect(unlock.statusCode).toBe(200);
+    const rotatedCookie = extractCookie(unlock, 'swhi_dev_session')!;
+    expect(rotatedCookie).not.toBe(adminCookie);
+    expect(await businessStatus(currentKey)).toEqual({ status: 'active', expiresAt: redeemed.sessionExpiresAt });
+    expect((await redeem(serviceHeaders(nextKey), pendingTicket)).statusCode).toBe(401);
 
     // P1-02: App-declared widget appears in dynamic catalog and returns live validated data
     const widgetCat = await api.app.inject({
       method: 'GET',
       url: '/api/v1/me/widgets/catalog',
-      headers: { cookie: adminCookie },
+      headers: { cookie: rotatedCookie },
     });
     expect(widgetCat.statusCode).toBe(200);
     const widgets = (widgetCat.json() as { widgets: Array<{ id: string }> }).widgets;
-    expect(widgets.some((w) => w.id === 'sdk-test.workspace-probe')).toBe(true);
+    expect(widgets.some((w) => w.id === 'example.sdk-test.workspace-probe')).toBe(true);
+    expect(widgets.some((w) => w.id === 'example.sdk-test.foreign')).toBe(false);
 
     const widgetData = await api.app.inject({
       method: 'GET',
-      url: '/api/v1/me/widgets/sdk-test.workspace-probe/data',
-      headers: { cookie: adminCookie },
+      url: '/api/v1/me/widgets/example.sdk-test.workspace-probe/data',
+      headers: { cookie: rotatedCookie },
     });
     expect(widgetData.statusCode).toBe(200);
     expect((widgetData.json() as { data: { kind: string; headline: string } }).data.kind).toBe('metric');
@@ -633,13 +705,13 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
     const todosRes = await api.app.inject({
       method: 'GET',
       url: '/api/v1/me/todos',
-      headers: { cookie: adminCookie },
+      headers: { cookie: rotatedCookie },
     });
     expect(todosRes.statusCode).toBe(200);
     expect((todosRes.json() as { items: unknown[]; providers: unknown[] }).items).toEqual([]);
 
     // P1-03: TodoAggregatorService enforces app authorization, ownership & error isolation
-    const aggregator = new TodoAggregatorService();
+    const aggregator = new TodoAggregatorService(new ProviderRunner(40, 2));
     aggregator.registerProvider({
       id: 's01.prod',
       appId: 's01.production',
@@ -673,6 +745,18 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
         },
       ],
     });
+    let didCancel = false;
+    aggregator.registerProvider({
+      id: 'hanging.provider',
+      appId: 'example.sdk-test',
+      label: '超时数据源',
+      fetchUserTodos: ({ signal }) => new Promise<never>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          didCancel = true;
+          reject(signal.reason);
+        }, { once: true });
+      }),
+    });
     aggregator.registerProvider({
       id: 'broken.provider',
       appId: 'example.sdk-test',
@@ -690,5 +774,15 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
     expect(aggOut.items).toHaveLength(1);
     expect(aggOut.items[0]!.id).toBe('t1');
     expect(aggOut.providers.find((p) => p.id === 'broken.provider')?.status).toBe('degraded');
+    expect(aggOut.providers.find((p) => p.id === 'hanging.provider')?.status).toBe('degraded');
+    expect(didCancel).toBe(true);
+
+    const logout = await api.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/logout',
+      headers: { origin: ORIGIN, cookie: rotatedCookie, 'x-csrf-token': unlock.json().csrfToken },
+    });
+    expect(logout.statusCode).toBe(200);
+    expect(await businessStatus()).toEqual({ status: 'inactive' });
   });
 });

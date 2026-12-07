@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AppIdSchema } from './app.js';
+import { AppIdSchema, MAX_WIDGET_ID_LENGTH } from './app.js';
 import { WindowRestoreEntrySchema } from './window.js';
 
 export const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
@@ -22,7 +22,7 @@ export type WidgetSize = z.infer<typeof WidgetSizeSchema>;
 
 export const WidgetLayoutItemSchema = z.object({
   instanceId: z.string().min(2).max(64),
-  widgetId: z.string().min(2).max(64),
+  widgetId: z.string().min(2).max(MAX_WIDGET_ID_LENGTH),
   size: WidgetSizeSchema.default('sm'),
   order: z.number().int().min(0).max(50),
   config: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),

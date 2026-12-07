@@ -11,7 +11,7 @@
 - **身份与授权边界（见 ADR-011）**：
   - Host **绝不**通过 SDK 透传平台 Session Cookie、access token 或 refresh token。
   - `session.getUserSummary()` 仅用于展示当前登录员工姓名/账号，**严禁**作为业务后端接口的认证依据。
-  - 业务系统（如 S01）接入统一身份时，须采用**同站点独立子域 + 服务端一次性的 Launch Assertion Ticket 兑换**（`POST /api/v1/apps/:appId/launch-ticket` → 业务 BFF 后端携带 `X-SWHI-Service-Secret` 调用 `POST /api/v1/internal/launch-tickets/redeem` 原子核销并签发业务自身 `HttpOnly` 会话）或企业统一 OIDC SSO。
+  - 业务系统（如 S01）接入统一身份时，使用企业 OIDC SSO 或同站点独立子域的 Launch Assertion Ticket。业务 BFF 通过独立服务凭据核销票据，并在每次受保护请求前核验业务会话状态。Host 向业务 iframe 交付票据、BFF 签发业务 Cookie 与端到端验收随 S01 实际接入完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-s01-auth.md)。
 - **显式信任模式（`trustMode`）**：
   - `trusted_internal`（Phase 1.1 默认支持）：经过审核的独立 Origin 企业内部应用，必须配置 `sandbox.allowSameOrigin: true` 且严禁与宿主同源，允许建立完整受控 SDK 通信。
   - `external_link`（Phase 1.1 支持）：在新标签页以 `noopener,noreferrer` 打开，不嵌入 iframe、不建立 SDK 通信（`capabilities` 与 `widgets` 必须为空）。

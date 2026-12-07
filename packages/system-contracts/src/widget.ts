@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { AppIdSchema, SafeRelativeRouteSchema } from './app.js';
+import { AppIdSchema, SafeRelativeRouteSchema, WidgetIdSchema } from './app.js';
 import { WidgetSizeSchema } from './preferences.js';
 
 export const WidgetRendererKindSchema = z.enum(['clock', 'calendar', 'metric', 'list', 'timeline']);
 export type WidgetRendererKind = z.infer<typeof WidgetRendererKindSchema>;
 
 export const WidgetDefinitionSchema = z.object({
-  id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  id: WidgetIdSchema,
   source: z.union([z.literal('system'), AppIdSchema]),
   title: z.string().trim().min(1).max(60),
   description: z.string().trim().max(160).default(''),
@@ -26,7 +26,7 @@ export const WidgetCatalogResponseSchema = z.object({
 export type WidgetCatalogResponse = z.infer<typeof WidgetCatalogResponseSchema>;
 
 export const WidgetDataResponseSchema = z.object({
-  widgetId: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  widgetId: WidgetIdSchema,
   source: z.union([z.literal('system'), AppIdSchema]),
   data: z.unknown(),
 });

@@ -76,9 +76,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
 
     // Revoke any existing session cookie presented on login (session fixation prevention)
     if (request.activeSession) {
-      await pool.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1`, [
-        request.activeSession.sessionId,
-      ]);
+      await revokeSessionFamily(pool, request.activeSession.familyId);
     }
 
     const rawToken = generateOpaqueToken(32);
@@ -88,8 +86,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     const expiresAt = new Date(Date.now() + config.sessionTtlMs);
 
     const inserted = await pool.query<{ id: string }>(
-      `INSERT INTO sessions (token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `WITH family AS (
+         INSERT INTO session_families (user_id) VALUES ($2) RETURNING id
+       )
+       INSERT INTO sessions (token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent, family_id)
+       SELECT $1, $2, $3, $4, $5, $6, id FROM family
        RETURNING id`,
       [
         tokenHash,
@@ -163,9 +164,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     if (!requireMutationProtection(request, reply, config, session)) return;
 
     if (session) {
-      await pool.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1`, [
-        session.sessionId,
-      ]);
+      await revokeSessionFamily(pool, session.familyId);
       await recordAuditEvent(pool, {
         actorId: session.userId,
         action: 'auth.logout',
@@ -266,12 +265,22 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     let newSessionId: string;
     try {
       await client.query('BEGIN');
-      await client.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1`, [
-        session.sessionId,
-      ]);
+      const family = await client.query(
+        `SELECT id FROM session_families WHERE id = $1 AND revoked_at IS NULL FOR UPDATE`,
+        [session.familyId]
+      );
+      const previous = family.rowCount === 1 && (await client.query(
+        `UPDATE sessions SET revoked_at = now()
+         WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`,
+        [session.sessionId]
+      )).rowCount === 1;
+      if (!previous) {
+        await client.query('ROLLBACK');
+        return sendApiError(reply, 401, 'UNAUTHENTICATED', 'Authentication required', request.id);
+      }
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO sessions (token_hash, user_id, csrf_hash, expires_at, locked_at, ip_address, user_agent)
-         VALUES ($1, $2, $3, $4, NULL, $5, $6)
+        `INSERT INTO sessions (token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent, family_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id`,
         [
           nextTokenHash,
@@ -280,6 +289,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
           session.expiresAt,
           request.ip,
           String(request.headers['user-agent'] ?? '').slice(0, 200),
+          session.familyId,
         ]
       );
       newSessionId = inserted.rows[0]!.id;
@@ -314,4 +324,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       })
     );
   });
+}
+
+async function revokeSessionFamily(pool: Pool, familyId: string): Promise<void> {
+  await pool.query(`UPDATE session_families SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`, [
+    familyId,
+  ]);
 }

@@ -10,6 +10,7 @@ import {
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
+import { ProviderRunner, whileClientConnected } from '../providers/provider-runner.js';
 
 /**
  * P1-03: Unified Business Todo Provider interface (ADR-012).
@@ -20,13 +21,16 @@ export interface BusinessTodoProvider {
   readonly id: string;
   readonly appId: string;
   readonly label: string;
-  fetchUserTodos(ctx: { userId: string; status: 'open' | 'all' }): Promise<TodoItem[]>;
+  fetchUserTodos(ctx: { userId: string; status: 'open' | 'all'; signal: AbortSignal }): Promise<unknown[]>;
 }
 
 export class TodoAggregatorService {
   private readonly providers = new Map<string, BusinessTodoProvider>();
 
+  constructor(private readonly runner = new ProviderRunner()) {}
+
   registerProvider(provider: BusinessTodoProvider): void {
+    if (this.providers.has(provider.id)) throw new Error(`Todo provider already registered: ${provider.id}`);
     this.providers.set(provider.id, provider);
   }
 
@@ -36,6 +40,7 @@ export class TodoAggregatorService {
     status: 'open' | 'all';
     appIdFilter?: string;
     limit: number;
+    signal?: AbortSignal;
   }): Promise<{ items: TodoItem[]; providers: TodoProviderDescriptor[]; fetchedAt: string }> {
     const activeProviders = [...this.providers.values()].filter((p) => {
       if (!input.grantedAppIds.has(p.appId)) return false;
@@ -43,21 +48,24 @@ export class TodoAggregatorService {
       return true;
     });
 
-    const descriptors: TodoProviderDescriptor[] = [];
     const collected: TodoItem[] = [];
 
-    await Promise.all(
-      activeProviders.map(async (provider) => {
+    const descriptors = await Promise.all(
+      activeProviders.map(async (provider): Promise<TodoProviderDescriptor> => {
+        const descriptor = { id: provider.id, appId: provider.appId, label: provider.label };
         try {
-          const rawItems = await provider.fetchUserTodos({
+          const rawItems = await this.runner.run((signal) => provider.fetchUserTodos({
             userId: input.userId,
             status: input.status,
-          });
+            signal,
+          }), input.signal);
           for (const candidate of rawItems) {
             const parsed = TodoItemSchema.safeParse(candidate);
             if (!parsed.success) continue;
             // Enforce strict provider ownership: a provider may only emit items for its own appId
-            if (parsed.data.appId !== provider.appId || parsed.data.deepLink.appId !== provider.appId) {
+            if (parsed.data.providerId !== provider.id ||
+                parsed.data.appId !== provider.appId ||
+                parsed.data.deepLink.appId !== provider.appId) {
               continue;
             }
             if (
@@ -68,20 +76,13 @@ export class TodoAggregatorService {
             }
             collected.push(parsed.data);
           }
-          descriptors.push({
-            id: provider.id,
-            appId: provider.appId,
-            label: provider.label,
-            status: 'ok',
-          });
+          return { ...descriptor, status: 'ok' };
         } catch {
-          descriptors.push({
-            id: provider.id,
-            appId: provider.appId,
-            label: provider.label,
+          return {
+            ...descriptor,
             status: 'degraded',
             errorMessage: '业务待办数据源暂时不可用',
-          });
+          };
         }
       })
     );
@@ -120,13 +121,15 @@ export function registerTodoRoutes(
     );
     const grantedAppIds = new Set(grantRes.rows.map((r) => r.app_id));
 
-    const result = await aggregator.aggregateForUser({
+    const result = await whileClientConnected(reply, (signal) => aggregator.aggregateForUser({
       userId: session.userId,
       grantedAppIds,
       status: parsedQuery.data.status,
       appIdFilter: parsedQuery.data.appId,
       limit: parsedQuery.data.limit,
-    });
+      signal,
+    }));
+    if (reply.raw.destroyed) return;
 
     return reply.code(200).send(TodoListResponseSchema.parse(result));
   });
