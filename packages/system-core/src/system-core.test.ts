@@ -4,6 +4,7 @@ import {
   clampWindowBounds,
   computeWorkArea,
   createSystem,
+  selectActiveAppSpotlightCommands,
   selectDockEntries,
   selectFocusedWindow,
   selectGrantedApps,
@@ -458,5 +459,36 @@ describe('ServiceContainer — Topological boot, rollback, and reverse dispose',
     c6.register({ id: 'sess', scope: 'session' });
     c6.register({ id: 'proc', scope: 'process', dependencies: ['sess'] });
     expect(() => c6.getTopologicalOrder('process')).toThrow(/cannot depend on session/);
+  });
+
+  it('registers app-scoped Spotlight commands, prioritizes focused window, and cleans up on close', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('alpha'), makeApp('beta')]);
+    const aRes = sys.launchApp('alpha');
+    const bRes = sys.launchApp('beta');
+    if (!aRes.ok || !bRes.ok) throw new Error('launch failed');
+
+    expect(
+      sys.setWindowCommands(aRes.value.window.id, [
+        { id: 'a-1', title: 'Alpha Board', group: 'Workspace', keywords: ['board'], route: '/board' },
+      ]).ok
+    ).toBe(true);
+    expect(
+      sys.setWindowCommands(bRes.value.window.id, [
+        { id: 'b-1', title: 'Beta Gantt', group: 'Planning', keywords: ['gantt'], route: '/gantt' },
+      ]).ok
+    ).toBe(true);
+
+    const bundles1 = selectActiveAppSpotlightCommands(sys.getState());
+    expect(bundles1.map((b) => b.appId)).toEqual(['beta', 'alpha']);
+    expect(bundles1[0]?.focused).toBe(true);
+
+    sys.focusWindow(aRes.value.window.id);
+    const bundles2 = selectActiveAppSpotlightCommands(sys.getState());
+    expect(bundles2.map((b) => b.appId)).toEqual(['alpha', 'beta']);
+
+    sys.closeWindow(aRes.value.window.id, { force: true });
+    const bundles3 = selectActiveAppSpotlightCommands(sys.getState());
+    expect(bundles3.map((b) => b.appId)).toEqual(['beta']);
   });
 });

@@ -38,6 +38,7 @@ export {
 } from './store/system-store.js';
 
 export {
+  selectActiveAppSpotlightCommands,
   selectDockEntries,
   selectFocusedWindow,
   selectGrantedApps,
@@ -46,6 +47,7 @@ export {
   selectRunningAppIds,
   selectSerializableRestoreEntries,
   selectVisibleWindows,
+  type ActiveAppSpotlightCommands,
   type DockResolvedEntry,
 } from './store/selectors.js';
 

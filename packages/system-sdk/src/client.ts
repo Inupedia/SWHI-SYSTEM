@@ -5,11 +5,13 @@ import {
   SdkThemePayloadSchema,
   SdkUserSummarySchema,
   SetDirtyPayloadSchema,
+  SetSpotlightCommandsPayloadSchema,
   SetTitlePayloadSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
   type SdkThemeState,
   type SdkUserSummary,
+  type SpotlightCommandItem,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import { WorkspaceSdkError } from './errors.js';
@@ -46,6 +48,10 @@ export interface WorkspaceClient {
   };
   readonly session: {
     getUserSummary(): Promise<SdkUserSummary>;
+  };
+  readonly spotlight: {
+    setCommands(commands: SpotlightCommandItem[]): Promise<void>;
+    open(): Promise<void>;
   };
   isConnected(): boolean;
   dispose(): void;
@@ -156,6 +162,22 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
       async getUserSummary() {
         const res = await transport.request('session.getUserSummary');
         return SdkUserSummarySchema.parse(res);
+      },
+    },
+
+    spotlight: {
+      async setCommands(commands: SpotlightCommandItem[]) {
+        const parsed = SetSpotlightCommandsPayloadSchema.safeParse({ commands });
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid spotlight commands payload'
+          );
+        }
+        await transport.request('spotlight.setCommands', parsed.data);
+      },
+      async open() {
+        await transport.request('spotlight.open');
       },
     },
 

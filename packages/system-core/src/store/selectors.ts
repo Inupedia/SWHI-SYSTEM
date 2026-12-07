@@ -1,6 +1,8 @@
 import type {
   AppId,
   GrantedApp,
+  SpotlightCommandItem,
+  WindowId,
   WindowInstance,
   WindowRestoreEntry,
 } from '@swhi/system-contracts';
@@ -126,6 +128,48 @@ export function selectSerializableRestoreEntries(state: SystemState): WindowRest
       route: win.route,
       bounds: { ...bounds },
       mode,
+    });
+  }
+  return result;
+}
+
+export interface ActiveAppSpotlightCommands {
+  windowId: WindowId;
+  appId: AppId;
+  appName: string;
+  appIcon: string;
+  accentColor?: string;
+  focused: boolean;
+  commands: SpotlightCommandItem[];
+}
+
+/**
+ * Resolves live Spotlight commands registered by open, authorized app windows.
+ * Focused window comes first so Cmd+K immediately surfaces the active app's features.
+ */
+export function selectActiveAppSpotlightCommands(
+  state: SystemState
+): ActiveAppSpotlightCommands[] {
+  const ordered = selectOrderedWindows(state).reverse(); // highest zIndex first
+  const focusedId = state.focusedWindowId;
+  const sorted = focusedId
+    ? [...ordered.filter((w) => w.id === focusedId), ...ordered.filter((w) => w.id !== focusedId)]
+    : ordered;
+
+  const result: ActiveAppSpotlightCommands[] = [];
+  for (const win of sorted) {
+    const entry = state.catalog[win.appId];
+    if (!entry?.enabled) continue;
+    const cmds = state.windowCommands[win.id];
+    if (!cmds || cmds.length === 0) continue;
+    result.push({
+      windowId: win.id,
+      appId: win.appId,
+      appName: entry.manifest.name,
+      appIcon: entry.manifest.icon,
+      accentColor: entry.manifest.accentColor,
+      focused: win.id === focusedId && win.mode !== 'minimized',
+      commands: cmds,
     });
   }
   return result;

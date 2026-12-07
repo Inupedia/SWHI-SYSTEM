@@ -11,6 +11,7 @@ export type CoreErrorCode =
   | 'WINDOW_DIRTY'
   | 'INVALID_ROUTE'
   | 'INVALID_CONTEXT'
+  | 'INVALID_ARGUMENT'
   | 'ACTION_NOT_ALLOWED';
 
 export type CommandResult<T = void> =

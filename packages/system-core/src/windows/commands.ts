@@ -1,5 +1,7 @@
 import {
   SafeRelativeRouteSchema,
+  SetSpotlightCommandsPayloadSchema,
+  type SpotlightCommandItem,
   type WindowBounds,
   type WindowId,
   type WindowInstance,
@@ -26,6 +28,7 @@ export interface WindowCommands {
   setWindowTitle(windowId: WindowId, title: string): CommandResult;
   setWindowRoute(windowId: WindowId, route: string): CommandResult;
   setWindowDirty(windowId: WindowId, dirty: boolean): CommandResult;
+  setWindowCommands(windowId: WindowId, commands: SpotlightCommandItem[]): CommandResult;
   updateViewport(workArea: WorkArea): CommandResult;
   restoreWindows(entries: readonly WindowRestoreEntry[]): CommandResult<{ restoredCount: number }>;
 }
@@ -244,11 +247,15 @@ export function createWindowCommands(
       const nextActiveContext =
         state.activeContext?.windowId === windowId ? null : state.activeContext;
 
+      const nextWindowCommands = { ...state.windowCommands };
+      delete nextWindowCommands[windowId];
+
       store.setState({
         windows: nextWindows,
         instances: nextInstances,
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
+        windowCommands: nextWindowCommands,
       });
 
       events.emit('window.closed', {
@@ -329,6 +336,26 @@ export function createWindowCommands(
       if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
       store.setState({
         windows: { ...state.windows, [windowId]: { ...win, dirty } },
+      });
+      return ok(undefined);
+    },
+
+    setWindowCommands(windowId, commands) {
+      const state = store.getState();
+      const win = state.windows[windowId];
+      if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      const parsed = SetSpotlightCommandsPayloadSchema.safeParse({ commands });
+      if (!parsed.success) {
+        return fail(
+          'INVALID_ARGUMENT',
+          parsed.error.issues[0]?.message ?? 'Invalid spotlight commands'
+        );
+      }
+      store.setState({
+        windowCommands: {
+          ...state.windowCommands,
+          [windowId]: parsed.data.commands,
+        },
       });
       return ok(undefined);
     },

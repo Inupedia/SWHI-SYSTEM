@@ -57,6 +57,7 @@ export const Dock: React.FC = () => {
           activeOverlay,
           settingsOpen,
           activeContext: null,
+          windowCommands: {},
         },
         dockPrefs.pinnedAppIds
       ),

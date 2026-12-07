@@ -78,12 +78,20 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
           ? prev.activeContext
           : null;
 
+      const nextWindowCommands = { ...prev.windowCommands };
+      for (const winId of Object.keys(nextWindowCommands)) {
+        if (!nextWindows[winId]) {
+          delete nextWindowCommands[winId];
+        }
+      }
+
       store.setState({
         catalog: nextCatalog,
         instances: nextInstances,
         windows: nextWindows,
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
+        windowCommands: nextWindowCommands,
       });
 
       for (const win of closedWindows) {

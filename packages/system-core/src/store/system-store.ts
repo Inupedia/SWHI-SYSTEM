@@ -4,6 +4,7 @@ import type {
   AppInstance,
   GrantedApp,
   InstanceId,
+  SpotlightCommandItem,
   WindowId,
   WindowInstance,
   WorkArea,
@@ -28,6 +29,7 @@ export interface SystemState {
   activeOverlay: OverlayKind;
   settingsOpen: boolean;
   activeContext: ActiveContextRecord | null;
+  windowCommands: Record<WindowId, SpotlightCommandItem[]>;
 }
 
 export const DEFAULT_WORK_AREA: WorkArea = {
@@ -48,6 +50,7 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
     activeOverlay: 'none',
     settingsOpen: false,
     activeContext: null,
+    windowCommands: {},
   };
 }
 

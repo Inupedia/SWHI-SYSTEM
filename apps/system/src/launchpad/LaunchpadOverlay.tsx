@@ -33,6 +33,7 @@ export const LaunchpadOverlay: React.FC = () => {
         activeOverlay: 'launchpad',
         settingsOpen: false,
         activeContext: null,
+        windowCommands: {},
       }),
     [catalog, core]
   );

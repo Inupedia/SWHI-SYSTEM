@@ -38,6 +38,8 @@ export const RpcMethodSchema = z.enum([
   'notification.create',
   'context.publish',
   'session.getUserSummary',
+  'spotlight.setCommands',
+  'spotlight.open',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -167,3 +169,18 @@ export type SdkUserSummary = z.infer<typeof SdkUserSummarySchema>;
 export const NavigationOpenRouteEventSchema = z.object({
   route: SafeRelativeRouteSchema,
 });
+
+export const SpotlightCommandItemSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  title: z.string().trim().min(1).max(80),
+  subtitle: z.string().trim().max(120).optional(),
+  group: z.string().trim().min(1).max(40).optional(),
+  keywords: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  route: SafeRelativeRouteSchema,
+});
+export type SpotlightCommandItem = z.infer<typeof SpotlightCommandItemSchema>;
+
+export const SetSpotlightCommandsPayloadSchema = z.object({
+  commands: z.array(SpotlightCommandItemSchema).max(60),
+});
+export type SetSpotlightCommandsPayload = z.infer<typeof SetSpotlightCommandsPayloadSchema>;

@@ -175,6 +175,14 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (isStale()) return;
             core.publishContext(win.id, context);
           },
+          onSetSpotlightCommands: (commands) => {
+            if (isStale()) return;
+            core.setWindowCommands(win.id, commands);
+          },
+          onOpenSpotlight: () => {
+            if (isStale()) return;
+            core.setOverlay('spotlight');
+          },
         },
       });
 

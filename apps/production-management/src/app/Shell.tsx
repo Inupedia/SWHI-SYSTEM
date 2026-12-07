@@ -759,7 +759,9 @@ export function Shell() {
             </Breadcrumb>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <QuickNavigation items={quickNavItems} onNavigateStart={startNavigation} />
+            {!hostStatus.hosted ? (
+              <QuickNavigation items={quickNavItems} onNavigateStart={startNavigation} />
+            ) : null}
             <AnimatePresence initial={false}>
               {!online ? (
                 <m.span

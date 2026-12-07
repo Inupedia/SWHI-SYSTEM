@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { selectGrantedApps } from '@swhi/system-core';
+import {
+  selectActiveAppSpotlightCommands,
+  selectGrantedApps,
+} from '@swhi/system-core';
 import { AppIcon } from '@swhi/system-ui';
 import {
   ArrowRight,
+  Compass,
   LayoutGrid,
   Lock,
   LogOut,
@@ -20,7 +24,9 @@ import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 interface SpotlightResultItem {
   id: string;
-  kind: 'app' | 'command';
+  kind: 'app-action' | 'app' | 'command';
+  section: string;
+  badge: string;
   title: string;
   subtitle: string;
   keywords: string[];
@@ -35,15 +41,78 @@ export const SpotlightOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'spotlight');
   const catalog = useSystemSelector((s) => s.catalog);
+  const windows = useSystemSelector((s) => s.windows);
+  const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
+  const windowCommands = useSystemSelector((s) => s.windowCommands);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const prevFocusedRef = useRef<HTMLElement | null>(null);
 
-  const allItems = useMemo<SpotlightResultItem[]>(() => {
+  const activeAppBundles = useMemo(
+    () =>
+      selectActiveAppSpotlightCommands({
+        catalog,
+        instances: {},
+        windows,
+        focusedWindowId,
+        nextZIndex: 20,
+        workArea: core.getState().workArea,
+        activeOverlay: 'spotlight',
+        settingsOpen: false,
+        activeContext: null,
+        windowCommands,
+      }),
+    [catalog, windows, focusedWindowId, windowCommands, core]
+  );
+
+  const focusedAppName = activeAppBundles.find((b) => b.focused)?.appName ?? null;
+
+  const { appActionItems, systemItems } = useMemo(() => {
+    const appActions: SpotlightResultItem[] = [];
+    for (const bundle of activeAppBundles) {
+      const sectionTitle = bundle.focused
+        ? `当前应用 · ${bundle.appName}`
+        : `已打开应用 · ${bundle.appName}`;
+      for (const cmd of bundle.commands) {
+        appActions.push({
+          id: `app-cmd:${bundle.appId}:${cmd.id}`,
+          kind: 'app-action',
+          section: sectionTitle,
+          badge: cmd.group || bundle.appName,
+          title: cmd.title,
+          subtitle: cmd.subtitle || `${bundle.appName}${cmd.group ? ` · ${cmd.group}` : ''}`,
+          keywords: [
+            cmd.title,
+            cmd.subtitle ?? '',
+            cmd.group ?? '',
+            bundle.appName,
+            cmd.route,
+            ...cmd.keywords,
+          ].filter(Boolean),
+          Icon: Compass,
+          execute: () => {
+            const win = core.getState().windows[bundle.windowId];
+            if (win) {
+              if (win.mode === 'minimized') {
+                core.restoreWindow(win.id);
+              } else {
+                core.focusWindow(win.id);
+              }
+              core.setWindowRoute(win.id, cmd.route);
+            } else {
+              core.launchApp(bundle.appId, { route: cmd.route });
+            }
+            core.setOverlay('none');
+          },
+        });
+      }
+    }
+
     const granted = selectGrantedApps({
       catalog,
       instances: {},
@@ -54,14 +123,22 @@ export const SpotlightOverlay: React.FC = () => {
       activeOverlay: 'spotlight',
       settingsOpen: false,
       activeContext: null,
+      windowCommands: {},
     });
 
     const appItems: SpotlightResultItem[] = granted.map((entry) => ({
       id: `app:${entry.manifest.id}`,
       kind: 'app',
+      section: '已授权应用',
+      badge: '应用',
       title: entry.manifest.name,
       subtitle: entry.manifest.description || entry.manifest.id,
-      keywords: [entry.manifest.name, entry.manifest.id, entry.manifest.description, ...entry.manifest.aliases],
+      keywords: [
+        entry.manifest.name,
+        entry.manifest.id,
+        entry.manifest.description,
+        ...entry.manifest.aliases,
+      ],
       iconToken: entry.manifest.icon,
       accentColor: entry.manifest.accentColor,
       execute: () => {
@@ -73,6 +150,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:settings',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: '系统设置',
         subtitle: '外观、壁纸、程序坞与账户会话配置',
         keywords: ['设置', 'shezhi', 'settings', 'preferences', '偏好', '主题', '壁纸'],
@@ -85,6 +164,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:launchpad',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: '打开启动台',
         subtitle: '浏览全部已授权业务应用',
         keywords: ['启动台', 'qidongtai', 'launchpad', 'apps', '应用'],
@@ -94,6 +175,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:toggle-theme',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观',
         subtitle: '立即切换系统主题并持久化至用户偏好',
         keywords: ['主题', 'zhuti', 'theme', 'dark', 'light', '深色', '浅色'],
@@ -109,6 +192,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:show-desktop',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: '显示桌面',
         subtitle: '最小化全部已打开窗口',
         keywords: ['桌面', 'zhuomian', 'desktop', 'minimize', '最小化'],
@@ -121,6 +206,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:refresh-catalog',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: '刷新应用目录',
         subtitle: '向平台服务同步最新授权应用',
         keywords: ['刷新', 'shuaxin', 'refresh', 'catalog', '同步'],
@@ -133,6 +220,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:lock',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: '锁定屏幕',
         subtitle: '服务端锁定当前会话，需密码重新解锁',
         keywords: ['锁屏', 'suoping', 'lock', 'privacy'],
@@ -145,6 +234,8 @@ export const SpotlightOverlay: React.FC = () => {
       {
         id: 'cmd:logout',
         kind: 'command',
+        section: '系统命令',
+        badge: '命令',
         title: '退出登录',
         subtitle: '撤销当前会话并清理本地敏感状态',
         keywords: ['退出', 'tuichu', 'logout', 'signout'],
@@ -156,23 +247,32 @@ export const SpotlightOverlay: React.FC = () => {
       },
     ];
 
-    return [...appItems, ...commands];
-  }, [catalog, core, workspace, resolvedTheme]);
+    return { appActionItems: appActions, systemItems: [...appItems, ...commands] };
+  }, [activeAppBundles, catalog, core, workspace, resolvedTheme]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return allItems.slice(0, 8);
-    return allItems.filter((item) =>
-      item.keywords.some((kw) => kw.toLowerCase().includes(q))
-    );
-  }, [allItems, query]);
+    if (!q) {
+      if (appActionItems.length > 0) {
+        return [...appActionItems.slice(0, 7), ...systemItems.slice(0, 5)];
+      }
+      return systemItems.slice(0, 8);
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const matches = (item: SpotlightResultItem) =>
+      tokens.every((token) => item.keywords.some((kw) => kw.toLowerCase().includes(token)));
+    return [...appActionItems.filter(matches), ...systemItems.filter(matches)].slice(0, 24);
+  }, [appActionItems, systemItems, query]);
 
   useEffect(() => {
     if (open) {
       prevFocusedRef.current = document.activeElement as HTMLElement | null;
       setQuery('');
       setActiveIndex(0);
-      window.setTimeout(() => inputRef.current?.focus(), 40);
+      window.setTimeout(() => {
+        window.focus();
+        inputRef.current?.focus();
+      }, 30);
     } else if (prevFocusedRef.current) {
       prevFocusedRef.current.focus?.();
       prevFocusedRef.current = null;
@@ -204,6 +304,12 @@ export const SpotlightOverlay: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, results, activeIndex, core]);
 
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>('[aria-selected="true"]');
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex]);
+
   return (
     <AnimatePresence>
       {open && (
@@ -215,8 +321,12 @@ export const SpotlightOverlay: React.FC = () => {
           data-testid="spotlight-overlay"
           initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 1, pointerEvents: 'none', transition: { duration: reduceMotion ? 0.01 : 0.24 } }}
-          className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[16vh]"
+          exit={{
+            opacity: 1,
+            pointerEvents: 'none',
+            transition: { duration: reduceMotion ? 0.01 : 0.24 },
+          }}
+          className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[14vh]"
         >
           {/* Separate opacity-only backdrop so GPU never stalls on frame 1 */}
           <motion.div
@@ -241,7 +351,12 @@ export const SpotlightOverlay: React.FC = () => {
             exit={
               reduceMotion
                 ? undefined
-                : { opacity: 0, y: -12, scale: 0.95, transition: { duration: 0.16, ease: EASE_APPLE } }
+                : {
+                    opacity: 0,
+                    y: -12,
+                    scale: 0.95,
+                    transition: { duration: 0.16, ease: EASE_APPLE },
+                  }
             }
             transition={pickTransition(reduceMotion, SPRING_POPOVER)}
             onClick={(e) => e.stopPropagation()}
@@ -254,77 +369,105 @@ export const SpotlightOverlay: React.FC = () => {
                 ref={inputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索已授权应用或系统命令…（支持中英文/拼音）"
+                placeholder={
+                  focusedAppName
+                    ? `搜索「${focusedAppName}」功能、项目、应用或系统命令…`
+                    : '搜索已授权应用或系统命令…（支持中英文/拼音）'
+                }
                 aria-label="Spotlight 搜索框"
                 data-testid="spotlight-input"
                 className="flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
+              {focusedAppName && (
+                <span className="hidden shrink-0 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
+                  已载入 {focusedAppName}
+                </span>
+              )}
               <kbd className="rounded-md border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
                 ESC
               </kbd>
             </div>
 
-            <div className="max-h-[52vh] overflow-y-auto border-t border-border p-2">
+            <div
+              ref={listRef}
+              className="max-h-[54vh] overflow-y-auto border-t border-border p-2"
+            >
               {results.length === 0 ? (
                 <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-                  未找到与「{query}」匹配的已授权应用或系统命令
+                  未找到与「{query}」匹配的应用功能或系统命令
                 </div>
               ) : (
                 <ul role="listbox" aria-label="搜索结果" className="space-y-0.5">
                   {results.map((item, idx) => {
                     const active = idx === activeIndex;
+                    const showSectionHeader =
+                      idx === 0 || results[idx - 1]?.section !== item.section;
                     return (
-                      <li key={item.id} role="option" aria-selected={active}>
-                        <button
-                          type="button"
-                          data-testid={`spotlight-item-${item.id}`}
-                          onMouseEnter={() => setActiveIndex(idx)}
-                          onClick={() => item.execute()}
-                          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
-                            active
-                              ? 'bg-primary text-primary-foreground'
-                              : 'text-foreground hover:bg-secondary/70'
-                          }`}
-                        >
-                          {item.iconToken ? (
-                            <AppIcon
-                              icon={item.iconToken}
-                              name={item.title}
-                              size={34}
-                              accentColor={item.accentColor}
-                            />
-                          ) : item.Icon ? (
-                            <div
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                active ? 'bg-white/20' : 'bg-secondary'
-                              }`}
-                            >
-                              <item.Icon className="h-4 w-4" />
-                            </div>
-                          ) : null}
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium">{item.title}</div>
-                            <div
-                              className={`truncate text-xs ${
-                                active ? 'text-primary-foreground/80' : 'text-muted-foreground'
-                              }`}
-                            >
-                              {item.subtitle}
-                            </div>
-                          </div>
-                          <span
-                            className={`text-[10px] uppercase tracking-wider ${
-                              active ? 'text-primary-foreground/75' : 'text-muted-foreground'
+                      <React.Fragment key={item.id}>
+                        {showSectionHeader && (
+                          <li
+                            role="presentation"
+                            className={`px-3 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground ${
+                              idx === 0 ? 'pt-1' : 'pt-2.5'
                             }`}
                           >
-                            {item.kind === 'app' ? '应用' : '命令'}
-                          </span>
-                          <ArrowRight
-                            className={`h-4 w-4 ${active ? 'opacity-100' : 'opacity-0'}`}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      </li>
+                            {item.section}
+                          </li>
+                        )}
+                        <li role="option" aria-selected={active}>
+                          <button
+                            type="button"
+                            data-testid={`spotlight-item-${item.id}`}
+                            onMouseEnter={() => setActiveIndex(idx)}
+                            onClick={() => item.execute()}
+                            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                              active
+                                ? 'bg-primary text-primary-foreground'
+                                : 'text-foreground hover:bg-secondary/70'
+                            }`}
+                          >
+                            {item.iconToken ? (
+                              <AppIcon
+                                icon={item.iconToken}
+                                name={item.title}
+                                size={34}
+                                accentColor={item.accentColor}
+                              />
+                            ) : item.Icon ? (
+                              <div
+                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                  active ? 'bg-white/20' : 'bg-secondary'
+                                }`}
+                              >
+                                <item.Icon className="h-4 w-4" />
+                              </div>
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-medium">{item.title}</div>
+                              <div
+                                className={`truncate text-xs ${
+                                  active ? 'text-primary-foreground/80' : 'text-muted-foreground'
+                                }`}
+                              >
+                                {item.subtitle}
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] tracking-wide ${
+                                active
+                                  ? 'bg-white/15 text-primary-foreground/90'
+                                  : 'bg-secondary/70 text-muted-foreground'
+                              }`}
+                            >
+                              {item.badge}
+                            </span>
+                            <ArrowRight
+                              className={`h-4 w-4 shrink-0 ${active ? 'opacity-100' : 'opacity-0'}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </li>
+                      </React.Fragment>
                     );
                   })}
                 </ul>

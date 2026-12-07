@@ -9,6 +9,7 @@ import {
   SafeRelativeRouteSchema,
   SdkNotificationPayloadSchema,
   SetDirtyPayloadSchema,
+  SetSpotlightCommandsPayloadSchema,
   SetTitlePayloadSchema,
   WorkspaceContextRefSchema,
   type AppCapability,
@@ -19,6 +20,7 @@ import {
   type RpcMethod,
   type SdkThemeState,
   type SdkUserSummary,
+  type SpotlightCommandItem,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
 
@@ -32,6 +34,7 @@ const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'notification.create': 'notification:create',
   'context.publish': 'context:write',
   'session.getUserSummary': 'session:summary',
+  'spotlight.setCommands': 'navigation:receive',
 };
 
 export interface HostBridgeHandlers {
@@ -51,6 +54,8 @@ export interface HostBridgeHandlers {
     route?: string;
   }): Promise<{ id: string }>;
   onPublishContext(context: WorkspaceContextRef): void;
+  onSetSpotlightCommands?(commands: SpotlightCommandItem[]): void;
+  onOpenSpotlight?(): void;
 }
 
 export interface HostRpcBridgeOptions {
@@ -522,6 +527,23 @@ export class HostRpcBridge {
             return;
           }
           this.replyOk(requestId, user);
+          return;
+        }
+
+        case 'spotlight.setCommands': {
+          const parsed = SetSpotlightCommandsPayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid spotlight commands payload');
+            return;
+          }
+          this.opts.handlers.onSetSpotlightCommands?.(parsed.data.commands);
+          this.replyOk(requestId, { ok: true });
+          return;
+        }
+
+        case 'spotlight.open': {
+          this.opts.handlers.onOpenSpotlight?.();
+          this.replyOk(requestId, { ok: true });
           return;
         }
 

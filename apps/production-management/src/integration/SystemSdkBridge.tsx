@@ -3,38 +3,58 @@ import { useLocation, useMatch, useNavigate } from 'react-router-dom'
 import {
   createWorkspaceClient,
   type SdkUserSummary,
+  type SpotlightCommandItem,
   type WorkspaceClient,
 } from '@swhi/system-sdk'
 import { useProduction } from '@/stores/production'
+import { canAccessProjectStage } from '@/services/production'
+import { stagePath } from '@/app/utils'
 import { useSystemHostStatus } from './host-status'
 
-const ROUTE_TITLES: Record<string, string> = {
-  '/workbench': '我的工作台',
-  '/projects': '全部项目',
-  '/applications': '立项申请',
-  '/hours': '个人工时',
-  '/hours-review': '工时核对与审批',
-  '/resources': '资源与负荷',
-  '/map': '项目一张图',
-  '/settings': '系统配置与审计',
-}
+const WORKSPACE_COMMANDS: ReadonlyArray<{
+  id: string
+  route: string
+  title: string
+  subtitle: string
+  keywords: string[]
+}> = [
+  { id: 'ws-workbench', route: '/workbench', title: '我的工作台', subtitle: '待办事项、逾期提醒与近期项目总览', keywords: ['工作台', '待办', 'workbench', 'todo'] },
+  { id: 'ws-projects', route: '/projects', title: '全部项目', subtitle: '浏览、筛选与导出全部授权项目', keywords: ['项目', '全部项目', 'projects', '列表'] },
+  { id: 'ws-applications', route: '/applications', title: '立项申请', subtitle: '发起与审批生产项目立项申请', keywords: ['立项', '申请', 'applications'] },
+  { id: 'ws-hours', route: '/hours', title: '个人工时', subtitle: '填报与核对个人设计工时', keywords: ['工时', '个人工时', 'hours'] },
+  { id: 'ws-hours-review', route: '/hours-review', title: '工时核对与审批', subtitle: '专业负责人与设总工时核对审批', keywords: ['工时审批', '工时核对', 'hours'] },
+  { id: 'ws-resources', route: '/resources', title: '资源与负荷', subtitle: '跨项目人员排期与负荷核对', keywords: ['资源', '负荷', 'workload', 'resources'] },
+  { id: 'ws-map', route: '/map', title: '项目一张图', subtitle: '流域与区域工程空间分布地图', keywords: ['地图', '一张图', '空间', 'map', 'gis'] },
+]
 
-const SECTION_TITLES: Record<string, string> = {
-  overview: '项目概况',
-  planning: '立项与策划',
-  materials: '来源材料',
-  team: '项目团队',
-  progress: '进度与变更',
-  tasks: '任务分解与派工',
-  execution: '任务办理',
-  collaboration: '跨专业协同',
-  'field-service': '现场服务',
-  commercial: '产值成本分析',
-  outsourcing: '分包与外协',
-  closeout: '成果交付与项目收尾',
-  forms: '标准表单',
-  map: '项目空间地图',
-}
+const PROJECT_SECTIONS: ReadonlyArray<{
+  key: string
+  title: string
+  keywords: string[]
+}> = [
+  { key: 'overview', title: '项目概况', keywords: ['概况', '概览', 'overview'] },
+  { key: 'planning', title: '立项与策划', keywords: ['策划', '计划', 'wbs', '甘特图', 'gantt', 'planning'] },
+  { key: 'materials', title: '来源材料', keywords: ['材料', '资料', 'materials'] },
+  { key: 'team', title: '项目团队', keywords: ['团队', '成员', '任命', 'team'] },
+  { key: 'progress', title: '进度与变更', keywords: ['进度', '变更', 'progress'] },
+  { key: 'tasks', title: '任务分解与派工', keywords: ['任务', '派工', 'dispatch', 'tasks'] },
+  { key: 'execution', title: '任务办理', keywords: ['办理', '校审', '校核', '审查', 'execution'] },
+  { key: 'collaboration', title: '跨专业协同', keywords: ['协同', '提资', 'collaboration'] },
+  { key: 'field-service', title: '现场服务', keywords: ['现场', '工代', 'field'] },
+  { key: 'commercial', title: '产值成本分析', keywords: ['产值', '成本', '经营', 'commercial'] },
+  { key: 'outsourcing', title: '分包与外协', keywords: ['分包', '外协', 'outsourcing'] },
+  { key: 'closeout', title: '成果交付与项目收尾', keywords: ['交付', '归档', '收尾', 'closeout'] },
+  { key: 'forms', title: '标准表单', keywords: ['表单', 'qb-2021', '打印', 'forms'] },
+  { key: 'map', title: '项目空间地图', keywords: ['空间', '地图', 'map'] },
+]
+
+const ROUTE_TITLES: Record<string, string> = Object.fromEntries(
+  WORKSPACE_COMMANDS.map((item) => [item.route, item.title]),
+)
+
+const SECTION_TITLES: Record<string, string> = Object.fromEntries(
+  PROJECT_SECTIONS.map((item) => [item.key, item.title]),
+)
 
 /**
  * Non-intrusive SWHI System SDK bridge for the full S01 Production Management app.
@@ -42,7 +62,8 @@ const SECTION_TITLES: Record<string, string> = {
  *  - Dynamic SWHI System window title
  *  - Deep link navigation (`navigation.onOpenRoute`)
  *  - Bounded read-only active context (`context.publish`)
- *  - Reduced-motion preference from the desktop host
+ *  - Light/Dark theme & reduced-motion preference from the desktop host
+ *  - Unified System Spotlight commands (`spotlight.setCommands`) & Cmd/Ctrl+K forwarding (`spotlight.open`)
  */
 export function SystemSdkBridge() {
   const navigate = useNavigate()
@@ -62,11 +83,14 @@ export function SystemSdkBridge() {
   const matchedStageId = stageMatch?.params.stageId
   const matchedSubPath = (stageMatch?.params['*'] ?? '').split('/')[0] || 'overview'
   const data = useProduction((s) => s.data)
+  const actorId = useProduction((s) => s.actorId)
+  const recentIds = useProduction((s) => s.recentIds)
   const connected = useSystemHostStatus((s) => s.connected)
 
   const clientRef = useRef<WorkspaceClient | null>(null)
   const lastTitleRef = useRef<string | null>(null)
   const lastContextRef = useRef<string | null>(null)
+  const lastCommandsRef = useRef<string | null>(null)
 
   useEffect(() => {
     const applyTheme = (resolvedTheme: 'light' | 'dark', reducedMotion: boolean) => {
@@ -99,6 +123,27 @@ export function SystemSdkBridge() {
       }
       return
     }
+
+    // Forward Cmd/Ctrl+K inside the app iframe directly to SWHI System Spotlight
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== 'k'
+      ) {
+        return
+      }
+      const client = clientRef.current
+      if (!client) return
+      event.preventDefault()
+      event.stopPropagation()
+      void client.spotlight.open().catch(() => {})
+    }
+    document.addEventListener('keydown', onKeyDown, true)
 
     const ac = new AbortController()
     let unsubRoute: (() => void) | null = null
@@ -151,6 +196,7 @@ export function SystemSdkBridge() {
       })
 
     return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
       ac.abort()
       unsubRoute?.()
       unsubTheme?.()
@@ -158,11 +204,12 @@ export function SystemSdkBridge() {
       clientRef.current = null
       lastTitleRef.current = null
       lastContextRef.current = null
+      lastCommandsRef.current = null
       useSystemHostStatus.setState({ connected: false, userSummary: null })
     }
   }, [])
 
-  // Sync window title & read-only context cleanly on connect or route/project change
+  // Sync window title, read-only context, and unified System Spotlight commands cleanly
   useEffect(() => {
     const client = clientRef.current
     if (!connected || !client) return
@@ -206,12 +253,73 @@ export function SystemSdkBridge() {
       attributes,
     }
 
-    const serialized = JSON.stringify(ctx)
-    if (lastContextRef.current !== serialized) {
-      lastContextRef.current = serialized
+    const serializedCtx = JSON.stringify(ctx)
+    if (lastContextRef.current !== serializedCtx) {
+      lastContextRef.current = serializedCtx
       void client.context.publish(ctx).catch(() => {})
     }
-  }, [connected, location.pathname, matchedProjectId, matchedStageId, matchedSubPath, data])
+
+    // Build contextual commands for System Spotlight (max 60 per contract)
+    const commands: SpotlightCommandItem[] = []
+
+    if (project && stage) {
+      for (const sec of PROJECT_SECTIONS) {
+        const route =
+          sec.key === 'overview'
+            ? stagePath(project.id, stage.id)
+            : `/projects/${project.id}/stages/${stage.id}/${sec.key}`
+        commands.push({
+          id: `sec-${sec.key}`,
+          title: sec.title,
+          subtitle: `${project.name} · ${stage.name}`,
+          group: '当前项目',
+          keywords: [...sec.keywords, project.name, project.code, stage.name],
+          route,
+        })
+      }
+    }
+
+    for (const ws of WORKSPACE_COMMANDS) {
+      commands.push({
+        id: ws.id,
+        title: ws.title,
+        subtitle: ws.subtitle,
+        group: '工作空间',
+        keywords: ws.keywords,
+        route: ws.route,
+      })
+    }
+
+    const authorizedProjects = (data?.projects ?? [])
+      .filter((item) => item.accessible && canAccessProjectStage(item.id, item.currentStageId, actorId))
+      .sort((a, b) => {
+        const aRecent = recentIds.indexOf(a.id)
+        const bRecent = recentIds.indexOf(b.id)
+        if (aRecent !== bRecent) {
+          return (aRecent === -1 ? recentIds.length : aRecent) - (bRecent === -1 ? recentIds.length : bRecent)
+        }
+        return b.updatedAt.localeCompare(a.updatedAt)
+      })
+      .slice(0, 25)
+
+    for (const item of authorizedProjects) {
+      commands.push({
+        id: `proj-${item.id}`,
+        title: item.name,
+        subtitle: `${item.code} · ${item.region} · ${item.basin}`,
+        group: '切换项目',
+        keywords: [item.name, item.code, item.region, item.basin, item.type].filter(Boolean),
+        route: stagePath(item.id, item.currentStageId),
+      })
+    }
+
+    const bounded = commands.slice(0, 60)
+    const serializedCmds = JSON.stringify(bounded)
+    if (lastCommandsRef.current !== serializedCmds) {
+      lastCommandsRef.current = serializedCmds
+      void client.spotlight.setCommands(bounded).catch(() => {})
+    }
+  }, [connected, location.pathname, matchedProjectId, matchedStageId, matchedSubPath, data, actorId, recentIds])
 
   return null
 }

@@ -25,5 +25,6 @@ export {
   type RpcErrorCode,
   type SdkThemeState,
   type SdkUserSummary,
+  type SpotlightCommandItem,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
