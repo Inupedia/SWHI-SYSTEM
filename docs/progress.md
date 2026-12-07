@@ -1,0 +1,21 @@
+# SWHI System 实施进度（docs/progress.md）
+
+> **基准计划**：`plan.md` v1.0  
+> **最后更新**：2026-12-07
+
+## 阶段总览
+
+| Sprint | 名称 | 状态 | 计划文档 | 验收文档 | 核心结果 |
+|---|---|---|---|---|---|
+| S0 | 上游验证与架构基线 | **DONE** | [S0-plan.md](sprints/S0-plan.md) | [S0-validation.md](sprints/S0-validation.md) | T01 PASS；固定 4 个上游 commit，完成许可/资产审计与 6 张基线截图，落盘 ADR-001 与 `THIRD_PARTY_NOTICES.md` |
+| S1 | Monorepo 与工程基线 | **IN PROGRESS** | [S1-plan.md](sprints/S1-plan.md) | — | 即将建设 pnpm + Turborepo、5 个核心包、`apps/system`、`services/platform-api` 骨架、边界检查与 CI |
+| S2 | Headless Core 与 React Bindings | PENDING | — | — | 单权威 Store、应用/窗口状态机、生命周期容器、Shell 接入 |
+| S3 | 真实 Platform API 与 Web Runtime | PENDING | — | — | Fastify + PostgreSQL migrations、Argon2id 认证、会话/锁屏/CSRF、目录授权、偏好、审计 |
+| S4 | System Shell 产品化 | PENDING | — | — | 登录/锁屏、桌面、顶栏、Dock、Launchpad、Spotlight、控制中心、设置 |
+| S5 | SDK + Application Host | PENDING | — | — | Manifest 校验、独立 origin iframe、MessagePort RPC、深链与故障隔离、独立测试应用 |
+| S6 | Widgets / Notifications / AI 占位 | PENDING | — | — | 标准 Widget renderer 与布局、真实持久化通知、系统级 AI 未开放入口 |
+| S7 | 系统验收与发布交付 | PENDING | — | — | T01–T25 完整回归、安全负例、性能与生命周期回收、WebKit 预筛、生产配置与运维文档 |
+
+## 下一步
+
+进入 **Sprint 1**：建立 pnpm Workspace + Turborepo Monorepo、五个共享核心包（`system-contracts`、`system-core`、`system-sdk`、`system-runtime`、`system-ui`）、`apps/system` 可运行桌面壳基线、依赖边界检查脚本与 GitHub Actions CI 工作流。
