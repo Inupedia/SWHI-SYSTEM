@@ -5,6 +5,6 @@ describe('@swhi/system-core (T03 Node purity)', () => {
   it('loads cleanly in Node without DOM or React globals', () => {
     expect(typeof (globalThis as Record<string, unknown>).window).toBe('undefined');
     expect(typeof (globalThis as Record<string, unknown>).document).toBe('undefined');
-    expect(SYSTEM_CORE_VERSION).toBe('0.1.0');
+    expect(SYSTEM_CORE_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

@@ -1,15 +1,58 @@
-// Sprint 1 headless core scaffold; full state machines and service lifecycle implemented in Sprint 2.
-export const SYSTEM_CORE_VERSION = '0.1.0' as const;
+export const SYSTEM_CORE_VERSION = '0.2.0' as const;
 
-export type {
-  AppId,
-  AppInstance,
-  AppManifest,
-  GrantedApp,
-  InstanceId,
-  WindowBounds,
-  WindowId,
-  WindowInstance,
-  WindowMode,
-  WorkArea,
-} from '@swhi/system-contracts';
+export {
+  createSystem,
+  type CommandResult,
+  type CoreErrorCode,
+  type CreateSystemOptions,
+  type LaunchAppOptions,
+  type SystemCore,
+} from './create-system.js';
+
+export {
+  SystemEventBus,
+  type EventBusOptions,
+  type OverlayKind,
+  type SystemEventHandler,
+  type SystemEventMap,
+  type SystemEventName,
+} from './events/event-bus.js';
+
+export {
+  ServiceContainer,
+  ServiceGraphError,
+  type ServiceContext,
+  type ServiceLifecycleState,
+  type ServiceScope,
+  type ServiceStatusSnapshot,
+  type SystemService,
+} from './lifecycle/service-container.js';
+
+export {
+  createInitialSystemState,
+  createSystemStore,
+  DEFAULT_WORK_AREA,
+  type ActiveContextRecord,
+  type SystemState,
+  type SystemStoreApi,
+} from './store/system-store.js';
+
+export {
+  selectDockEntries,
+  selectFocusedWindow,
+  selectGrantedApps,
+  selectMinimizedAppIds,
+  selectOrderedWindows,
+  selectRunningAppIds,
+  selectSerializableRestoreEntries,
+  selectVisibleWindows,
+  type DockResolvedEntry,
+} from './store/selectors.js';
+
+export {
+  clampWindowBounds,
+  computeInitialWindowBounds,
+  computeWorkArea,
+  getMaximizedBounds,
+  MENU_BAR_HEIGHT,
+} from './windows/bounds.js';

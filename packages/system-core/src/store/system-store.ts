@@ -1,0 +1,58 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import type {
+  AppId,
+  AppInstance,
+  GrantedApp,
+  InstanceId,
+  WindowId,
+  WindowInstance,
+  WorkArea,
+  WorkspaceContextRef,
+} from '@swhi/system-contracts';
+import type { OverlayKind } from '../events/event-bus.js';
+
+export interface ActiveContextRecord {
+  windowId: WindowId;
+  appId: AppId;
+  context: WorkspaceContextRef;
+  publishedAt: number;
+}
+
+export interface SystemState {
+  catalog: Record<AppId, GrantedApp>;
+  instances: Record<InstanceId, AppInstance>;
+  windows: Record<WindowId, WindowInstance>;
+  focusedWindowId: WindowId | null;
+  nextZIndex: number;
+  workArea: WorkArea;
+  activeOverlay: OverlayKind;
+  settingsOpen: boolean;
+  activeContext: ActiveContextRecord | null;
+}
+
+export const DEFAULT_WORK_AREA: WorkArea = {
+  x: 0,
+  y: 28,
+  width: 1366,
+  height: 650,
+};
+
+export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA): SystemState {
+  return {
+    catalog: {},
+    instances: {},
+    windows: {},
+    focusedWindowId: null,
+    nextZIndex: 20,
+    workArea,
+    activeOverlay: 'none',
+    settingsOpen: false,
+    activeContext: null,
+  };
+}
+
+export type SystemStoreApi = StoreApi<SystemState>;
+
+export function createSystemStore(initialWorkArea?: WorkArea): SystemStoreApi {
+  return createStore<SystemState>(() => createInitialSystemState(initialWorkArea));
+}
