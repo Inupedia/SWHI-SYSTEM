@@ -1,0 +1,86 @@
+import * as React from 'react';
+import { cn } from '../../lib/cn.js';
+
+export interface NavigatorProps {
+  header?: React.ReactNode;
+  footer?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}
+
+export const Navigator: React.FC<NavigatorProps> = ({ header, footer, className, children }) => (
+  <div className={cn('flex h-full flex-col overflow-hidden', className)}>
+    {header && <div className="shrink-0 border-b border-border px-3 py-2.5">{header}</div>}
+    <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-2.5">{children}</nav>
+    {footer && <div className="shrink-0 border-t border-border px-3 py-2">{footer}</div>}
+  </div>
+);
+
+export interface NavigatorSectionProps {
+  title: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}
+
+export const NavigatorSection: React.FC<NavigatorSectionProps> = ({
+  title,
+  action,
+  children,
+  className,
+}) => (
+  <div className={cn('space-y-0.5', className)}>
+    <div className="flex items-center justify-between px-2 pb-1">
+      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground">{title}</span>
+      {action}
+    </div>
+    <div className="space-y-0.5">{children}</div>
+  </div>
+);
+
+export interface NavigatorItemProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  icon?: React.ReactNode;
+  label: string;
+  badge?: React.ReactNode;
+  active?: boolean;
+  indent?: number;
+}
+
+export const NavigatorItem: React.FC<NavigatorItemProps> = ({
+  icon,
+  label,
+  badge,
+  active = false,
+  indent = 0,
+  className,
+  style,
+  ...props
+}) => (
+  <button
+    type="button"
+    style={{ paddingLeft: `${8 + indent * 14}px`, ...style }}
+    className={cn(
+      'flex w-full items-center justify-between gap-2 rounded-lg py-1.5 pr-2 text-left text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      active
+        ? 'bg-primary/12 font-medium text-primary'
+        : 'text-foreground/85 hover:bg-secondary/80 hover:text-foreground',
+      className
+    )}
+    {...props}
+  >
+    <span className="flex min-w-0 items-center gap-2">
+      {icon && <span className="shrink-0 opacity-80">{icon}</span>}
+      <span className="truncate">{label}</span>
+    </span>
+    {badge !== undefined && badge !== null && (
+      <span
+        className={cn(
+          'shrink-0 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums',
+          active ? 'bg-primary/15 text-primary' : 'bg-secondary text-muted-foreground'
+        )}
+      >
+        {badge}
+      </span>
+    )}
+  </button>
+);

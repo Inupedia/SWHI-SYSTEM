@@ -28,6 +28,12 @@ const ALLOWED_WORKSPACE_DEPS = {
   ],
   '@swhi/platform-api': ['@swhi/system-contracts'],
   '@swhi/sdk-test-app': ['@swhi/system-sdk'],
+  '@swhi/production-domain': [],
+  '@swhi/production-management': [
+    '@swhi/system-sdk',
+    '@swhi/system-ui',
+    '@swhi/production-domain',
+  ],
 };
 
 const FORBIDDEN_PACKAGES = [
@@ -83,8 +89,14 @@ for (const [name, { json }] of packages.entries()) {
     }
   }
 
-  // Core and contracts must never depend on react/react-dom
-  if (name === '@swhi/system-core' || name === '@swhi/system-contracts' || name === '@swhi/system-sdk' || name === '@swhi/platform-api') {
+  // Core, contracts, sdk, domain, and api must never depend on react/react-dom
+  if (
+    name === '@swhi/system-core' ||
+    name === '@swhi/system-contracts' ||
+    name === '@swhi/system-sdk' ||
+    name === '@swhi/platform-api' ||
+    name === '@swhi/production-domain'
+  ) {
     for (const forbidden of ['react', 'react-dom', 'react-router-dom']) {
       if (allDeps[forbidden]) {
         errors.push(`[HEADLESS_VIOLATION] ${name} must not depend on "${forbidden}"`);
@@ -149,8 +161,13 @@ for (const [name, { dir }] of packages.entries()) {
     if (/from\s+['"](\.\.\/){2,}[^'"]*\/src\//.test(content)) {
       errors.push(`[DEEP_IMPORT] ${rel} imports another package's internal /src/ path`);
     }
-    // Check headless purity in contracts & core (excluding test files)
-    if ((name === '@swhi/system-core' || name === '@swhi/system-contracts') && !/\.test\.ts$/.test(file)) {
+    // Check headless purity in contracts, core & production-domain (excluding test files)
+    if (
+      (name === '@swhi/system-core' ||
+        name === '@swhi/system-contracts' ||
+        name === '@swhi/production-domain') &&
+      !/\.test\.ts$/.test(file)
+    ) {
       const stripped = content
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*/g, '')

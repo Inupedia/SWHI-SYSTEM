@@ -29,6 +29,7 @@
     "bootstrap:admin": "pnpm --filter @swhi/platform-api bootstrap:admin",
     "deploy:local": "bash scripts/deploy-local.sh",
     "deploy:local:web": "bash scripts/deploy-local.sh --web",
+    "deploy:local:s01": "bash scripts/deploy-local.sh --s01",
     "deploy:local:api": "bash scripts/deploy-local.sh --api",
     "deploy:local:sdk": "bash scripts/deploy-local.sh --sdk-demo",
     "clean": "turbo run clean && rm -rf .turbo"

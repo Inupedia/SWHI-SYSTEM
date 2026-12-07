@@ -48,6 +48,61 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.7)
 
+  apps/production-management:
+    dependencies:
+      '@swhi/production-domain':
+        specifier: workspace:*
+        version: link:../../packages/production-domain
+      '@swhi/system-sdk':
+        specifier: workspace:*
+        version: link:../../packages/system-sdk
+      '@swhi/system-ui':
+        specifier: workspace:*
+        version: link:../../packages/system-ui
+      lucide-react:
+        specifier: ^0.462.0
+        version: 0.462.0(react@18.3.1)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
+      react-router-dom:
+        specifier: ^7.18.7
+        version: 7.18.7(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      zustand:
+        specifier: ^5.0.3
+        version: 5.1.0(@types/react@18.3.32)(react@18.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.4
+        version: 22.20.7
+      '@types/react':
+        specifier: ^18.3.23
+        version: 18.3.32
+      '@types/react-dom':
+        specifier: ^18.3.7
+        version: 18.3.7(@types/react@18.3.32)
+      '@vitejs/plugin-react-swc':
+        specifier: ^3.11.0
+        version: 3.11.0(vite@5.4.21(@types/node@22.20.7))
+      autoprefixer:
+        specifier: ^10.4.20
+        version: 10.7.1(postcss@8.5.34)
+      postcss:
+        specifier: ^8.5.2
+        version: 8.5.34
+      tailwindcss:
+        specifier: ^3.4.17
+        version: 3.4.19(tsx@4.23.15)
+      tailwindcss-animate:
+        specifier: ^1.0.7
+        version: 1.0.7(tailwindcss@3.4.19(tsx@4.23.15))
+      vite:
+        specifier: ^5.4.21
+        version: 5.4.21(@types/node@22.20.7)
+
   apps/system:
     dependencies:
       '@swhi/system-contracts':
@@ -133,6 +188,12 @@ importers:
       vite:
         specifier: ^5.4.19
         version: 5.4.21(@types/node@22.20.7)
+
+  packages/production-domain:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/system-contracts:
     dependencies:

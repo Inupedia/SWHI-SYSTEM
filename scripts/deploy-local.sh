@@ -4,8 +4,9 @@ set -euo pipefail
 # One-command incremental Docker deployment to a configured SSH target (P1-04).
 # Reads private host/dir settings from `.env.deploy.local` (gitignored; see `.env.deploy.example`).
 # Usage:
-#   pnpm deploy:local                # Sync changed files, rebuild & update API + Web, run migrations
-#   pnpm deploy:local:web            # Ultra-fast frontend-only rebuild & hot swap
+#   pnpm deploy:local                # Sync changed files, rebuild & update API + Web + S01, run migrations
+#   pnpm deploy:local:web            # Ultra-fast System shell frontend-only rebuild & hot swap
+#   pnpm deploy:local:s01            # Ultra-fast S01 app-only rebuild & hot swap
 #   pnpm deploy:local:api            # Ultra-fast API-only rebuild, migrate & hot swap
 #   pnpm deploy:local:sdk            # Deploy with optional independent-origin SDK test app
 #   pnpm deploy:local -- --status    # Show container status and health
@@ -24,6 +25,7 @@ SSH_HOST="${SWHI_DEPLOY_HOST:-}"
 REMOTE_DIR="${SWHI_REMOTE_DIR:-}"
 SYSTEM_PORT="${SYSTEM_HTTP_PORT:-3080}"
 SDK_PORT="${SDK_TEST_HTTP_PORT:-3081}"
+S01_PORT="${S01_HTTP_PORT:-3082}"
 COMPOSE_FILE="infra/compose.local-server.yml"
 ENV_FILE=".env.local-server"
 
@@ -44,6 +46,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --web)
       MODE="web"
+      shift
+      ;;
+    --s01)
+      MODE="s01"
       shift
       ;;
     --api)
@@ -124,16 +130,18 @@ rsync -az --delete \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
 
 echo "==> [2/4] Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
-ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" <<'REMOTE_ENV'
+ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
 REMOTE_IP="$3"
 SYSTEM_PORT="$4"
 SDK_PORT="$5"
+S01_PORT="$6"
 cd "$REMOTE_DIR"
 
 chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || true
+S01_ORIGIN="http://${REMOTE_IP}:${S01_PORT}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   MIGRATOR_PASS="$(openssl rand -hex 20)"
@@ -149,26 +157,36 @@ POSTGRES_APP_PASSWORD=${APP_PASS}
 SESSION_CSRF_SECRET=${CSRF_SECRET}
 SYSTEM_HTTP_PORT=${SYSTEM_PORT}
 SDK_TEST_HTTP_PORT=${SDK_PORT}
+S01_HTTP_PORT=${S01_PORT}
 SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
 TRUSTED_ORIGINS=http://${REMOTE_IP}:${SYSTEM_PORT},http://127.0.0.1:${SYSTEM_PORT},http://localhost:${SYSTEM_PORT}
-ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT}
-CSP_FRAME_SRC_ORIGINS=http://${REMOTE_IP}:${SDK_PORT}
+ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT},${S01_ORIGIN}
+CSP_FRAME_SRC_ORIGINS="http://${REMOTE_IP}:${SDK_PORT} ${S01_ORIGIN}"
 EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random secrets."
 else
-  # Backfill the public origin without disturbing existing credentials.
+  # Backfill public origin & S01 origin without disturbing existing credentials.
   if ! grep -q '^SYSTEM_PUBLIC_ORIGIN=' "$ENV_FILE"; then
     echo "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" >> "$ENV_FILE"
   fi
-  # Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
+  if ! grep -q '^S01_HTTP_PORT=' "$ENV_FILE"; then
+    echo "S01_HTTP_PORT=${S01_PORT}" >> "$ENV_FILE"
+  fi
   ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+  if [[ ",${ALLOWED_LINE}," != *",${S01_ORIGIN},"* ]]; then
+    ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${S01_ORIGIN}"
+    grep -v '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
+    echo "ALLOWED_APP_ORIGINS=${ALLOWED_LINE}" >> "${ENV_FILE}.tmp"
+    mv "${ENV_FILE}.tmp" "$ENV_FILE"
+  fi
+  # Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
   CSP_VALUE="$(echo "$ALLOWED_LINE" | tr ',' ' ' | xargs || true)"
   grep -v '^CSP_FRAME_SRC_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
-  echo "CSP_FRAME_SRC_ORIGINS=${CSP_VALUE}" >> "${ENV_FILE}.tmp"
+  echo "CSP_FRAME_SRC_ORIGINS=\"${CSP_VALUE}\"" >> "${ENV_FILE}.tmp"
   mv "${ENV_FILE}.tmp" "$ENV_FILE"
   chmod 600 "$ENV_FILE"
-  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; dynamic CSP synced from ALLOWED_APP_ORIGINS)."
+  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; S01 origin & dynamic CSP synced)."
 fi
 REMOTE_ENV
 
@@ -203,6 +221,9 @@ migrate_platform_api() {
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
+elif [[ "$MODE" == "s01" ]]; then
+  "${DC[@]}" build s01-production
+  "${DC[@]}" up -d --no-deps --force-recreate s01-production
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
   "${DC[@]}" build platform-api
@@ -241,10 +262,12 @@ echo ""
 echo "=========================================================="
 echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP})"
 echo " Web System URL : http://${REMOTE_IP}:${SYSTEM_PORT}"
+echo " S01 App URL    : http://${REMOTE_IP}:${S01_PORT}"
 if [[ "$WITH_SDK_DEMO" -eq 1 ]]; then
   echo " SDK Test App   : http://${REMOTE_IP}:${SDK_PORT}"
 fi
 echo " Quick Updates  : pnpm deploy:local       (all)"
-echo "                  pnpm deploy:local:web   (frontend only)"
+echo "                  pnpm deploy:local:web   (system shell)"
+echo "                  pnpm deploy:local:s01   (S01 app only)"
 echo "                  pnpm deploy:local:api   (API + migrate)"
 echo "=========================================================="

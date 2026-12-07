@@ -1,0 +1,19 @@
+@import '@swhi/system-ui/styles.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    overflow: hidden;
+    font-family: var(--swhi-font-sans);
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+}
