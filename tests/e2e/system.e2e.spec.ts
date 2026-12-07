@@ -195,6 +195,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22)', () => {
     await page.getByTestId('dock-launchpad').click();
     await expect(page.getByTestId('launchpad-overlay')).toBeVisible();
     await expect(page.getByTestId('launchpad-app-example.sdk-test')).toBeVisible();
+    await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-launchpad-${browserName}-1366x768.png`) });
     await page.keyboard.press('Escape');
 
@@ -202,6 +203,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22)', () => {
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible();
     await page.getByTestId('spotlight-input').fill('yanzheng');
     await expect(page.getByTestId('spotlight-item-app:example.sdk-test')).toBeVisible();
+    await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-spotlight-${browserName}-1366x768.png`) });
     await page.keyboard.press('Enter');
 

@@ -12,12 +12,25 @@ import { AppIcon } from '@swhi/system-ui';
 import { Pin, PinOff, X } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, SPRING_DOCK_MAGNIFY, SPRING_POPOVER, pickTransition } from '../motion/tokens';
+import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
+
+const DOCK_GAP = 10;
+const DOCK_PAD = 12;
+const DIVIDER_SPAN = 13; // 1px divider + 6px breathing space each side
+const EFFECT_RADIUS = 140;
+const DOCK_SPRING = {
+  mass: 0.12,
+  stiffness: 220,
+  damping: 18,
+} as const;
 
 /**
- * macOS-grade Dock powered by zero-React-re-render Framer Motion MotionValues + springs
- * (cosine-bell magnification curve inspired by ThanasOS & macOS Sequoia) backed strictly
- * by SystemCore selectors.
+ * Mature macOS-style Dock:
+ * - Zero React re-renders on pointer move (pure MotionValue + useSpring)
+ * - Normalized resting-coordinate distance math (zero feedback-loop jitter/wobble)
+ * - Icons grow smoothly upward from a locked bottom baseline inside a fixed-height frosted capsule
+ * - Running/minimized state indicated solely by a clean 4px dot tucked inside the bottom padding
+ * - Stays above Launchpad (z-620 > z-600) and below Spotlight (z-650)
  */
 export const Dock: React.FC = () => {
   const core = useSystemCore();
@@ -59,20 +72,52 @@ export const Dock: React.FC = () => {
     windowId: string | null;
   } | null>(null);
   const [bounceTokens, setBounceTokens] = useState<Record<string, number>>({});
+  const dockRef = useRef<HTMLElement>(null);
 
-  // GPU-driven pointer coordinate: updates on pointer move with ZERO React re-renders
-  const mouseAxis = useMotionValue(Infinity);
+  // Normalized cursor coordinate in unscaled resting space (Infinity when pointer leaves Dock)
+  const restingCursor = useMotionValue(Infinity);
 
   const isVertical = dockPrefs.position === 'left' || dockPrefs.position === 'right';
   const baseSize = dockPrefs.iconSize;
   const magnificationEnabled = dockPrefs.magnification && !reduceMotion;
-  const maxScale = magnificationEnabled ? 1.52 : 1.0;
+  const maxScale = magnificationEnabled ? 1.46 : 1.0;
+
+  // Precompute deterministic resting centers for every icon so magnification math never self-oscillates
+  const layoutGeometry = useMemo(() => {
+    let cursor = 0;
+    const centers: Record<string, number> = {};
+
+    // Built-in Launchpad
+    centers.__launchpad = cursor + baseSize / 2;
+    cursor += baseSize + DOCK_GAP;
+
+    // Built-in Spotlight
+    centers.__spotlight = cursor + baseSize / 2;
+    cursor += baseSize;
+
+    // Divider before authorized apps (if any)
+    if (dockEntries.length > 0) {
+      cursor += DOCK_GAP + DIVIDER_SPAN + DOCK_GAP;
+      for (let i = 0; i < dockEntries.length; i++) {
+        const id = dockEntries[i]!.app.manifest.id;
+        centers[id] = cursor + baseSize / 2;
+        cursor += baseSize + (i < dockEntries.length - 1 ? DOCK_GAP : 0);
+      }
+    }
+
+    // Divider before System Settings
+    cursor += DOCK_GAP + DIVIDER_SPAN + DOCK_GAP;
+    centers.__settings = cursor + baseSize / 2;
+    cursor += baseSize;
+
+    return { centers, totalSpan: cursor };
+  }, [baseSize, dockEntries]);
 
   useEffect(() => {
     if (!magnificationEnabled) {
-      mouseAxis.set(Infinity);
+      restingCursor.set(Infinity);
     }
-  }, [magnificationEnabled, mouseAxis]);
+  }, [magnificationEnabled, restingCursor]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -94,7 +139,9 @@ export const Dock: React.FC = () => {
   };
 
   const handleDockAppClick = (appId: string, windowId: string | null, minimized: boolean) => {
-    triggerBounce(appId);
+    if (!windowId) {
+      triggerBounce(appId);
+    }
     if (windowId && minimized) {
       core.restoreWindow(windowId);
       return;
@@ -110,10 +157,10 @@ export const Dock: React.FC = () => {
 
   const positionClasses =
     dockPrefs.position === 'left'
-      ? `left-2.5 top-1/2 -translate-y-1/2 flex-col ${hiddenByAutoHide ? '-translate-x-[115%] opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'}`
+      ? `left-3 top-1/2 -translate-y-1/2 flex-col items-start ${hiddenByAutoHide ? '-translate-x-[120%] opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'}`
       : dockPrefs.position === 'right'
-        ? `right-2.5 top-1/2 -translate-y-1/2 flex-col ${hiddenByAutoHide ? 'translate-x-[115%] opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'}`
-        : `bottom-2.5 left-1/2 -translate-x-1/2 flex-row ${hiddenByAutoHide ? 'translate-y-[115%] opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'}`;
+        ? `right-3 top-1/2 -translate-y-1/2 flex-col items-end ${hiddenByAutoHide ? 'translate-x-[120%] opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'}`
+        : `bottom-2.5 left-1/2 -translate-x-1/2 flex-row items-end ${hiddenByAutoHide ? 'translate-y-[120%] opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'}`;
 
   return (
     <>
@@ -123,70 +170,96 @@ export const Dock: React.FC = () => {
           onMouseEnter={() => setHovered(true)}
           className={
             dockPrefs.position === 'left'
-              ? 'fixed bottom-0 left-0 top-7 z-[510] w-6'
+              ? 'fixed bottom-0 left-0 top-7 z-[610] w-6'
               : dockPrefs.position === 'right'
-                ? 'fixed bottom-0 right-0 top-7 z-[510] w-6'
-                : 'fixed bottom-0 left-0 right-0 z-[510] h-6'
+                ? 'fixed bottom-0 right-0 top-7 z-[610] w-6'
+                : 'fixed bottom-0 left-0 right-0 z-[610] h-6'
           }
         />
       )}
 
       <nav
+        ref={dockRef}
         aria-label="程序坞"
         data-testid="system-dock"
         onMouseEnter={() => setHovered(true)}
         onMouseMove={(e) => {
-          if (!magnificationEnabled) return;
-          mouseAxis.set(isVertical ? e.clientY : e.clientX);
+          if (!magnificationEnabled || !dockRef.current) return;
+          const rect = dockRef.current.getBoundingClientRect();
+          const innerSpan = Math.max(1, (isVertical ? rect.height : rect.width) - DOCK_PAD * 2);
+          const rawOffset = (isVertical ? e.clientY - rect.top : e.clientX - rect.left) - DOCK_PAD;
+          const normalized = Math.max(0, Math.min(1, rawOffset / innerSpan));
+          restingCursor.set(normalized * layoutGeometry.totalSpan);
         }}
         onMouseLeave={() => {
           setHovered(false);
-          mouseAxis.set(Infinity);
+          restingCursor.set(Infinity);
         }}
-        className={`fixed z-[520] flex items-end gap-2.5 rounded-[24px] p-2.5 ${positionClasses}`}
+        className={`fixed z-[620] flex overflow-visible rounded-[22px] ${positionClasses}`}
         style={{
+          gap: `${DOCK_GAP}px`,
+          padding: isVertical
+            ? `${DOCK_PAD}px 10px`
+            : `8px ${DOCK_PAD}px 11px ${DOCK_PAD}px`,
+          height: isVertical ? undefined : `${baseSize + 19}px`,
+          width: isVertical ? `${baseSize + 20}px` : undefined,
           background: 'var(--swhi-dock-bg)',
-          border: '1px solid var(--swhi-dock-border)',
-          backdropFilter: 'blur(48px) saturate(190%)',
-          WebkitBackdropFilter: 'blur(48px) saturate(190%)',
+          border: '0.5px solid var(--swhi-dock-border)',
+          backdropFilter: 'blur(36px) saturate(190%)',
+          WebkitBackdropFilter: 'blur(36px) saturate(190%)',
           boxShadow:
-            '0 18px 44px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.2)',
-          // Transition ONLY transform & opacity for auto-hide; never fight per-frame spring tile width!
+            '0 10px 30px -6px rgba(0,0,0,0.36), 0 2px 8px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.3), inset 0 -0.5px 0 rgba(0,0,0,0.2)',
           transition: reduceMotion
             ? undefined
             : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease',
           willChange: 'transform',
         }}
       >
-        {/* Launchpad Built-in System Trigger */}
+        {/* Built-in Launchpad */}
         <DockTile
           label="启动台"
           icon="icon:launchpad"
           size={baseSize}
           maxScale={maxScale}
-          isVertical={isVertical}
+          restingCenter={layoutGeometry.centers.__launchpad!}
+          restingCursor={restingCursor}
           dockPosition={dockPrefs.position}
-          mouseAxis={mouseAxis}
           reduceMotion={reduceMotion}
-          active={activeOverlay === 'launchpad'}
+          running={activeOverlay === 'launchpad'}
           bounceToken={bounceTokens.__launchpad ?? 0}
           testId="dock-launchpad"
-          onClick={() => {
-            triggerBounce('__launchpad');
-            core.toggleOverlay('launchpad');
-          }}
+          onClick={() => core.toggleOverlay('launchpad')}
+        />
+
+        {/* Built-in Spotlight Search */}
+        <DockTile
+          label="全局搜索"
+          icon="icon:spotlight"
+          size={baseSize}
+          maxScale={maxScale}
+          restingCenter={layoutGeometry.centers.__spotlight!}
+          restingCursor={restingCursor}
+          dockPosition={dockPrefs.position}
+          reduceMotion={reduceMotion}
+          running={activeOverlay === 'spotlight'}
+          bounceToken={bounceTokens.__spotlight ?? 0}
+          testId="dock-spotlight"
+          onClick={() => core.toggleOverlay('spotlight')}
         />
 
         {dockEntries.length > 0 && (
           <div
             aria-hidden="true"
-            className={
-              isVertical ? 'my-0.5 h-px w-9 self-center bg-white/20' : 'mx-0.5 h-10 w-px self-center bg-white/20'
+            className="shrink-0 self-center rounded-full bg-white/20 dark:bg-white/18"
+            style={
+              isVertical
+                ? { height: 1, width: Math.round(baseSize * 0.68), margin: '6px 0' }
+                : { width: 1, height: Math.round(baseSize * 0.68), margin: '0 6px' }
             }
           />
         )}
 
-        {/* Authorized Pinned & Running Business Apps (Single Source of Truth) */}
+        {/* Authorized Pinned & Running Business Apps */}
         {dockEntries.map((entry) => (
           <DockTile
             key={entry.app.manifest.id}
@@ -195,13 +268,12 @@ export const Dock: React.FC = () => {
             accentColor={entry.app.manifest.accentColor}
             size={baseSize}
             maxScale={maxScale}
-            isVertical={isVertical}
+            restingCenter={layoutGeometry.centers[entry.app.manifest.id]!}
+            restingCursor={restingCursor}
             dockPosition={dockPrefs.position}
-            mouseAxis={mouseAxis}
             reduceMotion={reduceMotion}
             running={entry.running}
             minimized={entry.minimized}
-            active={entry.focused}
             bounceToken={bounceTokens[entry.app.manifest.id] ?? 0}
             testId={`dock-app-${entry.app.manifest.id}`}
             onClick={() =>
@@ -222,29 +294,28 @@ export const Dock: React.FC = () => {
 
         <div
           aria-hidden="true"
-          className={
-            isVertical ? 'my-0.5 h-px w-9 self-center bg-white/20' : 'mx-0.5 h-10 w-px self-center bg-white/20'
+          className="shrink-0 self-center rounded-full bg-white/20 dark:bg-white/18"
+          style={
+            isVertical
+              ? { height: 1, width: Math.round(baseSize * 0.68), margin: '6px 0' }
+              : { width: 1, height: Math.round(baseSize * 0.68), margin: '0 6px' }
           }
         />
 
-        {/* System Settings Built-in Surface */}
+        {/* Built-in System Settings */}
         <DockTile
           label="系统设置"
           icon="icon:settings"
           size={baseSize}
           maxScale={maxScale}
-          isVertical={isVertical}
+          restingCenter={layoutGeometry.centers.__settings!}
+          restingCursor={restingCursor}
           dockPosition={dockPrefs.position}
-          mouseAxis={mouseAxis}
           reduceMotion={reduceMotion}
-          active={settingsOpen}
           running={settingsOpen}
           bounceToken={bounceTokens.__settings ?? 0}
           testId="dock-settings"
-          onClick={() => {
-            triggerBounce('__settings');
-            core.setSettingsOpen(!settingsOpen);
-          }}
+          onClick={() => core.setSettingsOpen(!settingsOpen)}
         />
       </nav>
 
@@ -300,20 +371,17 @@ interface DockTileProps {
   accentColor?: string;
   size: number;
   maxScale: number;
-  isVertical: boolean;
+  restingCenter: number;
+  restingCursor: MotionValue<number>;
   dockPosition: 'bottom' | 'left' | 'right';
-  mouseAxis: MotionValue<number>;
   reduceMotion: boolean;
   running?: boolean;
   minimized?: boolean;
-  active?: boolean;
   bounceToken: number;
   testId?: string;
   onClick: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
 }
-
-const EFFECT_RADIUS = 150;
 
 const DockTile: React.FC<DockTileProps> = ({
   label,
@@ -321,112 +389,88 @@ const DockTile: React.FC<DockTileProps> = ({
   accentColor,
   size,
   maxScale,
-  isVertical,
+  restingCenter,
+  restingCursor,
   dockPosition,
-  mouseAxis,
   reduceMotion,
   running,
   minimized,
-  active,
   bounceToken,
   testId,
   onClick,
   onContextMenu,
 }) => {
-  const slotRef = useRef<HTMLDivElement>(null);
+  const isVertical = dockPosition === 'left' || dockPosition === 'right';
 
-  const targetScale = useTransform(mouseAxis, (axisVal) => {
-    if (!Number.isFinite(axisVal) || maxScale <= 1 || !slotRef.current) return 1;
-    const rect = slotRef.current.getBoundingClientRect();
-    const center = isVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
-    const dist = Math.abs(axisVal - center);
-    if (dist >= EFFECT_RADIUS) return 1;
-    // Smooth cosine-bell magnification curve
+  const targetSize = useTransform(restingCursor, (cursorPos) => {
+    if (!Number.isFinite(cursorPos) || maxScale <= 1) return size;
+    const dist = Math.abs(cursorPos - restingCenter);
+    if (dist >= EFFECT_RADIUS) return size;
+    // Smooth cosine-bell curve (identical stability to ThanasOS & macOS Dock)
     const factor = (1 + Math.cos((dist / EFFECT_RADIUS) * Math.PI)) / 2;
-    return 1 + factor * (maxScale - 1);
+    return size * (1 + factor * (maxScale - 1));
   });
 
-  const smoothScale = useSpring(targetScale, SPRING_DOCK_MAGNIFY);
-  const slotSize = useTransform(smoothScale, (s) => size * s);
-  const hoverLift = useTransform(smoothScale, (s) => {
-    const delta = (s - 1) * 14;
-    if (dockPosition === 'left') return delta;
-    if (dockPosition === 'right') return -delta;
-    return -delta;
-  });
+  const smoothSize = useSpring(targetSize, DOCK_SPRING);
 
   const tooltipPosClass =
     dockPosition === 'left'
       ? 'left-full ml-3 top-1/2 -translate-y-1/2'
       : dockPosition === 'right'
         ? 'right-full mr-3 top-1/2 -translate-y-1/2'
-        : '-top-10 left-1/2 -translate-x-1/2';
+        : 'bottom-full mb-3 left-1/2 -translate-x-1/2';
+
+  const dotPosClass =
+    dockPosition === 'left'
+      ? '-left-2 top-1/2 -translate-y-1/2'
+      : dockPosition === 'right'
+        ? '-right-2 top-1/2 -translate-y-1/2'
+        : '-bottom-[7px] left-1/2 -translate-x-1/2';
 
   return (
     <motion.div
-      ref={slotRef}
-      className="group relative flex flex-col items-center justify-end"
+      className="group relative flex shrink-0 items-center justify-center overflow-visible"
       style={{
-        width: isVertical ? size : slotSize,
-        height: isVertical ? slotSize : size,
+        width: smoothSize,
+        height: smoothSize,
       }}
     >
+      {/* Floating macOS-style label tooltip with subtle caret */}
       <div
         role="tooltip"
-        className={`pointer-events-none absolute ${tooltipPosClass} translate-y-1 whitespace-nowrap rounded-lg bg-black/82 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100`}
+        className={`pointer-events-none absolute ${tooltipPosClass} z-20 translate-y-1 whitespace-nowrap rounded-lg border border-white/15 bg-neutral-900/88 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100`}
       >
         {label}
+        {!isVertical && (
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-white/15 bg-neutral-900/88"
+          />
+        )}
       </div>
 
-      <motion.div
+      {/* Subtle click-launch hop (only on new launch, never detaching icon from Dock) */}
+      <motion.button
         key={bounceToken}
+        type="button"
+        data-testid={testId}
+        aria-label={label}
+        onClick={onClick}
+        onContextMenu={onContextMenu}
         initial={false}
         animate={
           bounceToken > 0 && !reduceMotion
-            ? {
-                y: isVertical ? 0 : [0, -16, 0, -6, 0],
-                x: dockPosition === 'left' ? [0, 12, 0, 4, 0] : dockPosition === 'right' ? [0, -12, 0, -4, 0] : 0,
-              }
+            ? { y: isVertical ? 0 : [0, -10, 0] }
             : undefined
         }
-        transition={{ duration: 0.42, ease: EASE_APPLE }}
-        style={{
-          y: isVertical ? 0 : hoverLift,
-          x: isVertical ? hoverLift : 0,
-          willChange: 'transform',
-        }}
+        whileTap={reduceMotion ? undefined : { scale: 0.92 }}
+        transition={{ duration: 0.3, ease: EASE_APPLE }}
+        className="swhi-focus-ring relative h-full w-full rounded-[22.5%] p-0"
       >
-        <motion.button
-          type="button"
-          data-testid={testId}
-          aria-label={label}
-          onClick={onClick}
-          onContextMenu={onContextMenu}
-          whileTap={reduceMotion ? undefined : { scale: 0.92 }}
-          className="swhi-focus-ring relative flex items-center justify-center rounded-2xl"
-          style={{
-            width: size,
-            height: size,
-            scale: smoothScale,
-            transformOrigin:
-              dockPosition === 'left'
-                ? 'center left'
-                : dockPosition === 'right'
-                  ? 'center right'
-                  : 'bottom center',
-            willChange: 'transform',
-          }}
-        >
-          <AppIcon
-            icon={icon}
-            name={label}
-            size={size}
-            accentColor={accentColor}
-            className={active ? 'ring-2 ring-white/75' : undefined}
-          />
-        </motion.button>
-      </motion.div>
+        <AppIcon icon={icon} name={label} size={size} fluid accentColor={accentColor} />
+      </motion.button>
 
+      {/* macOS running indicator dot tucked neatly inside bottom Dock padding */}
       <AnimatePresence>
         {running && (
           <motion.span
@@ -435,8 +479,10 @@ const DockTile: React.FC<DockTileProps> = ({
             animate={{ scale: 1, opacity: 1 }}
             exit={reduceMotion ? undefined : { scale: 0, opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE_APPLE }}
-            className={`pointer-events-none absolute -bottom-1.5 h-1 w-1 rounded-full ${
-              minimized ? 'bg-white/45' : 'bg-white shadow-[0_0_6px_rgba(255,255,255,0.85)]'
+            className={`pointer-events-none absolute ${dotPosClass} h-1 w-1 rounded-full ${
+              minimized
+                ? 'bg-neutral-400/70 dark:bg-white/40'
+                : 'bg-neutral-800/85 dark:bg-white/95 dark:shadow-[0_0_5px_rgba(255,255,255,0.75)]'
             }`}
           />
         )}
