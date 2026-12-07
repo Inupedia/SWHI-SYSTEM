@@ -1,0 +1,109 @@
+# SWHI System — LAN / ssh-local Docker Compose stack
+# Managed via `pnpm deploy:local` (scripts/deploy-local.sh) against remote host `ssh local`.
+# Runtime secrets are stored ONLY in remote `.env.local-server` (chmod 600, gitignored).
+
+name: swhi-system
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_MIGRATOR_USER:-swhi_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:-swhi_system}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-swhi_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?required}
+    volumes:
+      - swhi_pgdata_local:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_MIGRATOR_USER:-swhi_migrator} -d ${POSTGRES_DB:-swhi_system}']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  platform-api:
+    build:
+      context: ..
+      dockerfile: services/platform-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # LAN HTTP staging mode: keeps Argon2id, HttpOnly cookie, exact Origin, HMAC CSRF,
+      # lock-screen, rate limiting & least-privilege DB role active without requiring TLS certs.
+      # For public/enterprise HTTPS production, use infra/compose.prod.example.yml (NODE_ENV=production).
+      NODE_ENV: development
+      PLATFORM_API_HOST: 0.0.0.0
+      PLATFORM_API_PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-swhi_app}:${POSTGRES_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_DB:-swhi_system}
+      SESSION_COOKIE_NAME: swhi_local_session
+      SESSION_TTL_HOURS: '8'
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?required}
+      ALLOWED_APP_ORIGINS: ${ALLOWED_APP_ORIGINS:-}
+      BUSINESS_TIMEZONE: Asia/Shanghai
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  system-web:
+    build:
+      context: ..
+      dockerfile: apps/system/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${SYSTEM_HTTP_PORT:-3080}:8080'
+    volumes:
+      - ./proxy/nginx.local-server.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/health/ready || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Independent-origin SDK verification app (opt-in via `--profile sdk-demo` / `pnpm deploy:local:sdk`)
+  sdk-test-app:
+    profiles: ['sdk-demo']
+    build:
+      context: ..
+      dockerfile: examples/sdk-test-app/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${SDK_TEST_HTTP_PORT:-3081}:8080'
+    volumes:
+      - ./proxy/nginx.sdk-test-app.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  swhi_pgdata_local:

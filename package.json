@@ -27,6 +27,10 @@
     "check": "pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "db:migrate": "pnpm --filter @swhi/platform-api db:migrate",
     "bootstrap:admin": "pnpm --filter @swhi/platform-api bootstrap:admin",
+    "deploy:local": "bash scripts/deploy-local.sh",
+    "deploy:local:web": "bash scripts/deploy-local.sh --web",
+    "deploy:local:api": "bash scripts/deploy-local.sh --api",
+    "deploy:local:sdk": "bash scripts/deploy-local.sh --sdk-demo",
     "clean": "turbo run clean && rm -rf .turbo"
   },
   "devDependencies": {

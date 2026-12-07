@@ -1,0 +1,16 @@
+# Keep Docker build context lean for fast rsync + BuildKit builds
+.git
+.github
+.turbo
+**/node_modules
+**/dist
+**/coverage
+test-results
+playwright-report
+docs/sprints/s7-screenshots
+docs/upstream/screenshots
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
