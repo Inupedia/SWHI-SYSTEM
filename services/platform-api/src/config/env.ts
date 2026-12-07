@@ -1,0 +1,97 @@
+import crypto from 'node:crypto';
+import { z } from 'zod';
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PLATFORM_API_HOST: z.string().default('127.0.0.1'),
+  PLATFORM_API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  DATABASE_URL: z.string().min(10, 'DATABASE_URL is required'),
+  SESSION_TTL_HOURS: z.coerce.number().min(0.1).max(24).default(8),
+  SESSION_COOKIE_NAME: z.string().min(3).max(64).default('swhi_dev_session'),
+  TRUSTED_ORIGINS: z.string().default('http://127.0.0.1:5173,http://localhost:5173'),
+  ALLOWED_APP_ORIGINS: z.string().default(''),
+  BUSINESS_TIMEZONE: z.string().default('Asia/Shanghai'),
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(1000).default(10),
+  LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  SESSION_CSRF_SECRET: z.string().min(32).optional(),
+});
+
+export interface PlatformApiConfig {
+  nodeEnv: 'development' | 'test' | 'production';
+  host: string;
+  port: number;
+  databaseUrl: string;
+  sessionTtlMs: number;
+  sessionCookieName: string;
+  cookieSecure: boolean;
+  csrfSecret: string;
+  trustedOrigins: string[];
+  allowedAppOrigins: string[];
+  businessTimezone: string;
+  loginRateLimitMax: number;
+  loginRateLimitWindowMs: number;
+}
+
+function parseOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((item) => {
+      const parsed = new URL(item);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error(`Invalid origin protocol: ${item}`);
+      }
+      return parsed.origin;
+    });
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiConfig {
+  const parsed = EnvSchema.parse(env);
+  const trustedOrigins = parseOrigins(parsed.TRUSTED_ORIGINS);
+  const allowedAppOrigins = parseOrigins(parsed.ALLOWED_APP_ORIGINS);
+
+  const isProd = parsed.NODE_ENV === 'production';
+
+  // Fail closed in production if cookie or origins are insecure (plan.md §9.4, §11.3, T24)
+  if (isProd) {
+    if (!parsed.SESSION_COOKIE_NAME.startsWith('__Host-')) {
+      throw new Error(
+        'Production startup refused: SESSION_COOKIE_NAME must start with "__Host-" in production'
+      );
+    }
+    if (trustedOrigins.length === 0 || trustedOrigins.some((o) => !o.startsWith('https://'))) {
+      throw new Error(
+        'Production startup refused: TRUSTED_ORIGINS must be non-empty and exclusively https://'
+      );
+    }
+    if (allowedAppOrigins.some((o) => !o.startsWith('https://'))) {
+      throw new Error(
+        'Production startup refused: ALLOWED_APP_ORIGINS must be exclusively https:// in production'
+      );
+    }
+    if (!parsed.SESSION_CSRF_SECRET) {
+      throw new Error(
+        'Production startup refused: SESSION_CSRF_SECRET (>= 32 chars) is required in production'
+      );
+    }
+  }
+
+  return {
+    nodeEnv: parsed.NODE_ENV,
+    host: parsed.PLATFORM_API_HOST,
+    port: parsed.PLATFORM_API_PORT,
+    databaseUrl: parsed.DATABASE_URL,
+    sessionTtlMs: Math.round(parsed.SESSION_TTL_HOURS * 3_600_000),
+    sessionCookieName: parsed.SESSION_COOKIE_NAME,
+    cookieSecure: isProd,
+    csrfSecret:
+      parsed.SESSION_CSRF_SECRET ??
+      crypto.createHash('sha256').update(parsed.DATABASE_URL).digest('hex'),
+    trustedOrigins,
+    allowedAppOrigins,
+    businessTimezone: parsed.BUSINESS_TIMEZONE,
+    loginRateLimitMax: parsed.LOGIN_RATE_LIMIT_MAX,
+    loginRateLimitWindowMs: parsed.LOGIN_RATE_LIMIT_WINDOW_MS,
+  };
+}

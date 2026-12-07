@@ -1,10 +1,25 @@
 import { buildPlatformApiApp } from './app.js';
+import { loadConfig } from './config/env.js';
 
-const host = process.env.PLATFORM_API_HOST || '127.0.0.1';
-const port = Number(process.env.PLATFORM_API_PORT || 3001);
+const config = loadConfig();
+const instance = buildPlatformApiApp({ config, logger: true });
 
-const app = buildPlatformApiApp();
-app.listen({ host, port }).catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const shutdown = async () => {
+  await instance.close();
+  process.exit(0);
+};
+
+process.on('SIGINT', () => void shutdown());
+process.on('SIGTERM', () => void shutdown());
+
+instance.app
+  .listen({ host: config.host, port: config.port })
+  .then(() => {
+    console.log(
+      `[platform-api] listening on http://${config.host}:${config.port} (${config.nodeEnv})`
+    );
+  })
+  .catch((err) => {
+    console.error('[platform-api] failed to start:', err);
+    process.exit(1);
+  });

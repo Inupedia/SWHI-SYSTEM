@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16.8-alpine
+    container_name: swhi-system-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: swhi_migrator
+      POSTGRES_PASSWORD: swhi_dev_migrator_password
+      POSTGRES_DB: swhi_system
+    ports:
+      - '127.0.0.1:54329:5432'
+    volumes:
+      - swhi_pgdata_dev:/var/lib/postgresql/data
+      - ./postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U swhi_migrator -d swhi_system']
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  swhi_pgdata_dev:
