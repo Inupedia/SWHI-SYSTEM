@@ -1,4 +1,17 @@
-import type { WidgetDefinition } from '@swhi/system-contracts';
+import { WidgetDataSchema, type WidgetData, type WidgetDefinition } from '@swhi/system-contracts';
+
+export function validateWidgetData(
+  raw: unknown
+): { ok: true; data: WidgetData } | { ok: false; error: string } {
+  const parsed = WidgetDataSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Widget 数据格式不符合受控契约',
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
 
 export const WIDGET_CATALOG: readonly WidgetDefinition[] = [
   {

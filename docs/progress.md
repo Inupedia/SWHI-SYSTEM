@@ -13,9 +13,9 @@
 | S3 | 真实 Platform API 与 Web Runtime | **DONE** | [S3-plan.md](sprints/S3-plan.md) | [S3-validation.md](sprints/S3-validation.md) | 真实 PG 16 迁移与安全集成测试全绿（T04–T08/T16/T18/T22/T23） |
 | S4 | System Shell 产品化 | **DONE** | [S4-plan.md](sprints/S4-plan.md) | [S4-validation.md](sprints/S4-validation.md) | 完成全部桌面 Shell、真实登录/锁屏、偏好同步、Dock/Launchpad/Spotlight/Settings，`pnpm check` 全绿 |
 | S5 | SDK + Application Host | **DONE** | [S5-plan.md](sprints/S5-plan.md) | [S5-validation.md](sprints/S5-validation.md) | `@swhi/system-sdk`、`HostRpcBridge` 对抗测试（T14/T15）、`EmbeddedAppHost` 与独立 origin 测试应用全部绿灯 |
-| S6 | Widgets / Notifications / AI 占位 | **IN PROGRESS** | [S6-plan.md](sprints/S6-plan.md) | — | 标准 Widget renderer 与排序布局、真实持久化通知中心、系统级 AI 未开放面板 |
-| S7 | 系统验收与发布交付 | PENDING | — | — | T01–T25 完整回归、安全负例、性能与生命周期回收、WebKit 预筛、生产配置与运维文档 |
+| S6 | Widgets / Notifications / AI 占位 | **DONE** | [S6-plan.md](sprints/S6-plan.md) | [S6-validation.md](sprints/S6-validation.md) | WidgetHost 5 种渲染器与增删排序、真实持久化通知中心与系统级 AI 占位全部绿灯 |
+| S7 | 系统验收与发布交付 | **IN PROGRESS** | [S7-plan.md](sprints/S7-plan.md) | — | T01–T25 真实浏览器 E2E（Chromium+WebKit）、性能与生命周期回收、部署/备份恢复与完整交付文档 |
 
 ## 下一步
 
-进入 **Sprint 6**：实现桌面 WidgetHost（时钟/月历 + 标准 metric/list/timeline 受控渲染器、添加/删除/排序与错误隔离）、真实持久化 NotificationCenter 面板与系统级 AI 内置未开放面板（零模型请求）。
+进入 **Sprint 7**：搭建 Playwright 端到端全栈验收测试（启动真实 Platform API + System Shell + 独立 Origin SDK Test App + PostgreSQL）、验证 Chromium 与 WebKit 多视窗视觉与安全回归、实测性能基线与 PostgreSQL 备份恢复演练、补齐部署配置与运维/架构/安全/README 文档并形成最终 `S7-validation.md`（T01–T25 全量状态表）。

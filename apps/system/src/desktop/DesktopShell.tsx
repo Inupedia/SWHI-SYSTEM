@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { GlassPanel, WallpaperLayer } from '@swhi/system-ui';
+import { WallpaperLayer } from '@swhi/system-ui';
 import { AlertCircle, Monitor, X } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { ControlCenterPanel } from '../control-center/ControlCenterPanel';
 import { Dock } from '../dock/Dock';
+import { IntelligencePanel } from '../intelligence/IntelligencePanel';
 import { LaunchpadOverlay } from '../launchpad/LaunchpadOverlay';
 import { LockScreenOverlay } from '../login/LockScreenOverlay';
 import { MenuBar } from '../menubar/MenuBar';
+import { NotificationCenterPanel } from '../notifications/NotificationCenterPanel';
 import { SettingsWindow } from '../settings/SettingsWindow';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { SpotlightOverlay } from '../spotlight/SpotlightOverlay';
+import { WidgetBoard } from '../widgets/WidgetBoard';
 import { WindowLayer } from '../windows/WindowLayer';
 
 export const DesktopShell: React.FC = () => {
@@ -20,18 +23,11 @@ export const DesktopShell: React.FC = () => {
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
-  const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
 
   const [narrowWarning, setNarrowWarning] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 900
   );
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(t);
-  }, []);
 
   useEffect(() => {
     const onResize = () => setNarrowWarning(window.innerWidth < 900);
@@ -55,19 +51,6 @@ export const DesktopShell: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [core, activeOverlay]);
-
-  const clock = now.toLocaleTimeString('zh-CN', {
-    timeZone: timezone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  const dateText = now.toLocaleDateString('zh-CN', {
-    timeZone: timezone,
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
 
   return (
     <div
@@ -117,7 +100,7 @@ export const DesktopShell: React.FC = () => {
         </div>
       )}
 
-      {/* Desktop Widget Surface (expanded into full WidgetBoard in S6) */}
+      {/* Desktop Widget Surface */}
       <main
         className="relative z-10 h-full w-full p-6 pt-12"
         onMouseDown={(e) => {
@@ -127,12 +110,7 @@ export const DesktopShell: React.FC = () => {
         }}
       >
         <ShellErrorBoundary areaLabel="桌面小组件">
-          <GlassPanel className="w-60 p-4 text-white">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-white/65">
-              {dateText}
-            </div>
-            <div className="mt-1 text-4xl font-light tracking-tight tabular-nums">{clock}</div>
-          </GlassPanel>
+          <WidgetBoard />
         </ShellErrorBoundary>
       </main>
 
@@ -146,6 +124,8 @@ export const DesktopShell: React.FC = () => {
       <LaunchpadOverlay />
       <SpotlightOverlay />
       <ControlCenterPanel />
+      <NotificationCenterPanel />
+      <IntelligencePanel />
       <Dock />
 
       {/* Server-enforced Lock Screen */}
