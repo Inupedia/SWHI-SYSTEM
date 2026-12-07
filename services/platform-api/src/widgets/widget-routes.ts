@@ -128,10 +128,9 @@ export function createDefaultWidgetProviderRegistry(): ServerWidgetProviderRegis
       title: string;
       source_label: string;
       read_at: Date | null;
-      action_app_id: string | null;
-      action_route: string | null;
+      action: { kind?: string; appId?: string; route?: string } | null;
     }>(
-      `SELECT id, title, source_label, read_at, action_app_id, action_route
+      `SELECT id, title, source_label, read_at, action
        FROM notifications
        WHERE user_id = $1
        ORDER BY created_at DESC
@@ -148,8 +147,8 @@ export function createDefaultWidgetProviderRegistry(): ServerWidgetProviderRegis
         subtitle: r.source_label,
         badge: r.read_at ? undefined : '未读',
         action:
-          r.action_app_id && r.action_route
-            ? { appId: r.action_app_id, route: r.action_route }
+          r.action?.kind === 'open-app' && r.action.appId && r.action.route
+            ? { appId: r.action.appId, route: r.action.route }
             : undefined,
       })),
       updatedAt: new Date().toISOString(),
