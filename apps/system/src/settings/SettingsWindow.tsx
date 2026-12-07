@@ -96,7 +96,13 @@ export const SettingsWindow: React.FC = () => {
   return (
     <AnimatePresence>
       {open && (
-        <div className="pointer-events-none fixed inset-0 z-[560] flex items-center justify-center p-4">
+        <motion.div
+          key="settings-root"
+          initial={{ opacity: 1 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 1, transition: { duration: prefs.accessibility.reduceMotion ? 0.01 : 0.18 } }}
+          className="pointer-events-none fixed inset-0 z-[560] flex items-center justify-center p-4"
+        >
           <motion.div
             role="dialog"
             aria-modal="false"
@@ -516,7 +522,7 @@ export const SettingsWindow: React.FC = () => {
             </main>
           </div>
           </motion.div>
-        </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );

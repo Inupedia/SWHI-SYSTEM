@@ -11,7 +11,7 @@ import {
 import { Maximize2, Minus, X } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
+import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 
 type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -202,10 +202,15 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
           onMouseDown={() => {
             if (!isMinimized) core.focusWindow(win.id);
           }}
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
+          initial={reduceMotion ? false : { opacity: 0, scale: 0.86, y: 24 }}
           animate={
             isMinimized
-              ? { opacity: 0, scale: 0.36, y: 260 }
+              ? {
+                  opacity: 0,
+                  scale: 0.28,
+                  y: 300,
+                  transition: pickTransition(reduceMotion, { duration: 0.32, ease: EASE_GENIE }),
+                }
               : { opacity: 1, scale: 1, y: 0 }
           }
           exit={
@@ -213,9 +218,9 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
               ? undefined
               : {
                   opacity: 0,
-                  scale: 0.92,
-                  y: 12,
-                  transition: { duration: 0.16, ease: EASE_APPLE },
+                  scale: 0.88,
+                  y: 16,
+                  transition: { duration: 0.18, ease: EASE_APPLE },
                 }
           }
           transition={pickTransition(reduceMotion, SPRING_WINDOW)}

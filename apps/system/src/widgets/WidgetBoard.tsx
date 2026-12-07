@@ -194,85 +194,109 @@ export const WidgetBoard: React.FC = () => {
     }
   };
 
+  // Group widgets into desktop columns (each column holds 2-unit grid rows) so desktop widgets
+  // NEVER scroll or clip ambient shadows — additional widgets naturally flow to a 2nd column!
+  const widgetColumns = useMemo(() => {
+    const cols: Array<typeof sortedItems> = [[]];
+    let unitsInCurrentCol = 0;
+    const MAX_UNITS_PER_COL = 6; // 2 small (1 unit each) + 2 medium (2 units each) = fits comfortably on 768p+
+    for (const item of sortedItems) {
+      const units = item.size === 'sm' ? 1 : 2;
+      if (unitsInCurrentCol > 0 && unitsInCurrentCol + units > MAX_UNITS_PER_COL) {
+        cols.push([item]);
+        unitsInCurrentCol = units;
+      } else {
+        cols[cols.length - 1]!.push(item);
+        unitsInCurrentCol += units;
+      }
+    }
+    return cols;
+  }, [sortedItems]);
+
   return (
     <section
       aria-label="桌面小组件面板"
       data-testid="widget-board"
-      className="flex max-h-[calc(100vh-140px)] w-[356px] max-w-[calc(100vw-32px)] flex-col gap-3 overflow-y-auto pr-1"
+      className="flex flex-col items-start gap-3.5 overflow-visible"
     >
-      <div className="grid grid-cols-2 gap-3">
-        <AnimatePresence initial={false}>
-          {sortedItems.map((item, idx) => {
-            const def = WIDGET_CATALOG.find((d) => d.id === item.widgetId);
-            const spanClass = item.size === 'sm' ? 'col-span-1' : 'col-span-2';
-            return (
-              <motion.div
-                key={item.instanceId}
-                layout={!reduceMotion}
-                initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={
-                  reduceMotion
-                    ? undefined
-                    : { opacity: 0, scale: 0.9, y: -6, transition: { duration: 0.16, ease: EASE_APPLE } }
-                }
-                transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-                className={spanClass}
-              >
-                <GlassPanel
-                  data-testid={`widget-card-${item.widgetId}`}
-                  className="group relative h-full p-3.5 text-foreground transition-transform duration-200 hover:-translate-y-0.5"
-                >
-                  {/* Accessible reorder & remove controls */}
-                  <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-lg bg-black/50 p-0.5 opacity-0 backdrop-blur-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      aria-label={`前移 ${def?.title ?? item.widgetId}`}
-                      data-testid={`widget-move-up-${item.widgetId}`}
-                      onClick={() => moveWidget(idx, -1)}
-                      className="rounded p-1 text-white/80 transition-colors hover:bg-white/20 disabled:opacity-30"
+      <div className="flex flex-wrap items-start gap-4 overflow-visible">
+        {widgetColumns.map((colItems, colIdx) => (
+          <div key={colIdx} className="grid w-[344px] max-w-[calc(100vw-48px)] grid-cols-2 gap-3.5 overflow-visible">
+            <AnimatePresence initial={false}>
+              {colItems.map((item) => {
+                const idx = sortedItems.findIndex((i) => i.instanceId === item.instanceId);
+                const def = WIDGET_CATALOG.find((d) => d.id === item.widgetId);
+                const spanClass = item.size === 'sm' ? 'col-span-1' : 'col-span-2';
+                return (
+                  <motion.div
+                    key={item.instanceId}
+                    layout={!reduceMotion}
+                    initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 12 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={
+                      reduceMotion
+                        ? undefined
+                        : { opacity: 0, scale: 0.88, y: -8, transition: { duration: 0.18, ease: EASE_APPLE } }
+                    }
+                    transition={pickTransition(reduceMotion, SPRING_POPOVER)}
+                    className={`${spanClass} overflow-visible`}
+                  >
+                    <div
+                      data-testid={`widget-card-${item.widgetId}`}
+                      className="swhi-widget-glass group relative h-full rounded-[22px] p-3.5 text-foreground transition-transform duration-200 hover:-translate-y-0.5"
                     >
-                      <ArrowUp className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === sortedItems.length - 1}
-                      aria-label={`后移 ${def?.title ?? item.widgetId}`}
-                      data-testid={`widget-move-down-${item.widgetId}`}
-                      onClick={() => moveWidget(idx, 1)}
-                      className="rounded p-1 text-white/80 transition-colors hover:bg-white/20 disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`移除 ${def?.title ?? item.widgetId}`}
-                      data-testid={`widget-remove-${item.widgetId}`}
-                      onClick={() => removeWidget(item.instanceId)}
-                      className="rounded p-1 text-rose-200 transition-colors hover:bg-rose-500/40"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
+                      {/* Accessible reorder & remove controls */}
+                      <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-lg bg-black/50 p-0.5 opacity-0 backdrop-blur-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+                        <button
+                          type="button"
+                          disabled={idx <= 0}
+                          aria-label={`前移 ${def?.title ?? item.widgetId}`}
+                          data-testid={`widget-move-up-${item.widgetId}`}
+                          onClick={() => moveWidget(idx, -1)}
+                          className="rounded p-1 text-white/80 transition-colors hover:bg-white/20 disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx >= sortedItems.length - 1}
+                          aria-label={`后移 ${def?.title ?? item.widgetId}`}
+                          data-testid={`widget-move-down-${item.widgetId}`}
+                          onClick={() => moveWidget(idx, 1)}
+                          className="rounded p-1 text-white/80 transition-colors hover:bg-white/20 disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`移除 ${def?.title ?? item.widgetId}`}
+                          data-testid={`widget-remove-${item.widgetId}`}
+                          onClick={() => removeWidget(item.instanceId)}
+                          className="rounded p-1 text-rose-200 transition-colors hover:bg-rose-500/40"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
 
-                  <ShellErrorBoundary areaLabel={`小组件「${def?.title ?? item.widgetId}」`}>
-                    {renderWidgetContent(item.widgetId)}
-                  </ShellErrorBoundary>
-                </GlassPanel>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
+                      <ShellErrorBoundary areaLabel={`小组件「${def?.title ?? item.widgetId}」`}>
+                        {renderWidgetContent(item.widgetId)}
+                      </ShellErrorBoundary>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        ))}
       </div>
 
       {/* Add Widget Button */}
-      <div className="relative">
+      <div className="relative overflow-visible">
         <button
           type="button"
           data-testid="widget-add-trigger"
           onClick={() => setAddMenuOpen((o) => !o)}
-          className="swhi-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground transition-transform duration-150 hover:scale-[1.02] hover:bg-secondary/80 active:scale-95"
+          className="swhi-widget-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground transition-transform duration-150 hover:scale-[1.03] active:scale-95"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>添加小组件</span>
@@ -281,16 +305,17 @@ export const WidgetBoard: React.FC = () => {
         <AnimatePresence>
           {addMenuOpen && (
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.96 }}
+              initial={reduceMotion ? false : { opacity: 0, y: -8, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -4, scale: 0.96 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -6, scale: 0.95 }}
               transition={pickTransition(reduceMotion, SPRING_POPOVER)}
               style={{ transformOrigin: 'top left' }}
+              className="absolute left-0 top-full z-30 mt-2"
             >
               <GlassPanel
                 strength="strong"
                 data-testid="widget-add-menu"
-                className="mt-2 w-72 p-2 text-foreground"
+                className="w-72 p-2 text-foreground"
               >
                 {availableToAdd.length === 0 ? (
                   <div className="px-2 py-2 text-xs text-muted-foreground">

@@ -208,29 +208,44 @@ export const SpotlightOverlay: React.FC = () => {
     <AnimatePresence>
       {open && (
         <motion.div
+          key="spotlight-root"
           role="dialog"
           aria-modal="true"
           aria-label="Spotlight 全局搜索"
           data-testid="spotlight-overlay"
-          initial={reduceMotion ? false : { opacity: 0 }}
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
-          exit={reduceMotion ? undefined : { opacity: 0 }}
-          transition={pickTransition(reduceMotion, { duration: 0.18, ease: EASE_APPLE })}
-          onClick={() => core.setOverlay('none')}
+          exit={{ opacity: 1, pointerEvents: 'none', transition: { duration: reduceMotion ? 0.01 : 0.24 } }}
           className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[16vh]"
-          style={{
-            background: 'rgba(6, 10, 18, 0.28)',
-            backdropFilter: 'blur(18px) saturate(140%)',
-            WebkitBackdropFilter: 'blur(18px) saturate(140%)',
-          }}
         >
+          {/* Separate opacity-only backdrop so GPU never stalls on frame 1 */}
           <motion.div
-            initial={reduceMotion ? false : { opacity: 0, y: -14, scale: 0.96 }}
+            aria-hidden="true"
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduceMotion ? undefined : { opacity: 0 }}
+            transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
+            onClick={() => core.setOverlay('none')}
+            className="absolute inset-0"
+            style={{
+              background: 'rgba(6, 10, 18, 0.26)',
+              backdropFilter: 'blur(14px) saturate(140%)',
+              WebkitBackdropFilter: 'blur(14px) saturate(140%)',
+              willChange: 'opacity',
+            }}
+          />
+
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: -22, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -10, scale: 0.97 }}
+            exit={
+              reduceMotion
+                ? undefined
+                : { opacity: 0, y: -12, scale: 0.95, transition: { duration: 0.16, ease: EASE_APPLE } }
+            }
             transition={pickTransition(reduceMotion, SPRING_POPOVER)}
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-strong w-full max-w-2xl overflow-hidden rounded-[26px] text-foreground"
+            className="swhi-glass-strong relative z-10 w-full max-w-2xl overflow-hidden rounded-[26px] text-foreground"
             style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
           >
             <div className="flex h-[58px] items-center gap-3 px-5">

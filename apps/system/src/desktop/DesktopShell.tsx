@@ -23,6 +23,7 @@ export const DesktopShell: React.FC = () => {
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
+  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
 
   const [narrowWarning, setNarrowWarning] = useState(
@@ -100,9 +101,16 @@ export const DesktopShell: React.FC = () => {
         </div>
       )}
 
-      {/* Desktop Widget Surface */}
+      {/* Desktop Widget Surface (recedes smoothly with spatial depth when Launchpad opens) */}
       <main
-        className="relative z-10 h-full w-full p-6 pt-12"
+        className="relative z-10 h-full w-full overflow-visible p-6 pt-12"
+        style={{
+          transform: activeOverlay === 'launchpad' && !reduceMotion ? 'scale(0.95)' : 'scale(1)',
+          opacity: activeOverlay === 'launchpad' ? 0.35 : 1,
+          transition: reduceMotion
+            ? undefined
+            : 'transform 340ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 280ms ease',
+        }}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget && activeOverlay !== 'none') {
             core.setOverlay('none');

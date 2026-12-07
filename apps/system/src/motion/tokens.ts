@@ -2,30 +2,32 @@ import type { Transition } from 'framer-motion';
 
 /**
  * Calibrated Apple / macOS-inspired physics tokens shared across System Shell surfaces.
+ * Tuned for clearly perceptible, silky ~280-380ms settle (never abrupt 100ms snaps).
  * Always gate animations with `reduceMotion` accessibility preference.
  */
 export const EASE_APPLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 export const EASE_LAUNCHPAD: [number, number, number, number] = [0.2, 0.7, 0.2, 1];
+export const EASE_GENIE: [number, number, number, number] = [0.32, 0.72, 0, 1];
 
 export const SPRING_WINDOW: Transition = {
   type: 'spring',
-  stiffness: 420,
-  damping: 32,
-  mass: 0.85,
+  stiffness: 330,
+  damping: 29,
+  mass: 0.88,
 };
 
 export const SPRING_POPOVER: Transition = {
   type: 'spring',
-  stiffness: 460,
-  damping: 34,
-  mass: 0.75,
+  stiffness: 340,
+  damping: 28,
+  mass: 0.85,
 };
 
 export const SPRING_DRAWER: Transition = {
   type: 'spring',
-  stiffness: 410,
-  damping: 34,
-  mass: 0.8,
+  stiffness: 320,
+  damping: 29,
+  mass: 0.9,
 };
 
 export const SPRING_DOCK_MAGNIFY = {

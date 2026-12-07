@@ -30,6 +30,7 @@ export const MenuBar: React.FC = () => {
   const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
   const online = useWorkspaceSnapshot((s) => s.online);
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
+  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
   const [openMenu, setOpenMenu] = useState<'system' | 'user' | null>(null);
@@ -76,6 +77,8 @@ export const MenuBar: React.FC = () => {
   const btnClass =
     'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors hover:bg-black/15 dark:hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
+  const hideForLaunchpad = activeOverlay === 'launchpad';
+
   return (
     <header
       ref={barRef}
@@ -87,6 +90,11 @@ export const MenuBar: React.FC = () => {
         backdropFilter: 'blur(28px) saturate(180%)',
         WebkitBackdropFilter: 'blur(28px) saturate(180%)',
         borderBottom: '1px solid var(--swhi-glass-outline)',
+        transform: hideForLaunchpad ? 'translateY(-100%)' : 'translateY(0)',
+        opacity: hideForLaunchpad ? 0 : 1,
+        transition: reduceMotion
+          ? undefined
+          : 'transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 240ms ease',
       }}
     >
       {/* Left: System Brand Menu + Active App */}
