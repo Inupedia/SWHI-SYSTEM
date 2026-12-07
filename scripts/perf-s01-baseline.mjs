@@ -1,39 +1,117 @@
 #!/usr/bin/env node
 /**
- * Reproducible real-browser performance & integration baseline for SWHI System + S01 (Phase 2.1).
- * Measures real Chromium CDP metrics (JS Heap, DOM nodes, cold start, Active/Idle/Unloaded reclamation,
- * repeated open/close cycle) and verifies ADR-011 Launch Ticket auth, P0-01 server-side paginated projects API,
- * and ADR-012 Provider Gateway widgets/todos while S01 is closed.
+ * Reproducible real-browser performance & integration baseline for InupediaOS / SWHI System + S01.
+ * Measures:
+ *  - Multi-round P50/P95 cold start & unload-restore timings
+ *  - Real OS Chromium process-tree RSS memory (Browser + Host Renderer + S01 OOPIF) via `ps`
+ *  - Host CDP JS Heap & DOM nodes
+ *  - Idle CPU% snapshot across the Chromium process tree
+ *  - 15-round repeated open/close memory leak check (both JS Heap and OS RSS)
+ *  - ADR-011 Launch Ticket auth + forceVerify, Fix 2 real server DTO (`data-list-source="api"`),
+ *    and ADR-012 Provider Gateway widgets/todos while S01 is closed.
  *
  * Usage:
  *   SWHI_SYSTEM_URL=http://<host>:3080 SWHI_TEST_LOGIN=admin SWHI_TEST_PASSWORD=... node scripts/perf-s01-baseline.mjs
  */
+import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 
 const SYSTEM_URL = (process.env.SWHI_SYSTEM_URL || '').replace(/\/+$/, '');
 const LOGIN = process.env.SWHI_TEST_LOGIN || 'admin';
 const PASSWORD = process.env.SWHI_TEST_PASSWORD || '';
+const PERF_ROUNDS = Math.max(3, Number(process.env.PERF_ROUNDS || 5));
+const LEAK_CYCLES = Math.max(15, Number(process.env.LEAK_CYCLES || 15));
 
 if (!SYSTEM_URL || !PASSWORD) {
   console.error('Usage: SWHI_SYSTEM_URL=http://<host>:3080 SWHI_TEST_PASSWORD=<pwd> node scripts/perf-s01-baseline.mjs');
   process.exit(1);
 }
 
-async function sampleHostMetrics(cdp, page) {
+function percentile(values, p) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+function sampleChromiumProcessTree(runTag) {
+  if (!runTag) return { processCount: 0, totalRssMB: 0, totalCpuPercent: 0 };
+  try {
+    const raw = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,pcpu=,command='], { encoding: 'utf8' });
+    const rows = raw
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const match = line.match(/^(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/);
+        if (!match) return null;
+        return {
+          pid: Number(match[1]),
+          ppid: Number(match[2]),
+          rssKB: Number(match[3]) || 0,
+          pcpu: Number(match[4]) || 0,
+          command: match[5] || '',
+        };
+      })
+      .filter(Boolean);
+
+    const tree = new Set();
+    for (const r of rows) {
+      if (r.command.includes(runTag)) {
+        tree.add(r.pid);
+      }
+    }
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const r of rows) {
+        if (!tree.has(r.pid) && tree.has(r.ppid)) {
+          tree.add(r.pid);
+          grew = true;
+        }
+      }
+    }
+
+    let rssKB = 0;
+    let pcpu = 0;
+    let count = 0;
+    for (const r of rows) {
+      if (tree.has(r.pid)) {
+        rssKB += r.rssKB;
+        pcpu += r.pcpu;
+        count += 1;
+      }
+    }
+    return {
+      processCount: count,
+      totalRssMB: Number((rssKB / 1024).toFixed(2)),
+      totalCpuPercent: Number(pcpu.toFixed(1)),
+    };
+  } catch {
+    return { processCount: 0, totalRssMB: 0, totalCpuPercent: 0 };
+  }
+}
+
+async function sampleHostMetrics(cdp, page, runTag) {
   const { metrics } = await cdp.send('Performance.getMetrics');
   const map = Object.fromEntries(metrics.map((m) => [m.name, m.value]));
   const iframeCount = await page.locator('iframe').count();
+  const proc = sampleChromiumProcessTree(runTag);
   return {
     jsHeapUsedMB: Number(((map.JSHeapUsedSize ?? 0) / (1024 * 1024)).toFixed(2)),
     jsHeapTotalMB: Number(((map.JSHeapTotalSize ?? 0) / (1024 * 1024)).toFixed(2)),
     domNodes: Math.round(map.Nodes ?? 0),
     documents: Math.round(map.Documents ?? 0),
     iframeCount,
+    chromiumProcessCount: proc.processCount,
+    chromiumTotalRssMB: proc.totalRssMB,
+    chromiumCpuPercent: proc.totalCpuPercent,
   };
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browserPid = `--swhi-perf-run=${process.pid}-${Date.now()}`;
+  const browser = await chromium.launch({ headless: true, args: [browserPid] });
   const context = await browser.newContext({ viewport: { width: 1512, height: 920 } });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -53,23 +131,26 @@ async function main() {
     }
   });
 
-  // 1. Login & measure empty desktop baseline
+  // 1. Login & measure empty desktop baseline + verify InupediaOS branding
   await page.goto(SYSTEM_URL, { waitUntil: 'networkidle' });
+  const pageTitle = await page.title();
+  const hasFaviconLink = await page.locator('link[rel="icon"][href="/favicon.svg"]').count();
   await page.locator('input[type="text"], input[name="login"]').first().fill(LOGIN);
   await page.locator('input[type="password"]').fill(PASSWORD);
   await page.locator('button[type="submit"]').click();
   await page.waitForTimeout(1500);
 
-  // Close any open window to get pure empty desktop baseline
+  const hasInupediaMenu = await page.getByRole('button', { name: /InupediaOS/ }).count();
+
   const existingClose = page.locator('[data-testid^="window-close-"]');
   while ((await existingClose.count()) > 0) {
     await existingClose.first().click();
     await page.waitForTimeout(300);
   }
-  await page.waitForTimeout(600);
-  const emptyDesktop = await sampleHostMetrics(cdp, page);
+  await page.waitForTimeout(800);
+  const emptyDesktop = await sampleHostMetrics(cdp, page, browserPid);
 
-  // 2. Verify ADR-012 Remote Provider Gateway (Widget + Todos) WHILE S01 IS CLOSED!
+  // 2. Verify ADR-012 Remote Provider Gateway (Widget + Todos) WHILE S01 IS CLOSED
   const providerCheck = await page.evaluate(async () => {
     const [widgetRes, todoRes] = await Promise.all([
       fetch('/api/v1/me/widgets/s01.production.summary/data', { credentials: 'include' }),
@@ -80,77 +161,131 @@ async function main() {
     return { widgetStatus: widgetRes.status, widget, todoStatus: todoRes.status, todos };
   });
 
-  // 3. Cold-launch S01 & measure cold start + Launch Ticket BFF Auth (ADR-011)
-  await page.getByRole('button', { name: /启动台|Launchpad|应用启动器/ }).first().click();
-  await page.waitForTimeout(350);
-  const tStart = Date.now();
-  await page.getByText('生产项目管理').first().click();
-
   const iframeEl = page.locator('iframe[src*=":3082"]').first();
-  await iframeEl.waitFor({ state: 'visible', timeout: 15000 });
   const frame = page.frameLocator('iframe[src*=":3082"]').first();
-  await frame.getByTestId('s01-system-connected').waitFor({ state: 'visible', timeout: 15000 });
-  const coldStartSdkMs = Date.now() - tStart;
 
-  // Wait for real Launch Ticket BFF auth badge ("SWHI 统一认证")
-  await frame.getByText('SWHI 统一认证').waitFor({ state: 'visible', timeout: 15000 });
-  const coldStartBffAuthMs = Date.now() - tStart;
-  await page.waitForTimeout(500);
-  const s01ActiveWorkbench = await sampleHostMetrics(cdp, page);
+  // 3. Multi-round Cold Start & Restore measurements (P50 / P95)
+  const coldStartSdkSamples = [];
+  const coldStartBffAuthSamples = [];
+  const restoreFromUnloadSamples = [];
+  let projectsNavMs = 0;
+  let projectsListSource = null;
+  let s01ActiveWorkbench = null;
+  let s01ActiveProjects = null;
+  let s01IdleMinimized = null;
+  let s01Unloaded = null;
+  let s01Restored = null;
 
-  // 4. Navigate to Projects -> verify P0-01 real paginated SQL API call
-  const tProjects = Date.now();
-  await frame.getByRole('link', { name: '全部项目' }).first().click();
-  await frame.getByText('23 个授权项目').waitFor({ state: 'visible', timeout: 10000 });
-  await page.waitForTimeout(600);
-  const projectsNavMs = Date.now() - tProjects;
-  const s01ActiveProjects = await sampleHostMetrics(cdp, page);
-
-  // 5. Minimize S01 -> Idle state
-  await page.getByTestId('window-minimize-s01.production').click();
-  await page.waitForTimeout(500);
-  const s01IdleMinimized = await sampleHostMetrics(cdp, page);
-
-  // 6. Unload S01 via Dock right-click -> "挂起释放内存" -> verify iframe DOM removed & memory reclaimed
-  const dockTile = page.getByTestId('dock-app-s01.production');
-  await dockTile.click({ button: 'right' });
-  await page.getByTestId('dock-suspend-s01.production').click();
-  await page.waitForTimeout(600);
-  const s01Unloaded = await sampleHostMetrics(cdp, page);
-
-  // 7. Restore S01 from Unloaded -> verify clean remount directly to /projects & re-auth via cookie
-  const tRestore = Date.now();
-  await dockTile.click();
-  await iframeEl.waitFor({ state: 'visible', timeout: 15000 });
-  await frame.getByText('SWHI 统一认证').waitFor({ state: 'visible', timeout: 15000 });
-  await page.waitForTimeout(500);
-  const restoreFromUnloadMs = Date.now() - tRestore;
-  const s01Restored = await sampleHostMetrics(cdp, page);
-
-  // 8. Repeated open/close cycle (3 rounds) leak check
-  const cycleHeaps = [];
-  for (let i = 0; i < 3; i++) {
-    await page.getByTestId('window-close-s01.production').click();
-    await page.waitForTimeout(450);
+  for (let round = 0; round < PERF_ROUNDS; round++) {
     await page.getByRole('button', { name: /启动台|Launchpad|应用启动器/ }).first().click();
     await page.waitForTimeout(300);
+    const tStart = Date.now();
     await page.getByText('生产项目管理').first().click();
+
+    await iframeEl.waitFor({ state: 'visible', timeout: 15000 });
+    await frame.getByTestId('s01-system-connected').waitFor({ state: 'visible', timeout: 15000 });
+    coldStartSdkSamples.push(Date.now() - tStart);
+
     await frame.getByText('SWHI 统一认证').waitFor({ state: 'visible', timeout: 15000 });
-    await page.waitForTimeout(400);
-    cycleHeaps.push((await sampleHostMetrics(cdp, page)).jsHeapUsedMB);
+    coldStartBffAuthSamples.push(Date.now() - tStart);
+
+    if (round === 0) {
+      await page.waitForTimeout(600);
+      s01ActiveWorkbench = await sampleHostMetrics(cdp, page, browserPid);
+
+      const tProjects = Date.now();
+      await frame.getByRole('link', { name: '全部项目' }).first().click();
+      await frame.getByText('23 个授权项目').waitFor({ state: 'visible', timeout: 10000 });
+      await page.waitForTimeout(600);
+      projectsNavMs = Date.now() - tProjects;
+      projectsListSource = await frame
+        .locator('section[aria-label="项目浏览与筛选"]')
+        .getAttribute('data-list-source');
+      s01ActiveProjects = await sampleHostMetrics(cdp, page, browserPid);
+
+      // Minimize -> Idle state (wait 2s for idle CPU settle)
+      await page.getByTestId('window-minimize-s01.production').click();
+      await page.waitForTimeout(2000);
+      s01IdleMinimized = await sampleHostMetrics(cdp, page, browserPid);
+
+      // Unload via Dock right-click -> "挂起释放内存"
+      const dockTile = page.getByTestId('dock-app-s01.production');
+      await dockTile.click({ button: 'right' });
+      await page.getByTestId('dock-suspend-s01.production').click();
+      await page.waitForTimeout(1000);
+      s01Unloaded = await sampleHostMetrics(cdp, page, browserPid);
+
+      // Restore from Unloaded
+      const tRestore = Date.now();
+      await dockTile.click();
+      await iframeEl.waitFor({ state: 'visible', timeout: 15000 });
+      await frame.getByText('SWHI 统一认证').waitFor({ state: 'visible', timeout: 15000 });
+      restoreFromUnloadSamples.push(Date.now() - tRestore);
+      await page.waitForTimeout(600);
+      s01Restored = await sampleHostMetrics(cdp, page, browserPid);
+    } else {
+      // Measure unload-restore on rounds 1..N-1 too
+      const dockTile = page.getByTestId('dock-app-s01.production');
+      await dockTile.click({ button: 'right' });
+      await page.getByTestId('dock-suspend-s01.production').click();
+      await page.waitForTimeout(500);
+      const tRestore = Date.now();
+      await dockTile.click();
+      await iframeEl.waitFor({ state: 'visible', timeout: 15000 });
+      await frame.getByText('SWHI 统一认证').waitFor({ state: 'visible', timeout: 15000 });
+      restoreFromUnloadSamples.push(Date.now() - tRestore);
+    }
+
+    await page.getByTestId('window-close-s01.production').click();
+    await page.waitForTimeout(450);
   }
 
-  // Leave desktop tidy
-  await page.getByTestId('window-close-s01.production').click();
-  await page.waitForTimeout(400);
+  // 4. 15-round repeated open/close memory leak check (Host JS Heap + OS Chromium RSS)
+  const leakCheckpoints = [];
+  for (let i = 1; i <= LEAK_CYCLES; i++) {
+    await page.getByRole('button', { name: /启动台|Launchpad|应用启动器/ }).first().click();
+    await page.waitForTimeout(220);
+    await page.getByText('生产项目管理').first().click();
+    await frame.getByText('SWHI 统一认证').waitFor({ state: 'visible', timeout: 15000 });
+    if (i === 1 || i === 5 || i === 10 || i === LEAK_CYCLES) {
+      await page.waitForTimeout(350);
+      const openSnap = await sampleHostMetrics(cdp, page, browserPid);
+      await page.getByTestId('window-close-s01.production').click();
+      await page.waitForTimeout(450);
+      const closedSnap = await sampleHostMetrics(cdp, page, browserPid);
+      leakCheckpoints.push({
+        cycle: i,
+        openJsHeapMB: openSnap.jsHeapUsedMB,
+        openChromiumRssMB: openSnap.chromiumTotalRssMB,
+        closedJsHeapMB: closedSnap.jsHeapUsedMB,
+        closedChromiumRssMB: closedSnap.chromiumTotalRssMB,
+      });
+    } else {
+      await page.getByTestId('window-close-s01.production').click();
+      await page.waitForTimeout(250);
+    }
+  }
 
   const report = {
     measuredAt: new Date().toISOString(),
+    config: { perfRounds: PERF_ROUNDS, leakCycles: LEAK_CYCLES },
     timingsMs: {
-      coldStartSdkMs,
-      coldStartBffAuthMs,
+      coldStartSdk: {
+        samples: coldStartSdkSamples,
+        p50: percentile(coldStartSdkSamples, 50),
+        p95: percentile(coldStartSdkSamples, 95),
+      },
+      coldStartBffAuth: {
+        samples: coldStartBffAuthSamples,
+        p50: percentile(coldStartBffAuthSamples, 50),
+        p95: percentile(coldStartBffAuthSamples, 95),
+      },
+      restoreFromUnload: {
+        samples: restoreFromUnloadSamples,
+        p50: percentile(restoreFromUnloadSamples, 50),
+        p95: percentile(restoreFromUnloadSamples, 95),
+      },
       projectsNavMs,
-      restoreFromUnloadMs,
     },
     metrics: {
       emptyDesktop,
@@ -159,9 +294,13 @@ async function main() {
       s01IdleMinimized,
       s01Unloaded,
       s01Restored,
-      repeatedOpenCloseHeapsMB: cycleHeaps,
+      leakCheckpoints,
     },
     verifications: {
+      pageTitle,
+      hasFaviconLink: hasFaviconLink > 0,
+      hasInupediaMenu: hasInupediaMenu > 0,
+      projectsListSource,
       adr012WidgetWhileS01Closed: {
         status: providerCheck.widgetStatus,
         value: providerCheck.widget?.data?.value ?? null,
@@ -172,8 +311,9 @@ async function main() {
         itemCount: Array.isArray(providerCheck.todos?.items) ? providerCheck.todos.items.length : 0,
         providers: providerCheck.todos?.providers ?? [],
       },
-      adr011AndP001ApiCalls: s01ApiCalls,
-      unloadedIframeCount: s01Unloaded.iframeCount,
+      adr011AndP001ApiCallCount: s01ApiCalls.length,
+      sampleApiCalls: s01ApiCalls.slice(0, 10),
+      unloadedIframeCount: s01Unloaded?.iframeCount ?? -1,
       consoleErrors,
       pageErrors,
     },
@@ -183,7 +323,7 @@ async function main() {
 
   const hasProjectsCall = s01ApiCalls.some((c) => c.url.startsWith('/api/v1/projects') && c.status === 200);
   const hasRedeemOrMe = s01ApiCalls.some(
-    (c) => (c.url === '/api/v1/auth/redeem-ticket' || c.url === '/api/v1/auth/me') && c.status === 200
+    (c) => (c.url.startsWith('/api/v1/auth/redeem-ticket') || c.url.startsWith('/api/v1/auth/me')) && c.status === 200
   );
 
   await browser.close();
@@ -193,7 +333,10 @@ async function main() {
     providerCheck.todoStatus !== 200 ||
     !hasProjectsCall ||
     !hasRedeemOrMe ||
-    s01Unloaded.iframeCount !== 0 ||
+    projectsListSource !== 'api' ||
+    !report.verifications.hasFaviconLink ||
+    !report.verifications.hasInupediaMenu ||
+    (s01Unloaded?.iframeCount ?? -1) !== 0 ||
     consoleErrors.length > 0 ||
     pageErrors.length > 0
   ) {

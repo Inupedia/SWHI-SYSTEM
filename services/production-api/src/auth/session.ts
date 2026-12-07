@@ -62,7 +62,8 @@ export async function requireBusinessSession(
   reply: FastifyReply,
   pool: Pool,
   config: ProductionApiConfig,
-  platformClient: PlatformAuthClient
+  platformClient: PlatformAuthClient,
+  options?: { forceVerify?: boolean }
 ): Promise<AuthenticatedBusinessSession | null> {
   const rawToken = request.cookies[config.sessionCookieName];
   if (!rawToken || rawToken.length < 32) {
@@ -95,9 +96,9 @@ export async function requireBusinessSession(
     return null;
   }
 
-  // Revalidate bound platform session status periodically (enforcing lock screen & logout revocation)
+  // Revalidate bound platform session status periodically or immediately when forceVerify is requested
   const ageMs = Date.now() - row.last_verified_at.getTime();
-  if (ageMs >= config.statusRevalidateMs) {
+  if (options?.forceVerify || ageMs >= config.statusRevalidateMs) {
     const status = await platformClient.checkBusinessSessionStatus(
       row.platform_business_session_id
     );

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Button, GlassPanel, Input, WallpaperLayer } from '@swhi/system-ui';
+import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
 import { Lock, LogOut, Unlock } from 'lucide-react';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
@@ -72,15 +72,15 @@ export const LockScreenOverlay: React.FC = () => {
         <div className="mt-1 text-7xl font-extralight tracking-tight text-white">{clock}</div>
       </div>
 
-      <GlassPanel strength="strong" className="relative z-10 w-full max-w-[360px] p-6 text-white">
+      <div className="relative z-10 w-full max-w-[360px] rounded-3xl border border-white/15 bg-[#12151d]/80 p-6 text-white shadow-2xl backdrop-blur-2xl">
         <div className="mb-4 flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-lg font-semibold text-white ring-2 ring-white/25">
-            {user?.displayName.slice(0, 1) ?? '员'}
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/25">
+            <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
           </div>
           <div className="mt-2.5 text-base font-semibold">{user?.displayName ?? '当前用户'}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-white/65">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>应用隐私锁屏 · 服务端会话已锁定</span>
+            <span>InupediaOS 隐私锁屏 · 服务端会话已锁定</span>
           </div>
         </div>
 
@@ -120,10 +120,10 @@ export const LockScreenOverlay: React.FC = () => {
             退出当前账号
           </button>
         </div>
-      </GlassPanel>
+      </div>
 
-      <div className="relative z-10 text-xs text-white/55">
-        锁屏仅保护本工作空间会话，不替代操作系统锁屏
+      <div className="relative z-10 text-xs text-white/60">
+        InupediaOS · by Inupedia · 锁屏仅保护本工作空间会话，不替代操作系统锁屏
       </div>
     </motion.div>
   );

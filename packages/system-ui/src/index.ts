@@ -14,6 +14,7 @@ export {
   DialogDescription,
 } from './primitives/Dialog.js';
 export { GlassPanel, type GlassPanelProps } from './components/GlassPanel.js';
+export { BrandLogo, type BrandLogoProps } from './components/BrandLogo.js';
 export { AppIcon, type AppIconProps } from './components/AppIcon.js';
 export { SearchField, type SearchFieldProps } from './components/SearchField.js';
 export { SettingsGroup, SettingsRow, type SettingsGroupProps, type SettingsRowProps } from './components/SettingsGroup.js';

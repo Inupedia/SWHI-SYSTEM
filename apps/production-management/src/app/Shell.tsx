@@ -634,8 +634,8 @@ export function Shell() {
             collapsed && 'justify-center px-0',
           )}
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
-            <Layers3 size={18} strokeWidth={2} aria-hidden="true" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/80 bg-white p-1.5 shadow-soft dark:bg-[#1e2433]">
+            <img src="/favicon.svg" alt="" aria-hidden="true" className="size-full object-contain" />
           </span>
           {collapsed ? null : (
             <span className="min-w-0">
@@ -667,8 +667,8 @@ export function Shell() {
             onClick={closeMobile}
             className="flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-4"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Layers3 size={18} strokeWidth={2} aria-hidden="true" />
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/80 bg-white p-1.5 shadow-soft dark:bg-[#1e2433]">
+              <img src="/favicon.svg" alt="" aria-hidden="true" className="size-full object-contain" />
             </span>
             <span>
               <strong className="block text-body font-semibold leading-tight">生产项目管理</strong>

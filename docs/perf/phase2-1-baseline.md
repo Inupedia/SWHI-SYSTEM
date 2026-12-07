@@ -1,43 +1,60 @@
-# Phase 2.1 — SWHI System + S01 真实性能与纵向闭环基线报告
+# Phase 2.1 性能、内存与安全边界实测报告（InupediaOS / SWHI System + S01）
 
-> **采集时间**：2026-12-07T09:45:26Z  
-> **测试环境**：远程 Linux Docker 部署环境（`postgres:16-alpine` + `platform-api` + `production-api` + `system-web` + `s01-production`），Headless Chromium `1512×920`，通过可复现脚本 [perf-s01-baseline.mjs](../../scripts/perf-s01-baseline.mjs) 采集真实 CDP `Performance.getMetrics` 与网络响应。
+- **测试日期**：2026-12-07（UTC `2026-12-07T10:47:22Z`）
+- **复现脚本**：`scripts/perf-s01-baseline.mjs`（5 轮冷启动/恢复 P50/P95 + 15 轮反复开关内存稳定性 + 真实 OS 进程树 RSS 采样）
+- **实测环境**：Headless Chromium (`1512×920`)，连接 `ssh local` 五容器独立运行时（`postgres` + `platform-api` + `production-api` + `system-web` + `s01-production`），无任何本地 Docker / Mock 替换。
 
----
+## 1. 关键延迟实测（5 轮样本 P50 / P95）
 
-## 一、实测核心指标（Chromium CDP）
+| 指标 | 5 轮样本 (ms) | P50 (ms) | P95 (ms) | 说明 |
+| --- | --- | ---: | ---: | --- |
+| S01 冷启动 → SDK Ready | `242, 168, 160, 162, 164` | **164** | **242** | Launchpad 点击 → cross-origin iframe 加载并完成 MessageChannel 握手 |
+| S01 冷启动 → BFF 统一认证就绪 | `268, 194, 185, 194, 190` | **194** | **268** | 含 `GET /api/v1/auth/me?forceVerify=1` 强校验与 Launch Ticket 兑换 HttpOnly Cookie |
+| Unloaded → 恢复就绪 | `87, 135, 177, 118, 140` | **135** | **177** | 手动挂起释放内存后，点击 Dock 图标重新挂载 iframe 并恢复认证 |
+| `全部项目` 路由切换 + 真实 API 渲染 | 单轮采样 | **700** | — | 含 `GET /api/v1/projects?sort=updated&page=1&pageSize=20` 服务端分页与 DTO 列表渲染 |
 
-| 场景 | 宿主 JS Heap Used (MB) | 宿主 JS Heap Total (MB) | 宿主 DOM Nodes | 存活 `<iframe>` 数 | 关键耗时 (ms) |
-|---|---:|---:|---:|---:|---:|
-| 空桌面（无运行应用） | `7.96` | `12.08` | `529` | `0` | — |
-| S01 冷启动（SDK 握手就绪） | — | — | — | `1` | **`215 ms`** |
-| S01 冷启动（Launch Ticket 兑换 `HttpOnly` 业务会话完成） | `18.72` | `30.16` | `1,614` | `1` | **`220 ms`** |
-| 切换「全部项目」（服务端 SQL 分页 `GET /api/v1/projects`） | `22.19` | `35.73` | `3,085` | `1` | **`703 ms`** |
-| 最小化 S01（`runtimeState: idle`） | `22.81` | `35.73` | `3,090` | `1` | — |
-| 挂起释放内存（`runtimeState: unloaded`） | `21.12` | `36.98` | `3,123` | **`0`** | — |
-| 从 `unloaded` 点击恢复（按原路由重挂载 + Cookie 复用） | `20.81` | `38.56` | `1,277` | `1` | **`637 ms`** |
-| 连续 3 轮打开/关闭循环 | `[24.41, 39.72, 22.74]` | — | — | `0/1` | GC 回收回归正常，无持续泄漏 |
+## 2. 真实内存（Chromium 进程树 OS RSS + Host JS Heap）与空闲 CPU
 
-> 注：由于 Chromium Site Isolation，跨源 iframe 拥有独立渲染进程，宿主 `Performance.getMetrics` 统计宿主进程内存与 DOM；`s01Unloaded` 阶段 `iframeCount` 降为 `0` 且 `HostRpcBridge` 永久销毁 `MessagePort`，同时浏览器释放该跨源 iframe 独立渲染进程内存。
+> **口径说明**：Host CDP `Performance.getMetrics` 仅反映宿主 renderer 的 V8 JS Heap，不能代表跨源 S01 OOPIF 进程内存。下表同时报告 **OS 级 Chromium 整棵进程树 RSS**（Browser + GPU + Host Renderer + S01 OOPIF，`ps -axo rss` 汇总）与 **Host JS Heap / DOM 节点**。
 
----
+| 状态 | OS Chromium 进程树 RSS (MB) | 进程数 | CPU (%) | Host JS Heap (MB) | Host DOM Nodes | Live Iframes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 空桌面基线（S01 未打开） | **449.58** | 4 | 0.3% | 7.62 | 503 | 0 |
+| S01 Active（工作台） | **533.83** | 4 | 66.3% | 18.43 | 1,602 | 1 |
+| S01 Active（全部项目 · 真实 API） | **559.66** | 4 | 35.2% | 21.92 | 3,038 | 1 |
+| S01 Idle（最小化驻留 2s 稳定后） | **478.38** | 4 | **0.1%** | 22.56 | 3,043 | 1 |
+| S01 Unloaded（手动右键挂起释放） | **494.08** | 4 | 10.7% | 11.14 | 445 | **0** |
+| S01 Restored（从挂起恢复） | **524.31** | 4 | 91.5% | 26.31 | 1,453 | 1 |
 
-## 二、纵向闭环实机核验结果
+- **观察结论（如实记录）**：
+  - 打开 S01 OOPIF 后，Chromium 总 RSS 增加约 **+84 ~ +110 MB**；最小化进入 `idle` 并稳定 2s 后 CPU 降至 **0.1%**，总 RSS 降至 **478.38 MB**。
+  - 手动执行 Dock 右键 `"挂起释放内存"` 后，`iframeCount` 归零，Host DOM Nodes 从 `3,043` 降至 `445`，Host JS Heap 从 `22.56 MB` 降至 `11.14 MB`（已关闭不安全的 5 分钟自动卸载，防止未持久化本地草稿丢失）。
 
-1. **ADR-012 脱离窗口的桌面小组件与统一待办（S01 窗口未打开）**
-   - `GET /api/v1/me/widgets/s01.production.summary/data` → **`200 OK`**，直连 `production-api` / PostgreSQL `swhi_production` 返回 `value: "21"`（在建生产项目）、`delta: "55 项逾期 / 55 待办"`。
-   - `GET /api/v1/me/todos?status=open` → **`200 OK`**，聚合返回 `20` 条 S01 实时待办，Provider `s01.production.todos` 状态 `ok`。
-2. **ADR-011 统一认证与 `HttpOnly` 业务会话**
-   - S01 经受控 `MessagePort` 请求 `session.getLaunchTicket()` → `POST /api/v1/auth/redeem-ticket` → **`200 OK`**（`platform-api` 原子核销并绑定 `business_session_bindings`），S01 抬头实时切换为 `SWHI 统一认证`。
-   - 重载或挂起恢复时经 `GET /api/v1/auth/me`（**`200 OK`**）复用有效 `HttpOnly` 会话，且 `production-api` 定期调用 `POST /api/v1/internal/business-sessions/status` 复核平台锁屏/注销状态。
-3. **P0-01 服务端按需分页查询**
-   - 进入「全部项目」实测触发 `GET /api/v1/projects?sort=updated&page=1&pageSize=20` → **`200 OK`**，筛选、排序、分页与任务完成率（复用 `@swhi/production-domain` `computeTaskCompletionRate`）均由 `production-api` + PostgreSQL 执行。
-4. **控制台与运行健康度**
-   - `consoleErrors: 0`，`pageErrors: 0`。
+## 3. 15 轮反复开关内存稳定性（Leak Check）
 
----
+| 轮次 | 打开时 OS RSS (MB) | 关闭后 OS RSS (MB) | 打开时 Host JS Heap (MB) | 关闭后 Host JS Heap (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Cycle 1 | 556.13 | 549.03 | 44.26 | 16.99 |
+| Cycle 5 | 546.19 | 535.25 | 28.26 | 24.90 |
+| Cycle 10 | 538.30 | 528.23 | 42.31 | 33.82 |
+| Cycle 15 | 547.47 | **544.95** | 56.47 | 47.98 |
 
-## 三、如实说明当前边界（不夸大范围）
+- **结论（如实记录）**：
+  - **OS 级 Chromium 总 RSS 在 15 轮开关后完全平稳**（Cycle 1 关闭后 `549.03 MB` → Cycle 15 关闭后 `544.95 MB`，无单调上涨）。
+  - Host V8 JS Heap 在 15 轮快速连续开关中处于增量分配区间（`16.99 → 47.98 MB`，未手动强制 Major GC），后续可增加长时 soak + 强制 GC 后基线持续观测。
 
-- 已完成后端化与独立库持久化：统一认证（Launch Ticket + `HttpOnly` 业务会话）、项目列表服务端筛选/排序/分页、项目详情摘要、工作台汇总、WBS 规则服务端校验（`@swhi/production-domain`）、实时桌面小组件与统一待办 Provider。
-- P06–P21 其余细粒度业务写流程（材料、团队、策划编辑、派工、校审流转、工时审批、产值外协、交付收尾、21 张标准表单）仍保留原 S01 前端无损本地数据层，后续按实际业务排期逐模块迁入 `services/production-api`。
+## 4. 关键契约与真实数据库安全验证结果
+
+- **真实 PostgreSQL 集成测试（`services/production-api/src/production-api.pg.test.ts`）**：**PASS（2/2 suites，837ms）**，直连 `ssh local` 独立测试库 `swhi_production_test`（无 fake pool），执行真实 `0001` + `0002` SQL 迁移与种子数据，验证：
+  - `alice` 仅见 `project-1, project-2`，`bob` 仅见 `project-3, project-4`，`admin` 见全部 23 个可访问项目（排除 `project-24`）；
+  - `alice` 访问未授权 `GET /api/v1/projects/project-3` 返回 `403 FORBIDDEN`；
+  - `GET /api/v1/projects/export` 严格遵守相同用户权限范围；
+  - ADR-012 远程 Widget 与 Todo Provider 按用户维度隔离，未知用户 fail-closed 返回 `0` / `[]`；
+  - 平台会话锁屏（`423 SESSION_LOCKED`）、吊销（`401 SESSION_REVOKED`）与快速切号（旧 Cookie 拒绝，新 Ticket 签发新会话）全部实时生效。
+- **前端真实 DTO 与零静默回退（Fix 2）**：
+  - 实测 `Projects.tsx` 容器属性 `data-list-source="api"`，行数据与导出直接消费服务端 DTO；
+  - 新增单元测试 `apps/production-management/src/__tests__/production-api-integration.test.ts` 验证 `403` 时直接暴露 `ServiceError('FORBIDDEN')` 且绝不静默回退 Mock。
+- **ADR-012 远程 Provider 实测（S01 未打开状态）**：
+  - `GET /api/v1/me/widgets/s01.production.summary/data` → `200`（`21 项`，`53 项逾期 / 53 待办`）
+  - `GET /api/v1/me/todos?status=open` → `200`（`20` 条可跳转待办）
+- **浏览器 Console / Page Errors**：`0` / `0`。

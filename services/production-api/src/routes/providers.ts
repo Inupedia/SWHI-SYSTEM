@@ -3,6 +3,11 @@ import type { Pool } from 'pg';
 import { TodoItemSchema, WidgetMetricDataSchema } from '@swhi/system-contracts';
 import type { ProductionApiConfig } from '../config/env.js';
 import { sendError, timingSafeEqualString } from '../auth/session.js';
+import {
+  buildProjectAuthPredicate,
+  isPrivilegedBusinessRole,
+  type ScopedActor,
+} from '../auth/scope.js';
 
 function requireProviderToken(
   request: FastifyRequest,
@@ -22,9 +27,61 @@ function requireProviderToken(
   return true;
 }
 
+interface ProviderBody {
+  userId?: unknown;
+  userLogin?: unknown;
+  userRoles?: unknown;
+  providerId?: unknown;
+  status?: unknown;
+}
+
+async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<ScopedActor | null> {
+  const userId = typeof body.userId === 'string' && body.userId.trim() ? body.userId.trim() : null;
+  const bodyLogin =
+    typeof body.userLogin === 'string' && body.userLogin.trim() ? body.userLogin.trim() : null;
+  const bodyRoles = Array.isArray(body.userRoles)
+    ? body.userRoles.filter((r): r is string => typeof r === 'string')
+    : null;
+
+  if (bodyLogin) {
+    const roles = bodyRoles ?? [];
+    if (userId) {
+      await pool
+        .query(
+          `INSERT INTO s01_platform_users (platform_user_id, user_login, user_roles, updated_at)
+           VALUES ($1, $2, $3::jsonb, now())
+           ON CONFLICT (platform_user_id)
+           DO UPDATE SET user_login = EXCLUDED.user_login,
+                         user_roles = EXCLUDED.user_roles,
+                         updated_at = now()`,
+          [userId, bodyLogin, JSON.stringify(roles)]
+        )
+        .catch(() => {});
+    }
+    return { login: bodyLogin, roles };
+  }
+
+  if (userId) {
+    const res = await pool.query<{ user_login: string; user_roles: string[] }>(
+      `SELECT user_login, user_roles FROM s01_platform_users WHERE platform_user_id = $1`,
+      [userId]
+    );
+    const row = res.rows[0];
+    if (row) {
+      return {
+        login: row.user_login,
+        roles: Array.isArray(row.user_roles) ? row.user_roles : [],
+      };
+    }
+  }
+
+  return null;
+}
+
 /**
  * ADR-012 Remote Provider Gateway endpoints called by @swhi/platform-api.
- * Delivers live S01 PostgreSQL metrics & actionable todos even when the S01 iframe is closed or unloaded.
+ * Delivers user-scoped live S01 PostgreSQL metrics & actionable todos even when S01 iframe is closed or unloaded.
+ * Fail-closed: unknown/unscoped user identity receives 0 / [] rather than global enterprise totals.
  */
 export function registerProviderRoutes(
   app: FastifyInstance,
@@ -34,15 +91,40 @@ export function registerProviderRoutes(
   app.post('/api/v1/internal/providers/widget-summary', async (request, reply) => {
     if (!requireProviderToken(request, reply, config)) return;
 
+    const body = (request.body ?? {}) as ProviderBody;
+    const actor = await resolveProviderActor(pool, body);
+    if (!actor) {
+      return reply.send(
+        WidgetMetricDataSchema.parse({
+          kind: 'metric',
+          headline: 'S01 在建生产项目',
+          value: '0',
+          unit: '项',
+          delta: '暂无已授权项目',
+          status: 'neutral',
+          updatedAt: new Date().toISOString(),
+        })
+      );
+    }
+
+    const privileged = isPrivilegedBusinessRole(actor.roles);
+    const params: unknown[] = [];
+    const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
+
     const stats = await pool.query<{
       active_projects: string;
       overdue_tasks: string;
       open_tasks: string;
     }>(
       `SELECT
-         (SELECT COUNT(*) FROM s01_projects WHERE accessible = true AND status = '进行中')::text AS active_projects,
-         (SELECT COUNT(*) FROM s01_tasks WHERE state NOT IN ('已完成', '已终止') AND due_date < now())::text AS overdue_tasks,
-         (SELECT COUNT(*) FROM s01_tasks WHERE state NOT IN ('已完成', '已终止'))::text AS open_tasks`
+         (SELECT COUNT(*) FROM s01_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
+         (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+          WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
+          ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks,
+         (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+          WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
+          ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks`,
+      params
     );
 
     const activeProjects = Number(stats.rows[0]?.active_projects ?? 0);
@@ -55,7 +137,7 @@ export function registerProviderRoutes(
       value: String(activeProjects),
       unit: '项',
       delta: overdueTasks > 0 ? `${overdueTasks} 项逾期 / ${openTasks} 待办` : `${openTasks} 项待办正常`,
-      status: overdueTasks > 0 ? 'warning' : 'positive',
+      status: overdueTasks > 0 ? 'warning' : activeProjects > 0 ? 'positive' : 'neutral',
       updatedAt: new Date().toISOString(),
     });
 
@@ -65,12 +147,29 @@ export function registerProviderRoutes(
   app.post('/api/v1/internal/providers/todos', async (request, reply) => {
     if (!requireProviderToken(request, reply, config)) return;
 
-    const body = (request.body ?? {}) as { providerId?: string; status?: string };
+    const body = (request.body ?? {}) as ProviderBody;
     const providerId =
       typeof body.providerId === 'string' && /^[a-z][a-z0-9._-]{1,63}$/.test(body.providerId)
         ? body.providerId
         : 's01.production.todos';
     const includeClosed = body.status === 'all';
+
+    const actor = await resolveProviderActor(pool, body);
+    if (!actor) {
+      return reply.send([]);
+    }
+
+    const privileged = isPrivilegedBusinessRole(actor.roles);
+    const params: unknown[] = [];
+    const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
+    const conditions: string[] = [projPredicate];
+    if (!includeClosed) {
+      conditions.push(`t.state NOT IN ('已完成', '已终止')`);
+    }
+    if (!privileged) {
+      params.push(actor.login);
+      conditions.push(`(t.assignee_login IS NULL OR t.assignee_login = $${params.length})`);
+    }
 
     const rows = await pool.query<{
       id: string;
@@ -87,11 +186,12 @@ export function registerProviderRoutes(
       `SELECT t.id, t.project_id, t.stage_id, p.name AS project_name, st.name AS stage_name,
               t.title, t.state, t.role_label, t.due_date, t.updated_at
        FROM s01_tasks t
-       JOIN s01_projects p ON p.id = t.project_id AND p.accessible = true
+       JOIN s01_projects p ON p.id = t.project_id
        JOIN s01_stages st ON st.id = t.stage_id
-       ${includeClosed ? '' : `WHERE t.state NOT IN ('已完成', '已终止')`}
+       WHERE ${conditions.join(' AND ')}
        ORDER BY t.due_date ASC NULLS LAST
-       LIMIT 20`
+       LIMIT 20`,
+      params
     );
 
     const nowMs = Date.now();

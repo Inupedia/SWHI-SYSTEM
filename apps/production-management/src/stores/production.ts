@@ -2,8 +2,19 @@ import { create } from 'zustand'
 import { mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
 import { useSystemHostStatus } from '../integration/host-status'
-import { queryServerProjects } from '../integration/production-api'
+import {
+  exportServerProjects,
+  ProductionApiError,
+  queryServerProjects,
+  type ServerProjectItem,
+} from '../integration/production-api'
 import { CURRENT_PERSON, type Database, type PageResult, type Project, type ProjectQuery, type Scenario, type Stage } from '../types/domain'
+export interface ExportedProjectRecord extends Project {
+  stageName?: string
+  stageStart?: string
+  stageEnd?: string
+  leadName?: string
+}
 interface State {
   data: Database | null
   loading: boolean
@@ -11,6 +22,8 @@ interface State {
   scenario: Scenario
   actorId: string
   list: PageResult
+  serverProjects: ServerProjectItem[] | null
+  listSource: 'api' | 'mock'
   listLoading: boolean
   listError: ServiceError | null
   projectQuery: ProjectQuery
@@ -20,7 +33,7 @@ interface State {
   setScenario: (scenario: Scenario) => void
   setActor: (personId: string) => void
   visit: (id: string) => void
-  exportProjects: (query: ProjectQuery) => Promise<Project[]>
+  exportProjects: (query: ProjectQuery) => Promise<ExportedProjectRecord[]>
   updateProjectBasics: (projectId: string, input: ProjectBasicsInput) => Promise<Project>
   addProjectStage: (projectId: string, input: NewStageInput) => Promise<Stage>
   renameProjectStage: (projectId: string, stageId: string, name: string) => Promise<Stage>
@@ -73,6 +86,8 @@ export const useProduction = create<State>((set, get) => ({
   scenario: initialScenario(),
   actorId: initialActor(),
   list: { ids: [], total: 0 },
+  serverProjects: null,
+  listSource: 'mock',
   listLoading: false,
   listError: null,
   projectQuery: defaultQuery,
@@ -102,24 +117,48 @@ export const useProduction = create<State>((set, get) => ({
   async queryProjects(query) {
     const version = ++queryVersion
     set({ projectQuery: query, listLoading: true, listError: null })
+    const useRealApi =
+      get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
     try {
-      let list: PageResult | null = null
-      if (get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated') {
-        list = await queryServerProjects(query)
+      if (useRealApi) {
+        // Fix 2: Authoritative server DTOs — NEVER silently fall back to Mock on 401/403/5xx!
+        const res = await queryServerProjects(query)
+        if (version === queryVersion) {
+          set({
+            list: { ids: res.ids, total: res.total },
+            serverProjects: res.items,
+            listSource: 'api',
+            listLoading: false,
+          })
+        }
+        return
       }
-      if (!list) {
-        list = await productionService.queryProjects(query, get().scenario, get().actorId)
-      }
-      if (version === queryVersion) set({ list, listLoading: false })
-    } catch (error) {
-      if (version === queryVersion)
+      const list = await productionService.queryProjects(query, get().scenario, get().actorId)
+      if (version === queryVersion) {
         set({
-          listError:
-            error instanceof ServiceError
-              ? error
-              : new ServiceError('SERVICE_ERROR', '查询失败，请重试。'),
+          list,
+          serverProjects: null,
+          listSource: 'mock',
           listLoading: false,
         })
+      }
+    } catch (error) {
+      if (version === queryVersion) {
+        const mapped =
+          error instanceof ServiceError
+            ? error
+            : error instanceof ProductionApiError
+              ? new ServiceError(
+                  error.status === 403 ? 'FORBIDDEN' : 'SERVICE_ERROR',
+                  error.message,
+                )
+              : new ServiceError('SERVICE_ERROR', '查询失败，请重试。')
+        set({
+          listError: mapped,
+          ...(useRealApi ? { serverProjects: null, list: { ids: [], total: 0 }, listSource: 'api' as const } : {}),
+          listLoading: false,
+        })
+      }
     }
   },
   setScenario(scenario) {
@@ -136,6 +175,42 @@ export const useProduction = create<State>((set, get) => ({
     void get().queryProjects(get().projectQuery)
   },
   async exportProjects(query) {
+    const useRealApi =
+      get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
+    if (useRealApi) {
+      try {
+        const items = await exportServerProjects(query)
+        return items.map((item) => ({
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          type: item.type,
+          region: item.region,
+          basin: item.basin,
+          owner: item.owner,
+          contract: item.contract,
+          leadId: item.leadId,
+          leadName: item.leadName,
+          status: item.status,
+          currentStageId: item.currentStageId,
+          stageIds: [item.currentStageId],
+          stageName: item.currentStageName,
+          stageStart: item.currentStageStart,
+          stageEnd: item.currentStageEnd,
+          accessible: true,
+          updatedAt: item.updatedAt,
+          description: item.description,
+        }))
+      } catch (error) {
+        if (error instanceof ProductionApiError) {
+          throw new ServiceError(
+            error.status === 403 ? 'FORBIDDEN' : 'SERVICE_ERROR',
+            error.message,
+          )
+        }
+        throw error
+      }
+    }
     return productionService.exportProjects(query, get().scenario, get().actorId)
   },
   async updateProjectBasics(projectId, input) {

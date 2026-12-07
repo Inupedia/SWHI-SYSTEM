@@ -45,7 +45,12 @@ function makeFakePool() {
       return { rows: row ? [row] : [] };
     }
     if (sql.includes('UPDATE s01_business_sessions')) return { rows: [] };
+    if (sql.includes('INSERT INTO s01_platform_users')) return { rows: [] };
+    if (sql.includes('FROM s01_platform_users')) return { rows: [] };
     if (sql.includes('INSERT INTO s01_audit_events')) return { rows: [] };
+    if (sql.includes('AS active_projects')) {
+      return { rows: [{ active_projects: '21', overdue_tasks: '5', open_tasks: '14' }] };
+    }
     if (sql.includes('COUNT(*)::text AS total FROM s01_projects')) {
       return { rows: [{ total: '1' }] };
     }
@@ -77,9 +82,6 @@ function makeFakePool() {
           },
         ],
       };
-    }
-    if (sql.includes('AS active_projects')) {
-      return { rows: [{ active_projects: '21', overdue_tasks: '5', open_tasks: '14' }] };
     }
     if (sql.includes('FROM s01_tasks t')) {
       return {
@@ -210,21 +212,52 @@ describe('@swhi/production-api', () => {
     });
     expect(denied.statusCode).toBe(401);
 
+    const unknownWidget = await app.inject({
+      method: 'POST',
+      url: '/api/v1/internal/providers/widget-summary',
+      headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
+      payload: { appId: 's01.production', userId: 'unknown-user', widgetId: 's01.production.summary' },
+    });
+    expect(unknownWidget.statusCode).toBe(200);
+    expect(unknownWidget.json().value).toBe('0');
+
     const widgetOk = await app.inject({
       method: 'POST',
       url: '/api/v1/internal/providers/widget-summary',
       headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
-      payload: { appId: 's01.production', userId: 'u1', widgetId: 's01.production.summary' },
+      payload: {
+        appId: 's01.production',
+        userId: 'u1',
+        userLogin: 'admin',
+        userRoles: ['admin'],
+        widgetId: 's01.production.summary',
+      },
     });
     expect(widgetOk.statusCode).toBe(200);
     expect(widgetOk.json().kind).toBe('metric');
     expect(widgetOk.json().value).toBe('21');
 
-    const todosOk = await app.inject({
+    const unknownTodos = await app.inject({
       method: 'POST',
       url: '/api/v1/internal/providers/todos',
       headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
       payload: { appId: 's01.production', providerId: 's01.production.todos', status: 'open' },
+    });
+    expect(unknownTodos.statusCode).toBe(200);
+    expect(unknownTodos.json()).toEqual([]);
+
+    const todosOk = await app.inject({
+      method: 'POST',
+      url: '/api/v1/internal/providers/todos',
+      headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
+      payload: {
+        appId: 's01.production',
+        userId: 'u1',
+        userLogin: 'admin',
+        userRoles: ['admin'],
+        providerId: 's01.production.todos',
+        status: 'open',
+      },
     });
     expect(todosOk.statusCode).toBe(200);
     expect(todosOk.json()).toHaveLength(1);

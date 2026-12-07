@@ -16,6 +16,8 @@ import { ProviderRunner, whileClientConnected } from '../providers/provider-runn
 
 export interface WidgetProviderContext {
   userId: string;
+  userLogin?: string;
+  userRoles?: readonly string[];
   widgetId: string;
   sourceAppId: string;
   signal: AbortSignal;
@@ -316,6 +318,8 @@ export function registerWidgetRoutes(
       const rawData = await whileClientConnected(reply, (signal) => runner.run(
         (providerSignal) => provider({
           userId: session.userId,
+          userLogin: session.user.login,
+          userRoles: session.user.roles,
           widgetId: widget.id,
           sourceAppId: widget.source,
           signal: providerSignal,

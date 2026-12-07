@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { selectFocusedWindow } from '@swhi/system-core';
+import { BrandLogo } from '@swhi/system-ui';
 import {
   AlertCircle,
   Bell,
@@ -10,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Shield,
   SlidersHorizontal,
   Sparkles,
   User,
@@ -102,13 +102,13 @@ export const MenuBar: React.FC = () => {
         <div className="relative">
           <button
             type="button"
-            aria-label="SWHI 系统菜单"
+            aria-label="InupediaOS 系统菜单"
             aria-expanded={openMenu === 'system'}
             onClick={() => setOpenMenu((m) => (m === 'system' ? null : 'system'))}
             className={`${btnClass} font-semibold`}
           >
-            <Shield className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>SWHI</span>
+            <BrandLogo className="h-4 w-4" />
+            <span>InupediaOS</span>
           </button>
 
           {openMenu === 'system' && (
@@ -116,6 +116,14 @@ export const MenuBar: React.FC = () => {
               role="menu"
               className="swhi-glass-strong fixed left-2.5 top-8 z-[680] w-56 rounded-xl p-1.5 text-xs text-foreground shadow-2xl"
             >
+              <div className="flex items-center gap-2 px-2.5 py-1.5">
+                <BrandLogo className="h-4 w-4" />
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-foreground">InupediaOS</div>
+                  <div className="truncate text-[10px] text-muted-foreground">by Inupedia · SWHI</div>
+                </div>
+              </div>
+              <div className="my-1 h-px bg-border" />
               <button
                 type="button"
                 role="menuitem"

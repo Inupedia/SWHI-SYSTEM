@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Button, GlassPanel, Input, WallpaperLayer } from '@swhi/system-ui';
-import { Lock, LogIn, ShieldCheck } from 'lucide-react';
+import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
+import { Lock, LogIn } from 'lucide-react';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
 
@@ -86,14 +86,14 @@ export const LoginScreen: React.FC = () => {
         transition={{ duration: 0.4, delay: 0.08 }}
         className="relative z-10 w-full max-w-[380px]"
       >
-        <GlassPanel strength="strong" className="p-6 text-white">
-          <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/90 text-white shadow-lg">
-              <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+        <div className="rounded-3xl border border-white/15 bg-[#12151d]/78 p-6 text-white shadow-2xl backdrop-blur-2xl">
+          <div className="mb-5 flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-black/10">
+              <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
             </div>
             <div>
-              <h1 className="text-base font-semibold tracking-tight text-white">SWHI 数字工作空间</h1>
-              <p className="text-xs text-white/70">请使用企业员工账号登录</p>
+              <h1 className="text-base font-semibold tracking-tight text-white">InupediaOS</h1>
+              <p className="text-xs text-white/70">SWHI 企业数字工作空间 · 请使用员工账号登录</p>
             </div>
           </div>
 
@@ -160,12 +160,12 @@ export const LoginScreen: React.FC = () => {
               {submitting ? '正在验证身份…' : '登录工作空间'}
             </Button>
           </form>
-        </GlassPanel>
+        </div>
       </motion.div>
 
-      <footer className="relative z-10 flex items-center gap-2 text-xs text-white/60">
+      <footer className="relative z-10 flex items-center gap-2 text-xs text-white/65">
         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>SWHI System · 受控服务端会话认证</span>
+        <span>InupediaOS · Designed &amp; Developed by Inupedia · 受控服务端会话认证</span>
       </footer>
     </div>
   );

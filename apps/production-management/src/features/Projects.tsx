@@ -90,7 +90,7 @@ function selectedProjectQuery(params: URLSearchParams): ProjectQuery {
 }
 
 export function Projects() {
-  const { data, list, listLoading, listError, queryProjects, exportProjects, scenario, actorId } = useProduction()
+  const { data, list, serverProjects, listSource, listLoading, listError, queryProjects, exportProjects, scenario, actorId } = useProduction()
   const planning = usePlanning((state) => state.data)
   const [params, setParams] = useSearchParams()
   const scrollRootRef = useRef<HTMLDivElement>(null)
@@ -171,6 +171,59 @@ export function Projects() {
     [data?.people],
   )
   const visibleProjects = useMemo(() => {
+    // Fix 2: In authenticated API mode, render directly from authoritative server DTOs (zero mockDatabase lookup!)
+    if (listSource === 'api' && serverProjects) {
+      return serverProjects.map((item) => {
+        const [parsedStart = '', parsedEnd = ''] = item.currentStageRange
+          ? item.currentStageRange.split(' — ')
+          : ['', '']
+        const start = item.currentStageStart || parsedStart
+        const end = item.currentStageEnd || parsedEnd
+        return {
+          project: {
+            id: item.id,
+            code: item.code,
+            name: item.name,
+            type: item.type,
+            region: item.region,
+            basin: item.basin,
+            owner: item.owner,
+            contract: item.contract,
+            leadId: item.leadId,
+            status: item.status,
+            currentStageId: item.currentStageId,
+            accessible: true,
+            updatedAt: item.updatedAt,
+            description: item.description,
+          },
+          stage: {
+            id: item.currentStageId,
+            projectId: item.id,
+            name: item.currentStageName,
+            status: item.status,
+            start,
+            end,
+            approvedHours: 0,
+            sortOrder: 1,
+          },
+          summary: {
+            total: item.taskStats.active,
+            done: item.taskStats.completed,
+            rate: item.taskStats.ratio,
+          },
+          node: item.nextMilestone
+            ? {
+                id: `${item.id}-next-ms`,
+                title: item.nextMilestone.title,
+                date: item.nextMilestone.date,
+                done: false,
+              }
+            : undefined,
+          planRoot: undefined,
+          lead: item.leadName ? { id: item.leadId, name: item.leadName } : undefined,
+        }
+      })
+    }
     if (!data) return []
     return list.ids.flatMap((id) => {
       const project = projectById.get(id)
@@ -195,7 +248,7 @@ export function Projects() {
         },
       ]
     })
-  }, [actorId, data, list.ids, personById, planning, projectById])
+  }, [actorId, data, list.ids, listSource, personById, planning, projectById, serverProjects])
 
   useEffect(() => {
     let root: HTMLDivElement | null = null
@@ -349,10 +402,10 @@ export function Projects() {
           project.type,
           project.region,
           project.basin,
-          person?.name,
-          stage?.name,
-          stage?.start,
-          stage?.end,
+          project.leadName ?? person?.name,
+          project.stageName ?? stage?.name,
+          project.stageStart ?? stage?.start,
+          project.stageEnd ?? stage?.end,
           project.status,
         ]
       })
@@ -431,6 +484,7 @@ export function Projects() {
       </PageHeader>
 
       <section
+        data-list-source={listSource}
         className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/90 bg-card shadow-soft"
         aria-label="项目浏览与筛选"
       >

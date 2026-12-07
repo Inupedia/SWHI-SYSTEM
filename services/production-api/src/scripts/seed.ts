@@ -131,12 +131,14 @@ export async function seedProductionData(databaseUrl: string): Promise<number> {
             : '设计主办';
         const day = 9 + ((i + t * 2) % 18);
         const dueDate = `2026-11-${String(day).padStart(2, '0')}T18:00:00+08:00`;
+        const assigneeLogin =
+          i < 2 ? (t % 2 === 0 ? 'alice' : 'admin') : i < 4 ? 'bob' : 'admin';
 
         await client.query(
-          `INSERT INTO s01_tasks (id, project_id, stage_id, title, discipline, state, role_label, assignee_name, due_date)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-           ON CONFLICT (id) DO NOTHING`,
-          [taskId, id, currentStageId, title, discipline, state, roleLabel, leadName, dueDate]
+          `INSERT INTO s01_tasks (id, project_id, stage_id, title, discipline, state, role_label, assignee_name, assignee_login, due_date)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (id) DO UPDATE SET assignee_login = COALESCE(s01_tasks.assignee_login, EXCLUDED.assignee_login)`,
+          [taskId, id, currentStageId, title, discipline, state, roleLabel, leadName, assigneeLogin, dueDate]
         );
       }
 
@@ -145,6 +147,25 @@ export async function seedProductionData(databaseUrl: string): Promise<number> {
          VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (id) DO NOTHING`,
         [`${id}-ms-delivery`, id, currentStageId, '成果交付', '2026-12-20', closed]
+      );
+    }
+
+    // Seed explicit per-user project memberships for RBAC/ABAC verification & non-admin employee scoping
+    const memberships: Array<[string, string, string]> = [
+      ['project-1', 'alice', 'designer'],
+      ['project-2', 'alice', 'designer'],
+      ['project-3', 'bob', 'reviewer'],
+      ['project-4', 'bob', 'reviewer'],
+      ['project-1', 'admin', 'lead'],
+      ['project-2', 'admin', 'lead'],
+      ['project-3', 'admin', 'lead'],
+    ];
+    for (const [projectId, userLogin, roleCode] of memberships) {
+      await client.query(
+        `INSERT INTO s01_project_memberships (project_id, user_login, role_code, active)
+         VALUES ($1, $2, $3, true)
+         ON CONFLICT (project_id, user_login, role_code) DO NOTHING`,
+        [projectId, userLogin, roleCode]
       );
     }
 

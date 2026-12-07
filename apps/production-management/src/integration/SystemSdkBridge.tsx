@@ -10,7 +10,11 @@ import { useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
 import { stagePath } from '@/app/utils'
 import { useSystemHostStatus } from './host-status'
-import { checkProductionSession, redeemProductionLaunchTicket } from './production-api'
+import {
+  checkProductionSession,
+  logoutProductionSession,
+  redeemProductionLaunchTicket,
+} from './production-api'
 
 const WORKSPACE_COMMANDS: ReadonlyArray<{
   id: string
@@ -179,12 +183,21 @@ export function SystemSdkBridge() {
           userSummary,
         })
 
-        // ADR-011: Establish real HttpOnly S01 business session via Launch Assertion Ticket
+        // ADR-011 + Fix 3: Establish real HttpOnly S01 business session via Launch Assertion Ticket
+        // Always force-verify platform status AND verify exact user.id + user.login consistency
+        // so fast user switching NEVER reuses the previous user's business cookie.
         if (boot.capabilities.includes('session:summary')) {
           void (async () => {
-            const existing = await checkProductionSession()
+            const existing = await checkProductionSession(true)
             if (ac.signal.aborted) return
-            if (existing?.authenticated) {
+            const identityMatches = Boolean(
+              existing?.authenticated &&
+                existing.user &&
+                userSummary &&
+                existing.user.id === userSummary.id &&
+                existing.user.login === userSummary.login,
+            )
+            if (identityMatches && existing?.user) {
               useSystemHostStatus.setState({
                 businessAuth: 'authenticated',
                 userSummary: {
@@ -193,14 +206,23 @@ export function SystemSdkBridge() {
                   login: existing.user.login,
                 },
               })
+              const prod = useProduction.getState()
+              void prod.queryProjects(prod.projectQuery)
               return
             }
+
+            // If an authenticated cookie belonged to a different user, revoke & clear it immediately!
+            if (existing?.authenticated) {
+              await logoutProductionSession()
+              if (ac.signal.aborted) return
+            }
+
             try {
               const issued = await client.session.getLaunchTicket()
               if (ac.signal.aborted) return
               const redeemed = await redeemProductionLaunchTicket(issued.ticket)
               if (ac.signal.aborted) return
-              if (redeemed?.authenticated) {
+              if (redeemed?.authenticated && redeemed.user) {
                 useSystemHostStatus.setState({
                   businessAuth: 'authenticated',
                   userSummary: {
@@ -209,6 +231,8 @@ export function SystemSdkBridge() {
                     login: redeemed.user.login,
                   },
                 })
+                const prod = useProduction.getState()
+                void prod.queryProjects(prod.projectQuery)
               }
             } catch {
               // Keep sdk_only if backend ticket service is not enabled in local preview

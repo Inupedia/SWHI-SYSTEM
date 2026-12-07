@@ -352,6 +352,7 @@ export const Dock: React.FC = () => {
                   type="button"
                   role="menuitem"
                   data-testid={`dock-suspend-${contextMenu.appId}`}
+                  title="卸载后台 iframe 释放内存（再次点击图标将按当前路由恢复，页面内未提交草稿将被重置）"
                   onClick={() => {
                     core.unloadWindow(contextMenu.windowId!);
                     setContextMenu(null);

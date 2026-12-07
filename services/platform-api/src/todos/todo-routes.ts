@@ -21,7 +21,13 @@ export interface BusinessTodoProvider {
   readonly id: string;
   readonly appId: string;
   readonly label: string;
-  fetchUserTodos(ctx: { userId: string; status: 'open' | 'all'; signal: AbortSignal }): Promise<unknown[]>;
+  fetchUserTodos(ctx: {
+    userId: string;
+    userLogin?: string;
+    userRoles?: readonly string[];
+    status: 'open' | 'all';
+    signal: AbortSignal;
+  }): Promise<unknown[]>;
 }
 
 export class TodoAggregatorService {
@@ -36,6 +42,8 @@ export class TodoAggregatorService {
 
   async aggregateForUser(input: {
     userId: string;
+    userLogin?: string;
+    userRoles?: readonly string[];
     grantedAppIds: ReadonlySet<string>;
     status: 'open' | 'all';
     appIdFilter?: string;
@@ -56,6 +64,8 @@ export class TodoAggregatorService {
         try {
           const rawItems = await this.runner.run((signal) => provider.fetchUserTodos({
             userId: input.userId,
+            userLogin: input.userLogin,
+            userRoles: input.userRoles,
             status: input.status,
             signal,
           }), input.signal);
@@ -123,6 +133,8 @@ export function registerTodoRoutes(
 
     const result = await whileClientConnected(reply, (signal) => aggregator.aggregateForUser({
       userId: session.userId,
+      userLogin: session.user.login,
+      userRoles: session.user.roles,
       grantedAppIds,
       status: parsedQuery.data.status,
       appIdFilter: parsedQuery.data.appId,

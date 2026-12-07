@@ -265,22 +265,15 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     };
   }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict, isUnloaded]);
 
-  // Notify live iframe when runtime state shifts between active <-> idle, and auto-unload clean idle windows after 5 min
+  // Notify live iframe when runtime state shifts between active <-> idle.
+  // Fix 4: Automatic 5-min unload is intentionally disabled until full app draft persistence / dirty-state
+  // contracts are in place so unpersisted form/workspace state is never silently dropped while minimized.
+  // Users can still manually unload clean windows via Dock right-click ("挂起释放内存").
   useEffect(() => {
     if (win.runtimeState === 'active' || win.runtimeState === 'idle') {
       bridgeRef.current?.sendEvent('lifecycle.stateChanged', { state: win.runtimeState });
     }
-    if (win.runtimeState === 'idle' && !win.dirty) {
-      const timer = window.setTimeout(() => {
-        const latest = core.getState().windows[win.id];
-        if (latest && latest.runtimeState === 'idle' && !latest.dirty) {
-          core.unloadWindow(win.id);
-        }
-      }, 5 * 60 * 1000);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
-  }, [win.runtimeState, win.dirty, win.id, core]);
+  }, [win.runtimeState]);
 
   // Push live theme changes over dedicated MessagePort
   useEffect(() => {

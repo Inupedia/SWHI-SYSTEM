@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BrandLogo,
   Button,
   CloseButton,
   SettingsGroup,
@@ -503,24 +504,39 @@ export const SettingsWindow: React.FC = () => {
               )}
 
               {tab === 'about' && (
-                <SettingsGroup
-                  title="SWHI System"
-                  description="企业数字工作空间 · Phase 1 Web System (Native Ready Architecture)"
-                >
-                  <SettingsRow label="系统版本" control={<span className="font-mono text-xs">v0.1.0-phase1</span>} />
-                  <SettingsRow label="当前运行环境" control={<span className="font-mono text-xs">{workspace.runtime.kind}</span>} />
-                  <SettingsRow
-                    label="本地文件系统 / 进程 / Sandbox"
-                    hint="Web Runtime 下明确不可用（NOT_SUPPORTED），不伪装成功"
-                    control={
-                      <span className="text-xs text-muted-foreground">
-                        {capabilities
-                          ? `FS:${String(capabilities.localFilesystem)} · Proc:${String(capabilities.localProcess)} · Sandbox:${String(capabilities.localSandbox)}`
-                          : '检测中…'}
-                      </span>
-                    }
-                  />
-                </SettingsGroup>
+                <div className="space-y-4">
+                  <div className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border dark:bg-[#1e2433]">
+                      <BrandLogo className="h-full w-full" aria-label="InupediaOS" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-semibold tracking-tight text-foreground">InupediaOS</h2>
+                      <p className="text-xs text-muted-foreground">
+                        SWHI 企业数字工作空间 · Designed &amp; Developed by Inupedia
+                      </p>
+                    </div>
+                  </div>
+                  <SettingsGroup
+                    title="系统信息"
+                    description="Desktop First · Headless Core · SDK Driven · Native Ready Architecture"
+                  >
+                    <SettingsRow label="操作系统名称" control={<span className="text-xs font-semibold text-foreground">InupediaOS</span>} />
+                    <SettingsRow label="开发者署名" control={<span className="text-xs font-medium text-primary">Inupedia</span>} />
+                    <SettingsRow label="系统版本" control={<span className="font-mono text-xs">v0.2.0-phase2.1</span>} />
+                    <SettingsRow label="当前运行环境" control={<span className="font-mono text-xs">{workspace.runtime.kind}</span>} />
+                    <SettingsRow
+                      label="本地文件系统 / 进程 / Sandbox"
+                      hint="Web Runtime 下明确不可用（NOT_SUPPORTED），不伪装成功"
+                      control={
+                        <span className="text-xs text-muted-foreground">
+                          {capabilities
+                            ? `FS:${String(capabilities.localFilesystem)} · Proc:${String(capabilities.localProcess)} · Sandbox:${String(capabilities.localSandbox)}`
+                            : '检测中…'}
+                        </span>
+                      }
+                    />
+                  </SettingsGroup>
+                </div>
               )}
                 </motion.div>
               </AnimatePresence>

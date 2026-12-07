@@ -19,7 +19,7 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
     </div>
-    <div className="divide-y divide-border rounded-xl border border-border bg-card/85 shadow-sm">
+    <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-sm">
       {children}
     </div>
   </section>

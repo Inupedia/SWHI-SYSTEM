@@ -44,16 +44,36 @@ export function registerRemoteProviders(
 ): void {
   for (const entry of entries) {
     if (entry.kind === 'widget') {
-      widgets.register(entry.appId, entry.id, ({ userId, widgetId, signal }) =>
-        fetchProvider(entry, { userId, widgetId }, signal)
+      widgets.register(entry.appId, entry.id, ({ userId, userLogin, userRoles, widgetId, signal }) =>
+        fetchProvider(
+          entry,
+          {
+            userId,
+            widgetId,
+            ...(userLogin ? { userLogin } : {}),
+            ...(userRoles ? { userRoles } : {}),
+          },
+          signal
+        )
       );
     } else {
       todos.registerProvider({
         id: entry.id,
         appId: entry.appId,
         label: entry.label,
-        fetchUserTodos: async ({ userId, status, signal }) =>
-          z.array(z.unknown()).max(100).parse(await fetchProvider(entry, { userId, status }, signal)),
+        fetchUserTodos: async ({ userId, userLogin, userRoles, status, signal }) =>
+          z.array(z.unknown()).max(100).parse(
+            await fetchProvider(
+              entry,
+              {
+                userId,
+                status,
+                ...(userLogin ? { userLogin } : {}),
+                ...(userRoles ? { userRoles } : {}),
+              },
+              signal
+            )
+          ),
       });
     }
   }
@@ -63,7 +83,7 @@ const MAX_RESPONSE_BYTES = 64 * 1024;
 
 async function fetchProvider(
   entry: RemoteProvider,
-  input: Record<string, string>,
+  input: Record<string, unknown>,
   signal: AbortSignal
 ): Promise<unknown> {
   const response = await fetch(entry.endpoint, {

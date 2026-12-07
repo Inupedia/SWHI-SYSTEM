@@ -1,46 +1,47 @@
-/* SWHI System Design Tokens — Liquid Glass & Semantic Surfaces
- * Selective CSS token inspiration from ThanasOS (MIT License, Copyright (c) 2026 Thanas R).
+/* InupediaOS / SWHI System Design Tokens
+ * Aligned with S01 (swhi-production-management) DESIGN.md & index.css semantic palette
+ * for visual consistency across the desktop shell, windows, widgets, settings, and embedded apps.
  * Zero external CDN fonts; full system Chinese/Latin font stack & reduced-motion/transparency support.
  */
 :root {
-  --swhi-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC',
+  --swhi-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Segoe UI', Roboto, sans-serif;
   --swhi-font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Light Semantic Tokens (HSL) */
-  --background: 220 20% 98%;
-  --foreground: 222 28% 12%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 28% 12%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 28% 12%;
-  --primary: 211 100% 48%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 216 18% 92%;
-  --secondary-foreground: 222 28% 16%;
-  --muted: 216 18% 93%;
-  --muted-foreground: 218 14% 42%;
-  --accent: 211 100% 48%;
-  --accent-foreground: 0 0% 100%;
-  --destructive: 0 82% 58%;
+  /* Light Semantic Tokens (HSL — synced with S01 DESIGN.md) */
+  --background: 216 24% 96%;         /* #F2F4F7 canvas */
+  --foreground: 221 39% 11%;         /* #111827 ink */
+  --card: 0 0% 100%;                 /* #FFFFFF surface */
+  --card-foreground: 221 39% 11%;    /* #111827 */
+  --popover: 0 0% 100%;              /* #FFFFFF */
+  --popover-foreground: 221 39% 11%; /* #111827 */
+  --primary: 215 91% 44%;            /* #0A5FD6 S01 brand blue */
+  --primary-foreground: 0 0% 100%;   /* #FFFFFF */
+  --secondary: 223 24% 95%;          /* #EEF0F5 */
+  --secondary-foreground: 221 39% 11%;
+  --muted: 223 24% 95%;              /* #EEF0F5 */
+  --muted-foreground: 220 11% 39%;   /* #59606E */
+  --accent: 216 100% 96%;            /* #EBF3FF soft brand tint */
+  --accent-foreground: 215 91% 37%;  /* #084FB3 deep brand ink */
+  --destructive: 354 77% 44%;        /* #C61A2C S01 danger */
   --destructive-foreground: 0 0% 100%;
-  --border: 218 18% 86%;
-  --input: 218 18% 86%;
-  --ring: 211 100% 48%;
-  --radius: 0.75rem;
+  --border: 224 24% 91%;             /* #E3E6EE hairline border */
+  --input: 222 20% 83%;              /* #CBD0DC input border */
+  --ring: 215 91% 44%;               /* #0A5FD6 focus ring */
+  --radius: 0.75rem;                 /* 12px control group radius */
 
-  /* Desktop Glass Surfaces - Light */
-  --swhi-glass: rgba(248, 250, 255, 0.72);
-  --swhi-glass-strong: rgba(250, 252, 255, 0.88);
-  --swhi-glass-border: rgba(255, 255, 255, 0.55);
-  --swhi-glass-outline: rgba(15, 23, 42, 0.1);
-  --swhi-menubar-bg: rgba(244, 247, 252, 0.65);
-  --swhi-menubar-fg: #0f172a;
-  --swhi-dock-bg: rgba(245, 248, 255, 0.42);
-  --swhi-dock-border: rgba(255, 255, 255, 0.48);
-  --swhi-window-chrome: rgba(246, 248, 252, 0.88);
+  /* Desktop Glass & Window Surfaces - Light (S01 clean macOS surfaces) */
+  --swhi-glass: rgba(255, 255, 255, 0.80);
+  --swhi-glass-strong: rgba(255, 255, 255, 0.93);
+  --swhi-glass-border: rgba(227, 230, 238, 0.92);
+  --swhi-glass-outline: rgba(15, 23, 42, 0.08);
+  --swhi-menubar-bg: rgba(247, 248, 250, 0.78);
+  --swhi-menubar-fg: #111827;
+  --swhi-dock-bg: rgba(248, 249, 252, 0.62);
+  --swhi-dock-border: rgba(255, 255, 255, 0.74);
+  --swhi-window-chrome: rgba(247, 248, 250, 0.94);
   --swhi-window-surface: #ffffff;
-  --swhi-window-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --swhi-window-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.20), 0 0 0 1px rgba(227, 230, 238, 0.92);
   --swhi-traffic-red: #ff5f57;
   --swhi-traffic-yellow: #ffbd2e;
   --swhi-traffic-green: #28c840;
@@ -60,85 +61,86 @@
 }
 
 .dark {
-  --background: 224 22% 11%;
-  --foreground: 210 25% 96%;
-  --card: 224 20% 15%;
-  --card-foreground: 210 25% 96%;
-  --popover: 224 22% 14%;
-  --popover-foreground: 210 25% 96%;
-  --primary: 211 100% 58%;
+  /* Dark Semantic Tokens (HSL — synced with S01 .dark palette) */
+  --background: 224 23% 9%;          /* #12151D canvas */
+  --foreground: 216 42% 95%;         /* #EEF2F8 ink */
+  --card: 223 23% 12%;               /* #181C26 surface */
+  --card-foreground: 216 42% 95%;    /* #EEF2F8 */
+  --popover: 222 24% 14%;            /* #1B202C popover */
+  --popover-foreground: 216 42% 95%;
+  --primary: 215 100% 62%;           /* #3B8BFF S01 dark brand blue */
   --primary-foreground: 0 0% 100%;
-  --secondary: 222 18% 22%;
-  --secondary-foreground: 210 25% 96%;
-  --muted: 222 18% 20%;
-  --muted-foreground: 218 14% 66%;
-  --accent: 211 100% 58%;
-  --accent-foreground: 0 0% 100%;
-  --destructive: 0 80% 58%;
+  --secondary: 223 23% 18%;          /* #232938 */
+  --secondary-foreground: 219 37% 93%;
+  --muted: 222 23% 17%;              /* #212735 */
+  --muted-foreground: 221 17% 65%;   /* #96A0B5 */
+  --accent: 218 45% 20%;             /* #1C2D4A dark brand tint */
+  --accent-foreground: 213 100% 75%; /* #7DB8FF */
+  --destructive: 0 84% 60%;          /* #EF4444 */
   --destructive-foreground: 0 0% 100%;
-  --border: 222 16% 26%;
-  --input: 222 16% 26%;
-  --ring: 211 100% 58%;
+  --border: 223 24% 20%;             /* #272E3F */
+  --input: 222 22% 26%;              /* #343D52 */
+  --ring: 215 100% 62%;              /* #3B8BFF */
 
-  /* Desktop Glass Surfaces - Dark */
-  --swhi-glass: rgba(24, 27, 36, 0.62);
-  --swhi-glass-strong: rgba(24, 27, 36, 0.84);
-  --swhi-glass-border: rgba(255, 255, 255, 0.14);
-  --swhi-glass-outline: rgba(255, 255, 255, 0.12);
-  --swhi-menubar-bg: rgba(16, 19, 27, 0.56);
-  --swhi-menubar-fg: #f8fafc;
-  --swhi-dock-bg: rgba(24, 28, 38, 0.38);
-  --swhi-dock-border: rgba(255, 255, 255, 0.18);
-  --swhi-window-chrome: rgba(28, 31, 41, 0.86);
-  --swhi-window-surface: #151821;
-  --swhi-window-shadow: 0 28px 70px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  /* Desktop Glass & Window Surfaces - Dark (synced with S01 #12151D / #151922 / #181C26) */
+  --swhi-glass: rgba(24, 28, 38, 0.74);
+  --swhi-glass-strong: rgba(27, 32, 44, 0.90);
+  --swhi-glass-border: rgba(255, 255, 255, 0.12);
+  --swhi-glass-outline: rgba(255, 255, 255, 0.10);
+  --swhi-menubar-bg: rgba(18, 21, 29, 0.72);
+  --swhi-menubar-fg: #eef2f8;
+  --swhi-dock-bg: rgba(24, 28, 38, 0.56);
+  --swhi-dock-border: rgba(255, 255, 255, 0.14);
+  --swhi-window-chrome: rgba(21, 25, 34, 0.94);
+  --swhi-window-surface: #12151d;
+  --swhi-window-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.10);
   --swhi-traffic-inactive: rgba(255, 255, 255, 0.22);
 }
 
-/* Liquid Glass Utilities */
+/* Liquid Glass Utilities tuned to S01 crisp hairline card language */
 .swhi-glass {
   background: var(--swhi-glass);
-  backdrop-filter: blur(32px) saturate(175%);
-  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
   border: 1px solid var(--swhi-glass-border);
   box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.08),
-    0 12px 28px -6px rgba(0, 0, 0, 0.16),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
-  transition: background-color 240ms ease, border-color 240ms ease, color 200ms ease;
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 10px 26px -6px rgba(15, 23, 42, 0.14),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
+  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
 }
 
 .swhi-widget-glass {
-  background: rgba(248, 250, 255, 0.68);
-  backdrop-filter: blur(28px) saturate(175%);
-  -webkit-backdrop-filter: blur(28px) saturate(175%);
-  border: 0.5px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(26px) saturate(175%);
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
   box-shadow:
-    0 2px 6px rgba(15, 23, 42, 0.06),
-    0 10px 24px -8px rgba(15, 23, 42, 0.16),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.45);
-  transition: background-color 240ms ease, border-color 240ms ease, color 200ms ease, box-shadow 220ms ease;
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px -6px rgba(15, 23, 42, 0.14),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.65);
+  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease, box-shadow 220ms ease;
 }
 
 .dark .swhi-widget-glass {
-  background: rgba(24, 28, 38, 0.54);
-  border: 0.5px solid rgba(255, 255, 255, 0.11);
+  background: rgba(24, 28, 38, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.18),
-    0 14px 30px -10px rgba(0, 0, 0, 0.34),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 14px 30px -10px rgba(0, 0, 0, 0.40),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
 }
 
 .swhi-glass-strong {
   background: var(--swhi-glass-strong);
-  backdrop-filter: blur(40px) saturate(185%);
-  -webkit-backdrop-filter: blur(40px) saturate(185%);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
   border: 1px solid var(--swhi-glass-border);
   box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.12),
-    0 20px 48px -12px rgba(0, 0, 0, 0.32),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
-  transition: background-color 240ms ease, border-color 240ms ease, color 200ms ease;
+    0 4px 12px rgba(15, 23, 42, 0.10),
+    0 20px 48px -12px rgba(15, 23, 42, 0.24),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
 }
 
 /* Reduced transparency / low-power fallback (plan.md §8.2) */

@@ -72,6 +72,16 @@ export function registerAuthRoutes(
     );
 
     await pool.query(
+      `INSERT INTO s01_platform_users (platform_user_id, user_login, user_roles, updated_at)
+       VALUES ($1, $2, $3::jsonb, now())
+       ON CONFLICT (platform_user_id)
+       DO UPDATE SET user_login = EXCLUDED.user_login,
+                     user_roles = EXCLUDED.user_roles,
+                     updated_at = now()`,
+      [redeemed.user.id, redeemed.user.login, JSON.stringify(redeemed.user.roles)]
+    );
+
+    await pool.query(
       `INSERT INTO s01_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id, metadata)
        VALUES ($1, 's01.auth.redeem_ticket', 'session', $2, 'success', $3, $4::jsonb)`,
       [
@@ -105,7 +115,11 @@ export function registerAuthRoutes(
     if (!rawToken || rawToken.length < 32) {
       return reply.code(200).send({ authenticated: false, user: null });
     }
-    const session = await requireBusinessSession(request, reply, pool, config, platformClient);
+    const q = (request.query ?? {}) as { forceVerify?: string };
+    const forceVerify = q.forceVerify === '1' || q.forceVerify === 'true';
+    const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
+      forceVerify,
+    });
     if (!session) return;
     return reply.send({
       authenticated: true,
