@@ -4,6 +4,7 @@ import { Switch, WALLPAPER_CATALOG } from '@swhi/system-ui';
 import { Eye, Lock, Monitor, Moon, Settings, Sparkles, Sun } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
  * Real Control Center: strictly genuine workspace preferences (theme, motion, transparency,
@@ -43,11 +44,12 @@ export const ControlCenterPanel: React.FC = () => {
           role="dialog"
           aria-label="控制中心"
           data-testid="control-center-panel"
-          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.96 }}
+          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.96 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
+          transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
           className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[340px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground"
+          style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           {/* Theme selector tiles */}
           <div className="rounded-2xl bg-secondary/60 p-2.5">

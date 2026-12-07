@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 interface SpotlightResultItem {
   id: string;
@@ -214,22 +215,23 @@ export const SpotlightOverlay: React.FC = () => {
           initial={reduceMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={pickTransition(reduceMotion, { duration: 0.18, ease: EASE_APPLE })}
           onClick={() => core.setOverlay('none')}
           className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[16vh]"
           style={{
             background: 'rgba(6, 10, 18, 0.28)',
-            backdropFilter: 'blur(16px) saturate(140%)',
-            WebkitBackdropFilter: 'blur(16px) saturate(140%)',
+            backdropFilter: 'blur(18px) saturate(140%)',
+            WebkitBackdropFilter: 'blur(18px) saturate(140%)',
           }}
         >
           <motion.div
-            initial={reduceMotion ? false : { opacity: 0, y: -12, scale: 0.97 }}
+            initial={reduceMotion ? false : { opacity: 0, y: -14, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            exit={reduceMotion ? undefined : { opacity: 0, y: -10, scale: 0.97 }}
+            transition={pickTransition(reduceMotion, SPRING_POPOVER)}
             onClick={(e) => e.stopPropagation()}
             className="swhi-glass-strong w-full max-w-2xl overflow-hidden rounded-[26px] text-foreground"
+            style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
           >
             <div className="flex h-[58px] items-center gap-3 px-5">
               <Search className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />

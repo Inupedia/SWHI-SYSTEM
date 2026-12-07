@@ -5,6 +5,7 @@ import { AppIcon, SearchField } from '@swhi/system-ui';
 import { LayoutGrid, Pin, PinOff } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { EASE_LAUNCHPAD, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 const PAGE_SIZE = 24;
 
@@ -80,10 +81,10 @@ export const LaunchpadOverlay: React.FC = () => {
           aria-modal="true"
           aria-label="启动台"
           data-testid="launchpad-overlay"
-          initial={reduceMotion ? false : { opacity: 0, scale: 1.03 }}
+          initial={reduceMotion ? false : { opacity: 0, scale: 1.06 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={reduceMotion ? undefined : { opacity: 0, scale: 1.02 }}
-          transition={{ duration: 0.22 }}
+          exit={reduceMotion ? undefined : { opacity: 0, scale: 1.04 }}
+          transition={pickTransition(reduceMotion, { duration: 0.3, ease: EASE_LAUNCHPAD })}
           onClick={(e) => {
             if (e.target === e.currentTarget) core.setOverlay('none');
           }}
@@ -92,6 +93,7 @@ export const LaunchpadOverlay: React.FC = () => {
             background: 'rgba(8, 12, 22, 0.52)',
             backdropFilter: 'blur(52px) saturate(160%)',
             WebkitBackdropFilter: 'blur(52px) saturate(160%)',
+            willChange: 'transform, opacity',
           }}
         >
           <div className="mx-auto w-full max-w-sm">
@@ -132,22 +134,34 @@ export const LaunchpadOverlay: React.FC = () => {
               </div>
             ) : (
               <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                {pageItems.map((entry) => {
+                {pageItems.map((entry, idx) => {
                   const m = entry.manifest;
                   const pinned = pinnedIds.includes(m.id);
                   return (
-                    <div key={m.id} className="group relative flex flex-col items-center">
-                      <button
+                    <motion.div
+                      key={m.id}
+                      initial={reduceMotion ? false : { opacity: 0, scale: 0.88, y: 12 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      transition={pickTransition(reduceMotion, {
+                        ...SPRING_POPOVER,
+                        delay: Math.min(idx * 0.025, 0.2),
+                      })}
+                      className="group relative flex flex-col items-center"
+                    >
+                      <motion.button
                         type="button"
                         data-testid={`launchpad-app-${m.id}`}
+                        whileHover={reduceMotion ? undefined : { scale: 1.08, y: -3 }}
+                        whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+                        transition={pickTransition(reduceMotion, SPRING_POPOVER)}
                         onClick={() => core.launchApp(m.id)}
-                        className="swhi-focus-ring flex flex-col items-center gap-2 rounded-2xl p-2 transition-transform hover:scale-105 active:scale-95"
+                        className="swhi-focus-ring flex flex-col items-center gap-2 rounded-2xl p-2"
                       >
                         <AppIcon icon={m.icon} name={m.name} size={68} accentColor={m.accentColor} />
                         <span className="max-w-[104px] truncate text-xs font-medium text-white drop-shadow">
                           {m.name}
                         </span>
-                      </button>
+                      </motion.button>
                       <button
                         type="button"
                         aria-label={pinned ? `取消固定 ${m.name}` : `固定 ${m.name} 到程序坞`}
@@ -160,7 +174,7 @@ export const LaunchpadOverlay: React.FC = () => {
                       >
                         {pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
                       </button>
-                    </div>
+                    </motion.div>
                   );
                 })}
               </div>

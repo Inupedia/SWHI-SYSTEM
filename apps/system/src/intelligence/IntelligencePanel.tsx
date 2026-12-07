@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ShieldAlert, Sparkles, X } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
  * System-level built-in Intelligence entry (plan.md §1.2, §8.1, §10, T20).
@@ -44,11 +45,12 @@ export const IntelligencePanel: React.FC = () => {
           role="dialog"
           aria-label="SWHI 智能助手（尚未开放）"
           data-testid="intelligence-panel"
-          initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.96 }}
+          initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.96 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          exit={reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
+          transition={pickTransition(reduceMotion, SPRING_POPOVER)}
           className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[360px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground"
+          style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">

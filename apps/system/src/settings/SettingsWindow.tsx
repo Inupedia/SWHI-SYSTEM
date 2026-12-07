@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { EASE_APPLE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { WIDGET_CATALOG } from '../widgets/widget-registry';
 
 type SettingsTab = 'appearance' | 'dock' | 'widgets' | 'accessibility' | 'account' | 'about';
@@ -95,17 +96,23 @@ export const SettingsWindow: React.FC = () => {
   return (
     <AnimatePresence>
       {open && (
-        <motion.div
-          role="dialog"
-          aria-modal="false"
-          aria-label="系统设置"
-          data-testid="settings-window"
-          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
-          transition={{ duration: 0.18 }}
-          className="fixed left-1/2 top-1/2 z-[560] flex h-[min(620px,calc(100vh-110px))] w-[min(860px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl"
-        >
+        <div className="pointer-events-none fixed inset-0 z-[560] flex items-center justify-center p-4">
+          <motion.div
+            role="dialog"
+            aria-modal="false"
+            aria-label="系统设置"
+            data-testid="settings-window"
+            initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, scale: 0.93, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefs.accessibility.reduceMotion
+                ? undefined
+                : { opacity: 0, scale: 0.94, y: 10, transition: { duration: 0.15, ease: EASE_APPLE } }
+            }
+            transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_WINDOW)}
+            style={{ willChange: 'transform, opacity' }}
+            className="pointer-events-auto flex h-[min(620px,calc(100vh-110px))] w-[min(860px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl"
+          >
           {/* Title bar */}
           <div
             className="flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
@@ -186,6 +193,17 @@ export const SettingsWindow: React.FC = () => {
             </aside>
 
             <main className="flex-1 overflow-y-auto p-6">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={tab}
+                  initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={pickTransition(prefs.accessibility.reduceMotion, {
+                    duration: 0.14,
+                    ease: EASE_APPLE,
+                  })}
+                >
               {tab === 'appearance' && (
                 <div className="space-y-6">
                   <SettingsGroup title="外观模式" description="支持浅色、深色或自动跟随操作系统外观">
@@ -493,9 +511,12 @@ export const SettingsWindow: React.FC = () => {
                   />
                 </SettingsGroup>
               )}
+                </motion.div>
+              </AnimatePresence>
             </main>
           </div>
-        </motion.div>
+          </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );

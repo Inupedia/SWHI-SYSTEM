@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motion, useMotionValue } from 'framer-motion';
 import type { WindowBounds, WindowInstance } from '@swhi/system-contracts';
 import {
   Button,
@@ -10,6 +11,7 @@ import {
 import { Maximize2, Minus, X } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { EASE_APPLE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 
 type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -28,6 +30,10 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const [draftBounds, setDraftBounds] = useState<WindowBounds | null>(null);
   const [dirtyDialogOpen, setDirtyDialogOpen] = useState(false);
 
+  // GPU-composited drag delta: updates at native 60/120Hz with ZERO React re-renders or layout reflows
+  const dragX = useMotionValue(0);
+  const dragY = useMotionValue(0);
+
   const dragMetaRef = useRef<{
     kind: 'drag' | 'resize';
     dir?: ResizeDir;
@@ -38,6 +44,14 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const latestBoundsRef = useRef<WindowBounds>(win.bounds);
   const rafRef = useRef<number | null>(null);
 
+  // Reset GPU drag offset in lockstep with committed core bounds to guarantee zero post-drop flicker
+  useLayoutEffect(() => {
+    if (interaction === 'idle') {
+      dragX.set(0);
+      dragY.set(0);
+    }
+  }, [win.bounds.x, win.bounds.y, interaction, dragX, dragY]);
+
   useEffect(() => {
     if (interaction === 'idle') return;
 
@@ -47,32 +61,35 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
       const dx = e.clientX - meta.startX;
       const dy = e.clientY - meta.startY;
 
-      let next: WindowBounds;
       if (meta.kind === 'drag') {
-        next = {
+        const clampedY = Math.max(28, meta.orig.y + dy);
+        const appliedDy = clampedY - meta.orig.y;
+        latestBoundsRef.current = {
           ...meta.orig,
           x: meta.orig.x + dx,
-          y: Math.max(28, meta.orig.y + dy),
+          y: clampedY,
         };
-      } else {
-        const dir = meta.dir!;
-        let { x, y, width, height } = meta.orig;
-        if (dir.includes('e')) width = Math.max(win.minWidth, meta.orig.width + dx);
-        if (dir.includes('s')) height = Math.max(win.minHeight, meta.orig.height + dy);
-        if (dir.includes('w')) {
-          const proposedW = Math.max(win.minWidth, meta.orig.width - dx);
-          x = meta.orig.x + (meta.orig.width - proposedW);
-          width = proposedW;
-        }
-        if (dir.includes('n')) {
-          const proposedH = Math.max(win.minHeight, meta.orig.height - dy);
-          y = Math.max(28, meta.orig.y + (meta.orig.height - proposedH));
-          height = meta.orig.y + meta.orig.height - y;
-        }
-        next = { x, y, width, height };
+        // Direct GPU transform update — zero React state updates during drag
+        dragX.set(dx);
+        dragY.set(appliedDy);
+        return;
       }
 
-      latestBoundsRef.current = next;
+      const dir = meta.dir!;
+      let { x, y, width, height } = meta.orig;
+      if (dir.includes('e')) width = Math.max(win.minWidth, meta.orig.width + dx);
+      if (dir.includes('s')) height = Math.max(win.minHeight, meta.orig.height + dy);
+      if (dir.includes('w')) {
+        const proposedW = Math.max(win.minWidth, meta.orig.width - dx);
+        x = meta.orig.x + (meta.orig.width - proposedW);
+        width = proposedW;
+      }
+      if (dir.includes('n')) {
+        const proposedH = Math.max(win.minHeight, meta.orig.height - dy);
+        y = Math.max(28, meta.orig.y + (meta.orig.height - proposedH));
+        height = meta.orig.y + meta.orig.height - y;
+      }
+      latestBoundsRef.current = { x, y, width, height };
       if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(() => {
           rafRef.current = null;
@@ -108,23 +125,9 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [interaction, core, win.id, win.minWidth, win.minHeight]);
+  }, [interaction, core, win.id, win.minWidth, win.minHeight, dragX, dragY]);
 
-  if (win.mode === 'minimized') {
-    // V1 invariant (plan.md §6.2): keep iframe mounted when minimized so drafts/navigation survive!
-    return (
-      <div
-        data-testid={`window-${win.appId}`}
-        data-window-id={win.id}
-        data-window-mode="minimized"
-        className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[600px] w-[800px] opacity-0"
-        aria-hidden="true"
-      >
-        {children}
-      </div>
-    );
-  }
-
+  const isMinimized = win.mode === 'minimized';
   const bounds = draftBounds ?? win.bounds;
 
   const startDrag = (e: React.PointerEvent) => {
@@ -164,128 +167,179 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
     }
   };
 
+  // Smooth maximize/restore geometry transitions only when NOT actively dragging or resizing
+  const geometryTransition =
+    !reduceMotion && interaction === 'idle'
+      ? 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease, box-shadow 200ms ease'
+      : undefined;
+
   return (
     <>
-      <section
-        role="region"
-        aria-label={win.title}
-        data-testid={`window-${win.appId}`}
-        data-window-id={win.id}
-        data-window-mode={win.mode}
-        data-focused={String(isFocused)}
-        onMouseDown={() => core.focusWindow(win.id)}
-        className={`fixed flex flex-col overflow-hidden ${
-          win.mode === 'maximized' ? 'rounded-none' : 'rounded-2xl'
-        } ${reduceMotion ? '' : 'transition-shadow duration-150'}`}
+      {/* Outer position & GPU drag wrapper (preserves iframe across minimize/restore) */}
+      <motion.div
         style={{
+          position: 'fixed',
           left: bounds.x,
           top: bounds.y,
           width: bounds.width,
           height: bounds.height,
           zIndex: win.zIndex,
-          boxShadow: 'var(--swhi-window-shadow)',
-          border: '1px solid var(--swhi-glass-outline)',
-          background: 'var(--swhi-window-surface)',
+          x: dragX,
+          y: dragY,
+          transition: geometryTransition,
+          pointerEvents: isMinimized ? 'none' : 'auto',
+          willChange: interaction === 'drag' ? 'transform' : undefined,
         }}
       >
-        {/* macOS-style Glass Window Chrome */}
-        <div
-          data-testid={`window-titlebar-${win.appId}`}
-          onPointerDown={startDrag}
-          onDoubleClick={() => {
-            if (win.maximizable) core.maximizeWindow(win.id);
+        <motion.section
+          role="region"
+          aria-label={win.title}
+          aria-hidden={isMinimized ? 'true' : undefined}
+          data-testid={`window-${win.appId}`}
+          data-window-id={win.id}
+          data-window-mode={win.mode}
+          data-focused={String(isFocused)}
+          onMouseDown={() => {
+            if (!isMinimized) core.focusWindow(win.id);
           }}
-          className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
+          initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
+          animate={
+            isMinimized
+              ? { opacity: 0, scale: 0.36, y: 260 }
+              : { opacity: 1, scale: 1, y: 0 }
+          }
+          exit={
+            reduceMotion
+              ? undefined
+              : {
+                  opacity: 0,
+                  scale: 0.92,
+                  y: 12,
+                  transition: { duration: 0.16, ease: EASE_APPLE },
+                }
+          }
+          transition={pickTransition(reduceMotion, SPRING_WINDOW)}
+          className={`flex h-full w-full flex-col overflow-hidden ${
+            win.mode === 'maximized' ? 'rounded-none' : 'rounded-2xl'
+          }`}
           style={{
-            background: 'var(--swhi-window-chrome)',
-            backdropFilter: 'blur(24px) saturate(160%)',
-            WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+            transformOrigin: 'center bottom',
+            boxShadow: isFocused
+              ? 'var(--swhi-window-shadow)'
+              : '0 14px 36px -10px rgba(0, 0, 0, 0.28), 0 0 1px rgba(255, 255, 255, 0.1) inset',
+            border: '1px solid var(--swhi-glass-outline)',
+            background: 'var(--swhi-window-surface)',
+            willChange: 'transform, opacity',
           }}
         >
-          {/* Traffic Lights */}
+          {/* macOS-style Glass Window Chrome */}
           <div
-            className="z-10 flex items-center gap-2"
-            onPointerDown={(e) => e.stopPropagation()}
+            data-testid={`window-titlebar-${win.appId}`}
+            onPointerDown={startDrag}
+            onDoubleClick={() => {
+              if (win.maximizable) core.maximizeWindow(win.id);
+            }}
+            className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
+            style={{
+              background: 'var(--swhi-window-chrome)',
+              backdropFilter: 'blur(24px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+            }}
           >
-            <button
-              type="button"
-              aria-label={`关闭 ${win.title}`}
-              data-testid={`window-close-${win.appId}`}
-              onClick={handleCloseClick}
-              className="group flex h-3 w-3 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{
-                background: isFocused ? 'var(--swhi-traffic-red)' : 'var(--swhi-traffic-inactive)',
-              }}
-            >
-              <X className="h-2 w-2 text-[#6b0000] opacity-0 group-hover:opacity-100" strokeWidth={2.5} />
-            </button>
-
-            <button
-              type="button"
-              aria-label={`最小化 ${win.title}`}
-              data-testid={`window-minimize-${win.appId}`}
-              onClick={() => core.minimizeWindow(win.id)}
-              className="group flex h-3 w-3 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{
-                background: isFocused ? 'var(--swhi-traffic-yellow)' : 'var(--swhi-traffic-inactive)',
-              }}
-            >
-              <Minus className="h-2 w-2 text-[#704000] opacity-0 group-hover:opacity-100" strokeWidth={2.5} />
-            </button>
-
-            <button
-              type="button"
-              disabled={!win.maximizable}
-              aria-label={win.mode === 'maximized' ? `还原 ${win.title}` : `最大化 ${win.title}`}
-              data-testid={`window-maximize-${win.appId}`}
-              onClick={() => core.maximizeWindow(win.id)}
-              className="group flex h-3 w-3 items-center justify-center rounded-full disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{
-                background: isFocused ? 'var(--swhi-traffic-green)' : 'var(--swhi-traffic-inactive)',
-              }}
-            >
-              <Maximize2 className="h-2 w-2 text-[#004d00] opacity-0 group-hover:opacity-100" strokeWidth={2.5} />
-            </button>
-          </div>
-
-          {/* Centered Title (plain text only, XSS safe) */}
-          <div
-            data-testid={`window-title-${win.appId}`}
-            className="pointer-events-none absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-xs font-semibold text-foreground"
-          >
-            {win.dirty ? '● ' : ''}
-            {win.title}
-          </div>
-
-          <div className="w-14" aria-hidden="true" />
-        </div>
-
-        {/* Content Slot with Pointer Shield during drag/resize so iframes never steal pointer events */}
-        <div className="relative flex-1 overflow-hidden bg-background">
-          <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
-          {interaction !== 'idle' && (
+            {/* Traffic Lights with macOS cluster-wide hover reveal */}
             <div
-              aria-hidden="true"
-              data-testid="window-pointer-shield"
-              className="absolute inset-0 z-50 cursor-grabbing bg-transparent"
-            />
-          )}
-        </div>
+              className="group/lights z-10 flex items-center gap-2"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                aria-label={`关闭 ${win.title}`}
+                data-testid={`window-close-${win.appId}`}
+                onClick={handleCloseClick}
+                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{
+                  background: isFocused ? 'var(--swhi-traffic-red)' : 'var(--swhi-traffic-inactive)',
+                }}
+              >
+                <X
+                  className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                  strokeWidth={2.5}
+                />
+              </button>
 
-        {/* 8-Edge & Corner Resize Handles */}
-        {win.mode === 'normal' && win.resizable && (
-          <>
-            <div onPointerDown={startResize('n')} className="absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize" />
-            <div onPointerDown={startResize('s')} className="absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize" />
-            <div onPointerDown={startResize('w')} className="absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize" />
-            <div onPointerDown={startResize('e')} className="absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize" />
-            <div onPointerDown={startResize('nw')} className="absolute left-0 top-0 h-3 w-3 cursor-nwse-resize" />
-            <div onPointerDown={startResize('ne')} className="absolute right-0 top-0 h-3 w-3 cursor-nesw-resize" />
-            <div onPointerDown={startResize('sw')} className="absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize" />
-            <div onPointerDown={startResize('se')} className="absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize" />
-          </>
-        )}
-      </section>
+              <button
+                type="button"
+                aria-label={`最小化 ${win.title}`}
+                data-testid={`window-minimize-${win.appId}`}
+                onClick={() => core.minimizeWindow(win.id)}
+                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{
+                  background: isFocused ? 'var(--swhi-traffic-yellow)' : 'var(--swhi-traffic-inactive)',
+                }}
+              >
+                <Minus
+                  className="h-2 w-2 text-[#704000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                  strokeWidth={2.5}
+                />
+              </button>
+
+              <button
+                type="button"
+                disabled={!win.maximizable}
+                aria-label={win.mode === 'maximized' ? `还原 ${win.title}` : `最大化 ${win.title}`}
+                data-testid={`window-maximize-${win.appId}`}
+                onClick={() => core.maximizeWindow(win.id)}
+                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{
+                  background: isFocused ? 'var(--swhi-traffic-green)' : 'var(--swhi-traffic-inactive)',
+                }}
+              >
+                <Maximize2
+                  className="h-2 w-2 text-[#004d00] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                  strokeWidth={2.5}
+                />
+              </button>
+            </div>
+
+            {/* Centered Title (plain text only, XSS safe) */}
+            <div
+              data-testid={`window-title-${win.appId}`}
+              className="pointer-events-none absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-xs font-semibold text-foreground"
+            >
+              {win.dirty ? '● ' : ''}
+              {win.title}
+            </div>
+
+            <div className="w-14" aria-hidden="true" />
+          </div>
+
+          {/* Content Slot with Pointer Shield during drag/resize so iframes never steal pointer events */}
+          <div className="relative flex-1 overflow-hidden bg-background">
+            <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
+            {interaction !== 'idle' && (
+              <div
+                aria-hidden="true"
+                data-testid="window-pointer-shield"
+                className="absolute inset-0 z-50 cursor-grabbing bg-transparent"
+              />
+            )}
+          </div>
+
+          {/* 8-Edge & Corner Resize Handles */}
+          {win.mode === 'normal' && win.resizable && (
+            <>
+              <div onPointerDown={startResize('n')} className="absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize" />
+              <div onPointerDown={startResize('s')} className="absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize" />
+              <div onPointerDown={startResize('w')} className="absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize" />
+              <div onPointerDown={startResize('e')} className="absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize" />
+              <div onPointerDown={startResize('nw')} className="absolute left-0 top-0 h-3 w-3 cursor-nwse-resize" />
+              <div onPointerDown={startResize('ne')} className="absolute right-0 top-0 h-3 w-3 cursor-nesw-resize" />
+              <div onPointerDown={startResize('sw')} className="absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize" />
+              <div onPointerDown={startResize('se')} className="absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize" />
+            </>
+          )}
+        </motion.section>
+      </motion.div>
 
       {/* Unsaved Changes Confirmation Dialog (plan.md §7.5) */}
       <Dialog open={dirtyDialogOpen} onOpenChange={setDirtyDialogOpen}>

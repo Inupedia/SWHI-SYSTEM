@@ -99,7 +99,6 @@ export interface WallpaperLayerProps {
 }
 
 export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({ wallpaperId, className }) => {
-  const wp = getWallpaperById(wallpaperId);
   const gradId = React.useId().replace(/:/g, '');
 
   return (
@@ -111,48 +110,63 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({ wallpaperId, cla
         zIndex: 0,
         overflow: 'hidden',
         pointerEvents: 'none',
-        background: `linear-gradient(180deg, ${wp.skyTop} 0%, ${wp.skyMid} 52%, ${wp.skyBottom} 100%)`,
       }}
       aria-hidden="true"
     >
-      {/* Atmospheric radial light blooms */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: '-15%',
-          background: `radial-gradient(60% 48% at 24% 26%, ${wp.glowA}, transparent 70%), radial-gradient(55% 45% at 78% 32%, ${wp.glowB}, transparent 72%)`,
-        }}
-      />
-      {/* Layered vector mountain & ridge silhouettes (100% original project SVG) */}
-      <svg
-        viewBox="0 0 1920 1080"
-        preserveAspectRatio="xMidYMax slice"
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-      >
-        <defs>
-          <linearGradient id={`${gradId}-back`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={wp.ridgeBack} stopOpacity="0.88" />
-            <stop offset="100%" stopColor={wp.ridgeMid} stopOpacity="0.98" />
-          </linearGradient>
-          <linearGradient id={`${gradId}-mid`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={wp.ridgeMid} stopOpacity="0.92" />
-            <stop offset="100%" stopColor={wp.ridgeFront} stopOpacity="1" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 680 Q 280 510 560 610 T 1180 540 T 1700 620 L 1920 570 L 1920 1080 L 0 1080 Z"
-          fill={`url(#${gradId}-back)`}
-        />
-        <path
-          d="M0 790 Q 340 650 720 755 T 1420 695 T 1920 760 L 1920 1080 L 0 1080 Z"
-          fill={`url(#${gradId}-mid)`}
-        />
-        <path
-          d="M0 910 Q 480 820 980 895 T 1920 865 L 1920 1080 L 0 1080 Z"
-          fill={wp.ridgeFront}
-          opacity="0.96"
-        />
-      </svg>
+      {/* Crossfade all 5 lightweight vector wallpapers smoothly via GPU opacity */}
+      {WALLPAPER_CATALOG.map((wp) => {
+        const active = wp.id === wallpaperId;
+        return (
+          <div
+            key={wp.id}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              opacity: active ? 1 : 0,
+              transition: 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+              willChange: 'opacity',
+              background: `linear-gradient(180deg, ${wp.skyTop} 0%, ${wp.skyMid} 52%, ${wp.skyBottom} 100%)`,
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: '-15%',
+                background: `radial-gradient(60% 48% at 24% 26%, ${wp.glowA}, transparent 70%), radial-gradient(55% 45% at 78% 32%, ${wp.glowB}, transparent 72%)`,
+              }}
+            />
+            <svg
+              viewBox="0 0 1920 1080"
+              preserveAspectRatio="xMidYMax slice"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+            >
+              <defs>
+                <linearGradient id={`${gradId}-${wp.id}-back`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={wp.ridgeBack} stopOpacity="0.88" />
+                  <stop offset="100%" stopColor={wp.ridgeMid} stopOpacity="0.98" />
+                </linearGradient>
+                <linearGradient id={`${gradId}-${wp.id}-mid`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={wp.ridgeMid} stopOpacity="0.92" />
+                  <stop offset="100%" stopColor={wp.ridgeFront} stopOpacity="1" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M0 680 Q 280 510 560 610 T 1180 540 T 1700 620 L 1920 570 L 1920 1080 L 0 1080 Z"
+                fill={`url(#${gradId}-${wp.id}-back)`}
+              />
+              <path
+                d="M0 790 Q 340 650 720 755 T 1420 695 T 1920 760 L 1920 1080 L 0 1080 Z"
+                fill={`url(#${gradId}-${wp.id}-mid)`}
+              />
+              <path
+                d="M0 910 Q 480 820 980 895 T 1920 865 L 1920 1080 L 0 1080 Z"
+                fill={wp.ridgeFront}
+                opacity="0.96"
+              />
+            </svg>
+          </div>
+        );
+      })}
     </div>
   );
 };

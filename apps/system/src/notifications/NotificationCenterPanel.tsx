@@ -4,6 +4,7 @@ import { Button, Input } from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { SPRING_DRAWER, pickTransition } from '../motion/tokens';
 
 export const NotificationCenterPanel: React.FC = () => {
   const core = useSystemCore();
@@ -78,11 +79,12 @@ export const NotificationCenterPanel: React.FC = () => {
           role="dialog"
           aria-label="通知中心"
           data-testid="notification-center-panel"
-          initial={reduceMotion ? false : { opacity: 0, x: 24 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={reduceMotion ? undefined : { opacity: 0, x: 24 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+          initial={reduceMotion ? false : { opacity: 0, x: 28, scale: 0.98 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          exit={reduceMotion ? undefined : { opacity: 0, x: 24, scale: 0.98 }}
+          transition={pickTransition(reduceMotion, SPRING_DRAWER)}
           className="swhi-glass-strong fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground"
+          style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           {/* Clock Header */}
           <div className="border-b border-border px-5 pb-3 pt-4 text-center">
