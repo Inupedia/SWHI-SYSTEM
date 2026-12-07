@@ -8,8 +8,8 @@
 | Sprint | 名称 | 状态 | 计划文档 | 验收文档 | 核心结果 |
 |---|---|---|---|---|---|
 | S0 | 上游验证与架构基线 | **DONE** | [S0-plan.md](sprints/S0-plan.md) | [S0-validation.md](sprints/S0-validation.md) | T01 PASS；固定 4 个上游 commit，完成许可/资产审计与 6 张基线截图，落盘 ADR-001 与 `THIRD_PARTY_NOTICES.md` |
-| S1 | Monorepo 与工程基线 | **IN PROGRESS** | [S1-plan.md](sprints/S1-plan.md) | — | 即将建设 pnpm + Turborepo、5 个核心包、`apps/system`、`services/platform-api` 骨架、边界检查与 CI |
-| S2 | Headless Core 与 React Bindings | PENDING | — | — | 单权威 Store、应用/窗口状态机、生命周期容器、Shell 接入 |
+| S1 | Monorepo 与工程基线 | **DONE** | [S1-plan.md](sprints/S1-plan.md) | [S1-validation.md](sprints/S1-validation.md) | T02/T03 PASS；8 个 workspace 包、边界检查脚本、ESLint 约束与 CI 全部绿灯 |
+| S2 | Headless Core 与 React Bindings | **IN PROGRESS** | [S2-plan.md](sprints/S2-plan.md) | — | 单权威 Store、应用/窗口状态机、服务容器与 React bindings |
 | S3 | 真实 Platform API 与 Web Runtime | PENDING | — | — | Fastify + PostgreSQL migrations、Argon2id 认证、会话/锁屏/CSRF、目录授权、偏好、审计 |
 | S4 | System Shell 产品化 | PENDING | — | — | 登录/锁屏、桌面、顶栏、Dock、Launchpad、Spotlight、控制中心、设置 |
 | S5 | SDK + Application Host | PENDING | — | — | Manifest 校验、独立 origin iframe、MessagePort RPC、深链与故障隔离、独立测试应用 |

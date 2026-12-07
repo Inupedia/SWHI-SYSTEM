@@ -1,0 +1,196 @@
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  {
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/.turbo/**',
+      '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    files: ['**/*.{ts,tsx,js,mjs}'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: {
+        ...globals.es2022,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+      '@typescript-eslint/no-explicit-any': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['../../*/src/*', '../../../*/src/*', '**/packages/*/src/*', '**/apps/*/src/*'],
+              message: 'Cross-package deep src imports are forbidden; use package public exports.',
+            },
+            {
+              group: ['antd', '@mui/*', 'element-plus', '@tauri-apps/*'],
+              message: 'Forbidden third-party UI/native dependency per plan.md §5 & §10.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Node scripts and config files
+  {
+    files: ['scripts/**/*.{js,mjs,ts}', '*.config.{js,mjs,ts}', 'apps/*/vite.config.ts', 'examples/*/vite.config.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  // Pure headless packages: no React or DOM libraries
+  {
+    files: ['packages/system-contracts/src/**/*.ts', 'packages/system-core/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'system-contracts and system-core must not depend on React.' },
+            { name: 'react-dom', message: 'system-contracts and system-core must not depend on react-dom.' },
+            { name: 'zustand', message: 'Use zustand/vanilla in system-core to stay React-free.' },
+          ],
+          patterns: [
+            {
+              group: ['@swhi/system-ui', '@swhi/system-sdk', '@swhi/system-runtime', '@tauri-apps/*'],
+              message: 'Invalid upward or forbidden dependency from contracts/core.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'window', message: 'DOM globals are forbidden in system-core/contracts.' },
+        { name: 'document', message: 'DOM globals are forbidden in system-core/contracts.' },
+        { name: 'localStorage', message: 'Browser storage is forbidden in system-core/contracts.' },
+        { name: 'sessionStorage', message: 'Browser storage is forbidden in system-core/contracts.' },
+      ],
+    },
+  },
+  // SDK package: framework-agnostic, no Core or UI
+  {
+    files: ['packages/system-sdk/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'system-sdk must be framework-agnostic.' },
+            { name: 'react-dom', message: 'system-sdk must be framework-agnostic.' },
+          ],
+          patterns: [
+            {
+              group: ['@swhi/system-core', '@swhi/system-ui', '@swhi/system-runtime', '@tauri-apps/*'],
+              message: 'system-sdk may only depend on @swhi/system-contracts.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // System UI: no Core, SDK, or Runtime
+  {
+    files: ['packages/system-ui/src/**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
+    },
+    plugins: {
+      'react-hooks': reactHooks,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@swhi/system-core', '@swhi/system-sdk', '@swhi/system-runtime', '@tauri-apps/*'],
+              message: 'system-ui must not depend on core, sdk, or runtime.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // React apps
+  {
+    files: ['apps/system/src/**/*.{ts,tsx}', 'examples/sdk-test-app/src/**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
+    },
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+    },
+  },
+  // SDK Test App strict isolation: only SDK, no system internals
+  {
+    files: ['examples/sdk-test-app/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@swhi/system-core', '@swhi/system-runtime', '@swhi/system', '../../apps/*'],
+              message: 'sdk-test-app must integrate exclusively via @swhi/system-sdk.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Platform API: Node backend, no frontend packages
+  {
+    files: ['services/platform-api/src/**/*.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'platform-api must not import React.' },
+            { name: 'react-dom', message: 'platform-api must not import react-dom.' },
+          ],
+          patterns: [
+            {
+              group: ['@swhi/system-ui', '@swhi/system-core', '@swhi/system-sdk', '@swhi/system-runtime'],
+              message: 'platform-api may only import @swhi/system-contracts.',
+            },
+          ],
+        },
+      ],
+    },
+  }
+);

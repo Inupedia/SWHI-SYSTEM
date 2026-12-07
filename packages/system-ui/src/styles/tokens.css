@@ -1,0 +1,174 @@
+/* SWHI System Design Tokens — Liquid Glass & Semantic Surfaces
+ * Selective CSS token inspiration from ThanasOS (MIT License, Copyright (c) 2026 Thanas R).
+ * Zero external CDN fonts; full system Chinese/Latin font stack & reduced-motion/transparency support.
+ */
+:root {
+  --swhi-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Segoe UI', Roboto, sans-serif;
+  --swhi-font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Light Semantic Tokens (HSL) */
+  --background: 220 20% 98%;
+  --foreground: 222 28% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 28% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 28% 12%;
+  --primary: 211 100% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 216 18% 92%;
+  --secondary-foreground: 222 28% 16%;
+  --muted: 216 18% 93%;
+  --muted-foreground: 218 14% 42%;
+  --accent: 211 100% 48%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 82% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 218 18% 86%;
+  --input: 218 18% 86%;
+  --ring: 211 100% 48%;
+  --radius: 0.75rem;
+
+  /* Desktop Glass Surfaces - Light */
+  --swhi-glass: rgba(248, 250, 255, 0.72);
+  --swhi-glass-strong: rgba(250, 252, 255, 0.88);
+  --swhi-glass-border: rgba(255, 255, 255, 0.55);
+  --swhi-glass-outline: rgba(15, 23, 42, 0.1);
+  --swhi-menubar-bg: rgba(244, 247, 252, 0.65);
+  --swhi-menubar-fg: #0f172a;
+  --swhi-dock-bg: rgba(245, 248, 255, 0.42);
+  --swhi-dock-border: rgba(255, 255, 255, 0.48);
+  --swhi-window-chrome: rgba(246, 248, 252, 0.88);
+  --swhi-window-surface: #ffffff;
+  --swhi-window-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --swhi-traffic-red: #ff5f57;
+  --swhi-traffic-yellow: #ffbd2e;
+  --swhi-traffic-green: #28c840;
+  --swhi-traffic-inactive: rgba(148, 163, 184, 0.55);
+
+  /* Z-index Hierarchy (OverlayManager contract) */
+  --z-wallpaper: 0;
+  --z-widgets: 10;
+  --z-windows-base: 20;
+  --z-menubar: 500;
+  --z-dock: 520;
+  --z-launchpad: 600;
+  --z-spotlight: 650;
+  --z-panel: 680;
+  --z-dialog: 750;
+  --z-lock: 900;
+}
+
+.dark {
+  --background: 224 22% 11%;
+  --foreground: 210 25% 96%;
+  --card: 224 20% 15%;
+  --card-foreground: 210 25% 96%;
+  --popover: 224 22% 14%;
+  --popover-foreground: 210 25% 96%;
+  --primary: 211 100% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 222 18% 22%;
+  --secondary-foreground: 210 25% 96%;
+  --muted: 222 18% 20%;
+  --muted-foreground: 218 14% 66%;
+  --accent: 211 100% 58%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 80% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 222 16% 26%;
+  --input: 222 16% 26%;
+  --ring: 211 100% 58%;
+
+  /* Desktop Glass Surfaces - Dark */
+  --swhi-glass: rgba(24, 27, 36, 0.62);
+  --swhi-glass-strong: rgba(24, 27, 36, 0.84);
+  --swhi-glass-border: rgba(255, 255, 255, 0.14);
+  --swhi-glass-outline: rgba(255, 255, 255, 0.12);
+  --swhi-menubar-bg: rgba(16, 19, 27, 0.56);
+  --swhi-menubar-fg: #f8fafc;
+  --swhi-dock-bg: rgba(24, 28, 38, 0.38);
+  --swhi-dock-border: rgba(255, 255, 255, 0.18);
+  --swhi-window-chrome: rgba(28, 31, 41, 0.86);
+  --swhi-window-surface: #151821;
+  --swhi-window-shadow: 0 28px 70px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --swhi-traffic-inactive: rgba(255, 255, 255, 0.22);
+}
+
+/* Liquid Glass Utilities */
+.swhi-glass {
+  background: var(--swhi-glass);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  border: 1px solid var(--swhi-glass-border);
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.swhi-glass-strong {
+  background: var(--swhi-glass-strong);
+  backdrop-filter: blur(48px) saturate(190%);
+  -webkit-backdrop-filter: blur(48px) saturate(190%);
+  border: 1px solid var(--swhi-glass-border);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Reduced transparency / low-power fallback (plan.md §8.2) */
+.swhi-reduce-transparency .swhi-glass,
+.swhi-reduce-transparency .swhi-glass-strong {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: hsl(var(--popover)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+/* Reduced motion support (OS preference or user toggle) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.swhi-reduce-motion *,
+.swhi-reduce-motion *::before,
+.swhi-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Accessible focus ring */
+.swhi-focus-ring:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+@keyframes swhi-launchpad-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes swhi-item-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}

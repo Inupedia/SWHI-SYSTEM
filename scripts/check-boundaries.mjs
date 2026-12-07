@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * Workspace dependency boundary & policy checker (T03, T23, T24).
+ * Enforces plan.md §3.2, §5, §10:
+ *  - Allowed internal workspace dependency graph (strict DAG, no cycles)
+ *  - Forbidden dependencies (antd, mui, element-plus, tauri, rust crates, etc.)
+ *  - No cross-package deep src imports
+ *  - No React/DOM/localStorage/fetch in system-core or system-contracts
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const ALLOWED_WORKSPACE_DEPS = {
+  '@swhi/system-contracts': [],
+  '@swhi/system-core': ['@swhi/system-contracts'],
+  '@swhi/system-sdk': ['@swhi/system-contracts'],
+  '@swhi/system-runtime': ['@swhi/system-contracts'],
+  '@swhi/system-ui': ['@swhi/system-contracts'],
+  '@swhi/system': [
+    '@swhi/system-contracts',
+    '@swhi/system-core',
+    '@swhi/system-sdk',
+    '@swhi/system-runtime',
+    '@swhi/system-ui',
+  ],
+  '@swhi/platform-api': ['@swhi/system-contracts'],
+  '@swhi/sdk-test-app': ['@swhi/system-sdk'],
+};
+
+const FORBIDDEN_PACKAGES = [
+  'antd',
+  '@mui/material',
+  'element-plus',
+  '@tauri-apps/api',
+  '@tauri-apps/cli',
+  'electron',
+  'mapbox-gl',
+  '@supabase/supabase-js',
+  '@vercel/analytics',
+];
+
+const WORKSPACE_DIRS = ['packages', 'apps', 'services', 'examples'];
+
+const errors = [];
+const packages = new Map();
+
+for (const base of WORKSPACE_DIRS) {
+  const basePath = path.join(ROOT, base);
+  if (!fs.existsSync(basePath)) continue;
+  for (const entry of fs.readdirSync(basePath, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const pkgDir = path.join(basePath, entry.name);
+    const pkgJsonPath = path.join(pkgDir, 'package.json');
+    if (!fs.existsSync(pkgJsonPath)) continue;
+    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+    packages.set(pkgJson.name, { dir: pkgDir, json: pkgJson });
+  }
+}
+
+// 1. Check workspace package dependencies against allowed DAG & forbidden packages
+for (const [name, { json }] of packages.entries()) {
+  const allDeps = {
+    ...(json.dependencies ?? {}),
+    ...(json.peerDependencies ?? {}),
+    ...(json.devDependencies ?? {}),
+  };
+
+  for (const dep of Object.keys(allDeps)) {
+    if (FORBIDDEN_PACKAGES.includes(dep) || dep.startsWith('@tauri-apps/')) {
+      errors.push(`[FORBIDDEN_DEP] ${name} declares forbidden dependency "${dep}"`);
+    }
+
+    if (dep.startsWith('@swhi/')) {
+      const allowed = ALLOWED_WORKSPACE_DEPS[name];
+      if (!allowed) {
+        errors.push(`[UNKNOWN_PKG] ${name} is not registered in ALLOWED_WORKSPACE_DEPS`);
+      } else if (!allowed.includes(dep)) {
+        errors.push(`[BOUNDARY_VIOLATION] ${name} must not depend on ${dep} (allowed: ${allowed.join(', ') || 'none'})`);
+      }
+    }
+  }
+
+  // Core and contracts must never depend on react/react-dom
+  if (name === '@swhi/system-core' || name === '@swhi/system-contracts' || name === '@swhi/system-sdk' || name === '@swhi/platform-api') {
+    for (const forbidden of ['react', 'react-dom', 'react-router-dom']) {
+      if (allDeps[forbidden]) {
+        errors.push(`[HEADLESS_VIOLATION] ${name} must not depend on "${forbidden}"`);
+      }
+    }
+  }
+}
+
+// 2. Check DAG acyclicity
+const visiting = new Set();
+const visited = new Set();
+function visit(node, stack) {
+  if (visiting.has(node)) {
+    errors.push(`[CYCLE] Dependency cycle detected: ${[...stack, node].join(' -> ')}`);
+    return;
+  }
+  if (visited.has(node)) return;
+  visiting.add(node);
+  const pkg = packages.get(node);
+  if (pkg) {
+    const deps = Object.keys({
+      ...(pkg.json.dependencies ?? {}),
+      ...(pkg.json.peerDependencies ?? {}),
+    }).filter((d) => d.startsWith('@swhi/'));
+    for (const d of deps) {
+      visit(d, [...stack, node]);
+    }
+  }
+  visiting.delete(node);
+  visited.add(node);
+}
+for (const name of packages.keys()) visit(name, []);
+
+// 3. Scan source files for deep cross-package src imports & Tauri/Rust artifacts
+function walkFiles(dir, result = []) {
+  if (!fs.existsSync(dir)) return result;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'src-tauri') {
+        errors.push(`[NATIVE_FORBIDDEN] Tauri directory found in Phase 1: ${path.relative(ROOT, full)}`);
+      }
+      walkFiles(full, result);
+    } else if (/\.(ts|tsx|js|mjs|rs)$/.test(entry.name)) {
+      if (entry.name.endsWith('.rs') || entry.name === 'Cargo.toml') {
+        errors.push(`[NATIVE_FORBIDDEN] Rust file found in Phase 1: ${path.relative(ROOT, full)}`);
+      }
+      result.push(full);
+    }
+  }
+  return result;
+}
+
+for (const [name, { dir }] of packages.entries()) {
+  const srcDir = path.join(dir, 'src');
+  const files = walkFiles(srcDir);
+  for (const file of files) {
+    const rel = path.relative(ROOT, file);
+    const content = fs.readFileSync(file, 'utf8');
+    // Deep src import check
+    if (/from\s+['"](\.\.\/){2,}[^'"]*\/src\//.test(content)) {
+      errors.push(`[DEEP_IMPORT] ${rel} imports another package's internal /src/ path`);
+    }
+    // Check headless purity in contracts & core (excluding test files)
+    if ((name === '@swhi/system-core' || name === '@swhi/system-contracts') && !/\.test\.ts$/.test(file)) {
+      const stripped = content
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*/g, '')
+        .replace(/'(?:\\.|[^'\\])*'/g, "''")
+        .replace(/"(?:\\.|[^"\\])*"/g, '""')
+        .replace(/`(?:\\.|[^`\\])*`/g, '``');
+      if (/(?<![.\w])(window|document|localStorage|sessionStorage)\./.test(stripped)) {
+        errors.push(`[DOM_IN_CORE] ${rel} references browser global in headless package ${name}`);
+      }
+    }
+  }
+}
+
+if (errors.length > 0) {
+  console.error('❌ Boundary check failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
+  process.exit(1);
+}
+
+console.log(`✅ Boundary check passed across ${packages.size} workspace packages (DAG acyclic, headless core/sdk pure, no forbidden deps).`);

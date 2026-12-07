@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "default",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "../../apps/system/tailwind.config.ts",
+    "css": "src/styles/tokens.css",
+    "baseColor": "slate",
+    "cssVariables": true
+  },
+  "aliases": {
+    "components": "./src/primitives",
+    "utils": "./src/lib/cn",
+    "ui": "./src/primitives"
+  }
+}

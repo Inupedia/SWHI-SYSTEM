@@ -1,0 +1,81 @@
+import { z } from 'zod';
+import { AppIdSchema } from './app.js';
+import { WindowRestoreEntrySchema } from './window.js';
+
+export const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
+export type ThemeMode = z.infer<typeof ThemeModeSchema>;
+
+export const DockPositionSchema = z.enum(['bottom', 'left', 'right']);
+export type DockPosition = z.infer<typeof DockPositionSchema>;
+
+export const WallpaperIdSchema = z.enum([
+  'swhi-aurora',
+  'swhi-ocean',
+  'swhi-slate',
+  'swhi-dusk',
+  'swhi-mist',
+]);
+export type WallpaperId = z.infer<typeof WallpaperIdSchema>;
+
+export const WidgetSizeSchema = z.enum(['sm', 'md', 'lg']);
+export type WidgetSize = z.infer<typeof WidgetSizeSchema>;
+
+export const WidgetLayoutItemSchema = z.object({
+  instanceId: z.string().min(2).max(64),
+  widgetId: z.string().min(2).max(64),
+  size: WidgetSizeSchema.default('sm'),
+  order: z.number().int().min(0).max(50),
+  config: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+});
+export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
+
+export const UserPreferencesSchema = z.object({
+  theme: ThemeModeSchema.default('dark'),
+  wallpaperId: WallpaperIdSchema.default('swhi-aurora'),
+  dock: z
+    .object({
+      pinnedAppIds: z.array(AppIdSchema).max(24).default([]),
+      iconSize: z.number().int().min(44).max(76).default(56),
+      magnification: z.boolean().default(true),
+      autoHide: z.boolean().default(false),
+      position: DockPositionSchema.default('bottom'),
+    })
+    .default({}),
+  launchpad: z
+    .object({
+      appOrder: z.array(AppIdSchema).max(100).default([]),
+    })
+    .default({}),
+  widgets: z
+    .object({
+      items: z.array(WidgetLayoutItemSchema).max(12).default([
+        { instanceId: 'w-clock', widgetId: 'system.clock', size: 'sm', order: 0, config: {} },
+        { instanceId: 'w-calendar', widgetId: 'system.calendar', size: 'sm', order: 1, config: {} },
+      ]),
+    })
+    .default({}),
+  accessibility: z
+    .object({
+      reduceMotion: z.boolean().default(false),
+      reduceTransparency: z.boolean().default(false),
+    })
+    .default({}),
+  windowRestore: z.array(WindowRestoreEntrySchema).max(12).default([]),
+});
+export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
+
+export const DEFAULT_USER_PREFERENCES: UserPreferences = UserPreferencesSchema.parse({});
+
+export const UserPreferencesEnvelopeSchema = z.object({
+  schemaVersion: z.literal(1),
+  revision: z.number().int().min(1),
+  preferences: UserPreferencesSchema,
+  updatedAt: z.string().datetime(),
+});
+export type UserPreferencesEnvelope = z.infer<typeof UserPreferencesEnvelopeSchema>;
+
+export const UpdatePreferencesRequestSchema = z.object({
+  expectedRevision: z.number().int().min(1),
+  preferences: UserPreferencesSchema,
+});
+export type UpdatePreferencesRequest = z.infer<typeof UpdatePreferencesRequestSchema>;

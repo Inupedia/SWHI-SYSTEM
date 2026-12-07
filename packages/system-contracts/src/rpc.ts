@@ -1,0 +1,169 @@
+import { z } from 'zod';
+import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
+
+export const RPC_PROTOCOL = 'swhi.workspace' as const;
+export const RPC_VERSION = 1 as const;
+export const RPC_DEFAULT_TIMEOUT_MS = 10_000;
+export const RPC_MAX_MESSAGE_BYTES = 64 * 1024; // 64 KiB
+
+export const RpcErrorCodeSchema = z.enum([
+  'UNAUTHORIZED',
+  'CAPABILITY_DENIED',
+  'INVALID_ARGUMENT',
+  'UNSUPPORTED_VERSION',
+  'NOT_SUPPORTED',
+  'TIMEOUT',
+  'DISCONNECTED',
+  'RATE_LIMITED',
+  'PAYLOAD_TOO_LARGE',
+  'INTERNAL',
+]);
+export type RpcErrorCode = z.infer<typeof RpcErrorCodeSchema>;
+
+export const RpcErrorBodySchema = z.object({
+  code: RpcErrorCodeSchema,
+  message: z.string().max(400),
+});
+export type RpcErrorBody = z.infer<typeof RpcErrorBodySchema>;
+
+export const RpcMethodSchema = z.enum([
+  'app.getBootInfo',
+  'app.ready',
+  'window.setTitle',
+  'window.requestClose',
+  'window.minimize',
+  'window.focus',
+  'window.setDirty',
+  'theme.get',
+  'notification.create',
+  'context.publish',
+  'session.getUserSummary',
+]);
+export type RpcMethod = z.infer<typeof RpcMethodSchema>;
+
+export const RpcEventNameSchema = z.enum([
+  'theme.changed',
+  'navigation.openRoute',
+  'window.closeRequested',
+  'session.locked',
+]);
+export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
+
+export const RpcHandshakeInitSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.number().int().min(1),
+  kind: z.literal('handshake:init'),
+  nonce: z.string().min(16).max(128),
+  sdkVersion: z.number().int().min(1),
+});
+
+export const RpcHandshakeAckSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('handshake:ack'),
+  nonce: z.string().min(16).max(128),
+  ok: z.boolean(),
+  error: RpcErrorBodySchema.optional(),
+});
+
+export const RpcRequestEnvelopeSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('request'),
+  requestId: z.string().min(1).max(128),
+  method: RpcMethodSchema,
+  payload: z.unknown().optional(),
+});
+
+export const RpcResponseOkEnvelopeSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('response'),
+  requestId: z.string().min(1).max(128),
+  ok: z.literal(true),
+  result: z.unknown().optional(),
+});
+
+export const RpcResponseErrorEnvelopeSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('response'),
+  requestId: z.string().min(1).max(128),
+  ok: z.literal(false),
+  error: RpcErrorBodySchema,
+});
+
+export const RpcEventEnvelopeSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('event'),
+  event: RpcEventNameSchema,
+  payload: z.unknown().optional(),
+});
+
+export const RpcMessageSchema = z.discriminatedUnion('kind', [
+  RpcHandshakeInitSchema,
+  RpcHandshakeAckSchema,
+  RpcRequestEnvelopeSchema,
+  RpcEventEnvelopeSchema,
+]);
+
+export const RpcPortMessageSchema = z.union([
+  RpcRequestEnvelopeSchema,
+  RpcResponseOkEnvelopeSchema,
+  RpcResponseErrorEnvelopeSchema,
+  RpcEventEnvelopeSchema,
+]);
+
+export type RpcHandshakeInit = z.infer<typeof RpcHandshakeInitSchema>;
+export type RpcHandshakeAck = z.infer<typeof RpcHandshakeAckSchema>;
+export type RpcRequestEnvelope = z.infer<typeof RpcRequestEnvelopeSchema>;
+export type RpcResponseOkEnvelope = z.infer<typeof RpcResponseOkEnvelopeSchema>;
+export type RpcResponseErrorEnvelope = z.infer<typeof RpcResponseErrorEnvelopeSchema>;
+export type RpcEventEnvelope = z.infer<typeof RpcEventEnvelopeSchema>;
+export type RpcPortMessage = z.infer<typeof RpcPortMessageSchema>;
+
+// Typed method payloads
+export const BootInfoSchema = z.object({
+  appId: AppIdSchema,
+  instanceId: InstanceIdSchema,
+  sdkProtocolVersion: z.literal(RPC_VERSION),
+  capabilities: z.array(AppCapabilitySchema),
+  initialRoute: SafeRelativeRouteSchema,
+  theme: z.enum(['light', 'dark']),
+  reducedMotion: z.boolean(),
+  locale: z.string().default('zh-CN'),
+});
+export type BootInfo = z.infer<typeof BootInfoSchema>;
+
+export const SetTitlePayloadSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+});
+
+export const SetDirtyPayloadSchema = z.object({
+  dirty: z.boolean(),
+  reason: z.string().trim().max(120).optional(),
+});
+
+export const SdkNotificationPayloadSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  body: z.string().trim().min(1).max(280),
+  route: SafeRelativeRouteSchema.optional(),
+});
+
+export const SdkThemePayloadSchema = z.object({
+  resolvedTheme: z.enum(['light', 'dark']),
+  reducedMotion: z.boolean(),
+});
+export type SdkThemeState = z.infer<typeof SdkThemePayloadSchema>;
+
+export const SdkUserSummarySchema = z.object({
+  id: z.string().uuid(),
+  displayName: z.string().min(1).max(80),
+  login: z.string().min(2).max(64),
+});
+export type SdkUserSummary = z.infer<typeof SdkUserSummarySchema>;
+
+export const NavigationOpenRouteEventSchema = z.object({
+  route: SafeRelativeRouteSchema,
+});
