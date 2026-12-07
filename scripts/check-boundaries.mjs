@@ -29,11 +29,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/platform-api': ['@swhi/system-contracts'],
   '@swhi/sdk-test-app': ['@swhi/system-sdk'],
   '@swhi/production-domain': [],
-  '@swhi/production-management': [
-    '@swhi/system-sdk',
-    '@swhi/system-ui',
-    '@swhi/production-domain',
-  ],
+  '@swhi/production-management': ['@swhi/system-sdk'],
 };
 
 const FORBIDDEN_PACKAGES = [

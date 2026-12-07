@@ -13,6 +13,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      // Independent-origin S01 app maintains its own oxlint + TypeScript 7 toolchain
+      'apps/production-management/**',
     ],
   },
   js.configs.recommended,

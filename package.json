@@ -13,7 +13,19 @@
       "@swc/core",
       "argon2",
       "esbuild"
-    ]
+    ],
+    "packageExtensions": {
+      "lucide-react": {
+        "peerDependencies": {
+          "@types/react": "*"
+        },
+        "peerDependenciesMeta": {
+          "@types/react": {
+            "optional": true
+          }
+        }
+      }
+    }
   },
   "scripts": {
     "dev": "turbo run dev --parallel",

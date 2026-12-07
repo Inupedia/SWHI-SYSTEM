@@ -1,0 +1,292 @@
+:root {
+  --motion-press: 90ms;
+  --motion-feedback: 150ms;
+  --motion-enter: 180ms;
+  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --app-top-inset: 0px;
+}
+
+.app-scroll-feedback {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  pointer-events: none;
+}
+
+.app-scroll-fade {
+  position: absolute;
+  inset-inline: 0;
+  height: min(16px, 25%);
+  background: linear-gradient(var(--scroll-fade-direction), var(--scroll-fade-color, var(--card)), transparent);
+}
+
+.app-scroll-fade[data-edge="top"] {
+  top: var(--scroll-header-height, 0px);
+  opacity: var(--scroll-fade-top, 0);
+  --scroll-fade-direction: to bottom;
+}
+
+.app-scroll-fade[data-edge="bottom"] {
+  bottom: var(--scroll-footer-height, 0px);
+  opacity: var(--scroll-fade-bottom, 0);
+  --scroll-fade-direction: to top;
+}
+
+.app-scroll-progress {
+  position: absolute;
+  inset-block: calc(var(--scroll-header-height, 0px) + 6px) calc(var(--scroll-footer-height, 0px) + 6px);
+  right: 2px;
+  width: 8px;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--motion-feedback) var(--motion-ease);
+}
+
+.app-scroll-feedback[data-overflow] > .app-scroll-progress {
+  opacity: 0.72;
+  pointer-events: auto;
+  cursor: ns-resize;
+}
+
+.app-scroll-feedback[data-overflow] > .app-scroll-progress:hover {
+  opacity: 1;
+}
+
+[data-scroll-progress="hidden"] > .app-scroll-feedback > .app-scroll-progress {
+  display: none;
+}
+
+.app-scroll-progress::before,
+.app-scroll-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px 0 auto;
+  width: 2.5px;
+  border-radius: 999px;
+}
+
+.app-scroll-progress::before {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.app-scroll-progress::after {
+  background: color-mix(in oklab, var(--foreground) 26%, transparent);
+  transform: scaleY(var(--scroll-progress, 0));
+  transform-origin: top;
+  transition: background-color var(--motion-feedback) var(--motion-ease);
+}
+
+.app-scroll-progress:hover::after {
+  background: var(--primary);
+}
+
+@media (forced-colors: active) {
+  .app-scroll-fade { display: none; }
+  .app-scroll-progress::before,
+  .app-scroll-progress::after { forced-color-adjust: none; background: Highlight; }
+}
+
+/* The demo scenario bar is part of the fixed shell. Keep transient feedback
+   below it instead of letting Sonner overlap demo controls. */
+body [data-sonner-toaster][data-y-position="top"] {
+  top: calc(var(--offset-top) + var(--app-top-inset));
+}
+@media (max-width: 600px) {
+  body [data-sonner-toaster][data-y-position="top"] {
+    top: calc(var(--mobile-offset-top) + var(--app-top-inset));
+  }
+}
+
+.app-press {
+  transition: background-color var(--motion-feedback), color var(--motion-feedback),
+    border-color var(--motion-feedback), box-shadow var(--motion-feedback), scale var(--motion-press) var(--motion-ease);
+}
+
+/* Full-width navigation and selection rows answer the pointer without the
+   heavier scale reserved for compact controls. */
+.app-press-row {
+  transition: background-color var(--motion-feedback) var(--motion-ease),
+    color var(--motion-feedback) var(--motion-ease),
+    border-color var(--motion-feedback) var(--motion-ease),
+    box-shadow var(--motion-feedback) var(--motion-ease),
+    scale var(--motion-press) var(--motion-ease);
+}
+
+.app-option-arrow {
+  opacity: 0;
+  transition: opacity var(--motion-feedback) var(--motion-ease);
+}
+
+[aria-selected="true"] > .app-option-arrow { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-option-arrow {
+    translate: -2px 0;
+    transition-property: opacity, translate;
+  }
+
+  [aria-selected="true"] > .app-option-arrow { translate: 0 0; }
+}
+
+/* A card that leads somewhere lifts a hair, never tilts. */
+.app-lift {
+  transition: translate 200ms var(--motion-ease), box-shadow 200ms var(--motion-ease),
+    border-color 200ms var(--motion-ease), scale var(--motion-press) var(--motion-ease);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app-lift:hover {
+    translate: 0 -2px;
+    box-shadow: var(--shadow-float);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-press:active:not(:disabled, [aria-disabled="true"]) { scale: 0.98; }
+  .app-press-row:active:not(:disabled, [aria-disabled="true"]) { scale: 0.995; }
+  .app-lift:active:not(:disabled, [aria-disabled="true"]) { translate: 0 0; scale: 0.994; }
+  .app-view { animation: app-view-in var(--motion-enter) var(--motion-ease) both; }
+  .app-highlight { animation: app-highlight 1.6s var(--motion-ease) both; }
+}
+
+/* Optimistic navigation feedback: a two-pixel loader appears only when a
+   route takes longer than a quick click. */
+.app-route-progress {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 30;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: app-route-progress-show 0s linear 120ms forwards;
+}
+.app-route-progress::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 35%;
+  border-radius: 999px;
+  background: var(--primary);
+  animation: app-route-progress-slide 1.1s var(--motion-ease) infinite;
+}
+
+@keyframes app-route-progress-show {
+  to { opacity: 1; }
+}
+@keyframes app-route-progress-slide {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(400%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-route-progress {
+    opacity: 1;
+    animation: none;
+  }
+  .app-route-progress::after {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}
+
+@keyframes app-highlight {
+  0% {
+    background-color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 34%, transparent);
+  }
+  100% {
+    background-color: var(--card);
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-highlight {
+    animation: none;
+    outline: 1px solid var(--ring);
+    outline-offset: -1px;
+  }
+}
+
+[data-tabs-content][data-state="active"],
+.app-detail-view {
+  animation: app-view-in var(--motion-enter) var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tabs-content][data-state="active"],
+  .app-detail-view { animation: app-view-in 80ms var(--motion-ease) both; }
+}
+
+@keyframes app-view-in { from { opacity: 0.84; } }
+
+.app-dialog-fade[data-state="open"] {
+  animation: app-dialog-in var(--motion-feedback) var(--motion-ease) both;
+}
+
+.app-dialog-fade[data-state="closed"] {
+  animation: app-dialog-out 100ms ease-out both;
+  pointer-events: none;
+}
+
+@keyframes app-dialog-in { from { opacity: 0; } }
+@keyframes app-dialog-out { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dialog-fade[data-state] { animation: none; }
+}
+
+@media print {
+  .app-scroll-feedback { display: none !important; }
+  .app-view, .app-detail-view { animation: none !important; }
+  [data-tabs-content] { animation: none !important; }
+}
+
+/* Route snapshots live inside the workspace frame, below shared record titles. */
+:root[data-page-transition]::view-transition-old(root) { display: none; }
+:root[data-page-transition]::view-transition-new(root) { animation: none; }
+
+::view-transition-image-pair(*.page-transition-enter),
+::view-transition-image-pair(*.page-transition-exit) {
+  overflow: clip;
+  isolation: isolate;
+  border-radius: calc(var(--radius-xl) - 1px);
+  background: var(--card);
+}
+
+::view-transition-new(*.page-transition-enter) {
+  animation: app-page-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+::view-transition-old(*.page-transition-exit) {
+  animation: app-page-exit 140ms cubic-bezier(0, 0, 0.58, 1) both;
+}
+
+@keyframes app-page-enter { from { opacity: 0; } }
+@keyframes app-page-exit { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(*.page-transition-enter) { animation-duration: 100ms; }
+  ::view-transition-old(*.page-transition-exit) { animation-duration: 80ms; }
+}
+
+::view-transition-group(*.page-transition-shared) {
+  z-index: 1;
+}
+
+::view-transition-group(*.page-transition-shared),
+::view-transition-old(*.page-transition-shared),
+::view-transition-new(*.page-transition-shared) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.1, 1);
+}
+
+::view-transition-old(*.page-transition-shared),
+::view-transition-new(*.page-transition-shared) {
+  height: 100%;
+  object-fit: contain;
+  object-position: left top;
+}

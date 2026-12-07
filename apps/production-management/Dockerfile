@@ -9,8 +9,6 @@ RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
 COPY packages/system-contracts/package.json ./packages/system-contracts/
 COPY packages/system-sdk/package.json ./packages/system-sdk/
-COPY packages/system-ui/package.json ./packages/system-ui/
-COPY packages/production-domain/package.json ./packages/production-domain/
 COPY apps/production-management/package.json ./apps/production-management/
 RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
@@ -18,8 +16,6 @@ RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \
 
 COPY packages/system-contracts ./packages/system-contracts
 COPY packages/system-sdk ./packages/system-sdk
-COPY packages/system-ui ./packages/system-ui
-COPY packages/production-domain ./packages/production-domain
 COPY apps/production-management ./apps/production-management
 RUN pnpm --filter @swhi/production-management... build
 

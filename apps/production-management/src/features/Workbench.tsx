@@ -1,0 +1,659 @@
+import { AnimatePresence } from 'motion/react'
+import { RecordMotionItem } from '@/components/record-motion'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { WorkspaceSearch, WorkspaceToolbar } from '@/components/workspace'
+import { Item, ItemActions, ItemContent, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type ReactNode } from 'react'
+import { matchesWorkspaceSearch } from '@/lib/workspace-search'
+import { useScrollRestoration } from '@/lib/use-scroll-restoration'
+import {
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  CircleAlert,
+  FolderKanban,
+  ListChecks,
+} from 'lucide-react'
+import { useProduction } from '@/stores/production'
+import { usePlanning } from '@/stores/planning'
+import { Empty, PageLayout, Panel, SegmentedControl, Select, Status, ToneBadge } from '@/components/patterns'
+import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary, today } from '@/app/utils'
+import { currentPublishedPlan, planMilestones } from '@/app/planning-utils'
+import { listHandledWorkbenchRecords } from '@/app/workbench-utils'
+import { canAccessProject, canAccessProjectStage } from '@/services/production'
+import type { Task } from '@/types/domain'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { NumberTicker } from '@/components/magicui/number-ticker'
+import { BentoGrid } from '@/components/magicui/bento-grid'
+
+type WorkbenchRow = {
+  id: string
+  projectId?: string
+  title: string
+  projectName: string
+  stageName: string
+  role: string
+  state: string
+  action: string
+  deadline: string
+  handledAt: string
+  route: string
+  task?: Task
+}
+
+type WorkbenchMetricProps = {
+  label: string
+  value: number
+  icon: ReactNode
+  sublabel: string
+  tone: 'accent' | 'danger' | 'warning'
+  active: boolean
+  valueClassName?: string
+  onClick: () => void
+}
+
+const metricTone = {
+  accent: {
+    icon: 'bg-accent text-accent-foreground',
+    active: 'border-primary/25 bg-accent/40',
+  },
+  danger: {
+    icon: 'bg-danger-soft text-danger',
+    active: 'border-danger/25 bg-danger-soft/40',
+  },
+  warning: {
+    icon: 'bg-warning-soft text-warning',
+    active: 'border-warning/25 bg-warning-soft/40',
+  },
+} as const
+
+function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClassName, onClick }: WorkbenchMetricProps) {
+  return (
+    <div className="w-full md:col-span-1 xl:col-span-2">
+      <button
+        type="button"
+        className={cn(
+          'group flex h-full min-h-0 w-full flex-col justify-between gap-2.5 rounded-2xl border border-border/85 bg-card px-4 py-3.5 text-left app-press hover:border-input hover:bg-surface-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'max-md:gap-1 max-md:p-3',
+          active && metricTone[tone].active,
+        )}
+        aria-pressed={active}
+        onClick={onClick}
+      >
+        <span className="flex items-start justify-between gap-2">
+          <span className="text-supporting font-medium leading-snug text-muted-foreground">{label}</span>
+          <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg max-md:hidden', metricTone[tone].icon)}>{icon}</span>
+        </span>
+        <span className={cn('text-[26px] leading-[1.2] font-semibold tabular text-foreground max-md:text-2xl', valueClassName)}>
+          <NumberTicker value={value} />
+        </span>
+        <span className={cn('text-supporting text-muted-foreground max-md:hidden', tone === 'danger' && value > 0 && 'text-danger')}>
+          {sublabel}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+export function Workbench() {
+  const [sidebarView, setSidebarView] = useState<'milestones' | 'recent'>('milestones')
+  const [currentTime] = useState(() => new Date())
+  const currentTimeMillis = currentTime.getTime()
+  const currentHour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Shanghai',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(currentTime),
+  )
+  const greeting = currentHour < 12 ? '上午好' : currentHour < 18 ? '下午好' : '晚上好'
+  const data = useProduction((s) => s.data)!
+  const planning = usePlanning((s) => s.data)
+  const actorId = useProduction((s) => s.actorId)
+  const person = data.people.find((item) => item.id === actorId)
+  const recentIds = useProduction((s) => s.recentIds)
+  const [params, setParams] = useSearchParams()
+  const search = params.get('q') ?? ''
+  const projectId = params.get('project') ?? ''
+  const role = params.get('role') ?? ''
+  const period = params.get('period') ?? ''
+  const view = params.get('view') === 'handled' ? 'handled' : 'pending'
+
+  function update(key: string, value: string) {
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old)
+        if (value && (key === 'q' || value !== 'all')) next.set(key, value)
+        else next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  const setProject = (value: string) => update('project', value)
+  const setRole = (value: string) => update('role', value)
+  const setPeriod = (value: string) => update('period', value)
+  const setView = (value: string, nextPeriod?: string) =>
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old)
+        if (value === 'handled') next.set('view', value)
+        else next.delete('view')
+        if (nextPeriod !== undefined) {
+          if (nextPeriod) next.set('period', nextPeriod)
+          else next.delete('period')
+        }
+        next.delete('status')
+        return next
+      },
+      { replace: true },
+    )
+
+  const location = useLocation()
+
+  useEffect(() => {
+    if (location.hash !== '#workbench-queue') return
+    const queue = document.getElementById('workbench-queue')
+    queue?.focus({ preventScroll: true })
+    queue?.scrollIntoView({ block: 'nearest' })
+  }, [location.hash])
+  const pendingItems: WorkbenchRow[] = data.todos
+    .filter((todo) => todo.assigneeId === actorId)
+    .flatMap((todo) => {
+      const task = data.tasks.find((item) => item.id === todo.businessId)
+      const assignment = data.assignments.find((item) => item.id === todo.assignmentId)
+      const stage = data.stages.find((item) => item.id === (task?.stageId ?? todo.stageId))
+      const project = data.projects.find((item) => item.id === (stage?.projectId ?? todo.projectId))
+      const resolvedStage = stage ?? data.stages.find((item) => item.id === project?.currentStageId)
+      if (
+        !resolvedStage ||
+        !project ||
+        project.status === '已关闭' ||
+        resolvedStage.status === '已关闭' ||
+        !canAccessProjectStage(project.id, resolvedStage.id, actorId) ||
+        (!task && !todo.routeTo)
+      )
+        return []
+      const deadline = task?.deadline ?? (todo.dueDate ? `${todo.dueDate}T18:00:00+08:00` : '')
+      return [
+        {
+          id: todo.id,
+          projectId: project.id,
+          title: task?.title ?? todo.action,
+          projectName: project.name,
+          stageName: resolvedStage.name,
+          role: assignment?.role ?? '协同办理',
+          state: task?.state ?? '待办理',
+          action: todo.action,
+          deadline,
+          handledAt: '',
+          route: todo.routeTo ?? taskPath(project.id, resolvedStage.id, task!.id),
+          ...(task ? { task } : {}),
+        },
+      ]
+    })
+  const handledItems: WorkbenchRow[] = listHandledWorkbenchRecords(data, actorId).map((record) => ({
+    ...record,
+    state: '已办理',
+    deadline: '',
+  }))
+  const all = view === 'handled' ? handledItems : pendingItems
+  const itemIsOverdue = (item: WorkbenchRow) =>
+    item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
+  const itemOverdueText = (item: WorkbenchRow) => (item.task ? overdueText(item.task) : '已超过要求日期')
+  const overdueItems = pendingItems.filter(itemIsOverdue).sort((a, b) => a.deadline.localeCompare(b.deadline))
+  const overdueCount = overdueItems.length
+  const currentDay = today()
+  const dayStart = new Date(`${currentDay}T00:00:00+08:00`).getTime()
+  const sevenDayEnd = dayStart + 7 * 86400000
+  const itemDueToday = (item: WorkbenchRow) => {
+    const deadline = new Date(item.deadline).getTime()
+    return Number.isFinite(deadline) && deadline >= dayStart && deadline < dayStart + 86400000
+  }
+  const itemDueThisWeek = (item: WorkbenchRow) => {
+    const deadline = new Date(item.deadline).getTime()
+    return Number.isFinite(deadline) && deadline >= dayStart && deadline < sevenDayEnd
+  }
+  const dueThisWeekCount = pendingItems.filter((item) => itemDueThisWeek(item) && !itemIsOverdue(item)).length
+  const focusItem = overdueItems[0] ?? [...pendingItems].sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'))[0]
+  const focusOverdue = focusItem ? itemIsOverdue(focusItem) : false
+
+  const filtered = all
+    .filter(
+      (item) =>
+        matchesWorkspaceSearch(search, item.title, item.projectName, item.stageName) &&
+        (!projectId || item.projectId === projectId) &&
+        (!role || item.role === role) &&
+        (view === 'handled' ||
+          !period ||
+          (period === 'overdue'
+            ? itemIsOverdue(item)
+            : period === 'today'
+              ? itemDueToday(item) && !itemIsOverdue(item)
+              : itemDueThisWeek(item) && !itemIsOverdue(item))),
+    )
+    .sort((a, b) => {
+      if (view === 'handled') return b.handledAt.localeCompare(a.handledAt)
+      // Undated items cannot outrank work with a real deadline.
+      if (!a.deadline) return b.deadline ? 1 : 0
+      if (!b.deadline) return -1
+      return a.deadline.localeCompare(b.deadline)
+    })
+  useScrollRestoration('workbench-queue-viewport', `workbench-queue-scroll:${params.toString()}`, `${view}:${filtered.length}`)
+
+  const queueGroups = new Map<string, WorkbenchRow[]>()
+  for (const item of filtered) {
+    const label =
+      view === 'handled'
+        ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }).format(
+            new Date(item.handledAt),
+          )
+        : itemIsOverdue(item)
+          ? '已逾期'
+          : !item.deadline
+            ? '未设期限'
+            : itemDueToday(item)
+              ? '今天到期'
+              : itemDueThisWeek(item)
+                ? '未来 7 天'
+                : '后续到期'
+    const rows = queueGroups.get(label)
+    if (rows) rows.push(item)
+    else queueGroups.set(label, [item])
+  }
+  const workstreams = new Set(filtered.map((item) => `${item.projectId ?? `other:${item.projectName}`}:${item.stageName}`))
+  const recent = recentIds
+    .map((id) => data.projects.find((project) => project.id === id))
+    .filter((project) => project && canAccessProject(project.id, actorId))
+  const milestones = data.stages
+    .filter(
+      (stage) =>
+        stage.status === '进行中' &&
+        canAccessProjectStage(stage.projectId, stage.id, actorId) &&
+        data.projects.some((project) => project.id === stage.projectId && project.accessible),
+    )
+    .flatMap((stage) => {
+      const project = data.projects.find((item) => item.id === stage.projectId)!
+      const plan = currentPublishedPlan(planning, project.id, stage.id)
+      return planMilestones(planning, plan)
+        .filter((milestone) => !milestone.done)
+        .map((milestone) => ({ ...milestone, stage, project }))
+    })
+    .sort((a, b) => Number(a.date < currentDay) - Number(b.date < currentDay) || (
+      a.date < currentDay ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)
+    ))
+    .slice(0, 30)
+
+  return (
+    <PageLayout stackBelow="xl">
+      <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
+      <section
+        className="relative flex flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
+        aria-labelledby="workbench-greeting"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 id="workbench-greeting" className="text-[22px] leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none sm:text-[24px]">
+              {greeting}，{person?.name ?? '陈文远'}
+            </h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-supporting text-muted-foreground">
+              <CalendarClock size={14} aria-hidden="true" />
+              {new Intl.DateTimeFormat('zh-CN', {
+                timeZone: 'Asia/Shanghai',
+                month: 'numeric',
+                day: 'numeric',
+                weekday: 'short',
+              }).format(currentTime)}
+              <span aria-hidden="true">·</span>
+              <span>{workstreams.size} 个项目阶段组</span>
+            </p>
+          </div>
+          {view === 'pending' && overdueCount > 0 ? (
+            <button
+              type="button"
+              className="min-h-8 rounded-lg bg-danger-soft px-3 py-1 text-supporting font-medium text-danger transition-colors hover:bg-danger/15 focus-visible:outline-2 focus-visible:outline-offset-2"
+              aria-label={`筛选逾期待办，共 ${overdueCount} 项`}
+              aria-pressed={period === 'overdue'}
+              onClick={() => setPeriod(period === 'overdue' ? '' : 'overdue')}
+            >
+              {period === 'overdue' ? '取消逾期筛选' : '查看逾期待办'}
+            </button>
+          ) : null}
+        </div>
+        {focusItem ? (
+          <Link
+            to={focusItem.route}
+            state={{ from: location.pathname + location.search }}
+            className="group/focus flex min-w-0 items-center gap-2 rounded-xl bg-surface-secondary px-3 py-2 text-supporting text-muted-foreground transition-colors hover:bg-accent/55 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+          >
+            <span className="shrink-0 font-medium">{focusOverdue ? '最紧急' : '下一项'}</span>
+            <strong className="min-w-0 truncate font-medium text-foreground">{focusItem.title}</strong>
+            {focusOverdue ? <span className="shrink-0 font-medium text-danger">逾期</span> : null}
+            <ChevronRight size={14} className="ml-auto shrink-0 transition-transform group-hover/focus:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <p className="text-supporting text-muted-foreground">今天没有待办；可以从全部项目进入新的工作。</p>
+        )}
+      </section>
+
+      <div className="grid grid-cols-3 gap-2 md:contents">
+        <WorkbenchMetric
+          label="我的待办"
+          value={pendingItems.length}
+          icon={<ListChecks size={16} aria-hidden="true" />}
+          sublabel="全部待处理事项"
+          tone="accent"
+          active={view === 'pending' && !period}
+          onClick={() => setView('pending', '')}
+        />
+
+        <WorkbenchMetric
+          label="已逾期"
+          value={overdueCount}
+          icon={<CircleAlert size={16} aria-hidden="true" />}
+          sublabel={overdueCount > 0 ? '需要优先处理' : '当前没有逾期'}
+          valueClassName={overdueCount > 0 ? 'text-danger' : undefined}
+          tone="danger"
+          active={view === 'pending' && period === 'overdue'}
+          onClick={() => setView('pending', view === 'pending' && period === 'overdue' ? '' : 'overdue')}
+        />
+
+        <WorkbenchMetric
+          label="未来 7 天到期"
+          value={dueThisWeekCount}
+          icon={<CalendarClock size={16} aria-hidden="true" />}
+          sublabel="今天起七天内"
+          tone="warning"
+          active={view === 'pending' && period === 'week'}
+          onClick={() => setView('pending', view === 'pending' && period === 'week' ? '' : 'week')}
+        />
+      </div>
+
+      <Panel id="workbench-queue" tabIndex={-1} aria-label={view === 'handled' ? '已办记录' : '待办队列'} className="col-span-1 row-span-4 flex h-[32rem] min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl md:col-span-3 xl:h-auto xl:col-span-8">
+          <WorkspaceToolbar
+            views={
+              <SegmentedControl
+                label="事项状态"
+                value={view as 'pending' | 'handled'}
+                onChange={(value) => setView(value)}
+                options={[
+                  ['pending', `待办 ${pendingItems.length}`, ListChecks],
+                  ['handled', `已办 ${handledItems.length}`, CheckCircle2],
+                ]}
+                layoutId="workbench-view-indicator"
+              />
+            }
+            search={
+              <WorkspaceSearch
+                id="workbench-search"
+                label="搜索事项"
+                placeholder="事项、项目或阶段"
+                value={search}
+                onChange={(value) => update('q', value)}
+              />
+            }
+            primaryFilters={
+              <Select
+                label="项目"
+                size="wide"
+                value={projectId}
+                onChange={setProject}
+                options={[
+                  { value: '', label: '全部项目' },
+                  ...data.projects
+                    .filter((project) => all.some((item) => item.projectId === project.id))
+                    .map((project) => ({ value: project.id, label: project.name })),
+                ]}
+                className="max-w-full"
+              />
+            }
+            filters={
+              <>
+                <Select
+                  label="岗位"
+                  size="compact"
+                  value={role}
+                  onChange={setRole}
+                  options={[
+                    { value: '', label: '全部岗位' },
+                    ...[...new Set(all.map((item) => item.role))].sort().map((itemRole) => ({
+                      value: itemRole,
+                      label: itemRole,
+                    })),
+                  ]}
+                />
+                {view === 'pending' ? (
+                  <Select
+                    label="期限"
+                    size="compact"
+                    value={period}
+                    onChange={setPeriod}
+                    options={[
+                      { value: '', label: '全部期限' },
+                      { value: 'overdue', label: '已逾期' },
+                      { value: 'today', label: '今天到期' },
+                      { value: 'week', label: '未来 7 天' },
+                    ]}
+                  />
+                ) : null}
+              </>
+            }
+            filterCount={[projectId, role, view === 'pending' && period].filter(Boolean).length}
+            onResetFilters={() =>
+              setParams(
+                (previous) => {
+                  const next = new URLSearchParams(previous)
+                  for (const key of ['project', 'role', 'period']) next.delete(key)
+                  return next
+                },
+                { replace: true },
+              )
+            }
+          />
+
+          {filtered.length > 0 ? (
+            <ScrollArea className="min-h-0 flex-1" contentClassName="p-0" viewportProps={{ id: 'workbench-queue-viewport', role: 'region', tabIndex: 0, 'aria-label': view === 'handled' ? '已办事项列表' : '按期限排列的待办事项' }}>
+              {Array.from(queueGroups, ([label, rows]) => (
+                <section key={label} aria-label={`${label}，${rows.length} 项`}>
+                  <div className="flex items-center justify-between gap-3 border-y border-border/80 bg-surface-secondary/90 px-4 py-2 first:border-t-0">
+                    <h2 className={cn('text-supporting font-semibold', label === '已逾期' ? 'text-danger' : 'text-muted-foreground')}>
+                      {label}
+                    </h2>
+                    <span className="tabular text-supporting text-muted-foreground">{rows.length} 项</span>
+                  </div>
+                  <div className="relative overflow-hidden bg-card">
+                    <AnimatePresence initial={false} mode="popLayout">
+                      {rows.map((item, index) => {
+                        const overdue = view === 'pending' && itemIsOverdue(item)
+                        const itemDate = item.handledAt || item.deadline
+                        const itemTime = itemDate
+                          ? new Intl.DateTimeFormat('zh-CN', {
+                              timeZone: 'Asia/Shanghai',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hourCycle: 'h23',
+                            }).format(new Date(itemDate.length === 10 ? `${itemDate}T18:00:00+08:00` : itemDate))
+                          : ''
+                        const handled = view === 'handled'
+                        return (
+                          <RecordMotionItem key={item.id} animateLayout={filtered.length <= 50}>
+                            {index > 0 ? <ItemSeparator /> : null}
+                            <Item asChild size="sm" className="rounded-none px-4 py-3">
+                              <Link
+                                to={item.route}
+                                state={{ from: location.pathname + location.search }}
+                                className="app-press-row group/item hover:bg-accent/35"
+                              >
+                                <ItemMedia
+                                  variant="icon"
+                                  className={cn(
+                                    'size-8 rounded-lg border-0',
+                                    overdue
+                                      ? 'bg-danger-soft text-danger'
+                                      : handled
+                                        ? 'bg-success-soft text-success'
+                                        : 'bg-surface-secondary text-muted-foreground',
+                                  )}
+                                >
+                                  {overdue ? (
+                                    <CircleAlert size={15} aria-hidden="true" />
+                                  ) : handled ? (
+                                    <CheckCircle2 size={15} aria-hidden="true" />
+                                  ) : (
+                                    <ListChecks size={15} aria-hidden="true" />
+                                  )}
+                                </ItemMedia>
+                                <ItemContent className="min-w-0 gap-1">
+                                  <ItemTitle className="min-w-0 wrap-anywhere font-semibold">{item.title}</ItemTitle>
+                                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-supporting text-muted-foreground">
+                                    <span className="min-w-0 max-w-full truncate">
+                                      {item.projectName} · {item.stageName}
+                                    </span>
+                                    <ToneBadge tone="neutral">{item.role}</ToneBadge>
+                                    <time className="tabular whitespace-nowrap text-muted-foreground" dateTime={itemDate || undefined}>
+                                      {itemDate ? `${dateText(itemDate)} · ${itemTime}` : '未设期限'}
+                                    </time>
+                                    <span className={cn('truncate', overdue && 'font-medium text-danger')}>
+                                      {handled ? `办理：${item.action}` : overdue ? itemOverdueText(item) : item.deadline ? '按要求办理' : '待补充期限'}
+                                    </span>
+                                  </div>
+                                </ItemContent>
+                                <ItemActions className="ml-auto self-start gap-1.5 sm:self-center">
+                                  <Status value={item.state} />
+                                  <ChevronRight size={15} className="shrink-0 text-muted-foreground transition-transform group-hover/item:translate-x-0.5" aria-hidden="true" />
+                                </ItemActions>
+                              </Link>
+                            </Item>
+                          </RecordMotionItem>
+                        )
+                      })}
+                    </AnimatePresence>
+                  </div>
+                </section>
+              ))}
+            </ScrollArea>
+          ) : null}
+            {filtered.length === 0 ? (
+              <div className="p-4">
+                <Empty
+                  title={view === 'handled' ? '暂无已办记录' : '当前筛选下没有待办'}
+                  detail={
+                    view === 'handled'
+                      ? '任务流转与立项审批记录会在办理后出现在这里。'
+                      : '换一个项目、岗位或期限查看。'
+                  }
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => setParams(view === 'handled' ? { view } : {}, { replace: true })}>
+                      重置筛选
+                    </Button>
+                  }
+                />
+              </div>
+            ) : null}
+        </Panel>
+
+        <aside className="col-span-1 row-span-4 flex h-[32rem] min-h-0 min-w-0 flex-col gap-3 md:col-span-3 xl:h-auto xl:col-span-4" aria-label="项目动态">
+          <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+            <Tabs
+              value={sidebarView}
+              onValueChange={(value) => setSidebarView(value as 'milestones' | 'recent')}
+              className="flex min-h-0 flex-1 flex-col gap-0"
+            >
+              <div className="shrink-0 border-b border-border/80 px-4 py-3">
+                <TabsList className="grid h-10 w-full grid-cols-2 rounded-xl border border-border/90 bg-muted/75 p-1">
+                  <TabsTrigger value="milestones" className="h-8 rounded-lg text-control">
+                    计划节点
+                  </TabsTrigger>
+                  <TabsTrigger value="recent" className="h-8 rounded-lg text-control">
+                    最近访问
+                  </TabsTrigger>
+                </TabsList>
+              </div>
+              <ScrollableTabsContent value="milestones" className="m-0 min-h-0 flex-1">
+                <div
+                  role="region"
+                  tabIndex={0}
+                  aria-label="当前批准计划中的计划节点"
+                >
+                  {milestones.map((milestone) => (
+                    <Link
+                      key={milestone.id}
+                      to={stagePath(milestone.project.id, milestone.stage.id)}
+                      className="flex items-start gap-3 border-b border-border/80 px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-secondary"
+                    >
+                      <time
+                        className={cn('mt-0.5 w-14 shrink-0 rounded-lg px-1.5 py-1 text-center text-supporting font-medium tabular',
+                          milestone.date < currentDay ? 'bg-warning-soft text-warning' : 'bg-accent text-accent-foreground')}
+                        dateTime={milestone.date}
+                      >
+                        {dateText(milestone.date)}
+                      </time>
+                      <span className="min-w-0">
+                        <strong className="block text-control font-semibold wrap-anywhere text-foreground">
+                          {milestone.title}
+                        </strong>
+                        <small className="mt-1 block text-supporting wrap-anywhere text-muted-foreground">
+                          {milestone.project.name}
+                          {milestone.date < currentDay && <span className="ml-2 font-medium text-warning">已过计划日期</span>}
+                        </small>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+                {!milestones.length ? (
+                  <div className="p-3">
+                    <Empty title="暂无计划节点" detail="项目发布计划后，节点将在此展示。" className="min-h-[200px]" />
+                  </div>
+                ) : null}
+              </ScrollableTabsContent>
+              <ScrollableTabsContent value="recent" className="m-0 min-h-0 flex-1">
+                  {recent.map((project) => {
+                    if (!project) return null
+                    const stage =
+                      data.stages.find(
+                        (item) => item.id === project.currentStageId && canAccessProjectStage(project.id, item.id, actorId),
+                      ) ??
+                      data.stages.find((item) => item.projectId === project.id && canAccessProjectStage(project.id, item.id, actorId))
+                    if (!stage) return null
+                    const summary = taskSummary(data, stage.id)
+                    return (
+                      <Link
+                        className="flex items-center gap-3 border-b border-border/80 px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-secondary"
+                        key={project.id}
+                        to={stagePath(project.id, stage.id)}
+                        state={{ from: '/workbench' }}
+                      >
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-secondary text-muted-foreground">
+                          <FolderKanban size={17} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <strong className="block text-control font-semibold wrap-anywhere text-foreground">{project.name}</strong>
+                          <small className="block truncate font-mono text-supporting text-muted-foreground">{project.code}</small>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-supporting text-muted-foreground">
+                            <span>{stage.name}</span>
+                            <span>
+                              {summary.done}/{summary.total} 项任务完成
+                            </span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </Link>
+                    )
+                  })}
+                {!recent.length ? (
+                  <div className="p-3">
+                    <Empty title="暂无最近项目" detail="打开一个项目后，它会出现在这里。" className="min-h-[200px]" />
+                  </div>
+                ) : null}
+              </ScrollableTabsContent>
+            </Tabs>
+          </Panel>
+        </aside>
+      </BentoGrid>
+    </PageLayout>
+  )
+}
