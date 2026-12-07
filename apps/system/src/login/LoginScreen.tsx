@@ -1,0 +1,172 @@
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Button, GlassPanel, Input, WallpaperLayer } from '@swhi/system-ui';
+import { Lock, LogIn, ShieldCheck } from 'lucide-react';
+import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { PlatformApiError } from '../services/platform-api-client';
+
+export const LoginScreen: React.FC = () => {
+  const workspace = useWorkspace();
+  const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
+
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!login.trim() || !password) {
+      setError('请输入员工账号与密码');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await workspace.login(login.trim(), password);
+    } catch (err) {
+      if (err instanceof PlatformApiError) {
+        setError(err.message);
+      } else {
+        setError('无法连接认证服务，请稍后重试');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const clock = now.toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const dateLabel = now.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  });
+
+  return (
+    <div className="relative flex h-screen w-screen flex-col items-center justify-between overflow-hidden px-4 py-12 text-white">
+      <WallpaperLayer wallpaperId={wallpaperId} />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(6,10,20,0.28) 0%, rgba(6,10,20,0.08) 40%, rgba(6,10,20,0.48) 100%)',
+        }}
+      />
+
+      {/* Top Date & Clock (ThanasOS LockScreen atmospheric typography) */}
+      <motion.div
+        initial={reduceMotion ? false : { opacity: 0, y: -12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45 }}
+        className="relative z-10 mt-4 text-center"
+      >
+        <div className="text-sm font-medium tracking-wide text-white/85">{dateLabel}</div>
+        <div className="mt-1 text-7xl font-extralight tracking-tight text-white drop-shadow-md sm:text-8xl">
+          {clock}
+        </div>
+      </motion.div>
+
+      {/* Enterprise Sign-in Card */}
+      <motion.div
+        initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.4, delay: 0.08 }}
+        className="relative z-10 w-full max-w-[380px]"
+      >
+        <GlassPanel strength="strong" className="p-6 text-white">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/90 text-white shadow-lg">
+              <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="text-base font-semibold tracking-tight text-white">SWHI 数字工作空间</h1>
+              <p className="text-xs text-white/70">请使用企业员工账号登录</p>
+            </div>
+          </div>
+
+          {banner && (
+            <div
+              role="status"
+              className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-100"
+            >
+              {banner.text}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-3.5" aria-label="员工登录表单">
+            <div className="space-y-1.5">
+              <label htmlFor="swhi-login-account" className="block text-xs font-medium text-white/80">
+                账号
+              </label>
+              <Input
+                id="swhi-login-account"
+                name="login"
+                autoComplete="username"
+                autoFocus
+                placeholder="输入员工登录账号"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                disabled={submitting}
+                className="border-white/20 bg-black/30 text-white placeholder:text-white/45"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="swhi-login-password" className="block text-xs font-medium text-white/80">
+                密码
+              </label>
+              <Input
+                id="swhi-login-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="输入密码"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={submitting}
+                className="border-white/20 bg-black/30 text-white placeholder:text-white/45"
+              />
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2 text-xs text-red-100"
+              >
+                {error}
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting}
+              className="mt-1 w-full rounded-xl bg-primary text-white hover:bg-primary/90"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              {submitting ? '正在验证身份…' : '登录工作空间'}
+            </Button>
+          </form>
+        </GlassPanel>
+      </motion.div>
+
+      <footer className="relative z-10 flex items-center gap-2 text-xs text-white/60">
+        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>SWHI System · 受控服务端会话认证</span>
+      </footer>
+    </div>
+  );
+};
