@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { GrantedApp, WindowInstance } from '@swhi/system-contracts';
+import { RPC_PROTOCOL, RPC_VERSION, type GrantedApp, type WindowInstance } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
 import { AlertCircle, Loader2, RotateCcw } from 'lucide-react';
 import { useSystemCore } from '../bindings/useSystemCore';
@@ -14,7 +14,7 @@ export interface EmbeddedAppHostProps {
 function buildIframeSrc(entry: string, route: string): string {
   const url = new URL(entry);
   if (route && route !== '/') {
-    // Preserve entry path while passing initial route cleanly via hash or query without breaking origin
+    // Preserve entry path while passing initial route cleanly via query without breaking origin
     url.searchParams.set('swhi_route', route);
   }
   return url.toString();
@@ -25,7 +25,11 @@ function buildSandboxAttribute(grantedApp: GrantedApp): string {
   if (grantedApp.manifest.sandbox.allowForms) {
     tokens.push('allow-forms');
   }
-  if (grantedApp.manifest.sandbox.allowSameOrigin) {
+  // allow-same-origin is permitted ONLY when explicitly audited in manifest AND app is cross-origin
+  // from the Host (so same-origin policy still isolates the app from Host cookies/DOM, plan.md §9.4).
+  const entryOrigin = new URL(grantedApp.manifest.entry).origin;
+  const hostOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  if (grantedApp.manifest.sandbox.allowSameOrigin && entryOrigin !== hostOrigin) {
     tokens.push('allow-same-origin');
   }
   // Explicitly NEVER enable allow-top-navigation, allow-popups, allow-downloads by default (plan.md §9.4)
@@ -118,6 +122,32 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       },
     });
     bridgeRef.current = bridge;
+    bridge.armHandshakeTimeout();
+
+    // Listen for iframe SDK handshake:ready signal, strictly validating source & allowedOrigins
+    const onWindowMessage = (event: MessageEvent) => {
+      const iframeWin = iframeRef.current?.contentWindow;
+      if (!iframeWin || bridge.isDisposed() || bridge.hasInitiatedHandshake()) return;
+      if (!bridge.validateWindowMessageSource(event.source, iframeWin, event.origin)) return;
+      const data = event.data as { protocol?: string; version?: number; kind?: string } | null;
+      if (
+        data &&
+        data.protocol === RPC_PROTOCOL &&
+        data.version === RPC_VERSION &&
+        data.kind === 'handshake:ready'
+      ) {
+        try {
+          bridge.initiateHandshake(iframeWin);
+        } catch (err) {
+          core.markAppFailed(
+            win.instanceId,
+            'INTERNAL',
+            err instanceof Error ? err.message : '握手初始化失败'
+          );
+        }
+      }
+    };
+    window.addEventListener('message', onWindowMessage);
 
     const unsubRoute = core.events.on('window.routeChanged', (evt) => {
       if (evt.windowId === win.id) {
@@ -126,6 +156,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     });
 
     return () => {
+      window.removeEventListener('message', onWindowMessage);
       unsubRoute();
       bridge.dispose();
       if (bridgeRef.current === bridge) {
@@ -150,18 +181,9 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   }, [user]);
 
   const handleIframeLoad = () => {
-    const iframeWin = iframeRef.current?.contentWindow;
     const bridge = bridgeRef.current;
-    if (!iframeWin || !bridge || bridge.isDisposed()) return;
-    try {
-      bridge.initiateHandshake(iframeWin);
-    } catch (err) {
-      core.markAppFailed(
-        win.instanceId,
-        'INTERNAL',
-        err instanceof Error ? err.message : '握手初始化失败'
-      );
-    }
+    if (!bridge || bridge.isDisposed()) return;
+    bridge.armHandshakeTimeout();
   };
 
   if (win.status === 'failed') {

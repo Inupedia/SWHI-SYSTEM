@@ -205,7 +205,7 @@ export const WidgetBoard: React.FC = () => {
             <GlassPanel
               key={item.instanceId}
               data-testid={`widget-card-${item.widgetId}`}
-              className={`group relative p-3.5 text-white ${spanClass}`}
+              className={`group relative p-3.5 text-foreground ${spanClass}`}
             >
               {/* Accessible reorder & remove controls */}
               <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-lg bg-black/50 p-0.5 opacity-0 backdrop-blur-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
@@ -254,7 +254,7 @@ export const WidgetBoard: React.FC = () => {
           type="button"
           data-testid="widget-add-trigger"
           onClick={() => setAddMenuOpen((o) => !o)}
-          className="swhi-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-white/90 hover:bg-white/20"
+          className="swhi-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/80"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>添加小组件</span>

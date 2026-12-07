@@ -95,6 +95,7 @@ export class HostRpcBridge {
   private readonly queuedRoutes: string[] = [];
 
   private channel: MessageChannel | null = null;
+  private handshakeInitiated = false;
   private handshakeCompleted = false;
   private readyReceived = false;
   private disposed = false;
@@ -106,6 +107,28 @@ export class HostRpcBridge {
     this.targetOrigin = new URL(options.grantedApp.manifest.entry).origin;
     this.grantedCaps = new Set(options.grantedApp.grantedCapabilities);
     this.maxReqPer10s = options.maxRequestsPer10s ?? 30;
+  }
+
+  /**
+   * Starts the handshake timeout timer immediately upon iframe mount so apps that
+   * never load or never signal handshake:ready still fail cleanly (T19).
+   */
+  armHandshakeTimeout(): void {
+    if (this.disposed || this.handshakeCompleted || this.handshakeTimer !== null) return;
+    const timeoutMs = this.opts.handshakeTimeoutMs ?? RPC_DEFAULT_TIMEOUT_MS;
+    this.handshakeTimer = setTimeout(() => {
+      if (!this.handshakeCompleted && !this.disposed) {
+        this.dispose();
+        this.opts.handlers.onHandshakeFailed(
+          'TIMEOUT',
+          `应用在 ${Math.round(timeoutMs / 1000)} 秒内未完成 SDK 握手`
+        );
+      }
+    }, timeoutMs);
+  }
+
+  hasInitiatedHandshake(): boolean {
+    return this.handshakeInitiated;
   }
 
   /**
@@ -125,6 +148,7 @@ export class HostRpcBridge {
       throw new Error(`Target origin "${this.targetOrigin}" is not in manifest.allowedOrigins`);
     }
 
+    this.handshakeInitiated = true;
     const channel = new MessageChannel();
     this.channel = channel;
     channel.port1.onmessage = (event: MessageEvent) => {
@@ -132,16 +156,7 @@ export class HostRpcBridge {
     };
     channel.port1.start?.();
 
-    const timeoutMs = this.opts.handshakeTimeoutMs ?? RPC_DEFAULT_TIMEOUT_MS;
-    this.handshakeTimer = setTimeout(() => {
-      if (!this.handshakeCompleted && !this.disposed) {
-        this.dispose();
-        this.opts.handlers.onHandshakeFailed(
-          'TIMEOUT',
-          `应用在 ${Math.round(timeoutMs / 1000)} 秒内未完成 SDK 握手`
-        );
-      }
-    }, timeoutMs);
+    this.armHandshakeTimeout();
 
     targetWindow.postMessage(
       {

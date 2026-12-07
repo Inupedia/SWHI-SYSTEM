@@ -285,7 +285,11 @@ export class WorkspaceController {
     });
   }
 
+  private booted = false;
+
   async boot(): Promise<void> {
+    if (this.booted) return;
+    this.booted = true;
     await this.core.services.bootScope('process');
     await this.refreshSession(true);
     this.patchState({ booting: false });

@@ -77,12 +77,15 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const runAction = async (label: string, fn: (client: WorkspaceClient) => Promise<void>) => {
+  const runAction = async (
+    label: string,
+    fn: (client: WorkspaceClient) => Promise<string | void>
+  ) => {
     const client = clientRef.current;
     if (!client) return;
     try {
-      await fn(client);
-      setLastResult(`成功：${label}`);
+      const customMsg = await fn(client);
+      setLastResult(customMsg ?? `成功：${label}`);
     } catch (err) {
       if (err instanceof WorkspaceSdkError) {
         setLastResult(`被宿主拒绝 [${err.code}]：${err.message}`);
@@ -229,7 +232,7 @@ export const App: React.FC = () => {
                     body: '来自独立 origin 测试应用的受控自用消息',
                     route: '/notifications/verified',
                   });
-                  setLastResult(`通知已持久化：${res.id}`);
+                  return `通知已持久化：${res.id}`;
                 })
               }
               style={btnStyle}

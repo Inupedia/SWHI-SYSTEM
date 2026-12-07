@@ -40,12 +40,12 @@ export const UserPreferencesSchema = z.object({
       autoHide: z.boolean().default(false),
       position: DockPositionSchema.default('bottom'),
     })
-    .default({}),
+    .prefault({}),
   launchpad: z
     .object({
       appOrder: z.array(AppIdSchema).max(100).default([]),
     })
-    .default({}),
+    .prefault({}),
   widgets: z
     .object({
       items: z.array(WidgetLayoutItemSchema).max(12).default([
@@ -53,13 +53,13 @@ export const UserPreferencesSchema = z.object({
         { instanceId: 'w-calendar', widgetId: 'system.calendar', size: 'sm', order: 1, config: {} },
       ]),
     })
-    .default({}),
+    .prefault({}),
   accessibility: z
     .object({
       reduceMotion: z.boolean().default(false),
       reduceTransparency: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   windowRestore: z.array(WindowRestoreEntrySchema).max(12).default([]),
 });
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;

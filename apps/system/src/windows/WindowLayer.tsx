@@ -1,13 +1,17 @@
-import React from 'react';
-import { selectOrderedWindows } from '@swhi/system-core';
+import React, { useMemo } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { EmbeddedAppHost } from '../application-host/EmbeddedAppHost';
 import { useSystemSelector } from '../bindings/useSystemCore';
 import { WindowFrame } from './WindowFrame';
 
 export const WindowLayer: React.FC = () => {
-  const windows = useSystemSelector(selectOrderedWindows);
+  const windowsMap = useSystemSelector((s) => s.windows);
   const catalog = useSystemSelector((s) => s.catalog);
+
+  const windows = useMemo(
+    () => Object.values(windowsMap).sort((a, b) => a.zIndex - b.zIndex),
+    [windowsMap]
+  );
 
   return (
     <div aria-label="应用窗口层">

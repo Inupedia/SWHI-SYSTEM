@@ -1,0 +1,72 @@
+# Production Deployment Example (plan.md §11.3)
+# Copy and supply real secrets via your enterprise secrets manager or CI/CD vault.
+# NEVER commit real passwords or TLS keys to Git.
+
+services:
+  postgres:
+    image: postgres:16.8-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_MIGRATOR_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:-swhi_system}
+    volumes:
+      - swhi_pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_MIGRATOR_USER} -d ${POSTGRES_DB:-swhi_system}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  platform-api:
+    build:
+      context: ..
+      dockerfile: services/platform-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: production
+      PLATFORM_API_HOST: 0.0.0.0
+      PLATFORM_API_PORT: 3001
+      # Least-privilege runtime role (NO DDL/owner permissions)
+      DATABASE_URL: ${DATABASE_APP_URL:?required}
+      SESSION_COOKIE_NAME: __Host-swhi_session
+      SESSION_TTL_HOURS: '8'
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?required}
+      ALLOWED_APP_ORIGINS: ${ALLOWED_APP_ORIGINS:-}
+      BUSINESS_TIMEZONE: Asia/Shanghai
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  proxy:
+    build:
+      context: ..
+      dockerfile: apps/system/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '443:8443'
+    volumes:
+      - ./proxy/nginx.prod.example.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_DIR:?required}:/etc/nginx/tls:ro
+    depends_on:
+      - platform-api
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  swhi_pgdata_prod:

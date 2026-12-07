@@ -123,8 +123,8 @@ export const AppManifestSchema = z
     entry: SafeEntryUrlSchema,
     allowedOrigins: z.array(SafeOriginSchema).min(1).max(8),
     defaultRoute: SafeRelativeRouteSchema.default('/'),
-    window: AppWindowConfigSchema.default({}),
-    sandbox: AppSandboxPolicySchema.default({}),
+    window: AppWindowConfigSchema.prefault({}),
+    sandbox: AppSandboxPolicySchema.prefault({}),
     capabilities: z.array(AppCapabilitySchema).max(16).default([]),
     sdkVersion: z
       .object({

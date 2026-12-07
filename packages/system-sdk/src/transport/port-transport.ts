@@ -313,5 +313,26 @@ export function connectIframePortTransport(
     };
 
     window.addEventListener('message', onWindowMessage);
+
+    // Notify parent Host that the SDK listener is mounted and ready for handshake:init.
+    // Contains zero secrets/tokens; Host replies with exact targetOrigin + nonce + MessagePort.
+    let parentOrigin = '*';
+    if (options.allowedHostOrigins && options.allowedHostOrigins.length === 1) {
+      parentOrigin = options.allowedHostOrigins[0]!;
+    } else if (typeof document !== 'undefined' && document.referrer) {
+      try {
+        parentOrigin = new URL(document.referrer).origin;
+      } catch {
+        parentOrigin = '*';
+      }
+    }
+    window.parent.postMessage(
+      {
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'handshake:ready',
+      },
+      parentOrigin
+    );
   });
 }

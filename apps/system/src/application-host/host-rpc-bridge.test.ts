@@ -237,4 +237,38 @@ describe('HostRpcBridge — Adversarial RPC & Port Revocation Tests (T14, T15)',
     expect(handlers.onSetTitle).toHaveBeenCalledTimes(1);
     ch.port2.close();
   });
+
+  it('reclaims MessagePort, listeners, and handshake timers across 50 consecutive open/close cycles (T25)', async () => {
+    for (let i = 0; i < 50; i++) {
+      const handlers = makeHandlers();
+      const bridge = new HostRpcBridge({
+        grantedApp: makeGrantedApp(['window:title']),
+        instanceId: `inst-cycle-${i}`,
+        windowId: `win-cycle-${i}`,
+        handlers,
+        handshakeTimeoutMs: 500,
+      });
+      const ch = new MessageChannel();
+      bridge.attachPortForTesting(ch.port1);
+      ch.port2.postMessage({
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'handshake:ack',
+        nonce: bridge.nonce,
+        ok: true,
+      });
+      const res = await sendAndWait(ch.port2, {
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'request',
+        requestId: `req-${i}`,
+        method: 'window.setTitle',
+        payload: { title: `Cycle ${i}` },
+      });
+      expect(res.ok).toBe(true);
+      bridge.dispose();
+      ch.port2.close();
+      expect(bridge.isDisposed()).toBe(true);
+    }
+  });
 });
