@@ -11,7 +11,8 @@ export function computeWorkArea(
 ): WorkArea {
   const safeW = Math.max(320, Math.floor(viewport.width));
   const safeH = Math.max(240, Math.floor(viewport.height));
-  const dockReserve = dock.autoHide ? 8 : Math.min(110, dock.iconSize + 34);
+  // When Dock is hidden (autoHide=true), yield 100% of the viewport height/width to apps with zero leftover strip
+  const dockReserve = dock.autoHide ? 0 : Math.min(110, dock.iconSize + 30);
 
   if (dock.position === 'left') {
     return {

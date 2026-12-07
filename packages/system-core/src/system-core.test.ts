@@ -168,6 +168,18 @@ describe('@swhi/system-core — Window & App State Machine (T09, T10, T11, T15)'
     expect(tiny.width).toBe(320);
     expect(tiny.height).toBe(220);
     expect(tiny.y).toBe(28);
+
+    // When Dock autoHide is enabled, workArea reclaims 100% of remaining viewport height (zero leftover gap)
+    sys.maximizeWindow(winId);
+    const autoHideArea = computeWorkArea(
+      { width: 1512, height: 920 },
+      { position: 'bottom', iconSize: 56, autoHide: true }
+    );
+    expect(autoHideArea).toEqual({ x: 0, y: 28, width: 1512, height: 892 });
+    sys.updateViewport(autoHideArea);
+    const maxWin = sys.getState().windows[winId]!;
+    expect(maxWin.mode).toBe('maximized');
+    expect(maxWin.bounds).toEqual({ x: 0, y: 28, width: 1512, height: 892 });
   });
 
   it('immediately closes running windows when an app grant is revoked and cleans up on session reset (T08, T15)', () => {

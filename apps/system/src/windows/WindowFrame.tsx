@@ -32,6 +32,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const [dirtyDialogOpen, setDirtyDialogOpen] = useState(false);
   const [modeTransitioning, setModeTransitioning] = useState(false);
   const prevModeRef = useRef(win.mode);
+  const prevMaxBoundsRef = useRef<WindowBounds | null>(win.mode === 'maximized' ? win.bounds : null);
 
   // GPU-composited drag delta: updates at native 60/120Hz with ZERO React re-renders or layout reflows
   const dragX = useMotionValue(0);
@@ -47,20 +48,33 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const latestBoundsRef = useRef<WindowBounds>(win.bounds);
   const rafRef = useRef<number | null>(null);
 
-  // Enable smooth CSS geometry transition ONLY on normal <-> maximized transitions (NEVER on drag/resize drop!)
+  // Enable smooth CSS geometry transition on normal <-> maximized toggles
+  // AND when a maximized window expands/shrinks due to Dock autoHide or viewport updates
+  // (NEVER on drag/resize drop!)
   useLayoutEffect(() => {
     const prevMode = prevModeRef.current;
     prevModeRef.current = win.mode;
     const isMaxToggle =
       (prevMode === 'normal' && win.mode === 'maximized') ||
       (prevMode === 'maximized' && win.mode === 'normal');
-    if (isMaxToggle && !reduceMotion) {
+    const prevMax = prevMaxBoundsRef.current;
+    const isMaximizedWorkAreaResize =
+      prevMode === 'maximized' &&
+      win.mode === 'maximized' &&
+      prevMax !== null &&
+      (prevMax.x !== win.bounds.x ||
+        prevMax.y !== win.bounds.y ||
+        prevMax.width !== win.bounds.width ||
+        prevMax.height !== win.bounds.height);
+    prevMaxBoundsRef.current = win.mode === 'maximized' ? win.bounds : null;
+
+    if ((isMaxToggle || isMaximizedWorkAreaResize) && !reduceMotion) {
       setModeTransitioning(true);
       const timer = window.setTimeout(() => setModeTransitioning(false), 280);
       return () => window.clearTimeout(timer);
     }
     return undefined;
-  }, [win.mode, reduceMotion]);
+  }, [win.mode, win.bounds, reduceMotion]);
 
   // Reset GPU drag offset in lockstep with committed core bounds to guarantee zero post-drop jump/flash
   useLayoutEffect(() => {
@@ -198,6 +212,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
     <>
       {/* Outer position & GPU drag wrapper (preserves iframe across minimize/restore) */}
       <motion.div
+        className={win.mode === 'maximized' ? 'p-1.5' : undefined}
         style={{
           position: 'fixed',
           left: bounds.x,
@@ -245,9 +260,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
                 }
           }
           transition={pickTransition(reduceMotion, SPRING_WINDOW)}
-          className={`flex h-full w-full flex-col overflow-hidden ${
-            win.mode === 'maximized' ? 'rounded-none' : 'rounded-2xl'
-          }`}
+          className="flex h-full w-full flex-col overflow-hidden rounded-2xl"
           style={{
             transformOrigin: 'center bottom',
             boxShadow: isFocused

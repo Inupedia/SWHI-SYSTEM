@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
+import { useSystemHostStatus } from '@/integration/host-status'
 import { Empty, PageLayout, Panel, SegmentedControl, Select, Status, ToneBadge } from '@/components/patterns'
 import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary, today } from '@/app/utils'
 import { currentPublishedPlan, planMilestones } from '@/app/planning-utils'
@@ -113,7 +114,9 @@ export function Workbench() {
   const data = useProduction((s) => s.data)!
   const planning = usePlanning((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
+  const hostStatus = useSystemHostStatus()
   const person = data.people.find((item) => item.id === actorId)
+  const greetingName = (hostStatus.hosted && hostStatus.userSummary?.displayName) || person?.name || '陈文远'
   const recentIds = useProduction((s) => s.recentIds)
   const [params, setParams] = useSearchParams()
   const search = params.get('q') ?? ''
@@ -298,7 +301,7 @@ export function Workbench() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 id="workbench-greeting" className="text-[22px] leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none sm:text-[24px]">
-              {greeting}，{person?.name ?? '陈文远'}
+              {greeting}，{greetingName}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-supporting text-muted-foreground">
               <CalendarClock size={14} aria-hidden="true" />

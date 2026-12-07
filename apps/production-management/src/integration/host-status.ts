@@ -7,8 +7,16 @@ export interface SystemHostState {
   userSummary: SdkUserSummary | null
 }
 
+function detectHosted(): boolean {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.parent && window.parent !== window)
+  } catch {
+    return false
+  }
+}
+
 export const useSystemHostStatus = create<SystemHostState>(() => ({
-  hosted: false,
+  hosted: detectHosted(),
   connected: false,
   userSummary: null,
 }))

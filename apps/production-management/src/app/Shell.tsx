@@ -275,6 +275,7 @@ export function Shell() {
     recentIds: state.recentIds,
   })))
   const canOpenAdministration = useS8((state) => {
+    if (hostStatus.hosted) return false
     const published = state.data?.releases
       .filter((release) => release.status === '已发布')
       .sort((a, b) => b.version - a.version)[0]
@@ -534,6 +535,41 @@ export function Shell() {
   }
 
   function sidebarFooter(collapsedMode: boolean) {
+    // When embedded in SWHI System, identity & permissions are centrally managed by the System host —
+    // show a read-only SWHI identity badge instead of redundant in-app role/permission switchers.
+    if (hostStatus.hosted) {
+      const displayName = hostStatus.userSummary?.displayName || '当前登录用户'
+      const subtitle = hostStatus.userSummary?.login
+        ? `${hostStatus.userSummary.login} · 系统统一授权`
+        : '权限由 SWHI 系统托管'
+      return (
+        <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5" data-print-hide>
+          <div
+            data-testid="s01-system-identity"
+            className={cn(
+              'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
+              collapsedMode && 'justify-center px-0',
+            )}
+            title={`${displayName}（${subtitle}）`}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
+              {displayName.slice(0, 1)}
+            </span>
+            {collapsedMode ? null : (
+              <span className="min-w-0 flex-1">
+                <strong className="block truncate text-control font-semibold text-foreground">
+                  {displayName}
+                </strong>
+                <small className="block truncate text-supporting text-muted-foreground">
+                  {subtitle}
+                </small>
+              </span>
+            )}
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5" data-print-hide>
         <button
@@ -744,16 +780,18 @@ export function Shell() {
             {hostStatus.connected ? (
               <span
                 data-testid="s01-system-connected"
-                className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-supporting font-medium text-emerald-700 sm:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-2.5 py-1 text-supporting font-medium text-success sm:inline-flex"
               >
-                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
                 已接入 SWHI
               </span>
             ) : null}
-            <span className="hidden items-center gap-1.5 rounded-full border border-warning/20 bg-warning-soft px-2.5 py-1 text-supporting font-medium text-warning sm:inline-flex">
-              <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
-              演示数据
-            </span>
+            {!hostStatus.hosted ? (
+              <span className="hidden items-center gap-1.5 rounded-full border border-warning/20 bg-warning-soft px-2.5 py-1 text-supporting font-medium text-warning sm:inline-flex">
+                <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+                演示数据
+              </span>
+            ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -793,64 +831,66 @@ export function Shell() {
           </div>
         </header>
 
-        <Collapsible open={scenarios} className="shrink-0">
-          <CollapsibleContent>
-            <section
-              id="scenario-bar"
-              ref={scenarioBarRef}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-accent/50 px-4 py-2.5"
-              aria-label="演示场景设置"
-              data-print-hide
-            >
-              <div className="min-w-0">
-                <strong className="text-supporting font-semibold text-foreground">演示场景</strong>
-                <span className="ml-2 text-supporting text-muted-foreground">
-                  仅切换 Mock 办理身份，不代表正式授权；刷新后恢复。
-                </span>
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="grid gap-1">
-                  <span className="text-supporting font-medium tracking-wide text-muted-foreground">模拟办理人</span>
-                  <SelectControl
-                    label="演示办理身份"
-                    value={actorId}
-                    onChange={setActor}
-                    options={(data?.people ?? []).map((item) => ({
-                      value: item.id,
-                      label: `${item.name} · ${item.department}`,
-                    }))}
-                    size="scenario"
-                  />
-                </label>
-                <label className="grid gap-1">
-                  <span className="text-supporting font-medium tracking-wide text-muted-foreground">数据状态</span>
-                  <SelectControl
-                    label="数据场景"
-                    value={scenario}
-                    onChange={(value) => setScenario(value as Scenario)}
-                    options={[
-                      { value: 'normal', label: '正常数据' },
-                      { value: 'empty', label: '空数据' },
-                      { value: 'error', label: '请求失败' },
-                      { value: 'forbidden', label: '无权限' },
-                      { value: 'slow', label: '慢速加载' },
-                    ]}
-                    size="scenario"
-                  />
-                </label>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-muted-foreground"
-                  aria-label="关闭演示设置"
-                  onClick={() => setScenarios(false)}
-                >
-                  <X size={16} />
-                </Button>
-              </div>
-            </section>
-          </CollapsibleContent>
-        </Collapsible>
+        {!hostStatus.hosted ? (
+          <Collapsible open={scenarios} className="shrink-0">
+            <CollapsibleContent>
+              <section
+                id="scenario-bar"
+                ref={scenarioBarRef}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-accent/50 px-4 py-2.5"
+                aria-label="演示场景设置"
+                data-print-hide
+              >
+                <div className="min-w-0">
+                  <strong className="text-supporting font-semibold text-foreground">演示场景</strong>
+                  <span className="ml-2 text-supporting text-muted-foreground">
+                    仅切换 Mock 办理身份，不代表正式授权；刷新后恢复。
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="grid gap-1">
+                    <span className="text-supporting font-medium tracking-wide text-muted-foreground">模拟办理人</span>
+                    <SelectControl
+                      label="演示办理身份"
+                      value={actorId}
+                      onChange={setActor}
+                      options={(data?.people ?? []).map((item) => ({
+                        value: item.id,
+                        label: `${item.name} · ${item.department}`,
+                      }))}
+                      size="scenario"
+                    />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-supporting font-medium tracking-wide text-muted-foreground">数据状态</span>
+                    <SelectControl
+                      label="数据场景"
+                      value={scenario}
+                      onChange={(value) => setScenario(value as Scenario)}
+                      options={[
+                        { value: 'normal', label: '正常数据' },
+                        { value: 'empty', label: '空数据' },
+                        { value: 'error', label: '请求失败' },
+                        { value: 'forbidden', label: '无权限' },
+                        { value: 'slow', label: '慢速加载' },
+                      ]}
+                      size="scenario"
+                    />
+                  </label>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-muted-foreground"
+                    aria-label="关闭演示设置"
+                    onClick={() => setScenarios(false)}
+                  >
+                    <X size={16} />
+                  </Button>
+                </div>
+              </section>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
 
         <main id="main" className="min-h-0 flex-1 overflow-hidden bg-background [&_h1[tabindex='-1']:focus]:outline-none" tabIndex={-1} data-print-main>
           <div className="relative flex h-full flex-col overflow-hidden" data-print-frame>

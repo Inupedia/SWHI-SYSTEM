@@ -170,10 +170,10 @@ export const Dock: React.FC = () => {
           onMouseEnter={() => setHovered(true)}
           className={
             dockPrefs.position === 'left'
-              ? 'fixed bottom-0 left-0 top-7 z-[610] w-6'
+              ? 'fixed bottom-0 left-0 top-7 z-[610] w-2'
               : dockPrefs.position === 'right'
-                ? 'fixed bottom-0 right-0 top-7 z-[610] w-6'
-                : 'fixed bottom-0 left-0 right-0 z-[610] h-6'
+                ? 'fixed bottom-0 right-0 top-7 z-[610] w-2'
+                : 'fixed bottom-0 left-0 right-0 z-[610] h-2'
           }
         />
       )}

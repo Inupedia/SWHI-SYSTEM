@@ -16,6 +16,7 @@ import {
 } from '@/components/patterns'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
+import { useSystemHostStatus } from '@/integration/host-status'
 import type { ApprovalRouteConfig, DictionaryConfig, MockBackupManifestKey } from '@/types/domain'
 import type { MockPermissionProbeResult } from '@/services/security-demo'
 import { notify, messageOf } from '@/lib/feedback'
@@ -62,6 +63,10 @@ function formatDateTime(value: string) {
 
 export function SystemAdministration() {
   const actorId = useProduction((state) => state.actorId)
+  const hostHosted = useSystemHostStatus((state) => state.hosted)
+  const visibleAdminTabs = hostHosted
+    ? adminTabs.filter(([id]) => id === 'dictionaries' || id === 'interfaces' || id === 'audit')
+    : adminTabs
   const confirm = useConfirm()
   const production = useProduction((state) => state.data)
   const data = useS8((state) => state.data)
@@ -76,7 +81,7 @@ export function SystemAdministration() {
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState(() => {
     const requested = params.get('tab')
-    return adminTabs.some(([id]) => id === requested) ? requested! : 'overview'
+    return visibleAdminTabs.some(([id]) => id === requested) ? requested! : visibleAdminTabs[0][0]
   })
   const [versionId, setVersionId] = useState('')
   const auditModule = params.get('module') ?? ''
@@ -190,11 +195,11 @@ export function SystemAdministration() {
   return (
     <PageLayout>
       <PageHeader
-        title="系统配置与审计"
+        title={hostHosted ? '业务字典与审计' : '系统配置与审计'}
       >
         <ToneBadge tone="brand">
           <Settings2 size={11} aria-hidden="true" />
-          技术管理工作区
+          {hostHosted ? '账号与权限已由 SWHI 系统统一托管' : '技术管理工作区'}
         </ToneBadge>
       </PageHeader>
 
@@ -269,10 +274,10 @@ export function SystemAdministration() {
           >
             <WorkspaceToolbar
               standalone
-              compactViewsLabel={adminTabs.find(([id]) => id === tab)?.[1]}
+              compactViewsLabel={visibleAdminTabs.find(([id]) => id === tab)?.[1]}
               views={
                 <WorkspaceTabs aria-label="系统设置模块">
-                  {adminTabs.map(([id, label]) => (
+                  {visibleAdminTabs.map(([id, label]) => (
                     <TabsTrigger key={id} value={id} className="h-8 shrink-0 px-3 text-control">
                       {label}
                     </TabsTrigger>

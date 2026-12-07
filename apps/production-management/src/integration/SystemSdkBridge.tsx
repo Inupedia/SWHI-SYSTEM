@@ -69,9 +69,36 @@ export function SystemSdkBridge() {
   const lastContextRef = useRef<string | null>(null)
 
   useEffect(() => {
+    const applyTheme = (resolvedTheme: 'light' | 'dark', reducedMotion: boolean) => {
+      const root = document.documentElement
+      root.classList.toggle('dark', resolvedTheme === 'dark')
+      root.style.colorScheme = resolvedTheme
+      root.setAttribute('data-reduce-motion', String(reducedMotion))
+    }
+
     const inIframe = typeof window !== 'undefined' && window.parent && window.parent !== window
     useSystemHostStatus.setState({ hosted: Boolean(inIframe) })
-    if (!inIframe) return
+    if (inIframe) {
+      const prod = useProduction.getState()
+      if (prod.scenario !== 'normal') {
+        prod.setScenario('normal')
+      }
+    }
+    if (!inIframe) {
+      // Standalone mode: follow system color-scheme preference cleanly
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        const mql = window.matchMedia('(prefers-color-scheme: dark)')
+        const syncStandalone = () =>
+          applyTheme(
+            mql.matches ? 'dark' : 'light',
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+          )
+        syncStandalone()
+        mql.addEventListener?.('change', syncStandalone)
+        return () => mql.removeEventListener?.('change', syncStandalone)
+      }
+      return
+    }
 
     const ac = new AbortController()
     let unsubRoute: (() => void) | null = null
@@ -86,7 +113,7 @@ export function SystemSdkBridge() {
         clientRef.current = client
         const boot = await client.app.getBootInfo()
         const theme = await client.theme.get()
-        document.documentElement.setAttribute('data-reduce-motion', String(theme.reducedMotion))
+        applyTheme(theme.resolvedTheme, theme.reducedMotion)
 
         let userSummary: SdkUserSummary | null = null
         if (boot.capabilities.includes('session:summary')) {
@@ -108,7 +135,7 @@ export function SystemSdkBridge() {
         }
 
         unsubTheme = client.theme.subscribe((next) => {
-          document.documentElement.setAttribute('data-reduce-motion', String(next.reducedMotion))
+          applyTheme(next.resolvedTheme, next.reducedMotion)
         })
 
         unsubRoute = client.navigation.onOpenRoute((route) => {
