@@ -136,6 +136,7 @@ export const AppSandboxPolicySchema = z.object({
   // their real origin (SOP-isolated from Host) to complete exact-origin MessageChannel handshake.
   allowSameOrigin: z.boolean().default(true),
   allowForms: z.boolean().default(true),
+  allowFileActions: z.boolean().optional(),
 });
 export type AppSandboxPolicy = z.infer<typeof AppSandboxPolicySchema>;
 
@@ -181,6 +182,15 @@ export const AppManifestSchema = z
         code: 'custom',
         message: 'Invalid entry URL',
         path: ['entry'],
+      });
+    }
+
+    if (manifest.sandbox.allowFileActions &&
+        (manifest.trustMode !== 'trusted_internal' || manifest.id !== 'files.workspace')) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Files downloads and printing require the trusted Files app',
+        path: ['sandbox', 'allowFileActions'],
       });
     }
 

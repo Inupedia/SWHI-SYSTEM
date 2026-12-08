@@ -1,3 +1,4 @@
+import type { NodeAction } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 
 export type FileQueries = Pick<Pool, 'query'>;
@@ -66,6 +67,49 @@ interface ScopedFileNode {
   hidden_by_parent: boolean;
 }
 
+interface NodeAuthority {
+  location_adapter_kind: string;
+  location_category: string;
+  location_read_only: boolean;
+  owner_login: string;
+  membership: LocationPermission | null;
+}
+
+function authority(node: NodeAuthority, login: string) {
+  const personal = node.location_category === 'personal';
+  const ownsPersonal = personal && node.owner_login === login;
+  const membership = personal ? null : node.membership;
+  const canWrite = ownsPersonal || membership === 'write' || membership === 'admin';
+  return { canWrite, membership, ownsPersonal };
+}
+
+export function nodeActions(
+  node: NodeAuthority & { status: string; kind: string; purge_started_at?: Date | null },
+  login: string
+): NodeAction[] {
+  const { canWrite, membership, ownsPersonal } = authority(node, login);
+  const mutable = canWrite && !node.location_read_only;
+  if (node.status === 'trashed') {
+    if (!mutable) return [];
+    return node.purge_started_at ? ['purge'] : ['restore', 'purge'];
+  }
+  if (node.status === 'missing') return mutable ? ['trash'] : [];
+
+  const actions: NodeAction[] = ['open', 'favorite'];
+  if (node.location_adapter_kind === 'managed_posix') actions.push('copy');
+  if (node.kind === 'file') {
+    actions.push('preview', 'download');
+    if (!node.location_read_only && (ownsPersonal || membership === 'admin')) actions.push('share');
+  }
+  if (mutable) {
+    actions.push('rename', 'move', 'trash', 'tag');
+    if (node.kind === 'file' && node.location_adapter_kind === 'managed_posix') actions.push('version');
+    if (node.location_adapter_kind === 'managed_posix' && (ownsPersonal || membership === 'admin')) actions.push('relocate');
+    if (node.kind === 'folder') actions.push('createChild');
+  }
+  return actions;
+}
+
 export async function checkNodeAccess(
   db: FileQueries,
   actor: FileActor,
@@ -99,11 +143,9 @@ export async function checkNodeAccess(
     return { allowed: false, reason: 'READ_ONLY_MOUNT' };
   }
 
-  const ownsPersonal = node.location_category === 'personal' && node.owner_login === actor.login;
-  const membership = node.location_category === 'personal' ? null : node.membership;
-  const canManage = ownsPersonal || membership === 'write' || membership === 'admin';
+  const { canWrite, membership, ownsPersonal } = authority(node, actor.login);
   const allowed = required === 'share'
     ? node.kind === 'file' && node.status === 'active' && (ownsPersonal || membership === 'admin')
-    : required === 'write' ? canManage : canManage || membership === 'read' || node.directly_shared;
+    : required === 'write' ? canWrite : canWrite || membership === 'read' || node.directly_shared;
   return allowed ? { allowed, node } : { allowed, reason: 'FORBIDDEN' };
 }

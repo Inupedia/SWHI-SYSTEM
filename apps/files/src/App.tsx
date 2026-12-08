@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import {
   createWorkspaceClient,
@@ -17,12 +17,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
-  ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
-  ContextMenuTrigger,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -34,7 +32,6 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-  ScrollArea,
   Select,
   SelectContent,
   SelectItem,
@@ -62,18 +59,13 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Columns,
   Copy,
   Download,
   Eye,
-  FileCode,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  Film,
-  Folder,
   FolderOpen,
   FolderPlus,
   HardDrive,
@@ -81,10 +73,8 @@ import {
   LayoutGrid,
   List,
   MessageSquare,
-  Music,
   Pencil,
   RefreshCw,
-  RotateCcw,
   Search,
   Server,
   Share2,
@@ -96,18 +86,35 @@ import {
 } from '@swhi/system-ui/icons';
 import {
   checkFileSession,
+  copyNode,
+  FileApiError,
   createFolder,
   deleteNode,
   fetchLocations,
-  fetchNodes,
+  fetchFolderShortcuts,
+  updateFolderShortcut,
+  type FolderShortcut,
   getFileContentUrl,
   logoutFileSession,
   patchNode,
   redeemFileLaunchTicket,
+  relocateNode,
   restoreNode,
   syncExternalLocation,
-  uploadFile,
 } from './api';
+import { BatchRenameDialog } from './features/file-operations/BatchRenameDialog';
+import { DestinationDialog, type FileDestination } from './features/file-operations/DestinationDialog';
+import { FileSearchDialog } from './features/search/FileSearchDialog';
+import { FileInspector } from './features/inspector/FileInspector';
+import { scanInProgress, StorageLocationsDialog } from './features/mounts/StorageLocationsDialog';
+import { NodesBrowser } from './features/browser/NodesBrowser';
+import { FileGlyph } from './features/browser/FileGlyph';
+import { useLocalLocations } from './features/local-files/useLocalLocations';
+import { TransferDialog } from './features/transfers/TransferDialog';
+import { useUploads } from './features/transfers/useUploads';
+import { useFileSelection } from './features/selection/useFileSelection';
+import { useDirectoryListing } from './features/navigator/useDirectoryListing';
+import { personalRoot, resolveFilesRoute, smartViewLabels, useFilesNavigation, type Directory } from './features/navigator/useFilesNavigation';
 import { FileSharingDialog } from './components/FileSharingDialog';
 import { QuickLookModal, type PreviewTarget } from './components/QuickLookModal';
 import { formatBytes, resolveFileHandler } from './file-handlers';
@@ -115,44 +122,17 @@ import {
   buildLocalMountFromFileList,
   pickLocalDirectoryNative,
   supportsNativeDirectoryPicker,
+  requestLocalDirectoryPermission,
   type LocalEntry,
-  type LocalMountState,
 } from './local-fs';
 
-type SidebarSection =
-  | { kind: 'smart'; view: 'recent' | 'favorites' | 'shared' | 'trash'; label: string }
-  | { kind: 'location'; locationId: string }
-  | { kind: 'local' };
+const DocumentViewer = lazy(() => import('./features/preview/DocumentViewer')
+  .then((module) => ({ default: module.DocumentViewer })));
 
 type ViewMode = 'list' | 'grid' | 'split';
+type Clipboard = { mode: 'copy' | 'move'; items: FileNode[] };
+const fileDragType = 'application/x-swhi-files-nodes';
 
-function FileGlyph({
-  kind,
-  extension,
-  className = 'h-4 w-4',
-}: {
-  kind: 'file' | 'folder';
-  extension: string;
-  className?: string;
-}) {
-  if (kind === 'folder') {
-    return <Folder className={`${className} fill-primary/15 text-primary`} />;
-  }
-  const ext = extension.toLowerCase();
-  if (ext === 'pdf') return <FileText className={`${className} text-red-500`} />;
-  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
-    return <FileImage className={`${className} text-emerald-500`} />;
-  }
-  if (['csv', 'tsv', 'xls', 'xlsx'].includes(ext)) {
-    return <FileSpreadsheet className={`${className} text-green-600 dark:text-green-400`} />;
-  }
-  if (['json', 'geojson', 'ts', 'tsx', 'js', 'sql', 'xml', 'yaml', 'yml'].includes(ext)) {
-    return <FileCode className={`${className} text-amber-500`} />;
-  }
-  if (['mp4', 'webm'].includes(ext)) return <Film className={`${className} text-purple-500`} />;
-  if (['mp3', 'wav', 'ogg'].includes(ext)) return <Music className={`${className} text-pink-500`} />;
-  return <FileText className={`${className} text-primary`} />;
-}
 
 function SpaceGlyph({ category }: { category: StorageLocation['category'] }) {
   switch (category) {
@@ -177,29 +157,34 @@ export const App: React.FC = () => {
   const [userSummary, setUserSummary] = useState<SdkUserSummary | null>(null);
 
   const [locations, setLocations] = useState<StorageLocation[]>([]);
-  const [section, setSection] = useState<SidebarSection>({
-    kind: 'location',
-    locationId: 'space.personal',
-  });
-  const [parentId, setParentId] = useState<string | null>(null);
-  const [nodes, setNodes] = useState<FileNode[]>([]);
-  const [breadcrumbs, setBreadcrumbs] = useState<Array<{ id: string | null; name: string }>>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shortcuts, setShortcuts] = useState<FolderShortcut[]>([]);
+  const { directory: section, visit, go, canGoBack, canGoForward } = useFilesNavigation();
+  const parentId = section.kind === 'location' ? section.parentId ?? null : null;
+  const focusId = section.kind !== 'local' ? section.focusId : undefined;
+  const localFolderPath = section.kind === 'local' ? section.path ?? '' : '';
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'name' | 'updated' | 'size'>('name');
+  const [sortBy, setSortBy] = useState<'name' | 'updated' | 'size' | 'relevance'>('name');
+  const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { ids: selectionIds, active: selectedId, select: setSelectedId, selectAll, toggle: toggleSelection } = useFileSelection();
+  const [allSelectedNodes, setAllSelectedNodes] = useState<FileNode[]>([]);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [clipboard, setClipboard] = useState<Clipboard | null>(null);
+  const [moveTarget, setMoveTarget] = useState<FileNode[]>([]);
+  const [batchRename, setBatchRename] = useState<FileNode[]>([]);
+  const [conflicts, setConflicts] = useState<{ clipboard: Clipboard; destination: FileDestination } | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<FileNode[]>([]);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
+  const [previewMode, setPreviewMode] = useState<'quick' | 'document'>('quick');
   const [dragOver, setDragOver] = useState(false);
   const [syncingNas, setSyncingNas] = useState(false);
+  const [mountsOpen, setMountsOpen] = useState(false);
+  const [showDirectoryFallback, setShowDirectoryFallback] = useState(false);
 
   // F06 Local Computer state (client-only, zero upload!)
-  const [localMount, setLocalMount] = useState<LocalMountState | null>(null);
-  const [localFolderPath, setLocalFolderPath] = useState('');
   const [localObjectUrl, setLocalObjectUrl] = useState<string | null>(null);
 
   // Inline modals (Create Folder / Rename / Share)
@@ -210,12 +195,40 @@ export const App: React.FC = () => {
   const [shareTarget, setShareTarget] = useState<FileNode | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const directoryUploadRef = useRef<HTMLInputElement>(null);
+  const [transfersOpen, setTransfersOpen] = useState(false);
+  const [localUploadTarget, setLocalUploadTarget] = useState<File[]>([]);
   const localFallbackInputRef = useRef<HTMLInputElement>(null);
   const sdkClientRef = useRef<WorkspaceClient | null>(null);
+  const routeRequest = useRef<AbortController | null>(null);
+
+  const clearNavigationState = useCallback(() => {
+    setSelectedId(null);
+    setAllSelectedNodes([]);
+    setSearchInput('');
+    setSearchQuery('');
+    setSortBy((sort) => sort === 'relevance' ? 'name' : sort);
+  }, [setSelectedId]);
+  const navigate = useCallback((directory: Directory) => {
+    routeRequest.current?.abort();
+    clearNavigationState();
+    visit(directory);
+    if (directory.kind !== 'local') setSelectedId(directory.focusId ?? null);
+  }, [clearNavigationState, setSelectedId, visit]);
+  const navigateLocal = useCallback((path = '', mountId = section.kind === 'local' ? section.mountId : undefined) =>
+    navigate({ kind: 'local', path, mountId }), [navigate, section]);
+  const stepNavigation = useCallback((direction: -1 | 1) => {
+    routeRequest.current?.abort();
+    clearNavigationState();
+    go(direction);
+  }, [clearNavigationState, go]);
 
   const showToast = useCallback((msg: string) => {
     sonnerToast(msg);
   }, []);
+
+  const localLocations = useLocalLocations(section.kind === 'local' ? section.mountId : undefined, localFolderPath, showToast);
+  const localMount = localLocations.mount;
 
   // Revoke previous local ObjectURL when preview closes or changes
   useEffect(() => {
@@ -251,23 +264,16 @@ export const App: React.FC = () => {
     let unsubRoute: (() => void) | null = null;
 
     const handleDeepLinkRoute = (route: string) => {
-      if (route.startsWith('/location/')) {
-        const locId = decodeURIComponent(route.slice('/location/'.length).split('?')[0] ?? '');
-        if (locId) {
-          setSection({ kind: 'location', locationId: locId });
-          setParentId(null);
+      routeRequest.current?.abort();
+      const request = new AbortController();
+      routeRequest.current = request;
+      void resolveFilesRoute(route, request.signal).then((destination) => {
+        if (destination && !ac.signal.aborted && !request.signal.aborted) navigate(destination);
+      }).catch((error: unknown) => {
+        if (!ac.signal.aborted && !request.signal.aborted) {
+          showToast(error instanceof Error ? error.message : '无法打开文件链接');
         }
-      } else if (route === '/local') {
-        setSection({ kind: 'local' });
-        setLocalFolderPath('');
-      } else if (route.startsWith('/view/')) {
-        const v = route.slice('/view/'.length).split('?')[0];
-        if (v === 'recent' || v === 'favorites' || v === 'shared' || v === 'trash') {
-          const labels = { recent: '最近使用', favorites: '收藏', shared: '与我共享', trash: '回收站' };
-          setSection({ kind: 'smart', view: v, label: labels[v] });
-          setParentId(null);
-        }
-      }
+      });
     };
 
     const bootStandalone = async () => {
@@ -281,6 +287,7 @@ export const App: React.FC = () => {
           login: existing.user.login,
         });
         setAuthState('authenticated');
+        handleDeepLinkRoute(window.location.pathname + window.location.search);
       } else {
         setAuthState('error');
         setAuthMessage('请通过 InupediaOS 工作空间打开「文件」以完成统一身份认证。');
@@ -301,13 +308,17 @@ export const App: React.FC = () => {
           unsubTheme = bindWorkspaceTheme(client, {
             adapter: shadcnAdapter(),
           });
+          let pendingRoute = boot.initialRoute;
+          let routeReady = false;
+          const activateRoute = () => {
+            routeReady = true;
+            if (pendingRoute && pendingRoute !== '/') handleDeepLinkRoute(pendingRoute);
+          };
           unsubRoute = client.navigation.onOpenRoute((route) => {
-            if (route) handleDeepLinkRoute(route);
+            if (!route) return;
+            pendingRoute = route;
+            if (routeReady) handleDeepLinkRoute(route);
           });
-
-          if (boot.initialRoute && boot.initialRoute !== '/') {
-            handleDeepLinkRoute(boot.initialRoute);
-          }
 
           let hostUser: SdkUserSummary | null = null;
           if (boot.capabilities.includes('session:summary')) {
@@ -331,6 +342,7 @@ export const App: React.FC = () => {
               login: existing.user.login,
             });
             setAuthState('authenticated');
+            activateRoute();
             return;
           }
 
@@ -350,6 +362,7 @@ export const App: React.FC = () => {
               login: redeemed.user.login,
             });
             setAuthState('authenticated');
+            activateRoute();
           } else {
             setAuthState('error');
             setAuthMessage('文件服务统一认证兑换失败，请刷新或重新打开应用。');
@@ -366,20 +379,23 @@ export const App: React.FC = () => {
     return () => {
       document.removeEventListener('keydown', onKeyDown, true);
       ac.abort();
+      routeRequest.current?.abort();
       unsubTheme?.();
       unsubRoute?.();
       sdkClientRef.current?.dispose();
       sdkClientRef.current = null;
     };
-  }, []);
+  }, [navigate, showToast]);
 
   // Load authorized storage locations once authenticated
   const refreshLocations = useCallback(async () => {
     try {
-      const locs = await fetchLocations();
+      const [locs, shortcutItems] = await Promise.all([fetchLocations(), fetchFolderShortcuts()]);
       setLocations(locs);
+      setShortcuts(shortcutItems);
+      setLocationError(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '加载存储空间失败');
+      setLocationError(err instanceof Error ? err.message : '加载存储空间失败');
     }
   }, []);
 
@@ -389,45 +405,24 @@ export const App: React.FC = () => {
     }
   }, [authState, refreshLocations]);
 
-  // Load nodes for current sidebar section / folder / search / sort
-  const refreshNodes = useCallback(async () => {
-    if (authState !== 'authenticated' || section.kind === 'local') return;
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res =
-        section.kind === 'smart'
-          ? await fetchNodes({
-              view: section.view,
-              search: searchQuery,
-              sort: sortBy,
-              page: 1,
-              pageSize: 100,
-            })
-          : await fetchNodes({
-              view: 'browse',
-              locationId: section.locationId,
-              parentId,
-              search: searchQuery,
-              sort: sortBy,
-              page: 1,
-              pageSize: 100,
-            });
-      setNodes(res.items);
-      setBreadcrumbs(res.breadcrumbs);
-      setTotal(res.total);
-    } catch (err) {
-      setNodes([]);
-      setTotal(0);
-      setErrorMsg(err instanceof Error ? err.message : '加载目录失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [authState, section, parentId, searchQuery, sortBy]);
-
-  useEffect(() => {
-    void refreshNodes();
-  }, [refreshNodes]);
+  const directoryQuery = authState !== 'authenticated' || section.kind === 'local'
+    ? null
+    : {
+        view: section.kind === 'smart' ? section.view : 'browse' as const,
+        locationId: section.kind === 'location' ? section.locationId : undefined,
+        parentId,
+        focusId,
+        search: searchQuery,
+        ...(section.kind === 'smart' && section.view === 'search' ? section.filters : {}),
+        sort: sortBy,
+        pageSize: 80,
+      };
+  const { listing, loading, error: directoryError, refresh: refreshNodes, loadPrevious, loadNext, collectAll } =
+    useDirectoryListing(directoryQuery);
+  const nodes = listing?.items ?? [];
+  const breadcrumbs = listing?.breadcrumbs ?? [];
+  const total = listing?.total ?? 0;
+  const errorMsg = directoryError ?? locationError;
 
   // Debounce search input cleanly
   useEffect(() => {
@@ -470,41 +465,27 @@ export const App: React.FC = () => {
     void client.spotlight.setCommands(cmds).catch(() => {});
   }, [authState, section, currentLocation, localMount]);
 
-  const canWriteHere =
-    section.kind === 'location' && Boolean(currentLocation && !currentLocation.readOnly);
+  const canWriteHere = section.kind === 'location' && Boolean(listing?.canCreate);
 
-  // Local Computer visible entries in current subfolder
   const localVisibleEntries = useMemo(() => {
-    if (!localMount) return [];
-    const q = searchQuery.trim().toLowerCase();
-    return localMount.entries
-      .filter((entry) => {
-        if (q) return entry.name.toLowerCase().includes(q);
-        return entry.parentPath === localFolderPath;
-      })
-      .sort((a, b) => {
-        if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
-  }, [localMount, localFolderPath, searchQuery]);
+    const text = searchQuery.trim().toLowerCase();
+    return (localLocations.listing?.entries ?? [])
+      .filter((entry) => !text || entry.name.toLowerCase().includes(text))
+      .sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1);
+  }, [localLocations.listing, searchQuery]);
 
   const openRemotePreview = useCallback(
-    (node: FileNode) => {
+    (node: FileNode, mode: 'quick' | 'document' = 'quick') => {
+      if (!node.capabilities.includes('open')) {
+        showToast('此项目当前无法打开。');
+        return;
+      }
       if (node.kind === 'folder') {
-        if (section.kind === 'location') {
-          setParentId(node.id);
-          setSelectedId(null);
-        } else {
-          setSection({ kind: 'location', locationId: node.locationId });
-          setParentId(node.id);
-          setSelectedId(null);
-        }
+        navigate({ kind: 'location', locationId: node.locationId, parentId: node.id });
         return;
       }
-      if (node.status === 'missing') {
-        showToast('该外部文件已从 NAS 移动或删除，请点击「同步刷新」更新索引。');
-        return;
-      }
+      setLocalObjectUrl(null);
+      setPreviewMode(mode);
       const locName = locations.find((l) => l.id === node.locationId)?.name ?? node.locationId;
       setPreviewTarget({
         id: node.id,
@@ -513,27 +494,28 @@ export const App: React.FC = () => {
         mimeType: node.mimeType,
         sizeBytes: node.sizeBytes,
         sourceLabel: node.readOnly ? `${locName} · 只读` : locName,
-        readOnly: node.readOnly,
+        readOnly: !node.capabilities.includes('rename'),
         contentUrl: getFileContentUrl(node.id, false),
         downloadUrl: getFileContentUrl(node.id, true),
+        officePreviewUrl: resolveFileHandler(node.extension, node.mimeType)?.renderer === 'office'
+          ? `/api/v1/files/${encodeURIComponent(node.id)}/preview/office` : undefined,
         resourceRefJson: JSON.stringify(node.resourceRef, null, 2),
         sha256: node.sha256,
       });
     },
-    [locations, section.kind, showToast]
+    [locations, navigate, showToast]
   );
 
   const openLocalPreview = useCallback(
-    (entry: LocalEntry) => {
+    (entry: LocalEntry, mode: 'quick' | 'document' = 'quick') => {
       if (entry.kind === 'folder') {
-        setLocalFolderPath(entry.relativePath);
-        setSelectedId(null);
+        navigateLocal(entry.relativePath);
         return;
       }
       if (!entry.file) return;
-      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
       const url = URL.createObjectURL(entry.file);
       setLocalObjectUrl(url);
+      setPreviewMode(mode);
       setPreviewTarget({
         id: entry.id,
         name: entry.name,
@@ -547,78 +529,20 @@ export const App: React.FC = () => {
         localFile: entry.file,
       });
     },
-    [localObjectUrl]
+    [navigateLocal]
   );
 
-  // Space key -> macOS Quick Look; Enter -> open selected item
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (previewTarget || folderDialogOpen || renameTarget || shareTarget) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if (section.kind === 'local') {
-        const cur = localVisibleEntries.find((item) => item.id === selectedId);
-        if (e.key === ' ' && cur) {
-          e.preventDefault();
-          if (cur.kind === 'file') openLocalPreview(cur);
-        } else if (e.key === 'Enter' && cur) {
-          e.preventDefault();
-          openLocalPreview(cur);
-        }
-        return;
-      }
-
-      const idx = nodes.findIndex((n) => n.id === selectedId);
-      if (e.key === 'ArrowDown' && nodes.length > 0) {
-        e.preventDefault();
-        setSelectedId(nodes[Math.min(nodes.length - 1, idx + 1)]!.id);
-      } else if (e.key === 'ArrowUp' && nodes.length > 0) {
-        e.preventDefault();
-        setSelectedId(nodes[Math.max(0, idx <= 0 ? 0 : idx - 1)]!.id);
-      } else if (e.key === ' ' && idx >= 0) {
-        e.preventDefault();
-        const item = nodes[idx]!;
-        if (item.kind === 'file') openRemotePreview(item);
-      } else if (e.key === 'Enter' && idx >= 0) {
-        e.preventDefault();
-        openRemotePreview(nodes[idx]!);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [
-    nodes,
-    localVisibleEntries,
-    selectedId,
-    section.kind,
-    previewTarget,
-    folderDialogOpen,
-    renameTarget,
-    shareTarget,
-    openRemotePreview,
-    openLocalPreview,
-  ]);
-
-  const handleUploadFiles = async (files: FileList | File[]) => {
+  const uploads = useUploads(() => {
+    void Promise.all([refreshNodes(), refreshLocations()]);
+  });
+  const handleUploadFiles = (files: FileList | File[], directory = false) => {
     if (!canWriteHere || section.kind !== 'location') {
-      showToast('当前位置为只读或不支持直接上传，请切换到可写空间。');
+      showToast('请选择可写目录后上传。');
       return;
     }
-    const list = Array.from(files);
-    if (list.length === 0) return;
-    setLoading(true);
-    try {
-      for (const file of list) {
-        await uploadFile({ locationId: section.locationId, parentId, file });
-      }
-      showToast(`已成功上传 ${list.length} 个文件`);
-      await Promise.all([refreshNodes(), refreshLocations()]);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '上传失败');
-    } finally {
-      setLoading(false);
-    }
+    if (!files.length) return;
+    uploads.enqueue(files, { locationId: section.locationId, parentId }, directory);
+    showToast(`已加入上传队列，共 ${files.length} 个文件`);
   };
 
   const handleCreateFolderSubmit = async (e: React.FormEvent) => {
@@ -663,17 +587,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleTrashOrPurge = async (node: FileNode, permanent = false) => {
-    try {
-      await deleteNode(node.id, permanent);
-      showToast(permanent ? '已彻底删除' : '已移至回收站');
-      setSelectedId(null);
-      await Promise.all([refreshNodes(), refreshLocations()]);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '删除失败');
-    }
-  };
-
   const handleRestore = async (node: FileNode) => {
     try {
       await restoreNode(node.id);
@@ -684,14 +597,24 @@ export const App: React.FC = () => {
     }
   };
 
+  const mountWorkPending = locations.some(scanInProgress);
+  useEffect(() => {
+    if (!mountWorkPending) return;
+    const timer = window.setInterval(() => void refreshLocations(), 1200);
+    return () => window.clearInterval(timer);
+  }, [mountWorkPending, refreshLocations]);
+  const locationScanPhase = currentLocation?.scan?.phase;
+  const locationIndexTime = currentLocation?.lastIndexedAt;
+  useEffect(() => {
+    if (locationScanPhase === 'complete' && locationIndexTime) void refreshNodes();
+  }, [locationScanPhase, locationIndexTime, refreshNodes]);
+
   const handleSyncNas = async (locationId: string) => {
     setSyncingNas(true);
     try {
-      const res = await syncExternalLocation(locationId);
-      showToast(res.complete
-        ? `NAS 已索引 ${res.scanned} 项，缺失 ${res.missing} 项`
-        : `NAS 扫描达到上限，已索引 ${res.scanned} 项，未扫描的条目保留原状态`);
-      await Promise.all([refreshNodes(), refreshLocations()]);
+      await syncExternalLocation(locationId);
+      showToast('已加入挂载扫描队列');
+      await refreshLocations();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'NAS 同步失败');
     } finally {
@@ -703,18 +626,213 @@ export const App: React.FC = () => {
     if (supportsNativeDirectoryPicker()) {
       try {
         const mounted = await pickLocalDirectoryNative();
-        setLocalMount(mounted);
-        setLocalFolderPath('');
-        showToast(`已通过浏览器安全授权挂载本地目录：${mounted.rootName}`);
+        localLocations.addMount(mounted);
+        navigateLocal('', mounted.id);
+        showToast(`已授权读取 ${mounted.rootName}`);
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
-          showToast('本地目录授权已取消或不可用');
+          setShowDirectoryFallback(true);
+          showToast('当前环境无法授予目录访问权限，请使用兼容目录选择。');
         }
       }
     } else {
       localFallbackInputRef.current?.click();
     }
   };
+
+  const selectedSet = new Set(selectionIds);
+  const selectedNodes = [...new Map([...allSelectedNodes, ...nodes].map((node) => [node.id, node])).values()]
+    .filter((node) => selectedSet.has(node.id));
+  const selectCurrentDirectory = async () => {
+    if (section.kind === 'local') {
+      selectAll(localVisibleEntries.map((entry) => entry.id));
+      return;
+    }
+    if (selectingAll || !listing) return;
+    setSelectingAll(true);
+    try {
+      const items = nodes.length === total ? nodes : await collectAll();
+      setAllSelectedNodes(items);
+      selectAll(items.map((item) => item.id));
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        showToast(error instanceof Error ? error.message : '无法选中全部项目');
+      }
+    } finally {
+      setSelectingAll(false);
+    }
+  };
+  const currentDestination = section.kind === 'location' ? { locationId: section.locationId, parentId } : null;
+  const selectionFor = (node: FileNode) => selectionIds.includes(node.id) ? selectedNodes : [node];
+
+  const rememberFiles = (items: FileNode[], mode: Clipboard['mode']) => {
+    const transferable = items.filter((node) => node.capabilities.includes(mode));
+    if (!transferable.length) return;
+    setClipboard({ mode, items: transferable });
+    showToast(mode === 'copy' ? `已复制 ${transferable.length} 项` : `已剪切 ${transferable.length} 项`);
+  };
+
+  const transferFiles = async (
+    source: Clipboard, destination: FileDestination, policy: 'fail' | 'keepBoth' = 'fail'
+  ) => {
+    const duplicate: FileNode[] = [];
+    const failed: string[] = [];
+    const moved = new Set<string>();
+    let completed = 0;
+    for (const node of source.items) {
+      try {
+        if (source.mode === 'copy') {
+          await copyNode(node.id, destination, policy);
+        } else if (node.locationId === destination.locationId) {
+          await patchNode(node.id, { parentId: destination.parentId, conflict: policy });
+          moved.add(node.id);
+        } else if (node.capabilities.includes('relocate')) {
+          await relocateNode(node.id, destination, policy);
+          moved.add(node.id);
+        } else {
+          failed.push(`${node.name}（缺少跨空间移动权限）`);
+          continue;
+        }
+        completed += 1;
+      } catch (err) {
+        if (err instanceof FileApiError && err.code === 'DUPLICATE_NAME' && policy === 'fail') {
+          duplicate.push(node);
+        } else {
+          failed.push(node.name);
+        }
+      }
+    }
+    if (moved.size) {
+      setClipboard((previous) => {
+        if (previous?.mode !== 'move') return previous;
+        const items = previous.items.filter((item) => !moved.has(item.id));
+        return items.length ? { ...previous, items } : null;
+      });
+    }
+    if (duplicate.length) setConflicts({ clipboard: { ...source, items: duplicate }, destination });
+    if (completed || failed.length) {
+      showToast(`已${source.mode === 'move' ? '移动' : '复制'} ${completed} 项${failed.length ? `，失败 ${failed.length} 项：${failed[0]}` : ''}`);
+    }
+    if (completed) await Promise.all([refreshNodes(), refreshLocations()]);
+  };
+
+  const downloadFiles = (items: FileNode[]) => {
+    const eligible = items.filter((node) => node.capabilities.includes('download') || node.kind === 'folder' && node.capabilities.includes('open'));
+    if (!eligible.length) return;
+    if (eligible.length > 100) {
+      showToast('每个下载归档可选择最多 100 个文件或文件夹。');
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = eligible.length === 1 && eligible[0]?.kind === 'file'
+      ? getFileContentUrl(eligible[0].id, true)
+      : `/api/v1/files/archive?${new URLSearchParams({ ids: eligible.map((node) => node.id).join(',') })}`;
+    anchor.download = eligible.length === 1 && eligible[0]?.kind === 'file' ? eligible[0].name : 'SWHI-Files.zip';
+    anchor.click();
+  };
+
+  const removeFiles = async (items: FileNode[], permanent: boolean) => {
+    const action = permanent ? 'purge' : 'trash';
+    const eligible = items.filter((node) => node.capabilities.includes(action));
+    let removed = 0;
+    for (const node of eligible) {
+      try {
+        await deleteNode(node.id, permanent);
+        removed += 1;
+      } catch (err) {
+        showToast(`${node.name}：${err instanceof Error ? err.message : '删除失败'}`);
+      }
+    }
+    if (removed) {
+      showToast(`${permanent ? '已彻底删除' : '已移至回收站'} ${removed} 项`);
+      setSelectedId(null);
+      await Promise.all([refreshNodes(), refreshLocations()]);
+    }
+  };
+
+  const rowSelection = (node: FileNode, event: React.MouseEvent) => {
+    toggleSelection(node.id, nodes.map((item) => item.id), event.shiftKey, event.metaKey || event.ctrlKey);
+  };
+
+  const dragStart = (node: FileNode, event: React.DragEvent) => {
+    const dragged = selectionFor(node).filter((item) => item.capabilities.includes('move'));
+    if (!dragged.length) {
+      event.preventDefault();
+      return;
+    }
+    if (!selectionIds.includes(node.id)) setSelectedId(node.id);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(fileDragType, JSON.stringify(dragged.map((item) => item.id)));
+  };
+
+  const dropOnFolder = (target: FileNode, event: React.DragEvent) => {
+    if (!target.capabilities.includes('createChild') || !event.dataTransfer.types.includes(fileDragType)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      const ids = JSON.parse(event.dataTransfer.getData(fileDragType)) as unknown;
+      if (!Array.isArray(ids)) return;
+      const dragged = nodes.filter((node) => ids.includes(node.id) && node.capabilities.includes('move'));
+      if (dragged.length) {
+        void transferFiles({ mode: 'move', items: dragged }, { locationId: target.locationId, parentId: target.id });
+      }
+    } catch {
+      // The browser may supply unrelated drag data.
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (previewTarget || folderDialogOpen || renameTarget || shareTarget || moveTarget.length || batchRename.length ||
+          conflicts || purgeTarget.length || transfersOpen || mountsOpen || searchDialogOpen || localUploadTarget.length || event.isComposing) return;
+      if ((event.target as HTMLElement | null)?.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+      if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const back = event.key === 'ArrowLeft';
+        if (back ? canGoBack : canGoForward) {
+          event.preventDefault();
+          stepNavigation(back ? -1 : 1);
+        }
+        return;
+      }
+      if (event.metaKey || event.ctrlKey) {
+        const key = event.key.toLowerCase();
+        if (key === 'a') {
+          event.preventDefault();
+          void selectCurrentDirectory();
+        } else if (key === 'c' || key === 'x') {
+          if (selectedNodes.length) {
+            event.preventDefault();
+            rememberFiles(selectedNodes, key === 'c' ? 'copy' : 'move');
+          }
+        } else if (key === 'v' && clipboard && currentDestination && canWriteHere) {
+          event.preventDefault();
+          void transferFiles(clipboard, currentDestination);
+        }
+        return;
+      }
+
+      const local = section.kind === 'local';
+      const shown = local ? localVisibleEntries : nodes;
+      const index = shown.findIndex((item) => item.id === selectedId);
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && shown.length) {
+        event.preventDefault();
+        const next = shown[Math.min(shown.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)))]!;
+        toggleSelection(next.id, shown.map((item) => item.id), event.shiftKey, false);
+      } else if ((event.key === ' ' || event.key === 'Enter') && index >= 0) {
+        const item = shown[index]!;
+        if (event.key === ' ' && item.kind === 'folder') return;
+        event.preventDefault();
+        const mode = event.key === 'Enter' ? 'document' : 'quick';
+        if (local) openLocalPreview(item as LocalEntry, mode);
+        else openRemotePreview(item as FileNode, mode);
+      } else if (event.key === 'Delete' && selectedNodes.length) {
+        event.preventDefault();
+        void removeFiles(selectedNodes, false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const enterpriseSpaces = locations.filter((l) => l.category !== 'location');
   const externalLocations = locations.filter((l) => l.category === 'location');
@@ -744,17 +862,42 @@ export const App: React.FC = () => {
 
   const renderNodeContextMenu = (node: FileNode) => (
     <ContextMenuContent className="w-52">
-      {node.kind === 'file' && (
+      {node.capabilities.includes('preview') && (
         <ContextMenuItem onSelect={() => openRemotePreview(node)} className="gap-2">
           <Eye className="size-4" />
           快速预览
           <ContextMenuShortcut>Space</ContextMenuShortcut>
         </ContextMenuItem>
       )}
-      <ContextMenuItem onSelect={() => void handleToggleFavorite(node)} className="gap-2">
+      {node.capabilities.includes('favorite') && <ContextMenuItem onSelect={() => void handleToggleFavorite(node)} className="gap-2">
         <Star className={cn('size-4', node.isFavorite && 'fill-amber-400 text-amber-400')} />
         {node.isFavorite ? '取消收藏' : '加入收藏'}
-      </ContextMenuItem>
+      </ContextMenuItem>}
+      {node.kind === 'folder' && node.capabilities.includes('open') && (
+        <ContextMenuItem onSelect={() => {
+          const enabled = !shortcuts.some((item) => item.id === node.id);
+          void updateFolderShortcut(node.id, enabled).then(refreshLocations)
+            .catch((error: unknown) => showToast(error instanceof Error ? error.message : '无法更新快捷方式'));
+        }}>
+          {shortcuts.some((item) => item.id === node.id) ? '移除文件夹快捷方式' : '添加文件夹快捷方式'}
+        </ContextMenuItem>
+      )}
+      <ContextMenuSeparator />
+      {node.capabilities.includes('copy') && (
+        <ContextMenuItem onSelect={() => rememberFiles(selectionFor(node), 'copy')}>复制<ContextMenuShortcut>Ctrl/Cmd+C</ContextMenuShortcut></ContextMenuItem>
+      )}
+      {node.capabilities.includes('move') && (
+        <>
+          <ContextMenuItem onSelect={() => rememberFiles(selectionFor(node), 'move')}>剪切<ContextMenuShortcut>Ctrl/Cmd+X</ContextMenuShortcut></ContextMenuItem>
+          <ContextMenuItem onSelect={() => setMoveTarget(selectionFor(node).filter((item) => item.capabilities.includes('move')))}>移动到…</ContextMenuItem>
+        </>
+      )}
+      {clipboard && node.capabilities.includes('createChild') && (
+        <ContextMenuItem onSelect={() => void transferFiles(clipboard, { locationId: node.locationId, parentId: node.id })}>粘贴到此目录</ContextMenuItem>
+      )}
+      {node.capabilities.includes('copy') && currentDestination && canWriteHere && (
+        <ContextMenuItem onSelect={() => void transferFiles({ mode: 'copy', items: selectionFor(node) }, currentDestination, 'keepBoth')}>创建副本</ContextMenuItem>
+      )}
       <ContextMenuItem
         className="gap-2"
         onSelect={() => {
@@ -767,30 +910,22 @@ export const App: React.FC = () => {
         <Copy className="size-4" />
         复制资源引用
       </ContextMenuItem>
-      {node.kind === 'file' && !node.readOnly && !node.sharedBy && node.status === 'active' && (
+      {node.capabilities.includes('share') && (
         <ContextMenuItem className="gap-2" onSelect={() => setShareTarget(node)}>
           <Share2 className="size-4" />
           管理共享…
         </ContextMenuItem>
       )}
-      {node.kind === 'file' && (
-        <ContextMenuItem
-          className="gap-2"
-          onSelect={() => {
-            const a = document.createElement('a');
-            a.href = getFileContentUrl(node.id, true);
-            a.download = node.name;
-            a.click();
-          }}
-        >
+      {(node.capabilities.includes('download') || node.kind === 'folder' && node.capabilities.includes('open')) && (
+        <ContextMenuItem className="gap-2" onSelect={() => downloadFiles(selectionFor(node))}>
           <Download className="size-4" />
           下载到本地
         </ContextMenuItem>
       )}
-      {!node.readOnly && (
+      {(node.capabilities.includes('rename') || node.capabilities.includes('trash')) && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem
+          {node.capabilities.includes('rename') && <ContextMenuItem
             className="gap-2"
             onSelect={() => {
               setRenameTarget(node);
@@ -799,14 +934,14 @@ export const App: React.FC = () => {
           >
             <Pencil className="size-4" />
             重命名…
-          </ContextMenuItem>
-          <ContextMenuItem
-            onSelect={() => void handleTrashOrPurge(node, false)}
+          </ContextMenuItem>}
+          {node.capabilities.includes('trash') && <ContextMenuItem
+            onSelect={() => void removeFiles(selectionFor(node), false)}
             className="gap-2 text-danger focus:bg-danger-soft focus:text-danger"
           >
             <Trash2 className="size-4" />
             移至回收站
-          </ContextMenuItem>
+          </ContextMenuItem>}
         </>
       )}
     </ContextMenuContent>
@@ -834,9 +969,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setSection({ kind: 'location', locationId: 'space.personal' });
-                setParentId(null);
-                setSelectedId(null);
+                navigate(personalRoot);
               }}
               className="cursor-pointer transition-colors hover:text-foreground"
             >
@@ -854,7 +987,7 @@ export const App: React.FC = () => {
                 <BreadcrumbLink asChild className="text-muted-foreground">
                   <button
                     type="button"
-                    onClick={() => setLocalFolderPath('')}
+                    onClick={() => navigateLocal()}
                     className="cursor-pointer truncate transition-colors hover:text-foreground"
                   >
                     本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
@@ -886,7 +1019,7 @@ export const App: React.FC = () => {
                         <BreadcrumbLink asChild className="text-muted-foreground">
                           <button
                             type="button"
-                            onClick={() => setLocalFolderPath(targetPath)}
+                            onClick={() => navigateLocal(targetPath)}
                             className="cursor-pointer truncate transition-colors hover:text-foreground"
                           >
                             {seg}
@@ -919,8 +1052,7 @@ export const App: React.FC = () => {
                         type="button"
                         onClick={() => {
                           if (section.kind === 'location') {
-                            setParentId(crumb.id);
-                            setSelectedId(null);
+                            if (section.kind === 'location') navigate({ kind: 'location', locationId: section.locationId, parentId: crumb.id });
                           }
                         }}
                         className="cursor-pointer truncate transition-colors hover:text-foreground"
@@ -954,6 +1086,17 @@ export const App: React.FC = () => {
         }}
       />
       <input
+        ref={directoryUploadRef}
+        type="file"
+        multiple
+        {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+        className="hidden"
+        onChange={(event) => {
+          if (event.target.files) handleUploadFiles(event.target.files, true);
+          event.target.value = '';
+        }}
+      />
+      <input
         ref={localFallbackInputRef}
         type="file"
         multiple
@@ -963,8 +1106,8 @@ export const App: React.FC = () => {
           if (e.target.files) {
             const mounted = buildLocalMountFromFileList(e.target.files);
             if (mounted) {
-              setLocalMount(mounted);
-              setLocalFolderPath('');
+              localLocations.addMount(mounted);
+              navigateLocal('', mounted.id);
               showToast(`已载入本地目录视图：${mounted.rootName}（原件仅在本地浏览，未上传服务器）`);
             }
             e.target.value = '';
@@ -979,9 +1122,7 @@ export const App: React.FC = () => {
         appIcon={<FolderOpen size={18} strokeWidth={2} aria-hidden="true" />}
         storageKey="swhi-files-sidebar-collapsed"
         onBrandClick={() => {
-          setSection({ kind: 'location', locationId: 'space.personal' });
-          setParentId(null);
-          setSelectedId(null);
+          navigate(personalRoot);
         }}
         user={
           userSummary
@@ -991,14 +1132,26 @@ export const App: React.FC = () => {
               }
             : null
         }
-        breadcrumb={breadcrumbNode}
+        breadcrumb={
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1">
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="后退" disabled={!canGoBack} onClick={() => stepNavigation(-1)}>
+                <ChevronLeft className="size-4" />
+              </Button>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="前进" disabled={!canGoForward} onClick={() => stepNavigation(1)}>
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+            {breadcrumbNode}
+          </div>
+        }
         authBadge={{
           label: 'SWHI 统一认证',
           tone: 'success',
           testId: 'files-auth-badge',
         }}
         onDragOver={(e) => {
-          if (!canWriteHere) return;
+          if (!canWriteHere || !e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();
           setDragOver(true);
         }}
@@ -1030,14 +1183,27 @@ export const App: React.FC = () => {
                   icon={<Icon size={16} aria-hidden="true" />}
                   label={label}
                   onClick={() => {
-                    setSection({ kind: 'smart', view, label });
-                    setParentId(null);
-                    setSelectedId(null);
+                    navigate({ kind: 'smart', view, label: smartViewLabels[view] });
                     closeMobile?.();
                   }}
                 />
               ))}
             </AppShellNavGroup>
+
+            {shortcuts.length > 0 && (
+              <AppShellNavGroup label="文件夹快捷方式" collapsed={collapsed}>
+                {shortcuts.map((shortcut) => (
+                  <AppShellNavItem key={shortcut.id} testId={`sidebar-shortcut-${shortcut.id}`}
+                    active={parentId === shortcut.id} collapsed={collapsed}
+                    indicatorGroup={`files-nav-${closeMobile ? 'mobile' : 'desktop'}`}
+                    icon={<FolderOpen className="size-4" />} label={shortcut.name}
+                    onClick={() => {
+                      navigate({ kind: 'location', locationId: shortcut.locationId, parentId: shortcut.id });
+                      closeMobile?.();
+                    }} />
+                ))}
+              </AppShellNavGroup>
+            )}
 
             <AppShellNavGroup label="企业空间" collapsed={collapsed}>
               {enterpriseSpaces.map((loc) => (
@@ -1051,9 +1217,7 @@ export const App: React.FC = () => {
                   label={loc.name}
                   count={loc.itemCount}
                   onClick={() => {
-                    setSection({ kind: 'location', locationId: loc.id });
-                    setParentId(null);
-                    setSelectedId(null);
+                    navigate({ kind: 'location', locationId: loc.id });
                     closeMobile?.();
                   }}
                 />
@@ -1072,9 +1236,7 @@ export const App: React.FC = () => {
                   label={loc.name}
                   badge={<ToneBadge tone="neutral">只读</ToneBadge>}
                   onClick={() => {
-                    setSection({ kind: 'location', locationId: loc.id });
-                    setParentId(null);
-                    setSelectedId(null);
+                    navigate({ kind: 'location', locationId: loc.id });
                     closeMobile?.();
                   }}
                 />
@@ -1093,8 +1255,7 @@ export const App: React.FC = () => {
                   ) : undefined
                 }
                 onClick={() => {
-                  setSection({ kind: 'local' });
-                  setSelectedId(null);
+                  navigate({ kind: 'local' });
                   closeMobile?.();
                 }}
               />
@@ -1122,11 +1283,11 @@ export const App: React.FC = () => {
                   type="button"
                   variant="outline"
                   data-testid="nas-sync-button"
-                  disabled={syncingNas}
+                  disabled={syncingNas || scanInProgress(currentLocation)}
                   onClick={() => void handleSyncNas(currentLocation.id)}
                 >
                   <RefreshCw className={cn('size-4', syncingNas && 'animate-spin')} />
-                  同步 NAS
+                  {scanInProgress(currentLocation) ? '正在索引' : '同步 NAS'}
                 </Button>
               )}
 
@@ -1150,10 +1311,48 @@ export const App: React.FC = () => {
                     <Upload className="size-4" />
                     上传文件
                   </Button>
+                  <Button type="button" variant="outline" onClick={() => directoryUploadRef.current?.click()}>
+                    上传文件夹
+                  </Button>
                 </>
               )}
 
-              {selectedNode && selectedNode.kind === 'file' && (
+              <Button type="button" variant="outline" onClick={() => setSearchDialogOpen(true)}>高级搜索</Button>
+              <Button type="button" variant="outline" onClick={() => setMountsOpen(true)}>存储位置</Button>
+              <Button type="button" variant="outline" onClick={() => setTransfersOpen(true)}>
+                文件传输{uploads.tasks.filter((task) => task.status === 'uploading' || task.status === 'queued').length
+                  ? ` · ${uploads.tasks.filter((task) => task.status === 'uploading' || task.status === 'queued').length}`
+                  : ''}
+              </Button>
+              {section.kind === 'local' && localVisibleEntries.some((entry) => selectionIds.includes(entry.id) && entry.file) && (
+                <Button type="button" variant="outline" onClick={() => setLocalUploadTarget(
+                  localVisibleEntries.flatMap((entry) => selectionIds.includes(entry.id) && entry.file ? [entry.file] : [])
+                )}>上传所选本地文件…</Button>
+              )}
+              {clipboard && currentDestination && canWriteHere && (
+                <Button type="button" variant="outline" onClick={() => void transferFiles(clipboard, currentDestination)}>
+                  粘贴 {clipboard.items.length} 项
+                </Button>
+              )}
+              {section.kind !== 'local' && nodes.length > 0 && (
+                <Button type="button" variant="outline" disabled={selectingAll} onClick={() => void selectCurrentDirectory()}>{selectingAll ? '正在选择…' : '全选'}</Button>
+              )}
+              {selectedNodes.filter((node) => node.capabilities.includes('rename')).length > 1 && (
+                <Button type="button" variant="outline" onClick={() => setBatchRename(selectedNodes.filter((node) => node.capabilities.includes('rename')))}>
+                  批量重命名…
+                </Button>
+              )}
+              {selectedNodes.length > 1 && (
+                <Button type="button" variant="outline" onClick={() => downloadFiles(selectedNodes)}>下载所选项目</Button>
+              )}
+              {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('trash')) && (
+                <Button type="button" variant="outline" onClick={() => void removeFiles(selectedNodes, false)}>移至回收站</Button>
+              )}
+              {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('purge')) && (
+                <Button type="button" variant="outline" onClick={() => setPurgeTarget(selectedNodes.filter((node) => node.capabilities.includes('purge')))}>彻底删除…</Button>
+              )}
+
+              {selectedNode?.capabilities.includes('preview') && (
                 <Button
                   type="button"
                   variant="secondary"
@@ -1212,7 +1411,7 @@ export const App: React.FC = () => {
                 {section.kind !== 'local' && (
                   <Select
                     value={sortBy}
-                    onValueChange={(val) => setSortBy(val as 'name' | 'updated' | 'size')}
+                    onValueChange={(val) => setSortBy(val as 'name' | 'updated' | 'size' | 'relevance')}
                   >
                     <SelectTrigger
                       aria-label="排序方式"
@@ -1222,6 +1421,7 @@ export const App: React.FC = () => {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent align="start">
+                      {section.kind === 'smart' && section.view === 'search' && <SelectItem value="relevance">相关性</SelectItem>}
                       <SelectItem value="name">按名称</SelectItem>
                       <SelectItem value="updated">按更新时间</SelectItem>
                       <SelectItem value="size">按大小</SelectItem>
@@ -1252,7 +1452,36 @@ export const App: React.FC = () => {
             <div className="flex min-h-[380px] flex-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 {section.kind === 'local' ? (
-                  !localMount ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+                      <select aria-label="本地位置" value={localMount?.id ?? ''}
+                        onChange={(event) => navigate({ kind: 'local', mountId: event.target.value || undefined })}
+                        className="h-9 min-w-40 rounded-md border border-input bg-background px-2">
+                        <option value="">本地位置</option>
+                        {localLocations.mounts.map((item) => <option key={item.id} value={item.id}>{item.rootName}{item.mode === 'snapshot' ? '（本次选择）' : ''}</option>)}
+                      </select>
+                      <Button type="button" variant="outline" size="sm" onClick={() => void handleConnectLocalDirectory()}>添加本地目录</Button>
+                      {supportsNativeDirectoryPicker() && <Button type="button" variant="outline" size="sm"
+                        onClick={() => localFallbackInputRef.current?.click()}>兼容目录选择</Button>}
+                      {localMount?.mode === 'native' && <Button type="button" variant="ghost" size="sm" onClick={localLocations.refresh}>刷新目录</Button>}
+                      {localMount && <Button type="button" variant="ghost" size="sm" onClick={() => {
+                        void localLocations.removeMount(localMount);
+                        navigate({ kind: 'local' });
+                      }}>移除位置</Button>}
+                    </div>
+                    {localLocations.listing?.error && (
+                      <div role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-danger">
+                        {localLocations.listing.error}
+                        {localMount && localLocations.listing.requiresPermission && (
+                          <Button type="button" size="sm" onClick={() => void requestLocalDirectoryPermission(localMount)
+                            .then((allowed) => allowed ? localLocations.refresh() : showToast('目录仍需授权'))
+                            .catch(() => showToast('可使用兼容目录选择重新打开此目录'))}>
+                            重新授权
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    {                  !localMount ? (
                     <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
                       <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
                         <Laptop className="size-6" />
@@ -1275,6 +1504,13 @@ export const App: React.FC = () => {
                           ? '授权打开本地文件夹（File System Access API）'
                           : '选择本地文件夹浏览（兼容模式 · 原件不上传）'}
                       </Button>
+                      {supportsNativeDirectoryPicker() && (
+                        <Button type="button" variant="outline" className="mt-2"
+                          autoFocus={showDirectoryFallback}
+                          onClick={() => localFallbackInputRef.current?.click()}>
+                          选择目录（兼容模式）
+                        </Button>
+                      )}
                       <p className="mt-3 text-supporting text-muted-foreground">
                         {supportsNativeDirectoryPicker()
                           ? '当前浏览器支持原生目录句柄授权。'
@@ -1287,7 +1523,7 @@ export const App: React.FC = () => {
                         <span className="text-muted-foreground">
                           已载入本地目录{' '}
                           <strong className="font-medium text-foreground">{localMount.rootName}</strong>（
-                          {localMount.mode === 'fs_access_api' ? '原生目录授权' : '目录兼容视图'} ·
+                          {localMount.mode === 'native' ? '已授权 · 只读' : '本次选择 · 只读'} ·
                           原件保留在本地）
                         </span>
                         <Button
@@ -1313,8 +1549,8 @@ export const App: React.FC = () => {
                             <TableRow
                               key={entry.id}
                               data-state={selectedId === entry.id ? 'selected' : undefined}
-                              onClick={() => setSelectedId(entry.id)}
-                              onDoubleClick={() => openLocalPreview(entry)}
+                              onClick={(event) => toggleSelection(entry.id, localVisibleEntries.map((item) => item.id), event.shiftKey, event.metaKey || event.ctrlKey)}
+                              onDoubleClick={() => openLocalPreview(entry, 'document')}
                               className="cursor-pointer"
                             >
                               <TableCell className="font-medium">
@@ -1335,7 +1571,8 @@ export const App: React.FC = () => {
                         </TableBody>
                       </Table>
                     </div>
-                  )
+                  )}
+                  </>
                 ) : loading && nodes.length === 0 ? (
                   <div className="flex flex-1 items-center justify-center py-20 text-control text-muted-foreground">
                     正在加载文件列表…
@@ -1351,291 +1588,52 @@ export const App: React.FC = () => {
                       }
                     />
                   </div>
-                ) : viewMode === 'grid' ? (
-                  <ScrollArea className="flex-1">
-                    <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                      {nodes.map((node) => {
-                        const selected = selectedId === node.id;
-                        return (
-                          <ContextMenu key={node.id}>
-                            <ContextMenuTrigger asChild>
-                              <div
-                                data-testid={`file-item-${node.name}`}
-                                onClick={() => setSelectedId(node.id)}
-                                onDoubleClick={() => openRemotePreview(node)}
-                                onContextMenu={() => setSelectedId(node.id)}
-                                className={cn(
-                                  'app-lift group flex cursor-pointer flex-col items-center rounded-2xl border p-4 text-center',
-                                  selected
-                                    ? 'border-primary bg-accent/60'
-                                    : 'border-border bg-card hover:border-input'
-                                )}
-                              >
-                                <div className="relative mb-3 flex size-12 items-center justify-center rounded-xl bg-surface-secondary">
-                                  <FileGlyph
-                                    kind={node.kind}
-                                    extension={node.extension}
-                                    className="size-7"
-                                  />
-                                  {node.isFavorite && (
-                                    <Star className="absolute -right-1 -top-1 size-3.5 fill-amber-400 text-amber-400" />
-                                  )}
-                                </div>
-                                <div className="w-full truncate text-control font-medium text-foreground">
-                                  {node.name}
-                                </div>
-                                <div className="tabular mt-1 text-supporting text-muted-foreground">
-                                  {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
-                                  {node.readOnly ? ' · 只读' : ''}
-                                </div>
-                              </div>
-                            </ContextMenuTrigger>
-                            {renderNodeContextMenu(node)}
-                          </ContextMenu>
-                        );
-                      })}
-                    </div>
-                  </ScrollArea>
                 ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>名称</TableHead>
-                        <TableHead className="hidden w-28 md:table-cell">大小</TableHead>
-                        <TableHead className="hidden w-36 lg:table-cell">类型 / 状态</TableHead>
-                        <TableHead className="hidden w-40 sm:table-cell">更新时间</TableHead>
-                        <TableHead className="w-32 text-right">操作</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {nodes.map((node) => {
-                        const selected = selectedId === node.id;
-                        return (
-                          <ContextMenu key={node.id}>
-                            <ContextMenuTrigger asChild>
-                              <TableRow
-                                data-testid={`file-row-${node.name}`}
-                                data-state={selected ? 'selected' : undefined}
-                                onClick={() => setSelectedId(node.id)}
-                                onDoubleClick={() => openRemotePreview(node)}
-                                onContextMenu={() => setSelectedId(node.id)}
-                                className="cursor-pointer"
-                              >
-                                <TableCell className="font-medium">
-                                  <div className="flex min-w-0 items-center gap-2.5">
-                                    <FileGlyph kind={node.kind} extension={node.extension} />
-                                    <span className="truncate">{node.name}</span>
-                                    {node.isFavorite && (
-                                      <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                                    )}
-                                    {node.status === 'missing' && (
-                                      <ToneBadge tone="danger">已移动或缺失</ToneBadge>
-                                    )}
-                                    {node.sharedBy && (
-                                      <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>
-                                    )}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="tabular hidden font-mono text-supporting text-muted-foreground md:table-cell">
-                                  {node.kind === 'folder' ? '—' : formatBytes(node.sizeBytes)}
-                                </TableCell>
-                                <TableCell className="hidden text-supporting text-muted-foreground lg:table-cell">
-                                  <div className="flex items-center gap-1.5">
-                                    <span>
-                                      {node.kind === 'folder'
-                                        ? '文件夹'
-                                        : node.extension
-                                          ? node.extension.toUpperCase()
-                                          : '文件'}
-                                    </span>
-                                    {node.readOnly && <ToneBadge tone="neutral">只读</ToneBadge>}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="tabular hidden text-supporting text-muted-foreground sm:table-cell">
-                                  {new Date(node.updatedAt).toLocaleString('zh-CN', {
-                                    month: '2-digit',
-                                    day: '2-digit',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </TableCell>
-                                <TableCell
-                                  className="text-right"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <div className="inline-flex items-center gap-0.5">
-                                    {node.status === 'trashed' ? (
-                                      <>
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="icon-xs"
-                                          title="恢复"
-                                          onClick={() => void handleRestore(node)}
-                                          className="text-primary hover:text-primary"
-                                        >
-                                          <RotateCcw className="size-4" />
-                                        </Button>
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="icon-xs"
-                                          title="彻底删除"
-                                          onClick={() => void handleTrashOrPurge(node, true)}
-                                          className="text-danger hover:bg-danger-soft hover:text-danger"
-                                        >
-                                          <Trash2 className="size-4" />
-                                        </Button>
-                                      </>
-                                    ) : (
-                                      <>
-                                        {node.kind === 'file' && (
-                                          <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            title="快速预览 (Space)"
-                                            onClick={() => openRemotePreview(node)}
-                                            className="text-muted-foreground hover:text-primary"
-                                          >
-                                            <Eye className="size-4" />
-                                          </Button>
-                                        )}
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="icon-xs"
-                                          title={node.isFavorite ? '取消收藏' : '收藏'}
-                                          onClick={() => void handleToggleFavorite(node)}
-                                          className="text-muted-foreground hover:text-amber-500"
-                                        >
-                                          <Star
-                                            className={cn(
-                                              'size-4',
-                                              node.isFavorite && 'fill-amber-400 text-amber-400'
-                                            )}
-                                          />
-                                        </Button>
-                                        {!node.readOnly && (
-                                          <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            title="移至回收站"
-                                            onClick={() => void handleTrashOrPurge(node, false)}
-                                            className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
-                                          >
-                                            <Trash2 className="size-4" />
-                                          </Button>
-                                        )}
-                                      </>
-                                    )}
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            </ContextMenuTrigger>
-                            {renderNodeContextMenu(node)}
-                          </ContextMenu>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
+                  <NodesBrowser nodes={nodes} mode={viewMode === 'grid' ? 'grid' : 'list'}
+                    selected={selectionIds} activeId={selectedId} total={total}
+                    onSelect={rowSelection} onOpen={(node) => openRemotePreview(node, 'document')}
+                    onContextSelect={(node) => { if (!selectionIds.includes(node.id)) setSelectedId(node.id); }}
+                    onDragStart={dragStart} onDrop={dropOnFolder}
+                    renderMenu={renderNodeContextMenu}
+                    onPreview={openRemotePreview} onFavorite={(node) => void handleToggleFavorite(node)}
+                    onTrash={(node) => void removeFiles([node], false)} onPurge={(node) => setPurgeTarget([node])}
+                    onRestore={(node) => void handleRestore(node)} />
                 )}
               </div>
 
-              {/* Right Split Inspector Column */}
               {viewMode === 'split' && selectedNode && (
-                <aside className="hidden w-72 shrink-0 flex-col border-l border-border/80 bg-surface-secondary/50 p-4 text-supporting lg:flex">
-                  <div className="flex flex-col items-center rounded-xl border border-border/70 bg-card p-5 text-center shadow-soft">
-                    <FileGlyph
-                      kind={selectedNode.kind}
-                      extension={selectedNode.extension}
-                      className="size-10"
-                    />
-                    <div className="mt-2.5 break-all text-control font-semibold text-foreground">
-                      {selectedNode.name}
-                    </div>
-                    <div className="tabular mt-1 text-supporting text-muted-foreground">
-                      {selectedNode.kind === 'folder' ? '文件夹' : formatBytes(selectedNode.sizeBytes)}
-                    </div>
-                  </div>
-
-                  <dl className="mt-4 space-y-2.5 text-supporting">
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">资源 ID</dt>
-                      <dd className="truncate font-mono text-foreground">
-                        {selectedNode.resourceRef.resourceId}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">路径</dt>
-                      <dd className="truncate font-mono text-foreground">
-                        {selectedNode.virtualPath}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">访问权限</dt>
-                      <dd className="text-foreground">
-                        {selectedNode.readOnly ? '外部只读挂载' : '系统托管读写'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">处理器</dt>
-                      <dd className="truncate text-foreground">
-                        {selectedNode.kind === 'folder'
-                          ? '目录浏览'
-                          : resolveFileHandler(selectedNode.extension, selectedNode.mimeType)?.handler
-                              .label ?? '通用下载'}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div className="mt-auto space-y-2 pt-4">
-                    {selectedNode.kind === 'file' && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => openRemotePreview(selectedNode)}
-                        className="w-full"
-                      >
-                        <Eye className="size-4" />
-                        快速预览 (Space)
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        void navigator.clipboard
-                          ?.writeText(JSON.stringify(selectedNode.resourceRef))
-                          .then(() => showToast('已复制 ResourceRef'))
-                          .catch(() => {});
-                      }}
-                      className="w-full"
-                    >
-                      <Copy className="size-4" />
-                      复制 ResourceRef
-                    </Button>
-                  </div>
-                </aside>
+                <FileInspector key={selectedNode.id} node={selectedNode}
+                  location={locations.find((location) => location.id === selectedNode.locationId)?.name ?? selectedNode.locationId}
+                  onPreview={() => openRemotePreview(selectedNode)}
+                  onChange={refreshNodes}
+                  onVersionUpload={(file) => {
+                    uploads.enqueue([file], { locationId: selectedNode.locationId, parentId: selectedNode.parentId }, false, selectedNode.id);
+                    setTransfersOpen(true);
+                  }} />
               )}
             </div>
+
+            {(loadPrevious || loadNext) && (
+              <div className="flex justify-center gap-2 border-t border-border px-4 py-2">
+                {loadPrevious && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadPrevious()}>加载上一页</Button>}
+                {loadNext && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadNext()}>{loading ? '正在加载…' : '加载更多'}</Button>}
+              </div>
+            )}
 
             {/* Bottom Status Footer Bar inside surface-frame (matches S01 pagination bar height) */}
             <footer className="flex h-11 shrink-0 items-center justify-between border-t border-border/80 bg-surface-secondary/50 px-4 text-supporting text-muted-foreground">
               <div className="tabular">
                 {section.kind === 'local'
                   ? `共 ${localVisibleEntries.length} 个本地项目`
-                  : `共 ${total} 个项目${selectedNode ? ` · 已选「${selectedNode.name}」` : ''}`}
+                  : `已加载 ${nodes.length} / ${total} 项${selectedNodes.length ? ` · 已选 ${selectedNodes.length} 项` : ''}`}
               </div>
               <div className="flex items-center gap-3">
                 {section.kind === 'local' ? (
                   <span>本地电脑 · 仅浏览器内读取，不上传原件</span>
                 ) : currentLocation?.mode === 'external_ro' ? (
-                  <span className="flex items-center gap-1.5 text-success">
-                    <span className="size-1.5 rounded-full bg-success" />
-                    企业 NAS 已连接 · 只读挂载
+                  <span className="flex items-center gap-1.5">
+                    {currentLocation.backing === 'mount' ? '外部挂载' : '外部目录'}
+                    {' · '}{currentLocation.status === 'online' ? '可访问' : currentLocation.status === 'offline' ? '离线' : '状态异常'} · 只读
                   </span>
                 ) : (
                   <span>SWHI-Managed · HTTP Range 流式传输已启用</span>
@@ -1698,8 +1696,112 @@ export const App: React.FC = () => {
         <FileSharingDialog key={shareTarget.id} node={shareTarget} onClose={() => setShareTarget(null)} />
       )}
 
-      {/* Quick Look Modal */}
-      <QuickLookModal target={previewTarget} onClose={() => setPreviewTarget(null)} />
+      {searchDialogOpen && (
+        <FileSearchDialog locations={locations} initialText={searchInput}
+          initialFilters={section.kind === 'smart' && section.view === 'search' ? section.filters : undefined}
+          onClose={() => setSearchDialogOpen(false)}
+          onApply={(text, filters) => {
+            navigate({ kind: 'smart', view: 'search', label: smartViewLabels.search, filters });
+            setSearchInput(text);
+            setSearchQuery(text);
+            setSortBy('relevance');
+            setSearchDialogOpen(false);
+          }} />
+      )}
+      <StorageLocationsDialog open={mountsOpen} onOpenChange={setMountsOpen} locations={locations}
+        syncing={syncingNas} onSync={(id) => void handleSyncNas(id)} onRefresh={() => void refreshLocations()} />
+      <TransferDialog open={transfersOpen} onOpenChange={setTransfersOpen} tasks={uploads.tasks}
+        onCancel={uploads.cancel} onRetry={uploads.retry} onClear={uploads.clearFinished} />
+
+      {localUploadTarget.length > 0 && (
+        <DestinationDialog action="upload" locations={locations} count={localUploadTarget.length}
+          onClose={() => setLocalUploadTarget([])}
+          onMove={async (destination) => {
+            uploads.enqueue(localUploadTarget, destination);
+            showToast(`已加入上传队列，共 ${localUploadTarget.length} 个文件`);
+          }} />
+      )}
+
+      {batchRename.length > 0 && (
+        <BatchRenameDialog items={batchRename} onClose={() => setBatchRename([])} onRename={async (items) => {
+          let renamed = 0;
+          for (const { node, newName } of items) {
+            try {
+              await patchNode(node.id, { name: newName });
+              renamed += 1;
+            } catch (error) {
+              showToast(`${node.name}：${error instanceof Error ? error.message : '重命名失败'}`);
+            }
+          }
+          if (renamed) showToast(`已重命名 ${renamed} 项`);
+          await refreshNodes();
+        }} />
+      )}
+      {moveTarget.length > 0 && (
+        <DestinationDialog
+          locations={locations.filter((location) => moveTarget.every((item) => item.locationId === location.id || item.capabilities.includes('relocate')))}
+          suggested={section.kind === 'location' ? section.locationId : undefined}
+          count={moveTarget.length}
+          onClose={() => setMoveTarget([])}
+          onMove={(destination) => transferFiles({ mode: 'move', items: moveTarget }, destination)}
+        />
+      )}
+
+      <Dialog open={Boolean(conflicts)} onOpenChange={(open) => { if (!open) setConflicts(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>目标目录已有同名项目</DialogTitle>
+            <DialogDescription>{conflicts?.clipboard.items.map((item) => item.name).join('、')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConflicts(null)}>跳过同名项</Button>
+            <Button type="button" onClick={() => {
+              if (!conflicts) return;
+              void transferFiles(conflicts.clipboard, conflicts.destination, 'keepBoth');
+              setConflicts(null);
+            }}>保留两者</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={purgeTarget.length > 0} onOpenChange={(open) => { if (!open) setPurgeTarget([]); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>彻底删除 {purgeTarget.length} 项？</DialogTitle>
+            <DialogDescription>彻底删除后无法从回收站恢复。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPurgeTarget([])}>取消</Button>
+            <Button type="button" variant="destructive" onClick={() => {
+              void removeFiles(purgeTarget, true);
+              setPurgeTarget([]);
+            }}>彻底删除</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {previewMode === 'document' && previewTarget ? (
+        <Suspense fallback={<p role="status" className="fixed bottom-4 end-4">正在打开文件…</p>}>
+          <DocumentViewer target={previewTarget}
+            onClose={() => { setPreviewTarget(null); setLocalObjectUrl(null); }}
+            onImageStep={(direction) => {
+              const local = section.kind === 'local';
+              const images = (local ? localVisibleEntries : nodes).filter((item) =>
+                item.kind === 'file' && resolveFileHandler(item.extension, item.mimeType)?.renderer === 'image');
+              const current = images.findIndex((item) => item.id === previewTarget.id);
+              const target = images[current + direction];
+              if (!target) return;
+              setSelectedId(target.id);
+              if (local) openLocalPreview(target as LocalEntry, 'document');
+              else openRemotePreview(target as FileNode, 'document');
+            }} />
+        </Suspense>
+      ) : (
+        <QuickLookModal target={previewTarget} onClose={() => {
+          setPreviewTarget(null);
+          setLocalObjectUrl(null);
+        }} />
+      )}
     </>
   );
 };

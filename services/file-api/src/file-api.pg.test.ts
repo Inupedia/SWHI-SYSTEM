@@ -2,7 +2,7 @@ import fsp from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Pool } from 'pg';
 import { buildApp } from './app.js';
 import type { PlatformAuthClient, RedeemedTicketPayload } from './auth/platform-client.js';
@@ -320,10 +320,10 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       expect(res.statusCode).toBe(201);
       return res.json().node.id as string;
     };
-    const upload = async (headers: typeof admin, name: string, content: string, parentId: string) => {
+    const upload = async (headers: typeof admin, name: string, content: string, parentId: string, replaceId?: string) => {
       const boundary = 'files-integration-boundary';
       return await app.inject({
-        method: 'POST', url: `/api/v1/files/upload?locationId=space.personal&parentId=${parentId}`,
+        method: 'POST', url: `/api/v1/files/upload?locationId=space.personal&parentId=${parentId}${replaceId ? `&replaceId=${replaceId}` : ''}`,
         headers: { ...headers, 'content-type': `multipart/form-data; boundary=${boundary}` },
         payload: [
           `--${boundary}`,
@@ -356,6 +356,63 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     const objects = await fsp.readdir(path.join(config.managedStorageRoot, 'objects'), { recursive: true, withFileTypes: true });
     const managedFileCount = (await pool.query('SELECT COUNT(*)::int AS count FROM fs_nodes WHERE storage_key IS NOT NULL AND location_id <> $1', ['loc.nas.enterprise'])).rows[0].count;
     expect(objects.filter((entry) => entry.isFile())).toHaveLength(managedFileCount);
+
+    await pool.query(
+      `INSERT INTO fs_nodes (id, location_id, kind, name, virtual_path, owner_login)
+       SELECT gen_random_uuid(), 'space.personal', 'folder', 'page-fixture-' || lpad(i::text,3,'0'),
+         '/page-fixture-' || lpad(i::text,3,'0'), 'alice'
+       FROM generate_series(1, 125) i`
+    );
+    const listingUrl = '/api/v1/nodes?locationId=space.personal&search=page-fixture&pageSize=80';
+    const firstPage = await app.inject({ method: 'GET', url: listingUrl, headers: alice });
+    expect(firstPage.json()).toMatchObject({ total: 125, page: 1, canCreate: true });
+    expect(firstPage.json().items).toHaveLength(80);
+    const secondPage = await app.inject({ method: 'GET', url: listingUrl + '&page=2', headers: alice });
+    expect(secondPage.json().items).toHaveLength(45);
+    const final = secondPage.json().items.at(-1);
+    const focused = await app.inject({ method: 'GET', url: listingUrl + '&focusId=' + final.id, headers: alice });
+    expect(focused.json().page).toBe(2);
+    expect(focused.json().items.at(-1).id).toBe(final.id);
+    expect(final.capabilities).toContain('createChild');
+    const bobSpaces = await app.inject({ method: 'GET', url: '/api/v1/locations', headers: bob });
+    expect(bobSpaces.json().locations.find((item: { id: string }) => item.id === 'space.project').canCreate).toBe(false);
+
+    const copied = await app.inject({
+      method: 'POST', url: `/api/v1/nodes/${aliceFolder}/copy`, headers: alice,
+      payload: { locationId: 'space.personal', parentId: null, conflict: 'keepBoth' },
+    });
+    expect(copied.statusCode, copied.body).toBe(201);
+    expect(copied.json().name).toBe(sameName + ' 副本');
+    const copyPath = `/api/v1/nodes/${copied.json().nodeId}`;
+    const archive = await app.inject({
+      method: 'GET', url: `/api/v1/files/archive?ids=${copied.json().nodeId}`, headers: alice,
+    });
+    expect(archive.statusCode).toBe(200);
+    expect(archive.rawPayload.subarray(0, 2).toString()).toBe('PK');
+    expect(archive.rawPayload.includes(Buffer.from('child/note.html'))).toBe(true);
+    expect((await app.inject({
+      method: 'GET', url: `/api/v1/files/archive?ids=${copied.json().nodeId}`, headers: bob,
+    })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'DELETE', url: copyPath, headers: alice })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: copyPath + '?permanent=1', headers: alice })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', headers: alice, url: contentPath(aliceId) })).body).toBe('<h1>Draft</h1>');
+
+    const relocationSource = await createFolder(alice, 'relocation-source');
+    const relocationChild = await createFolder(alice, 'relocation-child', relocationSource);
+    const relocated = await app.inject({
+      method: 'POST', url: `/api/v1/nodes/${relocationSource}/relocate`, headers: alice,
+      payload: { locationId: 'space.project', parentId: null },
+    });
+    expect(relocated.statusCode, relocated.body).toBe(200);
+    expect(relocated.json().nodeId).toBe(relocationSource);
+    const movedChild = await app.inject({ method: 'GET', url: `/api/v1/nodes/${relocationChild}`, headers: alice });
+    expect(movedChild.json().node).toMatchObject({
+      locationId: 'space.project', id: relocationChild, parentId: relocationSource,
+      virtualPath: '/relocation-source/relocation-child',
+    });
+    expect(movedChild.json().node.capabilities).not.toContain('relocate');
+    const readonlyChild = await app.inject({ method: 'GET', url: `/api/v1/nodes/${relocationChild}`, headers: bob });
+    expect(readonlyChild.json().node.capabilities).not.toContain('createChild');
 
     const move = await app.inject({
       method: 'PATCH', url: `/api/v1/nodes/${aliceFolder}`, headers: alice, payload: { name: 'Renamed %_' },
@@ -391,6 +448,63 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     expect((await app.inject({ method: 'DELETE', headers: alice, url: folderPath + '?permanent=1' })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(bobId) })).body).toBe('<h1>Other draft</h1>');
 
+    const versionUpload = await upload(bob, 'note.html', '<h1>New draft</h1>', bobFolder, bobId);
+    expect(versionUpload.statusCode, versionUpload.body).toBe(201);
+    expect(versionUpload.json().node).toMatchObject({ id: bobId, version: 2 });
+    const oldContent = await app.inject({ method: 'GET', headers: bob, url: contentPath(bobId) + '?version=1' });
+    expect(oldContent.body).toBe('<h1>Other draft</h1>');
+    const restoredVersion = await app.inject({
+      method: 'POST', headers: bob, url: `/api/v1/nodes/${bobId}/versions/1/restore`,
+    });
+    expect(restoredVersion.json().version).toBe(3);
+    expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(bobId) })).body).toBe(oldContent.body);
+
+    const tag = await app.inject({
+      method: 'PUT', headers: bob, url: `/api/v1/nodes/${bobId}/tags`,
+      payload: { tags: [{ name: '待审查', color: 'blue' }] },
+    });
+    expect(tag.statusCode, tag.body).toBe(200);
+    const filter = new URLSearchParams({ view: 'search', search: 'note.html', sort: 'relevance', tag: '待审查', extension: 'html', minSize: '5' });
+    const discovered = await app.inject({ method: 'GET', headers: bob, url: '/api/v1/nodes?' + filter });
+    expect(discovered.statusCode, discovered.body).toBe(200);
+    expect(discovered.json().items).toEqual([expect.objectContaining({ id: bobId, tags: [{ name: '待审查', color: 'blue' }] })]);
+    expect((await app.inject({ method: 'GET', headers: alice, url: '/api/v1/nodes?' + filter })).json().total).toBe(0);
+
+    const resumable = await app.inject({
+      method: 'POST', url: '/api/v1/uploads', headers: bob,
+      payload: { locationId: 'space.personal', parentId: bobFolder, name: 'resumed.txt', mime: 'text/plain', sizeBytes: 11 },
+    });
+    expect(resumable.statusCode, resumable.body).toBe(201);
+    const uploadPath = `/api/v1/uploads/${resumable.json().id}`;
+    const writeChunk = (offset: number, data: string) => app.inject({
+      method: 'PATCH', url: `${uploadPath}?offset=${offset}`,
+      headers: { ...bob, 'content-type': 'application/octet-stream' }, payload: Buffer.from(data),
+    });
+    const firstChunk = await writeChunk(0, 'first ');
+    expect(firstChunk.json()).toEqual({ offset: 6 });
+    expect((await writeChunk(0, 'unused')).statusCode).toBe(409);
+    expect((await app.inject({ method: 'GET', url: uploadPath, headers: alice })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: uploadPath, headers: bob })).json().offset).toBe(6);
+    expect((await writeChunk(6, 'part!')).json()).toEqual({ offset: 11 });
+    const completeUpload = () => app.inject({ method: 'POST', url: `${uploadPath}/complete`, headers: bob, payload: {} });
+    const completed = await completeUpload();
+    expect(completed.statusCode, completed.body).toBe(200);
+    expect((await completeUpload()).json()).toEqual(completed.json());
+    expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(completed.json().nodeId) })).body).toBe('first part!');
+
+    const batchPath = path.join(config.externalNasRoot, 'batch-scan');
+    await fsp.mkdir(batchPath);
+    await Promise.all(Array.from({ length: 250 }, (_, index) => fsp.writeFile(path.join(batchPath, `entry-${index}.txt`), 'test', 'utf8')));
+    const scheduled = await app.inject({ method: 'POST', headers: admin, url: '/api/v1/locations/loc.nas.enterprise/sync' });
+    expect(scheduled.statusCode, scheduled.body).toBe(202);
+    await vi.waitFor(async () => {
+      const mounted = (await app.inject({ method: 'GET', headers: admin, url: '/api/v1/locations' })).json().locations
+        .find((item: { id: string }) => item.id === 'loc.nas.enterprise');
+      expect(mounted.status).toBe('online');
+      expect(mounted.scan?.phase).toBe('complete');
+      expect(mounted.scan.indexed).toBeGreaterThan(240);
+    }, { timeout: 10_000, interval: 150 });
+
     sessionStatuses.set('aaaa1111-1111-4111-8111-111111111111', 'locked');
     expect((await app.inject({ method: 'GET', url: '/api/v1/locations', headers: alice })).statusCode).toBe(423);
     sessionStatuses.set('aaaa1111-1111-4111-8111-111111111111', 'inactive');
@@ -416,7 +530,7 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     expect(Number(adminWidget.json().value)).toBeGreaterThan(5);
 
     await app.close();
-  });
+  }, 15_000);
   it('indexes only observed changes when a NAS scan reaches its limit', async () => {
     const root = path.join(tmpStorageDir, 'bounded-mount');
     await fsp.mkdir(root);

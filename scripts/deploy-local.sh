@@ -7,6 +7,7 @@ set -euo pipefail
 #   pnpm deploy:local                # Sync changed files, rebuild & update API + Web + S01, run migrations
 #   pnpm deploy:local:web            # Ultra-fast System shell frontend-only rebuild & hot swap
 #   pnpm deploy:local:s01            # Ultra-fast S01 app-only rebuild & hot swap
+#   pnpm deploy:local:files          # Files + Office preview and required System host / Platform updates
 #   pnpm deploy:local:api            # Ultra-fast API-only rebuild, migrate & hot swap
 #   pnpm deploy:local:sdk            # Deploy with optional independent-origin SDK test app
 #   pnpm deploy:local -- --status    # Show container status and health
@@ -312,7 +313,7 @@ EOSQL
 
 migrate_platform_api() {
   "${DC[@]}" stop platform-api || true
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_MIGRATION_URL=${MIGRATION_URL}" platform-api node services/platform-api/dist/scripts/migrate.js </dev/null
 }
 
 migrate_production_api() {
@@ -350,7 +351,7 @@ EOSQL
 migrate_file_api() {
   ensure_files_db
   "${DC[@]}" stop file-api || true
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FILES_MIGRATION_URL}" file-api node services/file-api/dist/scripts/migrate.js
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FILES_MIGRATION_URL}" file-api node services/file-api/dist/scripts/migrate.js </dev/null
   ensure_files_db
 }
 
@@ -362,16 +363,17 @@ elif [[ "$MODE" == "s01" ]]; then
   migrate_production_api
   "${DC[@]}" up -d --no-deps --force-recreate production-api s01-production
 elif [[ "$MODE" == "files" ]]; then
-  "${DC[@]}" build file-api files-web
+  "${DC[@]}" build platform-api system-web file-api files-web files-preview </dev/null
   migrate_file_api
-  "${DC[@]}" up -d --no-deps --force-recreate file-api files-web
+  migrate_platform_api
+  "${DC[@]}" up -d --no-deps --force-recreate platform-api system-web files-preview file-api files-web </dev/null
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
-  "${DC[@]}" build platform-api production-api file-api
+  "${DC[@]}" build platform-api production-api file-api files-preview
   migrate_platform_api
   migrate_production_api
   migrate_file_api
-  "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api file-api
+  "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api file-api files-preview
 else
   "${DC[@]}" up -d postgres
   "${DC[@]}" build
@@ -389,11 +391,20 @@ fi
 REMOTE_DEPLOY
 
 echo "==> [4/4] Verifying live health endpoint ..."
-ssh "$SSH_HOST" bash -s -- "$SYSTEM_PORT" <<'REMOTE_HEALTH'
+ssh "$SSH_HOST" bash -s -- "$SYSTEM_PORT" "$FILES_PORT" "$MODE" <<'REMOTE_HEALTH'
 set -euo pipefail
 SYSTEM_PORT="$1"
+FILES_PORT="$2"
+MODE="$3"
 for i in $(seq 1 30); do
   if curl -fsS "http://127.0.0.1:${SYSTEM_PORT}/health/ready" >/dev/null 2>&1; then
+    if [[ "$MODE" == "files" || "$MODE" == "all" || "$MODE" == "api" ]]; then
+      if ! curl -fsS "http://127.0.0.1:${FILES_PORT}/health/ready" >/dev/null 2>&1; then
+        sleep 1
+        continue
+      fi
+      echo "    Files health check PASSED: $(curl -fsS "http://127.0.0.1:${FILES_PORT}/health/ready")"
+    fi
     echo "    Health check PASSED: $(curl -sS "http://127.0.0.1:${SYSTEM_PORT}/health/ready")"
     exit 0
   fi

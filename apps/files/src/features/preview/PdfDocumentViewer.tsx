@@ -1,0 +1,191 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { Button, Input } from '@swhi/system-ui';
+import { ChevronLeft, ChevronRight, Printer, Search, ZoomIn, ZoomOut } from '@swhi/system-ui/icons';
+import type { PreviewTarget } from './types';
+import { PdfPageCanvas, usePdfDocument } from './PdfPreview';
+
+export async function appendPdfPrintPages(
+  pdf: PDFDocumentProxy, container: HTMLElement, signal: AbortSignal, progress: (page: number) => void
+): Promise<string[]> {
+  const urlList: string[] = [];
+  try {
+    for (let number = 1; number <= pdf.numPages; number += 1) {
+      signal.throwIfAborted();
+      progress(number);
+      const page = await pdf.getPage(number);
+      const original = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, Math.sqrt(16_000_000 / (original.width * original.height)));
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const canvasContext = canvas.getContext('2d');
+      if (!canvasContext) throw new Error('无法准备 PDF 打印页面');
+
+      const task = page.render({ canvasContext, viewport, intent: 'print' });
+      const cancel = () => task.cancel();
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        await task.promise;
+        signal.throwIfAborted();
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error(`无法准备第 ${number} 页`);
+        signal.throwIfAborted();
+        const url = URL.createObjectURL(blob);
+        urlList.push(url);
+        const paper = document.createElement('img');
+        paper.src = url;
+        paper.alt = `PDF 第 ${number} 页`;
+        paper.dataset.printPage = String(number);
+        await paper.decode();
+        container.append(paper);
+      } finally {
+        signal.removeEventListener('abort', cancel);
+        canvas.width = canvas.height = 0;
+      }
+    }
+    return urlList;
+  } catch (error) {
+    urlList.forEach((url) => URL.revokeObjectURL(url));
+    container.replaceChildren();
+    throw error;
+  }
+}
+
+export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
+  const state = usePdfDocument(target);
+  const pdf = state?.pdf;
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [query, setQuery] = useState('');
+  const [matches, setMatches] = useState<{ page: number; text: string }[]>([]);
+  const [status, setStatus] = useState('');
+  const [printing, setPrinting] = useState(false);
+  const [thumbs, setThumbs] = useState(true);
+  const search = useRef<AbortController | null>(null);
+  const print = useRef<AbortController | null>(null);
+  const cleanupPrint = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    search.current?.abort();
+    print.current?.abort();
+    cleanupPrint.current?.();
+  }, []);
+
+  const changePage = (next: number) => {
+    if (pdf && Number.isFinite(next)) setPage(Math.max(1, Math.min(pdf.numPages, Math.floor(next))));
+  };
+
+  const find = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!pdf) return;
+    search.current?.abort();
+    const request = new AbortController();
+    search.current = request;
+    const text = query.trim().toLocaleLowerCase();
+    setMatches([]);
+    if (!text) { setStatus(''); return; }
+    setStatus('正在搜索全文…');
+    const found: { page: number; text: string }[] = [];
+    try {
+      for (let i = 1; i <= pdf.numPages && !request.signal.aborted; i += 1) {
+        const content = (await (await pdf.getPage(i)).getTextContent()).items
+          .flatMap((item) => 'str' in item ? [item.str] : []).join(' ');
+        const offset = content.toLocaleLowerCase().indexOf(text);
+        if (offset >= 0) found.push({ page: i, text: content.slice(Math.max(0, offset - 24), offset + text.length + 28) });
+      }
+      if (request.signal.aborted) return;
+      setMatches(found);
+      setStatus(found.length ? `${found.length} 页有匹配` : '没有匹配项');
+      if (found[0]) setPage(found[0].page);
+    } catch {
+      if (!request.signal.aborted) setStatus('无法完成 PDF 搜索');
+    }
+  };
+
+  const printAllPages = async () => {
+    if (!pdf || printing) return;
+    const controller = new AbortController();
+    print.current = controller;
+    const root = document.createElement('section');
+    root.className = 'files-print-document';
+    document.body.append(root);
+    let urls: string[] = [];
+    const cleanup = () => {
+      window.removeEventListener('afterprint', cleanup);
+      document.body.classList.remove('files-printing');
+      root.remove();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      cleanupPrint.current = null;
+      if (!controller.signal.aborted) setPrinting(false);
+    };
+    cleanupPrint.current = cleanup;
+    setPrinting(true);
+    try {
+      urls = await appendPdfPrintPages(pdf, root, controller.signal, (through) => setStatus(`准备打印 ${through} / ${pdf.numPages} 页`));
+      controller.signal.throwIfAborted();
+      setStatus('');
+      document.body.classList.add('files-printing');
+      window.addEventListener('afterprint', cleanup, { once: true });
+      window.print();
+    } catch (err) {
+      cleanup();
+      if (!controller.signal.aborted) setStatus(err instanceof Error ? err.message : '打印准备失败');
+    }
+  };
+
+  if (state?.error) return <p role="alert" className="p-5 text-danger">{state.error}</p>;
+  if (!pdf) return <p role="status" className="p-5">正在加载 PDF…</p>;
+  const firstThumbnail = Math.floor((page - 1) / 12) * 12 + 1;
+  const thumbnails = Array.from({ length: Math.min(12, pdf.numPages - firstThumbnail + 1) }, (_, i) => firstThumbnail + i);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-1 border-b border-border p-2">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="上一页" disabled={page === 1} onClick={() => changePage(page - 1)}><ChevronLeft className="size-4" /></Button>
+        <Input type="number" aria-label="当前页" min={1} max={pdf.numPages} value={page}
+          className="w-16" onChange={(event) => changePage(Number(event.target.value))} />
+        <span className="px-1 text-sm">/ {pdf.numPages}</span>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="下一页" disabled={page === pdf.numPages} onClick={() => changePage(page + 1)}><ChevronRight className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => setZoom((old) => Math.max(0.5, old / 1.2))}><ZoomOut className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="放大" onClick={() => setZoom((old) => Math.min(3, old * 1.2))}><ZoomIn className="size-4" /></Button>
+        <Button type="button" variant="ghost" onClick={() => setThumbs(!thumbs)}>{thumbs ? '隐藏缩略图' : '显示缩略图'}</Button>
+        <Button type="button" variant="outline" disabled={printing} onClick={() => void printAllPages()}><Printer className="size-4" />打印全部页面</Button>
+        <form onSubmit={(event) => void find(event)} className="ms-auto flex items-center gap-1">
+          <Input aria-label="搜索 PDF 正文" placeholder="搜索正文" value={query} onChange={(event) => setQuery(event.target.value)} className="w-36" />
+          <Button type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search className="size-4" /></Button>
+        </form>
+      </div>
+      {status && <div role="status" className="border-b border-border px-3 py-1 text-sm text-muted-foreground">{status}</div>}
+      <div className="flex min-h-0 flex-1">
+        {thumbs && (
+          <aside aria-label="页面缩略图" className="w-28 shrink-0 overflow-auto border-e border-border p-2">
+            {thumbnails.map((item) => (
+              <button key={item} type="button" aria-label={`前往第 ${item} 页`} aria-current={item === page ? 'page' : undefined}
+                className="mb-2 block w-full rounded border border-border p-1 text-xs aria-[current=page]:border-primary"
+                onClick={() => changePage(item)}>
+                <PdfPageCanvas pdf={pdf} pageNumber={item} scale={0.1} />
+                {item}
+              </button>
+            ))}
+          </aside>
+        )}
+        <main className="min-w-0 flex-1 overflow-auto bg-secondary/35 p-4">
+          <div className="mx-auto w-fit">
+            <PdfPageCanvas pdf={pdf} pageNumber={page} scale={zoom} testId="document-pdf-canvas" />
+          </div>
+        </main>
+        {!!matches.length && (
+          <aside aria-label="搜索结果" className="w-48 shrink-0 overflow-auto border-s border-border p-2">
+            {matches.map((match) => (
+              <button type="button" key={match.page} onClick={() => changePage(match.page)}
+                className="block w-full rounded px-2 py-1.5 text-start text-sm hover:bg-accent">
+                <strong>第 {match.page} 页</strong><span className="block text-xs text-muted-foreground">{match.text}</span>
+              </button>
+            ))}
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

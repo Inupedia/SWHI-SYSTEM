@@ -13,3 +13,30 @@ body,
     display: none !important;
   }
 }
+
+.files-print-document {
+  display: none;
+}
+
+@media print {
+  body.files-printing > :not(.files-print-document) {
+    display: none !important;
+  }
+
+  body.files-printing > .files-print-document {
+    display: block;
+  }
+
+  .files-print-document img {
+    display: block;
+    max-width: 100%;
+    max-height: 95vh;
+    margin-inline: auto;
+    break-inside: avoid;
+    break-after: page;
+  }
+
+  .files-print-document img:last-child {
+    break-after: auto;
+  }
+}

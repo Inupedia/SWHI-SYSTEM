@@ -35,8 +35,11 @@ function buildSandboxAttribute(grantedApp: GrantedApp): string {
     entryOrigin !== hostOrigin
   ) {
     tokens.push('allow-same-origin');
+    if (grantedApp.manifest.id === 'files.workspace' && grantedApp.manifest.sandbox.allowFileActions) {
+      tokens.push('allow-downloads', 'allow-modals');
+    }
   }
-  // Explicitly NEVER enable allow-top-navigation, allow-popups, allow-downloads by default
+  // Navigation and popups remain blocked. Downloads and print are explicitly enabled by the audited Files manifest.
   return tokens.join(' ');
 }
 

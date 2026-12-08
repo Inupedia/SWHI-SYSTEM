@@ -7,6 +7,7 @@ export type PreviewRendererKind =
   | 'csv'
   | 'json'
   | 'text'
+  | 'office'
   | 'video'
   | 'audio'
   | 'unsupported';
@@ -127,13 +128,12 @@ export const BUILTIN_FILE_HANDLERS: ReadonlyArray<ResolvedFileHandler> = [
     renderer: 'audio',
     readyInCurrentPhase: true,
   },
-  // Planned Phase 3.2 / P1-P2 specialized engineering viewers
   {
     handler: {
-      id: 'planned.office',
+      id: 'builtin.office',
       appId: 'files.workspace',
-      label: 'Office 转换预览（规划中 · P1）',
-      extensions: ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'],
+      label: 'Office 文档查看器',
+      extensions: ['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'],
       mimeTypes: [
         'application/msword',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -145,9 +145,9 @@ export const BUILTIN_FILE_HANDLERS: ReadonlyArray<ResolvedFileHandler> = [
       capabilities: ['preview', 'open'],
       priority: 50,
     },
-    renderer: 'unsupported',
-    readyInCurrentPhase: false,
-    note: 'Office 服务端转 PDF / ONLYOFFICE 预览计划在 P1 阶段接入；当前可直接下载到本地打开。',
+    renderer: 'office',
+    readyInCurrentPhase: true,
+    note: '本地 Office 文件可在主动上传后通过文档查看器打开。',
   },
   {
     handler: {

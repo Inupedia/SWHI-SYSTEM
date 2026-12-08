@@ -1,4 +1,10 @@
 import path from 'node:path';
+import { z } from 'zod';
+
+const MountsSchema = z.record(
+  z.string().min(1).max(80),
+  z.object({ root: z.string().refine(path.isAbsolute), requireMount: z.boolean().default(true) })
+);
 
 export interface FileApiConfig {
   nodeEnv: 'development' | 'production' | 'test';
@@ -15,6 +21,9 @@ export interface FileApiConfig {
   trustedOrigins: string[];
   managedStorageRoot: string;
   externalNasRoot: string;
+  externalNasRequireMount?: boolean;
+  externalMounts?: z.infer<typeof MountsSchema>;
+  officePreviewSocket?: string;
   maxUploadBytes: number;
 }
 
@@ -58,6 +67,9 @@ export function loadFileApiConfig(): FileApiConfig {
     externalNasRoot: path.resolve(
       process.env.FILE_EXTERNAL_NAS_ROOT?.trim() || path.join(dataBase, 'Enterprise-Shared')
     ),
+    externalNasRequireMount: process.env.FILE_EXTERNAL_NAS_REQUIRE_MOUNT === '1',
+    externalMounts: MountsSchema.parse(JSON.parse(process.env.FILE_NAS_MOUNTS?.trim() || '{}')),
+    officePreviewSocket: process.env.FILE_PREVIEW_SOCKET?.trim() || undefined,
     maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 256 * 1024 * 1024),
   };
 }

@@ -1,4 +1,4 @@
-import type { FileListResponse, FileNode, StorageLocation } from '@swhi/system-contracts';
+import type { FileListResponse, FileNode, FileTag, StorageLocation } from '@swhi/system-contracts';
 
 export interface FileAuthMeResponse {
   authenticated: boolean;
@@ -98,45 +98,73 @@ export async function fetchLocations(): Promise<StorageLocation[]> {
 
 export async function syncExternalLocation(
   locationId: string
-): Promise<{ scanned: number; missing: number; complete: boolean }> {
+): Promise<{ accepted: boolean }> {
   const res = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/sync`, {
     method: 'POST',
     credentials: 'include',
     headers: writeHeaders(),
   });
-  return ensureOk<{ scanned: number; missing: number; complete: boolean }>(res, '刷新外部存储失败');
+  return ensureOk<{ accepted: boolean }>(res, '刷新外部存储失败');
 }
 
-export interface ListNodesParams {
-  view: 'browse' | 'recent' | 'favorites' | 'shared' | 'trash';
+export interface FileSearchFilters {
+  locationId?: string;
+  extension?: string;
+  kind?: 'file' | 'folder';
+  modifiedFrom?: string;
+  modifiedTo?: string;
+  minSize?: number;
+  maxSize?: number;
+  owner?: string;
+  tag?: string;
+}
+
+export interface ListNodesParams extends FileSearchFilters {
+  view: 'browse' | 'search' | 'recent' | 'favorites' | 'shared' | 'trash';
   locationId?: string;
   parentId?: string | null;
+  focusId?: string;
+  foldersOnly?: boolean;
   search?: string;
-  sort?: 'name' | 'updated' | 'size';
+  sort?: 'name' | 'updated' | 'size' | 'relevance';
   page?: number;
   pageSize?: number;
 }
 
-export async function fetchNodes(params: ListNodesParams): Promise<FileListResponse> {
+export async function fetchNodes(params: ListNodesParams, signal?: AbortSignal): Promise<FileListResponse> {
   const q = new URLSearchParams();
   q.set('view', params.view);
   if (params.locationId) q.set('locationId', params.locationId);
   if (params.parentId) q.set('parentId', params.parentId);
+  if (params.focusId) q.set('focusId', params.focusId);
+  if (params.foldersOnly) q.set('foldersOnly', '1');
   if (params.search?.trim()) q.set('search', params.search.trim());
   if (params.sort) q.set('sort', params.sort);
+  for (const field of ['extension', 'kind', 'modifiedFrom', 'modifiedTo', 'minSize', 'maxSize', 'owner', 'tag'] as const) {
+    const value = params[field];
+    if (value !== undefined && value !== '') q.set(field, String(value));
+  }
   q.set('page', String(params.page ?? 1));
   q.set('pageSize', String(params.pageSize ?? 50));
 
-  const res = await fetch(`/api/v1/nodes?${q.toString()}`, { credentials: 'include' });
+  const res = await fetch(`/api/v1/nodes?${q.toString()}`, { credentials: 'include', signal });
   return ensureOk<FileListResponse>(res, '加载文件目录失败');
+}
+
+export async function fetchNode(id: string, signal?: AbortSignal): Promise<FileNode> {
+  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}`, { credentials: 'include', signal });
+  const data = await ensureOk<{ node: FileNode }>(res, '无法打开文件链接');
+  return data.node;
 }
 
 export async function createFolder(input: {
   locationId: string;
   parentId?: string | null;
   name: string;
-}): Promise<FileNode> {
+  reuse?: boolean;
+}, signal?: AbortSignal): Promise<FileNode> {
   const res = await fetch('/api/v1/folders', {
+    signal,
     method: 'POST',
     credentials: 'include',
     headers: writeHeaders(true),
@@ -150,24 +178,63 @@ export async function uploadFile(input: {
   locationId: string;
   parentId?: string | null;
   file: File;
-}): Promise<FileNode> {
+  conflict?: 'fail' | 'keepBoth';
+  replaceId?: string;
+}, signal: AbortSignal, onProgress: (bytes: number) => void): Promise<FileNode> {
   const q = new URLSearchParams({ locationId: input.locationId });
   if (input.parentId) q.set('parentId', input.parentId);
+  if (input.conflict) q.set('conflict', input.conflict);
+  if (input.replaceId) q.set('replaceId', input.replaceId);
   const form = new FormData();
   form.append('file', input.file, input.file.name);
-  const res = await fetch(`/api/v1/files/upload?${q.toString()}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(),
-    body: form,
+
+  const res = await new Promise<Response>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    xhr.open('POST', `/api/v1/files/upload?${q.toString()}`);
+    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(writeHeaders())) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round(input.file.size * event.loaded / event.total));
+    };
+    xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+    xhr.onerror = () => reject(new Error('上传连接中断'));
+    xhr.onabort = () => reject(signal.reason ?? new DOMException('上传已取消', 'AbortError'));
+    xhr.onloadend = () => signal.removeEventListener('abort', abort);
+    signal.addEventListener('abort', abort, { once: true });
+    xhr.send(form);
   });
   const data = await ensureOk<{ node: FileNode }>(res, '上传文件失败');
   return data.node;
 }
 
+export async function copyNode(
+  id: string, destination: { locationId: string; parentId: string | null }, conflict: 'fail' | 'keepBoth' = 'fail'
+): Promise<{ nodeId: string; name: string }> {
+  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/copy`, {
+    method: 'POST', credentials: 'include', headers: writeHeaders(true),
+    body: JSON.stringify({ ...destination, conflict }),
+  });
+  return ensureOk(res, '复制文件失败');
+}
+
+export async function relocateNode(
+  id: string, destination: { locationId: string; parentId: string | null }, conflict: 'fail' | 'keepBoth'
+): Promise<void> {
+  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/relocate`, {
+    method: 'POST', credentials: 'include', headers: writeHeaders(true),
+    body: JSON.stringify({ ...destination, conflict }),
+  });
+  await ensureOk(res, '移动文件失败');
+}
+
 export async function patchNode(
   id: string,
-  patch: { name?: string; parentId?: string | null; isFavorite?: boolean }
+  patch: { name?: string; parentId?: string | null; isFavorite?: boolean; conflict?: 'fail' | 'keepBoth' }
 ): Promise<FileNode> {
   const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}`, {
     method: 'PATCH',
@@ -226,6 +293,54 @@ export async function restoreNode(id: string): Promise<void> {
   await ensureOk(res, '恢复文件失败');
 }
 
-export function getFileContentUrl(nodeId: string, download = false): string {
-  return `/api/v1/files/${encodeURIComponent(nodeId)}/content${download ? '?download=1' : ''}`;
+export interface FileVersion {
+  version: number;
+  sizeBytes: number;
+  authorLogin: string;
+  createdAt: string;
+}
+
+export async function fetchFileVersions(id: string, signal: AbortSignal): Promise<FileVersion[]> {
+  const response = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/versions`, { credentials: 'include', signal });
+  return (await ensureOk<{ versions: FileVersion[] }>(response, '无法读取文件版本')).versions;
+}
+
+export async function restoreFileVersion(id: string, version: number): Promise<void> {
+  const response = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/versions/${version}/restore`, {
+    method: 'POST', credentials: 'include', headers: writeHeaders(),
+  });
+  await ensureOk(response, '无法恢复文件版本');
+}
+
+export async function updateFileTags(id: string, tags: FileTag[]): Promise<void> {
+  const response = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/tags`, {
+    method: 'PUT', credentials: 'include', headers: writeHeaders(true), body: JSON.stringify({ tags }),
+  });
+  await ensureOk(response, '无法保存文件标签');
+}
+
+export function getFileContentUrl(nodeId: string, download = false, version?: number): string {
+  const params = new URLSearchParams();
+  if (download) params.set('download', '1');
+  if (version !== undefined) params.set('version', String(version));
+  return `/api/v1/files/${encodeURIComponent(nodeId)}/content${params.size ? '?' + params : ''}`;
+}
+
+export interface FolderShortcut {
+  id: string;
+  name: string;
+  locationId: string;
+  virtualPath: string;
+}
+
+export async function fetchFolderShortcuts(): Promise<FolderShortcut[]> {
+  const response = await fetch('/api/v1/folder-shortcuts', { credentials: 'include' });
+  return (await ensureOk<{ shortcuts: FolderShortcut[] }>(response, '无法读取文件夹快捷方式')).shortcuts;
+}
+
+export async function updateFolderShortcut(id: string, enabled: boolean): Promise<void> {
+  const response = await fetch(`/api/v1/folder-shortcuts/${encodeURIComponent(id)}`, {
+    method: enabled ? 'PUT' : 'DELETE', credentials: 'include', headers: writeHeaders(),
+  });
+  await ensureOk(response, '无法更新文件夹快捷方式');
 }

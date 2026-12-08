@@ -6,11 +6,19 @@ import type { Pool } from 'pg';
 import type { FileApiConfig } from './config/env.js';
 import { createHttpPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
 import { registerAuthRoutes } from './auth/routes.js';
-import { registerFileRoutes, type FileRouteAdapters } from './routes/files.js';
+import { registerFileRoutes } from './routes/files.js';
+import { registerAttributeRoutes } from './routes/attributes.js';
+import { registerResumableUploads } from './routes/resumable.js';
+import { registerOfficePreview } from './routes/previews.js';
+import { registerMoveRoutes } from './routes/moves.js';
+import { registerFolderShortcuts } from './routes/shortcuts.js';
+import { registerArchiveRoutes } from './routes/archives.js';
+import { registerCopyRoutes } from './routes/copies.js';
 import { registerShareRoutes } from './routes/shares.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerMountWorker } from './storage/mount-jobs.js';
 import { registerAbandonedUploadCleanup } from './storage/uploads.js';
-import { ManagedPosixStorageAdapter, MountedDirectoryAdapter } from './storage/adapter.js';
+import { createStorageRegistry, type FileRouteAdapters } from './storage/registry.js';
 
 export interface BuildFileAppOptions {
   pool: Pool;
@@ -23,13 +31,8 @@ export interface BuildFileAppOptions {
 export async function buildApp(options: BuildFileAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
-  const adapters: FileRouteAdapters = options.adapters ?? {
-    managed: new ManagedPosixStorageAdapter(config.managedStorageRoot),
-    externalNas: new MountedDirectoryAdapter(config.externalNasRoot),
-  };
-
+  const adapters = options.adapters ?? createStorageRegistry(config);
   await adapters.managed.ensureReady();
-  await adapters.externalNas.ensureReady();
 
   const app = Fastify({
     logger: options.logger ?? config.nodeEnv !== 'test',
@@ -71,7 +74,15 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerFileRoutes(app, pool, config, platformClient, adapters);
   registerProviderRoutes(app, pool, config);
   registerShareRoutes(app, pool, config, platformClient);
+  registerCopyRoutes(app, pool, config, platformClient);
+  registerMoveRoutes(app, pool, config, platformClient);
+  registerAttributeRoutes(app, pool, config, platformClient);
+  registerArchiveRoutes(app, pool, config, platformClient, adapters);
+  registerFolderShortcuts(app, pool, config, platformClient);
+  registerOfficePreview(app, pool, config, platformClient, adapters);
+  registerResumableUploads(app, pool, config, platformClient, adapters.managed);
   registerAbandonedUploadCleanup(app, pool, adapters.managed);
+  registerMountWorker(app, pool, adapters);
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof Error && 'constraint' in error && error.constraint === 'fs_nodes_active_sibling_name') {
       return reply.code(409).send({

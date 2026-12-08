@@ -6,6 +6,8 @@ import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Stats } from 'node:fs';
 
+import { inspectStorageRoot, isMountPoint, type StorageHealth } from './health.js';
+
 export interface StoredObjectResult {
   storageKey: string;
   sizeBytes: number;
@@ -52,6 +54,7 @@ export interface StorageAdapter {
   readonly mode: 'managed' | 'external_ro';
   readonly readOnly: boolean;
   ensureReady(): Promise<void>;
+  health(): Promise<StorageHealth>;
   putStream(source: Readable, maxBytes: number): Promise<StoredObjectResult>;
   putBuffer(buffer: Buffer): Promise<StoredObjectResult>;
   stat(storageKey: string): Promise<StorageStatResult>;
@@ -60,11 +63,11 @@ export interface StorageAdapter {
 }
 
 export class StorageError extends Error {
-  readonly code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED';
+  readonly code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED' | 'MOUNT_UNAVAILABLE';
   readonly statusCode: number;
 
   constructor(
-    code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED',
+    code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED' | 'MOUNT_UNAVAILABLE',
     message: string,
     statusCode: number
   ) {
@@ -122,6 +125,10 @@ export class ManagedPosixStorageAdapter implements StorageAdapter {
     this.tmpDir = path.join(rootDir, 'tmp');
   }
 
+  health(): Promise<StorageHealth> {
+    return inspectStorageRoot(this.rootDir, true, false);
+  }
+
   async ensureReady(): Promise<void> {
     await fsp.mkdir(this.objectsDir, { recursive: true });
     await fsp.mkdir(this.tmpDir, { recursive: true });
@@ -164,6 +171,27 @@ export class ManagedPosixStorageAdapter implements StorageAdapter {
       await fsp.unlink(tmpPath).catch(() => {});
       throw err;
     }
+  }
+
+  async putUploadChunk(id: string, offset: number, bytes: Buffer): Promise<void> {
+    const file = await fsp.open(path.join(this.tmpDir, `${id}.resume`), 'a+');
+    try {
+      if ((await file.stat()).size < offset) throw new Error('Resumable upload data is unavailable');
+      // A previous write may have landed on disk before its database transaction committed.
+      await file.truncate(offset);
+      await file.writeFile(bytes);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+  }
+
+  readResumableUpload(id: string): Readable {
+    return fs.createReadStream(path.join(this.tmpDir, `${id}.resume`));
+  }
+
+  async removeResumableUpload(id: string): Promise<void> {
+    await fsp.rm(path.join(this.tmpDir, `${id}.resume`), { force: true });
   }
 
   async discardUpload(id: string): Promise<void> {
@@ -265,7 +293,19 @@ export class MountedDirectoryAdapter implements StorageAdapter {
   readonly mode = 'external_ro' as const;
   readonly readOnly = true;
 
-  constructor(private readonly rootDir: string) {}
+  constructor(private readonly rootDir: string, private readonly requireMount = false) {}
+
+  health(): Promise<StorageHealth> {
+    return inspectStorageRoot(this.rootDir, false, this.requireMount);
+  }
+
+  private async checkedRoot(): Promise<string> {
+    const root = await fsp.realpath(this.rootDir);
+    if (this.requireMount && !(await isMountPoint(root))) {
+      throw new StorageError('MOUNT_UNAVAILABLE', 'External mount is offline', 503);
+    }
+    return root;
+  }
 
   async ensureReady(): Promise<void> {
     await fsp.mkdir(this.rootDir, { recursive: true });
@@ -285,7 +325,7 @@ export class MountedDirectoryAdapter implements StorageAdapter {
 
   async stat(storageKey: string): Promise<StorageStatResult> {
     try {
-      const fullPath = await resolveJailedPath(this.rootDir, storageKey);
+      const fullPath = await resolveJailedPath(await this.checkedRoot(), storageKey);
       const st = await fsp.stat(fullPath);
       return {
         exists: st.isFile() || st.isDirectory(),
@@ -304,7 +344,7 @@ export class MountedDirectoryAdapter implements StorageAdapter {
   async openReadStream(
     storageKey: string, range?: ByteRangeRequest, expected?: ExternalFileRevision
   ): Promise<ReadStreamResult> {
-    const fullPath = await resolveJailedPath(this.rootDir, storageKey);
+    const fullPath = await resolveJailedPath(await this.checkedRoot(), storageKey);
     const file = await fsp.open(fullPath, 'r');
     try {
       const st = await file.stat();
@@ -342,8 +382,43 @@ export class MountedDirectoryAdapter implements StorageAdapter {
     }
   }
 
+  async rootIdentity(): Promise<string> {
+    return externalIdentity(await fsp.stat(await this.checkedRoot()));
+  }
+
+  async *scanEntries(): AsyncGenerator<ScannedExternalEntry> {
+    const root = await this.checkedRoot();
+    const identity = await this.rootIdentity();
+    async function* walk(directory: string, parent: string | null): AsyncGenerator<ScannedExternalEntry> {
+      if (await fsp.realpath(directory) !== directory) throw new Error('External directory changed during scan');
+      const entries = await fsp.opendir(directory);
+      for await (const child of entries) {
+        if (child.name.startsWith('.') || (!child.isDirectory() && !child.isFile())) continue;
+        const absolutePath = path.join(directory, child.name);
+        const stat = await fsp.lstat(absolutePath);
+        if (child.isDirectory() !== stat.isDirectory() || child.isFile() !== stat.isFile()) {
+          throw new Error('External directory changed during scan');
+        }
+        const relativePath = parent ? `${parent}/${child.name}` : child.name;
+        yield {
+          relativePath,
+          parentRelativePath: parent,
+          name: child.name,
+          kind: stat.isDirectory() ? 'folder' : 'file',
+          sizeBytes: stat.isFile() ? stat.size : 0,
+          fingerprint: externalFingerprint(stat),
+          identity: externalIdentity(stat),
+        };
+        if (stat.isDirectory()) yield* walk(absolutePath, relativePath);
+      }
+    }
+
+    yield* walk(root, null);
+    if (await this.rootIdentity() !== identity) throw new Error('External mount changed during scan');
+  }
+
   async scanTree(maxEntries = 2000): Promise<{ entries: ScannedExternalEntry[]; complete: boolean }> {
-    const root = await fsp.realpath(this.rootDir);
+    const root = await this.checkedRoot();
     const rootIdentity = externalIdentity(await fsp.stat(root));
     const entries: ScannedExternalEntry[] = [];
 

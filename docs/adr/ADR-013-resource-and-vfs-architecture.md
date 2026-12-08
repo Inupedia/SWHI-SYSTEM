@@ -10,6 +10,12 @@ InupediaOS / SWHI System requires an enterprise file and resource foundation bef
 1. Adopt a **3-layer VFS architecture**: `apps/files` (Finder-style independent origin `:3083`) -> `services/file-api` (Fastify + isolated PostgreSQL `swhi_files` DB `:3003`, ADR-011 Launch Ticket auth) -> pluggable `StorageAdapter` backends (`ManagedPosixStorageAdapter` for `SWHI-Managed/` read-write, `MountedDirectoryAdapter` for `Enterprise-Shared/` NAS read-only mounts; S3/SMB/WebDAV adapters pluggable without schema changes).
 2. Standardize `ResourceRef`, `StorageLocation`, `FileNode`, and `FileHandler` in `@swhi/system-contracts`. Large binary transfers happen strictly over authorized HTTP streaming endpoints supporting RFC 9110 `Range` (`206 Partial Content`), never over `MessagePort`.
 3. Support browser local directory access via the File System Access API (`showDirectoryPicker`) with honest fallback (`webkitdirectory`) for non-HTTPS LAN/Safari contexts, keeping local originals client-side without server upload.
-4. Defer Office conversion workers, ONLYOFFICE, CAD/BIM/GIS viewers, CUPS Print Service, and Native Desktop Agent to subsequent phases while exposing clean `FileHandler` and `RuntimePort` extension boundaries now.
+4. `FileHandler` and `RuntimePort` define the extension boundaries for document viewers and native integrations. ONLYOFFICE, CAD/BIM/GIS viewers, CUPS Print Service, and a Native Desktop Agent remain future work.
 
 文件访问、共享授权和存储一致性的补充决策记录于 [ADR-014](ADR-014-files-access-and-lifecycle.md)。
+
+## Files 专项评审增补
+
+- Office 只读预览由独立 LibreOffice 容器转换成 PDF。容器以非特权身份运行，关闭网络，使用临时配置和文件，仅经 Unix socket 从 Files API 接收经授权的文档。应用读取本地文件时不会自动将原件送入转换服务。
+- Files 下载与打印依赖 `sandbox.allowFileActions`。该字段仅允许受信任、严格跨源的 `files.workspace` 使用，宿主据此添加 `allow-downloads` 和 `allow-modals`。现有生产注册清单由 Platform API 迁移更新。
+- 断点续传服务用短事务维护上传位置、分片偏移和发布租约。分片校验权限后写入暂存区，合并和计算哈希脱离数据库事务，最终事务同时提交文件元数据和完成状态。

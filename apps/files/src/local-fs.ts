@@ -1,10 +1,3 @@
-/**
- * F06 Browser Local Computer Access:
- * - Primary path: File System Access API (`window.showDirectoryPicker`) in Chromium secure contexts.
- * - Graceful fallback: `<input type="file" webkitdirectory multiple>` for non-HTTPS LAN / Safari / Firefox.
- * In BOTH modes, local originals stay strictly on the user's computer — ZERO server upload for browsing & Quick Look!
- */
-
 export interface LocalEntry {
   id: string;
   name: string;
@@ -19,11 +12,20 @@ export interface LocalEntry {
   fileHandle?: FileSystemFileHandle;
 }
 
-export interface LocalMountState {
+interface LocalMountBase {
+  id: string;
   rootName: string;
-  mode: 'fs_access_api' | 'webkitdirectory_fallback';
-  entries: LocalEntry[];
 }
+
+interface DirectoryAccessHandle extends FileSystemDirectoryHandle {
+  queryPermission?(options: { mode: 'read' }): Promise<PermissionState>;
+  requestPermission?(options: { mode: 'read' }): Promise<PermissionState>;
+  entries(): AsyncIterableIterator<[string, FileSystemHandle]>;
+}
+
+export type LocalMountState =
+  | (LocalMountBase & { mode: 'native'; handle: DirectoryAccessHandle })
+  | (LocalMountBase & { mode: 'snapshot'; entries: LocalEntry[] });
 
 declare global {
   interface Window {
@@ -32,128 +34,129 @@ declare global {
 }
 
 export function supportsNativeDirectoryPicker(): boolean {
-  return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function' && window.isSecureContext;
+  return typeof window.showDirectoryPicker === 'function' && window.isSecureContext;
 }
 
-function getExt(name: string): string {
-  const idx = name.lastIndexOf('.');
-  return idx > 0 && idx < name.length - 1 ? name.slice(idx + 1).toLowerCase() : '';
+function id(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function directoryEntry(name: string, parentPath: string): LocalEntry {
+  const relativePath = parentPath ? `${parentPath}/${name}` : name;
+  return { id: relativePath, name, kind: 'folder', relativePath, parentPath, sizeBytes: 0,
+    mimeType: 'inode/directory', extension: '', updatedAt: '' };
+}
+
+function fileEntry(file: File, parentPath: string): LocalEntry {
+  const relativePath = parentPath ? `${parentPath}/${file.name}` : file.name;
+  const dot = file.name.lastIndexOf('.');
+  return {
+    id: relativePath,
+    kind: 'file',
+    name: file.name,
+    relativePath,
+    parentPath,
+    sizeBytes: file.size,
+    mimeType: file.type || 'application/octet-stream',
+    extension: dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '',
+    updatedAt: new Date(file.lastModified).toISOString(),
+    file,
+  };
 }
 
 export async function pickLocalDirectoryNative(): Promise<LocalMountState> {
-  if (!window.showDirectoryPicker) {
-    throw new Error('当前浏览器环境不支持 File System Access API');
+  if (!window.showDirectoryPicker) throw new Error('当前环境不支持授予本地目录权限');
+  const handle = await window.showDirectoryPicker({ mode: 'read' }) as DirectoryAccessHandle;
+  return { id: id(), mode: 'native', rootName: handle.name, handle };
+}
+
+export async function requestLocalDirectoryPermission(mount: LocalMountState): Promise<boolean> {
+  if (mount.mode === 'snapshot') return true;
+  if (!mount.handle.requestPermission) return false;
+  return await mount.handle.requestPermission({ mode: 'read' }) === 'granted';
+}
+
+export async function readLocalDirectory(mount: LocalMountState, relative: string, signal: AbortSignal): Promise<LocalEntry[]> {
+  if (mount.mode === 'snapshot') return mount.entries.filter((entry) => entry.parentPath === relative);
+  const permitted = await mount.handle.queryPermission?.({ mode: 'read' });
+  if (permitted && permitted !== 'granted') throw new DOMException('需要重新授权此本地目录', 'NotAllowedError');
+  let folder: FileSystemDirectoryHandle = mount.handle;
+  for (const segment of relative.split('/').filter(Boolean)) {
+    signal.throwIfAborted();
+    folder = await folder.getDirectoryHandle(segment);
   }
-  const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+
   const entries: LocalEntry[] = [];
-
-  const walk = async (handle: FileSystemDirectoryHandle, prefix: string, depth: number) => {
-    if (depth > 4 || entries.length >= 1000) return;
-    const iter = (handle as unknown as {
-      entries(): AsyncIterableIterator<[string, FileSystemHandle]>;
-    }).entries();
-    for await (const [name, child] of iter) {
-      if (entries.length >= 1000) break;
-      if (name.startsWith('.')) continue;
-      const rel = prefix ? `${prefix}/${name}` : name;
-      if (child.kind === 'directory') {
-        entries.push({
-          id: `local:dir:${rel}`,
-          name,
-          kind: 'folder',
-          relativePath: rel,
-          parentPath: prefix,
-          sizeBytes: 0,
-          mimeType: 'inode/directory',
-          extension: '',
-          updatedAt: new Date().toISOString(),
-        });
-        await walk(child as FileSystemDirectoryHandle, rel, depth + 1);
-      } else {
-        const fh = child as FileSystemFileHandle;
-        const file = await fh.getFile();
-        entries.push({
-          id: `local:file:${rel}`,
-          name,
-          kind: 'file',
-          relativePath: rel,
-          parentPath: prefix,
-          sizeBytes: file.size,
-          mimeType: file.type || 'application/octet-stream',
-          extension: getExt(name),
-          updatedAt: new Date(file.lastModified).toISOString(),
-          file,
-          fileHandle: fh,
-        });
-      }
+  for await (const [name, child] of (folder as DirectoryAccessHandle).entries()) {
+    signal.throwIfAborted();
+    if (name.startsWith('.')) continue;
+    if (child.kind === 'directory') {
+      entries.push(directoryEntry(name, relative));
+    } else {
+      const handle = child as FileSystemFileHandle;
+      entries.push({ ...fileEntry(await handle.getFile(), relative), fileHandle: handle });
     }
-  };
-
-  await walk(dirHandle, '', 0);
-  return {
-    rootName: dirHandle.name,
-    mode: 'fs_access_api',
-    entries,
-  };
+  }
+  return entries;
 }
 
 export function buildLocalMountFromFileList(fileList: FileList): LocalMountState | null {
   const files = Array.from(fileList);
-  if (files.length === 0) return null;
+  if (!files.length) return null;
 
-  const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || files[0]!.name;
-  const rootName = firstRel.includes('/') ? firstRel.split('/')[0]! : '本地已选目录';
-
-  const seenFolders = new Set<string>();
+  const rootName = files[0]?.webkitRelativePath.split('/')[0] || '本地已选目录';
+  const folders = new Map<string, LocalEntry>();
   const entries: LocalEntry[] = [];
-
-  for (const file of files.slice(0, 1000)) {
-    const rawRel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-    const parts = rawRel.split('/').filter(Boolean);
-    const trimmedParts = parts.length > 1 && parts[0] === rootName ? parts.slice(1) : parts;
-    if (trimmedParts.some((p) => p.startsWith('.'))) continue;
-
-    // Synthesize intermediate folders
-    let acc = '';
-    for (let i = 0; i < trimmedParts.length - 1; i++) {
-      const seg = trimmedParts[i]!;
-      const parentPath = acc;
-      acc = acc ? `${acc}/${seg}` : seg;
-      if (!seenFolders.has(acc)) {
-        seenFolders.add(acc);
-        entries.push({
-          id: `local:dir:${acc}`,
-          name: seg,
-          kind: 'folder',
-          relativePath: acc,
-          parentPath,
-          sizeBytes: 0,
-          mimeType: 'inode/directory',
-          extension: '',
-          updatedAt: new Date().toISOString(),
-        });
-      }
+  for (const file of files) {
+    const segments = file.webkitRelativePath.split('/').slice(1, -1);
+    if ([...segments, file.name].some((segment) => segment.startsWith('.'))) continue;
+    let parentPath = '';
+    for (const segment of segments) {
+      const folder = directoryEntry(segment, parentPath);
+      folders.set(folder.id, folder);
+      parentPath = folder.id;
     }
-
-    const name = trimmedParts[trimmedParts.length - 1] ?? file.name;
-    const rel = trimmedParts.join('/');
-    entries.push({
-      id: `local:file:${rel}`,
-      name,
-      kind: 'file',
-      relativePath: rel,
-      parentPath: acc,
-      sizeBytes: file.size,
-      mimeType: file.type || 'application/octet-stream',
-      extension: getExt(name),
-      updatedAt: new Date(file.lastModified).toISOString(),
-      file,
-    });
+    entries.push(fileEntry(file, parentPath));
   }
 
-  return {
-    rootName,
-    mode: 'webkitdirectory_fallback',
-    entries,
-  };
+  return { id: id(), rootName, mode: 'snapshot', entries: [...folders.values(), ...entries] };
+}
+
+function openLocalMountDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('swhi-files-local', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('locations', { keyPath: 'id' });
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+export async function storedLocalMounts(): Promise<LocalMountState[]> {
+  const db = await openLocalMountDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction('locations').objectStore('locations').getAll();
+      request.onsuccess = () => resolve(request.result as LocalMountState[]);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function storeLocalMount(mount: LocalMountState, remove = false): Promise<void> {
+  if (mount.mode !== 'native') return;
+  const db = await openLocalMountDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction('locations', 'readwrite');
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+      const store = transaction.objectStore('locations');
+      if (remove) store.delete(mount.id);
+      else store.put(mount);
+    });
+  } finally {
+    db.close();
+  }
 }

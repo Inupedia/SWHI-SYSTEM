@@ -37,15 +37,39 @@ export const StorageLocationSchema = z.object({
   category: SpaceCategorySchema,
   mode: StorageModeSchema,
   readOnly: z.boolean(),
+  canCreate: z.boolean(),
   status: z.enum(['online', 'degraded', 'offline']),
   description: z.string().max(240),
   itemCount: z.number().int().min(0).optional(),
   usedBytes: z.number().int().min(0).optional(),
+  backing: z.enum(['directory', 'mount']).optional(),
+  capacityBytes: z.number().int().min(0).optional(),
+  availableBytes: z.number().int().min(0).optional(),
+  lastIndexedAt: z.iso.datetime().nullable().optional(),
+  scan: z.object({
+    phase: z.enum(['queued', 'scanning', 'indexing', 'complete', 'failed']),
+    scanned: z.number().int().nonnegative(),
+    indexed: z.number().int().nonnegative(),
+    missing: z.number().int().nonnegative(),
+    errorCode: z.string().nullable(),
+  }).optional(),
 });
 export type StorageLocation = z.infer<typeof StorageLocationSchema>;
 
 export const FileNodeStatusSchema = z.enum(['active', 'trashed', 'missing']);
 export type FileNodeStatus = z.infer<typeof FileNodeStatusSchema>;
+
+export const NodeActionSchema = z.enum([
+  'open', 'preview', 'download', 'favorite', 'copy', 'rename',
+  'move', 'relocate', 'createChild', 'trash', 'restore', 'purge', 'share', 'tag', 'version',
+]);
+export type NodeAction = z.infer<typeof NodeActionSchema>;
+
+export const FileTagSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  color: z.enum(['gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple']),
+});
+export type FileTag = z.infer<typeof FileTagSchema>;
 
 export const FileNodeSchema = z.object({
   id: z.string().min(1).max(160),
@@ -63,6 +87,9 @@ export const FileNodeSchema = z.object({
   version: z.number().int().min(1),
   ownerLogin: z.string().min(1).max(80),
   isFavorite: z.boolean(),
+  capabilities: z.array(NodeActionSchema),
+  canBrowseLocation: z.boolean(),
+  tags: z.array(FileTagSchema).default([]),
   readOnly: z.boolean(),
   status: FileNodeStatusSchema,
   createdAt: z.string().datetime(),
@@ -101,6 +128,7 @@ export const FileListResponseSchema = z.object({
     })
   ),
   total: z.number().int().min(0),
+  canCreate: z.boolean(),
   page: z.number().int().min(1),
   pageSize: z.number().int().min(1),
 });

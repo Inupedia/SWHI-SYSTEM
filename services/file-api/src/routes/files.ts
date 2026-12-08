@@ -2,29 +2,42 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { FileNodeSchema, type FileNode } from '@swhi/system-contracts';
+import { FileNodeSchema, type FileNode, type FileTag } from '@swhi/system-contracts';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { checkNodeAccess, resolveLocationPermission } from '../auth/scope.js';
+import { checkNodeAccess, nodeActions, resolveLocationPermission, type LocationPermission } from '../auth/scope.js';
 import { requireFileSession, sendError, verifyTrustedOrigin, watchFileStream } from '../auth/session.js';
 import {
-  type ManagedPosixStorageAdapter,
-  type MountedDirectoryAdapter,
-  type StorageAdapter,
   StorageError,
   parseHttpRangeHeader,
 } from '../storage/adapter.js';
 import { extractExtension, inferMimeType, safeInlineMime, sanitizeNodeName } from '../storage/mime.js';
-import { syncExternalMountToDb } from '../storage/mount-index.js';
-import { lockFileLocation, lockNodeLocation, subtreeSql, withFileTransaction } from '../storage/tree.js';
-import { cleanPendingUpload } from '../storage/uploads.js';
+import { enqueueMountScan, type MountScanStatus } from '../storage/mount-jobs.js';
+import { availableSiblingName, lockFileLocation, lockNodeLocation, lockStorageReferences, subtreeSql, withFileTransaction } from '../storage/tree.js';
+import { cleanPendingUpload, stageUpload } from '../storage/uploads.js';
+
+import { getMountAdapter, resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import { storageHealth } from '../storage/health.js';
+
+import type { FileRevision } from '../storage/versions.js';
+import { publishManagedUpload } from '../storage/publish-upload.js';
 
 const NodesQuerySchema = z.object({
   locationId: z.string().max(80).optional(),
   parentId: z.string().uuid().optional(),
-  view: z.enum(['browse', 'recent', 'favorites', 'shared', 'trash']).default('browse'),
+  focusId: z.string().uuid().optional(),
+  foldersOnly: z.literal('1').optional(),
+  view: z.enum(['browse', 'search', 'recent', 'favorites', 'shared', 'trash']).default('browse'),
   search: z.string().max(120).optional(),
-  sort: z.enum(['name', 'updated', 'size']).default('name'),
+  sort: z.enum(['name', 'updated', 'size', 'relevance']).default('name'),
+  extension: z.string().trim().regex(/^[a-z0-9]{1,24}$/i).optional(),
+  kind: z.enum(['file', 'folder']).optional(),
+  modifiedFrom: z.iso.date().optional(),
+  modifiedTo: z.iso.date().optional(),
+  minSize: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  maxSize: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  owner: z.string().trim().max(80).optional(),
+  tag: z.string().trim().max(40).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -33,12 +46,14 @@ const CreateFolderSchema = z.object({
   locationId: z.string().min(1).max(80),
   parentId: z.string().uuid().nullable().optional(),
   name: z.string().min(1).max(200),
+  reuse: z.boolean().default(false),
 });
 
 const PatchNodeSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   parentId: z.string().uuid().nullable().optional(),
   isFavorite: z.boolean().optional(),
+  conflict: z.enum(['fail', 'keepBoth']).default('fail'),
 });
 
 interface RawNodeRow {
@@ -60,12 +75,17 @@ interface RawNodeRow {
   updated_at: Date;
   trashed_at: Date | null;
   location_read_only: boolean;
+  location_adapter_kind: string;
+  location_category: string;
+  membership: LocationPermission | null;
+  purge_started_at: Date | null;
   is_favorite: boolean;
+  tags: FileTag[];
   shared_by_login?: string | null;
   share_permission?: 'read' | 'write' | null;
 }
 
-function mapFileNode(row: RawNodeRow, appId: string): FileNode {
+function mapFileNode(row: RawNodeRow, appId: string, login: string): FileNode {
   const sizeBytes = Number(row.size_bytes ?? 0);
   return FileNodeSchema.parse({
     id: row.id,
@@ -94,6 +114,11 @@ function mapFileNode(row: RawNodeRow, appId: string): FileNode {
     version: row.version,
     ownerLogin: row.owner_login,
     isFavorite: Boolean(row.is_favorite),
+    tags: row.tags,
+    capabilities: nodeActions(row, login),
+    canBrowseLocation: row.location_category === 'personal'
+      ? row.owner_login === login
+      : row.membership !== null && row.membership !== 'none',
     readOnly: Boolean(row.location_read_only),
     status: row.status,
     createdAt: row.created_at.toISOString(),
@@ -104,22 +129,18 @@ function mapFileNode(row: RawNodeRow, appId: string): FileNode {
   });
 }
 
+function nodeAuthorityColumns(loginParameter: string): string {
+  return `l.read_only AS location_read_only, l.category AS location_category, l.adapter_kind AS location_adapter_kind,
+    (SELECT m.permission FROM fs_space_memberships m
+     WHERE m.location_id = l.id AND m.user_login = ${loginParameter} AND m.active) AS membership,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('name', t.name, 'color', t.color) ORDER BY t.normalized_name)
+      FROM fs_node_tags t WHERE t.node_id = n.id), '[]'::jsonb) AS tags`;
+}
+
 function encodeContentDisposition(disposition: 'inline' | 'attachment', filename: string): string {
   const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
   const encoded = encodeURIComponent(filename);
   return `${disposition}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
-}
-
-export interface FileRouteAdapters {
-  managed: ManagedPosixStorageAdapter;
-  externalNas: MountedDirectoryAdapter;
-}
-
-export function resolveAdapter(
-  adapterKind: string,
-  adapters: FileRouteAdapters
-): StorageAdapter {
-  return adapterKind === 'mounted_dir_ro' ? adapters.externalNas : adapters.managed;
 }
 
 export function registerFileRoutes(
@@ -144,8 +165,23 @@ export function registerFileRoutes(
       description: string;
       item_count: string;
       used_bytes: string;
+      can_create: boolean;
+      last_indexed_at: Date | null;
+      scan: MountScanStatus | null;
     }>(
       `SELECT l.id, l.name, l.category, l.mode, l.read_only, l.adapter_kind, l.description,
+              GREATEST(
+                (SELECT max(s.completed_at) FROM fs_mount_scans s WHERE s.location_id = l.id AND s.phase = 'complete'),
+                (SELECT max(a.created_at) FROM fs_audit_events a WHERE a.action = 'files.mount.sync'
+                   AND a.target_id = l.id AND a.outcome = 'success' AND a.metadata->>'complete' = 'true')
+              ) AS last_indexed_at,
+              (SELECT jsonb_build_object('phase', s.phase, 'scanned', s.scanned, 'indexed', s.indexed,
+                        'missing', s.missing, 'errorCode', s.error_code)
+               FROM fs_mount_scans s WHERE s.location_id = l.id ORDER BY s.created_at DESC LIMIT 1) AS scan,
+              (NOT l.read_only AND (l.category = 'personal' OR EXISTS (
+                 SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.user_login = $1
+                   AND m.active AND m.permission IN ('write', 'admin')
+              ))) AS can_create,
               (
                 SELECT COUNT(*) FROM fs_nodes n
                 WHERE n.location_id = l.id AND n.status = 'active'
@@ -171,17 +207,20 @@ export function registerFileRoutes(
       [session.user.login]
     );
 
-    const locations = rows.rows.map((r) => ({
+    const locations = await Promise.all(rows.rows.map(async (r) => ({
       id: r.id,
       name: r.name,
       category: r.category,
       mode: r.mode,
       readOnly: r.read_only,
-      status: 'online' as const,
+      canCreate: r.can_create,
+      ...await storageHealth(r.adapter_kind === 'managed_posix' ? adapters.managed : getMountAdapter(adapters, r.id)),
+      lastIndexedAt: r.last_indexed_at?.toISOString() ?? null,
+      scan: r.scan ?? undefined,
       description: r.description,
       itemCount: Number(r.item_count ?? 0),
       usedBytes: Number(r.used_bytes ?? 0),
-    }));
+    })));
 
     return reply.send({ locations });
   });
@@ -204,14 +243,16 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'NOT_EXTERNAL_MOUNT', 'Only external mounts require rescanning', request.id);
     }
 
-    const result = await syncExternalMountToDb(pool, location.id, adapters.externalNas);
+    const adapter = getMountAdapter(adapters, location.id);
+    if (!adapter) return sendError(reply, 503, 'MOUNT_UNAVAILABLE', 'External mount is not configured', request.id);
+    await enqueueMountScan(pool, location.id);
     await pool.query(
-      `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-       VALUES ($1, $2, 'files.mount.sync', 'location', $3, 'success', $4, $5::jsonb)`,
-      [session.user.id, session.user.login, location.id, request.id, JSON.stringify(result)]
+      `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
+       VALUES ($1, $2, 'files.mount.scan.request', 'location', $3, 'success', $4)`,
+      [session.user.id, session.user.login, location.id, request.id]
     );
+    return reply.code(202).send({ accepted: true });
 
-    return reply.send({ ok: true, ...result });
   });
 
   // 3. Server-side paginated directory listing & smart views (recent / favorites / shared / trash)
@@ -235,6 +276,62 @@ export function registerFileRoutes(
           ? `n.kind DESC, n.size_bytes DESC, n.name ASC`
           : `n.kind DESC, n.name ASC`;
 
+    if (q.view === 'search') {
+      const params: unknown[] = [login, session.user.id];
+      const conditions = [
+        "n.status = 'active'",
+        'NOT fs_hidden_by_parent(n.parent_id)',
+        `((l.category = 'personal' AND n.owner_login = $1)
+           OR (l.category <> 'personal' AND EXISTS (
+             SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.user_login = $1 AND m.active
+           )) OR EXISTS (
+             SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $2
+           ))`,
+      ];
+      const addFilter = (value: unknown, condition: (parameter: string) => string) => {
+        if (value === undefined || value === '') return;
+        params.push(value);
+        conditions.push(condition(`$${params.length}`));
+      };
+
+      const searchTerm = q.search?.trim();
+      if (searchTerm) {
+        const literal = searchTerm.replace(/[\\%_]/g, '\\$&');
+        addFilter(`%${literal}%`, (id) => `(n.name ILIKE ${id} OR n.virtual_path ILIKE ${id})`);
+      }
+      addFilter(q.locationId, (id) => `n.location_id = ${id}`);
+      addFilter(q.extension?.toLowerCase(), (id) => `n.extension = ${id}`);
+      addFilter(q.kind, (id) => `n.kind = ${id}`);
+      addFilter(q.modifiedFrom, (id) => `n.updated_at >= ${id}::date`);
+      addFilter(q.modifiedTo, (id) => `n.updated_at < ${id}::date + interval '1 day'`);
+      addFilter(q.minSize, (id) => `n.kind = 'file' AND n.size_bytes >= ${id}`);
+      addFilter(q.maxSize, (id) => `n.kind = 'file' AND n.size_bytes <= ${id}`);
+      addFilter(q.owner?.toLowerCase(), (id) => `lower(n.owner_login) = ${id}`);
+      addFilter(q.tag?.toLowerCase(), (id) => `EXISTS (
+        SELECT 1 FROM fs_node_tags t WHERE t.node_id = n.id AND t.normalized_name = ${id}
+      )`);
+
+      const relevance = q.sort === 'relevance' ? searchTerm : undefined;
+      const order = relevance ? `similarity(n.name, $${params.length + 3}) DESC, n.name ASC` : orderSql;
+      const filtered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id AND l.enabled
+        WHERE ${conditions.join(' AND ')}`;
+      const results = await pool.query<RawNodeRow>(
+        `SELECT n.*, ${nodeAuthorityColumns('$1')},
+                EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
+         ${filtered} ORDER BY ${order}, n.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        relevance ? [...params, q.pageSize, offset, relevance] : [...params, q.pageSize, offset]
+      );
+      const count = await pool.query<{ total: string }>(`SELECT count(*)::text AS total ${filtered}`, params);
+      return reply.send({
+        items: results.rows.map((row) => mapFileNode(row, config.appId, login)),
+        total: Number(count.rows[0]?.total ?? 0),
+        breadcrumbs: [{ id: null, name: '搜索结果' }],
+        canCreate: false,
+        page: q.page,
+        pageSize: q.pageSize,
+      });
+    }
+
     // Smart view: Shared with me (F07)
     if (q.view === 'shared') {
       const params: unknown[] = [session.user.id];
@@ -253,24 +350,37 @@ export function registerFileRoutes(
          WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}`,
         params
       );
-      const listParams = [...params, login, q.pageSize, offset];
+      let page = q.page;
+      if (q.focusId) {
+        const focus = await pool.query<{ position: string }>(
+          `SELECT position FROM (
+             SELECT n.id, row_number() OVER (ORDER BY s.created_at DESC, n.id) AS position
+             FROM fs_readable_shares s JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
+             WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}
+           ) ranked WHERE id = $${params.length + 1}`,
+          [...params, q.focusId]
+        );
+        if (focus.rows[0]) page = Math.ceil(Number(focus.rows[0].position) / q.pageSize);
+      }
+      const listParams = [...params, login, q.pageSize, (page - 1) * q.pageSize];
       const rows = await pool.query<RawNodeRow>(
-        `SELECT n.*, l.read_only AS location_read_only,
+        `SELECT n.*, ${nodeAuthorityColumns(`$${params.length + 1}`)},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $${params.length + 1} AND f.node_id = n.id) AS is_favorite,
                 s.shared_by_login, s.permission AS share_permission
          FROM fs_readable_shares s
          JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
          WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}
-         ORDER BY s.created_at DESC
+         ORDER BY s.created_at DESC, n.id
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
         listParams
       );
       return reply.send({
-        items: rows.rows.map((r) => mapFileNode(r, config.appId)),
+        items: rows.rows.map((r) => mapFileNode(r, config.appId, login)),
         breadcrumbs: [{ id: null, name: '与我共享' }],
         total: Number(countRes.rows[0]?.total ?? 0),
-        page: q.page,
+        canCreate: false,
+        page,
         pageSize: q.pageSize,
       });
     }
@@ -326,22 +436,23 @@ export function registerFileRoutes(
       );
       const listParams = [...params, q.pageSize, offset];
       const rows = await pool.query<RawNodeRow>(
-        `SELECT n.*, l.read_only AS location_read_only,
+        `SELECT n.*, ${nodeAuthorityColumns('$1')},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
          ${recentJoin}
          WHERE ${whereSql}
-         ORDER BY ${smartOrder}
+         ORDER BY ${smartOrder}, n.id
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
         listParams
       );
 
       const label = q.view === 'recent' ? '最近使用' : q.view === 'favorites' ? '收藏' : '回收站';
       return reply.send({
-        items: rows.rows.map((r) => mapFileNode(r, config.appId)),
+        items: rows.rows.map((r) => mapFileNode(r, config.appId, login)),
         breadcrumbs: [{ id: null, name: label }],
         total: Number(countRes.rows[0]?.total ?? 0),
+        canCreate: false,
         page: q.page,
         pageSize: q.pageSize,
       });
@@ -359,26 +470,24 @@ export function registerFileRoutes(
 
     // Validate parentId belongs to this location & user scope if provided
     const breadcrumbs: Array<{ id: string | null; name: string }> = [{ id: null, name: location.name }];
+    let canCreate = !location.readOnly && (permission === 'write' || permission === 'admin');
     if (q.parentId) {
       const parentAccess = await checkNodeAccess(pool, session.user, q.parentId, 'read');
       if (!parentAccess.allowed || parentAccess.node?.kind !== 'folder' || parentAccess.node.location_id !== location.id) {
         return sendError(reply, 403, 'FORBIDDEN', 'Folder not accessible', request.id);
       }
-      // Build breadcrumb chain up to root (bounded to 16 hops)
-      const chain: Array<{ id: string; name: string }> = [];
-      let cursorId: string | null = parentAccess.node.id;
-      for (let depth = 0; depth < 16 && cursorId; depth++) {
-        const res: { rows: Array<{ id: string; name: string; parent_id: string | null }> } =
-          await pool.query<{ id: string; name: string; parent_id: string | null }>(
-            `SELECT id, name, parent_id FROM fs_nodes WHERE id = $1 AND location_id = $2`,
-            [cursorId, location.id]
-          );
-        const cur = res.rows[0];
-        if (!cur) break;
-        chain.unshift({ id: cur.id, name: cur.name });
-        cursorId = cur.parent_id;
-      }
-      breadcrumbs.push(...chain);
+      canCreate &&= parentAccess.node.status === 'active';
+      const chain = await pool.query<{ id: string; name: string }>(
+        `WITH RECURSIVE ancestors AS (
+           SELECT id, name, parent_id, 0 AS depth FROM fs_nodes WHERE id = $1
+           UNION ALL
+           SELECT p.id, p.name, p.parent_id, child.depth + 1
+           FROM fs_nodes p JOIN ancestors child ON p.id = child.parent_id
+         )
+         SELECT id, name FROM ancestors ORDER BY depth DESC`,
+        [q.parentId]
+      );
+      breadcrumbs.push(...chain.rows);
     }
 
     const params: unknown[] = [location.id];
@@ -387,6 +496,8 @@ export function registerFileRoutes(
       `n.status IN ('active', 'missing')`,
       `NOT fs_hidden_by_parent(n.parent_id)`,
     ];
+
+    if (q.foldersOnly) conditions.push("n.kind = 'folder' AND n.status = 'active'");
 
     if (location.category === 'personal') {
       params.push(login);
@@ -409,26 +520,38 @@ export function registerFileRoutes(
       params
     );
 
-    const listParams = [...params, login, q.pageSize, offset];
+    let page = q.page;
+    if (q.focusId) {
+      const focus = await pool.query<{ position: string }>(
+        `SELECT position FROM (
+           SELECT n.id, row_number() OVER (ORDER BY ${orderSql}, n.id) AS position
+           FROM fs_nodes n WHERE ${whereSql}
+         ) ranked WHERE id = $${params.length + 1}`,
+        [...params, q.focusId]
+      );
+      if (focus.rows[0]) page = Math.ceil(Number(focus.rows[0].position) / q.pageSize);
+    }
+    const listParams = [...params, login, q.pageSize, (page - 1) * q.pageSize];
     const favLoginIdx = params.length + 1;
     const limitIdx = params.length + 2;
     const offsetIdx = params.length + 3;
     const rows = await pool.query<RawNodeRow>(
-      `SELECT n.*, l.read_only AS location_read_only,
+      `SELECT n.*, ${nodeAuthorityColumns(`$${favLoginIdx}`)},
               EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $${favLoginIdx} AND f.node_id = n.id) AS is_favorite
        FROM fs_nodes n
        JOIN fs_locations l ON l.id = n.location_id
        WHERE ${whereSql}
-       ORDER BY ${orderSql}
+       ORDER BY ${orderSql}, n.id
        LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       listParams
     );
 
     return reply.send({
-      items: rows.rows.map((r) => mapFileNode(r, config.appId)),
+      items: rows.rows.map((r) => mapFileNode(r, config.appId, login)),
       breadcrumbs,
       total: Number(countRes.rows[0]?.total ?? 0),
-      page: q.page,
+      canCreate,
+      page,
       pageSize: q.pageSize,
     });
   });
@@ -455,7 +578,7 @@ export function registerFileRoutes(
     }
 
     const res = await pool.query<RawNodeRow>(
-      `SELECT n.*, l.read_only AS location_read_only,
+      `SELECT n.*, ${nodeAuthorityColumns('$1')},
               EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
        FROM fs_nodes n
        JOIN fs_locations l ON l.id = n.location_id
@@ -464,7 +587,7 @@ export function registerFileRoutes(
     );
     const row = res.rows[0];
     if (!row) return sendError(reply, 404, 'NOT_FOUND', 'Resource not found', request.id);
-    return reply.send({ node: mapFileNode(row, config.appId) });
+    return reply.send({ node: mapFileNode(row, config.appId, session.user.login) });
   });
 
   // 5. Create folder
@@ -515,6 +638,18 @@ export function registerFileRoutes(
         parentPath = parentAccess.node.virtual_path;
       }
 
+      if (parsed.data.reuse) {
+        const existing = await db.query<RawNodeRow>(
+          `SELECT n.*, ${nodeAuthorityColumns('$4')}, false AS is_favorite
+           FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
+           WHERE n.location_id = $1 AND n.parent_id IS NOT DISTINCT FROM $2::uuid
+             AND n.name = $3 AND n.kind = 'folder' AND n.status = 'active'
+             AND (l.category <> 'personal' OR n.owner_login = $4)`,
+          [location.id, parentId, cleanName, session.user.login]
+        );
+        if (existing.rows[0]) return { node: mapFileNode(existing.rows[0], config.appId, session.user.login) };
+      }
+
       const virtualPath = parentPath ? `${parentPath}/${cleanName}` : `/${cleanName}`;
       const id = randomUUID();
       await db.query(
@@ -532,12 +667,12 @@ export function registerFileRoutes(
       );
 
       const created = await db.query<RawNodeRow>(
-        `SELECT n.*, l.read_only AS location_read_only, false AS is_favorite
+        `SELECT n.*, ${nodeAuthorityColumns('$2')}, false AS is_favorite
          FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
-        [id]
+        [id, session.user.login]
       );
       reply.code(201);
-      return { node: mapFileNode(created.rows[0]!, config.appId) };
+      return { node: mapFileNode(created.rows[0]!, config.appId, session.user.login) };
     });
   });
 
@@ -547,9 +682,15 @@ export function registerFileRoutes(
     const session = await requireFileSession(request, reply, pool, config, platformClient);
     if (!session) return;
 
-    const query = (request.query ?? {}) as { locationId?: string; parentId?: string };
-    const locationId = query.locationId?.trim() || 'space.personal';
-    const parentId = query.parentId?.trim() || null;
+    const query = z.object({
+      locationId: z.string().min(1).max(80).default('space.personal'),
+      parentId: z.uuid().optional(),
+      conflict: z.enum(['fail', 'keepBoth']).default('fail'),
+      replaceId: z.uuid().optional(),
+    }).safeParse(request.query);
+    if (!query.success) return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid upload destination', request.id);
+    const { locationId, conflict, replaceId } = query.data;
+    const parentId = query.data.parentId ?? null;
 
     const { location, permission } = await resolveLocationPermission(pool, session.user, locationId);
     if (!location) {
@@ -563,9 +704,6 @@ export function registerFileRoutes(
     }
 
     if (parentId) {
-      if (!z.string().uuid().safeParse(parentId).success) {
-        return sendError(reply, 400, 'INVALID_PARENT', 'Invalid parentId', request.id);
-      }
       const parentAccess = await checkNodeAccess(pool, session.user, parentId, 'write');
       if (
         !parentAccess.allowed ||
@@ -591,47 +729,28 @@ export function registerFileRoutes(
     const id = randomUUID();
     await pool.query('INSERT INTO fs_pending_uploads (id) VALUES ($1)', [id]);
     try {
+      const stored = await stageUpload(pool, adapters.managed, part.file, config.maxUploadBytes, id);
+      if (part.file.truncated) {
+        throw new StorageError('PAYLOAD_TOO_LARGE', 'File exceeds maximum upload size', 413);
+      }
+      if (!(await requireFileSession(request, reply, pool, config, platformClient))) return;
       const node = await withFileTransaction(pool, async (db) => {
-        const pending = await db.query('SELECT 1 FROM fs_pending_uploads WHERE id = $1 FOR UPDATE', [id]);
+        const pending = await db.query(
+          'SELECT 1 FROM fs_pending_uploads WHERE id = $1 AND lease_until > now() FOR UPDATE', [id]
+        );
         if (!pending.rowCount) throw new Error('Upload no longer pending');
-        const stored = await adapters.managed.putStream(part.file, config.maxUploadBytes, id);
-        if (part.file.truncated) {
-          throw new StorageError('PAYLOAD_TOO_LARGE', 'File exceeds maximum upload size', 413);
-        }
 
-        if (!(await requireFileSession(request, reply, db, config, platformClient))) return null;
-        await lockFileLocation(db, locationId);
-        const current = await resolveLocationPermission(db, session.user, locationId);
-        if (!current.location || current.location.readOnly ||
-            (current.permission !== 'write' && current.permission !== 'admin')) return null;
-        let parentPath = '';
-        if (parentId) {
-          const parent = await checkNodeAccess(db, session.user, parentId, 'write');
-          if (parent.node?.kind !== 'folder' || parent.node.status !== 'active' ||
-              parent.node.location_id !== locationId) return null;
-          parentPath = parent.node.virtual_path;
-        }
-
-        const virtualPath = `${parentPath}/${cleanName}`;
-        await db.query(
-          `INSERT INTO fs_nodes (id, location_id, parent_id, kind, name, virtual_path,
-             storage_key, mime_type, extension, size_bytes, sha256, etag, owner_login)
-           VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-          [id, locationId, parentId, cleanName, virtualPath, stored.storageKey,
-            inferMimeType(cleanName, part.mimetype), extractExtension(cleanName), stored.sizeBytes,
-            stored.sha256, stored.etag, session.user.login]
-        );
-        await db.query(
-          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-           VALUES ($1, $2, 'files.file.upload', 'file', $3, 'success', $4, $5::jsonb)`,
-          [session.user.id, session.user.login, id, request.id,
-            JSON.stringify({ locationId, name: cleanName, sizeBytes: stored.sizeBytes })]
-        );
+        const nodeId = await publishManagedUpload(db, session, id, {
+          locationId, parentId, replaceId, conflict, name: cleanName, mime: part.mimetype,
+        }, stored, request.id);
+        if (!nodeId) return null;
         const created = await db.query<RawNodeRow>(
-          'SELECT n.*, false AS location_read_only, false AS is_favorite FROM fs_nodes n WHERE n.id = $1', [id]
+          `SELECT n.*, ${nodeAuthorityColumns('$2')}, false AS is_favorite
+           FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
+          [nodeId, session.user.login]
         );
         await db.query('DELETE FROM fs_pending_uploads WHERE id = $1', [id]);
-        return mapFileNode(created.rows[0]!, config.appId);
+        return mapFileNode(created.rows[0]!, config.appId, session.user.login);
       });
       if (node) return reply.code(201).send({ node });
       if (reply.sent) return;
@@ -655,7 +774,12 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'INVALID_ID', 'Invalid file ID', request.id);
     }
 
-    const access = await checkNodeAccess(pool, session.user, id, 'read');
+    const contentQuery = z.object({ version: z.coerce.number().int().positive().optional(), download: z.string().optional() })
+      .safeParse(request.query);
+    if (!contentQuery.success) return sendError(reply, 400, 'INVALID_VERSION', 'Invalid file version', request.id);
+    const { version } = contentQuery.data;
+    const required = version === undefined ? 'read' : 'write';
+    const access = await checkNodeAccess(pool, session.user, id, required);
     if (!access.allowed || !access.node) {
       return sendError(
         reply,
@@ -673,11 +797,19 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'NOT_A_FILE', 'Requested resource is not a file', request.id);
     }
 
-    const adapter = resolveAdapter(node.location_adapter_kind, adapters);
+    const revision = version === undefined ? undefined : (await pool.query<FileRevision>(
+      'SELECT version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions WHERE node_id = $1 AND version = $2',
+      [id, version]
+    )).rows[0];
+    if (version !== undefined && !revision) return sendError(reply, 404, 'NOT_FOUND', 'File version not found', request.id);
+    const key = revision?.storage_key ?? node.storage_key;
+    const etag = revision?.etag ?? node.etag;
+
     try {
-      const st = await adapter.stat(node.storage_key);
+      const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
+      const st = await adapter.stat(key);
       if (!st.exists) {
-        if (adapter.mode === 'managed') {
+        if (adapter.mode === 'managed' && !revision) {
           await pool.query(
             `UPDATE fs_nodes SET status = 'missing', updated_at = now()
              WHERE id = $1 AND status = 'active' AND etag IS NOT DISTINCT FROM $2`,
@@ -701,7 +833,7 @@ export function registerFileRoutes(
       }
 
       const readRes = await adapter.openReadStream(
-        node.storage_key,
+        key,
         parsedRange ?? undefined,
         node.external_fingerprint
           ? { fingerprint: node.external_fingerprint, identity: node.external_identity }
@@ -715,17 +847,14 @@ export function registerFileRoutes(
         [session.user.id, node.id]
       ).catch((err: unknown) => request.log.debug({ err }, 'Could not record file access'));
 
-      const query = (request.query ?? {}) as { download?: string };
-      const inlineMime = query.download === '1' ? null : safeInlineMime(node.name, node.mime_type);
+      const inlineMime = contentQuery.data.download === '1' ? null : safeInlineMime(node.name, revision?.mime_type ?? node.mime_type);
       const disposition = inlineMime ? 'inline' : 'attachment';
       reply.header('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'");
       reply.header('Content-Type', inlineMime ?? 'application/octet-stream');
       reply.header('Accept-Ranges', 'bytes');
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Content-Disposition', encodeContentDisposition(disposition, node.name));
-      if (node.etag) {
-        reply.header('ETag', node.etag);
-      }
+      if (etag) reply.header('ETag', etag);
 
       if (readRes.isPartial) {
         const chunkLen = readRes.end - readRes.start + 1;
@@ -738,7 +867,7 @@ export function registerFileRoutes(
       }
 
       watchFileStream(readRes.stream, reply, pool, platformClient, session, async () => {
-        const current = await checkNodeAccess(pool, session.user, id, 'read');
+        const current = await checkNodeAccess(pool, session.user, id, required);
         return current.allowed && current.node?.status === 'active';
       });
       return reply.send(readRes.stream);
@@ -824,7 +953,14 @@ export function registerFileRoutes(
           parentPath = targetParent.node.virtual_path;
         }
 
-        const nextVirtualPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;
+        if (parsed.data.conflict === 'keepBoth' && (nextName !== node.name || nextParentId !== node.parent_id)) {
+        nextName = await availableSiblingName(db, {
+          locationId: node.location_id,
+          parentId: nextParentId,
+          owner: node.location_category === 'personal' ? node.owner_login : null,
+        }, nextName, node.kind === 'file');
+      }
+      const nextVirtualPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;
         const nextExt = node.kind === 'file' ? extractExtension(nextName) : '';
         const nextMime = node.kind === 'file' ? inferMimeType(nextName, node.mime_type) : 'inode/directory';
 
@@ -879,12 +1015,12 @@ export function registerFileRoutes(
       }
 
       const updated = await db.query<RawNodeRow>(
-        `SELECT n.*, l.read_only AS location_read_only,
+        `SELECT n.*, ${nodeAuthorityColumns('$1')},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
          FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $2`,
         [session.user.login, node.id]
       );
-      return { node: mapFileNode(updated.rows[0]!, config.appId) };
+      return { node: mapFileNode(updated.rows[0]!, config.appId, session.user.login) };
     });
   });
 
@@ -931,13 +1067,26 @@ export function registerFileRoutes(
 
     try {
       await withFileTransaction(pool, async (db) => {
+        await lockStorageReferences(db);
         await lockNodeLocation(db, id);
         const keys = await db.query<{ storage_key: string }>(
-          `${subtreeSql} SELECT n.storage_key
-           FROM fs_nodes n JOIN subtree s ON n.id = s.id WHERE n.storage_key IS NOT NULL`,
-          [id]
+          `${subtreeSql}, objects AS (
+             SELECT n.storage_key FROM fs_nodes n JOIN subtree s ON n.id = s.id WHERE n.storage_key IS NOT NULL
+             UNION
+             SELECT v.storage_key FROM fs_file_versions v JOIN subtree s ON v.node_id = s.id
+           )
+           SELECT o.storage_key FROM objects o
+           WHERE NOT EXISTS (
+             SELECT 1 FROM fs_nodes other JOIN fs_locations loc ON loc.id = other.location_id
+             WHERE other.storage_key = o.storage_key AND loc.adapter_kind = $2
+               AND NOT EXISTS (SELECT 1 FROM subtree owned WHERE owned.id = other.id)
+           ) AND NOT EXISTS (
+             SELECT 1 FROM fs_file_versions v WHERE $2 = 'managed_posix' AND v.storage_key = o.storage_key
+               AND NOT EXISTS (SELECT 1 FROM subtree owned WHERE owned.id = v.node_id)
+           )`,
+          [id, node.location_adapter_kind]
         );
-        const adapter = resolveAdapter(node.location_adapter_kind, adapters);
+        const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
         for (const { storage_key } of keys.rows) await adapter.deleteObject(storage_key);
         const deleted = await db.query('DELETE FROM fs_nodes WHERE id = $1', [id]);
         if (deleted.rowCount) {

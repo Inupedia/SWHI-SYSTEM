@@ -1,6 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui';
 import { ToneBadge } from '@swhi/system-ui/patterns';
 import {
@@ -10,29 +8,15 @@ import {
   Copy,
   Download,
   FileWarning,
-  Printer,
   X,
   ZoomIn,
   ZoomOut,
 } from '@swhi/system-ui/icons';
 import { formatBytes, resolveFileHandler } from '../file-handlers';
 
-export interface PreviewTarget {
-  id: string;
-  name: string;
-  extension: string;
-  mimeType: string;
-  sizeBytes: number;
-  sourceLabel: string;
-  readOnly: boolean;
-  /** Authorized HTTP URL (Range 206 supported) OR local Blob Object URL */
-  contentUrl: string;
-  downloadUrl?: string;
-  isLocalFile?: boolean;
-  localFile?: File;
-  resourceRefJson?: string;
-  sha256?: string | null;
-}
+import { PdfCanvasPreview } from '../features/preview/PdfPreview';
+import type { PreviewTarget } from '../features/preview/types';
+export type { PreviewTarget } from '../features/preview/types';
 
 export interface QuickLookModalProps {
   target: PreviewTarget | null;
@@ -68,135 +52,6 @@ function parseCsvRows(text: string): string[][] {
     return cols;
   });
 }
-
-const PdfCanvasPreview: React.FC<{
-  target: PreviewTarget;
-  zoom: number;
-  pageNum: number;
-  onNumPages: (n: number) => void;
-}> = ({ target, zoom, pageNum, onNumPages }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const docRef = useRef<PDFDocumentProxy | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    let task: PDFDocumentLoadingTask | undefined;
-    setLoading(true);
-    setError(null);
-
-    const load = async () => {
-      try {
-        const pdfjsLib = await import('pdfjs-dist');
-        if (cancelled) return;
-        pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        if (target.localFile) {
-          const file = target.localFile;
-          const transport = new pdfjsLib.PDFDataRangeTransport(file.size, new Uint8Array());
-          transport.requestDataRange = (begin, end) => {
-            void file.slice(begin, end).arrayBuffer().then((buffer) => {
-              if (!cancelled) transport.onDataRange(begin, new Uint8Array(buffer));
-            }).catch(() => {
-              if (cancelled) return;
-              setError('无法继续读取本地 PDF');
-              setLoading(false);
-              void task?.destroy();
-            });
-          };
-          task = pdfjsLib.getDocument({ range: transport, disableAutoFetch: true, disableStream: true, isEvalSupported: false });
-        } else {
-          task = pdfjsLib.getDocument({
-            url: target.contentUrl,
-            withCredentials: true,
-            disableAutoFetch: true,
-            disableStream: true,
-            isEvalSupported: false,
-          });
-        }
-        const pdf = await task.promise;
-        if (cancelled) return;
-        docRef.current = pdf;
-        onNumPages(pdf.numPages);
-        setLoading(false);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'PDF 加载失败');
-          setLoading(false);
-        }
-      }
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-      docRef.current = null;
-      void task?.destroy();
-    };
-  }, [target, onNumPages]);
-
-  useEffect(() => {
-    const pdf = docRef.current;
-    const canvas = canvasRef.current;
-    if (!pdf || !canvas || loading) return;
-
-    let cancelled = false;
-    let renderTask: RenderTask | null = null;
-
-    const renderPage = async () => {
-      try {
-        const safePage = Math.max(1, Math.min(pageNum, pdf.numPages));
-        const page = await pdf.getPage(safePage);
-        if (cancelled) return;
-        const viewport = page.getViewport({ scale: 1.25 * zoom });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        renderTask = page.render({ canvasContext: ctx, viewport });
-        await renderTask.promise;
-      } catch {
-        // Ignore cancellation errors during rapid page/zoom changes
-      }
-    };
-
-    void renderPage();
-    return () => {
-      cancelled = true;
-      renderTask?.cancel();
-    };
-  }, [pageNum, zoom, loading]);
-
-  if (error) {
-    return (
-      <div className="flex flex-col items-center gap-2 p-8 text-center text-control text-danger">
-        <FileWarning className="size-8" />
-        <span>PDF 预览失败：{error}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex min-h-full items-start justify-center p-6">
-      {loading ? (
-        <div className="rounded-xl border border-border bg-card px-4 py-3 text-supporting text-muted-foreground shadow-soft">
-          正在通过 HTTP Range 流式加载 PDF…
-        </div>
-      ) : (
-        <canvas
-          ref={canvasRef}
-          data-testid="quicklook-pdf-canvas"
-          className="rounded-xl bg-white shadow-card ring-1 ring-black/10"
-        />
-      )}
-    </div>
-  );
-};
 
 export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose }) => {
   const [textContent, setTextContent] = useState<string | null>(null);
@@ -286,7 +141,11 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
 
   if (!target) return null;
 
-  const renderer = resolved?.renderer ?? 'unsupported';
+  const renderer = resolved?.renderer === 'office' && target.officePreviewUrl
+    ? 'pdf' : resolved?.renderer ?? 'unsupported';
+  const officePdf = target.officePreviewUrl ? {
+    ...target, contentUrl: target.officePreviewUrl, extension: 'pdf', mimeType: 'application/pdf',
+  } : target;
 
   const handleCopyRef = async () => {
     if (!target.resourceRefJson) return;
@@ -379,16 +238,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
               </div>
             )}
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => window.print()}
-              title="使用浏览器打印对话框打印"
-            >
-              <Printer className="size-4" />
-              <span className="hidden sm:inline">打印</span>
-            </Button>
+
 
             {target.downloadUrl && (
               <Button asChild variant="outline" size="sm">
@@ -416,7 +266,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
         <ScrollArea className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
           {renderer === 'pdf' && (
             <PdfCanvasPreview
-              target={target}
+              target={officePdf}
               zoom={zoom}
               pageNum={pdfPage}
               onNumPages={setPdfNumPages}
@@ -503,7 +353,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
             </div>
           )}
 
-          {renderer === 'unsupported' && (
+          {(renderer === 'unsupported' || renderer === 'office') && (
             <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center">
               <FileWarning className="size-10 text-muted-foreground" />
               <div className="text-section-title font-semibold text-foreground">{target.name}</div>
