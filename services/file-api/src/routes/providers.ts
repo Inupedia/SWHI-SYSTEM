@@ -3,7 +3,6 @@ import type { Pool } from 'pg';
 import { WidgetMetricDataSchema } from '@swhi/system-contracts';
 import type { FileApiConfig } from '../config/env.js';
 import { sendError, timingSafeEqualString } from '../auth/session.js';
-import { isPrivilegedFileRole, type FileActor } from '../auth/scope.js';
 
 function requireProviderToken(
   request: FastifyRequest,
@@ -29,7 +28,7 @@ interface ProviderBody {
   userRoles?: unknown;
 }
 
-async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<FileActor | null> {
+async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<{ login: string } | null> {
   const userId = typeof body.userId === 'string' && body.userId.trim() ? body.userId.trim() : null;
   const bodyLogin =
     typeof body.userLogin === 'string' && body.userLogin.trim() ? body.userLogin.trim() : null;
@@ -52,7 +51,7 @@ async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<Fil
         )
         .catch(() => {});
     }
-    return { login: bodyLogin, roles };
+    return { login: bodyLogin };
   }
 
   if (userId) {
@@ -62,10 +61,7 @@ async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<Fil
     );
     const row = res.rows[0];
     if (row) {
-      return {
-        login: row.user_login,
-        roles: Array.isArray(row.user_roles) ? row.user_roles : [],
-      };
+      return { login: row.user_login };
     }
   }
   return null;
@@ -105,7 +101,6 @@ export function registerProviderRoutes(
       );
     }
 
-    const privileged = isPrivilegedFileRole(actor.roles);
     const stats = await pool.query<{ file_count: string; total_bytes: string; fav_count: string }>(
       `SELECT
          COUNT(*) FILTER (WHERE n.kind = 'file' AND n.status = 'active')::text AS file_count,
@@ -113,17 +108,16 @@ export function registerProviderRoutes(
          (SELECT COUNT(*) FROM fs_favorites f WHERE f.user_login = $1)::text AS fav_count
        FROM fs_nodes n
        JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-       WHERE (
+       WHERE NOT fs_hidden_by_parent(n.parent_id) AND (
          (l.category = 'personal' AND n.owner_login = $1)
          OR (l.category <> 'personal' AND (
-           $2::boolean = true
-           OR EXISTS (
+           EXISTS (
              SELECT 1 FROM fs_space_memberships m
              WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true
            )
          ))
        )`,
-      [actor.login, privileged]
+      [actor.login]
     );
 
     const fileCount = Number(stats.rows[0]?.file_count ?? 0);

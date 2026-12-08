@@ -59,7 +59,7 @@ describe('@swhi/file-api StorageAdapters & security guards', () => {
     await expect(nas.openReadStream('escape-link.txt')).rejects.toMatchObject({ code: 'PATH_TRAVERSAL' });
 
     // scanTree must include safe-report and skip the escaping symlink!
-    const scanned = await nas.scanTree();
+    const { entries: scanned } = await nas.scanTree();
     expect(scanned.map((e) => e.relativePath)).toEqual(['report.txt']);
   });
 

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
-import { syncExternalMountToDb } from '../routes/files.js';
+import { syncExternalMountToDb } from '../storage/mount-index.js';
 import { ManagedPosixStorageAdapter, MountedDirectoryAdapter } from '../storage/adapter.js';
 import { extractExtension, inferMimeType } from '../storage/mime.js';
 
@@ -198,88 +198,14 @@ export async function seedFilesData(opts: SeedFilesOptions): Promise<{
 
   const pool = new Pool({ connectionString: opts.databaseUrl });
   try {
-    // 2. Seed Enterprise Spaces & Locations
-    const locations = [
-      {
-        id: 'space.personal',
-        name: '我的文件',
-        category: 'personal',
-        mode: 'managed',
-        readOnly: false,
-        adapterKind: 'managed_posix',
-        description: '个人私有工作空间，按登录账号严格隔离',
-        order: 10,
-      },
-      {
-        id: 'space.department',
-        name: '部门空间',
-        category: 'department',
-        mode: 'managed',
-        readOnly: false,
-        adapterKind: 'managed_posix',
-        description: '水工设计部与跨专业部门协作资料库',
-        order: 20,
-      },
-      {
-        id: 'space.project',
-        name: '项目空间',
-        category: 'project',
-        mode: 'managed',
-        readOnly: false,
-        adapterKind: 'managed_posix',
-        description: '与 S01 生产项目管理关联的工程项目资料',
-        order: 30,
-      },
-      {
-        id: 'space.knowledge',
-        name: '知识库文档',
-        category: 'knowledge',
-        mode: 'managed',
-        readOnly: false,
-        adapterKind: 'managed_posix',
-        description: '设计规范、标准模板与知识库原始文档来源',
-        order: 40,
-      },
-      {
-        id: 'space.chat',
-        name: '聊天文件',
-        category: 'chat',
-        mode: 'managed',
-        readOnly: false,
-        adapterKind: 'managed_posix',
-        description: '预留给企业消息（F08）的统一托管附件空间',
-        order: 50,
-      },
-      {
-        id: 'loc.nas.enterprise',
-        name: '企业 NAS',
-        category: 'location',
-        mode: 'external_ro',
-        readOnly: true,
-        adapterKind: 'mounted_dir_ro',
-        description: '公司既有共享存储（初期只读挂载，支持变化检测与 Range 流式预览）',
-        order: 60,
-      },
-    ];
-
-    for (const loc of locations) {
-      await pool.query(
-        `INSERT INTO fs_locations (id, name, category, mode, read_only, adapter_kind, root_path, description, sort_order, enabled)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description`,
-        [
-          loc.id,
-          loc.name,
-          loc.category,
-          loc.mode,
-          loc.readOnly,
-          loc.adapterKind,
-          loc.adapterKind === 'mounted_dir_ro' ? opts.externalNasRoot : opts.managedStorageRoot,
-          loc.description,
-          loc.order,
-        ]
-      );
-    }
+    // Managed spaces are provisioned by the production migration.
+    await pool.query(
+      `INSERT INTO fs_locations (id, name, category, mode, read_only, adapter_kind, root_path, description, sort_order)
+       VALUES ('loc.nas.enterprise', '企业 NAS', 'location', 'external_ro', true, 'mounted_dir_ro',
+               $1, '测试挂载目录', 60)
+       ON CONFLICT (id) DO NOTHING`,
+      [opts.externalNasRoot]
+    );
 
     // 3. Seed realistic multi-user memberships for RBAC/ACL verification
     const memberships: Array<[string, string, 'read' | 'write' | 'admin']> = [
@@ -442,7 +368,7 @@ export async function seedFilesData(opts: SeedFilesOptions): Promise<{
       Buffer.from(SAMPLE_MD, 'utf8')
     );
 
-    // Alice personal private file + a shared file shared with admin (for 与我共享 & isolation test)
+    // Personal files used by isolation and sharing tests
     await ensureManagedFile(
       'space.personal',
       null,
@@ -451,7 +377,7 @@ export async function seedFilesData(opts: SeedFilesOptions): Promise<{
       'alice',
       Buffer.from('# Alice Private Notes\nOnly visible to alice.', 'utf8')
     );
-    const aliceSharedId = await ensureManagedFile(
+    await ensureManagedFile(
       'space.personal',
       null,
       '南溪河校核意见单.md',
@@ -459,16 +385,10 @@ export async function seedFilesData(opts: SeedFilesOptions): Promise<{
       'alice',
       Buffer.from('# 南溪河综合治理工程校核意见单\n\n共享人：林晓 (alice)\n\n- 堤防断面坡比已核对通过。\n- 请设总复核消能池长度。\n', 'utf8')
     );
-    await pool.query(
-      `INSERT INTO fs_shares (id, node_id, shared_by_login, shared_with_login, permission)
-       VALUES ($1, $2, 'alice', 'admin', 'read')
-       ON CONFLICT (node_id, shared_with_login) DO NOTHING`,
-      [randomUUID(), aliceSharedId]
-    );
-
     // 5. Sync read-only Enterprise NAS mount into PostgreSQL metadata index
     const syncRes = await syncExternalMountToDb(pool, 'loc.nas.enterprise', externalNas);
-    return { locations: locations.length, nasEntries: syncRes.scanned };
+    const { rows } = await pool.query<{ count: number }>('SELECT count(*)::int AS count FROM fs_locations');
+    return { locations: rows[0]?.count ?? 0, nasEntries: syncRes.scanned };
   } finally {
     await pool.end();
   }

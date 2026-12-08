@@ -5,12 +5,8 @@ import { z } from 'zod';
 import { FileNodeSchema, type FileNode } from '@swhi/system-contracts';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
-import {
-  checkNodeAccess,
-  isPrivilegedFileRole,
-  resolveLocationPermission,
-} from '../auth/scope.js';
-import { requireFileSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
+import { checkNodeAccess, resolveLocationPermission } from '../auth/scope.js';
+import { requireFileSession, sendError, verifyTrustedOrigin, watchFileStream } from '../auth/session.js';
 import {
   type ManagedPosixStorageAdapter,
   type MountedDirectoryAdapter,
@@ -18,7 +14,10 @@ import {
   StorageError,
   parseHttpRangeHeader,
 } from '../storage/adapter.js';
-import { extractExtension, inferMimeType, sanitizeNodeName } from '../storage/mime.js';
+import { extractExtension, inferMimeType, safeInlineMime, sanitizeNodeName } from '../storage/mime.js';
+import { syncExternalMountToDb } from '../storage/mount-index.js';
+import { lockFileLocation, lockNodeLocation, subtreeSql, withFileTransaction } from '../storage/tree.js';
+import { cleanPendingUpload } from '../storage/uploads.js';
 
 const NodesQuerySchema = z.object({
   locationId: z.string().max(80).optional(),
@@ -40,11 +39,6 @@ const PatchNodeSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   parentId: z.string().uuid().nullable().optional(),
   isFavorite: z.boolean().optional(),
-});
-
-const ShareNodeSchema = z.object({
-  targetLogin: z.string().min(1).max(80),
-  permission: z.enum(['read', 'write']).default('read'),
 });
 
 interface RawNodeRow {
@@ -128,98 +122,6 @@ export function resolveAdapter(
   return adapterKind === 'mounted_dir_ro' ? adapters.externalNas : adapters.managed;
 }
 
-export async function syncExternalMountToDb(
-  pool: Pool,
-  locationId: string,
-  adapter: MountedDirectoryAdapter
-): Promise<{ scanned: number; missing: number }> {
-  const entries = await adapter.scanTree(2000);
-  const pathToId = new Map<string, string>();
-  const seenPaths = new Set<string>();
-
-  const existingRes = await pool.query<{
-    id: string;
-    virtual_path: string;
-    external_fingerprint: string | null;
-    status: string;
-  }>(
-    `SELECT id, virtual_path, external_fingerprint, status
-     FROM fs_nodes
-     WHERE location_id = $1`,
-    [locationId]
-  );
-  const existingByPath = new Map(existingRes.rows.map((r) => [r.virtual_path, r]));
-
-  for (const entry of entries) {
-    const vpath = `/${entry.relativePath}`;
-    seenPaths.add(vpath);
-    const parentVpath = entry.parentRelativePath ? `/${entry.parentRelativePath}` : null;
-    const parentId = parentVpath ? (pathToId.get(parentVpath) ?? existingByPath.get(parentVpath)?.id ?? null) : null;
-    const existing = existingByPath.get(vpath);
-    const ext = entry.kind === 'file' ? extractExtension(entry.name) : '';
-    const mime = entry.kind === 'file' ? inferMimeType(entry.name) : 'inode/directory';
-
-    if (existing) {
-      pathToId.set(vpath, existing.id);
-      if (existing.external_fingerprint !== entry.fingerprint || existing.status !== 'active') {
-        await pool.query(
-          `UPDATE fs_nodes
-           SET parent_id = $1, size_bytes = $2, external_fingerprint = $3,
-               etag = $4, mime_type = $5, extension = $6, status = 'active', updated_at = now()
-           WHERE id = $7`,
-          [
-            parentId,
-            entry.sizeBytes,
-            entry.fingerprint,
-            `"nas-${entry.fingerprint}"`,
-            mime,
-            ext,
-            existing.id,
-          ]
-        );
-      }
-    } else {
-      const id = randomUUID();
-      pathToId.set(vpath, id);
-      await pool.query(
-        `INSERT INTO fs_nodes (
-           id, location_id, parent_id, kind, name, virtual_path,
-           storage_key, external_fingerprint, mime_type, extension,
-           size_bytes, etag, owner_login, status
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'system','active')`,
-        [
-          id,
-          locationId,
-          parentId,
-          entry.kind,
-          entry.name,
-          vpath,
-          entry.relativePath,
-          entry.fingerprint,
-          mime,
-          ext,
-          entry.sizeBytes,
-          `"nas-${entry.fingerprint}"`,
-        ]
-      );
-    }
-  }
-
-  // Mark any previously indexed NAS entries no longer found on disk as `missing` (never guess by filename!)
-  let missing = 0;
-  for (const row of existingRes.rows) {
-    if (!seenPaths.has(row.virtual_path) && row.status !== 'missing') {
-      await pool.query(
-        `UPDATE fs_nodes SET status = 'missing', updated_at = now() WHERE id = $1`,
-        [row.id]
-      );
-      missing += 1;
-    }
-  }
-
-  return { scanned: entries.length, missing };
-}
-
 export function registerFileRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -232,7 +134,6 @@ export function registerFileRoutes(
     const session = await requireFileSession(request, reply, pool, config, platformClient);
     if (!session) return;
 
-    const privileged = isPrivilegedFileRole(session.user.roles);
     const rows = await pool.query<{
       id: string;
       name: string;
@@ -248,25 +149,26 @@ export function registerFileRoutes(
               (
                 SELECT COUNT(*) FROM fs_nodes n
                 WHERE n.location_id = l.id AND n.status = 'active'
+                  AND NOT fs_hidden_by_parent(n.parent_id)
                   AND (l.category <> 'personal' OR n.owner_login = $1)
               )::text AS item_count,
               (
                 SELECT COALESCE(SUM(n.size_bytes), 0) FROM fs_nodes n
                 WHERE n.location_id = l.id AND n.kind = 'file' AND n.status = 'active'
+                  AND NOT fs_hidden_by_parent(n.parent_id)
                   AND (l.category <> 'personal' OR n.owner_login = $1)
               )::text AS used_bytes
        FROM fs_locations l
        WHERE l.enabled = true
          AND (
            l.category = 'personal'
-           OR $2::boolean = true
            OR EXISTS (
              SELECT 1 FROM fs_space_memberships m
              WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true
            )
          )
        ORDER BY l.sort_order ASC, l.name ASC`,
-      [session.user.login, privileged]
+      [session.user.login]
     );
 
     const locations = rows.rows.map((r) => ({
@@ -323,7 +225,6 @@ export function registerFileRoutes(
     }
 
     const q = parsed.data;
-    const privileged = isPrivilegedFileRole(session.user.roles);
     const login = session.user.login;
     const offset = (q.page - 1) * q.pageSize;
 
@@ -336,7 +237,7 @@ export function registerFileRoutes(
 
     // Smart view: Shared with me (F07)
     if (q.view === 'shared') {
-      const params: unknown[] = [login];
+      const params: unknown[] = [session.user.id];
       const searchSql = q.search?.trim()
         ? (() => {
             params.push(`%${q.search.trim()}%`);
@@ -346,20 +247,21 @@ export function registerFileRoutes(
 
       const countRes = await pool.query<{ total: string }>(
         `SELECT COUNT(*)::text AS total
-         FROM fs_shares s
+         FROM fs_readable_shares s
          JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
-         WHERE s.shared_with_login = $1${searchSql}`,
+         JOIN fs_locations l ON l.id = n.location_id AND l.enabled
+         WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}`,
         params
       );
-      const listParams = [...params, q.pageSize, offset];
+      const listParams = [...params, login, q.pageSize, offset];
       const rows = await pool.query<RawNodeRow>(
         `SELECT n.*, l.read_only AS location_read_only,
-                EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite,
+                EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $${params.length + 1} AND f.node_id = n.id) AS is_favorite,
                 s.shared_by_login, s.permission AS share_permission
-         FROM fs_shares s
+         FROM fs_readable_shares s
          JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-         WHERE s.shared_with_login = $1${searchSql}
+         WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}
          ORDER BY s.created_at DESC
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
         listParams
@@ -375,15 +277,15 @@ export function registerFileRoutes(
 
     // Smart views: recent / favorites / trash across all spaces authorized for this user
     if (q.view === 'recent' || q.view === 'favorites' || q.view === 'trash') {
-      const params: unknown[] = [login, privileged];
+      const params: unknown[] = [login];
+      const allowedMemberships = q.view === 'trash' ? "AND m.permission IN ('write', 'admin')" : '';
       const accessSql = `(
         (l.category = 'personal' AND n.owner_login = $1)
         OR (l.category <> 'personal' AND (
-          $2::boolean = true
-          OR EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true)
+          EXISTS (SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true ${allowedMemberships})
         ))
       )`;
-      const conditions: string[] = [accessSql];
+      const conditions: string[] = [accessSql, 'NOT fs_hidden_by_parent(n.parent_id)'];
 
       if (q.view === 'trash') {
         conditions.push(`n.status = 'trashed'`);
@@ -391,7 +293,11 @@ export function registerFileRoutes(
         conditions.push(`n.status = 'active'`);
       }
       if (q.view === 'recent') {
-        conditions.push(`n.kind = 'file'`);
+        params.push(session.user.id);
+        conditions.push(`r.user_id = $${params.length}`);
+        conditions[0] = `(${accessSql} OR EXISTS (
+          SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $${params.length}
+        ))`;
       }
       if (q.view === 'favorites') {
         conditions.push(`EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id)`);
@@ -401,10 +307,11 @@ export function registerFileRoutes(
         conditions.push(`(n.name ILIKE $${params.length} OR n.virtual_path ILIKE $${params.length})`);
       }
 
+      const recentJoin = q.view === 'recent' ? 'JOIN fs_user_recent_resources r ON r.node_id = n.id' : '';
       const whereSql = conditions.join(' AND ');
       const smartOrder =
         q.view === 'recent'
-          ? 'n.last_accessed_at DESC, n.updated_at DESC'
+          ? 'r.accessed_at DESC, n.updated_at DESC'
           : q.view === 'trash'
             ? 'n.trashed_at DESC NULLS LAST'
             : orderSql;
@@ -413,6 +320,7 @@ export function registerFileRoutes(
         `SELECT COUNT(*)::text AS total
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
+         ${recentJoin}
          WHERE ${whereSql}`,
         params
       );
@@ -422,6 +330,7 @@ export function registerFileRoutes(
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
+         ${recentJoin}
          WHERE ${whereSql}
          ORDER BY ${smartOrder}
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
@@ -452,7 +361,7 @@ export function registerFileRoutes(
     const breadcrumbs: Array<{ id: string | null; name: string }> = [{ id: null, name: location.name }];
     if (q.parentId) {
       const parentAccess = await checkNodeAccess(pool, session.user, q.parentId, 'read');
-      if (!parentAccess.allowed || !parentAccess.node || parentAccess.node.location_id !== location.id) {
+      if (!parentAccess.allowed || parentAccess.node?.kind !== 'folder' || parentAccess.node.location_id !== location.id) {
         return sendError(reply, 403, 'FORBIDDEN', 'Folder not accessible', request.id);
       }
       // Build breadcrumb chain up to root (bounded to 16 hops)
@@ -476,6 +385,7 @@ export function registerFileRoutes(
     const conditions: string[] = [
       `n.location_id = $1`,
       `n.status IN ('active', 'missing')`,
+      `NOT fs_hidden_by_parent(n.parent_id)`,
     ];
 
     if (location.category === 'personal') {
@@ -573,66 +483,68 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'INVALID_NAME', 'Folder name contains forbidden characters', request.id);
     }
 
-    const { location, permission } = await resolveLocationPermission(
-      pool,
-      session.user,
-      parsed.data.locationId
-    );
-    if (!location) {
-      return sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
-    }
-    if (location.readOnly) {
-      return sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot create folder in a read-only mount', request.id);
-    }
-    if (permission !== 'write' && permission !== 'admin') {
-      return sendError(reply, 403, 'FORBIDDEN', 'Write permission required', request.id);
-    }
-
-    let parentPath = '';
-    const parentId = parsed.data.parentId ?? null;
-    if (parentId) {
-      const parentAccess = await checkNodeAccess(pool, session.user, parentId, 'write');
-      if (
-        !parentAccess.allowed ||
-        !parentAccess.node ||
-        parentAccess.node.kind !== 'folder' ||
-        parentAccess.node.location_id !== location.id
-      ) {
-        return sendError(reply, 403, 'FORBIDDEN', 'Invalid parent folder', request.id);
+    return withFileTransaction(pool, async (db) => {
+      await lockFileLocation(db, parsed.data.locationId);
+      const { location, permission } = await resolveLocationPermission(
+        db,
+        session.user,
+        parsed.data.locationId
+      );
+      if (!location) {
+        return sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
       }
-      parentPath = parentAccess.node.virtual_path;
-    }
+      if (location.readOnly) {
+        return sendError(reply, 403, 'READ_ONLY_MOUNT', 'Cannot create folder in a read-only mount', request.id);
+      }
+      if (permission !== 'write' && permission !== 'admin') {
+        return sendError(reply, 403, 'FORBIDDEN', 'Write permission required', request.id);
+      }
 
-    const virtualPath = parentPath ? `${parentPath}/${cleanName}` : `/${cleanName}`;
-    const id = randomUUID();
-    await pool.query(
-      `INSERT INTO fs_nodes (
-         id, location_id, parent_id, kind, name, virtual_path,
-         mime_type, extension, size_bytes, owner_login, status
-       ) VALUES ($1,$2,$3,'folder',$4,$5,'inode/directory','',0,$6,'active')`,
-      [id, location.id, parentId, cleanName, virtualPath, session.user.login]
-    );
+      let parentPath = '';
+      const parentId = parsed.data.parentId ?? null;
+      if (parentId) {
+        const parentAccess = await checkNodeAccess(db, session.user, parentId, 'write');
+        if (
+          !parentAccess.allowed ||
+          !parentAccess.node ||
+          parentAccess.node.kind !== 'folder' || parentAccess.node.status !== 'active' ||
+          parentAccess.node.location_id !== location.id
+        ) {
+          return sendError(reply, 403, 'FORBIDDEN', 'Invalid parent folder', request.id);
+        }
+        parentPath = parentAccess.node.virtual_path;
+      }
 
-    await pool.query(
-      `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-       VALUES ($1, $2, 'files.folder.create', 'folder', $3, 'success', $4, $5::jsonb)`,
-      [session.user.id, session.user.login, id, request.id, JSON.stringify({ locationId: location.id, virtualPath })]
-    );
+      const virtualPath = parentPath ? `${parentPath}/${cleanName}` : `/${cleanName}`;
+      const id = randomUUID();
+      await db.query(
+        `INSERT INTO fs_nodes (
+           id, location_id, parent_id, kind, name, virtual_path,
+           mime_type, extension, size_bytes, owner_login, status
+         ) VALUES ($1,$2,$3,'folder',$4,$5,'inode/directory','',0,$6,'active')`,
+        [id, location.id, parentId, cleanName, virtualPath, session.user.login]
+      );
 
-    const created = await pool.query<RawNodeRow>(
-      `SELECT n.*, l.read_only AS location_read_only, false AS is_favorite
-       FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
-      [id]
-    );
-    return reply.code(201).send({ node: mapFileNode(created.rows[0]!, config.appId) });
+      await db.query(
+        `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+         VALUES ($1, $2, 'files.folder.create', 'folder', $3, 'success', $4, $5::jsonb)`,
+        [session.user.id, session.user.login, id, request.id, JSON.stringify({ locationId: location.id, virtualPath })]
+      );
+
+      const created = await db.query<RawNodeRow>(
+        `SELECT n.*, l.read_only AS location_read_only, false AS is_favorite
+         FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
+        [id]
+      );
+      reply.code(201);
+      return { node: mapFileNode(created.rows[0]!, config.appId) };
+    });
   });
 
   // 6. Streaming file upload (multipart/form-data -> ManagedPosixStorageAdapter, zero full-file RAM buffer)
   app.post('/api/v1/files/upload', async (request, reply) => {
     if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient, {
-      forceVerify: true,
-    });
+    const session = await requireFileSession(request, reply, pool, config, platformClient);
     if (!session) return;
 
     const query = (request.query ?? {}) as { locationId?: string; parentId?: string };
@@ -650,7 +562,6 @@ export function registerFileRoutes(
       return sendError(reply, 403, 'FORBIDDEN', 'Write permission required to upload', request.id);
     }
 
-    let parentPath = '';
     if (parentId) {
       if (!z.string().uuid().safeParse(parentId).success) {
         return sendError(reply, 400, 'INVALID_PARENT', 'Invalid parentId', request.id);
@@ -659,12 +570,11 @@ export function registerFileRoutes(
       if (
         !parentAccess.allowed ||
         !parentAccess.node ||
-        parentAccess.node.kind !== 'folder' ||
+        parentAccess.node.kind !== 'folder' || parentAccess.node.status !== 'active' ||
         parentAccess.node.location_id !== location.id
       ) {
         return sendError(reply, 403, 'FORBIDDEN', 'Invalid parent folder', request.id);
       }
-      parentPath = parentAccess.node.virtual_path;
     }
 
     const part = await request.file();
@@ -678,59 +588,60 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'INVALID_FILENAME', 'Filename contains forbidden characters', request.id);
     }
 
-    const adapter = resolveAdapter(location.adapterKind, adapters);
+    const id = randomUUID();
+    await pool.query('INSERT INTO fs_pending_uploads (id) VALUES ($1)', [id]);
     try {
-      const stored = await adapter.putStream(part.file, config.maxUploadBytes);
-      const id = randomUUID();
-      const extension = extractExtension(cleanName);
-      const mimeType = inferMimeType(cleanName, part.mimetype);
-      const virtualPath = parentPath ? `${parentPath}/${cleanName}` : `/${cleanName}`;
+      const node = await withFileTransaction(pool, async (db) => {
+        const pending = await db.query('SELECT 1 FROM fs_pending_uploads WHERE id = $1 FOR UPDATE', [id]);
+        if (!pending.rowCount) throw new Error('Upload no longer pending');
+        const stored = await adapters.managed.putStream(part.file, config.maxUploadBytes, id);
+        if (part.file.truncated) {
+          throw new StorageError('PAYLOAD_TOO_LARGE', 'File exceeds maximum upload size', 413);
+        }
 
-      await pool.query(
-        `INSERT INTO fs_nodes (
-           id, location_id, parent_id, kind, name, virtual_path,
-           storage_key, mime_type, extension, size_bytes, sha256, etag,
-           version, owner_login, status
-         ) VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,1,$12,'active')`,
-        [
-          id,
-          location.id,
-          parentId,
-          cleanName,
-          virtualPath,
-          stored.storageKey,
-          mimeType,
-          extension,
-          stored.sizeBytes,
-          stored.sha256,
-          stored.etag,
-          session.user.login,
-        ]
-      );
+        if (!(await requireFileSession(request, reply, db, config, platformClient))) return null;
+        await lockFileLocation(db, locationId);
+        const current = await resolveLocationPermission(db, session.user, locationId);
+        if (!current.location || current.location.readOnly ||
+            (current.permission !== 'write' && current.permission !== 'admin')) return null;
+        let parentPath = '';
+        if (parentId) {
+          const parent = await checkNodeAccess(db, session.user, parentId, 'write');
+          if (parent.node?.kind !== 'folder' || parent.node.status !== 'active' ||
+              parent.node.location_id !== locationId) return null;
+          parentPath = parent.node.virtual_path;
+        }
 
-      await pool.query(
-        `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-         VALUES ($1, $2, 'files.file.upload', 'file', $3, 'success', $4, $5::jsonb)`,
-        [
-          session.user.id,
-          session.user.login,
-          id,
-          request.id,
-          JSON.stringify({ locationId: location.id, name: cleanName, sizeBytes: stored.sizeBytes }),
-        ]
-      );
-
-      const created = await pool.query<RawNodeRow>(
-        `SELECT n.*, l.read_only AS location_read_only, false AS is_favorite
-         FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
-        [id]
-      );
-      return reply.code(201).send({ node: mapFileNode(created.rows[0]!, config.appId) });
+        const virtualPath = `${parentPath}/${cleanName}`;
+        await db.query(
+          `INSERT INTO fs_nodes (id, location_id, parent_id, kind, name, virtual_path,
+             storage_key, mime_type, extension, size_bytes, sha256, etag, owner_login)
+           VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [id, locationId, parentId, cleanName, virtualPath, stored.storageKey,
+            inferMimeType(cleanName, part.mimetype), extractExtension(cleanName), stored.sizeBytes,
+            stored.sha256, stored.etag, session.user.login]
+        );
+        await db.query(
+          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+           VALUES ($1, $2, 'files.file.upload', 'file', $3, 'success', $4, $5::jsonb)`,
+          [session.user.id, session.user.login, id, request.id,
+            JSON.stringify({ locationId, name: cleanName, sizeBytes: stored.sizeBytes })]
+        );
+        const created = await db.query<RawNodeRow>(
+          'SELECT n.*, false AS location_read_only, false AS is_favorite FROM fs_nodes n WHERE n.id = $1', [id]
+        );
+        await db.query('DELETE FROM fs_pending_uploads WHERE id = $1', [id]);
+        return mapFileNode(created.rows[0]!, config.appId);
+      });
+      if (node) return reply.code(201).send({ node });
+      if (reply.sent) return;
+      return sendError(reply, 403, 'FORBIDDEN', 'Upload destination is no longer writable', request.id);
     } catch (err) {
-      if (err instanceof StorageError) {
-        return sendError(reply, err.statusCode, err.code, err.message, request.id);
-      }
+      if (err instanceof StorageError) return sendError(reply, err.statusCode, err.code, err.message, request.id);
       throw err;
+    } finally {
+      await cleanPendingUpload(pool, adapters.managed, id)
+        .catch((err: unknown) => request.log.error({ err, uploadId: id }, 'Upload cleanup will be retried'));
     }
   });
 
@@ -755,6 +666,9 @@ export function registerFileRoutes(
       );
     }
     const node = access.node;
+    if (node.status !== 'active') {
+      return sendError(reply, 404, 'RESOURCE_MISSING', 'File content is unavailable', request.id);
+    }
     if (node.kind !== 'file' || !node.storage_key) {
       return sendError(reply, 400, 'NOT_A_FILE', 'Requested resource is not a file', request.id);
     }
@@ -763,10 +677,13 @@ export function registerFileRoutes(
     try {
       const st = await adapter.stat(node.storage_key);
       if (!st.exists) {
-        await pool.query(
-          `UPDATE fs_nodes SET status = 'missing', updated_at = now() WHERE id = $1`,
-          [node.id]
-        );
+        if (adapter.mode === 'managed') {
+          await pool.query(
+            `UPDATE fs_nodes SET status = 'missing', updated_at = now()
+             WHERE id = $1 AND status = 'active' AND etag IS NOT DISTINCT FROM $2`,
+            [node.id, node.etag]
+          );
+        }
         return sendError(
           reply,
           404,
@@ -785,21 +702,26 @@ export function registerFileRoutes(
 
       const readRes = await adapter.openReadStream(
         node.storage_key,
-        parsedRange ?? undefined
+        parsedRange ?? undefined,
+        node.external_fingerprint
+          ? { fingerprint: node.external_fingerprint, identity: node.external_identity }
+          : undefined
       );
 
-      // Update last_accessed_at asynchronously (non-blocking)
-      void pool
-        .query(`UPDATE fs_nodes SET last_accessed_at = now() WHERE id = $1`, [node.id])
-        .catch(() => {});
+      void pool.query(
+        `INSERT INTO fs_user_recent_resources (user_id, node_id) VALUES ($1, $2)
+         ON CONFLICT (user_id, node_id) DO UPDATE SET accessed_at = now()
+         WHERE fs_user_recent_resources.accessed_at < now() - interval '30 seconds'`,
+        [session.user.id, node.id]
+      ).catch((err: unknown) => request.log.debug({ err }, 'Could not record file access'));
 
       const query = (request.query ?? {}) as { download?: string };
-      const disposition = query.download === '1' ? 'attachment' : 'inline';
-
-      reply.header('Content-Type', node.mime_type || 'application/octet-stream');
+      const inlineMime = query.download === '1' ? null : safeInlineMime(node.name, node.mime_type);
+      const disposition = inlineMime ? 'inline' : 'attachment';
+      reply.header('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'");
+      reply.header('Content-Type', inlineMime ?? 'application/octet-stream');
       reply.header('Accept-Ranges', 'bytes');
       reply.header('X-Content-Type-Options', 'nosniff');
-      reply.header('Cache-Control', 'private, max-age=60');
       reply.header('Content-Disposition', encodeContentDisposition(disposition, node.name));
       if (node.etag) {
         reply.header('ETag', node.etag);
@@ -815,6 +737,10 @@ export function registerFileRoutes(
         reply.header('Content-Length', String(readRes.totalSize));
       }
 
+      watchFileStream(readRes.stream, reply, pool, platformClient, session, async () => {
+        const current = await checkNodeAccess(pool, session.user, id, 'read');
+        return current.allowed && current.node?.status === 'active';
+      });
       return reply.send(readRes.stream);
     } catch (err) {
       if (err instanceof StorageError) {
@@ -840,182 +766,132 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid node update payload', request.id);
     }
 
-    const wantsMutation = parsed.data.name !== undefined || parsed.data.parentId !== undefined;
-    const access = await checkNodeAccess(pool, session.user, id, wantsMutation ? 'write' : 'read');
-    if (!access.allowed || !access.node) {
-      return sendError(
-        reply,
-        access.reason === 'NOT_FOUND' ? 404 : 403,
-        access.reason ?? 'FORBIDDEN',
-        access.reason === 'READ_ONLY_MOUNT'
-          ? 'External NAS mount is read-only'
-          : 'Not authorized to modify this resource',
-        request.id
-      );
-    }
-
-    const node = access.node;
-
-    if (parsed.data.isFavorite !== undefined) {
-      if (parsed.data.isFavorite) {
-        await pool.query(
-          `INSERT INTO fs_favorites (user_login, node_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-          [session.user.login, node.id]
-        );
-      } else {
-        await pool.query(
-          `DELETE FROM fs_favorites WHERE user_login = $1 AND node_id = $2`,
-          [session.user.login, node.id]
+    return withFileTransaction(pool, async (db) => {
+      await lockNodeLocation(db, id);
+      const wantsMutation = parsed.data.name !== undefined || parsed.data.parentId !== undefined;
+      const access = await checkNodeAccess(db, session.user, id, wantsMutation ? 'write' : 'read');
+      if (!access.allowed || !access.node) {
+        return sendError(
+          reply,
+          access.reason === 'NOT_FOUND' ? 404 : 403,
+          access.reason ?? 'FORBIDDEN',
+          access.reason === 'READ_ONLY_MOUNT'
+            ? 'External NAS mount is read-only'
+            : 'Not authorized to modify this resource',
+          request.id
         );
       }
-    }
 
-    if (wantsMutation) {
-      let nextName = node.name;
-      if (parsed.data.name !== undefined) {
-        const clean = sanitizeNodeName(parsed.data.name);
-        if (!clean) {
-          return sendError(reply, 400, 'INVALID_NAME', 'Name contains forbidden characters', request.id);
+      const node = access.node;
+
+      if (wantsMutation) {
+        let nextName = node.name;
+        if (parsed.data.name !== undefined) {
+          const clean = sanitizeNodeName(parsed.data.name);
+          if (!clean) {
+            return sendError(reply, 400, 'INVALID_NAME', 'Name contains forbidden characters', request.id);
+          }
+          nextName = clean;
         }
-        nextName = clean;
-      }
 
-      let nextParentId = node.parent_id;
-      let parentPath = '';
-      if (parsed.data.parentId !== undefined) {
-        nextParentId = parsed.data.parentId;
-        if (nextParentId === node.id) {
-          return sendError(reply, 400, 'INVALID_MOVE', 'Cannot move folder into itself', request.id);
+        let nextParentId = node.parent_id;
+        let parentPath = '';
+        if (parsed.data.parentId !== undefined) {
+          nextParentId = parsed.data.parentId;
+          if (nextParentId === node.id) {
+            return sendError(reply, 400, 'INVALID_MOVE', 'Cannot move folder into itself', request.id);
+          }
         }
-      }
 
-      if (nextParentId) {
-        const targetParent = await checkNodeAccess(pool, session.user, nextParentId, 'write');
-        if (
-          !targetParent.allowed ||
-          !targetParent.node ||
-          targetParent.node.kind !== 'folder' ||
-          targetParent.node.location_id !== node.location_id
-        ) {
-          return sendError(reply, 403, 'FORBIDDEN', 'Invalid destination folder', request.id);
+        if (nextParentId) {
+          const targetParent = await checkNodeAccess(db, session.user, nextParentId, 'write');
+          if (
+            !targetParent.allowed ||
+            !targetParent.node ||
+            targetParent.node.kind !== 'folder' || targetParent.node.status !== 'active' ||
+            (node.location_category === 'personal' && targetParent.node.owner_login !== node.owner_login) ||
+            targetParent.node.location_id !== node.location_id
+          ) {
+            return sendError(reply, 403, 'FORBIDDEN', 'Invalid destination folder', request.id);
+          }
+          if (node.kind === 'folder') {
+            const descendant = await db.query(`${subtreeSql} SELECT 1 FROM subtree WHERE id = $2`,
+              [node.id, nextParentId]);
+            if (descendant.rowCount) {
+              return sendError(reply, 400, 'INVALID_MOVE', 'Cannot move folder into its own subfolder', request.id);
+            }
+          }
+          parentPath = targetParent.node.virtual_path;
         }
-        // Prevent moving a folder into its own descendant
-        if (
-          node.kind === 'folder' &&
-          (targetParent.node.virtual_path === node.virtual_path ||
-            targetParent.node.virtual_path.startsWith(`${node.virtual_path}/`))
-        ) {
-          return sendError(reply, 400, 'INVALID_MOVE', 'Cannot move folder into its own subfolder', request.id);
-        }
-        parentPath = targetParent.node.virtual_path;
-      }
 
-      const nextVirtualPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;
-      const nextExt = node.kind === 'file' ? extractExtension(nextName) : '';
-      const nextMime = node.kind === 'file' ? inferMimeType(nextName, node.mime_type) : 'inode/directory';
+        const nextVirtualPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;
+        const nextExt = node.kind === 'file' ? extractExtension(nextName) : '';
+        const nextMime = node.kind === 'file' ? inferMimeType(nextName, node.mime_type) : 'inode/directory';
 
-      await pool.query(
-        `UPDATE fs_nodes
-         SET name = $1, parent_id = $2, virtual_path = $3, extension = $4, mime_type = $5, updated_at = now()
-         WHERE id = $6`,
-        [nextName, nextParentId, nextVirtualPath, nextExt, nextMime, node.id]
-      );
-
-      // Update descendant virtual paths if a folder was renamed or moved
-      if (node.kind === 'folder' && nextVirtualPath !== node.virtual_path) {
-        await pool.query(
+        await db.query(
           `UPDATE fs_nodes
-           SET virtual_path = $1 || substring(virtual_path FROM char_length($2) + 1),
-               updated_at = now()
-           WHERE location_id = $3 AND virtual_path LIKE $4`,
-          [nextVirtualPath, node.virtual_path, node.location_id, `${node.virtual_path}/%`]
+           SET name = $1, parent_id = $2, virtual_path = $3, extension = $4, mime_type = $5, updated_at = now()
+           WHERE id = $6`,
+          [nextName, nextParentId, nextVirtualPath, nextExt, nextMime, node.id]
+        );
+
+        // Update descendant virtual paths if a folder was renamed or moved
+        if (node.kind === 'folder' && nextVirtualPath !== node.virtual_path) {
+          await db.query(
+            `WITH RECURSIVE paths(id, virtual_path) AS (
+               SELECT id, virtual_path FROM fs_nodes WHERE id = $1
+               UNION ALL
+               SELECT n.id, p.virtual_path || '/' || n.name
+               FROM fs_nodes n JOIN paths p ON n.parent_id = p.id
+             )
+             UPDATE fs_nodes n SET virtual_path = p.virtual_path, updated_at = now()
+             FROM paths p WHERE n.id = p.id AND n.id <> $1`,
+            [node.id]
+          );
+        }
+
+        await db.query(
+          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+           VALUES ($1, $2, 'files.node.update', $3, $4, 'success', $5, $6::jsonb)`,
+          [
+            session.user.id,
+            session.user.login,
+            node.kind,
+            node.id,
+            request.id,
+            JSON.stringify({ from: node.virtual_path, to: nextVirtualPath }),
+          ]
         );
       }
 
-      await pool.query(
-        `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-         VALUES ($1, $2, 'files.node.update', $3, $4, 'success', $5, $6::jsonb)`,
-        [
-          session.user.id,
-          session.user.login,
-          node.kind,
-          node.id,
-          request.id,
-          JSON.stringify({ from: node.virtual_path, to: nextVirtualPath }),
-        ]
+      if (parsed.data.isFavorite !== undefined) {
+        if (parsed.data.isFavorite) {
+          await db.query(
+            `INSERT INTO fs_favorites (user_login, node_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [session.user.login, node.id]
+          );
+        } else {
+          await db.query(
+            `DELETE FROM fs_favorites WHERE user_login = $1 AND node_id = $2`,
+            [session.user.login, node.id]
+          );
+        }
+      }
+
+      const updated = await db.query<RawNodeRow>(
+        `SELECT n.*, l.read_only AS location_read_only,
+                EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
+         FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $2`,
+        [session.user.login, node.id]
       );
-    }
-
-    const updated = await pool.query<RawNodeRow>(
-      `SELECT n.*, l.read_only AS location_read_only,
-              EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
-       FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $2`,
-      [session.user.login, node.id]
-    );
-    return reply.send({ node: mapFileNode(updated.rows[0]!, config.appId) });
-  });
-
-  // 9. Share a resource with another employee (F07)
-  app.post('/api/v1/nodes/:id/share', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient, {
-      forceVerify: true,
+      return { node: mapFileNode(updated.rows[0]!, config.appId) };
     });
-    if (!session) return;
-
-    const id = (request.params as { id?: string }).id?.trim() ?? '';
-    if (!z.string().uuid().safeParse(id).success) {
-      return sendError(reply, 400, 'INVALID_ID', 'Invalid node ID', request.id);
-    }
-
-    const parsed = ShareNodeSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid share payload', request.id);
-    }
-
-    const access = await checkNodeAccess(pool, session.user, id, 'read');
-    if (!access.allowed || !access.node) {
-      return sendError(
-        reply,
-        access.reason === 'NOT_FOUND' ? 404 : 403,
-        access.reason ?? 'FORBIDDEN',
-        'Cannot share unauthorized resource',
-        request.id
-      );
-    }
-
-    const effectivePermission = access.node.location_read_only ? 'read' : parsed.data.permission;
-    const shareId = randomUUID();
-    await pool.query(
-      `INSERT INTO fs_shares (id, node_id, shared_by_login, shared_with_login, permission)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (node_id, shared_with_login)
-       DO UPDATE SET permission = EXCLUDED.permission, shared_by_login = EXCLUDED.shared_by_login`,
-      [shareId, access.node.id, session.user.login, parsed.data.targetLogin.trim(), effectivePermission]
-    );
-
-    await pool.query(
-      `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-       VALUES ($1, $2, 'files.node.share', $3, $4, 'success', $5, $6::jsonb)`,
-      [
-        session.user.id,
-        session.user.login,
-        access.node.kind,
-        access.node.id,
-        request.id,
-        JSON.stringify({ targetLogin: parsed.data.targetLogin.trim(), permission: effectivePermission }),
-      ]
-    );
-
-    return reply.code(201).send({ ok: true, nodeId: access.node.id, targetLogin: parsed.data.targetLogin.trim(), permission: effectivePermission });
   });
 
   // 10. Soft-delete to Trash or permanently purge
   app.delete('/api/v1/nodes/:id', async (request, reply) => {
     if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient, {
-      forceVerify: true,
-    });
+    const session = await requireFileSession(request, reply, pool, config, platformClient);
     if (!session) return;
 
     const id = (request.params as { id?: string }).id?.trim() ?? '';
@@ -1023,52 +899,60 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'INVALID_ID', 'Invalid node ID', request.id);
     }
 
-    const access = await checkNodeAccess(pool, session.user, id, 'write');
-    if (!access.allowed || !access.node) {
-      return sendError(
-        reply,
-        access.reason === 'NOT_FOUND' ? 404 : 403,
-        access.reason ?? 'FORBIDDEN',
-        access.reason === 'READ_ONLY_MOUNT'
-          ? 'External NAS mount is read-only'
-          : 'Not authorized to delete this resource',
-        request.id
-      );
-    }
-
-    const node = access.node;
     const permanent = (request.query as { permanent?: string })?.permanent === '1';
-
-    if (permanent && node.status === 'trashed') {
-      const storageKeysRes = await pool.query<{ storage_key: string }>(
-        `SELECT storage_key FROM fs_nodes
-         WHERE storage_key IS NOT NULL
-           AND (id = $1 OR (location_id = $2 AND virtual_path LIKE $3))`,
-        [node.id, node.location_id, `${node.virtual_path}/%`]
-      );
-      await pool.query(`DELETE FROM fs_nodes WHERE id = $1`, [node.id]);
-      const adapter = resolveAdapter(node.location_adapter_kind, adapters);
-      for (const row of storageKeysRes.rows) {
-        await adapter.deleteObject(row.storage_key).catch(() => {});
+    const node = await withFileTransaction(pool, async (db) => {
+      await lockNodeLocation(db, id);
+      const access = await checkNodeAccess(db, session.user, id, 'write', { allowTrash: true });
+      if (!access.allowed || !access.node) {
+        sendError(reply, access.reason === 'NOT_FOUND' ? 404 : 403,
+          access.reason ?? 'FORBIDDEN', 'Not authorized to delete this resource', request.id);
+        return null;
       }
-      await pool.query(
-        `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
-         VALUES ($1, $2, 'files.node.purge', $3, $4, 'success', $5)`,
-        [session.user.id, session.user.login, node.kind, node.id, request.id]
-      );
-      return reply.send({ ok: true, purged: true });
-    }
 
-    await pool.query(
-      `UPDATE fs_nodes SET status = 'trashed', trashed_at = now(), updated_at = now() WHERE id = $1`,
-      [node.id]
-    );
-    await pool.query(
-      `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
-       VALUES ($1, $2, 'files.node.trash', $3, $4, 'success', $5)`,
-      [session.user.id, session.user.login, node.kind, node.id, request.id]
-    );
-    return reply.send({ ok: true, trashed: true });
+      const target = access.node;
+      if (permanent) {
+        if (target.status !== 'trashed') {
+          sendError(reply, 409, 'NOT_TRASHED', 'Move the resource to Trash before purging', request.id);
+          return null;
+        }
+        await db.query('UPDATE fs_nodes SET purge_started_at = COALESCE(purge_started_at, now()) WHERE id = $1', [id]);
+      } else if (target.status !== 'trashed') {
+        await db.query("UPDATE fs_nodes SET status = 'trashed', trashed_at = now(), updated_at = now() WHERE id = $1", [id]);
+        await db.query(
+          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
+           VALUES ($1, $2, 'files.node.trash', $3, $4, 'success', $5)`,
+          [session.user.id, session.user.login, target.kind, id, request.id]
+        );
+      }
+      return target;
+    });
+    if (!node) return;
+    if (!permanent) return { ok: true, trashed: true };
+
+    try {
+      await withFileTransaction(pool, async (db) => {
+        await lockNodeLocation(db, id);
+        const keys = await db.query<{ storage_key: string }>(
+          `${subtreeSql} SELECT n.storage_key
+           FROM fs_nodes n JOIN subtree s ON n.id = s.id WHERE n.storage_key IS NOT NULL`,
+          [id]
+        );
+        const adapter = resolveAdapter(node.location_adapter_kind, adapters);
+        for (const { storage_key } of keys.rows) await adapter.deleteObject(storage_key);
+        const deleted = await db.query('DELETE FROM fs_nodes WHERE id = $1', [id]);
+        if (deleted.rowCount) {
+          await db.query(
+            `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
+             VALUES ($1, $2, 'files.node.purge', $3, $4, 'success', $5)`,
+            [session.user.id, session.user.login, node.kind, id, request.id]
+          );
+        }
+      });
+    } catch (err) {
+      request.log.error({ err, nodeId: id }, 'File purge is pending retry');
+      return sendError(reply, 503, 'PURGE_PENDING', 'Purge incomplete. Retry permanent deletion.', request.id);
+    }
+    return { ok: true, purged: true };
   });
 
   // 11. Restore from Trash
@@ -1082,21 +966,29 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'INVALID_ID', 'Invalid node ID', request.id);
     }
 
-    const access = await checkNodeAccess(pool, session.user, id, 'write');
-    if (!access.allowed || !access.node) {
-      return sendError(
-        reply,
-        access.reason === 'NOT_FOUND' ? 404 : 403,
-        access.reason ?? 'FORBIDDEN',
-        'Not authorized to restore this resource',
-        request.id
+    return withFileTransaction(pool, async (db) => {
+      await lockNodeLocation(db, id);
+      const access = await checkNodeAccess(db, session.user, id, 'write', { allowTrash: true });
+      if (!access.allowed || !access.node) {
+        return sendError(reply, access.reason === 'NOT_FOUND' ? 404 : 403,
+          access.reason ?? 'FORBIDDEN', 'Not authorized to restore this resource', request.id);
+      }
+      if (access.node.purge_started_at) {
+        return sendError(reply, 409, 'PURGE_PENDING', 'Permanent deletion has already started', request.id);
+      }
+      if (access.node.status !== 'trashed') {
+        return sendError(reply, 409, 'NOT_TRASHED', 'Resource is not in Trash', request.id);
+      }
+      await db.query(
+        "UPDATE fs_nodes SET status = 'active', trashed_at = NULL, updated_at = now() WHERE id = $1",
+        [id]
       );
-    }
-
-    await pool.query(
-      `UPDATE fs_nodes SET status = 'active', trashed_at = NULL, updated_at = now() WHERE id = $1`,
-      [access.node.id]
-    );
-    return reply.send({ ok: true, restored: true });
+      await db.query(
+        `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id)
+         VALUES ($1, $2, 'files.node.restore', $3, $4, 'success', $5)`,
+        [session.user.id, session.user.login, access.node.kind, id, request.id]
+      );
+      return { ok: true, restored: true };
+    });
   });
 }

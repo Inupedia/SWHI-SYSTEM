@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Button, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui';
 import { ToneBadge } from '@swhi/system-ui/patterns';
@@ -16,9 +16,6 @@ import {
   ZoomOut,
 } from '@swhi/system-ui/icons';
 import { formatBytes, resolveFileHandler } from '../file-handlers';
-
-// Locally bundled PDF.js worker via Vite ?url — zero external CDN dependency
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export interface PreviewTarget {
   id: string;
@@ -81,32 +78,44 @@ const PdfCanvasPreview: React.FC<{
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const docRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const docRef = useRef<PDFDocumentProxy | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    let task: PDFDocumentLoadingTask | undefined;
     setLoading(true);
     setError(null);
 
     const load = async () => {
       try {
-        let task: pdfjsLib.PDFDocumentLoadingTask;
+        const pdfjsLib = await import('pdfjs-dist');
+        if (cancelled) return;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         if (target.localFile) {
-          const data = new Uint8Array(await target.localFile.arrayBuffer());
-          task = pdfjsLib.getDocument({ data });
+          const file = target.localFile;
+          const transport = new pdfjsLib.PDFDataRangeTransport(file.size, new Uint8Array());
+          transport.requestDataRange = (begin, end) => {
+            void file.slice(begin, end).arrayBuffer().then((buffer) => {
+              if (!cancelled) transport.onDataRange(begin, new Uint8Array(buffer));
+            }).catch(() => {
+              if (cancelled) return;
+              setError('无法继续读取本地 PDF');
+              setLoading(false);
+              void task?.destroy();
+            });
+          };
+          task = pdfjsLib.getDocument({ range: transport, disableAutoFetch: true, disableStream: true, isEvalSupported: false });
         } else {
           task = pdfjsLib.getDocument({
             url: target.contentUrl,
             withCredentials: true,
             disableAutoFetch: true,
             disableStream: true,
+            isEvalSupported: false,
           });
         }
         const pdf = await task.promise;
-        if (cancelled) {
-          await pdf.destroy();
-          return;
-        }
+        if (cancelled) return;
         docRef.current = pdf;
         onNumPages(pdf.numPages);
         setLoading(false);
@@ -121,11 +130,8 @@ const PdfCanvasPreview: React.FC<{
     void load();
     return () => {
       cancelled = true;
-      const existing = docRef.current;
       docRef.current = null;
-      if (existing) {
-        void existing.destroy();
-      }
+      void task?.destroy();
     };
   }, [target, onNumPages]);
 
@@ -135,7 +141,7 @@ const PdfCanvasPreview: React.FC<{
     if (!pdf || !canvas || loading) return;
 
     let cancelled = false;
-    let renderTask: pdfjsLib.RenderTask | null = null;
+    let renderTask: RenderTask | null = null;
 
     const renderPage = async () => {
       try {
@@ -201,7 +207,10 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
   const [copiedRef, setCopiedRef] = useState(false);
 
   const resolved = useMemo(
-    () => (target ? resolveFileHandler(target.extension, target.mimeType) : null),
+    () => {
+      if (!target || (!target.localFile && target.extension === 'svg')) return null;
+      return resolveFileHandler(target.extension, target.mimeType);
+    },
     [target]
   );
 
@@ -232,26 +241,33 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
     if (!target || !resolved) return;
     if (!['markdown', 'csv', 'json', 'text'].includes(resolved.renderer)) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    const maxBytes = 512 * 1024;
     const loadText = async () => {
       try {
-        let raw: string;
+        let raw = '';
         if (target.localFile) {
-          raw = await target.localFile.slice(0, 512 * 1024).text();
-        } else {
-          const res = await fetch(target.contentUrl, { credentials: 'include' });
+          raw = await target.localFile.slice(0, maxBytes).text();
+        } else if (target.sizeBytes > 0) {
+          const res = await fetch(target.contentUrl, {
+            credentials: 'include',
+            headers: { Range: `bytes=0-${maxBytes - 1}` },
+            signal: controller.signal,
+          });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          raw = (await res.text()).slice(0, 512 * 1024);
+          if (res.status !== 206) {
+            await res.body?.cancel();
+            throw new Error('文件服务未返回预览范围');
+          }
+          raw = await res.text();
         }
-        if (!cancelled) setTextContent(raw);
+        if (!controller.signal.aborted) setTextContent(raw);
       } catch (err) {
-        if (!cancelled) setTextError(err instanceof Error ? err.message : '读取文本失败');
+        if (!controller.signal.aborted) setTextError(err instanceof Error ? err.message : '读取文本失败');
       }
     };
     void loadText();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [target, resolved]);
 
   const csvRows = useMemo(

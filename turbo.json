@@ -12,7 +12,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "env": ["DATABASE_URL", "DATABASE_MIGRATION_URL"],
+      "env": ["DATABASE_URL", "DATABASE_MIGRATION_URL", "FILES_TEST_DATABASE_URL", "PRODUCTION_TEST_DATABASE_URL", "REQUIRE_PG_TESTS"],
       "outputs": []
     },
     "dev": {

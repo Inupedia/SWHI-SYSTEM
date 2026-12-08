@@ -5,10 +5,12 @@ import { z } from 'zod';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from './platform-client.js';
 import {
+  fileCsrfToken,
   generateOpaqueToken,
   requireFileSession,
   sendError,
   sha256Hex,
+  verifyFileCsrf,
   verifyTrustedOrigin,
 } from './session.js';
 
@@ -107,6 +109,7 @@ export function registerAuthRoutes(
       businessSessionId: redeemed.businessSessionId,
       grantedCapabilities: redeemed.grantedCapabilities,
       sessionExpiresAt: redeemed.sessionExpiresAt,
+      csrfToken: fileCsrfToken(rawToken),
     });
   });
 
@@ -115,11 +118,7 @@ export function registerAuthRoutes(
     if (!rawToken || rawToken.length < 32) {
       return reply.code(200).send({ authenticated: false, user: null });
     }
-    const q = (request.query ?? {}) as { forceVerify?: string };
-    const forceVerify = q.forceVerify === '1' || q.forceVerify === 'true';
-    const session = await requireFileSession(request, reply, pool, config, platformClient, {
-      forceVerify,
-    });
+    const session = await requireFileSession(request, reply, pool, config, platformClient);
     if (!session) return;
     return reply.send({
       authenticated: true,
@@ -127,6 +126,7 @@ export function registerAuthRoutes(
       businessSessionId: session.platformBusinessSessionId,
       grantedCapabilities: session.grantedCapabilities,
       sessionExpiresAt: session.expiresAt,
+      csrfToken: session.csrfToken,
     });
   });
 
@@ -134,6 +134,7 @@ export function registerAuthRoutes(
     if (!verifyTrustedOrigin(request, reply, config)) return;
     const rawToken = request.cookies[config.sessionCookieName];
     if (rawToken && rawToken.length >= 32) {
+      if (!verifyFileCsrf(request, reply, fileCsrfToken(rawToken))) return;
       await pool.query(
         `UPDATE fs_business_sessions SET revoked_at = now() WHERE token_hash = $1`,
         [sha256Hex(rawToken)]

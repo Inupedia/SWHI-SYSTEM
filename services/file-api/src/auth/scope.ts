@@ -1,185 +1,109 @@
 import type { Pool } from 'pg';
 
-export interface FileActor {
+export type FileQueries = Pick<Pool, 'query'>;
+
+interface FileActor {
+  id: string;
   login: string;
-  roles: readonly string[];
 }
 
 export type LocationPermission = 'none' | 'read' | 'write' | 'admin';
 
-const PRIVILEGED_ROLES = new Set(['platform_admin', 'admin', 'files_admin']);
-
-export function isPrivilegedFileRole(roles: readonly string[]): boolean {
-  return roles.some((role) => PRIVILEGED_ROLES.has(role));
-}
-
 export async function resolveLocationPermission(
-  pool: Pool,
+  db: FileQueries,
   actor: FileActor,
   locationId: string
-): Promise<{
-  location: {
+) {
+  const { rows: [row] } = await db.query<{
     id: string;
     name: string;
     category: string;
-    mode: string;
-    readOnly: boolean;
-    adapterKind: string;
-  } | null;
-  permission: LocationPermission;
-}> {
-  const locRes = await pool.query<{
-    id: string;
-    name: string;
-    category: string;
-    mode: string;
     read_only: boolean;
     adapter_kind: string;
+    permission: LocationPermission;
   }>(
-    `SELECT id, name, category, mode, read_only, adapter_kind
-     FROM fs_locations
-     WHERE id = $1 AND enabled = true`,
-    [locationId]
-  );
-  const loc = locRes.rows[0];
-  if (!loc) {
-    return { location: null, permission: 'none' };
-  }
-
-  const location = {
-    id: loc.id,
-    name: loc.name,
-    category: loc.category,
-    mode: loc.mode,
-    readOnly: loc.read_only,
-    adapterKind: loc.adapter_kind,
-  };
-
-  // Personal space is always writable by every authenticated user — scoped strictly to their own owner_login!
-  if (loc.category === 'personal') {
-    return { location, permission: 'write' };
-  }
-
-  // Privileged admins get admin on managed spaces and read on external_ro mounts
-  if (isPrivilegedFileRole(actor.roles)) {
-    return { location, permission: loc.read_only ? 'read' : 'admin' };
-  }
-
-  const memRes = await pool.query<{ permission: 'read' | 'write' | 'admin' }>(
-    `SELECT permission FROM fs_space_memberships
-     WHERE location_id = $1 AND user_login = $2 AND active = true`,
+    `SELECT l.id, l.name, l.category, l.read_only, l.adapter_kind,
+            CASE WHEN l.category = 'personal' THEN 'write'
+                 WHEN l.read_only AND m.permission IS NOT NULL THEN 'read'
+                 ELSE COALESCE(m.permission, 'none') END AS permission
+     FROM fs_locations l
+     LEFT JOIN fs_space_memberships m ON m.location_id = l.id AND m.user_login = $2 AND m.active
+     WHERE l.id = $1 AND l.enabled`,
     [locationId, actor.login]
   );
-  const perm = memRes.rows[0]?.permission ?? 'none';
-  if (loc.read_only && perm !== 'none') {
-    return { location, permission: 'read' };
-  }
-  return { location, permission: perm };
+  if (!row) return { location: null, permission: 'none' as const };
+
+  return {
+    location: {
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      readOnly: row.read_only,
+      adapterKind: row.adapter_kind,
+    },
+    permission: row.permission,
+  };
 }
 
-/**
- * Checks whether `actor` can read or mutate a specific node (respecting personal-space ownership,
- * space membership, read-only mounts, and explicit shares in `fs_shares`).
- */
+interface ScopedFileNode {
+  id: string;
+  location_id: string;
+  parent_id: string | null;
+  kind: 'file' | 'folder';
+  name: string;
+  virtual_path: string;
+  storage_key: string | null;
+  external_fingerprint: string | null;
+  external_identity: string | null;
+  mime_type: string;
+  etag: string | null;
+  owner_login: string;
+  status: 'active' | 'trashed' | 'missing';
+  purge_started_at: Date | null;
+  location_category: string;
+  location_read_only: boolean;
+  location_adapter_kind: string;
+  hidden_by_parent: boolean;
+}
+
 export async function checkNodeAccess(
-  pool: Pool,
+  db: FileQueries,
   actor: FileActor,
   nodeId: string,
-  required: 'read' | 'write'
+  required: 'read' | 'write' | 'share',
+  { allowTrash = false }: { allowTrash?: boolean } = {}
 ): Promise<{
   allowed: boolean;
   reason?: 'NOT_FOUND' | 'FORBIDDEN' | 'READ_ONLY_MOUNT';
-  node?: {
-    id: string;
-    location_id: string;
-    parent_id: string | null;
-    kind: 'file' | 'folder';
-    name: string;
-    virtual_path: string;
-    storage_key: string | null;
-    mime_type: string;
-    extension: string;
-    size_bytes: string;
-    sha256: string | null;
-    etag: string | null;
-    version: number;
-    owner_login: string;
-    status: 'active' | 'trashed' | 'missing';
-    location_category: string;
-    location_read_only: boolean;
-    location_adapter_kind: string;
-  };
+  node?: ScopedFileNode;
 }> {
-  const res = await pool.query<{
-    id: string;
-    location_id: string;
-    parent_id: string | null;
-    kind: 'file' | 'folder';
-    name: string;
-    virtual_path: string;
-    storage_key: string | null;
-    mime_type: string;
-    extension: string;
-    size_bytes: string;
-    sha256: string | null;
-    etag: string | null;
-    version: number;
-    owner_login: string;
-    status: 'active' | 'trashed' | 'missing';
-    location_category: string;
-    location_read_only: boolean;
-    location_adapter_kind: string;
+  const { rows: [node] } = await db.query<ScopedFileNode & {
+    membership: LocationPermission | null;
+    directly_shared: boolean;
   }>(
-    `SELECT n.id, n.location_id, n.parent_id, n.kind, n.name, n.virtual_path, n.storage_key,
-            n.mime_type, n.extension, n.size_bytes, n.sha256, n.etag, n.version,
-            n.owner_login, n.status,
-            l.category AS location_category, l.read_only AS location_read_only, l.adapter_kind AS location_adapter_kind
+    `SELECT n.*, l.category AS location_category, l.read_only AS location_read_only,
+            l.adapter_kind AS location_adapter_kind, m.permission AS membership,
+            CASE WHEN n.parent_id IS NULL THEN false ELSE fs_hidden_by_parent(n.parent_id) END AS hidden_by_parent,
+            EXISTS (SELECT 1 FROM fs_readable_shares s WHERE s.node_id = n.id AND s.recipient_user_id = $3)
+              AS directly_shared
      FROM fs_nodes n
-     JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
+     JOIN fs_locations l ON l.id = n.location_id AND l.enabled
+     LEFT JOIN fs_space_memberships m ON m.location_id = l.id AND m.user_login = $2 AND m.active
      WHERE n.id = $1`,
-    [nodeId]
+    [nodeId, actor.login, actor.id]
   );
-  const node = res.rows[0];
-  if (!node) {
+  if (!node || node.hidden_by_parent || (!allowTrash && node.status === 'trashed')) {
     return { allowed: false, reason: 'NOT_FOUND' };
   }
-
-  if (required === 'write' && node.location_read_only) {
-    return { allowed: false, reason: 'READ_ONLY_MOUNT', node };
+  if (required !== 'read' && node.location_read_only) {
+    return { allowed: false, reason: 'READ_ONLY_MOUNT' };
   }
 
-  // Personal space is STRICTLY scoped to owner_login (even admins do not read another user's private files unless shared!)
-  if (node.location_category === 'personal') {
-    if (node.owner_login === actor.login) {
-      return { allowed: true, node };
-    }
-    const shareRes = await pool.query<{ permission: 'read' | 'write' }>(
-      `SELECT permission FROM fs_shares WHERE node_id = $1 AND shared_with_login = $2`,
-      [node.id, actor.login]
-    );
-    const share = shareRes.rows[0];
-    if (share && (required === 'read' || share.permission === 'write')) {
-      return { allowed: true, node };
-    }
-    return { allowed: false, reason: 'FORBIDDEN', node };
-  }
-
-  const { permission } = await resolveLocationPermission(pool, actor, node.location_id);
-  if (permission === 'none') {
-    // Check direct share fallback
-    const shareRes = await pool.query<{ permission: 'read' | 'write' }>(
-      `SELECT permission FROM fs_shares WHERE node_id = $1 AND shared_with_login = $2`,
-      [node.id, actor.login]
-    );
-    const share = shareRes.rows[0];
-    if (share && (required === 'read' || share.permission === 'write')) {
-      return { allowed: true, node };
-    }
-    return { allowed: false, reason: 'FORBIDDEN', node };
-  }
-
-  if (required === 'write' && permission === 'read') {
-    return { allowed: false, reason: 'FORBIDDEN', node };
-  }
-  return { allowed: true, node };
+  const ownsPersonal = node.location_category === 'personal' && node.owner_login === actor.login;
+  const membership = node.location_category === 'personal' ? null : node.membership;
+  const canManage = ownsPersonal || membership === 'write' || membership === 'admin';
+  const allowed = required === 'share'
+    ? node.kind === 'file' && node.status === 'active' && (ownsPersonal || membership === 'admin')
+    : required === 'write' ? canManage : canManage || membership === 'read' || node.directly_shared;
+  return allowed ? { allowed, node } : { allowed, reason: 'FORBIDDEN' };
 }

@@ -15,7 +15,7 @@ RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \
 
 COPY packages/system-contracts/tsconfig.json ./packages/system-contracts/
 COPY packages/system-contracts/src ./packages/system-contracts/src
-COPY services/file-api/tsconfig.json ./services/file-api/
+COPY services/file-api/tsconfig.json services/file-api/tsconfig.build.json ./services/file-api/
 COPY services/file-api/src ./services/file-api/src
 COPY services/file-api/migrations ./services/file-api/migrations
 RUN pnpm --filter @swhi/system-contracts build && \

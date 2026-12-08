@@ -13,7 +13,6 @@ export interface FileApiConfig {
   providerToken: string;
   sessionCookieName: string;
   trustedOrigins: string[];
-  statusRevalidateMs: number;
   managedStorageRoot: string;
   externalNasRoot: string;
   maxUploadBytes: number;
@@ -53,7 +52,6 @@ export function loadFileApiConfig(): FileApiConfig {
     providerToken: requiredEnv('PROVIDER_TOKEN'),
     sessionCookieName: process.env.SESSION_COOKIE_NAME?.trim() || 'swhi_files_session',
     trustedOrigins,
-    statusRevalidateMs: Number(process.env.STATUS_REVALIDATE_MS || 5_000),
     managedStorageRoot: path.resolve(
       process.env.FILE_MANAGED_ROOT?.trim() || path.join(dataBase, 'SWHI-Managed')
     ),

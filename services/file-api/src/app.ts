@@ -7,7 +7,9 @@ import type { FileApiConfig } from './config/env.js';
 import { createHttpPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerFileRoutes, type FileRouteAdapters } from './routes/files.js';
+import { registerShareRoutes } from './routes/shares.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerAbandonedUploadCleanup } from './storage/uploads.js';
 import { ManagedPosixStorageAdapter, MountedDirectoryAdapter } from './storage/adapter.js';
 
 export interface BuildFileAppOptions {
@@ -43,7 +45,8 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
     },
   });
 
-  app.addHook('onSend', async (_req, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
+    if (request.url.startsWith('/api/v1/')) reply.header('Cache-Control', 'private, no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     return payload;
@@ -67,6 +70,16 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerAuthRoutes(app, pool, config, platformClient);
   registerFileRoutes(app, pool, config, platformClient, adapters);
   registerProviderRoutes(app, pool, config);
+  registerShareRoutes(app, pool, config, platformClient);
+  registerAbandonedUploadCleanup(app, pool, adapters.managed);
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof Error && 'constraint' in error && error.constraint === 'fs_nodes_active_sibling_name') {
+      return reply.code(409).send({
+        error: { code: 'DUPLICATE_NAME', message: 'An item with this name already exists', requestId: request.id },
+      });
+    }
+    return reply.send(error);
+  });
 
   return app;
 }

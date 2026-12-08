@@ -11,12 +11,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FILE_API_DIST = path.join(ROOT, 'services/file-api/dist');
 const TARGETS = [
   path.join(ROOT, 'apps/system/dist'),
   path.join(ROOT, 'apps/files/dist'),
   path.join(ROOT, 'services/platform-api/dist'),
   path.join(ROOT, 'services/production-api/dist'),
-  path.join(ROOT, 'services/file-api/dist'),
+  FILE_API_DIST,
 ];
 
 const FORBIDDEN_PATTERNS = [
@@ -41,6 +42,10 @@ function scanDir(dir) {
     if (entry.isDirectory()) {
       scanDir(full);
     } else if (/\.(js|css|html|json)$/.test(entry.name)) {
+      if (full.startsWith(FILE_API_DIST + path.sep) &&
+          (entry.name.endsWith('.test.js') || full === path.join(FILE_API_DIST, 'scripts/seed.js'))) {
+        failures.push(`[files-fixture] found ${path.relative(ROOT, full)}`);
+      }
       scannedFiles += 1;
       const content = fs.readFileSync(full, 'utf8');
       for (const rule of FORBIDDEN_PATTERNS) {
@@ -59,7 +64,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`✅ Production artifact scan passed (${scannedFiles} built files across system, platform-api, and production-api verified clean).`);
+console.log(`✅ Production artifact scan passed (${scannedFiles} built files across system, Files and APIs verified clean).`);
 const s01Dist = path.join(ROOT, 'apps/production-management/dist');
 if (fs.existsSync(s01Dist)) {
   console.log('ℹ️  Note: apps/production-management/dist is built in longitudinal hybrid mode (real Launch Ticket auth + paginated projects API; P06-P21 sub-modules retain local preview datasets).');

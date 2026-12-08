@@ -10,7 +10,7 @@ const MIGRATION_URL =
   process.env.DATABASE_MIGRATION_URL ||
   'postgresql://swhi_migrator:swhi_dev_migrator_password@127.0.0.1:54329/swhi_system_test';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/sprints/s7-screenshots');
+const SCREENSHOT_DIR = path.resolve(process.env.SWHI_E2E_SCREENSHOT_DIR || 'docs/sprints/s7-screenshots');
 
 const ALICE_LOGIN = 'e2e.alice';
 const ALICE_PASS = 'AliceE2eStrong!2026';
@@ -248,7 +248,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     // T20: AI entry is in MenuBar only, opens "尚未开放" panel, NOT in Launchpad, ZERO external requests
     await page.getByTestId('menubar-ai-entry').click();
     await expect(page.getByTestId('intelligence-panel')).toBeVisible();
-    await expect(page.getByTestId('intelligence-panel')).toContainText('尚未开放');
+    await expect(page.getByRole('dialog', { name: 'SWHI 智能助手（尚未开放）' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('intelligence-panel')).not.toBeVisible();
 

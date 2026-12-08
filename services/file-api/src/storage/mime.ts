@@ -73,3 +73,22 @@ export function sanitizeNodeName(raw: string): string | null {
   }
   return trimmed;
 }
+
+const INLINE_MIME = new Set([
+  'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+  'text/plain', 'text/markdown', 'application/json', 'text/csv',
+  'text/tab-separated-values', 'text/yaml', 'video/mp4', 'video/webm',
+  'audio/mpeg', 'audio/wav', 'audio/ogg',
+]);
+
+export function safeInlineMime(filename: string, storedMime: string): string | null {
+  const knownMime = EXTENSION_MIME[extractExtension(filename)];
+  const storedType = storedMime.split(';')[0]?.trim().toLowerCase();
+  if (!knownMime || storedType !== knownMime.split(';')[0] || !storedType || !INLINE_MIME.has(storedType)) {
+    return null;
+  }
+  // Quick Look renders these as text. A direct navigation receives the same inert type.
+  return storedType.startsWith('text/') || storedType === 'application/json'
+    ? 'text/plain; charset=utf-8'
+    : knownMime;
+}

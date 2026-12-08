@@ -10,6 +10,7 @@ export interface FileAuthMeResponse {
   } | null;
   businessSessionId?: string;
   sessionExpiresAt?: string;
+  csrfToken?: string;
 }
 
 export class FileApiError extends Error {
@@ -41,21 +42,38 @@ async function ensureOk<T>(res: Response, fallback: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function checkFileSession(forceVerify = true): Promise<FileAuthMeResponse | null> {
+let fileCsrfToken = '';
+
+async function readFileSession(res: Response): Promise<FileAuthMeResponse | null> {
+  if (!res.ok) return null;
+  const session = (await res.json()) as FileAuthMeResponse;
+  fileCsrfToken = session.csrfToken ?? '';
+  return session;
+}
+
+function writeHeaders(json = false): Record<string, string> {
+  return json
+    ? { 'x-csrf-token': fileCsrfToken, 'content-type': 'application/json' }
+    : { 'x-csrf-token': fileCsrfToken };
+}
+
+export async function checkFileSession(): Promise<FileAuthMeResponse | null> {
   try {
-    const res = await fetch(`/api/v1/auth/me${forceVerify ? '?forceVerify=1' : ''}`, {
+    const res = await fetch('/api/v1/auth/me', {
       method: 'GET',
       credentials: 'include',
     });
-    if (!res.ok) return null;
-    return (await res.json()) as FileAuthMeResponse;
+    return await readFileSession(res);
   } catch {
     return null;
   }
 }
 
 export async function logoutFileSession(): Promise<void> {
-  await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+  await fetch('/api/v1/auth/logout', {
+    method: 'POST', credentials: 'include', headers: writeHeaders(),
+  }).catch(() => {});
+  fileCsrfToken = '';
 }
 
 export async function redeemFileLaunchTicket(ticket: string): Promise<FileAuthMeResponse | null> {
@@ -66,8 +84,7 @@ export async function redeemFileLaunchTicket(ticket: string): Promise<FileAuthMe
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ticket }),
     });
-    if (!res.ok) return null;
-    return (await res.json()) as FileAuthMeResponse;
+    return await readFileSession(res);
   } catch {
     return null;
   }
@@ -81,12 +98,13 @@ export async function fetchLocations(): Promise<StorageLocation[]> {
 
 export async function syncExternalLocation(
   locationId: string
-): Promise<{ scanned: number; missing: number }> {
+): Promise<{ scanned: number; missing: number; complete: boolean }> {
   const res = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/sync`, {
     method: 'POST',
     credentials: 'include',
+    headers: writeHeaders(),
   });
-  return ensureOk<{ scanned: number; missing: number }>(res, '刷新外部存储失败');
+  return ensureOk<{ scanned: number; missing: number; complete: boolean }>(res, '刷新外部存储失败');
 }
 
 export interface ListNodesParams {
@@ -121,7 +139,7 @@ export async function createFolder(input: {
   const res = await fetch('/api/v1/folders', {
     method: 'POST',
     credentials: 'include',
-    headers: { 'content-type': 'application/json' },
+    headers: writeHeaders(true),
     body: JSON.stringify(input),
   });
   const data = await ensureOk<{ node: FileNode }>(res, '新建文件夹失败');
@@ -140,6 +158,7 @@ export async function uploadFile(input: {
   const res = await fetch(`/api/v1/files/upload?${q.toString()}`, {
     method: 'POST',
     credentials: 'include',
+    headers: writeHeaders(),
     body: form,
   });
   const data = await ensureOk<{ node: FileNode }>(res, '上传文件失败');
@@ -153,31 +172,47 @@ export async function patchNode(
   const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     credentials: 'include',
-    headers: { 'content-type': 'application/json' },
+    headers: writeHeaders(true),
     body: JSON.stringify(patch),
   });
   const data = await ensureOk<{ node: FileNode }>(res, '更新文件属性失败');
   return data.node;
 }
 
-export async function shareNode(
-  id: string,
-  targetLogin: string,
-  permission: 'read' | 'write' = 'read'
-): Promise<void> {
+export interface FileSharing {
+  recipients: { id: string; login: string; displayName: string }[];
+  grants: { id: string; login: string; sharedBy: string; active: boolean }[];
+}
+
+export async function fetchFileSharing(id: string, query: string, signal: AbortSignal): Promise<FileSharing> {
+  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/share?${new URLSearchParams({ q: query })}`, {
+    credentials: 'include', signal,
+  });
+  return ensureOk<FileSharing>(res, '无法读取共享权限');
+}
+
+export async function shareNode(id: string, recipientId: string): Promise<void> {
   const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/share`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ targetLogin, permission }),
+    headers: writeHeaders(true),
+    body: JSON.stringify({ recipientId }),
   });
   await ensureOk(res, '共享文件失败');
+}
+
+export async function revokeNodeShare(id: string, grantId: string): Promise<void> {
+  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/share/${encodeURIComponent(grantId)}`, {
+    method: 'DELETE', credentials: 'include', headers: writeHeaders(),
+  });
+  await ensureOk(res, '撤销共享失败');
 }
 
 export async function deleteNode(id: string, permanent = false): Promise<void> {
   const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}${permanent ? '?permanent=1' : ''}`, {
     method: 'DELETE',
     credentials: 'include',
+    headers: writeHeaders(),
   });
   await ensureOk(res, permanent ? '彻底删除失败' : '移至回收站失败');
 }
@@ -186,6 +221,7 @@ export async function restoreNode(id: string): Promise<void> {
   const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/restore`, {
     method: 'POST',
     credentials: 'include',
+    headers: writeHeaders(),
   });
   await ensureOk(res, '恢复文件失败');
 }

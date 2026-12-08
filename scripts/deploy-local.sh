@@ -351,7 +351,6 @@ migrate_file_api() {
   ensure_files_db
   "${DC[@]}" stop file-api || true
   "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FILES_MIGRATION_URL}" file-api node services/file-api/dist/scripts/migrate.js
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FILES_MIGRATION_URL}" file-api node services/file-api/dist/scripts/seed.js
   ensure_files_db
 }
 

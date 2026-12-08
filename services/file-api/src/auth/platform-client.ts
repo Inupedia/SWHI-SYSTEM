@@ -55,11 +55,12 @@ export function createHttpPlatformAuthClient(config: FileApiConfig): PlatformAut
         }
       );
       if (!res.ok) {
-        return { status: 'inactive' };
+        throw new Error(`Platform session verification failed (${res.status})`);
       }
       const body = await res.json();
       const parsed = BusinessSessionStatusResponseSchema.safeParse(body);
-      return parsed.success ? parsed.data : { status: 'inactive' };
+      if (!parsed.success) throw new Error('Invalid platform session status');
+      return parsed.data;
     },
   };
 }

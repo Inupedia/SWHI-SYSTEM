@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { Stats } from 'node:fs';
 
 export interface StoredObjectResult {
   storageKey: string;
@@ -37,8 +39,13 @@ export interface ScannedExternalEntry {
   name: string;
   kind: 'file' | 'folder';
   sizeBytes: number;
-  mtimeMs: number;
   fingerprint: string;
+  identity: string;
+}
+
+interface ExternalFileRevision {
+  fingerprint: string;
+  identity: string | null;
 }
 
 export interface StorageAdapter {
@@ -48,16 +55,16 @@ export interface StorageAdapter {
   putStream(source: Readable, maxBytes: number): Promise<StoredObjectResult>;
   putBuffer(buffer: Buffer): Promise<StoredObjectResult>;
   stat(storageKey: string): Promise<StorageStatResult>;
-  openReadStream(storageKey: string, range?: ByteRangeRequest): Promise<ReadStreamResult>;
+  openReadStream(storageKey: string, range?: ByteRangeRequest, expected?: ExternalFileRevision): Promise<ReadStreamResult>;
   deleteObject(storageKey: string): Promise<void>;
 }
 
 export class StorageError extends Error {
-  readonly code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE';
+  readonly code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED';
   readonly statusCode: number;
 
   constructor(
-    code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE',
+    code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED',
     message: string,
     statusCode: number
   ) {
@@ -120,9 +127,8 @@ export class ManagedPosixStorageAdapter implements StorageAdapter {
     await fsp.mkdir(this.tmpDir, { recursive: true });
   }
 
-  async putStream(source: Readable, maxBytes: number): Promise<StoredObjectResult> {
+  async putStream(source: Readable, maxBytes: number, id: string = randomUUID()): Promise<StoredObjectResult> {
     await this.ensureReady();
-    const id = randomUUID();
     const shard = id.slice(0, 2);
     const tmpPath = path.join(this.tmpDir, `${id}.part`);
     const shardDir = path.join(this.objectsDir, shard);
@@ -132,51 +138,19 @@ export class ManagedPosixStorageAdapter implements StorageAdapter {
     const hash = createHash('sha256');
     let sizeBytes = 0;
 
-    const writer = fs.createWriteStream(tmpPath, { flags: 'wx' });
+    const meter = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        sizeBytes += chunk.byteLength;
+        if (sizeBytes > maxBytes) {
+          done(new StorageError('PAYLOAD_TOO_LARGE', 'File exceeds maximum upload size', 413));
+          return;
+        }
+        hash.update(chunk);
+        done(null, chunk);
+      },
+    });
     try {
-      await new Promise<void>((resolve, reject) => {
-        let settled = false;
-        const fail = (err: Error) => {
-          if (settled) return;
-          settled = true;
-          source.destroy();
-          writer.destroy();
-          reject(err);
-        };
-
-        source.on('data', (chunk: Buffer | string) => {
-          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          sizeBytes += buf.byteLength;
-          if (sizeBytes > maxBytes) {
-            fail(
-              new StorageError(
-                'PAYLOAD_TOO_LARGE',
-                `File exceeds maximum upload limit (${Math.round(maxBytes / (1024 * 1024))} MB)`,
-                413
-              )
-            );
-            return;
-          }
-          hash.update(buf);
-          if (!writer.write(buf)) {
-            source.pause();
-            writer.once('drain', () => source.resume());
-          }
-        });
-
-        source.on('error', fail);
-        writer.on('error', fail);
-        source.on('end', () => {
-          writer.end();
-        });
-        writer.on('finish', () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        });
-      });
-
+      await pipeline(source, meter, fs.createWriteStream(tmpPath, { flags: 'wx' }));
       await fsp.rename(tmpPath, finalPath);
       const sha256 = hash.digest('hex');
       const storageKey = `objects/${shard}/${id}`;
@@ -190,6 +164,11 @@ export class ManagedPosixStorageAdapter implements StorageAdapter {
       await fsp.unlink(tmpPath).catch(() => {});
       throw err;
     }
+  }
+
+  async discardUpload(id: string): Promise<void> {
+    await fsp.rm(path.join(this.tmpDir, `${id}.part`), { force: true });
+    await this.deleteObject(`objects/${id.slice(0, 2)}/${id}`);
   }
 
   async putBuffer(buffer: Buffer): Promise<StoredObjectResult> {
@@ -261,12 +240,20 @@ export class ManagedPosixStorageAdapter implements StorageAdapter {
   async deleteObject(storageKey: string): Promise<void> {
     try {
       const fullPath = await resolveJailedPath(this.rootDir, storageKey);
-      await fsp.unlink(fullPath);
+      await fsp.rm(fullPath, { force: true });
     } catch (err) {
       if (err instanceof StorageError && err.code === 'NOT_FOUND') return;
       throw err;
     }
   }
+}
+
+function externalFingerprint(st: Stats): string {
+  return `${st.dev}:${st.ino}:${st.isDirectory() ? 'dir' : st.size}:${Math.trunc(st.mtimeMs)}`;
+}
+
+function externalIdentity(st: Stats): string {
+  return `${st.dev}:${st.ino}:${st.birthtimeMs}`;
 }
 
 /**
@@ -314,90 +301,88 @@ export class MountedDirectoryAdapter implements StorageAdapter {
     }
   }
 
-  async openReadStream(storageKey: string, range?: ByteRangeRequest): Promise<ReadStreamResult> {
+  async openReadStream(
+    storageKey: string, range?: ByteRangeRequest, expected?: ExternalFileRevision
+  ): Promise<ReadStreamResult> {
     const fullPath = await resolveJailedPath(this.rootDir, storageKey);
-    const st = await fsp.stat(fullPath);
-    if (!st.isFile()) {
-      throw new StorageError('NOT_FOUND', 'External file is missing or not a file', 404);
-    }
-    const totalSize = st.size;
-    if (!range) {
-      return {
-        stream: fs.createReadStream(fullPath),
-        totalSize,
-        start: 0,
-        end: Math.max(0, totalSize - 1),
-        isPartial: false,
-      };
-    }
-    if (range.start < 0 || range.start >= totalSize || range.end < range.start) {
-      throw new StorageError('INVALID_RANGE', 'Requested byte range is not satisfiable', 416);
-    }
-    const clampedEnd = Math.min(range.end, totalSize - 1);
-    return {
-      stream: fs.createReadStream(fullPath, { start: range.start, end: clampedEnd }),
-      totalSize,
-      start: range.start,
-      end: clampedEnd,
-      isPartial: true,
-    };
-  }
-
-  /**
-   * Scans the mounted external NAS directory safely (skipping hidden dotfiles & symlinks escaping root).
-   */
-  async scanTree(maxEntries = 2000): Promise<ScannedExternalEntry[]> {
-    await this.ensureReady();
-    const canonicalRoot = await fsp.realpath(this.rootDir);
-    const results: ScannedExternalEntry[] = [];
-
-    const walk = async (currentAbs: string, relPrefix: string | null) => {
-      if (results.length >= maxEntries) return;
-      const entries = await fsp.readdir(currentAbs, { withFileTypes: true });
-      entries.sort((a, b) => a.name.localeCompare(b.name));
-      for (const entry of entries) {
-        if (results.length >= maxEntries) break;
-        if (entry.name.startsWith('.')) continue;
-        const abs = path.join(currentAbs, entry.name);
-        let canonical: string;
-        try {
-          canonical = await fsp.realpath(abs);
-        } catch {
-          continue;
-        }
-        if (canonical !== canonicalRoot && !canonical.startsWith(canonicalRoot + path.sep)) {
-          continue; // Refuse symlinks escaping mount jail
-        }
-        const st = await fsp.stat(canonical);
-        const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-        if (st.isDirectory()) {
-          results.push({
-            relativePath: rel,
-            parentRelativePath: relPrefix,
-            name: entry.name,
-            kind: 'folder',
-            sizeBytes: 0,
-            mtimeMs: st.mtimeMs,
-            fingerprint: `${st.dev}:${st.ino}:dir:${Math.trunc(st.mtimeMs)}`,
-          });
-          await walk(canonical, rel);
-        } else if (st.isFile()) {
-          results.push({
-            relativePath: rel,
-            parentRelativePath: relPrefix,
-            name: entry.name,
-            kind: 'file',
-            sizeBytes: st.size,
-            mtimeMs: st.mtimeMs,
-            fingerprint: `${st.dev}:${st.ino}:${st.size}:${Math.trunc(st.mtimeMs)}`,
-          });
-        }
+    const file = await fsp.open(fullPath, 'r');
+    try {
+      const st = await file.stat();
+      if (!st.isFile()) {
+        throw new StorageError('NOT_FOUND', 'External file is missing or not a file', 404);
       }
+      if (expected && (externalFingerprint(st) !== expected.fingerprint ||
+          (expected.identity !== null && externalIdentity(st) !== expected.identity))) {
+        throw new StorageError('RESOURCE_CHANGED', 'External file changed. Refresh the mount index.', 409);
+      }
+      const totalSize = st.size;
+      if (!range) {
+        return {
+          stream: file.createReadStream(),
+          totalSize,
+          start: 0,
+          end: Math.max(0, totalSize - 1),
+          isPartial: false,
+        };
+      }
+      if (range.start < 0 || range.start >= totalSize || range.end < range.start) {
+        throw new StorageError('INVALID_RANGE', 'Requested byte range is not satisfiable', 416);
+      }
+      const end = Math.min(range.end, totalSize - 1);
+      return {
+        stream: file.createReadStream({ start: range.start, end }),
+        totalSize,
+        start: range.start,
+        end,
+        isPartial: true,
+      };
+    } catch (err) {
+      await file.close();
+      throw err;
+    }
+  }
+
+  async scanTree(maxEntries = 2000): Promise<{ entries: ScannedExternalEntry[]; complete: boolean }> {
+    const root = await fsp.realpath(this.rootDir);
+    const rootIdentity = externalIdentity(await fsp.stat(root));
+    const entries: ScannedExternalEntry[] = [];
+
+    const walk = async (directory: string, parent: string | null): Promise<boolean> => {
+      if (await fsp.realpath(directory) !== directory) {
+        throw new Error('External directory changed during scan');
+      }
+      const children = await fsp.readdir(directory, { withFileTypes: true });
+      children.sort((a, b) => a.name.localeCompare(b.name));
+      for (const child of children) {
+        if (child.name.startsWith('.') || (!child.isDirectory() && !child.isFile())) continue;
+        if (entries.length === maxEntries) return false;
+        const absolutePath = path.join(directory, child.name);
+        const st = await fsp.lstat(absolutePath);
+        if (child.isDirectory() !== st.isDirectory() || child.isFile() !== st.isFile()) {
+          throw new Error('External directory changed during scan');
+        }
+        const relativePath = parent ? `${parent}/${child.name}` : child.name;
+        entries.push({
+          relativePath,
+          parentRelativePath: parent,
+          name: child.name,
+          kind: st.isDirectory() ? 'folder' : 'file',
+          sizeBytes: st.isFile() ? st.size : 0,
+          fingerprint: externalFingerprint(st),
+          identity: externalIdentity(st),
+        });
+        if (st.isDirectory() && !(await walk(absolutePath, relativePath))) return false;
+      }
+      return true;
     };
 
-    await walk(canonicalRoot, null);
-    return results;
+    const complete = await walk(root, null);
+    if (externalIdentity(await fsp.stat(root)) !== rootIdentity) {
+      throw new Error('External mount changed during scan');
+    }
+    return { entries, complete };
   }
+
 }
 
 export function parseHttpRangeHeader(

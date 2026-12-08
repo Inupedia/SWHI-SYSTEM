@@ -101,10 +101,10 @@ import {
   patchNode,
   redeemFileLaunchTicket,
   restoreNode,
-  shareNode,
   syncExternalLocation,
   uploadFile,
 } from './api';
+import { FileSharingDialog } from './components/FileSharingDialog';
 import { QuickLookModal, type PreviewTarget } from './components/QuickLookModal';
 import { formatBytes, resolveFileHandler } from './file-handlers';
 import {
@@ -204,7 +204,6 @@ export const App: React.FC = () => {
   const [renameTarget, setRenameTarget] = useState<FileNode | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [shareTarget, setShareTarget] = useState<FileNode | null>(null);
-  const [shareLogin, setShareLogin] = useState('');
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const localFallbackInputRef = useRef<HTMLInputElement>(null);
@@ -274,7 +273,7 @@ export const App: React.FC = () => {
         reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
         fontScale: 'default',
       });
-      const existing = await checkFileSession(true);
+      const existing = await checkFileSession();
       if (ac.signal.aborted) return;
       if (existing?.authenticated && existing.user) {
         setUserSummary({
@@ -318,7 +317,7 @@ export const App: React.FC = () => {
           }
 
           // ADR-011 + Identity Consistency Check (fast user switch defense)
-          const existing = await checkFileSession(true);
+          const existing = await checkFileSession();
           if (ac.signal.aborted) return;
           const identityMatches = Boolean(
             existing?.authenticated &&
@@ -656,19 +655,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleShareSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!shareTarget || !shareLogin.trim()) return;
-    try {
-      await shareNode(shareTarget.id, shareLogin.trim(), 'read');
-      showToast(`已将「${shareTarget.name}」共享给 ${shareLogin.trim()}`);
-      setShareTarget(null);
-      setShareLogin('');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '共享失败');
-    }
-  };
-
   const handleToggleFavorite = async (node: FileNode) => {
     try {
       await patchNode(node.id, { isFavorite: !node.isFavorite });
@@ -704,7 +690,9 @@ export const App: React.FC = () => {
     setSyncingNas(true);
     try {
       const res = await syncExternalLocation(locationId);
-      showToast(`NAS 增量同步完成：索引 ${res.scanned} 项，缺失 ${res.missing} 项`);
+      showToast(res.complete
+        ? `NAS 已索引 ${res.scanned} 项，缺失 ${res.missing} 项`
+        : `NAS 扫描达到上限，已索引 ${res.scanned} 项，未扫描的条目保留原状态`);
       await Promise.all([refreshNodes(), refreshLocations()]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'NAS 同步失败');
@@ -781,16 +769,12 @@ export const App: React.FC = () => {
         <Copy className="size-4" />
         复制资源引用
       </ContextMenuItem>
-      <ContextMenuItem
-        className="gap-2"
-        onSelect={() => {
-          setShareTarget(node);
-          setShareLogin('');
-        }}
-      >
-        <Share2 className="size-4" />
-        共享给同事…
-      </ContextMenuItem>
+      {node.kind === 'file' && !node.readOnly && !node.sharedBy && node.status === 'active' && (
+        <ContextMenuItem className="gap-2" onSelect={() => setShareTarget(node)}>
+          <Share2 className="size-4" />
+          管理共享…
+        </ContextMenuItem>
+      )}
       {node.kind === 'file' && (
         <ContextMenuItem
           className="gap-2"
@@ -1712,32 +1696,9 @@ export const App: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Share Dialog (S01 Canonical Dialog) */}
-      <Dialog open={Boolean(shareTarget)} onOpenChange={(open) => !open && setShareTarget(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>共享「{shareTarget?.name ?? ''}」</DialogTitle>
-            <DialogDescription>
-              输入同事登录账号，对方将在「与我共享」中看到该资源引用（单一权威源文件，不产生副本）。
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleShareSubmit} className="space-y-4">
-            <Input
-              autoFocus
-              type="text"
-              value={shareLogin}
-              onChange={(e) => setShareLogin(e.target.value)}
-              placeholder="例如：alice 或 bob"
-            />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setShareTarget(null)}>
-                取消
-              </Button>
-              <Button type="submit">确认共享</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {shareTarget && (
+        <FileSharingDialog key={shareTarget.id} node={shareTarget} onClose={() => setShareTarget(null)} />
+      )}
 
       {/* Quick Look Modal */}
       <QuickLookModal target={previewTarget} onClose={() => setPreviewTarget(null)} />
