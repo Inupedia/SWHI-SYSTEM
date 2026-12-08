@@ -30,8 +30,10 @@ function ScrollFeedback({ header }: { header?: string }) {
 
     const measure = () => {
       scrollable = /^(auto|scroll)$/.test(getComputedStyle(viewport).overflowY)
-      const stickyHeader = header && viewport.querySelector<HTMLElement>(header)
-      feedback.style.setProperty("--scroll-header-height", `${stickyHeader ? stickyHeader.offsetHeight : 0}px`)
+      if (header) {
+        const stickyHeader = viewport.querySelector<HTMLElement>(header)
+        feedback.style.setProperty("--scroll-header-height", `${stickyHeader ? stickyHeader.offsetHeight : 0}px`)
+      }
       update()
     }
 

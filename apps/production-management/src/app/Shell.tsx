@@ -53,7 +53,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/syste
 import { Sidebar, SidebarContent } from '@swhi/system-ui/ui/sidebar'
 import { Skeleton } from '@swhi/system-ui/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@swhi/system-ui/ui/tooltip'
-import { AppShellIdentityFooter, Empty, SelectControl } from '@swhi/system-ui/patterns'
+import { AppShellIdentityFooter, AuthStatusBadge, Empty, SelectControl } from '@swhi/system-ui/patterns'
 import { stagePath } from './utils'
 import { useSystemHostStatus } from '@/integration/host-status'
 
@@ -597,7 +597,7 @@ export function Shell() {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="macos-shell-surface flex h-dvh overflow-hidden">
       <a
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-control focus:font-medium focus:text-primary-foreground"
         href="#main"
@@ -637,7 +637,7 @@ export function Shell() {
       </Sidebar>
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="flex w-[min(300px,calc(100vw-1rem))] flex-col gap-0 border-sidebar-border bg-sidebar p-0"
+        <SheetContent side="left" className="macos-sidebar-glass flex w-[min(300px,calc(100vw-1rem))] flex-col gap-0 border-sidebar-border p-0"
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -664,13 +664,13 @@ export function Shell() {
         </SheetContent>
       </Sheet>
 
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="macos-stage-surface relative flex min-w-0 flex-1 flex-col">
         <header className="macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5" data-print-hide>
           <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
-              size="icon"
-              className="size-9 shrink-0 text-muted-foreground lg:hidden"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground lg:hidden"
               ref={mobileMenuTrigger}
               aria-label="打开导航"
               aria-expanded={mobileNavOpen}
@@ -682,8 +682,8 @@ export function Shell() {
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="hidden size-9 shrink-0 text-muted-foreground lg:inline-flex"
+                  size="icon-sm"
+                  className="hidden shrink-0 text-muted-foreground lg:inline-flex"
                   aria-label={collapsed ? '展开导航' : '收起导航'}
                   onClick={toggleCollapsed}
                 >
@@ -764,27 +764,27 @@ export function Shell() {
               ) : null}
             </AnimatePresence>
             {hostStatus.connected ? (
-              <span
-                data-testid="s01-system-connected"
-                data-auth-mode={hostStatus.businessAuth}
-                className="hidden items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-2.5 py-1 text-supporting font-medium text-success sm:inline-flex"
-              >
-                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                {hostStatus.businessAuth === 'authenticated' ? 'SWHI 统一认证' : '已接入 SWHI'}
-              </span>
+              <AuthStatusBadge
+                testId="s01-system-connected"
+                dataAuthMode={hostStatus.businessAuth}
+                tone="success"
+                label={hostStatus.businessAuth === 'authenticated' ? 'SWHI 统一认证' : '已接入 SWHI'}
+                className="hidden sm:inline-flex"
+              />
             ) : null}
             {!hostStatus.hosted ? (
-              <span className="hidden items-center gap-1.5 rounded-full border border-warning/20 bg-warning-soft px-2.5 py-1 text-supporting font-medium text-warning sm:inline-flex">
-                <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
-                演示数据
-              </span>
+              <AuthStatusBadge
+                tone="warning"
+                label="演示数据"
+                className="hidden sm:inline-flex"
+              />
             ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="size-9 text-muted-foreground"
+                  size="icon-sm"
+                  className="text-muted-foreground"
                   asChild
                 >
                   <Link to="/workbench#workbench-queue" aria-label="查看我的待办">
@@ -800,8 +800,8 @@ export function Shell() {
                   <Button
                     asChild
                     variant={location.pathname === '/settings' ? 'secondary' : 'ghost'}
-                    size="icon"
-                    className="size-9 text-muted-foreground"
+                    size="icon-sm"
+                    className="text-muted-foreground"
                   >
                     <Link
                       to="/settings"
@@ -879,7 +879,7 @@ export function Shell() {
           </Collapsible>
         ) : null}
 
-        <main id="main" className="min-h-0 flex-1 overflow-hidden bg-background [&_h1[tabindex='-1']:focus]:outline-none" tabIndex={-1} data-print-main>
+        <main id="main" className="min-h-0 flex-1 overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none" tabIndex={-1} data-print-main>
           <div className="relative flex h-full flex-col overflow-hidden" data-print-frame>
             {pendingPath ? (
               <div className="app-route-progress" role="status" aria-label="正在打开页面" />

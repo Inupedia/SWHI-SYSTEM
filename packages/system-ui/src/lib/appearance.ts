@@ -14,6 +14,8 @@ export interface SystemAppearanceState {
 export function applySystemAppearance(state: SystemAppearanceState): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const isHosted = typeof window !== 'undefined' && Boolean(window.parent && window.parent !== window);
+  root.setAttribute('data-hosted', String(isHosted));
   root.classList.toggle('dark', state.resolvedTheme === 'dark');
   root.style.colorScheme = state.resolvedTheme;
   root.setAttribute('data-font-scale', state.fontScale ?? 'default');

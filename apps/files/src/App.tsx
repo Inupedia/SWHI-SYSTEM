@@ -1131,7 +1131,7 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <ToneBadge tone="brand" className="tabular h-8 px-3 text-control">
+              <ToneBadge tone="brand" className="tabular h-7 px-2.5">
                 {currentCount} 个项目
               </ToneBadge>
 
@@ -1249,7 +1249,7 @@ export const App: React.FC = () => {
               </div>
 
               <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-                <TabsList aria-label="切换文件视图" className="h-10">
+                <TabsList aria-label="切换文件视图">
                   <TabsTrigger value="list" className="gap-1.5">
                     <List size={15} aria-hidden="true" />
                     列表

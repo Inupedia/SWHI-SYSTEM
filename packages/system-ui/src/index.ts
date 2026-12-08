@@ -11,6 +11,7 @@ export {
   AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
+  AuthStatusBadge,
   type AppShellAuthBadge,
   type AppShellProps,
   type AppShellUserInfo,

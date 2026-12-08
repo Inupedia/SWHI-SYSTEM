@@ -47,7 +47,7 @@ const ContextMenuSubContent = React.forwardRef<
   <ContextMenuPrimitive.SubContent
     ref={ref}
     className={cn(
-      "z-50 min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-lg origin-[--radix-context-menu-content-transform-origin]",
+      "macos-popover-glass z-50 min-w-[8rem] overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-[--radix-context-menu-content-transform-origin]",
       className
     )}
     {...props}
@@ -63,7 +63,7 @@ const ContextMenuContent = React.forwardRef<
     <ContextMenuPrimitive.Content
       ref={ref}
       className={cn(
-        "z-50 max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex flex-col overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md origin-[--radix-context-menu-content-transform-origin]",
+        "macos-popover-glass z-50 max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-[--radix-context-menu-content-transform-origin]",
         className
       )}
       {...props}
@@ -83,7 +83,7 @@ const ContextMenuItem = React.forwardRef<
   <ContextMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-control outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center rounded-lg px-2.5 py-1.5 text-control outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       inset && "pl-8",
       className
     )}

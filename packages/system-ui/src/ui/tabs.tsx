@@ -2,22 +2,37 @@
 
 import * as React from "react"
 import * as TabsPrimitive from "@animate-ui/react/primitives/radix-ui/tabs"
+import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "../lib/cn"
 import { ScrollArea } from "./scroll-area"
 
 const Tabs = TabsPrimitive.Root
 
+const tabsListVariants = cva(
+  "inline-flex items-center justify-center rounded-[10px] bg-muted p-1 text-muted-foreground",
+  {
+    variants: {
+      size: {
+        default: "h-(--control-height)",
+        sm: "h-9",
+      },
+    },
+    defaultVariants: {
+      size: "default",
+    },
+  }
+)
+
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> &
+    VariantProps<typeof tabsListVariants>
+>(({ className, size, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn(
-      "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
-      className
-    )}
+    data-slot="tabs-list"
+    className={cn(tabsListVariants({ size }), className)}
     {...props}
   />
 ))
@@ -29,8 +44,9 @@ const TabsTrigger = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Trigger
     ref={ref}
+    data-slot="tabs-trigger"
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft",
+      "inline-flex h-full items-center justify-center whitespace-nowrap rounded-[7px] px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft",
       className
     )}
     {...props}

@@ -19,6 +19,49 @@ export interface AppShellAuthBadge {
   label: string;
   tone?: 'success' | 'neutral' | 'warning';
   testId?: string;
+  dataAuthMode?: string;
+}
+
+/**
+ * Canonical macOS 26 unified authentication status pill ("• SWHI 统一认证")
+ * shared identically across Production Management, Files, and every independent app.
+ */
+export function AuthStatusBadge({
+  label,
+  tone = 'success',
+  testId,
+  dataAuthMode,
+  className,
+}: AppShellAuthBadge & { className?: string }) {
+  return (
+    <span
+      data-slot="auth-status-badge"
+      data-testid={testId}
+      data-auth-mode={dataAuthMode}
+      className={cn(
+        'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium leading-none whitespace-nowrap',
+        tone === 'warning'
+          ? 'border-warning/25 bg-warning-soft text-warning'
+          : tone === 'neutral'
+            ? 'border-border bg-neutral-soft text-neutral'
+            : 'border-success/25 bg-success-soft text-success',
+        className
+      )}
+    >
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full',
+          tone === 'warning'
+            ? 'bg-warning'
+            : tone === 'neutral'
+              ? 'bg-neutral'
+              : 'bg-success'
+        )}
+        aria-hidden="true"
+      />
+      {label}
+    </span>
+  );
 }
 
 export interface AppShellProps {
@@ -164,28 +207,27 @@ export function AppShellNavItem({
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={cn(
-        'app-press-row relative flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-body font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+        'app-press-row relative flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-control font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10',
         collapsed && 'justify-center px-0',
         active
-          ? 'font-medium text-sidebar-accent-foreground'
+          ? 'font-semibold text-sidebar-accent-foreground'
           : 'text-sidebar-foreground hover:bg-muted'
       )}
     >
       {active && (
         <m.span
           layoutId={indicatorGroup}
-          transition={motionTransitions.feedback}
-          className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent shadow-soft"
+          transition={motionTransitions.selection}
+          className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
           aria-hidden="true"
         />
       )}
-      <span className="relative z-10 shrink-0">{icon}</span>
+      <span className={cn('relative z-10 shrink-0', !active && 'text-muted-foreground')}>{icon}</span>
       {!collapsed && <span className="relative z-10 min-w-0 flex-1 truncate">{label}</span>}
       {!collapsed && typeof count === 'number' && count > 0 && (
         <span
           className={cn(
-            'tabular relative z-10 text-supporting font-medium',
-            active ? 'text-sidebar-accent-foreground' : 'text-muted-foreground'
+            'tabular relative z-10 ml-auto shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground'
           )}
         >
           {count}
@@ -305,7 +347,7 @@ export function AppShell({
   return (
     <div
       data-testid={testId}
-      className={cn('flex h-dvh w-full overflow-hidden bg-background text-foreground', className)}
+      className={cn('macos-shell-surface flex h-dvh w-full overflow-hidden text-foreground', className)}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -347,9 +389,12 @@ export function AppShell({
       </Sheet>
 
       {/* Right Main Column: Frosted Top Header + Main Stage */}
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="macos-stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <header
-          className="macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5"
+          className={cn(
+            'macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5',
+            scrollStage && 'absolute inset-x-0 top-0 z-20'
+          )}
           data-print-hide
         >
           <div className="flex min-w-0 items-center gap-2">
@@ -385,30 +430,12 @@ export function AppShell({
 
           <div className="flex shrink-0 items-center gap-2">
             {authBadge && (
-              <span
-                data-testid={authBadge.testId}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-supporting font-medium',
-                  authBadge.tone === 'warning'
-                    ? 'border-warning/25 bg-warning-soft text-warning'
-                    : authBadge.tone === 'neutral'
-                      ? 'border-border bg-neutral-soft text-neutral'
-                      : 'border-success/25 bg-success-soft text-success'
-                )}
-              >
-                <span
-                  className={cn(
-                    'size-1.5 rounded-full',
-                    authBadge.tone === 'warning'
-                      ? 'bg-warning'
-                      : authBadge.tone === 'neutral'
-                        ? 'bg-neutral'
-                        : 'bg-success'
-                  )}
-                  aria-hidden="true"
-                />
-                {authBadge.label}
-              </span>
+              <AuthStatusBadge
+                label={authBadge.label}
+                tone={authBadge.tone}
+                testId={authBadge.testId}
+                dataAuthMode={authBadge.dataAuthMode}
+              />
             )}
             {headerRight}
           </div>
@@ -416,8 +443,11 @@ export function AppShell({
 
         {scrollStage ? (
           <ScrollArea
-            className={cn('min-h-0 flex-1 [--scroll-fade-color:var(--background)]', stageClassName)}
-            contentClassName="flex min-h-full flex-col"
+            className={cn(
+              'min-h-0 flex-1 [--scroll-fade-color:var(--background)] [--scroll-header-height:3.5rem]',
+              stageClassName
+            )}
+            contentClassName="flex min-h-full flex-col pt-14"
           >
             {children}
           </ScrollArea>

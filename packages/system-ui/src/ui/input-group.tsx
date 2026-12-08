@@ -8,14 +8,33 @@ import { Button } from "./button"
 import { Input } from "./input"
 import { Textarea } from "./textarea"
 
-function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
+const inputGroupVariants = cva(
+  "group/input-group border-input hover:border-muted-foreground/45 bg-card relative flex w-full items-center rounded-[10px] border shadow-none outline-none transition-[color,box-shadow,border-color] has-[>textarea]:h-auto",
+  {
+    variants: {
+      size: {
+        default: "h-(--control-height)",
+        sm: "h-9",
+        xs: "h-8 rounded-lg",
+      },
+    },
+    defaultVariants: {
+      size: "default",
+    },
+  }
+)
+
+function InputGroup({
+  className,
+  size,
+  ...props
+}: React.ComponentProps<"div"> & VariantProps<typeof inputGroupVariants>) {
   return (
     <div
       data-slot="input-group"
       role="group"
       className={cn(
-        "group/input-group border-input hover:border-muted-foreground/45 dark:bg-input/30 relative flex w-full items-center rounded-[10px] border shadow-none outline-none transition-[color,box-shadow,border-color]",
-        "h-9 has-[>textarea]:h-auto",
+        inputGroupVariants({ size }),
 
         // Variants based on alignment.
         "has-[>[data-align=inline-start]]:[&>input]:pl-2",
@@ -136,7 +155,7 @@ function InputGroupInput({
     <Input
       data-slot="input-group-control"
       className={cn(
-        "flex-1 rounded-none border-0 bg-transparent shadow-none focus:outline-none dark:bg-transparent",
+        "h-full flex-1 rounded-none border-0 bg-transparent shadow-none focus:border-0 focus:ring-0 focus:outline-none dark:bg-transparent",
         className
       )}
       {...props}

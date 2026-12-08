@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as SelectPrimitive from "@animate-ui/react/primitives/radix-ui/select"
+import { cva, type VariantProps } from "class-variance-authority"
 import { Check, ChevronDown, ChevronUp } from "lucide-react"
 
 import { ScrollArea } from "./scroll-area"
@@ -14,21 +15,36 @@ const SelectGroup = SelectPrimitive.Group
 
 const SelectValue = SelectPrimitive.Value
 
+const selectTriggerVariants = cva(
+  "flex w-full items-center justify-between whitespace-nowrap rounded-[10px] border border-input aria-invalid:border-destructive aria-invalid:keyboard-focus:ring-destructive bg-card px-3 py-2 text-control shadow-none transition-[border-color,box-shadow,background-color] hover:border-muted-foreground/45 data-[placeholder]:text-muted-foreground focus-visible:outline-hidden keyboard-focus:ring-2 keyboard-focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+  {
+    variants: {
+      size: {
+        default: "h-(--control-height)",
+        sm: "h-9",
+        xs: "h-8 rounded-lg px-2.5",
+      },
+    },
+    defaultVariants: {
+      size: "default",
+    },
+  }
+)
+
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> &
+    VariantProps<typeof selectTriggerVariants>
+>(({ className, size, children, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
-    className={cn(
-      "flex h-(--control-height) w-full items-center justify-between whitespace-nowrap rounded-[10px] border border-input aria-invalid:border-destructive aria-invalid:keyboard-focus:ring-destructive bg-card px-3 py-2 text-control shadow-none transition-[border-color,box-shadow,background-color] hover:border-muted-foreground/45 data-[placeholder]:text-muted-foreground focus-visible:outline-hidden keyboard-focus:ring-2 keyboard-focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
-      className
-    )}
+    data-slot="select-trigger"
+    className={cn(selectTriggerVariants({ size }), className)}
     {...props}
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 opacity-50" />
+      <ChevronDown className="h-4 w-4 shrink-0 opacity-55" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ))
@@ -79,7 +95,7 @@ const SelectContent = React.forwardRef<
         ref={ref}
         exitTransition={motionTransitions.exit}
         className={cn(
-          "relative z-50 flex max-h-[var(--radix-select-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md origin-[--radix-select-content-transform-origin]",
+          "macos-popover-glass relative z-50 flex max-h-[var(--radix-select-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 text-popover-foreground shadow-float origin-[--radix-select-content-transform-origin]",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className
@@ -122,7 +138,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-control outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex w-full cursor-default select-none items-center rounded-lg py-1.5 pl-2.5 pr-8 text-control outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}

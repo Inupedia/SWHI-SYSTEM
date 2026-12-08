@@ -260,14 +260,13 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
                 }
           }
           transition={pickTransition(reduceMotion, SPRING_WINDOW)}
-          className="flex h-full w-full flex-col overflow-hidden rounded-2xl"
+          className="swhi-window-glass flex h-full w-full flex-col overflow-hidden rounded-2xl"
           style={{
             transformOrigin: 'center bottom',
             boxShadow: isFocused
               ? 'var(--swhi-window-shadow)'
               : '0 14px 36px -10px rgba(0, 0, 0, 0.28), 0 0 1px rgba(255, 255, 255, 0.1) inset',
             border: '1px solid var(--swhi-glass-outline)',
-            background: 'var(--swhi-window-surface)',
             willChange: 'transform, opacity',
           }}
         >
@@ -353,7 +352,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
           </div>
 
           {/* Content Slot with Pointer Shield during drag/resize so iframes never steal pointer events */}
-          <div className="relative flex-1 overflow-hidden bg-background">
+          <div className="relative flex-1 overflow-hidden bg-transparent">
             <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
             {interaction !== 'idle' && (
               <div

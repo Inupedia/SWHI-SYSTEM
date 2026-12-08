@@ -428,7 +428,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         sandbox={buildSandboxAttribute(grantedApp)}
         referrerPolicy="no-referrer"
         onLoad={handleIframeLoad}
-        className="h-full w-full border-0 bg-background"
+        className="h-full w-full border-0 bg-transparent"
       />
     </div>
   );
