@@ -6,6 +6,34 @@ const MountsSchema = z.record(
   z.object({ root: z.string().refine(path.isAbsolute), requireMount: z.boolean().default(true) })
 );
 
+export const RemoteLocationConfigSchema = z.discriminatedUnion('protocol', [
+  z.object({
+    id: z.string().min(1).max(80),
+    name: z.string().min(1).max(80),
+    description: z.string().max(240).default(''),
+    protocol: z.literal('smb'),
+    host: z.string().min(1).max(255),
+    port: z.number().int().min(1).max(65535).default(445),
+    share: z.string().min(1).max(120),
+    basePath: z.string().max(512).default(''),
+    authMode: z.enum(['guest', 'per_user']).default('guest'),
+    defaultDomain: z.string().max(120).default(''),
+    sortOrder: z.number().int().default(50),
+  }),
+  z.object({
+    id: z.string().min(1).max(80),
+    name: z.string().min(1).max(80),
+    description: z.string().max(240).default(''),
+    protocol: z.literal('synology'),
+    baseUrl: z.string().url(),
+    authMode: z.literal('per_user').default('per_user'),
+    sortOrder: z.number().int().default(51),
+  }),
+]);
+export type RemoteLocationConfig = z.infer<typeof RemoteLocationConfigSchema>;
+
+const RemoteLocationsListSchema = z.array(RemoteLocationConfigSchema).max(32);
+
 export interface FileApiConfig {
   nodeEnv: 'development' | 'production' | 'test';
   host: string;
@@ -14,6 +42,7 @@ export interface FileApiConfig {
   platformApiInternalUrl: string;
   serviceId: string;
   serviceSecret: string;
+  nasCredentialsSecret?: string;
   appId: string;
   audienceOrigin: string;
   providerToken: string;
@@ -23,6 +52,7 @@ export interface FileApiConfig {
   externalNasRoot: string;
   externalNasRequireMount?: boolean;
   externalMounts?: z.infer<typeof MountsSchema>;
+  remoteLocations?: RemoteLocationConfig[];
   officePreviewSocket?: string;
   maxUploadBytes: number;
 }
@@ -47,6 +77,10 @@ export function loadFileApiConfig(): FileApiConfig {
     .filter(Boolean);
 
   const dataBase = process.env.FILE_STORAGE_BASE?.trim() || '/tmp/swhi-files-data';
+  const remoteLocationsRaw = process.env.FILE_REMOTE_LOCATIONS?.trim();
+  const remoteLocations = remoteLocationsRaw
+    ? RemoteLocationsListSchema.parse(JSON.parse(remoteLocationsRaw))
+    : [];
 
   return {
     nodeEnv,
@@ -56,6 +90,7 @@ export function loadFileApiConfig(): FileApiConfig {
     platformApiInternalUrl: requiredEnv('PLATFORM_API_INTERNAL_URL').replace(/\/+$/, ''),
     serviceId: process.env.SWHI_SERVICE_ID?.trim() || 'files.workspace',
     serviceSecret: requiredEnv('SWHI_SERVICE_SECRET'),
+    nasCredentialsSecret: process.env.NAS_CREDENTIALS_SECRET?.trim() || undefined,
     appId: process.env.SWHI_APP_ID?.trim() || 'files.workspace',
     audienceOrigin,
     providerToken: requiredEnv('PROVIDER_TOKEN'),
@@ -69,6 +104,7 @@ export function loadFileApiConfig(): FileApiConfig {
     ),
     externalNasRequireMount: process.env.FILE_EXTERNAL_NAS_REQUIRE_MOUNT === '1',
     externalMounts: MountsSchema.parse(JSON.parse(process.env.FILE_NAS_MOUNTS?.trim() || '{}')),
+    remoteLocations,
     officePreviewSocket: process.env.FILE_PREVIEW_SOCKET?.trim() || undefined,
     maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 256 * 1024 * 1024),
   };

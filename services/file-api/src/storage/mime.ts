@@ -81,6 +81,10 @@ const INLINE_MIME = new Set([
   'audio/mpeg', 'audio/wav', 'audio/ogg',
 ]);
 
+export const inlineImageFormats = Object.entries(EXTENSION_MIME)
+  .filter(([, mime]) => mime.startsWith('image/') && INLINE_MIME.has(mime))
+  .map(([extension, mime]) => `${extension}:${mime}`);
+
 export function safeInlineMime(filename: string, storedMime: string): string | null {
   const knownMime = EXTENSION_MIME[extractExtension(filename)];
   const storedType = storedMime.split(';')[0]?.trim().toLowerCase();

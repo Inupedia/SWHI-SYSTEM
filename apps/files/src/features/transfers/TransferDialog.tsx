@@ -77,16 +77,29 @@ export function TransferDialog({
     })),
   ];
   const pending = items.filter((task) => ['queued', 'waiting', 'downloading', 'uploading'].includes(task.status)).length;
+  const failed = items.filter((task) => task.status === 'failed' || task.status === 'conflict').length;
+  const completed = items.filter((task) => task.status === 'complete').length;
+  const summaryParts = [
+    pending ? `${pending} 项正在传输或排队` : null,
+    failed ? `${failed} 项需要处理` : null,
+    completed ? `${completed} 项已完成` : null,
+  ].filter(Boolean);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>文件传输</DialogTitle>
-          <DialogDescription aria-live="polite">{pending ? `${pending} 项正在传输或排队` : '没有正在进行的传输'}</DialogDescription>
+          <DialogDescription aria-live="polite">
+            {summaryParts.length ? summaryParts.join(' · ') : '没有正在进行的传输'}
+          </DialogDescription>
         </DialogHeader>
-        <ul className="max-h-[55vh] divide-y overflow-y-auto">
-          {items.map((item) => <TransferRow key={item.id} item={item} />)}
-        </ul>
+        {items.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">暂无上传或下载记录</p>
+        ) : (
+          <ul className="max-h-[55vh] divide-y overflow-y-auto">
+            {items.map((item) => <TransferRow key={item.id} item={item} />)}
+          </ul>
+        )}
         {items.some((item) => item.status === 'complete' || item.status === 'canceled') &&
           <Button type="button" variant="outline" className="justify-self-end" onClick={() => {
             uploads.clearFinished();

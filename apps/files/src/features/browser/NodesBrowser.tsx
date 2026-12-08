@@ -7,6 +7,7 @@ import {
 import { Eye, RotateCcw, Star, Trash2 } from '@swhi/system-ui/icons';
 import { ToneBadge } from '@swhi/system-ui/patterns';
 import { formatBytes } from '../../file-handlers';
+import { TAG_COLORS } from '../inspector/FileInspector';
 import { FileGlyph } from './FileGlyph';
 
 interface NodesBrowserProps {
@@ -19,7 +20,8 @@ interface NodesBrowserProps {
   onOpen: (node: FileNode) => void;
   onContextSelect: (node: FileNode) => void;
   onDragStart: (node: FileNode, event: DragEvent) => void;
-  onDrop: (node: FileNode, event: DragEvent) => void;
+  onDragEnd: () => void;
+  dropHandlers: (node: FileNode) => { onDragOver: (event: DragEvent) => void; onDrop: (event: DragEvent) => void };
   renderMenu: (node: FileNode) => ReactNode;
   thumbnail?: (node: FileNode) => string | undefined;
   onPreview: (node: FileNode) => void;
@@ -78,13 +80,8 @@ export function NodesBrowser(props: NodesBrowserProps) {
     onDoubleClick: () => props.onOpen(node),
     onContextMenu: () => props.onContextSelect(node),
     onDragStart: (event: DragEvent) => props.onDragStart(node, event),
-    onDragOver: (event: DragEvent) => {
-      if (node.capabilities.includes('createChild') && event.dataTransfer.types.includes('application/x-swhi-files-nodes')) {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-      }
-    },
-    onDrop: (event: DragEvent) => props.onDrop(node, event),
+    onDragEnd: props.onDragEnd,
+    ...(node.capabilities.includes('createChild') ? props.dropHandlers(node) : {}),
   });
 
   const virtualRows = virtualizer.getVirtualItems();
@@ -110,6 +107,18 @@ export function NodesBrowser(props: NodesBrowserProps) {
                       {image ? <img src={image} alt="" className="mb-2 h-16 w-full rounded-md object-contain" />
                         : <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />}
                       <span className="w-full truncate text-control font-medium">{node.name}</span>
+                      {node.tags.length > 0 && (
+                        <span className="mt-1 inline-flex items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
+                          {node.tags.slice(0, 4).map((tag) => (
+                            <span
+                              key={tag.name}
+                              title={tag.name}
+                              style={{ backgroundColor: TAG_COLORS[tag.color].swatch }}
+                              className="size-2 rounded-full"
+                            />
+                          ))}
+                        </span>
+                      )}
                       <span className="mt-1 w-full truncate text-supporting text-muted-foreground">
                         {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
                         {!node.capabilities.includes('rename') && node.status === 'active' ? ' · 只读' : ''}
@@ -148,6 +157,18 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         <div className="flex items-center gap-2">
                           <FileGlyph kind={node.kind} extension={node.extension} className="size-4 shrink-0" />
                           <span className="truncate">{node.name}</span>
+                          {node.tags.length > 0 && (
+                            <span className="inline-flex shrink-0 items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
+                              {node.tags.slice(0, 4).map((tag) => (
+                                <span
+                                  key={tag.name}
+                                  title={tag.name}
+                                  style={{ backgroundColor: TAG_COLORS[tag.color].swatch }}
+                                  className="size-2 rounded-full"
+                                />
+                              ))}
+                            </span>
+                          )}
                           {node.isFavorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />}
                           {node.status === 'missing' && <ToneBadge tone="danger">已缺失</ToneBadge>}
                           {node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>}

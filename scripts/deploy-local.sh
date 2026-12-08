@@ -244,6 +244,9 @@ fi
 if ! grep -q '^FILES_PROVIDER_TOKEN=' "$ENV_FILE"; then
   set_env_var "FILES_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
 fi
+if ! grep -q '^NAS_CREDENTIALS_SECRET=' "$ENV_FILE"; then
+  set_env_var "NAS_CREDENTIALS_SECRET" "$(openssl rand -hex 32)"
+fi
 set_env_var "FILES_PUBLIC_ORIGIN" "${FILES_ORIGIN}"
 
 S01_SECRET_VAL="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"

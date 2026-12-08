@@ -124,6 +124,7 @@ export interface ListNodesParams extends FileSearchFilters {
   locationId?: string;
   parentId?: string | null;
   focusId?: string;
+  imageStep?: 'previous' | 'next';
   foldersOnly?: boolean;
   search?: string;
   sort?: 'name' | 'updated' | 'size' | 'relevance';
@@ -137,6 +138,7 @@ export async function fetchNodes(params: ListNodesParams, signal?: AbortSignal):
   if (params.locationId) q.set('locationId', params.locationId);
   if (params.parentId) q.set('parentId', params.parentId);
   if (params.focusId) q.set('focusId', params.focusId);
+  if (params.imageStep) q.set('imageStep', params.imageStep);
   if (params.foldersOnly) q.set('foldersOnly', '1');
   if (params.search?.trim()) q.set('search', params.search.trim());
   if (params.sort) q.set('sort', params.sort);
@@ -423,10 +425,12 @@ export async function updateFileTags(id: string, tags: FileTag[]): Promise<void>
   await ensureOk(response, '无法保存文件标签');
 }
 
-export function getFileContentUrl(nodeId: string, download = false, version?: number): string {
+export function getFileContentUrl(nodeId: string, options: { download?: boolean; version?: number; recordRecent?: boolean } = {}): string {
+  const { download, version, recordRecent = true } = options;
   const params = new URLSearchParams();
   if (download) params.set('download', '1');
   if (version !== undefined) params.set('version', String(version));
+  if (!recordRecent) params.set('recordRecent', '0');
   return `/api/v1/files/${encodeURIComponent(nodeId)}/content${params.size ? '?' + params : ''}`;
 }
 
@@ -447,4 +451,35 @@ export async function updateFolderShortcut(id: string, enabled: boolean): Promis
     method: enabled ? 'PUT' : 'DELETE', credentials: 'include', headers: writeHeaders(),
   });
   await ensureOk(response, '无法更新文件夹快捷方式');
+}
+
+export async function connectRemoteLocation(
+  locationId: string,
+  payload: { username: string; password: string; domain?: string; persistence: 'persistent' | 'session' }
+): Promise<StorageLocation> {
+  const response = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/connect`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: writeHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  return (await ensureOk<{ location: StorageLocation }>(response, '连接远程 NAS 失败')).location;
+}
+
+export async function disconnectRemoteLocation(locationId: string): Promise<void> {
+  const response = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/connect`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: writeHeaders(),
+  });
+  await ensureOk(response, '解绑远程 NAS 失败');
+}
+
+export async function testRemoteLocation(locationId: string): Promise<StorageLocation> {
+  const response = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/test`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: writeHeaders(),
+  });
+  return (await ensureOk<{ location: StorageLocation }>(response, '检测远程存储连接失败')).location;
 }

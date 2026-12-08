@@ -12,6 +12,7 @@ export interface UploadTask {
   resolvedParentId?: string | null;
   sizeBytes: number;
   uploadedBytes: number;
+  bytesPerSecond?: number;
   status: 'queued' | 'uploading' | 'complete' | 'canceled' | 'failed' | 'conflict';
   error?: string;
   conflict?: 'fail' | 'keepBoth';
@@ -77,7 +78,19 @@ export function useUploads(owner: string | null, onChange: () => void) {
         const { file } = source;
         if (!file) return;
         const input = { locationId, parentId, file, conflict: task.conflict, replaceId: task.replaceId };
-        const onProgress = (uploadedBytes: number) => update(task.id, { uploadedBytes });
+        let lastBytes = task.uploadedBytes;
+        let lastSample = performance.now();
+        let lastSpeed = 0;
+        const onProgress = (uploadedBytes: number) => {
+          const now = performance.now();
+          const elapsed = (now - lastSample) / 1000;
+          if (elapsed >= 0.5) {
+            lastSpeed = Math.max(0, Math.round((uploadedBytes - lastBytes) / elapsed));
+            lastBytes = uploadedBytes;
+            lastSample = now;
+          }
+          update(task.id, { uploadedBytes, bytesPerSecond: lastSpeed });
+        };
         if (file.size >= resumableThreshold) {
           await uploadFileInChunks(input, {
             signal, uploadId: task.uploadId, onSession: (uploadId) => update(task.id, { uploadId }), onProgress,
@@ -88,10 +101,11 @@ export function useUploads(owner: string | null, onChange: () => void) {
       };
 
       void transfer().then<Partial<UploadTask>, Partial<UploadTask>>(
-        () => ({ status: 'complete', uploadedBytes: task.sizeBytes, source: undefined }),
+        () => ({ status: 'complete', uploadedBytes: task.sizeBytes, bytesPerSecond: 0, source: undefined }),
         (error: unknown) => ({
           status: signal.aborted ? 'canceled' : !preparingFolders && error instanceof FileApiError &&
             error.code === 'DUPLICATE_NAME' ? 'conflict' : 'failed',
+          bytesPerSecond: 0,
           error: preparingFolders && error instanceof FileApiError && error.code === 'DUPLICATE_NAME'
             ? '目标位置已有同名文件，请处理重名后重试' : error instanceof Error ? error.message : '上传失败',
         })

@@ -1,0 +1,305 @@
+import { useRef, type MouseEvent } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import {
+  Button,
+  Input,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@swhi/system-ui';
+import { ToneBadge } from '@swhi/system-ui/patterns';
+import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
+import { formatBytes } from '../../file-handlers';
+import {
+  requestLocalDirectoryPermission,
+  type LocalEntry,
+  type LocalMountState,
+} from '../../local-fs';
+import { FileGlyph } from '../browser/FileGlyph';
+import type { LocalPermissionStatus } from './useLocalLocations';
+
+export interface LocalLocationsViewProps {
+  directoryMode: 'native' | 'embedded' | 'compatibility';
+  showDirectoryFallback: boolean;
+  mounts: LocalMountState[];
+  mount?: LocalMountState;
+  permissions: Record<string, LocalPermissionStatus>;
+  entries: LocalEntry[];
+  listingError?: string;
+  requiresPermission?: boolean;
+  selectedIds: string[];
+  onSelectMount: (mountId?: string) => void;
+  onConnectDirectory: () => void;
+  onPickFallback: () => void;
+  onRefresh: () => void;
+  onRemoveMount: (mount: LocalMountState) => void;
+  onSelectEntry: (entry: LocalEntry, event: MouseEvent) => void;
+  onOpenEntry: (entry: LocalEntry) => void;
+  onNotify: (message: string) => void;
+}
+
+function mountStatusLabel(mount: LocalMountState, permission?: LocalPermissionStatus): { label: string; tone: 'success' | 'neutral' | 'danger' } {
+  if (mount.mode === 'snapshot') return { label: '本次选择 · 只读', tone: 'neutral' };
+  if (permission === 'granted') return { label: '已授权 · 只读', tone: 'success' };
+  return { label: '需要重新授权', tone: 'danger' };
+}
+
+function formatLocalDate(updatedAt: string): string {
+  if (!updatedAt) return '—';
+  const parsed = new Date(updatedAt);
+  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('zh-CN');
+}
+
+export function LocalLocationsView({
+  directoryMode,
+  showDirectoryFallback,
+  mounts,
+  mount,
+  permissions,
+  entries,
+  listingError,
+  requiresPermission,
+  selectedIds,
+  onSelectMount,
+  onConnectDirectory,
+  onPickFallback,
+  onRefresh,
+  onRemoveMount,
+  onSelectEntry,
+  onOpenEntry,
+  onNotify,
+}: LocalLocationsViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: entries.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 44,
+    overscan: 8,
+    useFlushSync: false,
+  });
+  const virtualRows = virtualizer.getVirtualItems();
+  const end = virtualRows.at(-1)?.end ?? 0;
+
+  const reauthorize = (target: LocalMountState) => {
+    void requestLocalDirectoryPermission(target)
+      .then((allowed) => {
+        if (allowed) {
+          onRefresh();
+          onSelectMount(target.id);
+        } else {
+          onNotify('目录仍需授权');
+        }
+      })
+      .catch(() => onNotify('可使用兼容目录选择重新打开此目录'));
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <select
+          aria-label="本地位置"
+          value={mount?.id ?? ''}
+          onChange={(event) => onSelectMount(event.target.value || undefined)}
+          className="h-9 min-w-40 rounded-md border border-input bg-background px-2"
+        >
+          <option value="">本地位置</option>
+          {mounts.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.rootName}{item.mode === 'snapshot' ? '（本次选择）' : ''}
+            </option>
+          ))}
+        </select>
+        <Button type="button" variant="outline" size="sm" onClick={onConnectDirectory}>添加本地目录</Button>
+        {directoryMode === 'native' && (
+          <Button type="button" variant="outline" size="sm" onClick={onPickFallback}>兼容目录选择</Button>
+        )}
+        {mount?.mode === 'native' && (
+          <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>刷新目录</Button>
+        )}
+        {mount && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onRemoveMount(mount)}>移除位置</Button>
+        )}
+      </div>
+
+      {listingError && (
+        <div role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-danger">
+          {listingError}
+          {mount && requiresPermission && directoryMode === 'native' && (
+            <Button type="button" size="sm" onClick={() => reauthorize(mount)}>
+              重新授权
+            </Button>
+          )}
+        </div>
+      )}
+
+      {directoryMode === 'embedded' && (
+        <label className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-supporting text-muted-foreground">
+          持久授权请在独立标签页打开
+          <Input
+            aria-label="Files 独立标签页地址"
+            readOnly
+            value={new URL('/local', window.location.origin).href}
+            onFocus={(event) => event.currentTarget.select()}
+            className="min-w-48 max-w-full flex-1"
+          />
+        </label>
+      )}
+
+      {!mount ? (
+        mounts.length > 0 ? (
+          <div className="flex flex-1 flex-col gap-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-detail-title font-semibold text-foreground">已添加的本地位置</h2>
+                <p className="text-supporting text-muted-foreground">
+                  授权目录按需读取，文件原件不会自动上传至服务器。
+                </p>
+              </div>
+              <Button type="button" size="sm" data-testid="btn-authorize-local-dir" onClick={onConnectDirectory}>
+                <FolderOpen className="size-4" />
+                {directoryMode === 'native' ? '添加本地文件夹' : '选择本地目录（兼容模式）'}
+              </Button>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {mounts.map((item) => {
+                const badge = mountStatusLabel(item, permissions[item.id]);
+                const needsReauth = item.mode === 'native' && permissions[item.id] !== 'granted' && directoryMode === 'native';
+                return (
+                  <li key={item.id} className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <FolderOpen className="size-5 shrink-0 text-primary" />
+                        <span className="truncate font-medium text-foreground">{item.rootName}</span>
+                      </div>
+                      <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {needsReauth ? (
+                        <Button type="button" size="sm" onClick={() => reauthorize(item)}>重新授权</Button>
+                      ) : (
+                        <Button type="button" size="sm" variant="outline" onClick={() => onSelectMount(item.id)}>打开目录</Button>
+                      )}
+                      <Button type="button" size="sm" variant="ghost" onClick={() => onRemoveMount(item)}>取消挂载</Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
+          <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
+            <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
+              <Laptop className="size-6" />
+            </div>
+            <h2 className="text-detail-title font-semibold text-foreground">
+              访问本地电脑文件夹
+            </h2>
+            <p className="mt-2 text-body leading-relaxed text-muted-foreground">
+              仅读取您主动授权的本地目录，支持直接 Quick Look 预览本地 PDF、图片、Markdown、CSV 与 JSON，
+              <strong className="font-medium text-foreground">文件原件不会上传到服务器</strong>。
+            </p>
+            <Button
+              type="button"
+              data-testid="btn-authorize-local-dir"
+              onClick={onConnectDirectory}
+              className="mt-5"
+            >
+              <FolderOpen className="size-4" />
+              {directoryMode === 'native' ? '授权打开本地目录' : '选择本地目录（兼容模式）'}
+            </Button>
+            {directoryMode === 'native' && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2"
+                autoFocus={showDirectoryFallback}
+                onClick={onPickFallback}
+              >
+                选择目录（兼容模式）
+              </Button>
+            )}
+            {directoryMode !== 'native' && (
+              <p className="mt-3 text-supporting text-muted-foreground">兼容模式仅在本次打开期间保留所选目录。</p>
+            )}
+          </div>
+        )
+      ) : (
+        <div className="flex flex-1 flex-col">
+          <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-surface-secondary/60 px-4 py-2.5 text-control">
+            <span className="text-muted-foreground">
+              已载入本地目录{' '}
+              <strong className="font-medium text-foreground">{mount.rootName}</strong>（
+              {mount.mode === 'native' ? '已授权 · 只读' : '本次选择 · 只读'} ·
+              原件保留在本地）
+            </span>
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              onClick={onConnectDirectory}
+            >
+              更换目录
+            </Button>
+          </div>
+          <div ref={scrollRef} className="max-h-[min(56vh,640px)] min-h-36 flex-1 overflow-auto overscroll-contain">
+            <Table aria-label="本地文件列表" aria-rowcount={entries.length + 1}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>名称</TableHead>
+                  <TableHead className="w-28">来源</TableHead>
+                  <TableHead className="w-28">大小</TableHead>
+                  <TableHead className="w-40">修改时间</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {!!virtualRows[0]?.start && (
+                  <TableRow aria-hidden="true">
+                    <TableCell colSpan={4} className="border-0 p-0" style={{ height: virtualRows[0].start }} />
+                  </TableRow>
+                )}
+                {virtualRows.map((row) => {
+                  const entry = entries[row.index]!;
+                  const isSelected = selectedIds.includes(entry.id);
+                  return (
+                    <TableRow
+                      key={entry.id}
+                      data-index={row.index}
+                      ref={virtualizer.measureElement}
+                      aria-selected={isSelected}
+                      data-state={isSelected ? 'selected' : undefined}
+                      onClick={(event) => onSelectEntry(entry, event)}
+                      onDoubleClick={() => onOpenEntry(entry)}
+                      className="cursor-pointer"
+                    >
+                      <TableCell className="font-medium">
+                        <div className="flex items-center gap-2.5">
+                          <FileGlyph kind={entry.kind} extension={entry.extension} />
+                          <span className="truncate">{entry.name}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">本地</TableCell>
+                      <TableCell className="tabular font-mono text-supporting text-muted-foreground">
+                        {entry.kind === 'folder' ? '—' : formatBytes(entry.sizeBytes)}
+                      </TableCell>
+                      <TableCell className="tabular text-supporting text-muted-foreground">
+                        {formatLocalDate(entry.updatedAt)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {end < virtualizer.getTotalSize() && (
+                  <TableRow aria-hidden="true">
+                    <TableCell colSpan={4} className="border-0 p-0" style={{ height: virtualizer.getTotalSize() - end }} />
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

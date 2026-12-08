@@ -11,13 +11,15 @@ import {
   StorageError,
   parseHttpRangeHeader,
 } from '../storage/adapter.js';
-import { extractExtension, inferMimeType, safeInlineMime, sanitizeNodeName } from '../storage/mime.js';
+import { extractExtension, inferMimeType, inlineImageFormats, safeInlineMime, sanitizeNodeName } from '../storage/mime.js';
 import { enqueueMountScan, type MountScanStatus } from '../storage/mount-jobs.js';
 import { availableSiblingName, lockFileLocation, lockNodeLocation, lockStorageReferences, subtreeSql, withFileTransaction } from '../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../storage/uploads.js';
 
 import { getMountAdapter, resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
 import { storageHealth } from '../storage/health.js';
+import type { RemoteStorageService } from '../storage/remote/remote-service.js';
+import { RemoteAuthError } from '../storage/remote/types.js';
 
 import type { FileRevision } from '../storage/versions.js';
 import { publishManagedUpload } from '../storage/publish-upload.js';
@@ -27,10 +29,11 @@ const NodesQuerySchema = z.object({
   locationId: z.string().max(80).optional(),
   parentId: z.string().uuid().optional(),
   focusId: z.string().uuid().optional(),
+  imageStep: z.enum(['previous', 'next']).optional(),
   foldersOnly: z.literal('1').optional(),
   view: z.enum(['browse', 'search', 'recent', 'favorites', 'shared', 'trash']).default('browse'),
   search: z.string().max(120).optional(),
-  sort: z.enum(['name', 'updated', 'size', 'relevance']).default('name'),
+  sort: z.enum(['name', 'updated', 'size', 'relevance']).optional(),
   extension: z.string().trim().regex(/^[a-z0-9]{1,24}$/i).optional(),
   kind: z.enum(['file', 'folder']).optional(),
   modifiedFrom: z.iso.date().optional(),
@@ -41,7 +44,43 @@ const NodesQuerySchema = z.object({
   tag: z.string().trim().max(40).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
-});
+}).refine((query) => !query.imageStep || Boolean(query.focusId));
+
+async function resolveListingPage(
+  pool: Pool, query: z.infer<typeof NodesQuerySchema>, filtered: string, order: string, params: unknown[]
+): Promise<{ page: number; adjacentImageId?: string | null }> {
+  if (!query.focusId) return { page: query.page };
+  const anchor = `$${params.length + 1}`;
+  const orderBy = `${order}, n.id`;
+  const ranked = `SELECT n.id, row_number() OVER (ORDER BY ${orderBy}) AS position`;
+
+  if (query.imageStep) {
+    const next = query.imageStep === 'next';
+    const { rows: [image] } = await pool.query<{ id: string; position: string }>(
+      `WITH ranked AS (
+         ${ranked},
+         n.kind = 'file' AND n.status = 'active' AND
+           (n.extension || ':' || lower(trim(split_part(n.mime_type, ';', 1)))) = ANY($${params.length + 2}::text[])
+           AS inline_image
+         ${filtered}
+       )
+       SELECT id, position FROM ranked
+       WHERE inline_image AND position ${next ? '>' : '<'} (SELECT position FROM ranked WHERE id = ${anchor})
+       ORDER BY position ${next ? 'ASC' : 'DESC'} LIMIT 1`,
+      [...params, query.focusId, inlineImageFormats]
+    );
+    return {
+      page: image ? Math.ceil(Number(image.position) / query.pageSize) : query.page,
+      adjacentImageId: image?.id ?? null,
+    };
+  }
+
+  const { rows: [focus] } = await pool.query<{ position: string }>(
+    `SELECT position FROM (${ranked} ${filtered}) ranked WHERE id = ${anchor}`,
+    [...params, query.focusId]
+  );
+  return { page: focus ? Math.ceil(Number(focus.position) / query.pageSize) : query.page };
+}
 
 const CreateFolderSchema = z.object({
   locationId: z.string().min(1).max(80),
@@ -150,7 +189,8 @@ export function registerFileRoutes(
   config: FileApiConfig,
   platformClient: PlatformAuthClient,
   adapters: FileRouteAdapters,
-  trackDownload: TrackDownload
+  trackDownload: TrackDownload,
+  remoteStorage?: RemoteStorageService
 ): void {
   // 1. List all authorized Enterprise Spaces & Storage Locations
   app.get('/api/v1/locations', async (request, reply) => {
@@ -224,7 +264,8 @@ export function registerFileRoutes(
       usedBytes: Number(r.used_bytes ?? 0),
     })));
 
-    return reply.send({ locations });
+    const remoteLocations = remoteStorage ? await remoteStorage.listStorageLocations(session) : [];
+    return reply.send({ locations: [...locations, ...remoteLocations] });
   });
 
   // 2. Refresh / rescan external NAS mount to detect new or moved/missing files
@@ -269,7 +310,8 @@ export function registerFileRoutes(
 
     const q = parsed.data;
     const login = session.user.login;
-    const offset = (q.page - 1) * q.pageSize;
+    const searchTerm = q.search?.trim();
+    const searchPattern = searchTerm ? `%${searchTerm.replace(/[\\%_]/g, '\\$&')}%` : undefined;
 
     const orderSql =
       q.sort === 'updated'
@@ -296,11 +338,7 @@ export function registerFileRoutes(
         conditions.push(condition(`$${params.length}`));
       };
 
-      const searchTerm = q.search?.trim();
-      if (searchTerm) {
-        const literal = searchTerm.replace(/[\\%_]/g, '\\$&');
-        addFilter(`%${literal}%`, (id) => `(n.name ILIKE ${id} OR n.virtual_path ILIKE ${id})`);
-      }
+      addFilter(searchPattern, (id) => `(n.name ILIKE ${id} OR n.virtual_path ILIKE ${id})`);
       addFilter(q.locationId, (id) => `n.location_id = ${id}`);
       addFilter(q.extension?.toLowerCase(), (id) => `n.extension = ${id}`);
       addFilter(q.kind, (id) => `n.kind = ${id}`);
@@ -314,14 +352,16 @@ export function registerFileRoutes(
       )`);
 
       const relevance = q.sort === 'relevance' ? searchTerm : undefined;
-      const order = relevance ? `similarity(n.name, $${params.length + 3}) DESC, n.name ASC` : orderSql;
+      const orderedParams = relevance ? [...params, relevance] : params;
+      const order = relevance ? `similarity(n.name, $${orderedParams.length}) DESC, n.name ASC` : orderSql;
       const filtered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id AND l.enabled
         WHERE ${conditions.join(' AND ')}`;
+      const position = await resolveListingPage(pool, q, filtered, order, orderedParams);
       const results = await pool.query<RawNodeRow>(
         `SELECT n.*, ${nodeAuthorityColumns('$1')},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
-         ${filtered} ORDER BY ${order}, n.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-        relevance ? [...params, q.pageSize, offset, relevance] : [...params, q.pageSize, offset]
+         ${filtered} ORDER BY ${order}, n.id LIMIT $${orderedParams.length + 1} OFFSET $${orderedParams.length + 2}`,
+        [...orderedParams, q.pageSize, (position.page - 1) * q.pageSize]
       );
       const count = await pool.query<{ total: string }>(`SELECT count(*)::text AS total ${filtered}`, params);
       return reply.send({
@@ -329,7 +369,7 @@ export function registerFileRoutes(
         total: Number(count.rows[0]?.total ?? 0),
         breadcrumbs: [{ id: null, name: '搜索结果' }],
         canCreate: false,
-        page: q.page,
+        ...position,
         pageSize: q.pageSize,
       });
     }
@@ -337,43 +377,25 @@ export function registerFileRoutes(
     // Smart view: Shared with me (F07)
     if (q.view === 'shared') {
       const params: unknown[] = [session.user.id];
-      const searchSql = q.search?.trim()
-        ? (() => {
-            params.push(`%${q.search.trim()}%`);
-            return ` AND n.name ILIKE $${params.length}`;
-          })()
-        : '';
-
-      const countRes = await pool.query<{ total: string }>(
-        `SELECT COUNT(*)::text AS total
-         FROM fs_readable_shares s
+      if (searchPattern) params.push(searchPattern);
+      const order = q.sort ? orderSql : 's.created_at DESC';
+      const sharedNodes = `FROM fs_readable_shares s
          JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled
-         WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}`,
+         WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchPattern ? ' AND n.name ILIKE $2' : ''}`;
+
+      const countRes = await pool.query<{ total: string }>(
+        `SELECT COUNT(*)::text AS total ${sharedNodes}`,
         params
       );
-      let page = q.page;
-      if (q.focusId) {
-        const focus = await pool.query<{ position: string }>(
-          `SELECT position FROM (
-             SELECT n.id, row_number() OVER (ORDER BY s.created_at DESC, n.id) AS position
-             FROM fs_readable_shares s JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
-             WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}
-           ) ranked WHERE id = $${params.length + 1}`,
-          [...params, q.focusId]
-        );
-        if (focus.rows[0]) page = Math.ceil(Number(focus.rows[0].position) / q.pageSize);
-      }
-      const listParams = [...params, login, q.pageSize, (page - 1) * q.pageSize];
+      const position = await resolveListingPage(pool, q, sharedNodes, order, params);
+      const listParams = [...params, login, q.pageSize, (position.page - 1) * q.pageSize];
       const rows = await pool.query<RawNodeRow>(
         `SELECT n.*, ${nodeAuthorityColumns(`$${params.length + 1}`)},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $${params.length + 1} AND f.node_id = n.id) AS is_favorite,
                 s.shared_by_login, s.permission AS share_permission
-         FROM fs_readable_shares s
-         JOIN fs_nodes n ON n.id = s.node_id AND n.status = 'active'
-         JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-         WHERE s.recipient_user_id = $1 AND NOT fs_hidden_by_parent(n.parent_id)${searchSql}
-         ORDER BY s.created_at DESC, n.id
+         ${sharedNodes}
+         ORDER BY ${order}, n.id
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
         listParams
       );
@@ -382,7 +404,7 @@ export function registerFileRoutes(
         breadcrumbs: [{ id: null, name: '与我共享' }],
         total: Number(countRes.rows[0]?.total ?? 0),
         canCreate: false,
-        page,
+        ...position,
         pageSize: q.pageSize,
       });
     }
@@ -414,36 +436,29 @@ export function registerFileRoutes(
       if (q.view === 'favorites') {
         conditions.push(`EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id)`);
       }
-      if (q.search?.trim()) {
-        params.push(`%${q.search.trim()}%`);
+      if (searchPattern) {
+        params.push(searchPattern);
         conditions.push(`(n.name ILIKE $${params.length} OR n.virtual_path ILIKE $${params.length})`);
       }
 
       const recentJoin = q.view === 'recent' ? 'JOIN fs_user_recent_resources r ON r.node_id = n.id' : '';
-      const whereSql = conditions.join(' AND ');
-      const smartOrder =
-        q.view === 'recent'
-          ? 'r.accessed_at DESC, n.updated_at DESC'
-          : q.view === 'trash'
-            ? 'n.trashed_at DESC NULLS LAST'
-            : orderSql;
+      const smartOrder = q.sort ? orderSql : {
+        recent: 'r.accessed_at DESC, n.updated_at DESC',
+        trash: 'n.trashed_at DESC NULLS LAST',
+        favorites: orderSql,
+      }[q.view];
 
-      const countRes = await pool.query<{ total: string }>(
-        `SELECT COUNT(*)::text AS total
-         FROM fs_nodes n
+      const filtered = `FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
          ${recentJoin}
-         WHERE ${whereSql}`,
-        params
-      );
-      const listParams = [...params, q.pageSize, offset];
+         WHERE ${conditions.join(' AND ')}`;
+      const countRes = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${filtered}`, params);
+      const position = await resolveListingPage(pool, q, filtered, smartOrder, params);
+      const listParams = [...params, q.pageSize, (position.page - 1) * q.pageSize];
       const rows = await pool.query<RawNodeRow>(
         `SELECT n.*, ${nodeAuthorityColumns('$1')},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $1 AND f.node_id = n.id) AS is_favorite
-         FROM fs_nodes n
-         JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-         ${recentJoin}
-         WHERE ${whereSql}
+         ${filtered}
          ORDER BY ${smartOrder}, n.id
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
         listParams
@@ -455,13 +470,41 @@ export function registerFileRoutes(
         breadcrumbs: [{ id: null, name: label }],
         total: Number(countRes.rows[0]?.total ?? 0),
         canCreate: false,
-        page: q.page,
+        ...position,
         pageSize: q.pageSize,
       });
     }
 
     // Standard directory browse inside a specific location
     const locationId = q.locationId?.trim() || 'space.personal';
+    if (remoteStorage?.hasLocation(locationId)) {
+      try {
+        const result = await remoteStorage.listDirectory(
+          {
+            locationId,
+            parentId: q.parentId,
+            focusId: q.focusId,
+            imageStep: q.imageStep,
+            search: q.search,
+            sort: q.sort,
+            foldersOnly: q.foldersOnly === '1',
+            page: q.page,
+            pageSize: q.pageSize,
+          },
+          session
+        );
+        return reply.send(result);
+      } catch (err) {
+        if (err instanceof RemoteAuthError) {
+          return sendError(reply, err.statusCode, err.code, err.message, request.id);
+        }
+        if (err instanceof StorageError) {
+          return sendError(reply, err.statusCode, err.code, err.message, request.id);
+        }
+        throw err;
+      }
+    }
+
     const { location, permission } = await resolveLocationPermission(pool, session.user, locationId);
     if (!location) {
       return sendError(reply, 404, 'LOCATION_NOT_FOUND', 'Storage location not found', request.id);
@@ -506,8 +549,8 @@ export function registerFileRoutes(
       conditions.push(`n.owner_login = $${params.length}`);
     }
 
-    if (q.search?.trim()) {
-      params.push(`%${q.search.trim()}%`);
+    if (searchPattern) {
+      params.push(searchPattern);
       conditions.push(`(n.name ILIKE $${params.length} OR n.virtual_path ILIKE $${params.length})`);
     } else if (q.parentId) {
       params.push(q.parentId);
@@ -516,33 +559,18 @@ export function registerFileRoutes(
       conditions.push(`n.parent_id IS NULL`);
     }
 
-    const whereSql = conditions.join(' AND ');
-    const countRes = await pool.query<{ total: string }>(
-      `SELECT COUNT(*)::text AS total FROM fs_nodes n WHERE ${whereSql}`,
-      params
-    );
-
-    let page = q.page;
-    if (q.focusId) {
-      const focus = await pool.query<{ position: string }>(
-        `SELECT position FROM (
-           SELECT n.id, row_number() OVER (ORDER BY ${orderSql}, n.id) AS position
-           FROM fs_nodes n WHERE ${whereSql}
-         ) ranked WHERE id = $${params.length + 1}`,
-        [...params, q.focusId]
-      );
-      if (focus.rows[0]) page = Math.ceil(Number(focus.rows[0].position) / q.pageSize);
-    }
-    const listParams = [...params, login, q.pageSize, (page - 1) * q.pageSize];
+    const filtered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
+      WHERE ${conditions.join(' AND ')}`;
+    const countRes = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${filtered}`, params);
+    const position = await resolveListingPage(pool, q, filtered, orderSql, params);
+    const listParams = [...params, login, q.pageSize, (position.page - 1) * q.pageSize];
     const favLoginIdx = params.length + 1;
     const limitIdx = params.length + 2;
     const offsetIdx = params.length + 3;
     const rows = await pool.query<RawNodeRow>(
       `SELECT n.*, ${nodeAuthorityColumns(`$${favLoginIdx}`)},
               EXISTS (SELECT 1 FROM fs_favorites f WHERE f.user_login = $${favLoginIdx} AND f.node_id = n.id) AS is_favorite
-       FROM fs_nodes n
-       JOIN fs_locations l ON l.id = n.location_id
-       WHERE ${whereSql}
+       ${filtered}
        ORDER BY ${orderSql}, n.id
        LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       listParams
@@ -553,7 +581,7 @@ export function registerFileRoutes(
       breadcrumbs,
       total: Number(countRes.rows[0]?.total ?? 0),
       canCreate,
-      page,
+      ...position,
       pageSize: q.pageSize,
     });
   });
@@ -570,6 +598,10 @@ export function registerFileRoutes(
 
     const access = await checkNodeAccess(pool, session.user, id, 'read');
     if (!access.allowed) {
+      if (access.reason === 'NOT_FOUND' && remoteStorage) {
+        const remote = await remoteStorage.findNodeById(id, session);
+        if (remote) return reply.send({ node: remote.node });
+      }
       return sendError(
         reply,
         access.reason === 'NOT_FOUND' ? 404 : 403,
@@ -777,7 +809,8 @@ export function registerFileRoutes(
     }
 
     const contentQuery = z.object({
-      version: z.coerce.number().int().positive().optional(), download: z.string().optional(), transfer: z.uuid().optional(),
+      version: z.coerce.number().int().positive().optional(), download: z.string().optional(),
+      transfer: z.uuid().optional(), recordRecent: z.literal('0').optional(),
     })
       .safeParse(request.query);
     if (!contentQuery.success) return sendError(reply, 400, 'INVALID_VERSION', 'Invalid file version', request.id);
@@ -790,6 +823,56 @@ export function registerFileRoutes(
     const required = version === undefined ? 'read' : 'write';
     const access = await checkNodeAccess(pool, session.user, id, required);
     if (!access.allowed || !access.node) {
+      if (access.reason === 'NOT_FOUND' && version === undefined && remoteStorage) {
+        try {
+          const remoteInfo = await remoteStorage.statById(id, session);
+          if (!remoteInfo) {
+            return sendError(reply, 404, 'NOT_FOUND', 'File not found', request.id);
+          }
+          const ifRange = request.headers['if-range'];
+          const etag = remoteInfo.record.etag;
+          const rangeHeader = !ifRange || (etag && !etag.startsWith('W/') && ifRange === etag) ? request.headers.range : undefined;
+          const parsedRange = parseHttpRangeHeader(rangeHeader, remoteInfo.sizeBytes);
+          if (parsedRange === 'invalid') {
+            reply.header('Content-Range', `bytes */${remoteInfo.sizeBytes}`);
+            return sendError(reply, 416, 'INVALID_RANGE', 'Requested range not satisfiable', request.id);
+          }
+
+          const { record, result: readRes } = await remoteStorage.openReadStreamById(id, session, parsedRange ?? undefined);
+          const inlineMime = contentQuery.data.download === '1' ? null : safeInlineMime(record.name, record.mime_type);
+          const disposition = inlineMime ? 'inline' : 'attachment';
+          reply.header('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'");
+          reply.header('Content-Type', inlineMime ?? 'application/octet-stream');
+          reply.header('Accept-Ranges', 'bytes');
+          reply.header('X-Content-Type-Options', 'nosniff');
+          reply.header('Content-Disposition', encodeContentDisposition(disposition, record.name));
+          if (etag) reply.header('ETag', etag);
+
+          if (readRes.isPartial) {
+            const chunkLen = readRes.end - readRes.start + 1;
+            reply.code(206);
+            reply.header('Content-Range', `bytes ${readRes.start}-${readRes.end}/${readRes.totalSize}`);
+            reply.header('Content-Length', String(chunkLen));
+          } else {
+            reply.code(200);
+            reply.header('Content-Length', String(readRes.totalSize));
+          }
+
+          watchFileStream(readRes.stream, reply, pool, platformClient, session, async () => {
+            const found = await remoteStorage.findNodeById(id, session);
+            return Boolean(found);
+          });
+          return reply.send(tracked.stream(readRes.stream, readRes.totalSize, readRes.start));
+        } catch (err) {
+          if (err instanceof RemoteAuthError) {
+            return sendError(reply, err.statusCode, err.code, err.message, request.id);
+          }
+          if (err instanceof StorageError) {
+            return sendError(reply, err.statusCode, err.code, err.message, request.id);
+          }
+          throw err;
+        }
+      }
       return sendError(
         reply,
         access.reason === 'NOT_FOUND' ? 404 : 403,
@@ -850,12 +933,14 @@ export function registerFileRoutes(
           : undefined
       );
 
-      void pool.query(
-        `INSERT INTO fs_user_recent_resources (user_id, node_id) VALUES ($1, $2)
-         ON CONFLICT (user_id, node_id) DO UPDATE SET accessed_at = now()
-         WHERE fs_user_recent_resources.accessed_at < now() - interval '30 seconds'`,
-        [session.user.id, node.id]
-      ).catch((err: unknown) => request.log.debug({ err }, 'Could not record file access'));
+      if (contentQuery.data.recordRecent !== '0') {
+        void pool.query(
+          `INSERT INTO fs_user_recent_resources (user_id, node_id) VALUES ($1, $2)
+           ON CONFLICT (user_id, node_id) DO UPDATE SET accessed_at = now()
+           WHERE fs_user_recent_resources.accessed_at < now() - interval '30 seconds'`,
+          [session.user.id, node.id]
+        ).catch((err: unknown) => request.log.debug({ err }, 'Could not record file access'));
+      }
 
       const inlineMime = contentQuery.data.download === '1' ? null : safeInlineMime(node.name, revision?.mime_type ?? node.mime_type);
       const disposition = inlineMime ? 'inline' : 'attachment';

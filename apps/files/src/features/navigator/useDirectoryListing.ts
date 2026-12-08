@@ -8,6 +8,8 @@ interface DirectoryState extends FileListResponse {
   lastPage: number;
 }
 
+const selectionPageConcurrency = 4;
+
 export function useDirectoryListing(query: ListNodesParams | null) {
   const key = query ? JSON.stringify(query) : '';
   const [state, setState] = useState<DirectoryState>();
@@ -17,7 +19,7 @@ export function useDirectoryListing(query: ListNodesParams | null) {
   const collection = useRef<AbortController | null>(null);
 
   const load = useCallback(async (
-    page: number, mode: 'reset' | 'previous' | 'next', focus = false
+    page: number, mode: 'reset' | 'previous' | 'next', focus?: string | true
   ) => {
     if (!key || committedKey.current !== key) return;
     if (mode !== 'reset' && current.current.controller) return;
@@ -30,7 +32,7 @@ export function useDirectoryListing(query: ListNodesParams | null) {
 
     try {
       const params = JSON.parse(key) as ListNodesParams;
-      const result = await fetchNodes({ ...params, page, focusId: focus ? params.focusId : undefined }, controller.signal);
+      const result = await fetchNodes({ ...params, page, focusId: focus === true ? params.focusId : focus }, controller.signal);
       if (!isCurrent()) return;
       setState((previous) => {
         if (mode === 'reset' || previous?.key !== key) {
@@ -78,23 +80,42 @@ export function useDirectoryListing(query: ListNodesParams | null) {
     try {
       const first = await fetchNodes({ ...request, page: 1 }, controller.signal);
       const items = [...first.items];
-      for (let page = 2; page <= Math.ceil(first.total / first.pageSize); page += 1) {
-        const result = await fetchNodes({ ...request, page }, controller.signal);
-        items.push(...result.items);
+      const lastPage = Math.ceil(first.total / first.pageSize);
+      for (let start = 2; start <= lastPage; start += selectionPageConcurrency) {
+        const batchSize = Math.min(selectionPageConcurrency, lastPage - start + 1);
+        const pages = await Promise.all(Array.from({ length: batchSize }, (_, index) =>
+          fetchNodes({ ...request, page: start + index }, controller.signal)
+        ));
+        for (const page of pages) items.push(...page.items);
       }
+      controller.signal.throwIfAborted();
       return [...new Map(items.map((item) => [item.id, item])).values()];
     } finally {
+      controller.abort();
       if (collection.current === controller) collection.current = null;
     }
+  }, [key]);
+
+  const findAdjacentImage = useCallback(async (id: string, direction: -1 | 1, signal: AbortSignal) => {
+    if (!key || committedKey.current !== key) return null;
+    const params = JSON.parse(key) as ListNodesParams;
+    const result = await fetchNodes({
+      ...params, focusId: id, imageStep: direction === 1 ? 'next' : 'previous',
+    }, signal);
+    signal.throwIfAborted();
+    if (committedKey.current !== key) return null;
+    return result.items.find((node) => node.id === result.adjacentImageId && node.capabilities.includes('preview')) ?? null;
   }, [key]);
 
   const listing = state?.key === key ? state : undefined;
   return {
     listing,
     collectAll,
+    findAdjacentImage,
     loading: Boolean(key) && (activity?.key !== key || activity.loading),
     error: activity?.key === key ? activity.error : null,
     refresh: useCallback(() => load(1, 'reset', true), [load]),
+    focusNode: useCallback((id: string) => load(1, 'reset', id), [load]),
     loadPrevious: listing && listing.firstPage > 1 ? () => load(listing.firstPage - 1, 'previous') : undefined,
     loadNext: listing && listing.lastPage * listing.pageSize < listing.total
       ? () => load(listing.lastPage + 1, 'next')

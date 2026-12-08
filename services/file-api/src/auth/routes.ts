@@ -22,7 +22,8 @@ export function registerAuthRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: FileApiConfig,
-  platformClient: PlatformAuthClient
+  platformClient: PlatformAuthClient,
+  onLogout?: (sessionId: string) => void
 ): void {
   app.post('/api/v1/auth/redeem-ticket', async (request, reply) => {
     if (!verifyTrustedOrigin(request, reply, config)) return;
@@ -135,10 +136,11 @@ export function registerAuthRoutes(
     const rawToken = request.cookies[config.sessionCookieName];
     if (rawToken && rawToken.length >= 32) {
       if (!verifyFileCsrf(request, reply, fileCsrfToken(rawToken))) return;
-      await pool.query(
-        `UPDATE fs_business_sessions SET revoked_at = now() WHERE token_hash = $1`,
+      const revoked = await pool.query<{ id: string }>(
+        `UPDATE fs_business_sessions SET revoked_at = now() WHERE token_hash = $1 RETURNING id`,
         [sha256Hex(rawToken)]
       );
+      if (revoked.rows[0]?.id) onLogout?.(revoked.rows[0].id);
     }
     reply.clearCookie(config.sessionCookieName, { path: '/' });
     return reply.send({ ok: true });

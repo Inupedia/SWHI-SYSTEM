@@ -33,8 +33,9 @@ declare global {
   }
 }
 
-export function supportsNativeDirectoryPicker(): boolean {
-  return typeof window.showDirectoryPicker === 'function' && window.isSecureContext;
+export function localDirectoryMode(): 'native' | 'embedded' | 'compatibility' {
+  if (!window.isSecureContext || typeof window.showDirectoryPicker !== 'function') return 'compatibility';
+  return window.top === window ? 'native' : 'embedded';
 }
 
 function id(): string {
@@ -65,9 +66,21 @@ function fileEntry(file: File, parentPath: string): LocalEntry {
 }
 
 export async function pickLocalDirectoryNative(): Promise<LocalMountState> {
-  if (!window.showDirectoryPicker) throw new Error('当前环境不支持授予本地目录权限');
+  if (localDirectoryMode() !== 'native' || !window.showDirectoryPicker) {
+    throw new Error('请在安全的 Files 独立标签页中授权本地目录');
+  }
   const handle = await window.showDirectoryPicker({ mode: 'read' }) as DirectoryAccessHandle;
   return { id: id(), mode: 'native', rootName: handle.name, handle };
+}
+
+export async function queryLocalDirectoryPermission(mount: LocalMountState): Promise<'granted' | 'prompt' | 'denied'> {
+  if (mount.mode === 'snapshot') return 'granted';
+  if (!mount.handle.queryPermission) return 'prompt';
+  try {
+    return await mount.handle.queryPermission({ mode: 'read' });
+  } catch {
+    return 'prompt';
+  }
 }
 
 export async function requestLocalDirectoryPermission(mount: LocalMountState): Promise<boolean> {

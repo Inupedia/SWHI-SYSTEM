@@ -7,6 +7,7 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess } from '../auth/scope.js';
 import { requireFileSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
+import type { RemoteStorageService } from '../storage/remote/remote-service.js';
 
 const targetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('file'), id: z.uuid(), version: z.number().int().positive().optional() }),
@@ -47,7 +48,11 @@ export type TrackDownload = (
 ) => false | { stream: (source: Readable, total: number | null, offset?: number) => Readable };
 
 export function registerDownloads(
-  app: FastifyInstance, pool: Pool, config: FileApiConfig, platformClient: PlatformAuthClient,
+  app: FastifyInstance,
+  pool: Pool,
+  config: FileApiConfig,
+  platformClient: PlatformAuthClient,
+  remoteStorage?: RemoteStorageService
 ): TrackDownload {
   const tasks = new Map<string, Download>();
   const idleLimit = 6 * 60 * 1000;
@@ -77,6 +82,10 @@ export function registerDownloads(
       const access = await checkNodeAccess(pool, session.user, id,
         target.kind === 'file' && target.version ? 'write' : 'read');
       if (access.node?.status !== 'active') {
+        if (target.kind === 'file' && !target.version && access.reason === 'NOT_FOUND' && remoteStorage) {
+          const remote = await remoteStorage.findNodeById(id, session);
+          if (remote && remote.record.kind === 'file') continue;
+        }
         return sendError(reply, access.reason === 'FORBIDDEN' ? 403 : 404, access.reason ?? 'NOT_FOUND', 'Download source is unavailable', request.id);
       }
     }

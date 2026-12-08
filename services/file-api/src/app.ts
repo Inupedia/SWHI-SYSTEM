@@ -18,15 +18,19 @@ import { registerDownloads } from './routes/downloads.js';
 import { registerCopyRoutes } from './routes/copies.js';
 import { registerShareRoutes } from './routes/shares.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerRemoteLocationRoutes } from './routes/remote-locations.js';
 import { registerMountWorker } from './storage/mount-jobs.js';
 import { registerAbandonedUploadCleanup } from './storage/uploads.js';
 import { createStorageRegistry, type FileRouteAdapters } from './storage/registry.js';
+import { RemoteStorageService } from './storage/remote/remote-service.js';
+import type { RemoteStorageConnector } from './storage/remote/types.js';
 
 export interface BuildFileAppOptions {
   pool: Pool;
   config: FileApiConfig;
   platformClient?: PlatformAuthClient;
   adapters?: FileRouteAdapters;
+  remoteConnectors?: Map<string, RemoteStorageConnector>;
   logger?: boolean;
 }
 
@@ -34,6 +38,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
   const adapters = options.adapters ?? createStorageRegistry(config);
+  const remoteStorage = new RemoteStorageService(pool, config, options.remoteConnectors);
   await adapters.managed.ensureReady();
 
   const app = Fastify({
@@ -72,9 +77,10 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
     }
   });
 
-  registerAuthRoutes(app, pool, config, platformClient);
-  const trackDownload = registerDownloads(app, pool, config, platformClient);
-  registerFileRoutes(app, pool, config, platformClient, adapters, trackDownload);
+  registerAuthRoutes(app, pool, config, platformClient, (sessionId) => remoteStorage.clearSession(sessionId));
+  const trackDownload = registerDownloads(app, pool, config, platformClient, remoteStorage);
+  registerFileRoutes(app, pool, config, platformClient, adapters, trackDownload, remoteStorage);
+  registerRemoteLocationRoutes(app, pool, config, platformClient, remoteStorage);
   registerProviderRoutes(app, pool, config);
   registerShareRoutes(app, pool, config, platformClient);
   registerCopyRoutes(app, pool, config, platformClient);
@@ -83,7 +89,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerArchiveRoutes(app, pool, config, platformClient, adapters, trackDownload);
   registerZipExtraction(app, pool, config, platformClient, adapters);
   registerFolderShortcuts(app, pool, config, platformClient);
-  registerOfficePreview(app, pool, config, platformClient, adapters);
+  registerOfficePreview(app, pool, config, platformClient, adapters, remoteStorage);
   registerResumableUploads(app, pool, config, platformClient, adapters.managed);
   registerAbandonedUploadCleanup(app, pool, adapters.managed);
   registerMountWorker(app, pool, adapters);

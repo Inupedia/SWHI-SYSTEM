@@ -17,6 +17,30 @@ export type Directory =
 
 export const personalRoot: Directory = { kind: 'location', locationId: 'space.personal' };
 
+export interface NavigationHistoryState {
+  history: Directory[];
+  index: number;
+}
+
+export function pushNavigationHistory(
+  previous: NavigationHistoryState,
+  directory: Directory
+): NavigationHistoryState {
+  if (JSON.stringify(previous.history[previous.index]) === JSON.stringify(directory)) return previous;
+  const history = [...previous.history.slice(0, previous.index + 1), directory].slice(-100);
+  return { history, index: history.length - 1 };
+}
+
+export function stepNavigationHistory(
+  previous: NavigationHistoryState,
+  direction: -1 | 1
+): NavigationHistoryState {
+  return {
+    ...previous,
+    index: Math.max(0, Math.min(previous.history.length - 1, previous.index + direction)),
+  };
+}
+
 export async function resolveFilesRoute(route: string, signal: AbortSignal): Promise<Directory | null> {
   const url = new URL(route, 'https://files.invalid');
   if (url.pathname.startsWith('/location/')) {
@@ -42,22 +66,15 @@ export async function resolveFilesRoute(route: string, signal: AbortSignal): Pro
 }
 
 export function useFilesNavigation() {
-  const [state, setState] = useState<{ history: Directory[]; index: number }>({
+  const [state, setState] = useState<NavigationHistoryState>({
     history: [personalRoot],
     index: 0,
   });
   const visit = useCallback((directory: Directory) => {
-    setState((previous) => {
-      if (JSON.stringify(previous.history[previous.index]) === JSON.stringify(directory)) return previous;
-      const history = [...previous.history.slice(0, previous.index + 1), directory].slice(-100);
-      return { history, index: history.length - 1 };
-    });
+    setState((previous) => pushNavigationHistory(previous, directory));
   }, []);
   const go = useCallback((direction: -1 | 1) => {
-    setState((previous) => ({
-      ...previous,
-      index: Math.max(0, Math.min(previous.history.length - 1, previous.index + direction)),
-    }));
+    setState((previous) => stepNavigationHistory(previous, direction));
   }, []);
   return {
     directory: state.history[state.index]!,

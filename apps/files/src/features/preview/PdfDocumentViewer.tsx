@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, Printer, Search, ZoomIn, ZoomOut } from '@sw
 import type { PreviewTarget } from './types';
 import { PdfPageCanvas, usePdfDocument } from './PdfPreview';
 
+const eagerThumbnailLimit = 32 * 1024 * 1024;
+
 export async function appendPdfPrintPages(
   pdf: PDFDocumentProxy, container: HTMLElement, signal: AbortSignal, progress: (page: number) => void
 ): Promise<string[]> {
@@ -62,7 +64,8 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
   const [matches, setMatches] = useState<{ page: number; text: string }[]>([]);
   const [status, setStatus] = useState('');
   const [printing, setPrinting] = useState(false);
-  const [thumbs, setThumbs] = useState(true);
+  // Rendering a thumbnail may read and decode the page's full embedded images.
+  const [thumbs, setThumbs] = useState(target.sizeBytes <= eagerThumbnailLimit);
   const search = useRef<AbortController | null>(null);
   const print = useRef<AbortController | null>(null);
   const cleanupPrint = useRef<(() => void) | null>(null);
@@ -149,7 +152,9 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
         <Button type="button" variant="ghost" size="icon-sm" aria-label="下一页" disabled={page === pdf.numPages} onClick={() => changePage(page + 1)}><ChevronRight className="size-4" /></Button>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => setZoom((old) => Math.max(0.5, old / 1.2))}><ZoomOut className="size-4" /></Button>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="放大" onClick={() => setZoom((old) => Math.min(3, old * 1.2))}><ZoomIn className="size-4" /></Button>
-        <Button type="button" variant="ghost" onClick={() => setThumbs(!thumbs)}>{thumbs ? '隐藏缩略图' : '显示缩略图'}</Button>
+        <Button type="button" variant="ghost" aria-expanded={thumbs} onClick={() => setThumbs(!thumbs)}>
+          {thumbs ? '隐藏缩略图' : '显示缩略图'}
+        </Button>
         <Button type="button" variant="outline" disabled={printing} onClick={() => void printAllPages()}><Printer className="size-4" />打印全部页面</Button>
         <form onSubmit={(event) => void find(event)} className="ms-auto flex items-center gap-1">
           <Input aria-label="搜索 PDF 正文" placeholder="搜索正文" value={query} onChange={(event) => setQuery(event.target.value)} className="w-36" />

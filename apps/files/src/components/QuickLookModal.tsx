@@ -246,7 +246,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
 
 
 
-            {(renderer === 'cad' || renderer === 'bim' || renderer === 'pdf') && (
+            {renderer !== 'unsupported' && renderer !== 'office' && (
               <Button type="button" variant="outline" size="sm" onClick={onOpenViewer}>打开查看器</Button>
             )}
             {target.allowDownload && (

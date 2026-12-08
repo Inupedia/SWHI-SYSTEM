@@ -221,6 +221,30 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       .items.find((i: { name: string }) => i.name === 'alice-private-notes.md');
     expect(sharedFile).toBeTruthy();
 
+    const shareCopy = await app.inject({
+      method: 'POST', url: `/api/v1/nodes/${alicePrivate.id}/copy`, headers: alice,
+      payload: { locationId: 'space.personal', parentId: null, conflict: 'keepBoth' },
+    });
+    expect(shareCopy.statusCode).toBe(201);
+    const shareCopyId = shareCopy.json().nodeId;
+    const shareCopyPath = `/api/v1/nodes/${shareCopyId}`;
+    expect((await app.inject({
+      method: 'PATCH', url: shareCopyPath, headers: alice, payload: { name: 'zzz_% shared.md' },
+    })).statusCode).toBe(200);
+    expect((await app.inject({
+      method: 'POST', url: shareCopyPath + '/share', headers: alice, payload: { recipientId: adminUser.id },
+    })).statusCode).toBe(201);
+
+    const namedShares = '/api/v1/nodes?view=shared&sort=name&pageSize=1';
+    const firstShare = await app.inject({ method: 'GET', url: namedShares, headers: admin });
+    expect(firstShare.json()).toMatchObject({ total: 2, page: 1, items: [{ id: alicePrivate.id }] });
+    const focusedShare = await app.inject({ method: 'GET', url: namedShares + '&focusId=' + shareCopyId, headers: admin });
+    expect(focusedShare.json()).toMatchObject({ total: 2, page: 2, items: [{ id: shareCopyId }] });
+    const literalShare = await app.inject({ method: 'GET', url: namedShares + '&search=_%25', headers: admin });
+    expect(literalShare.json()).toMatchObject({ total: 1, page: 1, items: [{ id: shareCopyId }] });
+    expect((await app.inject({ method: 'DELETE', url: shareCopyPath, headers: alice })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: shareCopyPath + '?permanent=1', headers: alice })).statusCode).toBe(200);
+
     const grants = await app.inject({ method: 'GET', url: sharingUrl, headers: alice });
     const grantId = grants.json().grants[0].id;
     expect((await app.inject({ method: 'DELETE', url: `${sharingUrl}/${grantId}`, headers: alice })).statusCode).toBe(200);
@@ -356,6 +380,46 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     const objects = await fsp.readdir(path.join(config.managedStorageRoot, 'objects'), { recursive: true, withFileTypes: true });
     const managedFileCount = (await pool.query('SELECT COUNT(*)::int AS count FROM fs_nodes WHERE storage_key IS NOT NULL AND location_id <> $1', ['loc.nas.enterprise'])).rows[0].count;
     expect(objects.filter((entry) => entry.isFile())).toHaveLength(managedFileCount);
+
+    const imageFolder = await createFolder(alice, 'Image navigation');
+    const imageNames = ['a-image.png', 'b-vector.svg', 'm-notes.txt', 'z-image.png'];
+    const imageIds: string[] = [];
+    for (const name of imageNames) {
+      const file = await upload(alice, name, 'test metadata', imageFolder);
+      expect(file.statusCode).toBe(201);
+      imageIds.push(file.json().node.id);
+    }
+    const images = `/api/v1/nodes?locationId=space.personal&parentId=${imageFolder}&pageSize=1`;
+    const nextImage = await app.inject({
+      method: 'GET', url: `${images}&focusId=${imageIds[0]}&imageStep=next`, headers: alice,
+    });
+    expect(nextImage.json()).toMatchObject({ adjacentImageId: imageIds[3], page: 4, items: [{ id: imageIds[3] }] });
+    const searchPrevious = await app.inject({
+      method: 'GET', url: `/api/v1/nodes?view=search&kind=file&extension=png&sort=relevance&search=image&focusId=${imageIds[3]}&imageStep=previous`,
+      headers: alice,
+    });
+    expect(searchPrevious.json()).toMatchObject({ adjacentImageId: imageIds[0] });
+    const privateImage = await app.inject({
+      method: 'GET', url: `/api/v1/nodes?view=search&focusId=${imageIds[0]}&imageStep=next`, headers: bob,
+    });
+    expect(privateImage.json()).toMatchObject({ adjacentImageId: null, total: expect.any(Number) });
+    const boundary = await app.inject({
+      method: 'GET', url: `${images}&focusId=${imageIds[3]}&imageStep=next`, headers: alice,
+    });
+    expect(boundary.json()).toMatchObject({ adjacentImageId: null });
+
+    await pool.query(
+      `INSERT INTO fs_user_recent_resources (user_id, node_id, accessed_at)
+       VALUES ($1, $2, now() - interval '2 hours'), ($1, $3, now() - interval '1 hour')`,
+      [aliceUser.id, imageIds[0], imageIds[3]],
+    );
+    const recentImages = `/api/v1/nodes?view=recent&focusId=${imageIds[3]}&imageStep=next`;
+    const imageRead = await app.inject({
+      method: 'GET', url: contentPath(imageIds[0]!) + '?recordRecent=0', headers: alice,
+    });
+    expect(imageRead.statusCode).toBe(200);
+    const recentNext = await app.inject({ method: 'GET', url: recentImages, headers: alice });
+    expect(recentNext.json()).toMatchObject({ adjacentImageId: imageIds[0] });
 
     await pool.query(
       `INSERT INTO fs_nodes (id, location_id, kind, name, virtual_path, owner_login)

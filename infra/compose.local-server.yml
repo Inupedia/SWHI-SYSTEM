@@ -198,6 +198,8 @@ services:
       FILE_STORAGE_BASE: /data/swhi-files
       FILE_EXTERNAL_NAS_REQUIRE_MOUNT: ${FILE_EXTERNAL_NAS_REQUIRE_MOUNT:-0}
       FILE_NAS_MOUNTS: ${FILE_NAS_MOUNTS:-}
+      FILE_REMOTE_LOCATIONS: ${FILE_REMOTE_LOCATIONS:-[]}
+      NAS_CREDENTIALS_SECRET: ${NAS_CREDENTIALS_SECRET:-}
       FILE_PREVIEW_SOCKET: /run/swhi-preview/office.sock
     volumes:
       - swhi_files_data_local:/data/swhi-files

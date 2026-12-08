@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui';
-import { ChevronLeft, ChevronRight, RotateCcw, ZoomIn, ZoomOut } from '@swhi/system-ui/icons';
 import { formatBytes, resolveFileHandler } from '../../file-handlers';
 import type { PreviewTarget } from './types';
 import type { PreviewFrame } from './preview-frame';
 import { EngineeringViewer } from './EngineeringViewer';
+import { ImageViewer, type ImageStep } from './ImageViewer';
 
 const PdfViewer = lazy(() => import('./PdfDocumentViewer').then((module) => ({ default: module.PdfDocumentViewer })));
 const WorksheetViewer = lazy(() => import('./WorksheetViewer').then((module) => ({ default: module.WorksheetViewer })));
@@ -21,26 +21,6 @@ function WorkbookViewer({ url, pdf }: { url: string; pdf: PreviewTarget }) {
         {printLayout ? <PdfViewer target={pdf} /> : <WorksheetViewer url={url} />}
       </Suspense>
     </>
-  );
-}
-
-function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep: (direction: -1 | 1) => void }) {
-  const [zoom, setZoom] = useState(1);
-  const [rotation, setRotation] = useState(0);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap gap-1 border-b border-border p-2">
-        <Button type="button" variant="ghost" aria-label="上一张图片" onClick={() => onStep(-1)}><ChevronLeft className="size-4" /></Button>
-        <Button type="button" variant="ghost" aria-label="下一张图片" onClick={() => onStep(1)}><ChevronRight className="size-4" /></Button>
-        <Button type="button" variant="ghost" aria-label="缩小图片" onClick={() => setZoom((z) => Math.max(0.25, z / 1.25))}><ZoomOut className="size-4" /></Button>
-        <Button type="button" variant="ghost" aria-label="放大图片" onClick={() => setZoom((z) => Math.min(5, z * 1.25))}><ZoomIn className="size-4" /></Button>
-        <Button type="button" variant="ghost" aria-label="旋转图片" onClick={() => setRotation((value) => (value + 90) % 360)}><RotateCcw className="size-4" /></Button>
-      </div>
-      <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-5">
-        <img src={target.contentUrl} alt={target.name} className="max-h-[62vh] max-w-full object-contain"
-          style={{ transform: `rotate(${rotation}deg) scale(${zoom})` }} />
-      </div>
-    </div>
   );
 }
 
@@ -88,7 +68,7 @@ function TextViewer({ target }: { target: PreviewTarget }) {
 export function DocumentViewer({ target, onClose, onImageStep, onDownload, onFrame }: {
   target: PreviewTarget;
   onClose: () => void;
-  onImageStep: (direction: -1 | 1) => void;
+  onImageStep: ImageStep;
   onDownload: () => void;
   onFrame?: PreviewFrame;
 }) {

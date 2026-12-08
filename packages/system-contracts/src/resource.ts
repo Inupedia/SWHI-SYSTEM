@@ -42,7 +42,11 @@ export const StorageLocationSchema = z.object({
   description: z.string().max(240),
   itemCount: z.number().int().min(0).optional(),
   usedBytes: z.number().int().min(0).optional(),
-  backing: z.enum(['directory', 'mount']).optional(),
+  backing: z.enum(['directory', 'mount', 'smb', 'synology']).optional(),
+  authMode: z.enum(['none', 'per_user']).optional(),
+  connectionStatus: z.enum(['connected', 'needs_credentials', 'auth_failed', 'offline']).optional(),
+  connectedAccount: z.string().max(120).nullable().optional(),
+  credentialPersistence: z.enum(['persistent', 'session']).optional(),
   capacityBytes: z.number().int().min(0).optional(),
   availableBytes: z.number().int().min(0).optional(),
   lastIndexedAt: z.iso.datetime().nullable().optional(),
@@ -131,5 +135,6 @@ export const FileListResponseSchema = z.object({
   canCreate: z.boolean(),
   page: z.number().int().min(1),
   pageSize: z.number().int().min(1),
+  adjacentImageId: z.uuid().nullable().optional(),
 });
 export type FileListResponse = z.infer<typeof FileListResponseSchema>;
