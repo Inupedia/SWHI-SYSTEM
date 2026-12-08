@@ -75,7 +75,7 @@ export const MenuBar: React.FC = () => {
   });
 
   const btnClass =
-    'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors hover:bg-black/15 dark:hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'inline-flex h-[22px] items-center justify-center gap-1.5 rounded-md px-2 text-[12px] font-medium leading-none transition-colors hover:bg-black/15 dark:hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   const hideForLaunchpad = activeOverlay === 'launchpad';
 
@@ -83,14 +83,11 @@ export const MenuBar: React.FC = () => {
     <header
       ref={barRef}
       role="banner"
-      className="fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between px-2.5 text-[12px] select-none"
+      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-[28px] items-center justify-between px-2.5 text-[12px] leading-none select-none"
       style={{
-        background: 'var(--swhi-menubar-bg)',
         color: 'var(--swhi-menubar-fg)',
-        backdropFilter: 'blur(28px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(28px) saturate(180%)',
         borderBottom: '1px solid var(--swhi-glass-outline)',
-        transform: hideForLaunchpad ? 'translateY(-100%)' : 'translateY(0)',
+        transform: hideForLaunchpad ? 'translateY(-100%)' : undefined,
         opacity: hideForLaunchpad ? 0 : 1,
         transition: reduceMotion
           ? undefined
@@ -98,8 +95,8 @@ export const MenuBar: React.FC = () => {
       }}
     >
       {/* Left: System Brand Menu + Active App */}
-      <div className="relative flex items-center gap-1">
-        <div className="relative">
+      <div className="relative flex h-full items-center gap-1">
+        <div className="relative flex h-full items-center">
           <button
             type="button"
             aria-label="InupediaOS 系统菜单"
@@ -107,8 +104,8 @@ export const MenuBar: React.FC = () => {
             onClick={() => setOpenMenu((m) => (m === 'system' ? null : 'system'))}
             className={`${btnClass} font-semibold`}
           >
-            <BrandLogo className="h-4 w-4" />
-            <span>InupediaOS</span>
+            <BrandLogo className="h-3.5 w-3.5 shrink-0" />
+            <span className="leading-none">InupediaOS</span>
           </button>
 
           {openMenu === 'system' && (
@@ -189,7 +186,10 @@ export const MenuBar: React.FC = () => {
           )}
         </div>
 
-        <span className="px-2 font-semibold" data-testid="menubar-active-app">
+        <span
+          className="inline-flex h-[22px] items-center px-2 font-semibold leading-none"
+          data-testid="menubar-active-app"
+        >
           {activeAppName}
         </span>
 
@@ -199,13 +199,13 @@ export const MenuBar: React.FC = () => {
             onClick={() => core.minimizeWindow(focusedWin.id)}
             className={`${btnClass} opacity-80`}
           >
-            最小化窗口
+            <span className="leading-none">最小化窗口</span>
           </button>
         )}
       </div>
 
       {/* Right: Real system status indicators only (no fake Wi-Fi/Bluetooth/Battery) */}
-      <div className="flex items-center gap-1">
+      <div className="flex h-full items-center gap-1">
         {!online && (
           <span
             className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300"
@@ -292,7 +292,7 @@ export const MenuBar: React.FC = () => {
         </button>
 
         {/* User Menu */}
-        <div className="relative">
+        <div className="relative flex h-full items-center">
           <button
             type="button"
             aria-label="用户账户菜单"
@@ -300,8 +300,8 @@ export const MenuBar: React.FC = () => {
             onClick={() => setOpenMenu((m) => (m === 'user' ? null : 'user'))}
             className={btnClass}
           >
-            <User className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="max-w-[96px] truncate">{user?.displayName ?? '未登录'}</span>
+            <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="max-w-[96px] truncate leading-none">{user?.displayName ?? '未登录'}</span>
           </button>
 
           {openMenu === 'user' && (

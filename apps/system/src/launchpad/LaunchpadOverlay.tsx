@@ -32,6 +32,7 @@ export const LaunchpadOverlay: React.FC = () => {
         workArea: core.getState().workArea,
         activeOverlay: 'launchpad',
         settingsOpen: false,
+        settingsMinimized: false,
         activeContext: null,
         windowCommands: {},
       }),

@@ -262,7 +262,7 @@ export function AppShell({
   user,
   renderFooter,
   breadcrumb,
-  authBadge,
+  authBadge: _authBadge,
   headerRight,
   scrollStage = true,
   stageClassName,
@@ -429,14 +429,6 @@ export function AppShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {authBadge && (
-              <AuthStatusBadge
-                label={authBadge.label}
-                tone={authBadge.tone}
-                testId={authBadge.testId}
-                dataAuthMode={authBadge.dataAuthMode}
-              />
-            )}
             {headerRight}
           </div>
         </header>

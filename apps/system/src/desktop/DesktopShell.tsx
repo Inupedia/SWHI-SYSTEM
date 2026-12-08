@@ -102,7 +102,7 @@ export const DesktopShell: React.FC = () => {
       <main
         className="relative z-10 h-full w-full overflow-visible p-6 pt-12"
         style={{
-          transform: activeOverlay === 'launchpad' && !reduceMotion ? 'scale(0.95)' : 'scale(1)',
+          transform: activeOverlay === 'launchpad' && !reduceMotion ? 'scale(0.95)' : undefined,
           opacity: activeOverlay === 'launchpad' ? 0.35 : 1,
           transition: reduceMotion
             ? undefined

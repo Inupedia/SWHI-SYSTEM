@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
 import type { WidgetDefinition, WidgetLayoutItem } from '@swhi/system-contracts';
-import { CloseButton, GlassPanel } from '@swhi/system-ui';
+import { CloseButton } from '@swhi/system-ui';
 import { Plus } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { ProviderBackedWidgetView } from './ProviderBackedWidgetView';
 import { resolveEffectiveWidgetCatalog } from './widget-registry';
+import { WidgetGalleryDrawer, type DrawerWidgetDragState } from './WidgetGalleryDrawer';
 import { CalendarWidgetView, ClockWidgetView, StandardDataWidgetView } from './WidgetRenderers';
 
 interface ActiveWidgetDrag {
@@ -67,11 +68,11 @@ export const WidgetBoard: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerDrag, setDrawerDrag] = useState<DrawerWidgetDragState | null>(null);
   const [activeDrag, setActiveDrag] = useState<ActiveWidgetDrag | null>(null);
   const [previewOrder, setPreviewOrder] = useState<WidgetLayoutItem[] | null>(null);
 
-  const addWrapperRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const previewOrderRef = useRef<WidgetLayoutItem[] | null>(null);
   const lastSwapAtRef = useRef(0);
@@ -103,44 +104,29 @@ export const WidgetBoard: React.FC = () => {
 
   const displayItems = previewOrder ?? sortedItems;
 
-  // Close the Add-Widget menu on outside click or Escape
-  useEffect(() => {
-    if (!addMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (addWrapperRef.current && !addWrapperRef.current.contains(e.target as Node)) {
-        setAddMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAddMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [addMenuOpen]);
-
   const addWidget = (widgetId: string) => {
     const def = catalogById.get(widgetId);
     if (!def) return;
-    workspace.updatePreferences((prev) => ({
-      ...prev,
-      widgets: {
-        items: [
-          ...prev.widgets.items,
-          {
-            instanceId: `w-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`,
-            widgetId: def.id,
-            size: def.defaultSize,
-            order: prev.widgets.items.length,
-            config: {},
-          },
-        ],
-      },
-    }));
-    setAddMenuOpen(false);
+    workspace.updatePreferences((prev) => {
+      if (prev.widgets.items.some((item) => item.widgetId === def.id)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        widgets: {
+          items: [
+            ...prev.widgets.items,
+            {
+              instanceId: `w-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`,
+              widgetId: def.id,
+              size: def.defaultSize,
+              order: prev.widgets.items.length,
+              config: {},
+            },
+          ],
+        },
+      };
+    });
   };
 
   const removeWidget = (instanceId: string) => {
@@ -180,7 +166,6 @@ export const WidgetBoard: React.FC = () => {
       if (!dragStarted) {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
         dragStarted = true;
-        setAddMenuOpen(false);
         dragX.set(dx);
         dragY.set(dy);
         const initialOrder = [...sortedItems];
@@ -348,7 +333,7 @@ export const WidgetBoard: React.FC = () => {
         {widgetColumns.map((col, colIdx) => (
           <div
             key={colIdx}
-            className="grid w-[344px] max-w-[calc(100vw-48px)] grid-cols-2 gap-3.5 overflow-visible"
+            className="grid w-[344px] max-w-[calc(100vw-48px)] grid-cols-2 gap-[14px] overflow-visible"
           >
             <AnimatePresence initial={false}>
               {col.items.map((item) => {
@@ -382,8 +367,9 @@ export const WidgetBoard: React.FC = () => {
                     ) : (
                       <div
                         data-testid={`widget-card-${item.widgetId}`}
+                        data-interactive="true"
                         onPointerDown={(e) => handleWidgetPointerDown(e, item, def)}
-                        className="swhi-widget-glass group relative h-full cursor-grab select-none rounded-[22px] p-3.5 text-foreground transition-transform duration-200 hover:-translate-y-0.5 active:cursor-grabbing"
+                        className="swhi-widget-glass group relative h-full cursor-grab select-none rounded-[22px] p-[14px] text-foreground active:cursor-grabbing"
                       >
                         <CloseButton
                           size="sm"
@@ -404,82 +390,81 @@ export const WidgetBoard: React.FC = () => {
               })}
             </AnimatePresence>
 
-            {/* Adaptive in-grid '+' Add Widget tile */}
+            {/* Adaptive in-grid '+' Add Widget tile (opens Animate UI right-side Widget Gallery Drawer) */}
             {colIdx === addTileColIndex && (
-              <div
-                ref={addWrapperRef}
-                className={`${addTileSpanClass} relative overflow-visible`}
-              >
+              <div className={`${addTileSpanClass} relative overflow-visible`}>
                 <button
                   type="button"
                   aria-label="添加小组件"
-                  title="添加小组件"
+                  title="打开小组件库"
+                  aria-expanded={drawerOpen}
                   data-testid="widget-add-trigger"
-                  onClick={() => setAddMenuOpen((o) => !o)}
-                  className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed border-white/45 bg-white/20 backdrop-blur-xl transition-all duration-200 hover:border-white/70 hover:bg-white/30 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/20 dark:bg-white/[0.06] dark:hover:border-white/35 dark:hover:bg-white/[0.12] ${addTileHeightClass}`}
+                  onClick={() => setDrawerOpen((o) => !o)}
+                  className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-xl transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    drawerDrag?.overDesktop
+                      ? 'border-primary bg-primary/20 shadow-lg ring-2 ring-primary/40'
+                      : 'border-white/45 bg-white/20 hover:border-white/70 hover:bg-white/30 dark:border-white/20 dark:bg-white/[0.06] dark:hover:border-white/35 dark:hover:bg-white/[0.12]'
+                  } ${addTileHeightClass}`}
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border/50 bg-background/80 text-foreground shadow-sm backdrop-blur-md transition-transform duration-200 group-hover:scale-110 group-hover:bg-background">
-                    <Plus className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
-                  </span>
-                </button>
-
-                <AnimatePresence>
-                  {addMenuOpen && (
-                    <motion.div
-                      initial={
-                        reduceMotion
-                          ? false
-                          : { opacity: 0, y: col.units >= 5 ? 8 : -8, scale: 0.94 }
-                      }
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={
-                        reduceMotion
-                          ? undefined
-                          : { opacity: 0, y: col.units >= 5 ? 6 : -6, scale: 0.95 }
-                      }
-                      transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-                      style={{ transformOrigin: col.units >= 5 ? 'bottom left' : 'top left' }}
-                      className={`absolute left-0 z-30 ${col.units >= 5 ? 'bottom-full mb-2' : 'top-full mt-2'}`}
-                    >
-                      <GlassPanel
-                        strength="strong"
-                        data-testid="widget-add-menu"
-                        className="w-72 p-2 text-foreground"
-                      >
-                        {availableToAdd.length === 0 ? (
-                          <div className="px-2 py-2 text-xs text-muted-foreground">
-                            全部可用授权小组件均已添加到桌面
-                          </div>
-                        ) : (
-                          <div className="space-y-1">
-                            {availableToAdd.map((def) => (
-                              <button
-                                key={def.id}
-                                type="button"
-                                data-testid={`widget-add-option-${def.id}`}
-                                onClick={() => addWidget(def.id)}
-                                className="flex w-full flex-col rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-primary hover:text-primary-foreground"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-semibold">{def.title}</span>
-                                  <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] opacity-75 dark:bg-white/10">
-                                    {def.source === 'system' ? '系统' : def.source}
-                                  </span>
-                                </div>
-                                <span className="text-[11px] opacity-75">{def.description}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </GlassPanel>
-                    </motion.div>
+                  {drawerDrag?.overDesktop ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-supporting font-medium text-primary-foreground shadow-sm">
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      松开添加到桌面
+                    </span>
+                  ) : (
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border/50 bg-background/85 text-foreground shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-background">
+                      <Plus className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+                    </span>
                   )}
-                </AnimatePresence>
+                </button>
               </div>
             )}
           </div>
         ))}
       </div>
+
+      {/* Desktop Drop Zone Halo when dragging a widget from the Drawer */}
+      <AnimatePresence>
+        {drawerDrag && (
+          <motion.div
+            key="desktop-dropzone-indicator"
+            aria-hidden="true"
+            data-testid="widget-desktop-dropzone"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className={`pointer-events-none fixed bottom-24 left-6 right-[420px] top-12 z-[510] flex items-end justify-center rounded-3xl border-2 border-dashed pb-6 transition-colors ${
+              drawerDrag.overDesktop
+                ? 'border-primary/80 bg-primary/[0.08]'
+                : 'border-white/35 bg-white/[0.03]'
+            }`}
+          >
+            <span
+              className={`rounded-full px-3.5 py-1.5 text-supporting font-medium shadow-md backdrop-blur-md transition-colors ${
+                drawerDrag.overDesktop
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background/80 text-foreground'
+              }`}
+            >
+              {drawerDrag.overDesktop
+                ? `松开以添加「${drawerDrag.def.title}」到桌面`
+                : `拖至左侧桌面区域添加「${drawerDrag.def.title}」`}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Animate UI Right-Side Visual Widget Gallery Drawer */}
+      <WidgetGalleryDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        availableWidgets={availableToAdd}
+        reduceMotion={reduceMotion}
+        renderPreview={renderByDefinition}
+        onAddWidget={addWidget}
+        onDragStateChange={setDrawerDrag}
+      />
 
       {/* Floating GPU-composited dragged widget overlay (lands cleanly in drop slot with zero flash) */}
       {activeDrag && (

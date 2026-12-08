@@ -9,6 +9,7 @@ export interface ProgressiveBlurProps {
   height?: string
   position?: "top" | "bottom" | "both"
   blurLevels?: number[]
+  style?: React.CSSProperties
   children?: React.ReactNode
 }
 
@@ -17,6 +18,7 @@ export function ProgressiveBlur({
   height = "30%",
   position = "bottom",
   blurLevels = [0.5, 1, 2, 4, 8, 16, 32, 64],
+  style,
 }: ProgressiveBlurProps) {
   // Create array with length equal to blurLevels.length - 2 (for before/after pseudo elements)
   const divElements = Array(blurLevels.length - 2).fill(null)
@@ -36,6 +38,7 @@ export function ProgressiveBlur({
       )}
       style={{
         height: position === "both" ? "100%" : height,
+        ...style,
       }}
     >
       {/* First blur layer (pseudo element) */}

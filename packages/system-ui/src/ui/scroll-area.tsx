@@ -5,9 +5,26 @@ import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area"
 
 import { cn } from "../lib/cn"
 
-function ScrollFeedback({ header }: { header?: string }) {
+export interface ScrollAreaMetrics {
+  top: number
+  bottom: number
+  overflow: boolean
+}
+
+function ScrollFeedback({
+  header,
+  showFade = true,
+  onScrollMetrics,
+}: {
+  header?: string
+  showFade?: boolean
+  onScrollMetrics?: (metrics: ScrollAreaMetrics) => void
+}) {
   const feedbackRef = React.useRef<HTMLDivElement>(null)
   const viewportRef = React.useRef<HTMLElement | null>(null)
+  const onScrollMetricsRef = React.useRef(onScrollMetrics)
+  onScrollMetricsRef.current = onScrollMetrics
+  const lastReportedRef = React.useRef<string>("")
 
   React.useLayoutEffect(() => {
     const feedback = feedbackRef.current
@@ -22,10 +39,22 @@ function ScrollFeedback({ header }: { header?: string }) {
       const max = viewport.scrollHeight - viewport.clientHeight
       const top = Math.max(0, Math.min(max, viewport.scrollTop))
       const active = scrollable && viewport.clientHeight > 0 && max > 1
+      const topFade = active ? Math.min(1, top / 16) : 0
+      const bottomFade = active ? Math.min(1, (max - top) / 16) : 0
       feedback.toggleAttribute("data-overflow", active)
       feedback.style.setProperty("--scroll-progress", String(active ? top / max : 0))
-      feedback.style.setProperty("--scroll-fade-top", String(active ? Math.min(1, top / 12) : 0))
-      feedback.style.setProperty("--scroll-fade-bottom", String(active ? Math.min(1, (max - top) / 12) : 0))
+      feedback.style.setProperty("--scroll-fade-top", String(topFade))
+      feedback.style.setProperty("--scroll-fade-bottom", String(bottomFade))
+
+      if (onScrollMetricsRef.current) {
+        const qt = Math.round(topFade * 50) / 50
+        const qb = Math.round(bottomFade * 50) / 50
+        const key = `${active ? 1 : 0}:${qt}:${qb}`
+        if (key !== lastReportedRef.current) {
+          lastReportedRef.current = key
+          onScrollMetricsRef.current({ top: qt, bottom: qb, overflow: active })
+        }
+      }
     }
 
     const measure = () => {
@@ -75,8 +104,12 @@ function ScrollFeedback({ header }: { header?: string }) {
 
   return (
     <div ref={feedbackRef} className="app-scroll-feedback" data-orientation="vertical" aria-hidden="true">
-      <div className="app-scroll-fade" data-edge="top" />
-      <div className="app-scroll-fade" data-edge="bottom" />
+      {showFade && (
+        <>
+          <div className="app-scroll-fade" data-edge="top" />
+          <div className="app-scroll-fade" data-edge="bottom" />
+        </>
+      )}
       <div
         className="app-scroll-progress"
         data-slot="scroll-progress"
@@ -101,11 +134,13 @@ const ScrollArea = React.forwardRef<
     axis?: "vertical" | "horizontal" | "both"
     contentClassName?: string
     scrollHeader?: string
+    showFade?: boolean
     showProgress?: boolean
+    onScrollMetrics?: (metrics: ScrollAreaMetrics) => void
     "data-slot"?: string
     viewportProps?: React.ComponentPropsWithRef<typeof ScrollAreaPrimitive.Viewport>
   }
->(({ as: Tag = "div", axis = "vertical", type = "hover", className, contentClassName, scrollHeader, showProgress = true, "data-slot": slot = "scroll-area", viewportProps, children, ...props }, ref) => {
+>(({ as: Tag = "div", axis = "vertical", type = "hover", className, contentClassName, scrollHeader, showFade = true, showProgress = true, onScrollMetrics, "data-slot": slot = "scroll-area", viewportProps, children, ...props }, ref) => {
   const { className: viewportClassName, asChild: viewportAsChild, disableImplicitContentElement, style, ...viewportAttributes } = viewportProps ?? {}
 
   return (
@@ -134,7 +169,13 @@ const ScrollArea = React.forwardRef<
             </ScrollAreaPrimitive.Content>
           )}
         </ScrollAreaPrimitive.Viewport>
-        {axis !== "horizontal" && <ScrollFeedback header={scrollHeader} />}
+        {axis !== "horizontal" && (
+          <ScrollFeedback
+            header={scrollHeader}
+            showFade={showFade}
+            onScrollMetrics={onScrollMetrics}
+          />
+        )}
         {axis !== "vertical" && <ScrollBar orientation="horizontal" />}
         <ScrollAreaPrimitive.Corner />
       </Tag>

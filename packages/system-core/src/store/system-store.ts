@@ -28,6 +28,7 @@ export interface SystemState {
   workArea: WorkArea;
   activeOverlay: OverlayKind;
   settingsOpen: boolean;
+  settingsMinimized: boolean;
   activeContext: ActiveContextRecord | null;
   windowCommands: Record<WindowId, SpotlightCommandItem[]>;
 }
@@ -49,6 +50,7 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
     workArea,
     activeOverlay: 'none',
     settingsOpen: false,
+    settingsMinimized: false,
     activeContext: null,
     windowCommands: {},
   };

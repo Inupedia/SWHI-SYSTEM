@@ -763,15 +763,6 @@ export function Shell() {
                 </m.span>
               ) : null}
             </AnimatePresence>
-            {hostStatus.connected ? (
-              <AuthStatusBadge
-                testId="s01-system-connected"
-                dataAuthMode={hostStatus.businessAuth}
-                tone="success"
-                label={hostStatus.businessAuth === 'authenticated' ? 'SWHI 统一认证' : '已接入 SWHI'}
-                className="hidden sm:inline-flex"
-              />
-            ) : null}
             {!hostStatus.hosted ? (
               <AuthStatusBadge
                 tone="warning"

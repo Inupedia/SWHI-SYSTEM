@@ -89,6 +89,19 @@ export {
   DialogDescription,
 } from './ui/dialog';
 export {
+  Drawer,
+  DrawerPortal,
+  DrawerOverlay,
+  DrawerTrigger,
+  DrawerClose,
+  DrawerHandle,
+  DrawerContent,
+  DrawerHeader,
+  DrawerFooter,
+  DrawerTitle,
+  DrawerDescription,
+} from './ui/drawer';
+export {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
