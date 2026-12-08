@@ -9,7 +9,7 @@ import {
   Switch,
   WALLPAPER_CATALOG,
 } from '@swhi/system-ui';
-import type { DockPosition, ThemeMode } from '@swhi/system-contracts';
+import type { DockPosition, FontScale, ThemeMode } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
 import {
   Accessibility,
@@ -239,6 +239,37 @@ export const SettingsWindow: React.FC = () => {
                               }
                               className={`rounded-md px-3 py-1 text-xs font-medium ${
                                 prefs.theme === item.id
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      }
+                    />
+                    <SettingsRow
+                      label="全局字体大小"
+                      hint="统一缩放系统桌面与全部已打开业务应用的文字及列表高度"
+                      control={
+                        <div className="inline-flex rounded-lg border border-border p-0.5">
+                          {(
+                            [
+                              { id: 'compact', label: '紧凑' },
+                              { id: 'default', label: '标准' },
+                              { id: 'large', label: '大号' },
+                            ] as Array<{ id: FontScale; label: string }>
+                          ).map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-testid={`settings-font-scale-${item.id}`}
+                              onClick={() =>
+                                workspace.updatePreferences((p) => ({ ...p, fontScale: item.id }))
+                              }
+                              className={`rounded-md px-3 py-1 text-xs font-medium ${
+                                prefs.fontScale === item.id
                                   ? 'bg-primary text-primary-foreground'
                                   : 'text-muted-foreground hover:text-foreground'
                               }`}

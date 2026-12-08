@@ -45,6 +45,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const workspace = useWorkspace();
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const reduceTransparency = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceTransparency);
+  const fontScale = useWorkspaceSnapshot((s) => s.preferences.fontScale);
   const sessionStatus = useWorkspaceSnapshot((s) => s.session?.status ?? null);
   const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
@@ -119,6 +121,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             return {
               resolvedTheme: snap.resolvedTheme,
               reducedMotion: snap.preferences.accessibility.reduceMotion,
+              reducedTransparency: snap.preferences.accessibility.reduceTransparency,
+              fontScale: snap.preferences.fontScale,
             };
           },
           getUserSummary: () => {
@@ -275,13 +279,15 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     }
   }, [win.runtimeState]);
 
-  // Push live theme changes over dedicated MessagePort
+  // Push live theme, font scale & transparency changes over dedicated MessagePort
   useEffect(() => {
     bridgeRef.current?.sendEvent('theme.changed', {
       resolvedTheme,
       reducedMotion: reduceMotion,
+      reducedTransparency: reduceTransparency,
+      fontScale,
     });
-  }, [resolvedTheme, reduceMotion]);
+  }, [resolvedTheme, reduceMotion, reduceTransparency, fontScale]);
 
   // P0-04: Freeze bridge on Lock Screen, unfreeze on authenticated unlock, permanently dispose on logout
   useEffect(() => {

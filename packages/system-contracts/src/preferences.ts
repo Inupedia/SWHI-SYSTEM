@@ -5,6 +5,9 @@ import { WindowRestoreEntrySchema } from './window.js';
 export const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
+export const FontScaleSchema = z.enum(['compact', 'default', 'large']);
+export type FontScale = z.infer<typeof FontScaleSchema>;
+
 export const DockPositionSchema = z.enum(['bottom', 'left', 'right']);
 export type DockPosition = z.infer<typeof DockPositionSchema>;
 
@@ -31,6 +34,7 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
+  fontScale: FontScaleSchema.default('default'),
   wallpaperId: WallpaperIdSchema.default('swhi-aurora'),
   dock: z
     .object({

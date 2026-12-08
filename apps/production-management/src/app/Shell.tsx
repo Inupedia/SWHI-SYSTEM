@@ -53,7 +53,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/syste
 import { Sidebar, SidebarContent } from '@swhi/system-ui/ui/sidebar'
 import { Skeleton } from '@swhi/system-ui/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@swhi/system-ui/ui/tooltip'
-import { Empty, SelectControl } from '@swhi/system-ui/patterns/patterns'
+import { AppShellIdentityFooter, Empty, SelectControl } from '@swhi/system-ui/patterns'
 import { stagePath } from './utils'
 import { useSystemHostStatus } from '@/integration/host-status'
 
@@ -538,35 +538,19 @@ export function Shell() {
     // When embedded in SWHI System, identity & permissions are centrally managed by the System host —
     // show a read-only SWHI identity badge instead of redundant in-app role/permission switchers.
     if (hostStatus.hosted) {
-      const displayName = hostStatus.userSummary?.displayName || '当前登录用户'
-      const subtitle = hostStatus.userSummary?.login
-        ? `${hostStatus.userSummary.login} · 系统统一授权`
-        : '权限由 SWHI 系统托管'
       return (
-        <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5" data-print-hide>
-          <div
-            data-testid="s01-system-identity"
-            className={cn(
-              'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
-              collapsedMode && 'justify-center px-0',
-            )}
-            title={`${displayName}（${subtitle}）`}
-          >
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
-              {displayName.slice(0, 1)}
-            </span>
-            {collapsedMode ? null : (
-              <span className="min-w-0 flex-1">
-                <strong className="block truncate text-control font-semibold text-foreground">
-                  {displayName}
-                </strong>
-                <small className="block truncate text-supporting text-muted-foreground">
-                  {subtitle}
-                </small>
-              </span>
-            )}
-          </div>
-        </div>
+        <AppShellIdentityFooter
+          testId="s01-system-identity"
+          collapsed={collapsedMode}
+          user={
+            hostStatus.userSummary
+              ? {
+                  displayName: hostStatus.userSummary.displayName,
+                  login: hostStatus.userSummary.login,
+                }
+              : null
+          }
+        />
       )
     }
 
@@ -681,7 +665,7 @@ export function Shell() {
       </Sheet>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/85 px-3 backdrop-blur-xl lg:px-5" data-print-hide>
+        <header className="macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5" data-print-hide>
           <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"

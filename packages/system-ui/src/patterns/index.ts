@@ -1,3 +1,4 @@
+export * from './app-shell';
 export * from './patterns';
 export * from './workspace';
 export * from './selection-list';

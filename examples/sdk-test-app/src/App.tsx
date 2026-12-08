@@ -13,6 +13,8 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<SdkThemeState>({
     resolvedTheme: 'dark',
     reducedMotion: false,
+    reducedTransparency: false,
+    fontScale: 'default',
   });
   const [currentRoute, setCurrentRoute] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);

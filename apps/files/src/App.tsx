@@ -7,6 +7,9 @@ import {
   type WorkspaceClient,
 } from '@swhi/system-sdk';
 import {
+  AppShell,
+  AppShellNavGroup,
+  AppShellNavItem,
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
@@ -37,8 +40,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sidebar,
-  SidebarContent,
   Table,
   TableBody,
   TableCell,
@@ -48,9 +49,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  applySystemAppearance,
   cn,
 } from '@swhi/system-ui';
 import { Empty, ToneBadge } from '@swhi/system-ui/patterns';
@@ -79,8 +78,6 @@ import {
   List,
   MessageSquare,
   Music,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -186,7 +183,6 @@ export const App: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -225,13 +221,8 @@ export const App: React.FC = () => {
     };
   }, [localObjectUrl]);
 
-  // 1. Establish @swhi/system-sdk connection + ADR-011 Launch Ticket BFF Auth + Theme Sync + Cmd+K forwarding
+  // 1. Establish @swhi/system-sdk connection + ADR-011 Launch Ticket BFF Auth + Appearance Sync + Cmd+K forwarding
   useEffect(() => {
-    const applyTheme = (resolvedTheme: 'light' | 'dark') => {
-      document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
-      document.documentElement.style.colorScheme = resolvedTheme;
-    };
-
     const inIframe = typeof window !== 'undefined' && window.parent && window.parent !== window;
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -278,7 +269,11 @@ export const App: React.FC = () => {
 
     const bootStandalone = async () => {
       const mql = window.matchMedia?.('(prefers-color-scheme: dark)');
-      applyTheme(mql?.matches ? 'dark' : 'light');
+      applySystemAppearance({
+        resolvedTheme: mql?.matches ? 'dark' : 'light',
+        reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+        fontScale: 'default',
+      });
       const existing = await checkFileSession(true);
       if (ac.signal.aborted) return;
       if (existing?.authenticated && existing.user) {
@@ -306,9 +301,9 @@ export const App: React.FC = () => {
           sdkClientRef.current = client;
           const boot = await client.app.getBootInfo();
           const theme = await client.theme.get();
-          applyTheme(theme.resolvedTheme);
+          applySystemAppearance(theme);
 
-          unsubTheme = client.theme.subscribe((next) => applyTheme(next.resolvedTheme));
+          unsubTheme = client.theme.subscribe((next) => applySystemAppearance(next));
           unsubRoute = client.navigation.onOpenRoute((route) => {
             if (route) handleDeepLinkRoute(route);
           });
@@ -835,68 +830,134 @@ export const App: React.FC = () => {
     </ContextMenuContent>
   );
 
-  const renderSidebarNavItem = ({
-    testId,
-    active,
-    icon,
-    label,
-    trailing,
-    onClick,
-  }: {
-    testId: string;
-    active: boolean;
-    icon: React.ReactNode;
-    label: string;
-    trailing?: React.ReactNode;
-    onClick: () => void;
-  }) => {
-    const button = (
-      <button
-        type="button"
-        data-testid={testId}
-        aria-current={active ? 'page' : undefined}
-        onClick={onClick}
-        className={cn(
-          'app-press-row flex min-h-10 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-control font-medium transition-colors',
-          sidebarCollapsed && 'justify-center px-0',
-          active
-            ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-            : 'text-sidebar-foreground hover:bg-muted'
-        )}
-      >
-        <span className="shrink-0">{icon}</span>
-        {!sidebarCollapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
-        {!sidebarCollapsed && trailing}
-      </button>
-    );
 
-    if (!sidebarCollapsed) return button;
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent side="right">{label}</TooltipContent>
-      </Tooltip>
-    );
-  };
+  const currentPageTitle =
+    section.kind === 'local'
+      ? localMount
+        ? `本地电脑 · ${localMount.rootName}`
+        : '本地电脑'
+      : section.kind === 'smart'
+        ? section.label
+        : breadcrumbs.length > 0
+          ? breadcrumbs[breadcrumbs.length - 1]!.name
+          : currentLocation?.name ?? '文件资源';
+
+  const currentCount = section.kind === 'local' ? localVisibleEntries.length : total;
+
+  const breadcrumbNode = (
+    <Breadcrumb aria-label="目录面包屑" className="min-w-0">
+      <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-supporting sm:gap-1.5">
+        <BreadcrumbItem className="hidden sm:inline-flex">
+          <BreadcrumbLink asChild className="text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => {
+                setSection({ kind: 'location', locationId: 'space.personal' });
+                setParentId(null);
+                setSelectedId(null);
+              }}
+              className="cursor-pointer transition-colors hover:text-foreground"
+            >
+              文件空间
+            </button>
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator className="hidden text-muted-foreground/50 sm:block">
+          <ChevronRight size={13} />
+        </BreadcrumbSeparator>
+        {section.kind === 'local' ? (
+          <>
+            <BreadcrumbItem className="min-w-0">
+              {localFolderPath ? (
+                <BreadcrumbLink asChild className="text-muted-foreground">
+                  <button
+                    type="button"
+                    onClick={() => setLocalFolderPath('')}
+                    className="cursor-pointer truncate transition-colors hover:text-foreground"
+                  >
+                    本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
+                  </button>
+                </BreadcrumbLink>
+              ) : (
+                <BreadcrumbPage className="truncate font-medium text-foreground">
+                  本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
+                </BreadcrumbPage>
+              )}
+            </BreadcrumbItem>
+            {localFolderPath
+              .split('/')
+              .filter(Boolean)
+              .map((seg, idx, arr) => {
+                const targetPath = arr.slice(0, idx + 1).join('/');
+                const isLast = idx === arr.length - 1;
+                return (
+                  <React.Fragment key={targetPath}>
+                    <BreadcrumbSeparator className="text-muted-foreground/50">
+                      <ChevronRight size={13} />
+                    </BreadcrumbSeparator>
+                    <BreadcrumbItem className="min-w-0">
+                      {isLast ? (
+                        <BreadcrumbPage className="truncate font-medium text-foreground">
+                          {seg}
+                        </BreadcrumbPage>
+                      ) : (
+                        <BreadcrumbLink asChild className="text-muted-foreground">
+                          <button
+                            type="button"
+                            onClick={() => setLocalFolderPath(targetPath)}
+                            className="cursor-pointer truncate transition-colors hover:text-foreground"
+                          >
+                            {seg}
+                          </button>
+                        </BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                  </React.Fragment>
+                );
+              })}
+          </>
+        ) : (
+          breadcrumbs.map((crumb, idx) => {
+            const isLast = idx === breadcrumbs.length - 1;
+            return (
+              <React.Fragment key={`${crumb.id ?? 'root'}-${idx}`}>
+                {idx > 0 && (
+                  <BreadcrumbSeparator className="text-muted-foreground/50">
+                    <ChevronRight size={13} />
+                  </BreadcrumbSeparator>
+                )}
+                <BreadcrumbItem className="min-w-0">
+                  {isLast ? (
+                    <BreadcrumbPage className="truncate font-medium text-foreground">
+                      {crumb.name}
+                    </BreadcrumbPage>
+                  ) : (
+                    <BreadcrumbLink asChild className="text-muted-foreground">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (section.kind === 'location') {
+                            setParentId(crumb.id);
+                            setSelectedId(null);
+                          }
+                        }}
+                        className="cursor-pointer truncate transition-colors hover:text-foreground"
+                      >
+                        {crumb.name}
+                      </button>
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+              </React.Fragment>
+            );
+          })
+        )}
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
 
   return (
-    <div
-      data-testid="files-app-root"
-      className="flex h-dvh w-full overflow-hidden bg-background text-foreground select-none"
-      onDragOver={(e) => {
-        if (!canWriteHere) return;
-        e.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-        if (canWriteHere && e.dataTransfer.files.length > 0) {
-          void handleUploadFiles(e.dataTransfer.files);
-        }
-      }}
-    >
+    <>
       {/* Hidden file inputs */}
       <input
         ref={uploadInputRef}
@@ -929,346 +990,217 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* S01 Canonical Collapsible Sidebar */}
-      <Sidebar collapsed={sidebarCollapsed} aria-label="文件导航" className="flex">
-        <div
-          className={cn(
-            'flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-4',
-            sidebarCollapsed && 'justify-center px-0'
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
-              <FolderOpen size={18} strokeWidth={2} aria-hidden="true" />
-            </span>
-            {!sidebarCollapsed && (
-              <span className="min-w-0">
-                <strong className="block truncate text-body font-semibold leading-tight text-foreground">
-                  文件资源
-                </strong>
-                <small className="block truncate text-supporting leading-tight text-muted-foreground">
-                  InupediaOS VFS
-                </small>
-              </span>
-            )}
-          </div>
-          {!sidebarCollapsed && (
-            <ToneBadge data-testid="files-auth-badge" tone="success" className="shrink-0">
-              已认证
-            </ToneBadge>
-          )}
-        </div>
-
-        <SidebarContent>
-          <div className="space-y-4">
-            {/* 常用位置 */}
-            <div>
-              {!sidebarCollapsed && (
-                <div className="mb-1 px-3 text-supporting font-medium text-muted-foreground">
-                  常用位置
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {(
-                  [
-                    { view: 'recent', label: '最近使用', Icon: Clock },
-                    { view: 'favorites', label: '收藏', Icon: Star },
-                    { view: 'shared', label: '与我共享', Icon: Users },
-                    { view: 'trash', label: '回收站', Icon: Trash2 },
-                  ] as const
-                ).map(({ view, label, Icon }) => (
-                  <React.Fragment key={view}>
-                    {renderSidebarNavItem({
-                      testId: `sidebar-smart-${view}`,
-                      active: section.kind === 'smart' && section.view === view,
-                      icon: <Icon size={16} aria-hidden="true" />,
-                      label,
-                      onClick: () => {
-                        setSection({ kind: 'smart', view, label });
-                        setParentId(null);
-                        setSelectedId(null);
-                      },
-                    })}
-                  </React.Fragment>
-                ))}
-              </div>
-            </div>
-
-            {/* 企业空间 */}
-            <div>
-              {!sidebarCollapsed && (
-                <div className="mb-1 px-3 text-supporting font-medium text-muted-foreground">
-                  企业空间
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {enterpriseSpaces.map((loc) => (
-                  <React.Fragment key={loc.id}>
-                    {renderSidebarNavItem({
-                      testId: `sidebar-loc-${loc.id}`,
-                      active: section.kind === 'location' && section.locationId === loc.id,
-                      icon: <SpaceGlyph category={loc.category} />,
-                      label: loc.name,
-                      trailing:
-                        typeof loc.itemCount === 'number' && loc.itemCount > 0 ? (
-                          <span className="tabular text-supporting text-muted-foreground">
-                            {loc.itemCount}
-                          </span>
-                        ) : undefined,
-                      onClick: () => {
-                        setSection({ kind: 'location', locationId: loc.id });
-                        setParentId(null);
-                        setSelectedId(null);
-                      },
-                    })}
-                  </React.Fragment>
-                ))}
-              </div>
-            </div>
-
-            {/* 位置 Locations */}
-            <div>
-              {!sidebarCollapsed && (
-                <div className="mb-1 px-3 text-supporting font-medium text-muted-foreground">
-                  位置
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {externalLocations.map((loc) => (
-                  <React.Fragment key={loc.id}>
-                    {renderSidebarNavItem({
-                      testId: `sidebar-loc-${loc.id}`,
-                      active: section.kind === 'location' && section.locationId === loc.id,
-                      icon: <SpaceGlyph category={loc.category} />,
-                      label: loc.name,
-                      trailing: (
-                        <ToneBadge tone="neutral" className="min-h-4 px-1.5 text-[11px]">
-                          只读
-                        </ToneBadge>
-                      ),
-                      onClick: () => {
-                        setSection({ kind: 'location', locationId: loc.id });
-                        setParentId(null);
-                        setSelectedId(null);
-                      },
-                    })}
-                  </React.Fragment>
-                ))}
-
-                {renderSidebarNavItem({
-                  testId: 'sidebar-local-computer',
-                  active: section.kind === 'local',
-                  icon: <Laptop size={16} className="text-muted-foreground" aria-hidden="true" />,
-                  label: '本地电脑',
-                  trailing: localMount ? (
-                    <span className="size-2 rounded-full bg-success" title="已授权目录" />
-                  ) : undefined,
-                  onClick: () => {
-                    setSection({ kind: 'local' });
+      <AppShell
+        testId="files-app-root"
+        appTitle="文件资源"
+        appSubtitle="统一资源与存储"
+        appIcon={<FolderOpen size={18} strokeWidth={2} aria-hidden="true" />}
+        storageKey="swhi-files-sidebar-collapsed"
+        onBrandClick={() => {
+          setSection({ kind: 'location', locationId: 'space.personal' });
+          setParentId(null);
+          setSelectedId(null);
+        }}
+        user={
+          userSummary
+            ? {
+                displayName: userSummary.displayName,
+                login: userSummary.login,
+              }
+            : null
+        }
+        breadcrumb={breadcrumbNode}
+        authBadge={{
+          label: 'SWHI 统一认证',
+          tone: 'success',
+          testId: 'files-auth-badge',
+        }}
+        onDragOver={(e) => {
+          if (!canWriteHere) return;
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (canWriteHere && e.dataTransfer.files.length > 0) {
+            void handleUploadFiles(e.dataTransfer.files);
+          }
+        }}
+        renderNavigation={(collapsed, closeMobile) => (
+          <>
+            <AppShellNavGroup label="常用位置" collapsed={collapsed} first>
+              {(
+                [
+                  { view: 'recent', label: '最近使用', Icon: Clock },
+                  { view: 'favorites', label: '收藏', Icon: Star },
+                  { view: 'shared', label: '与我共享', Icon: Users },
+                  { view: 'trash', label: '回收站', Icon: Trash2 },
+                ] as const
+              ).map(({ view, label, Icon }) => (
+                <AppShellNavItem
+                  key={view}
+                  testId={`sidebar-smart-${view}`}
+                  active={section.kind === 'smart' && section.view === view}
+                  collapsed={collapsed}
+                  indicatorGroup={`files-nav-${closeMobile ? 'mobile' : 'desktop'}`}
+                  icon={<Icon size={16} aria-hidden="true" />}
+                  label={label}
+                  onClick={() => {
+                    setSection({ kind: 'smart', view, label });
+                    setParentId(null);
                     setSelectedId(null);
-                  },
-                })}
-              </div>
+                    closeMobile?.();
+                  }}
+                />
+              ))}
+            </AppShellNavGroup>
+
+            <AppShellNavGroup label="企业空间" collapsed={collapsed}>
+              {enterpriseSpaces.map((loc) => (
+                <AppShellNavItem
+                  key={loc.id}
+                  testId={`sidebar-loc-${loc.id}`}
+                  active={section.kind === 'location' && section.locationId === loc.id}
+                  collapsed={collapsed}
+                  indicatorGroup={`files-nav-${closeMobile ? 'mobile' : 'desktop'}`}
+                  icon={<SpaceGlyph category={loc.category} />}
+                  label={loc.name}
+                  count={loc.itemCount}
+                  onClick={() => {
+                    setSection({ kind: 'location', locationId: loc.id });
+                    setParentId(null);
+                    setSelectedId(null);
+                    closeMobile?.();
+                  }}
+                />
+              ))}
+            </AppShellNavGroup>
+
+            <AppShellNavGroup label="存储位置" collapsed={collapsed}>
+              {externalLocations.map((loc) => (
+                <AppShellNavItem
+                  key={loc.id}
+                  testId={`sidebar-loc-${loc.id}`}
+                  active={section.kind === 'location' && section.locationId === loc.id}
+                  collapsed={collapsed}
+                  indicatorGroup={`files-nav-${closeMobile ? 'mobile' : 'desktop'}`}
+                  icon={<SpaceGlyph category={loc.category} />}
+                  label={loc.name}
+                  badge={<ToneBadge tone="neutral">只读</ToneBadge>}
+                  onClick={() => {
+                    setSection({ kind: 'location', locationId: loc.id });
+                    setParentId(null);
+                    setSelectedId(null);
+                    closeMobile?.();
+                  }}
+                />
+              ))}
+
+              <AppShellNavItem
+                testId="sidebar-local-computer"
+                active={section.kind === 'local'}
+                collapsed={collapsed}
+                indicatorGroup={`files-nav-${closeMobile ? 'mobile' : 'desktop'}`}
+                icon={<Laptop size={16} className="text-muted-foreground" aria-hidden="true" />}
+                label="本地电脑"
+                badge={
+                  localMount ? (
+                    <span className="size-2 rounded-full bg-success" title="已授权目录" />
+                  ) : undefined
+                }
+                onClick={() => {
+                  setSection({ kind: 'local' });
+                  setSelectedId(null);
+                  closeMobile?.();
+                }}
+              />
+            </AppShellNavGroup>
+          </>
+        )}
+      >
+        {/* S01-identical Page Stage (p-5 lg:p-7 + PageHeader + surface-frame) */}
+        <div className="flex flex-1 flex-col gap-5 p-5 lg:p-7">
+          {/* Canonical S01 PageHeader */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-page-title font-semibold tracking-tight text-foreground">
+                {currentPageTitle}
+              </h1>
             </div>
-          </div>
-        </SidebarContent>
 
-        {/* S01 Canonical Sidebar Identity Footer */}
-        <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5">
-          <div
-            className={cn(
-              'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
-              sidebarCollapsed && 'justify-center px-0'
-            )}
-            title={`${userSummary?.displayName ?? '当前员工'}（${userSummary?.login ?? ''} · 系统统一授权）`}
-          >
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
-              {(userSummary?.displayName ?? '员').slice(0, 1)}
-            </span>
-            {!sidebarCollapsed && (
-              <span className="min-w-0 flex-1">
-                <strong className="block truncate text-control font-semibold text-foreground">
-                  {userSummary?.displayName ?? '当前员工'}
-                </strong>
-                <small className="block truncate text-supporting text-muted-foreground">
-                  {userSummary?.login ?? ''} · 系统统一授权
-                </small>
-              </span>
-            )}
-          </div>
-        </div>
-      </Sidebar>
+            <div className="flex flex-wrap items-center gap-2">
+              <ToneBadge tone="brand" className="tabular h-8 px-3 text-control">
+                {currentCount} 个项目
+              </ToneBadge>
 
-      {/* Main Workspace Area (exact S01 Shell header + rounded surface-frame) */}
-      <div className="relative flex min-w-0 flex-1 flex-col">
-        {/* S01 Top Header Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/85 px-3 backdrop-blur-xl lg:px-5">
-          <div className="flex min-w-0 items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={sidebarCollapsed ? '展开导航' : '收起导航'}
-                  onClick={() => setSidebarCollapsed((c) => !c)}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">
-                {sidebarCollapsed ? '展开导航' : '收起导航'}
-              </TooltipContent>
-            </Tooltip>
-
-            <Breadcrumb aria-label="目录面包屑" className="min-w-0">
-              <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-control">
-                {section.kind === 'local' ? (
-                  <>
-                    <BreadcrumbItem>
-                      <BreadcrumbLink asChild>
-                        <button
-                          type="button"
-                          onClick={() => setLocalFolderPath('')}
-                          className="cursor-pointer transition-colors hover:text-foreground"
-                        >
-                          本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
-                        </button>
-                      </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    {localFolderPath
-                      .split('/')
-                      .filter(Boolean)
-                      .map((seg, idx, arr) => {
-                        const targetPath = arr.slice(0, idx + 1).join('/');
-                        const isLast = idx === arr.length - 1;
-                        return (
-                          <React.Fragment key={targetPath}>
-                            <BreadcrumbSeparator>
-                              <ChevronRight size={14} />
-                            </BreadcrumbSeparator>
-                            <BreadcrumbItem className="min-w-0">
-                              {isLast ? (
-                                <BreadcrumbPage className="truncate font-semibold">
-                                  {seg}
-                                </BreadcrumbPage>
-                              ) : (
-                                <BreadcrumbLink asChild>
-                                  <button
-                                    type="button"
-                                    onClick={() => setLocalFolderPath(targetPath)}
-                                    className="cursor-pointer truncate transition-colors hover:text-foreground"
-                                  >
-                                    {seg}
-                                  </button>
-                                </BreadcrumbLink>
-                              )}
-                            </BreadcrumbItem>
-                          </React.Fragment>
-                        );
-                      })}
-                  </>
-                ) : (
-                  breadcrumbs.map((crumb, idx) => {
-                    const isLast = idx === breadcrumbs.length - 1;
-                    return (
-                      <React.Fragment key={`${crumb.id ?? 'root'}-${idx}`}>
-                        {idx > 0 && (
-                          <BreadcrumbSeparator>
-                            <ChevronRight size={14} />
-                          </BreadcrumbSeparator>
-                        )}
-                        <BreadcrumbItem className="min-w-0">
-                          {isLast ? (
-                            <BreadcrumbPage className="truncate font-semibold">
-                              {crumb.name}
-                            </BreadcrumbPage>
-                          ) : (
-                            <BreadcrumbLink asChild>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (section.kind === 'location') {
-                                    setParentId(crumb.id);
-                                    setSelectedId(null);
-                                  }
-                                }}
-                                className="cursor-pointer truncate transition-colors hover:text-foreground"
-                              >
-                                {crumb.name}
-                              </button>
-                            </BreadcrumbLink>
-                          )}
-                        </BreadcrumbItem>
-                      </React.Fragment>
-                    );
-                  })
-                )}
-              </BreadcrumbList>
-            </Breadcrumb>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {section.kind === 'location' && currentLocation?.mode === 'external_ro' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="nas-sync-button"
-                disabled={syncingNas}
-                onClick={() => void handleSyncNas(currentLocation.id)}
-              >
-                <RefreshCw className={cn('size-4', syncingNas && 'animate-spin')} />
-                同步 NAS
-              </Button>
-            )}
-
-            {canWriteHere && (
-              <>
+              {section.kind === 'location' && currentLocation?.mode === 'external_ro' && (
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  data-testid="btn-new-folder"
-                  onClick={() => setFolderDialogOpen(true)}
+                  data-testid="nas-sync-button"
+                  disabled={syncingNas}
+                  onClick={() => void handleSyncNas(currentLocation.id)}
                 >
-                  <FolderPlus className="size-4" />
-                  <span className="hidden sm:inline">新建文件夹</span>
+                  <RefreshCw className={cn('size-4', syncingNas && 'animate-spin')} />
+                  同步 NAS
                 </Button>
+              )}
+
+              {canWriteHere && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-testid="btn-new-folder"
+                    onClick={() => setFolderDialogOpen(true)}
+                  >
+                    <FolderPlus className="size-4" />
+                    新建文件夹
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="default"
+                    data-testid="btn-upload-file"
+                    onClick={() => uploadInputRef.current?.click()}
+                  >
+                    <Upload className="size-4" />
+                    上传文件
+                  </Button>
+                </>
+              )}
+
+              {selectedNode && selectedNode.kind === 'file' && (
                 <Button
                   type="button"
-                  variant="default"
-                  size="sm"
-                  data-testid="btn-upload-file"
-                  onClick={() => uploadInputRef.current?.click()}
+                  variant="secondary"
+                  data-testid="btn-quicklook"
+                  onClick={() => openRemotePreview(selectedNode)}
+                  className="bg-accent text-accent-foreground hover:bg-accent/80"
                 >
-                  <Upload className="size-4" />
-                  <span>上传</span>
+                  <Eye className="size-4" />
+                  快速预览
                 </Button>
-              </>
-            )}
-
-            {selectedNode && selectedNode.kind === 'file' && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                data-testid="btn-quicklook"
-                onClick={() => openRemotePreview(selectedNode)}
-                className="bg-accent text-accent-foreground hover:bg-accent/80"
-              >
-                <Eye className="size-4" />
-                快速预览
-              </Button>
-            )}
+              )}
+            </div>
           </div>
-        </header>
 
-        {/* S01 Workspace Surface Frame inside canvas padding */}
-        <div className="flex min-h-0 flex-1 flex-col p-4 lg:p-5">
-          <div className="surface-frame flex min-h-0 flex-1 flex-col overflow-hidden">
-            {/* S01 Workspace Toolbar (Search InputGroup + AnimateUI Select + Tabs View Switcher) */}
+          {dragOver && (
+            <div className="flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-accent/65 py-6 text-control font-medium text-accent-foreground">
+              松开鼠标即可将文件流式上传到当前目录
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-control text-danger">
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Canonical S01 Surface Frame */}
+          <div className="surface-frame flex flex-1 flex-col overflow-hidden">
+            {/* S01 Workspace Toolbar (40px InputGroup + 40px AnimateUI Select + Tabs with labels) */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/80 px-4 py-3">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <InputGroup className="max-w-72 flex-1">
@@ -1303,7 +1235,7 @@ export const App: React.FC = () => {
                     <SelectTrigger
                       aria-label="排序方式"
                       data-testid="files-sort-select"
-                      className="hidden w-[136px] shrink-0 md:flex"
+                      className="w-[144px] shrink-0"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -1317,72 +1249,58 @@ export const App: React.FC = () => {
               </div>
 
               <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-                <TabsList aria-label="切换文件视图">
-                  <TabsTrigger value="list" title="列表视图" className="gap-1.5 px-2.5">
+                <TabsList aria-label="切换文件视图" className="h-10">
+                  <TabsTrigger value="list" className="gap-1.5">
                     <List size={15} aria-hidden="true" />
-                    <span className="hidden xl:inline">列表</span>
+                    列表
                   </TabsTrigger>
-                  <TabsTrigger value="grid" title="图标视图" className="gap-1.5 px-2.5">
+                  <TabsTrigger value="grid" className="gap-1.5">
                     <LayoutGrid size={15} aria-hidden="true" />
-                    <span className="hidden xl:inline">图标</span>
+                    图标
                   </TabsTrigger>
-                  <TabsTrigger value="split" title="分栏检视" className="gap-1.5 px-2.5">
+                  <TabsTrigger value="split" className="gap-1.5">
                     <Columns size={15} aria-hidden="true" />
-                    <span className="hidden xl:inline">分栏</span>
+                    分栏
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
 
-            {/* Body: Local Computer OR Remote VFS Listing (+ optional Split Inspector) */}
-            <div className="flex min-h-0 flex-1 overflow-hidden">
-              <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-                {dragOver && (
-                  <div className="mx-4 mt-4 flex shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-primary bg-accent/65 py-6 text-control font-medium text-accent-foreground">
-                    松开鼠标即可将文件流式上传到当前目录
-                  </div>
-                )}
-
-                {errorMsg && (
-                  <div className="mx-4 mt-4 shrink-0 rounded-xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-control text-danger">
-                    {errorMsg}
-                  </div>
-                )}
-
+            {/* Listing + Optional Right Split Inspector */}
+            <div className="flex min-h-[380px] flex-1">
+              <div className="flex min-w-0 flex-1 flex-col">
                 {section.kind === 'local' ? (
                   !localMount ? (
-                    <ScrollArea className="flex-1">
-                      <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
-                        <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
-                          <Laptop className="size-6" />
-                        </div>
-                        <h2 className="text-section-title font-semibold text-foreground">
-                          访问本地电脑文件夹
-                        </h2>
-                        <p className="mt-2 text-control leading-relaxed text-muted-foreground">
-                          仅读取您主动授权的本地目录，支持直接 Quick Look 预览本地 PDF、图片、Markdown、CSV 与 JSON，
-                          <strong className="font-medium text-foreground">文件原件不会上传到服务器</strong>。
-                        </p>
-                        <Button
-                          type="button"
-                          data-testid="btn-authorize-local-dir"
-                          onClick={() => void handleConnectLocalDirectory()}
-                          className="mt-5"
-                        >
-                          <FolderOpen className="size-4" />
-                          {supportsNativeDirectoryPicker()
-                            ? '授权打开本地文件夹（File System Access API）'
-                            : '选择本地文件夹浏览（兼容模式 · 原件不上传）'}
-                        </Button>
-                        <p className="mt-3 text-supporting text-muted-foreground">
-                          {supportsNativeDirectoryPicker()
-                            ? '当前浏览器支持原生目录句柄授权。'
-                            : '当前为局域网 HTTP 或非 Chromium 浏览器，自动采用目录选择兼容模式。'}
-                        </p>
+                    <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
+                      <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
+                        <Laptop className="size-6" />
                       </div>
-                    </ScrollArea>
+                      <h2 className="text-detail-title font-semibold text-foreground">
+                        访问本地电脑文件夹
+                      </h2>
+                      <p className="mt-2 text-body leading-relaxed text-muted-foreground">
+                        仅读取您主动授权的本地目录，支持直接 Quick Look 预览本地 PDF、图片、Markdown、CSV 与 JSON，
+                        <strong className="font-medium text-foreground">文件原件不会上传到服务器</strong>。
+                      </p>
+                      <Button
+                        type="button"
+                        data-testid="btn-authorize-local-dir"
+                        onClick={() => void handleConnectLocalDirectory()}
+                        className="mt-5"
+                      >
+                        <FolderOpen className="size-4" />
+                        {supportsNativeDirectoryPicker()
+                          ? '授权打开本地文件夹（File System Access API）'
+                          : '选择本地文件夹浏览（兼容模式 · 原件不上传）'}
+                      </Button>
+                      <p className="mt-3 text-supporting text-muted-foreground">
+                        {supportsNativeDirectoryPicker()
+                          ? '当前浏览器支持原生目录句柄授权。'
+                          : '当前为局域网 HTTP 或非 Chromium 浏览器，自动采用目录选择兼容模式。'}
+                      </p>
+                    </div>
                   ) : (
-                    <div className="flex min-h-0 flex-1 flex-col">
+                    <div className="flex flex-1 flex-col">
                       <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-surface-secondary/60 px-4 py-2.5 text-control">
                         <span className="text-muted-foreground">
                           已载入本地目录{' '}
@@ -1399,13 +1317,13 @@ export const App: React.FC = () => {
                           更换目录
                         </Button>
                       </div>
-                      <Table containerProps={{ className: 'flex-1' }}>
+                      <Table>
                         <TableHeader>
                           <TableRow>
                             <TableHead>名称</TableHead>
-                            <TableHead className="w-24">来源</TableHead>
+                            <TableHead className="w-28">来源</TableHead>
                             <TableHead className="w-28">大小</TableHead>
-                            <TableHead className="w-36">修改时间</TableHead>
+                            <TableHead className="w-40">修改时间</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1437,11 +1355,11 @@ export const App: React.FC = () => {
                     </div>
                   )
                 ) : loading && nodes.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center text-control text-muted-foreground">
+                  <div className="flex flex-1 items-center justify-center py-20 text-control text-muted-foreground">
                     正在加载文件列表…
                   </div>
                 ) : nodes.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center p-6">
+                  <div className="flex flex-1 items-center justify-center p-8">
                     <Empty
                       title="当前目录为空"
                       detail={
@@ -1453,7 +1371,7 @@ export const App: React.FC = () => {
                   </div>
                 ) : viewMode === 'grid' ? (
                   <ScrollArea className="flex-1">
-                    <div className="grid grid-cols-2 gap-3.5 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                       {nodes.map((node) => {
                         const selected = selectedId === node.id;
                         return (
@@ -1497,14 +1415,14 @@ export const App: React.FC = () => {
                     </div>
                   </ScrollArea>
                 ) : (
-                  <Table containerProps={{ className: 'flex-1' }}>
+                  <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>名称</TableHead>
                         <TableHead className="hidden w-28 md:table-cell">大小</TableHead>
                         <TableHead className="hidden w-36 lg:table-cell">类型 / 状态</TableHead>
                         <TableHead className="hidden w-40 sm:table-cell">更新时间</TableHead>
-                        <TableHead className="w-28 text-right">操作</TableHead>
+                        <TableHead className="w-32 text-right">操作</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1641,7 +1559,7 @@ export const App: React.FC = () => {
                     </TableBody>
                   </Table>
                 )}
-              </main>
+              </div>
 
               {/* Right Split Inspector Column */}
               {viewMode === 'split' && selectedNode && (
@@ -1722,12 +1640,12 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            {/* Bottom Finder Status Bar inside surface-frame */}
-            <footer className="flex h-10 shrink-0 items-center justify-between border-t border-border/80 bg-surface-secondary/60 px-4 text-supporting text-muted-foreground">
+            {/* Bottom Status Footer Bar inside surface-frame (matches S01 pagination bar height) */}
+            <footer className="flex h-11 shrink-0 items-center justify-between border-t border-border/80 bg-surface-secondary/50 px-4 text-supporting text-muted-foreground">
               <div className="tabular">
                 {section.kind === 'local'
-                  ? `${localVisibleEntries.length} 个本地项目`
-                  : `${total} 个项目${selectedNode ? ` · 已选「${selectedNode.name}」` : ''}`}
+                  ? `共 ${localVisibleEntries.length} 个本地项目`
+                  : `共 ${total} 个项目${selectedNode ? ` · 已选「${selectedNode.name}」` : ''}`}
               </div>
               <div className="flex items-center gap-3">
                 {section.kind === 'local' ? (
@@ -1744,7 +1662,7 @@ export const App: React.FC = () => {
             </footer>
           </div>
         </div>
-      </div>
+      </AppShell>
 
       {/* New Folder Dialog (S01 Canonical Dialog) */}
       <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
@@ -1823,6 +1741,6 @@ export const App: React.FC = () => {
 
       {/* Quick Look Modal */}
       <QuickLookModal target={previewTarget} onClose={() => setPreviewTarget(null)} />
-    </div>
+    </>
   );
 };

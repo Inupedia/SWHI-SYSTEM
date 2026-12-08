@@ -1,6 +1,20 @@
 export { cn } from './lib/cn';
 export { motionTransitions } from './lib/motion';
+export {
+  applySystemAppearance,
+  type SystemAppearanceState,
+  type SystemFontScale,
+} from './lib/appearance';
 export { SystemUIProvider, type SystemUIProviderProps } from './provider';
+export {
+  AppShell,
+  AppShellIdentityFooter,
+  AppShellNavGroup,
+  AppShellNavItem,
+  type AppShellAuthBadge,
+  type AppShellProps,
+  type AppShellUserInfo,
+} from './patterns/app-shell';
 
 /* Canonical S01 shadcn / Animate UI / Radix primitives */
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './ui/accordion';

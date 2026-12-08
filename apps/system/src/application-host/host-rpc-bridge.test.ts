@@ -48,7 +48,12 @@ function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']):
 
 function makeHandlers(): HostBridgeHandlers {
   return {
-    getTheme: () => ({ resolvedTheme: 'dark', reducedMotion: false }),
+    getTheme: () => ({
+      resolvedTheme: 'dark',
+      reducedMotion: false,
+      reducedTransparency: false,
+      fontScale: 'default',
+    }),
     getUserSummary: () => ({ id: '11111111-1111-4111-8111-111111111111', displayName: '张敏', login: 'alice' }),
     getCurrentRoute: () => '/',
     onReady: vi.fn(),

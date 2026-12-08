@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
+import { FontScaleSchema } from './preferences.js';
 
 export const RPC_PROTOCOL = 'swhi.workspace' as const;
 export const RPC_VERSION = 1 as const;
@@ -158,6 +159,8 @@ export const SdkNotificationPayloadSchema = z.object({
 export const SdkThemePayloadSchema = z.object({
   resolvedTheme: z.enum(['light', 'dark']),
   reducedMotion: z.boolean(),
+  reducedTransparency: z.boolean().default(false),
+  fontScale: FontScaleSchema.default('default'),
 });
 export type SdkThemeState = z.infer<typeof SdkThemePayloadSchema>;
 

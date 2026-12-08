@@ -83,6 +83,37 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
+          {/* Font Scale selector */}
+          <div className="mt-2.5 rounded-2xl bg-secondary/60 p-2.5">
+            <div className="mb-2 text-xs font-semibold text-muted-foreground">全局字体大小</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: 'compact', label: '紧凑' },
+                  { id: 'default', label: '标准' },
+                  { id: 'large', label: '大号' },
+                ] as const
+              ).map(({ id, label }) => {
+                const active = prefs.fontScale === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`cc-font-scale-${id}`}
+                    onClick={() => workspace.updatePreferences((p) => ({ ...p, fontScale: id }))}
+                    className={`rounded-xl py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'hover:bg-background/60'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Quick Wallpapers */}
           <div className="mt-2.5 rounded-2xl bg-secondary/60 p-2.5">
             <div className="mb-2 text-xs font-semibold text-muted-foreground">快捷壁纸</div>

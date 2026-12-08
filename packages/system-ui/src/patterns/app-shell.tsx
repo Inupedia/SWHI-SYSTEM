@@ -1,0 +1,432 @@
+import * as React from 'react';
+import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import * as m from 'motion/react-m';
+import { cn } from '../lib/cn';
+import { motionTransitions } from '../lib/motion';
+import { Button } from '../ui/button';
+import { ScrollArea } from '../ui/scroll-area';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet';
+import { Sidebar, SidebarContent } from '../ui/sidebar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+
+export interface AppShellUserInfo {
+  displayName: string;
+  login?: string;
+  subtitle?: string;
+}
+
+export interface AppShellAuthBadge {
+  label: string;
+  tone?: 'success' | 'neutral' | 'warning';
+  testId?: string;
+}
+
+export interface AppShellProps {
+  /** Application title shown in the sidebar brand header. */
+  appTitle: string;
+  /** Concise subtitle shown directly under appTitle. */
+  appSubtitle?: string;
+  /** Square icon rendered inside the macOS 26 primary brand tile (size-9 rounded-lg). */
+  appIcon: React.ReactNode;
+  /** Optional click handler on the sidebar brand header (e.g., navigate home). */
+  onBrandClick?: () => void;
+  /** Sidebar navigation renderer; receives collapsed state & mobile sheet close callback. */
+  renderNavigation: (collapsed: boolean, closeMobile?: () => void) => React.ReactNode;
+  /** Unified bottom-left employee identity info (from SWHI System SDK). */
+  user?: AppShellUserInfo | null;
+  /** Optional custom footer override (falls back to canonical AppShellIdentityFooter). */
+  renderFooter?: (collapsed: boolean) => React.ReactNode;
+  /** Breadcrumb rendered in the frosted top header beside the sidebar collapse toggle. */
+  breadcrumb: React.ReactNode;
+  /** Unified top-right authentication status pill (matches S01 "• SWHI 统一认证"). */
+  authBadge?: AppShellAuthBadge | null;
+  /** Additional right-aligned controls in the frosted top header. */
+  headerRight?: React.ReactNode;
+  /** Wrap main stage in S01 ScrollArea with scroll-fade & hairline progress bar (default: true). */
+  scrollStage?: boolean;
+  /** Extra classes on the main stage container. */
+  stageClassName?: string;
+  /** Controlled collapsed state (optional). */
+  collapsed?: boolean;
+  onCollapsedChange?: (next: boolean) => void;
+  /** Optional localStorage key to remember desktop sidebar collapsed state. */
+  storageKey?: string;
+  /** Root container data-testid. */
+  testId?: string;
+  className?: string;
+  children: React.ReactNode;
+  onDragOver?: React.DragEventHandler<HTMLDivElement>;
+  onDragLeave?: React.DragEventHandler<HTMLDivElement>;
+  onDrop?: React.DragEventHandler<HTMLDivElement>;
+}
+
+/**
+ * Canonical macOS 26 bottom-left employee identity footer used across all InupediaOS apps.
+ */
+export function AppShellIdentityFooter({
+  user,
+  collapsed = false,
+  testId,
+}: {
+  user?: AppShellUserInfo | null;
+  collapsed?: boolean;
+  testId?: string;
+}) {
+  const displayName = user?.displayName || '当前登录用户';
+  const subtitle =
+    user?.subtitle ?? (user?.login ? `${user.login} · 系统统一授权` : '权限由 SWHI 系统托管');
+
+  return (
+    <div className="shrink-0 border-t border-sidebar-border p-2.5" data-print-hide>
+      <div
+        data-testid={testId}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
+          collapsed && 'justify-center px-0'
+        )}
+        title={`${displayName}（${subtitle}）`}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
+          {displayName.slice(0, 1)}
+        </span>
+        {!collapsed && (
+          <span className="min-w-0 flex-1">
+            <strong className="block truncate text-control font-semibold text-foreground">
+              {displayName}
+            </strong>
+            <small className="block truncate text-supporting text-muted-foreground">
+              {subtitle}
+            </small>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Canonical macOS 26 sidebar navigation group with uniform spacing and collapsed divider.
+ */
+export function AppShellNavGroup({
+  label,
+  collapsed = false,
+  first = false,
+  children,
+}: {
+  label: string;
+  collapsed?: boolean;
+  first?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(!first && (collapsed ? 'mt-2 border-t border-sidebar-border pt-2' : 'mt-4'))}
+    >
+      {!collapsed && (
+        <div className="mb-1 px-3 text-supporting font-medium text-muted-foreground">{label}</div>
+      )}
+      <div className="space-y-0.5">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Canonical macOS 26 sidebar navigation row with S01 spring layoutId active pill,
+ * uniform 40px (min-h-10) height, 15px text-body typography, and collapsed Tooltip.
+ */
+export function AppShellNavItem({
+  icon,
+  label,
+  active = false,
+  collapsed = false,
+  count,
+  badge,
+  indicatorGroup = 'app-shell-nav',
+  testId,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active?: boolean;
+  collapsed?: boolean;
+  count?: number;
+  badge?: React.ReactNode;
+  indicatorGroup?: string;
+  testId?: string;
+  onClick: () => void;
+}) {
+  const row = (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+      className={cn(
+        'app-press-row relative flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-body font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+        collapsed && 'justify-center px-0',
+        active
+          ? 'font-medium text-sidebar-accent-foreground'
+          : 'text-sidebar-foreground hover:bg-muted'
+      )}
+    >
+      {active && (
+        <m.span
+          layoutId={indicatorGroup}
+          transition={motionTransitions.feedback}
+          className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent shadow-soft"
+          aria-hidden="true"
+        />
+      )}
+      <span className="relative z-10 shrink-0">{icon}</span>
+      {!collapsed && <span className="relative z-10 min-w-0 flex-1 truncate">{label}</span>}
+      {!collapsed && typeof count === 'number' && count > 0 && (
+        <span
+          className={cn(
+            'tabular relative z-10 text-supporting font-medium',
+            active ? 'text-sidebar-accent-foreground' : 'text-muted-foreground'
+          )}
+        >
+          {count}
+        </span>
+      )}
+      {!collapsed && badge && <span className="relative z-10 shrink-0">{badge}</span>}
+    </button>
+  );
+
+  if (!collapsed) return row;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{row}</TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * Canonical macOS 26 Application Window Shell for all InupediaOS apps.
+ * Guarantees 100% consistent sidebar geometry (240px/64px collapsible + Liquid Glass blur),
+ * frosted top header (56px + Breadcrumb + SWHI auth pill), ScrollArea scroll-fade & hairline
+ * progress bar, and unified employee identity footer across Production Management, Files,
+ * and every future independent app.
+ */
+export function AppShell({
+  appTitle,
+  appSubtitle,
+  appIcon,
+  onBrandClick,
+  renderNavigation,
+  user,
+  renderFooter,
+  breadcrumb,
+  authBadge,
+  headerRight,
+  scrollStage = true,
+  stageClassName,
+  collapsed: controlledCollapsed,
+  onCollapsedChange,
+  storageKey,
+  testId,
+  className,
+  children,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: AppShellProps) {
+  const [internalCollapsed, setInternalCollapsed] = React.useState<boolean>(() => {
+    if (!storageKey || typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(storageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const mobileMenuTrigger = React.useRef<HTMLButtonElement>(null);
+
+  const collapsed = controlledCollapsed ?? internalCollapsed;
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    if (onCollapsedChange) {
+      onCollapsedChange(next);
+    } else {
+      setInternalCollapsed(next);
+      if (storageKey && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(storageKey, next ? '1' : '0');
+        } catch {
+          // Ignore storage errors in sandboxed frames
+        }
+      }
+    }
+  };
+
+  const renderBrand = (isCollapsed: boolean, onClick?: () => void) => {
+    const content = (
+      <>
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
+          {appIcon}
+        </span>
+        {!isCollapsed && (
+          <span className="min-w-0">
+            <strong className="block truncate text-body font-semibold leading-tight text-foreground">
+              {appTitle}
+            </strong>
+            {appSubtitle && (
+              <small className="block truncate text-supporting leading-tight text-muted-foreground">
+                {appSubtitle}
+              </small>
+            )}
+          </span>
+        )}
+      </>
+    );
+
+    const cls = cn(
+      'flex h-14 w-full shrink-0 items-center gap-3 border-b border-sidebar-border px-4 text-left transition-colors',
+      isCollapsed && 'justify-center px-0',
+      onClick && 'hover:bg-muted/60'
+    );
+
+    if (onClick) {
+      return (
+        <button type="button" onClick={onClick} className={cls} aria-label={appTitle}>
+          {content}
+        </button>
+      );
+    }
+    return <div className={cls}>{content}</div>;
+  };
+
+  const footer = (isCollapsed: boolean) =>
+    renderFooter ? renderFooter(isCollapsed) : <AppShellIdentityFooter user={user} collapsed={isCollapsed} />;
+
+  return (
+    <div
+      data-testid={testId}
+      className={cn('flex h-dvh w-full overflow-hidden bg-background text-foreground', className)}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      {/* Desktop macOS 26 Collapsible Frosted Sidebar */}
+      <Sidebar collapsed={collapsed} aria-label={`${appTitle}导航`} data-print-hide>
+        {renderBrand(collapsed, onBrandClick)}
+        <SidebarContent className="px-2.5 py-3">
+          {renderNavigation(collapsed)}
+        </SidebarContent>
+        {footer(collapsed)}
+      </Sidebar>
+
+      {/* Narrow-viewport Sheet Drawer */}
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent
+          side="left"
+          aria-describedby={undefined}
+          className="macos-sidebar-glass flex w-[min(300px,calc(100vw-1rem))] flex-col gap-0 border-sidebar-border p-0"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (document.activeElement === document.body) {
+              mobileMenuTrigger.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <SheetHeader className="sr-only">
+            <SheetTitle>{appTitle}导航</SheetTitle>
+          </SheetHeader>
+          {renderBrand(false, () => {
+            onBrandClick?.();
+            setMobileOpen(false);
+          })}
+          <SidebarContent className="px-2.5 py-3">
+            {renderNavigation(false, () => setMobileOpen(false))}
+          </SidebarContent>
+          {footer(false)}
+        </SheetContent>
+      </Sheet>
+
+      {/* Right Main Column: Frosted Top Header + Main Stage */}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <header
+          className="macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5"
+          data-print-hide
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Button
+              ref={mobileMenuTrigger}
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="打开导航"
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen(true)}
+              className="shrink-0 text-muted-foreground lg:hidden"
+            >
+              <Menu size={18} />
+            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={collapsed ? '展开导航' : '收起导航'}
+                  onClick={toggleCollapsed}
+                  className="hidden shrink-0 text-muted-foreground lg:inline-flex"
+                >
+                  {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{collapsed ? '展开导航' : '收起导航'}</TooltipContent>
+            </Tooltip>
+            <div className="min-w-0">{breadcrumb}</div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {authBadge && (
+              <span
+                data-testid={authBadge.testId}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-supporting font-medium',
+                  authBadge.tone === 'warning'
+                    ? 'border-warning/25 bg-warning-soft text-warning'
+                    : authBadge.tone === 'neutral'
+                      ? 'border-border bg-neutral-soft text-neutral'
+                      : 'border-success/25 bg-success-soft text-success'
+                )}
+              >
+                <span
+                  className={cn(
+                    'size-1.5 rounded-full',
+                    authBadge.tone === 'warning'
+                      ? 'bg-warning'
+                      : authBadge.tone === 'neutral'
+                        ? 'bg-neutral'
+                        : 'bg-success'
+                  )}
+                  aria-hidden="true"
+                />
+                {authBadge.label}
+              </span>
+            )}
+            {headerRight}
+          </div>
+        </header>
+
+        {scrollStage ? (
+          <ScrollArea
+            className={cn('min-h-0 flex-1 [--scroll-fade-color:var(--background)]', stageClassName)}
+            contentClassName="flex min-h-full flex-col"
+          >
+            {children}
+          </ScrollArea>
+        ) : (
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', stageClassName)}>
+            {children}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

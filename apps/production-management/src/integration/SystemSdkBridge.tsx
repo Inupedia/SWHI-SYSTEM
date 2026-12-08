@@ -6,6 +6,7 @@ import {
   type SpotlightCommandItem,
   type WorkspaceClient,
 } from '@swhi/system-sdk'
+import { applySystemAppearance, type SystemAppearanceState } from '@swhi/system-ui'
 import { useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
 import { stagePath } from '@/app/utils'
@@ -98,11 +99,8 @@ export function SystemSdkBridge() {
   const lastCommandsRef = useRef<string | null>(null)
 
   useEffect(() => {
-    const applyTheme = (resolvedTheme: 'light' | 'dark', reducedMotion: boolean) => {
-      const root = document.documentElement
-      root.classList.toggle('dark', resolvedTheme === 'dark')
-      root.style.colorScheme = resolvedTheme
-      root.setAttribute('data-reduce-motion', String(reducedMotion))
+    const applyTheme = (state: SystemAppearanceState) => {
+      applySystemAppearance(state)
     }
 
     const inIframe = typeof window !== 'undefined' && window.parent && window.parent !== window
@@ -118,10 +116,11 @@ export function SystemSdkBridge() {
       if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
         const mql = window.matchMedia('(prefers-color-scheme: dark)')
         const syncStandalone = () =>
-          applyTheme(
-            mql.matches ? 'dark' : 'light',
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-          )
+          applyTheme({
+            resolvedTheme: mql.matches ? 'dark' : 'light',
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            fontScale: 'default',
+          })
         syncStandalone()
         mql.addEventListener?.('change', syncStandalone)
         return () => mql.removeEventListener?.('change', syncStandalone)
@@ -164,7 +163,7 @@ export function SystemSdkBridge() {
         clientRef.current = client
         const boot = await client.app.getBootInfo()
         const theme = await client.theme.get()
-        applyTheme(theme.resolvedTheme, theme.reducedMotion)
+        applyTheme(theme)
 
         let userSummary: SdkUserSummary | null = null
         if (boot.capabilities.includes('session:summary')) {
@@ -249,7 +248,7 @@ export function SystemSdkBridge() {
         }
 
         unsubTheme = client.theme.subscribe((next) => {
-          applyTheme(next.resolvedTheme, next.reducedMotion)
+          applyTheme(next)
         })
 
         unsubLifecycle = client.lifecycle.onStateChange((state) => {

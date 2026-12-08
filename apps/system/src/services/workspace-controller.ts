@@ -15,6 +15,7 @@ import {
   type SystemCore,
 } from '@swhi/system-core';
 import { createWebRuntime, type SystemRuntime } from '@swhi/system-runtime';
+import { applySystemAppearance } from '@swhi/system-ui';
 import {
   consumePendingDeepLink as readPendingDeepLink,
   savePendingDeepLink as persistPendingDeepLink,
@@ -275,14 +276,12 @@ export class WorkspaceController {
 
   private applyDomPreferences(prefs: UserPreferences): void {
     const resolved = resolveTheme(prefs.theme);
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', resolved === 'dark');
-      document.documentElement.classList.toggle('swhi-reduce-motion', prefs.accessibility.reduceMotion);
-      document.documentElement.classList.toggle(
-        'swhi-reduce-transparency',
-        prefs.accessibility.reduceTransparency
-      );
-    }
+    applySystemAppearance({
+      resolvedTheme: resolved,
+      reducedMotion: prefs.accessibility.reduceMotion,
+      reducedTransparency: prefs.accessibility.reduceTransparency,
+      fontScale: prefs.fontScale,
+    });
     this.runtime.storage.writeDeviceTheme(prefs.theme);
   }
 
