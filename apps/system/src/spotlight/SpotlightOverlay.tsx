@@ -64,6 +64,7 @@ export const SpotlightOverlay: React.FC = () => {
         workArea: core.getState().workArea,
         activeOverlay: 'spotlight',
         settingsOpen: false,
+        settingsMinimized: false,
         activeContext: null,
         windowCommands,
       }),
@@ -122,6 +123,7 @@ export const SpotlightOverlay: React.FC = () => {
       workArea: core.getState().workArea,
       activeOverlay: 'spotlight',
       settingsOpen: false,
+      settingsMinimized: false,
       activeContext: null,
       windowCommands: {},
     });

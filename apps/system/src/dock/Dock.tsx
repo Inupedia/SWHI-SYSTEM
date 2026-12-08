@@ -43,6 +43,7 @@ export const Dock: React.FC = () => {
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const settingsOpen = useSystemSelector((s) => s.settingsOpen);
+  const settingsMinimized = useSystemSelector((s) => s.settingsMinimized);
 
   const dockEntries = useMemo(
     () =>
@@ -56,12 +57,13 @@ export const Dock: React.FC = () => {
           workArea: core.getState().workArea,
           activeOverlay,
           settingsOpen,
+          settingsMinimized,
           activeContext: null,
           windowCommands: {},
         },
         dockPrefs.pinnedAppIds
       ),
-    [catalog, windows, focusedWindowId, dockPrefs.pinnedAppIds, core, activeOverlay, settingsOpen]
+    [catalog, windows, focusedWindowId, dockPrefs.pinnedAppIds, core, activeOverlay, settingsOpen, settingsMinimized]
   );
 
   const [hovered, setHovered] = useState(false);
@@ -316,7 +318,15 @@ export const Dock: React.FC = () => {
           running={settingsOpen}
           bounceToken={bounceTokens.__settings ?? 0}
           testId="dock-settings"
-          onClick={() => core.setSettingsOpen(!settingsOpen)}
+          onClick={() => {
+            if (!settingsOpen) {
+              core.setSettingsOpen(true);
+            } else if (settingsMinimized) {
+              core.setSettingsMinimized(false);
+            } else {
+              core.setSettingsMinimized(true);
+            }
+          }}
         />
       </nav>
 

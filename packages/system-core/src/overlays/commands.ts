@@ -5,6 +5,7 @@ export interface OverlayCommands {
   setOverlay(overlay: OverlayKind): CommandResult;
   toggleOverlay(overlay: Exclude<OverlayKind, 'none'>): CommandResult;
   setSettingsOpen(open: boolean): CommandResult;
+  setSettingsMinimized(minimized: boolean): CommandResult;
 }
 
 export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands {
@@ -25,7 +26,14 @@ export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands 
     },
 
     setSettingsOpen(open) {
-      store.setState({ settingsOpen: open });
+      store.setState({ settingsOpen: open, settingsMinimized: false });
+      return ok(undefined);
+    },
+
+    setSettingsMinimized(minimized) {
+      const state = store.getState();
+      if (!state.settingsOpen) return ok(undefined);
+      store.setState({ settingsMinimized: minimized });
       return ok(undefined);
     },
   };

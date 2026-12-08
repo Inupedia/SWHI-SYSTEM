@@ -9,7 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@swhi/system-ui';
-import { Maximize2, Minus, X } from '@swhi/system-ui/icons';
+import { BadgeCheck, Maximize2, Minus, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
@@ -25,6 +25,8 @@ export interface WindowFrameProps {
 export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
   const core = useSystemCore();
   const isFocused = useSystemSelector((s) => s.focusedWindowId === win.id);
+  const appEntry = useSystemSelector((s) => s.catalog[win.appId]);
+  const isOfficial = appEntry?.manifest.trustMode === 'trusted_internal';
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [interaction, setInteraction] = useState<'idle' | 'drag' | 'resize'>('idle');
@@ -267,10 +269,9 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
               ? 'var(--swhi-window-shadow)'
               : '0 14px 36px -10px rgba(0, 0, 0, 0.28), 0 0 1px rgba(255, 255, 255, 0.1) inset',
             border: '1px solid var(--swhi-glass-outline)',
-            willChange: 'transform, opacity',
           }}
         >
-          {/* macOS-style Glass Window Chrome */}
+          {/* macOS-style Glass Window Chrome (backdrop blur provided by parent .swhi-window-glass) */}
           <div
             data-testid={`window-titlebar-${win.appId}`}
             onPointerDown={startDrag}
@@ -280,8 +281,6 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
             className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
             style={{
               background: 'var(--swhi-window-chrome)',
-              WebkitBackdropFilter: 'blur(24px) saturate(160%)',
-              backdropFilter: 'blur(24px) saturate(160%)',
             }}
           >
             {/* Subtle top-edge holiday skin shimmer hairline (invisible on default skin) */}
@@ -353,7 +352,19 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
               {win.title}
             </div>
 
-            <div className="w-14" aria-hidden="true" />
+            {isOfficial ? (
+              <span
+                data-testid={`window-official-badge-${win.appId}`}
+                title="InupediaOS · SWHI 官方应用"
+                onPointerDown={(e) => e.stopPropagation()}
+                className="z-10 inline-flex h-[20px] shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-[11px] font-medium leading-none text-primary"
+              >
+                <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>官方</span>
+              </span>
+            ) : (
+              <div className="w-14" aria-hidden="true" />
+            )}
           </div>
 
           {/* Content Slot with Pointer Shield during drag/resize so iframes never steal pointer events */}

@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from '@swhi/system-ui/motion';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
+import { clampWindowBounds } from '@swhi/system-core';
 import {
   AppShellNavItem,
   BrandLogo,
   Button,
-  CloseButton,
   ScrollArea,
   SettingsGroup,
   SettingsRow,
@@ -22,6 +22,7 @@ import type {
   FontScale,
   SurfaceMaterial,
   ThemeMode,
+  WindowBounds,
 } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
 import {
@@ -33,11 +34,14 @@ import {
 } from '@swhi/system-theme';
 import {
   Accessibility,
+  BadgeCheck,
   Check,
   Info,
   LayoutGrid,
   Lock,
   LogOut,
+  Maximize2,
+  Minus,
   Palette,
   PanelBottom,
   RotateCcw,
@@ -47,16 +51,38 @@ import {
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
+import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { resolveEffectiveWidgetCatalog } from '../widgets/widget-registry';
 import { AppearanceLivePreview } from './AppearanceLivePreview';
 
 type SettingsTab = 'appearance' | 'dock' | 'widgets' | 'accessibility' | 'account' | 'about';
+type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+const SETTINGS_MIN_WIDTH = 680;
+const SETTINGS_MIN_HEIGHT = 480;
+
+function computeDefaultSettingsBounds(workArea: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): WindowBounds {
+  const width = Math.min(900, Math.max(SETTINGS_MIN_WIDTH, workArea.width - 32));
+  const height = Math.min(660, Math.max(SETTINGS_MIN_HEIGHT, workArea.height - 40));
+  const x = Math.round(workArea.x + Math.max(16, (workArea.width - width) / 2));
+  const y = Math.round(workArea.y + Math.max(12, (workArea.height - height) / 2));
+  return clampWindowBounds({ x, y, width, height }, workArea, {
+    minWidth: Math.min(SETTINGS_MIN_WIDTH, workArea.width),
+    minHeight: Math.min(SETTINGS_MIN_HEIGHT, workArea.height),
+  });
+}
 
 export const SettingsWindow: React.FC = () => {
   const core = useSystemCore();
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.settingsOpen);
+  const minimized = useSystemSelector((s) => s.settingsMinimized);
+  const workArea = useSystemSelector((s) => s.workArea);
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const revision = useWorkspaceSnapshot((s) => s.preferencesRevision);
@@ -69,16 +95,185 @@ export const SettingsWindow: React.FC = () => {
 
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities | null>(null);
+  const [maximized, setMaximized] = useState(false);
+  const [modeTransitioning, setModeTransitioning] = useState(false);
+  const [normalBounds, setNormalBounds] = useState<WindowBounds>(() =>
+    computeDefaultSettingsBounds(workArea)
+  );
+  const [draftBounds, setDraftBounds] = useState<WindowBounds | null>(null);
+  const [interaction, setInteraction] = useState<'idle' | 'drag' | 'resize'>('idle');
+
+  const dragX = useMotionValue(0);
+  const dragY = useMotionValue(0);
+  const dragMetaRef = useRef<{
+    kind: 'drag' | 'resize';
+    dir?: ResizeDir;
+    startX: number;
+    startY: number;
+    orig: WindowBounds;
+  } | null>(null);
+  const latestBoundsRef = useRef<WindowBounds>(normalBounds);
+  const rafRef = useRef<number | null>(null);
+  const prevOpenRef = useRef(open);
+  const prevMaximizedRef = useRef(maximized);
+
+  const reduceMotion = prefs.accessibility.reduceMotion;
+
+  // Re-center on fresh open (not when un-minimizing)
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (open && !wasOpen) {
+      setMaximized(false);
+      const next = computeDefaultSettingsBounds(core.getState().workArea);
+      setNormalBounds(next);
+      latestBoundsRef.current = next;
+    }
+  }, [open, core]);
+
+  // Smooth maximize/restore geometry transition
+  useLayoutEffect(() => {
+    const prev = prevMaximizedRef.current;
+    prevMaximizedRef.current = maximized;
+    if (prev !== maximized && !reduceMotion) {
+      setModeTransitioning(true);
+      const timer = window.setTimeout(() => setModeTransitioning(false), 280);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [maximized, reduceMotion]);
+
+  // Reset GPU drag offset in lockstep with committed bounds
+  useLayoutEffect(() => {
+    if (interaction === 'idle') {
+      dragX.set(0);
+      dragY.set(0);
+    }
+  }, [normalBounds.x, normalBounds.y, interaction, dragX, dragY]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || minimized) return;
     void workspace.runtime.getCapabilities().then(setCapabilities);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') core.setSettingsOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, workspace, core]);
+  }, [open, minimized, workspace, core]);
+
+  useEffect(() => {
+    if (interaction === 'idle') return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const meta = dragMetaRef.current;
+      if (!meta) return;
+      const dx = e.clientX - meta.startX;
+      const dy = e.clientY - meta.startY;
+      const currentWorkArea = core.getState().workArea;
+
+      if (meta.kind === 'drag') {
+        const clamped = clampWindowBounds(
+          {
+            ...meta.orig,
+            x: meta.orig.x + dx,
+            y: meta.orig.y + dy,
+          },
+          currentWorkArea,
+          { minWidth: SETTINGS_MIN_WIDTH, minHeight: SETTINGS_MIN_HEIGHT }
+        );
+        latestBoundsRef.current = clamped;
+        dragX.set(clamped.x - meta.orig.x);
+        dragY.set(clamped.y - meta.orig.y);
+        return;
+      }
+
+      const dir = meta.dir!;
+      let { x, y, width, height } = meta.orig;
+      if (dir.includes('e')) width = Math.max(SETTINGS_MIN_WIDTH, meta.orig.width + dx);
+      if (dir.includes('s')) height = Math.max(SETTINGS_MIN_HEIGHT, meta.orig.height + dy);
+      if (dir.includes('w')) {
+        const proposedW = Math.max(SETTINGS_MIN_WIDTH, meta.orig.width - dx);
+        x = meta.orig.x + (meta.orig.width - proposedW);
+        width = proposedW;
+      }
+      if (dir.includes('n')) {
+        const proposedH = Math.max(SETTINGS_MIN_HEIGHT, meta.orig.height - dy);
+        y = Math.max(currentWorkArea.y, meta.orig.y + (meta.orig.height - proposedH));
+        height = meta.orig.y + meta.orig.height - y;
+      }
+      latestBoundsRef.current = { x, y, width, height };
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = null;
+          setDraftBounds({ ...latestBoundsRef.current });
+        });
+      }
+    };
+
+    const handlePointerUp = () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (dragMetaRef.current) {
+        setNormalBounds({ ...latestBoundsRef.current });
+      }
+      dragMetaRef.current = null;
+      setDraftBounds(null);
+      setInteraction('idle');
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [interaction, core, dragX, dragY]);
+
+  const activeBounds: WindowBounds = maximized
+    ? {
+        x: workArea.x,
+        y: workArea.y,
+        width: workArea.width,
+        height: workArea.height,
+      }
+    : (draftBounds ?? normalBounds);
+
+  const startDrag = (e: React.PointerEvent) => {
+    if (e.button !== 0 || maximized) return;
+    e.preventDefault();
+    latestBoundsRef.current = normalBounds;
+    dragMetaRef.current = {
+      kind: 'drag',
+      startX: e.clientX,
+      startY: e.clientY,
+      orig: { ...normalBounds },
+    };
+    setInteraction('drag');
+  };
+
+  const startResize = (dir: ResizeDir) => (e: React.PointerEvent) => {
+    if (e.button !== 0 || maximized) return;
+    e.stopPropagation();
+    e.preventDefault();
+    latestBoundsRef.current = normalBounds;
+    dragMetaRef.current = {
+      kind: 'resize',
+      dir,
+      startX: e.clientX,
+      startY: e.clientY,
+      orig: { ...normalBounds },
+    };
+    setInteraction('resize');
+  };
+
+  const geometryTransition =
+    !reduceMotion && interaction === 'idle' && modeTransitioning
+      ? 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease, box-shadow 200ms ease'
+      : undefined;
 
   const toggleWidget = (widgetId: string) => {
     workspace.updatePreferences((prev) => {
@@ -127,65 +322,125 @@ export const SettingsWindow: React.FC = () => {
       {open && (
         <motion.div
           key="settings-root"
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 1, transition: { duration: prefs.accessibility.reduceMotion ? 0.01 : 0.18 } }}
-          className="pointer-events-none fixed inset-0 z-[560] flex items-center justify-center p-4"
+          className={maximized ? 'p-1.5' : undefined}
+          style={{
+            position: 'fixed',
+            left: activeBounds.x,
+            top: activeBounds.y,
+            width: activeBounds.width,
+            height: activeBounds.height,
+            zIndex: 560,
+            x: dragX,
+            y: dragY,
+            transition: geometryTransition,
+            pointerEvents: minimized ? 'none' : 'auto',
+            willChange: interaction === 'drag' ? 'transform' : undefined,
+          }}
         >
-          <motion.div
+          <motion.section
             role="dialog"
             aria-modal="false"
             aria-label="系统设置"
+            aria-hidden={minimized ? 'true' : undefined}
             data-testid="settings-window"
-            initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, scale: 0.93, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={
-              prefs.accessibility.reduceMotion
-                ? undefined
-                : { opacity: 0, scale: 0.94, y: 10, transition: { duration: 0.15, ease: EASE_APPLE } }
+            data-window-mode={minimized ? 'minimized' : maximized ? 'maximized' : 'normal'}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 20 }}
+            animate={
+              minimized
+                ? {
+                    opacity: 0,
+                    scale: 0.28,
+                    y: 300,
+                    transition: pickTransition(reduceMotion, { duration: 0.32, ease: EASE_GENIE }),
+                  }
+                : { opacity: 1, scale: 1, y: 0 }
             }
-            transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_WINDOW)}
+            exit={
+              reduceMotion
+                ? undefined
+                : { opacity: 0, scale: 0.92, y: 12, transition: { duration: 0.16, ease: EASE_APPLE } }
+            }
+            transition={pickTransition(reduceMotion, SPRING_WINDOW)}
             style={{
+              transformOrigin: 'center bottom',
               boxShadow: 'var(--swhi-window-shadow)',
               border: '1px solid var(--swhi-glass-outline)',
             }}
-            className="swhi-window-glass pointer-events-auto flex h-[min(660px,calc(100vh-100px))] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl text-foreground"
+            className="swhi-window-glass relative flex h-full w-full flex-col overflow-hidden rounded-2xl text-foreground"
           >
-            {/* macOS 26 Title Bar */}
+            {/* Unified macOS 26 Window Title Bar (matches WindowFrame 1:1) */}
             <div
-              className="relative flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
+              data-testid="settings-window-titlebar"
+              onPointerDown={startDrag}
+              onDoubleClick={() => setMaximized((m) => !m)}
+              className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
               style={{
                 background: 'var(--swhi-window-chrome)',
-                WebkitBackdropFilter: 'blur(24px) saturate(160%)',
-                backdropFilter: 'blur(24px) saturate(160%)',
               }}
             >
               <div
                 aria-hidden="true"
                 className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
               />
-              <div className="group/lights flex items-center gap-2">
+              {/* Full 3-button macOS traffic lights matching WindowFrame */}
+              <div
+                className="group/lights z-10 flex items-center gap-2"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
                   aria-label="关闭系统设置"
+                  data-testid="settings-window-close"
                   onClick={() => core.setSettingsOpen(false)}
-                  className="-m-1.5 flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ background: 'var(--swhi-traffic-red)' }}
                 >
-                  <span
-                    className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 group-hover/lights:scale-110 active:scale-95"
-                    style={{ background: 'var(--swhi-traffic-red)' }}
-                  >
-                    <X
-                      className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                      strokeWidth={2.5}
-                    />
-                  </span>
+                  <X
+                    className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                    strokeWidth={2.5}
+                  />
                 </button>
-                <span className="ml-2 text-control font-semibold text-foreground">系统设置</span>
+
+                <button
+                  type="button"
+                  aria-label="最小化系统设置"
+                  data-testid="settings-window-minimize"
+                  onClick={() => core.setSettingsMinimized(true)}
+                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ background: 'var(--swhi-traffic-yellow)' }}
+                >
+                  <Minus
+                    className="h-2 w-2 text-[#704000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                    strokeWidth={2.5}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  aria-label={maximized ? '还原系统设置' : '最大化系统设置'}
+                  data-testid="settings-window-maximize"
+                  onClick={() => setMaximized((m) => !m)}
+                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ background: 'var(--swhi-traffic-green)' }}
+                >
+                  <Maximize2
+                    className="h-2 w-2 text-[#004d00] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                    strokeWidth={2.5}
+                  />
+                </button>
               </div>
 
-              <div className="flex items-center gap-2 text-supporting text-muted-foreground">
-                <span className="tabular">
+              {/* Centered Window Title */}
+              <div className="pointer-events-none absolute left-1/2 max-w-[50%] -translate-x-1/2 truncate text-supporting font-semibold text-foreground">
+                系统设置
+              </div>
+
+              {/* Right: Sync Status + Official Badge (no duplicate close button) */}
+              <div
+                className="z-10 flex items-center gap-2 text-supporting text-muted-foreground"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span className="hidden text-[11px] tabular sm:inline">
                   v{revision} ·{' '}
                   {prefSync === 'saving'
                     ? '保存中…'
@@ -195,12 +450,14 @@ export const SettingsWindow: React.FC = () => {
                         ? '存在冲突'
                         : '已同步'}
                 </span>
-                <CloseButton
-                  size="md"
-                  className="min-h-7 min-w-7"
-                  aria-label="关闭设置窗口"
-                  onClick={() => core.setSettingsOpen(false)}
-                />
+                <span
+                  data-testid="window-official-badge-settings"
+                  title="InupediaOS 官方系统组件"
+                  className="inline-flex h-[20px] shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-[11px] font-medium leading-none text-primary"
+                >
+                  <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>官方</span>
+                </span>
               </div>
             </div>
 
@@ -931,7 +1188,21 @@ export const SettingsWindow: React.FC = () => {
                 </main>
               </ScrollArea>
             </div>
-          </motion.div>
+
+            {/* 8-Edge & Corner Resize Handles (matching WindowFrame) */}
+            {!maximized && (
+              <>
+                <div onPointerDown={startResize('n')} className="absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize" />
+                <div onPointerDown={startResize('s')} className="absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize" />
+                <div onPointerDown={startResize('w')} className="absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize" />
+                <div onPointerDown={startResize('e')} className="absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize" />
+                <div onPointerDown={startResize('nw')} className="absolute left-0 top-0 h-3 w-3 cursor-nwse-resize" />
+                <div onPointerDown={startResize('ne')} className="absolute right-0 top-0 h-3 w-3 cursor-nesw-resize" />
+                <div onPointerDown={startResize('sw')} className="absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize" />
+                <div onPointerDown={startResize('se')} className="absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize" />
+              </>
+            )}
+          </motion.section>
         </motion.div>
       )}
     </AnimatePresence>

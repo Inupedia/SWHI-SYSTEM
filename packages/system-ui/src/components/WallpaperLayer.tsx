@@ -214,12 +214,25 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
   className,
 }) => {
   const gradId = React.useId().replace(/:/g, '');
-  const activeId = getWallpaperById(wallpaperId).id;
+  const activeWp = getWallpaperById(wallpaperId);
+  const [prevWp, setPrevWp] = React.useState<WallpaperDefinition | null>(null);
+  const currentRef = React.useRef<WallpaperDefinition>(activeWp);
+
+  React.useEffect(() => {
+    if (currentRef.current.id === activeWp.id) return;
+    const outgoing = currentRef.current;
+    currentRef.current = activeWp;
+    setPrevWp(outgoing);
+    const timer = window.setTimeout(() => setPrevWp(null), 460);
+    return () => window.clearTimeout(timer);
+  }, [activeWp]);
+
+  const layers = prevWp && prevWp.id !== activeWp.id ? [prevWp, activeWp] : [activeWp];
 
   return (
     <div
       className={className}
-      data-wallpaper-id={activeId}
+      data-wallpaper-id={activeWp.id}
       style={{
         position: 'absolute',
         inset: 0,
@@ -229,8 +242,8 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
       }}
       aria-hidden="true"
     >
-      {WALLPAPER_CATALOG.map((wp) => {
-        const active = wp.id === activeId;
+      {layers.map((wp) => {
+        const active = wp.id === activeWp.id;
         return (
           <div
             key={wp.id}

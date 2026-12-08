@@ -51,15 +51,23 @@
   --swhi-traffic-inactive: rgba(255, 255, 255, 0.22);
 }
 
+.swhi-menubar-glass {
+  background: var(--swhi-menubar-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  isolation: isolate;
+}
+
 .swhi-glass {
   background: var(--swhi-glass);
   -webkit-backdrop-filter: blur(28px) saturate(175%);
   backdrop-filter: blur(28px) saturate(175%);
+  isolation: isolate;
   border: 1px solid var(--swhi-glass-border);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.05),
     0 10px 26px -6px rgba(15, 23, 42, 0.14),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
   transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
 }
 
@@ -67,12 +75,19 @@
   background: rgba(255, 255, 255, 0.8);
   -webkit-backdrop-filter: blur(26px) saturate(175%);
   backdrop-filter: blur(26px) saturate(175%);
+  isolation: isolate;
+  backface-visibility: hidden;
   border: 1px solid rgba(255, 255, 255, 0.56);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.05),
     0 8px 24px -6px rgba(15, 23, 42, 0.14),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.65);
-  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease, box-shadow 220ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 180ms ease,
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark .swhi-widget-glass {
@@ -81,18 +96,36 @@
   box-shadow:
     0 2px 6px rgba(0, 0, 0, 0.22),
     0 14px 30px -10px rgba(0, 0, 0, 0.4),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .swhi-widget-glass[data-interactive='true']:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 2px 6px rgba(15, 23, 42, 0.08),
+      0 14px 32px -8px rgba(15, 23, 42, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+
+  .dark .swhi-widget-glass[data-interactive='true']:hover {
+    box-shadow:
+      0 4px 10px rgba(0, 0, 0, 0.28),
+      0 18px 38px -10px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
 }
 
 .swhi-glass-strong {
   background: var(--swhi-glass-strong);
   -webkit-backdrop-filter: blur(36px) saturate(180%);
   backdrop-filter: blur(36px) saturate(180%);
+  isolation: isolate;
   border: 1px solid var(--swhi-glass-border);
   box-shadow:
     0 4px 12px rgba(15, 23, 42, 0.1),
     0 20px 48px -12px rgba(15, 23, 42, 0.24),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
   transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
 }
 
@@ -100,6 +133,7 @@
   background: var(--swhi-window-surface);
   -webkit-backdrop-filter: blur(48px) saturate(190%);
   backdrop-filter: blur(48px) saturate(190%);
+  isolation: isolate;
 }
 
 /* Theme Engine Shell Hairline & Surface Material Modes */
@@ -113,11 +147,24 @@ html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-windo
   backdrop-filter: blur(16px) saturate(125%);
 }
 
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-menubar-glass {
+  background: color-mix(in oklab, var(--background) 90%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
 html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass,
 html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass-strong {
   background: color-mix(in oklab, var(--popover) 92%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
   backdrop-filter: blur(14px) saturate(120%);
+}
+
+html[data-material="solid"] .swhi-menubar-glass,
+.swhi-reduce-transparency .swhi-menubar-glass {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--background) !important;
 }
 
 html[data-material="solid"] .swhi-glass,
