@@ -7,6 +7,27 @@ import {
   type WorkspaceClient,
 } from '@swhi/system-sdk';
 import {
+  Badge,
+  Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Input,
+  SegmentedControl,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@swhi/system-ui';
+import {
   BookOpen,
   Briefcase,
   Building2,
@@ -157,11 +178,6 @@ export const App: React.FC = () => {
   const [renameValue, setRenameValue] = useState('');
   const [shareTarget, setShareTarget] = useState<FileNode | null>(null);
   const [shareLogin, setShareLogin] = useState('');
-  const [contextMenu, setContextMenu] = useState<{
-    node: FileNode;
-    x: number;
-    y: number;
-  } | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const localFallbackInputRef = useRef<HTMLInputElement>(null);
@@ -398,14 +414,6 @@ export const App: React.FC = () => {
     const t = window.setTimeout(() => setSearchQuery(searchInput), 220);
     return () => window.clearTimeout(t);
   }, [searchInput]);
-
-  // Close context menu on click outside
-  useEffect(() => {
-    if (!contextMenu) return;
-    const onDown = () => setContextMenu(null);
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [contextMenu]);
 
   const currentLocation = useMemo(
     () =>
@@ -725,6 +733,73 @@ export const App: React.FC = () => {
     );
   }
 
+  const renderNodeContextMenu = (node: FileNode) => (
+    <ContextMenuContent>
+      {node.kind === 'file' && (
+        <ContextMenuItem onSelect={() => openRemotePreview(node)}>
+          <Eye />
+          快速预览
+          <ContextMenuShortcut>Space</ContextMenuShortcut>
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem onSelect={() => void handleToggleFavorite(node)}>
+        <Star className={node.isFavorite ? 'fill-amber-400 text-amber-400' : ''} />
+        {node.isFavorite ? '取消收藏' : '加入收藏'}
+      </ContextMenuItem>
+      <ContextMenuItem
+        onSelect={() => {
+          void navigator.clipboard
+            ?.writeText(JSON.stringify(node.resourceRef, null, 2))
+            .then(() => showToast('已复制标准 ResourceRef'))
+            .catch(() => {});
+        }}
+      >
+        <Copy />
+        复制资源引用
+      </ContextMenuItem>
+      <ContextMenuItem
+        onSelect={() => {
+          setShareTarget(node);
+          setShareLogin('');
+        }}
+      >
+        <Share2 />
+        共享给同事…
+      </ContextMenuItem>
+      {node.kind === 'file' && (
+        <ContextMenuItem
+          onSelect={() => {
+            const a = document.createElement('a');
+            a.href = getFileContentUrl(node.id, true);
+            a.download = node.name;
+            a.click();
+          }}
+        >
+          <Download />
+          下载到本地
+        </ContextMenuItem>
+      )}
+      {!node.readOnly && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            onSelect={() => {
+              setRenameTarget(node);
+              setRenameValue(node.name);
+            }}
+          >
+            <Pencil />
+            重命名…
+          </ContextMenuItem>
+          <ContextMenuItem destructive onSelect={() => void handleTrashOrPurge(node, false)}>
+            <Trash2 />
+            移至回收站
+          </ContextMenuItem>
+        </>
+      )}
+    </ContextMenuContent>
+  );
+
   return (
     <div
       data-testid="files-app-root"
@@ -775,30 +850,27 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Left macOS Finder Sidebar */}
-      <aside className="flex w-[224px] shrink-0 flex-col border-r border-border bg-sidebar">
-        <div className="flex h-12 items-center justify-between border-b border-border px-3.5">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
+      {/* Left macOS Sidebar (240px per S01 DESIGN.md) */}
+      <aside className="flex w-[240px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+        <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-soft">
               <FolderOpen className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-xs font-semibold leading-tight">文件资源</div>
-              <div className="text-[10px] text-muted-foreground">InupediaOS VFS</div>
+              <div className="text-[13px] font-semibold leading-tight">文件资源</div>
+              <div className="text-[11px] text-muted-foreground">InupediaOS VFS</div>
             </div>
           </div>
-          <span
-            data-testid="files-auth-badge"
-            className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-success"
-          >
+          <Badge data-testid="files-auth-badge" variant="success">
             已认证
-          </span>
+          </Badge>
         </div>
 
-        <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3 text-xs">
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-3.5 text-[13px]">
           {/* 常用位置 */}
           <div>
-            <div className="mb-1 px-2 text-[10px] font-semibold tracking-wider text-muted-foreground">
+            <div className="mb-1.5 px-2.5 text-[11px] font-medium text-muted-foreground">
               常用位置
             </div>
             <div className="space-y-0.5">
@@ -821,13 +893,13 @@ export const App: React.FC = () => {
                       setParentId(null);
                       setSelectedId(null);
                     }}
-                    className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium transition-colors ${
+                    className={`app-press-row flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left font-medium ${
                       active
-                        ? 'bg-accent text-accent-foreground'
-                        : 'text-foreground hover:bg-surface-secondary'
+                        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                        : 'text-sidebar-foreground hover:bg-muted/70'
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                    <Icon className="h-4 w-4 shrink-0 opacity-80" />
                     <span className="truncate">{label}</span>
                   </button>
                 );
@@ -837,7 +909,7 @@ export const App: React.FC = () => {
 
           {/* 企业空间 */}
           <div>
-            <div className="mb-1 px-2 text-[10px] font-semibold tracking-wider text-muted-foreground">
+            <div className="mb-1.5 px-2.5 text-[11px] font-medium text-muted-foreground">
               企业空间
             </div>
             <div className="space-y-0.5">
@@ -853,18 +925,20 @@ export const App: React.FC = () => {
                       setParentId(null);
                       setSelectedId(null);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium transition-colors ${
+                    className={`app-press-row flex w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left font-medium ${
                       active
-                        ? 'bg-accent text-accent-foreground'
-                        : 'text-foreground hover:bg-surface-secondary'
+                        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                        : 'text-sidebar-foreground hover:bg-muted/70'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <SpaceGlyph category={loc.category} />
                       <span className="truncate">{loc.name}</span>
                     </span>
                     {typeof loc.itemCount === 'number' && loc.itemCount > 0 && (
-                      <span className="text-[10px] text-muted-foreground">{loc.itemCount}</span>
+                      <span className="tabular text-[11px] text-muted-foreground">
+                        {loc.itemCount}
+                      </span>
                     )}
                   </button>
                 );
@@ -874,8 +948,8 @@ export const App: React.FC = () => {
 
           {/* 位置 Locations */}
           <div>
-            <div className="mb-1 px-2 text-[10px] font-semibold tracking-wider text-muted-foreground">
-              位置 Locations
+            <div className="mb-1.5 px-2.5 text-[11px] font-medium text-muted-foreground">
+              位置
             </div>
             <div className="space-y-0.5">
               {externalLocations.map((loc) => {
@@ -890,19 +964,19 @@ export const App: React.FC = () => {
                       setParentId(null);
                       setSelectedId(null);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium transition-colors ${
+                    className={`app-press-row flex w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left font-medium ${
                       active
-                        ? 'bg-accent text-accent-foreground'
-                        : 'text-foreground hover:bg-surface-secondary'
+                        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                        : 'text-sidebar-foreground hover:bg-muted/70'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <SpaceGlyph category={loc.category} />
                       <span className="truncate">{loc.name}</span>
                     </span>
-                    <span className="rounded bg-surface-secondary px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                    <Badge variant="neutral" className="px-1.5 py-0 text-[10px]">
                       只读
-                    </span>
+                    </Badge>
                   </button>
                 );
               })}
@@ -914,18 +988,18 @@ export const App: React.FC = () => {
                   setSection({ kind: 'local' });
                   setSelectedId(null);
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium transition-colors ${
+                className={`app-press-row flex w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left font-medium ${
                   section.kind === 'local'
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-foreground hover:bg-surface-secondary'
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                    : 'text-sidebar-foreground hover:bg-muted/70'
                 }`}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Laptop className="h-4 w-4 text-slate-500" />
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Laptop className="h-4 w-4 text-muted-foreground" />
                   <span className="truncate">本地电脑</span>
                 </span>
                 {localMount && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" title="已授权目录" />
+                  <span className="h-2 w-2 rounded-full bg-success" title="已授权目录" />
                 )}
               </button>
             </div>
@@ -933,11 +1007,11 @@ export const App: React.FC = () => {
         </nav>
 
         {/* Signed-in Employee Footer */}
-        <div className="border-t border-border px-3 py-2.5 text-[11px]">
+        <div className="border-t border-sidebar-border px-4 py-3 text-xs">
           <div className="truncate font-medium text-foreground">
             {userSummary?.displayName ?? '当前员工'}
           </div>
-          <div className="truncate text-[10px] text-muted-foreground">
+          <div className="truncate text-[11px] text-muted-foreground">
             {userSummary?.login ?? ''} · SWHI 统一认证
           </div>
         </div>
@@ -945,16 +1019,16 @@ export const App: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="relative flex min-w-0 flex-1 flex-col bg-canvas">
-        {/* Top Finder Toolbar */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4">
+        {/* Top Finder Toolbar (56px per S01 DESIGN.md) */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-sm">
           {/* Breadcrumbs */}
-          <div className="flex min-w-0 items-center gap-1 text-xs font-medium">
+          <div className="flex min-w-0 items-center gap-1 text-[13px] font-medium">
             {section.kind === 'local' ? (
               <>
                 <button
                   type="button"
                   onClick={() => setLocalFolderPath('')}
-                  className="rounded px-1.5 py-1 hover:bg-surface-secondary"
+                  className="rounded-[8px] px-2 py-1 transition-colors hover:bg-muted/75"
                 >
                   本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
                 </button>
@@ -965,11 +1039,11 @@ export const App: React.FC = () => {
                     const targetPath = arr.slice(0, idx + 1).join('/');
                     return (
                       <React.Fragment key={targetPath}>
-                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                         <button
                           type="button"
                           onClick={() => setLocalFolderPath(targetPath)}
-                          className="rounded px-1.5 py-1 hover:bg-surface-secondary"
+                          className="rounded-[8px] px-2 py-1 transition-colors hover:bg-muted/75"
                         >
                           {seg}
                         </button>
@@ -980,7 +1054,9 @@ export const App: React.FC = () => {
             ) : (
               breadcrumbs.map((crumb, idx) => (
                 <React.Fragment key={`${crumb.id ?? 'root'}-${idx}`}>
-                  {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                  {idx > 0 && (
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -989,8 +1065,10 @@ export const App: React.FC = () => {
                         setSelectedId(null);
                       }
                     }}
-                    className={`truncate rounded px-1.5 py-1 transition-colors hover:bg-surface-secondary ${
-                      idx === breadcrumbs.length - 1 ? 'font-semibold text-foreground' : 'text-muted-foreground'
+                    className={`truncate rounded-[8px] px-2 py-1 transition-colors hover:bg-muted/75 ${
+                      idx === breadcrumbs.length - 1
+                        ? 'font-semibold text-foreground'
+                        : 'text-muted-foreground'
                     }`}
                   >
                     {crumb.name}
@@ -1000,144 +1078,153 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {/* Search, View Switcher, Actions */}
+          {/* Search, Radix Sort Select, Segmented View Switcher, Actions */}
           <div className="flex items-center gap-2">
-            <div className="relative hidden w-48 sm:block">
+            <div className="relative hidden w-52 sm:block">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
+              <Input
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="搜索文件名…"
-                className="h-8 w-full rounded-lg border border-input bg-surface-secondary pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                className="h-8 pl-8 pr-3 text-[13px]"
               />
             </div>
 
             {section.kind !== 'local' && (
-              <select
-                aria-label="排序方式"
+              <Select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'name' | 'updated' | 'size')}
-                className="hidden h-8 rounded-lg border border-border bg-surface px-2 text-xs text-foreground md:block"
+                onValueChange={(val) => setSortBy(val as 'name' | 'updated' | 'size')}
               >
-                <option value="name">按名称</option>
-                <option value="updated">按更新时间</option>
-                <option value="size">按大小</option>
-              </select>
+                <SelectTrigger
+                  size="sm"
+                  aria-label="排序方式"
+                  data-testid="files-sort-select"
+                  className="hidden w-[124px] md:inline-flex"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="name">按名称</SelectItem>
+                  <SelectItem value="updated">按更新时间</SelectItem>
+                  <SelectItem value="size">按大小</SelectItem>
+                </SelectContent>
+              </Select>
             )}
 
-            <div className="flex items-center rounded-lg border border-border bg-surface-secondary p-0.5">
-              {(
-                [
-                  { id: 'list', label: '列表', Icon: List },
-                  { id: 'grid', label: '图标', Icon: LayoutGrid },
-                  { id: 'split', label: '分栏', Icon: Columns },
-                ] as const
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  title={label}
-                  onClick={() => setViewMode(id)}
-                  className={`rounded-md p-1.5 transition-colors ${
-                    viewMode === id
-                      ? 'bg-surface text-primary shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="切换文件视图"
+              value={viewMode}
+              onValueChange={setViewMode}
+              options={[
+                { value: 'list', label: '列表', icon: <List className="h-3.5 w-3.5" />, iconOnly: true },
+                {
+                  value: 'grid',
+                  label: '图标',
+                  icon: <LayoutGrid className="h-3.5 w-3.5" />,
+                  iconOnly: true,
+                },
+                {
+                  value: 'split',
+                  label: '分栏',
+                  icon: <Columns className="h-3.5 w-3.5" />,
+                  iconOnly: true,
+                },
+              ]}
+            />
 
             {section.kind === 'location' && currentLocation?.mode === 'external_ro' && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 data-testid="nas-sync-button"
                 disabled={syncingNas}
                 onClick={() => void handleSyncNas(currentLocation.id)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium hover:bg-surface-secondary disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncingNas ? 'animate-spin' : ''}`} />
                 同步 NAS
-              </button>
+              </Button>
             )}
 
             {canWriteHere && (
               <>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   data-testid="btn-new-folder"
                   onClick={() => setFolderDialogOpen(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium hover:bg-surface-secondary"
                 >
                   <FolderPlus className="h-3.5 w-3.5" />
                   <span className="hidden lg:inline">新建文件夹</span>
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="default"
+                  size="sm"
                   data-testid="btn-upload-file"
                   onClick={() => uploadInputRef.current?.click()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white shadow-sm hover:opacity-90"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>上传</span>
-                </button>
+                </Button>
               </>
             )}
 
             {selectedNode && selectedNode.kind === 'file' && (
-              <button
+              <Button
                 type="button"
+                variant="accent"
+                size="sm"
                 data-testid="btn-quicklook"
                 onClick={() => openRemotePreview(selectedNode)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/40 bg-accent px-2.5 text-xs font-medium text-accent-foreground hover:opacity-90"
               >
                 <Eye className="h-3.5 w-3.5" />
                 快速预览
-              </button>
+              </Button>
             )}
           </div>
         </header>
 
         {/* Body: Local Computer OR Remote VFS Listing (+ optional Split Inspector) */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <main className="min-w-0 flex-1 overflow-y-auto p-4">
+          <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
             {dragOver && (
-              <div className="mb-3 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-accent/60 py-6 text-xs font-medium text-accent-foreground">
+              <div className="mb-4 flex items-center justify-center rounded-[16px] border-2 border-dashed border-primary bg-accent/65 py-6 text-[13px] font-medium text-accent-foreground">
                 松开鼠标即可将文件流式上传到当前目录
               </div>
             )}
 
             {errorMsg && (
-              <div className="mb-3 rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-xs text-danger">
+              <div className="mb-4 rounded-[12px] border border-danger/30 bg-danger-soft px-4 py-2.5 text-[13px] text-danger">
                 {errorMsg}
               </div>
             )}
 
             {section.kind === 'local' ? (
               !localMount ? (
-                <div className="mx-auto mt-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
+                <div className="mx-auto mt-12 flex max-w-lg flex-col items-center rounded-[16px] border border-border bg-card p-8 text-center shadow-soft">
+                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-[16px] bg-accent text-accent-foreground">
                     <Laptop className="h-6 w-6" />
                   </div>
-                  <h2 className="text-sm font-semibold text-foreground">访问本地电脑文件夹</h2>
-                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  <h2 className="text-[15px] font-semibold text-foreground">访问本地电脑文件夹</h2>
+                  <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                     仅读取您主动授权的本地目录，支持直接 Quick Look 预览本地 PDF、图片、Markdown、CSV 与 JSON，
-                    <strong className="text-foreground">文件原件不会上传到服务器</strong>。
+                    <strong className="font-medium text-foreground">文件原件不会上传到服务器</strong>。
                   </p>
-                  <button
+                  <Button
                     type="button"
                     data-testid="btn-authorize-local-dir"
                     onClick={() => void handleConnectLocalDirectory()}
-                    className="mt-5 inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-medium text-white shadow-sm hover:opacity-90"
+                    className="mt-5"
                   >
                     <FolderOpen className="h-4 w-4" />
                     {supportsNativeDirectoryPicker()
                       ? '授权打开本地文件夹（File System Access API）'
                       : '选择本地文件夹浏览（兼容模式 · 原件不上传）'}
-                  </button>
-                  <p className="mt-3 text-[11px] text-muted-foreground">
+                  </Button>
+                  <p className="mt-3 text-xs text-muted-foreground">
                     {supportsNativeDirectoryPicker()
                       ? '当前浏览器支持原生目录句柄授权。'
                       : '当前为局域网 HTTP 或非 Chromium 浏览器，自动采用目录选择兼容模式。'}
@@ -1145,39 +1232,40 @@ export const App: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-4 py-2.5 text-xs">
+                  <div className="flex items-center justify-between rounded-[12px] border border-border bg-card px-4 py-2.5 text-[13px] shadow-soft">
                     <span className="text-muted-foreground">
-                      已载入本地目录 <strong className="text-foreground">{localMount.rootName}</strong>（
+                      已载入本地目录 <strong className="font-medium text-foreground">{localMount.rootName}</strong>（
                       {localMount.mode === 'fs_access_api' ? '原生目录授权' : '目录兼容视图'} · 原件保留在本地）
                     </span>
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
+                      size="xs"
                       onClick={() => void handleConnectLocalDirectory()}
-                      className="text-xs font-medium text-primary hover:underline"
                     >
                       更换目录
-                    </button>
+                    </Button>
                   </div>
-                  <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-border bg-surface-secondary text-[11px] text-muted-foreground">
+                  <div className="overflow-hidden rounded-[16px] border border-border bg-card shadow-soft">
+                    <table className="w-full text-left text-[13px]">
+                      <thead className="sticky top-0 z-10 border-b border-border/80 bg-surface-secondary/95 text-xs text-muted-foreground backdrop-blur-sm">
                         <tr>
-                          <th className="px-4 py-2.5 font-medium">名称</th>
-                          <th className="w-24 px-3 py-2.5 font-medium">来源</th>
-                          <th className="w-24 px-3 py-2.5 font-medium">大小</th>
-                          <th className="w-36 px-3 py-2.5 font-medium">修改时间</th>
+                          <th className="h-10 px-4 py-2 font-medium">名称</th>
+                          <th className="h-10 w-24 px-3 py-2 font-medium">来源</th>
+                          <th className="h-10 w-24 px-3 py-2 font-medium">大小</th>
+                          <th className="h-10 w-36 px-3 py-2 font-medium">修改时间</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
+                      <tbody className="divide-y divide-border/70">
                         {localVisibleEntries.map((entry) => (
                           <tr
                             key={entry.id}
                             onClick={() => setSelectedId(entry.id)}
                             onDoubleClick={() => openLocalPreview(entry)}
-                            className={`cursor-pointer transition-colors ${
+                            className={`h-11 cursor-pointer transition-colors ${
                               selectedId === entry.id
-                                ? 'bg-accent text-accent-foreground'
-                                : 'hover:bg-surface-secondary/70'
+                                ? 'bg-accent/70 text-accent-foreground'
+                                : 'hover:bg-surface-secondary/80'
                             }`}
                           >
                             <td className="px-4 py-2.5 font-medium">
@@ -1187,10 +1275,10 @@ export const App: React.FC = () => {
                               </div>
                             </td>
                             <td className="px-3 py-2.5 text-muted-foreground">本地</td>
-                            <td className="px-3 py-2.5 font-mono text-muted-foreground">
+                            <td className="tabular px-3 py-2.5 font-mono text-xs text-muted-foreground">
                               {entry.kind === 'folder' ? '—' : formatBytes(entry.sizeBytes)}
                             </td>
-                            <td className="px-3 py-2.5 text-muted-foreground">
+                            <td className="tabular px-3 py-2.5 text-xs text-muted-foreground">
                               {new Date(entry.updatedAt).toLocaleDateString('zh-CN')}
                             </td>
                           </tr>
@@ -1201,194 +1289,202 @@ export const App: React.FC = () => {
                 </div>
               )
             ) : loading && nodes.length === 0 ? (
-              <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">
+              <div className="flex h-48 items-center justify-center text-[13px] text-muted-foreground">
                 正在加载文件列表…
               </div>
             ) : nodes.length === 0 ? (
-              <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-surface/60 text-center">
+              <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-[16px] border border-dashed border-border bg-card/60 text-center">
                 <Folder className="h-9 w-9 text-muted-foreground/50" />
-                <div className="text-sm font-medium text-foreground">当前目录为空</div>
+                <div className="text-[14px] font-medium text-foreground">当前目录为空</div>
                 <div className="text-xs text-muted-foreground">
                   {canWriteHere ? '点击右上角「新建文件夹」或拖拽文件到此处上传' : '暂无匹配的文件资源'}
                 </div>
               </div>
             ) : viewMode === 'grid' ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                 {nodes.map((node) => {
                   const selected = selectedId === node.id;
                   return (
-                    <div
-                      key={node.id}
-                      data-testid={`file-item-${node.name}`}
-                      onClick={() => setSelectedId(node.id)}
-                      onDoubleClick={() => openRemotePreview(node)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setSelectedId(node.id);
-                        setContextMenu({
-                          node,
-                          x: Math.min(window.innerWidth - 200, e.clientX),
-                          y: Math.min(window.innerHeight - 260, e.clientY),
-                        });
-                      }}
-                      className={`group flex cursor-pointer flex-col items-center rounded-2xl border p-4 text-center transition-all ${
-                        selected
-                          ? 'border-primary bg-accent/80 shadow-sm'
-                          : 'border-border bg-surface hover:border-input hover:shadow-sm'
-                      }`}
-                    >
-                      <div className="relative mb-2.5 flex h-12 w-12 items-center justify-center rounded-xl bg-surface-secondary">
-                        <FileGlyph kind={node.kind} extension={node.extension} className="h-7 w-7" />
-                        {node.isFavorite && (
-                          <Star className="absolute -right-1 -top-1 h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                        )}
-                      </div>
-                      <div className="w-full truncate text-xs font-medium text-foreground">{node.name}</div>
-                      <div className="mt-1 text-[10px] text-muted-foreground">
-                        {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
-                        {node.readOnly ? ' · 只读' : ''}
-                      </div>
-                    </div>
+                    <ContextMenu key={node.id}>
+                      <ContextMenuTrigger asChild>
+                        <div
+                          data-testid={`file-item-${node.name}`}
+                          onClick={() => setSelectedId(node.id)}
+                          onDoubleClick={() => openRemotePreview(node)}
+                          onContextMenu={() => setSelectedId(node.id)}
+                          className={`app-lift group flex cursor-pointer flex-col items-center rounded-[16px] border p-4 text-center ${
+                            selected
+                              ? 'border-primary bg-accent/65'
+                              : 'border-border bg-card hover:border-input'
+                          }`}
+                        >
+                          <div className="relative mb-3 flex h-12 w-12 items-center justify-center rounded-[12px] bg-surface-secondary">
+                            <FileGlyph kind={node.kind} extension={node.extension} className="h-7 w-7" />
+                            {node.isFavorite && (
+                              <Star className="absolute -right-1 -top-1 h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                            )}
+                          </div>
+                          <div className="w-full truncate text-[13px] font-medium text-foreground">
+                            {node.name}
+                          </div>
+                          <div className="tabular mt-1 text-[11px] text-muted-foreground">
+                            {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
+                            {node.readOnly ? ' · 只读' : ''}
+                          </div>
+                        </div>
+                      </ContextMenuTrigger>
+                      {renderNodeContextMenu(node)}
+                    </ContextMenu>
                   );
                 })}
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-surface-secondary text-[11px] text-muted-foreground">
+              <div className="overflow-hidden rounded-[16px] border border-border bg-card shadow-soft">
+                <table className="w-full text-left text-[13px]">
+                  <thead className="sticky top-0 z-10 border-b border-border/80 bg-surface-secondary/95 text-xs text-muted-foreground backdrop-blur-sm">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium">名称</th>
-                      <th className="hidden w-28 px-3 py-2.5 font-medium md:table-cell">大小</th>
-                      <th className="hidden w-28 px-3 py-2.5 font-medium lg:table-cell">类型 / 状态</th>
-                      <th className="hidden w-36 px-3 py-2.5 font-medium sm:table-cell">更新时间</th>
-                      <th className="w-28 px-3 py-2.5 text-right font-medium">操作</th>
+                      <th className="h-10 px-4 py-2 font-medium">名称</th>
+                      <th className="hidden h-10 w-28 px-3 py-2 font-medium md:table-cell">大小</th>
+                      <th className="hidden h-10 w-32 px-3 py-2 font-medium lg:table-cell">类型 / 状态</th>
+                      <th className="hidden h-10 w-36 px-3 py-2 font-medium sm:table-cell">更新时间</th>
+                      <th className="h-10 w-28 px-4 py-2 text-right font-medium">操作</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-border/70">
                     {nodes.map((node) => {
                       const selected = selectedId === node.id;
                       return (
-                        <tr
-                          key={node.id}
-                          data-testid={`file-row-${node.name}`}
-                          onClick={() => setSelectedId(node.id)}
-                          onDoubleClick={() => openRemotePreview(node)}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            setSelectedId(node.id);
-                            setContextMenu({
-                              node,
-                              x: Math.min(window.innerWidth - 200, e.clientX),
-                              y: Math.min(window.innerHeight - 260, e.clientY),
-                            });
-                          }}
-                          className={`cursor-pointer transition-colors ${
-                            selected
-                              ? 'bg-accent text-accent-foreground'
-                              : 'hover:bg-surface-secondary/75'
-                          }`}
-                        >
-                          <td className="px-4 py-2.5 font-medium">
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <FileGlyph kind={node.kind} extension={node.extension} />
-                              <span className="truncate">{node.name}</span>
-                              {node.isFavorite && (
-                                <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                              )}
-                              {node.status === 'missing' && (
-                                <span className="shrink-0 rounded bg-danger/15 px-1.5 py-0.5 text-[10px] text-danger">
-                                  已移动或缺失
-                                </span>
-                              )}
-                              {node.sharedBy && (
-                                <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] text-accent-foreground">
-                                  来自 {node.sharedBy}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="hidden px-3 py-2.5 font-mono text-muted-foreground md:table-cell">
-                            {node.kind === 'folder' ? '—' : formatBytes(node.sizeBytes)}
-                          </td>
-                          <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">
-                            {node.kind === 'folder'
-                              ? '文件夹'
-                              : node.extension
-                                ? node.extension.toUpperCase()
-                                : '文件'}
-                            {node.readOnly ? ' · 只读' : ''}
-                          </td>
-                          <td className="hidden px-3 py-2.5 text-muted-foreground sm:table-cell">
-                            {new Date(node.updatedAt).toLocaleString('zh-CN', {
-                              month: '2-digit',
-                              day: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </td>
-                          <td
-                            className="px-3 py-2.5 text-right"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="inline-flex items-center gap-1">
-                              {node.status === 'trashed' ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    title="恢复"
-                                    onClick={() => void handleRestore(node)}
-                                    className="rounded-md p-1 text-primary hover:bg-surface-secondary"
-                                  >
-                                    <RotateCcw className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title="彻底删除"
-                                    onClick={() => void handleTrashOrPurge(node, true)}
-                                    className="rounded-md p-1 text-danger hover:bg-surface-secondary"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  {node.kind === 'file' && (
-                                    <button
-                                      type="button"
-                                      title="快速预览 (Space)"
-                                      onClick={() => openRemotePreview(node)}
-                                      className="rounded-md p-1 text-muted-foreground hover:bg-surface-secondary hover:text-primary"
-                                    >
-                                      <Eye className="h-3.5 w-3.5" />
-                                    </button>
+                        <ContextMenu key={node.id}>
+                          <ContextMenuTrigger asChild>
+                            <tr
+                              data-testid={`file-row-${node.name}`}
+                              onClick={() => setSelectedId(node.id)}
+                              onDoubleClick={() => openRemotePreview(node)}
+                              onContextMenu={() => setSelectedId(node.id)}
+                              className={`h-11 cursor-pointer transition-colors ${
+                                selected
+                                  ? 'bg-accent/70 text-accent-foreground'
+                                  : 'hover:bg-surface-secondary/80'
+                              }`}
+                            >
+                              <td className="px-4 py-2 font-medium">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <FileGlyph kind={node.kind} extension={node.extension} />
+                                  <span className="truncate">{node.name}</span>
+                                  {node.isFavorite && (
+                                    <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
                                   )}
-                                  <button
-                                    type="button"
-                                    title={node.isFavorite ? '取消收藏' : '收藏'}
-                                    onClick={() => void handleToggleFavorite(node)}
-                                    className="rounded-md p-1 text-muted-foreground hover:bg-surface-secondary hover:text-amber-500"
-                                  >
-                                    <Star
-                                      className={`h-3.5 w-3.5 ${
-                                        node.isFavorite ? 'fill-amber-400 text-amber-400' : ''
-                                      }`}
-                                    />
-                                  </button>
-                                  {!node.readOnly && (
-                                    <button
-                                      type="button"
-                                      title="移至回收站"
-                                      onClick={() => void handleTrashOrPurge(node, false)}
-                                      className="rounded-md p-1 text-muted-foreground hover:bg-surface-secondary hover:text-danger"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
+                                  {node.status === 'missing' && (
+                                    <Badge variant="danger">已移动或缺失</Badge>
                                   )}
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
+                                  {node.sharedBy && (
+                                    <Badge variant="accent">来自 {node.sharedBy}</Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="tabular hidden px-3 py-2 font-mono text-xs text-muted-foreground md:table-cell">
+                                {node.kind === 'folder' ? '—' : formatBytes(node.sizeBytes)}
+                              </td>
+                              <td className="hidden px-3 py-2 text-xs text-muted-foreground lg:table-cell">
+                                <div className="flex items-center gap-1.5">
+                                  <span>
+                                    {node.kind === 'folder'
+                                      ? '文件夹'
+                                      : node.extension
+                                        ? node.extension.toUpperCase()
+                                        : '文件'}
+                                  </span>
+                                  {node.readOnly && (
+                                    <Badge variant="neutral" className="px-1.5 py-0 text-[10px]">
+                                      只读
+                                    </Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="tabular hidden px-3 py-2 text-xs text-muted-foreground sm:table-cell">
+                                {new Date(node.updatedAt).toLocaleString('zh-CN', {
+                                  month: '2-digit',
+                                  day: '2-digit',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </td>
+                              <td
+                                className="px-3 py-2 text-right"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-0.5">
+                                  {node.status === 'trashed' ? (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        title="恢复"
+                                        onClick={() => void handleRestore(node)}
+                                        className="text-primary hover:text-primary"
+                                      >
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        title="彻底删除"
+                                        onClick={() => void handleTrashOrPurge(node, true)}
+                                        className="text-danger hover:bg-danger-soft hover:text-danger"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {node.kind === 'file' && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          title="快速预览 (Space)"
+                                          onClick={() => openRemotePreview(node)}
+                                          className="text-muted-foreground hover:text-primary"
+                                        >
+                                          <Eye className="h-3.5 w-3.5" />
+                                        </Button>
+                                      )}
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        title={node.isFavorite ? '取消收藏' : '收藏'}
+                                        onClick={() => void handleToggleFavorite(node)}
+                                        className="text-muted-foreground hover:text-amber-500"
+                                      >
+                                        <Star
+                                          className={`h-3.5 w-3.5 ${
+                                            node.isFavorite ? 'fill-amber-400 text-amber-400' : ''
+                                          }`}
+                                        />
+                                      </Button>
+                                      {!node.readOnly && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          title="移至回收站"
+                                          onClick={() => void handleTrashOrPurge(node, false)}
+                                          className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          </ContextMenuTrigger>
+                          {renderNodeContextMenu(node)}
+                        </ContextMenu>
                       );
                     })}
                   </tbody>
@@ -1400,18 +1496,26 @@ export const App: React.FC = () => {
           {/* Right Split Inspector Column */}
           {viewMode === 'split' && selectedNode && (
             <aside className="hidden w-72 shrink-0 flex-col border-l border-border bg-surface p-4 text-xs lg:flex">
-              <div className="flex flex-col items-center rounded-xl bg-surface-secondary p-5 text-center">
-                <FileGlyph kind={selectedNode.kind} extension={selectedNode.extension} className="h-10 w-10" />
-                <div className="mt-2.5 break-all font-semibold text-foreground">{selectedNode.name}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">
+              <div className="flex flex-col items-center rounded-[12px] bg-surface-secondary p-5 text-center">
+                <FileGlyph
+                  kind={selectedNode.kind}
+                  extension={selectedNode.extension}
+                  className="h-10 w-10"
+                />
+                <div className="mt-2.5 break-all text-[13px] font-semibold text-foreground">
+                  {selectedNode.name}
+                </div>
+                <div className="tabular mt-1 text-xs text-muted-foreground">
                   {selectedNode.kind === 'folder' ? '文件夹' : formatBytes(selectedNode.sizeBytes)}
                 </div>
               </div>
 
-              <dl className="mt-4 space-y-2.5 text-[11px]">
+              <dl className="mt-4 space-y-2.5 text-xs">
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">资源 ID</dt>
-                  <dd className="truncate font-mono text-foreground">{selectedNode.resourceRef.resourceId}</dd>
+                  <dd className="truncate font-mono text-foreground">
+                    {selectedNode.resourceRef.resourceId}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">路径</dt>
@@ -1419,50 +1523,56 @@ export const App: React.FC = () => {
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">访问权限</dt>
-                  <dd className="text-foreground">{selectedNode.readOnly ? '外部只读挂载' : '系统托管读写'}</dd>
+                  <dd className="text-foreground">
+                    {selectedNode.readOnly ? '外部只读挂载' : '系统托管读写'}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">处理器</dt>
                   <dd className="truncate text-foreground">
                     {selectedNode.kind === 'folder'
                       ? '目录浏览'
-                      : resolveFileHandler(selectedNode.extension, selectedNode.mimeType)?.handler.label ?? '通用下载'}
+                      : resolveFileHandler(selectedNode.extension, selectedNode.mimeType)?.handler
+                          .label ?? '通用下载'}
                   </dd>
                 </div>
               </dl>
 
               <div className="mt-auto space-y-2 pt-4">
                 {selectedNode.kind === 'file' && (
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => openRemotePreview(selectedNode)}
-                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-xs font-medium text-white"
+                    className="w-full"
                   >
                     <Eye className="h-3.5 w-3.5" />
                     快速预览 (Space)
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     void navigator.clipboard
                       ?.writeText(JSON.stringify(selectedNode.resourceRef))
                       .then(() => showToast('已复制 ResourceRef'))
                       .catch(() => {});
                   }}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-secondary text-xs font-medium text-foreground"
+                  className="w-full"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   复制 ResourceRef
-                </button>
+                </Button>
               </div>
             </aside>
           )}
         </div>
 
         {/* Bottom Finder Status Bar */}
-        <footer className="flex h-8 shrink-0 items-center justify-between border-t border-border bg-surface px-4 text-[11px] text-muted-foreground">
-          <div>
+        <footer className="flex h-9 shrink-0 items-center justify-between border-t border-border bg-surface px-4 text-xs text-muted-foreground">
+          <div className="tabular">
             {section.kind === 'local'
               ? `${localVisibleEntries.length} 个本地项目`
               : `${total} 个项目${selectedNode ? ` · 已选「${selectedNode.name}」` : ''}`}
@@ -1472,7 +1582,7 @@ export const App: React.FC = () => {
               <span>本地电脑 · 仅浏览器内读取，不上传原件</span>
             ) : currentLocation?.mode === 'external_ro' ? (
               <span className="flex items-center gap-1.5 text-success">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
                 企业 NAS 已连接 · 只读挂载
               </span>
             ) : (
@@ -1483,230 +1593,105 @@ export const App: React.FC = () => {
 
         {/* Toast Banner */}
         {toast && (
-          <div className="pointer-events-none fixed bottom-10 left-1/2 z-40 -translate-x-1/2 rounded-xl bg-foreground px-4 py-2 text-xs font-medium text-surface shadow-xl">
+          <div className="pointer-events-none fixed bottom-12 left-1/2 z-40 -translate-x-1/2 rounded-[12px] border border-border bg-popover px-4 py-2 text-[13px] font-medium text-popover-foreground shadow-float">
             {toast}
           </div>
         )}
       </div>
 
-      {/* Right-click Context Menu */}
-      {contextMenu && (
-        <div
-          role="menu"
-          onMouseDown={(e) => e.stopPropagation()}
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          className="fixed z-50 w-48 rounded-xl border border-border bg-surface p-1.5 text-xs text-foreground shadow-2xl"
-        >
-          {contextMenu.node.kind === 'file' && (
-            <button
-              type="button"
-              onClick={() => {
-                openRemotePreview(contextMenu.node);
-                setContextMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent hover:text-accent-foreground"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              快速预览 (Space)
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              void handleToggleFavorite(contextMenu.node);
-              setContextMenu(null);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent hover:text-accent-foreground"
-          >
-            <Star className="h-3.5 w-3.5" />
-            {contextMenu.node.isFavorite ? '取消收藏' : '加入收藏'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void navigator.clipboard
-                ?.writeText(JSON.stringify(contextMenu.node.resourceRef, null, 2))
-                .then(() => showToast('已复制标准 ResourceRef'))
-                .catch(() => {});
-              setContextMenu(null);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent hover:text-accent-foreground"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            复制资源引用 (ResourceRef)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShareTarget(contextMenu.node);
-              setShareLogin('');
-              setContextMenu(null);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent hover:text-accent-foreground"
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            共享给同事…
-          </button>
-          {contextMenu.node.kind === 'file' && (
-            <a
-              href={getFileContentUrl(contextMenu.node.id, true)}
-              download={contextMenu.node.name}
-              onClick={() => setContextMenu(null)}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent hover:text-accent-foreground"
-            >
-              <Download className="h-3.5 w-3.5" />
-              下载到本地
-            </a>
-          )}
-          {!contextMenu.node.readOnly && (
-            <>
-              <div className="my-1 h-px bg-border" />
-              <button
-                type="button"
-                onClick={() => {
-                  setRenameTarget(contextMenu.node);
-                  setRenameValue(contextMenu.node.name);
-                  setContextMenu(null);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent hover:text-accent-foreground"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                重命名…
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleTrashOrPurge(contextMenu.node, false);
-                  setContextMenu(null);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-danger hover:bg-danger/10"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                移至回收站
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* New Folder Dialog */}
-      {folderDialogOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-          onClick={() => setFolderDialogOpen(false)}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleCreateFolderSubmit}
-            className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-2xl"
-          >
-            <h2 className="text-sm font-semibold">新建文件夹</h2>
-            <input
+      {/* New Folder Dialog (Radix @swhi/system-ui) */}
+      <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
+        <DialogContent surface="solid" className="max-w-sm p-5">
+          <DialogTitle className="text-[15px]">新建文件夹</DialogTitle>
+          <DialogDescription className="mt-1 text-xs">
+            在当前目录创建一个新的托管文件夹。
+          </DialogDescription>
+          <form onSubmit={handleCreateFolderSubmit} className="mt-4">
+            <Input
               autoFocus
               type="text"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               placeholder="输入文件夹名称"
-              className="mt-3 h-9 w-full rounded-lg border border-input bg-surface-secondary px-3 text-xs focus:border-primary focus:outline-none"
             />
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setFolderDialogOpen(false)}
-                className="h-8 rounded-lg border border-border px-3 text-xs hover:bg-surface-secondary"
               >
                 取消
-              </button>
-              <button
-                type="submit"
-                className="h-8 rounded-lg bg-primary px-3.5 text-xs font-medium text-white"
-              >
+              </Button>
+              <Button type="submit" size="sm">
                 创建
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* Rename Dialog */}
-      {renameTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-          onClick={() => setRenameTarget(null)}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleRenameSubmit}
-            className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-2xl"
-          >
-            <h2 className="text-sm font-semibold">重命名「{renameTarget.name}」</h2>
-            <input
+      {/* Rename Dialog (Radix @swhi/system-ui) */}
+      <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => !open && setRenameTarget(null)}>
+        <DialogContent surface="solid" className="max-w-sm p-5">
+          <DialogTitle className="text-[15px]">
+            重命名「{renameTarget?.name ?? ''}」
+          </DialogTitle>
+          <form onSubmit={handleRenameSubmit} className="mt-4">
+            <Input
               autoFocus
               type="text"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
-              className="mt-3 h-9 w-full rounded-lg border border-input bg-surface-secondary px-3 text-xs focus:border-primary focus:outline-none"
             />
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setRenameTarget(null)}
-                className="h-8 rounded-lg border border-border px-3 text-xs hover:bg-surface-secondary"
               >
                 取消
-              </button>
-              <button
-                type="submit"
-                className="h-8 rounded-lg bg-primary px-3.5 text-xs font-medium text-white"
-              >
+              </Button>
+              <Button type="submit" size="sm">
                 保存
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* Share Dialog */}
-      {shareTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-          onClick={() => setShareTarget(null)}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleShareSubmit}
-            className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-2xl"
-          >
-            <h2 className="text-sm font-semibold">共享「{shareTarget.name}」</h2>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              输入同事登录账号，对方将在「与我共享」中看到该资源引用（单一权威源文件，不产生副本）。
-            </p>
-            <input
+      {/* Share Dialog (Radix @swhi/system-ui) */}
+      <Dialog open={Boolean(shareTarget)} onOpenChange={(open) => !open && setShareTarget(null)}>
+        <DialogContent surface="solid" className="max-w-sm p-5">
+          <DialogTitle className="text-[15px]">共享「{shareTarget?.name ?? ''}」</DialogTitle>
+          <DialogDescription className="mt-1 text-xs">
+            输入同事登录账号，对方将在「与我共享」中看到该资源引用（单一权威源文件，不产生副本）。
+          </DialogDescription>
+          <form onSubmit={handleShareSubmit} className="mt-4">
+            <Input
               autoFocus
               type="text"
               value={shareLogin}
               onChange={(e) => setShareLogin(e.target.value)}
               placeholder="例如：alice 或 bob"
-              className="mt-3 h-9 w-full rounded-lg border border-input bg-surface-secondary px-3 text-xs focus:border-primary focus:outline-none"
             />
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setShareTarget(null)}
-                className="h-8 rounded-lg border border-border px-3 text-xs hover:bg-surface-secondary"
               >
                 取消
-              </button>
-              <button
-                type="submit"
-                className="h-8 rounded-lg bg-primary px-3.5 text-xs font-medium text-white"
-              >
+              </Button>
+              <Button type="submit" size="sm">
                 确认共享
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* Quick Look Modal */}
       <QuickLookModal target={previewTarget} onClose={() => setPreviewTarget(null)} />

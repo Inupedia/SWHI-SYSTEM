@@ -23,16 +23,24 @@ export const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+export interface DialogContentProps
+  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+  surface?: 'glass' | 'solid';
+}
+
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  DialogContentProps
+>(({ className, children, surface = 'glass', ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-[750] w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl swhi-glass-strong p-6 text-foreground shadow-2xl focus:outline-none',
+        'fixed left-1/2 top-1/2 z-[750] w-full max-w-md -translate-x-1/2 -translate-y-1/2 p-6 text-foreground focus:outline-none',
+        surface === 'solid'
+          ? 'app-dialog-fade rounded-[20px] border border-border bg-card shadow-modal'
+          : 'rounded-2xl swhi-glass-strong shadow-2xl',
         className
       )}
       {...props}

@@ -1,8 +1,43 @@
 export { cn } from './lib/cn.js';
-export { Button, type ButtonProps } from './primitives/Button.js';
+export { Button, buttonVariants, type ButtonProps } from './primitives/Button.js';
 export { CloseButton, type CloseButtonProps } from './primitives/CloseButton.js';
 export { Input } from './primitives/Input.js';
 export { Switch } from './primitives/Switch.js';
+export { Badge, badgeVariants, type BadgeProps } from './primitives/Badge.js';
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+  type SegmentedOption,
+} from './primitives/SegmentedControl.js';
+export {
+  Select,
+  SelectGroup,
+  SelectValue,
+  SelectTrigger,
+  SelectContent,
+  SelectLabel,
+  SelectItem,
+  SelectSeparator,
+  SelectScrollUpButton,
+  SelectScrollDownButton,
+  type SelectTriggerProps,
+} from './primitives/Select.js';
+export {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuGroup,
+  ContextMenuPortal,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuRadioGroup,
+  type ContextMenuItemProps,
+} from './primitives/ContextMenu.js';
 export {
   Dialog,
   DialogTrigger,
@@ -12,6 +47,7 @@ export {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  type DialogContentProps,
 } from './primitives/Dialog.js';
 export { GlassPanel, type GlassPanelProps } from './components/GlassPanel.js';
 export { BrandLogo, type BrandLogoProps } from './components/BrandLogo.js';

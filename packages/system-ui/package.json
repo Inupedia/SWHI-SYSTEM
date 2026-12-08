@@ -10,7 +10,9 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./styles.css": "./src/styles/tokens.css"
+    "./styles.css": "./src/styles/tokens.css",
+    "./app-theme.css": "./src/styles/app-theme.css",
+    "./tailwind-preset": "./tailwind.preset.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -19,7 +21,9 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@radix-ui/react-context-menu": "^2.2.15",
     "@radix-ui/react-dialog": "^1.1.14",
+    "@radix-ui/react-select": "^2.2.5",
     "@radix-ui/react-slot": "^1.2.3",
     "@radix-ui/react-switch": "^1.2.5",
     "@swhi/system-contracts": "workspace:*",

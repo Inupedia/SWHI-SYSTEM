@@ -44,6 +44,34 @@ export default {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        surface: 'var(--surface)',
+        'surface-secondary': 'var(--surface-secondary)',
+        success: {
+          DEFAULT: 'var(--success)',
+          soft: 'var(--success-soft)',
+        },
+        warning: {
+          DEFAULT: 'var(--warning)',
+          soft: 'var(--warning-soft)',
+        },
+        danger: {
+          DEFAULT: 'var(--danger)',
+          soft: 'var(--danger-soft)',
+        },
+        info: {
+          DEFAULT: 'var(--info)',
+          soft: 'var(--info-soft)',
+        },
+        neutral: {
+          DEFAULT: 'var(--neutral)',
+          soft: 'var(--neutral-soft)',
+        },
+      },
+      boxShadow: {
+        soft: 'var(--shadow-soft)',
+        card: 'var(--shadow-card)',
+        float: 'var(--shadow-float)',
+        modal: 'var(--shadow-modal)',
       },
       borderRadius: {
         lg: 'var(--radius)',

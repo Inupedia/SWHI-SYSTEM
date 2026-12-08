@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { Badge, Button } from '@swhi/system-ui';
 import {
   ChevronLeft,
   ChevronRight,
@@ -41,7 +42,10 @@ export interface QuickLookModalProps {
 }
 
 function parseCsvRows(text: string): string[][] {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0);
   return lines.slice(0, 200).map((line) => {
     const cols: string[] = [];
     let cur = '';
@@ -90,7 +94,7 @@ const PdfCanvasPreview: React.FC<{
           const data = new Uint8Array(await target.localFile.arrayBuffer());
           task = pdfjsLib.getDocument({ data });
         } else {
-          // True RFC 9110 HTTP Range lazy-loading for large enterprise PDFs!
+          // True RFC 9110 HTTP Range lazy-loading for large enterprise PDFs
           task = pdfjsLib.getDocument({
             url: target.contentUrl,
             withCredentials: true,
@@ -174,14 +178,14 @@ const PdfCanvasPreview: React.FC<{
   return (
     <div className="flex min-h-full items-start justify-center p-6">
       {loading ? (
-        <div className="rounded-xl border border-border bg-surface px-4 py-3 text-xs text-muted-foreground">
+        <div className="rounded-[12px] border border-border bg-card px-4 py-3 text-xs text-muted-foreground shadow-soft">
           正在通过 HTTP Range 流式加载 PDF…
         </div>
       ) : (
         <canvas
           ref={canvasRef}
           data-testid="quicklook-pdf-canvas"
-          className="rounded-lg bg-white shadow-lg ring-1 ring-black/10"
+          className="rounded-[12px] bg-white shadow-card ring-1 ring-black/10"
         />
       )}
     </div>
@@ -286,19 +290,17 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
       aria-label={`快速预览 ${target.name}`}
       data-testid="quicklook-modal"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(86vh,780px)] w-[min(92vw,1060px)] flex-col overflow-hidden rounded-2xl border border-border bg-surface text-foreground shadow-2xl"
+        className="flex h-[min(86vh,780px)] w-[min(92vw,1060px)] flex-col overflow-hidden rounded-[20px] border border-border bg-card text-foreground shadow-modal sm:rounded-[24px]"
       >
         {/* Quick Look Top Bar */}
-        <div className="no-print flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-sidebar px-4">
-          <div className="min-w-0 flex items-center gap-2.5">
-            <span className="truncate text-sm font-semibold">{target.name}</span>
-            <span className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
-              {target.sourceLabel}
-            </span>
+        <div className="no-print flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-sidebar px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="truncate text-[14px] font-semibold tracking-tight">{target.name}</span>
+            <Badge variant="accent">{target.sourceLabel}</Badge>
             {resolved && (
               <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
                 {resolved.handler.label}
@@ -308,82 +310,89 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
 
           <div className="flex items-center gap-1.5">
             {renderer === 'pdf' && (
-              <div className="mr-2 flex items-center gap-1 rounded-lg border border-border bg-surface px-1.5 py-0.5 text-xs">
-                <button
+              <div className="mr-1 inline-flex h-8 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-xs shadow-soft">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label="上一页"
                   disabled={pdfPage <= 1}
                   onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
-                  className="rounded p-1 hover:bg-surface-secondary disabled:opacity-40"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <span className="px-1 font-mono text-[11px]" data-testid="quicklook-pdf-page">
+                </Button>
+                <span className="tabular px-1.5 font-mono text-[11px]" data-testid="quicklook-pdf-page">
                   第 {pdfPage} / {pdfNumPages} 页
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label="下一页"
                   disabled={pdfPage >= pdfNumPages}
                   onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
-                  className="rounded p-1 hover:bg-surface-secondary disabled:opacity-40"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </div>
             )}
 
             {(renderer === 'pdf' || renderer === 'image') && (
-              <div className="mr-1 flex items-center gap-0.5 rounded-lg border border-border bg-surface px-1 py-0.5 text-xs">
-                <button
+              <div className="mr-1 inline-flex h-8 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-xs shadow-soft">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label="缩小"
                   onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                  className="rounded p-1 hover:bg-surface-secondary"
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
-                </button>
-                <span className="w-10 text-center font-mono text-[11px]">{Math.round(zoom * 100)}%</span>
-                <button
+                </Button>
+                <span className="tabular w-11 text-center font-mono text-[11px]">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label="放大"
                   onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-                  className="rounded p-1 hover:bg-surface-secondary"
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </div>
             )}
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => window.print()}
               title="使用浏览器打印对话框打印"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium hover:bg-surface-secondary"
             >
               <Printer className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">打印</span>
-            </button>
+            </Button>
 
             {target.downloadUrl && (
-              <a
-                href={target.downloadUrl}
-                download={target.name}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium hover:bg-surface-secondary"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">下载</span>
-              </a>
+              <Button asChild variant="outline" size="sm">
+                <a href={target.downloadUrl} download={target.name}>
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">下载</span>
+                </a>
+              </Button>
             )}
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               aria-label="关闭快速预览"
               onClick={onClose}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface-secondary hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -405,7 +414,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
                 alt={target.name}
                 data-testid="quicklook-image"
                 style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                className="max-h-[68vh] max-w-full rounded-xl border border-border bg-white object-contain shadow-md transition-transform"
+                className="max-h-[68vh] max-w-full rounded-[16px] border border-border bg-white object-contain shadow-card transition-transform"
               />
             </div>
           )}
@@ -419,25 +428,25 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
               ) : (
                 <div
                   data-testid="quicklook-csv-table"
-                  className="overflow-auto rounded-xl border border-border bg-surface shadow-sm"
+                  className="overflow-auto rounded-[16px] border border-border bg-card shadow-soft"
                 >
-                  <table className="w-full border-collapse text-left text-xs">
+                  <table className="w-full border-collapse text-left text-[13px]">
                     {csvRows[0] && (
-                      <thead className="bg-surface-secondary text-muted-foreground">
-                        <tr>
+                      <thead className="sticky top-0 bg-surface-secondary/95 text-xs text-muted-foreground backdrop-blur-sm">
+                        <tr className="border-b border-border/80">
                           {csvRows[0].map((cell, idx) => (
-                            <th key={idx} className="border-b border-border px-3 py-2 font-semibold">
+                            <th key={idx} className="whitespace-nowrap px-4 py-2.5 font-medium">
                               {cell}
                             </th>
                           ))}
                         </tr>
                       </thead>
                     )}
-                    <tbody className="divide-y divide-border">
+                    <tbody className="divide-y divide-border/70">
                       {csvRows.slice(1).map((row, rIdx) => (
-                        <tr key={rIdx} className="hover:bg-surface-secondary/70">
+                        <tr key={rIdx} className="h-10 transition-colors hover:bg-surface-secondary/80">
                           {row.map((cell, cIdx) => (
-                            <td key={cIdx} className="px-3 py-2 text-foreground">
+                            <td key={cIdx} className="tabular px-4 py-2 text-foreground">
                               {cell}
                             </td>
                           ))}
@@ -459,7 +468,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
               ) : (
                 <pre
                   data-testid="quicklook-text-preview"
-                  className="overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-surface p-5 font-mono text-xs leading-relaxed text-foreground shadow-sm"
+                  className="overflow-auto whitespace-pre-wrap break-words rounded-[16px] border border-border bg-card p-5 font-mono text-[13px] leading-relaxed text-foreground shadow-soft"
                 >
                   {renderer === 'json' ? formattedJson : textContent}
                 </pre>
@@ -472,7 +481,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
               <video
                 src={target.contentUrl}
                 controls
-                className="max-h-[68vh] max-w-full rounded-xl bg-black shadow-lg"
+                className="max-h-[68vh] max-w-full rounded-[16px] bg-black shadow-card"
               />
             </div>
           )}
@@ -488,38 +497,43 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
               <FileWarning className="h-10 w-10 text-muted-foreground" />
               <div className="text-sm font-semibold text-foreground">{target.name}</div>
               <p className="max-w-md text-xs text-muted-foreground">
-                {resolved?.note ?? '当前文件格式暂不支持网页内直接预览，您可以下载到本地使用专业软件打开。'}
+                {resolved?.note ??
+                  '当前文件格式暂不支持网页内直接预览，您可以下载到本地使用专业软件打开。'}
               </p>
               {target.downloadUrl && (
-                <a
-                  href={target.downloadUrl}
-                  download={target.name}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-medium text-white hover:opacity-90"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  下载到本地
-                </a>
+                <Button asChild size="sm">
+                  <a href={target.downloadUrl} download={target.name}>
+                    <Download className="h-3.5 w-3.5" />
+                    下载到本地
+                  </a>
+                </Button>
               )}
             </div>
           )}
         </div>
 
         {/* Footer Metadata & ResourceRef Bar */}
-        <div className="no-print flex h-10 shrink-0 items-center justify-between border-t border-border bg-sidebar px-4 text-[11px] text-muted-foreground">
-          <div className="flex items-center gap-3 truncate">
+        <div className="no-print flex h-10 shrink-0 items-center justify-between border-t border-border bg-sidebar px-4 text-xs text-muted-foreground">
+          <div className="tabular flex items-center gap-3 truncate">
             <span>大小：{formatBytes(target.sizeBytes)}</span>
             <span>MIME：{target.mimeType}</span>
-            {target.sha256 && <span className="hidden font-mono md:inline">SHA-256：{target.sha256.slice(0, 12)}…</span>}
+            {target.sha256 && (
+              <span className="hidden font-mono md:inline">
+                SHA-256：{target.sha256.slice(0, 12)}…
+              </span>
+            )}
           </div>
           {target.resourceRefJson && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => void handleCopyRef()}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-primary hover:bg-accent"
+              className="text-primary hover:bg-accent hover:text-accent-foreground"
             >
-              {copiedRef ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copiedRef ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedRef ? '已复制 ResourceRef' : '复制 ResourceRef'}
-            </button>
+            </Button>
           )}
         </div>
       </div>

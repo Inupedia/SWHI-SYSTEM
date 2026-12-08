@@ -32,7 +32,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain'],
   '@swhi/production-management': ['@swhi/system-sdk'],
   '@swhi/file-api': ['@swhi/system-contracts'],
-  '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk'],
+  '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk', '@swhi/system-ui'],
 };
 
 const FORBIDDEN_PACKAGES = [
