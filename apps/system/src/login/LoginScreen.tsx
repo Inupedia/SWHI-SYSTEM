@@ -73,8 +73,8 @@ export const LoginScreen: React.FC = () => {
         transition={{ duration: 0.45 }}
         className="relative z-10 mt-4 text-center"
       >
-        <div className="text-sm font-medium tracking-wide text-white/85">{dateLabel}</div>
-        <div className="mt-1 text-7xl font-extralight tracking-tight text-white drop-shadow-md sm:text-8xl">
+        <div className="text-control font-medium tracking-wide text-white/85">{dateLabel}</div>
+        <div className="tabular mt-1 text-7xl font-extralight tracking-tight text-white drop-shadow-md sm:text-8xl">
           {clock}
         </div>
       </motion.div>
@@ -92,7 +92,7 @@ export const LoginScreen: React.FC = () => {
               <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
             </div>
             <div>
-              <h1 className="text-base font-semibold tracking-tight text-white">InupediaOS</h1>
+              <h1 className="text-section-title font-semibold tracking-tight text-white">InupediaOS</h1>
               <p className="text-supporting text-white/70">SWHI 企业数字工作空间</p>
             </div>
           </div>
@@ -100,7 +100,7 @@ export const LoginScreen: React.FC = () => {
           {banner && (
             <div
               role="status"
-              className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-100"
+              className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-supporting text-amber-100"
             >
               {banner.text}
             </div>
@@ -108,7 +108,7 @@ export const LoginScreen: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-3.5" aria-label="员工登录表单">
             <div className="space-y-1.5">
-              <label htmlFor="swhi-login-account" className="block text-xs font-medium text-white/80">
+              <label htmlFor="swhi-login-account" className="block text-supporting font-medium text-white/80">
                 账号
               </label>
               <Input
@@ -125,7 +125,7 @@ export const LoginScreen: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="swhi-login-password" className="block text-xs font-medium text-white/80">
+              <label htmlFor="swhi-login-password" className="block text-supporting font-medium text-white/80">
                 密码
               </label>
               <Input
@@ -144,7 +144,7 @@ export const LoginScreen: React.FC = () => {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2 text-xs text-red-100"
+                className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2 text-supporting text-red-100"
               >
                 {error}
               </div>
@@ -163,7 +163,7 @@ export const LoginScreen: React.FC = () => {
         </div>
       </motion.div>
 
-      <footer className="relative z-10 flex items-center gap-2 text-xs text-white/65">
+      <footer className="relative z-10 flex items-center gap-2 text-supporting text-white/65">
         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
         <span>InupediaOS · Designed &amp; Developed by Inupedia</span>
       </footer>

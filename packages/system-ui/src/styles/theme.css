@@ -121,305 +121,132 @@
 
   --radius: 12px;
   --control-height: 2.5rem;
-  --motion-highlight: #7ec8ff;
+  --motion-highlight: var(--swhi-color-motion-highlight, #7ec8ff);
 
-  --canvas: #f2f4f7;
-  --background: #f2f4f7;
-  --foreground: #111827;
-  --surface: #ffffff;
-  --surface-secondary: #f8f9fc;
+  /* shadcn/ui Adapter Layer mapped from stable `--swhi-*` Semantic Tokens */
+  --canvas: var(--swhi-color-surface-canvas, #f2f4f7);
+  --background: var(--swhi-color-surface-canvas, #f2f4f7);
+  --foreground: var(--swhi-color-text-primary, #111827);
+  --surface: var(--swhi-color-surface-base, #ffffff);
+  --surface-secondary: var(--swhi-color-surface-secondary, #f8f9fc);
 
-  --card: #ffffff;
-  --card-foreground: #111827;
-  --popover: #ffffff;
-  --popover-foreground: #111827;
+  --card: var(--swhi-color-surface-card, #ffffff);
+  --card-foreground: var(--swhi-color-text-primary, #111827);
+  --popover: var(--swhi-color-surface-popover, #ffffff);
+  --popover-foreground: var(--swhi-color-text-primary, #111827);
 
-  --primary: #0a5fd6;
-  --primary-hover: #084fb3;
-  --primary-foreground: #ffffff;
-  --secondary: #eef0f5;
-  --secondary-foreground: #111827;
-  --muted: #eef0f5;
-  --muted-foreground: #59606e;
-  --accent: #ebf3ff;
-  --accent-foreground: #084fb3;
-  --destructive: #c61a2c;
-  --destructive-foreground: #ffffff;
+  --primary: var(--swhi-color-action-primary, #0a5fd6);
+  --primary-hover: var(--swhi-color-action-primary-hover, #084fb3);
+  --primary-foreground: var(--swhi-color-action-on-primary, #ffffff);
+  --secondary: var(--swhi-color-action-secondary, #eef0f5);
+  --secondary-foreground: var(--swhi-color-action-on-secondary, #111827);
+  --muted: var(--swhi-color-surface-muted, #eef0f5);
+  --muted-foreground: var(--swhi-color-text-muted, #59606e);
+  --accent: var(--swhi-color-accent-soft, #ebf3ff);
+  --accent-foreground: var(--swhi-color-accent-foreground, #084fb3);
+  --destructive: var(--swhi-color-status-destructive, #c61a2c);
+  --destructive-foreground: var(--swhi-color-status-on-destructive, #ffffff);
 
-  --border: #e3e6ee;
-  --input: #cbd0dc;
-  --ring: #0a5fd6;
+  --border: var(--swhi-color-border-default, #e3e6ee);
+  --input: var(--swhi-color-border-input, #cbd0dc);
+  --ring: var(--swhi-color-focus-ring, #0a5fd6);
 
-  --success: #156f3d;
-  --success-soft: #eaf7ef;
-  --warning: #9a5400;
-  --warning-soft: #fff5e3;
-  --danger: #c61a2c;
-  --danger-soft: #fff0f2;
-  --info: #0854bf;
-  --info-soft: #ecf3ff;
-  --neutral: #4f5665;
-  --neutral-soft: #eef0f5;
+  /* Protected Operational Status Semantics (mode luminance only, never polluted by theme) */
+  --success: var(--swhi-color-status-success, #156f3d);
+  --success-soft: var(--swhi-color-status-success-soft, #eaf7ef);
+  --warning: var(--swhi-color-status-warning, #9a5400);
+  --warning-soft: var(--swhi-color-status-warning-soft, #fff5e3);
+  --danger: var(--swhi-color-status-danger, #c61a2c);
+  --danger-soft: var(--swhi-color-status-danger-soft, #fff0f2);
+  --info: var(--swhi-color-status-info, #0854bf);
+  --info-soft: var(--swhi-color-status-info-soft, #ecf3ff);
+  --neutral: var(--swhi-color-status-neutral, #4f5665);
+  --neutral-soft: var(--swhi-color-status-neutral-soft, #eef0f5);
 
-  --chart-1: #0a5fd6;
-  --chart-2: #0f766e;
-  --chart-3: #4f56a6;
-  --chart-4: #a15c07;
-  --chart-5: #b03a5b;
-  --chart-grid: #e6ebf2;
+  --chart-1: var(--swhi-color-chart-1, #0a5fd6);
+  --chart-2: var(--swhi-color-chart-2, #0f766e);
+  --chart-3: var(--swhi-color-chart-3, #4f56a6);
+  --chart-4: var(--swhi-color-chart-4, #a15c07);
+  --chart-5: var(--swhi-color-chart-5, #b03a5b);
+  --chart-grid: var(--swhi-color-chart-grid, #e6ebf2);
 
-  --sidebar: #f7f8fa;
-  --sidebar-foreground: #111827;
-  --sidebar-primary: #0a5fd6;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e8f1ff;
-  --sidebar-accent-foreground: #0952b8;
-  --sidebar-border: #e4e7ee;
-  --sidebar-ring: #0a5fd6;
+  --sidebar: var(--swhi-color-sidebar-bg, #f7f8fa);
+  --sidebar-foreground: var(--swhi-color-sidebar-fg, #111827);
+  --sidebar-primary: var(--swhi-color-sidebar-primary, #0a5fd6);
+  --sidebar-primary-foreground: var(--swhi-color-sidebar-on-primary, #ffffff);
+  --sidebar-accent: var(--swhi-color-sidebar-accent, #e8f1ff);
+  --sidebar-accent-foreground: var(--swhi-color-sidebar-accent-fg, #0952b8);
+  --sidebar-border: var(--swhi-color-sidebar-border, #e4e7ee);
+  --sidebar-ring: var(--swhi-color-sidebar-ring, #0a5fd6);
 
-  --skin-hairline: transparent;
-  --skin-sidebar-glow: none;
-  --skin-header-sheen: none;
+  --skin-hairline: var(--swhi-shell-skin-hairline, transparent);
+  --skin-sidebar-glow: var(--swhi-shell-sidebar-glow, none);
+  --skin-header-sheen: var(--swhi-shell-header-sheen, none);
 
   color-scheme: light;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Holiday & Seasonal Skin Tokens (Shell-Only Accent & Glass Tints)        */
-/*  Zero per-app business code needed; propagated via SDK theme.changed.    */
-/* ------------------------------------------------------------------------ */
-
-/* 1. 岁朝朱金 · 春节限定 (Spring Festival — Vermilion & Champagne Gold) */
-html[data-skin="spring-festival"] {
-  --primary: #be123c;
-  --primary-hover: #9f1239;
-  --ring: #be123c;
-  --accent: #fff1f2;
-  --accent-foreground: #9f1239;
-  --sidebar: #fdf6f5;
-  --sidebar-primary: #be123c;
-  --sidebar-accent: #ffe4e6;
-  --sidebar-accent-foreground: #9f1239;
-  --sidebar-border: #f1d9dc;
-  --sidebar-ring: #be123c;
-  --skin-hairline: linear-gradient(90deg, rgba(190, 18, 60, 0.72) 0%, rgba(217, 119, 6, 0.85) 50%, rgba(190, 18, 60, 0.72) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 42% at 15% 0%, rgba(217, 119, 6, 0.14), transparent 72%), radial-gradient(80% 35% at 90% 100%, rgba(190, 18, 60, 0.08), transparent 70%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(255, 241, 242, 0.48), rgba(254, 243, 199, 0.34), rgba(255, 241, 242, 0.42));
-}
-
-html.dark[data-skin="spring-festival"] {
-  --primary: #e11d48;
-  --primary-hover: #f43f5e;
-  --ring: #fb7185;
-  --accent: #3d1421;
-  --accent-foreground: #fda4af;
-  --sidebar: #1c1216;
-  --sidebar-primary: #f43f5e;
-  --sidebar-accent: #3f1622;
-  --sidebar-accent-foreground: #fda4af;
-  --sidebar-border: #3a2029;
-  --sidebar-ring: #fb7185;
-  --skin-hairline: linear-gradient(90deg, rgba(244, 63, 94, 0.78) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(244, 63, 94, 0.78) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(251, 191, 36, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(244, 63, 94, 0.12), transparent 72%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(159, 18, 57, 0.22), rgba(217, 119, 6, 0.16), rgba(159, 18, 57, 0.18));
-}
-
-/* 2. 桂月清辉 · 中秋限定 (Mid-Autumn — Moonlit Indigo & Osmanthus Gold) */
-html[data-skin="mid-autumn"] {
-  --primary: #b45309;
-  --primary-hover: #92400e;
-  --ring: #b45309;
-  --accent: #fef3c7;
-  --accent-foreground: #92400e;
-  --sidebar: #f8f6f0;
-  --sidebar-primary: #b45309;
-  --sidebar-accent: #fef3c7;
-  --sidebar-accent-foreground: #92400e;
-  --sidebar-border: #e9e1cf;
-  --sidebar-ring: #b45309;
-  --skin-hairline: linear-gradient(90deg, rgba(30, 58, 138, 0.52) 0%, rgba(217, 119, 6, 0.82) 50%, rgba(30, 58, 138, 0.52) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 42% at 20% 0%, rgba(245, 158, 11, 0.15), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(30, 64, 175, 0.08), transparent 70%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(254, 243, 199, 0.42), rgba(239, 246, 255, 0.35), rgba(254, 243, 199, 0.38));
-}
-
-html.dark[data-skin="mid-autumn"] {
-  --primary: #b45309;
-  --primary-hover: #d97706;
-  --ring: #fbbf24;
-  --accent: #332512;
-  --accent-foreground: #fcd34d;
-  --sidebar: #131726;
-  --sidebar-primary: #f59e0b;
-  --sidebar-accent: #312516;
-  --sidebar-accent-foreground: #fcd34d;
-  --sidebar-border: #283049;
-  --sidebar-ring: #fbbf24;
-  --skin-hairline: linear-gradient(90deg, rgba(96, 165, 250, 0.55) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(96, 165, 250, 0.55) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(251, 191, 36, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(59, 130, 246, 0.12), transparent 72%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(217, 119, 6, 0.18), rgba(30, 58, 138, 0.22), rgba(217, 119, 6, 0.16));
-}
-
-/* 3. 端阳青竹 · 端午限定 (Dragon Boat — Celadon Jade & Bamboo Mist) */
-html[data-skin="dragon-boat"] {
-  --primary: #0f766e;
-  --primary-hover: #115e59;
-  --ring: #0f766e;
-  --accent: #e6f7f5;
-  --accent-foreground: #115e59;
-  --sidebar: #f3f9f8;
-  --sidebar-primary: #0f766e;
-  --sidebar-accent: #dff4f1;
-  --sidebar-accent-foreground: #115e59;
-  --sidebar-border: #d5e8e5;
-  --sidebar-ring: #0f766e;
-  --skin-hairline: linear-gradient(90deg, rgba(15, 118, 110, 0.65) 0%, rgba(45, 212, 191, 0.82) 50%, rgba(15, 118, 110, 0.65) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 42% at 18% 0%, rgba(20, 184, 166, 0.14), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(16, 185, 129, 0.08), transparent 70%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(204, 251, 241, 0.42), rgba(236, 253, 245, 0.34), rgba(204, 251, 241, 0.38));
-}
-
-html.dark[data-skin="dragon-boat"] {
-  --primary: #0f766e;
-  --primary-hover: #14b8a6;
-  --ring: #2dd4bf;
-  --accent: #133332;
-  --accent-foreground: #5eead4;
-  --sidebar: #101b1c;
-  --sidebar-primary: #14b8a6;
-  --sidebar-accent: #143635;
-  --sidebar-accent-foreground: #5eead4;
-  --sidebar-border: #1e3536;
-  --sidebar-ring: #2dd4bf;
-  --skin-hairline: linear-gradient(90deg, rgba(20, 184, 166, 0.72) 0%, rgba(94, 234, 212, 0.84) 50%, rgba(20, 184, 166, 0.72) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(45, 212, 191, 0.15), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(16, 185, 129, 0.10), transparent 72%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(15, 118, 110, 0.22), rgba(16, 185, 129, 0.14), rgba(15, 118, 110, 0.20));
-}
-
-/* 4. 山河锦绣 · 国庆限定 (National Day — Ceremonial Crimson & Gilded Dawn) */
-html[data-skin="national-day"] {
-  --primary: #b91c1c;
-  --primary-hover: #991b1b;
-  --ring: #b91c1c;
-  --accent: #fef2f2;
-  --accent-foreground: #991b1b;
-  --sidebar: #fbf6f4;
-  --sidebar-primary: #b91c1c;
-  --sidebar-accent: #fee2e2;
-  --sidebar-accent-foreground: #991b1b;
-  --sidebar-border: #eedad5;
-  --sidebar-ring: #b91c1c;
-  --skin-hairline: linear-gradient(90deg, rgba(185, 28, 28, 0.75) 0%, rgba(234, 88, 12, 0.82) 50%, rgba(217, 119, 6, 0.78) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 42% at 16% 0%, rgba(234, 88, 12, 0.13), transparent 72%), radial-gradient(80% 35% at 88% 100%, rgba(185, 28, 28, 0.08), transparent 70%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(254, 226, 226, 0.42), rgba(255, 237, 213, 0.36), rgba(254, 226, 226, 0.36));
-}
-
-html.dark[data-skin="national-day"] {
-  --primary: #dc2626;
-  --primary-hover: #ef4444;
-  --ring: #f87171;
-  --accent: #3a1718;
-  --accent-foreground: #fca5a5;
-  --sidebar: #1a1315;
-  --sidebar-primary: #ef4444;
-  --sidebar-accent: #3d181a;
-  --sidebar-accent-foreground: #fca5a5;
-  --sidebar-border: #372125;
-  --sidebar-ring: #f87171;
-  --skin-hairline: linear-gradient(90deg, rgba(239, 68, 68, 0.78) 0%, rgba(251, 146, 60, 0.85) 50%, rgba(251, 191, 36, 0.80) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(251, 146, 60, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(239, 68, 68, 0.11), transparent 72%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(185, 28, 28, 0.22), rgba(234, 88, 12, 0.16), rgba(185, 28, 28, 0.18));
-}
-
-/* 5. 岁启极光 · 元旦庆典 (New Year — Starlight Violet & Aurora Champagne) */
-html[data-skin="new-year"] {
-  --primary: #6d28d9;
-  --primary-hover: #5b21b6;
-  --ring: #6d28d9;
-  --accent: #f3e8ff;
-  --accent-foreground: #5b21b6;
-  --sidebar: #f6f5fc;
-  --sidebar-primary: #6d28d9;
-  --sidebar-accent: #ede9fe;
-  --sidebar-accent-foreground: #5b21b6;
-  --sidebar-border: #e2dcf2;
-  --sidebar-ring: #6d28d9;
-  --skin-hairline: linear-gradient(90deg, rgba(109, 40, 217, 0.70) 0%, rgba(168, 85, 247, 0.84) 50%, rgba(56, 189, 248, 0.72) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 42% at 18% 0%, rgba(139, 92, 246, 0.15), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(56, 189, 248, 0.09), transparent 70%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(237, 233, 254, 0.44), rgba(224, 242, 254, 0.34), rgba(237, 233, 254, 0.40));
-}
-
-html.dark[data-skin="new-year"] {
-  --primary: #7c3aed;
-  --primary-hover: #8b5cf6;
-  --ring: #a78bfa;
-  --accent: #271b47;
-  --accent-foreground: #c4b5fd;
-  --sidebar: #141324;
-  --sidebar-primary: #8b5cf6;
-  --sidebar-accent: #2b1d4f;
-  --sidebar-accent-foreground: #c4b5fd;
-  --sidebar-border: #2c2647;
-  --sidebar-ring: #a78bfa;
-  --skin-hairline: linear-gradient(90deg, rgba(139, 92, 246, 0.78) 0%, rgba(192, 132, 252, 0.85) 50%, rgba(56, 189, 248, 0.75) 100%);
-  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(168, 85, 247, 0.16), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(56, 189, 248, 0.11), transparent 72%);
-  --skin-header-sheen: linear-gradient(90deg, rgba(109, 40, 217, 0.22), rgba(56, 189, 248, 0.14), rgba(109, 40, 217, 0.20));
-}
-
+/* Dark mode fallbacks (overridden cleanly at runtime by `--swhi-*` tokens from Theme Engine) */
 .dark {
-  --motion-highlight: #4ea8ff;
+  --motion-highlight: var(--swhi-color-motion-highlight, #4ea8ff);
 
-  --canvas: #12151d;
-  --background: #12151d;
-  --foreground: #eef2f8;
-  --surface: #181c26;
-  --surface-secondary: #1e2330;
+  --canvas: var(--swhi-color-surface-canvas, #12151d);
+  --background: var(--swhi-color-surface-canvas, #12151d);
+  --foreground: var(--swhi-color-text-primary, #eef2f8);
+  --surface: var(--swhi-color-surface-base, #181c26);
+  --surface-secondary: var(--swhi-color-surface-secondary, #1e2330);
 
-  --card: #181c26;
-  --card-foreground: #eef2f8;
-  --popover: #1b202c;
-  --popover-foreground: #eef2f8;
+  --card: var(--swhi-color-surface-card, #181c26);
+  --card-foreground: var(--swhi-color-text-primary, #eef2f8);
+  --popover: var(--swhi-color-surface-popover, #1b202c);
+  --popover-foreground: var(--swhi-color-text-primary, #eef2f8);
 
-  --primary: #3b8bff;
-  --primary-hover: #5ca0ff;
-  --primary-foreground: #ffffff;
-  --secondary: #232938;
-  --secondary-foreground: #e5eaf3;
-  --muted: #212735;
-  --muted-foreground: #96a0b5;
-  --accent: #1c2d4a;
-  --accent-foreground: #7db8ff;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
+  --primary: var(--swhi-color-action-primary, #2563eb);
+  --primary-hover: var(--swhi-color-action-primary-hover, #3b82f6);
+  --primary-foreground: var(--swhi-color-action-on-primary, #ffffff);
+  --secondary: var(--swhi-color-action-secondary, #232938);
+  --secondary-foreground: var(--swhi-color-action-on-secondary, #e5eaf3);
+  --muted: var(--swhi-color-surface-muted, #212735);
+  --muted-foreground: var(--swhi-color-text-muted, #96a0b5);
+  --accent: var(--swhi-color-accent-soft, #1c2d4a);
+  --accent-foreground: var(--swhi-color-accent-foreground, #7db8ff);
+  --destructive: var(--swhi-color-status-destructive, #ef4444);
+  --destructive-foreground: var(--swhi-color-status-on-destructive, #ffffff);
 
-  --border: #272e3f;
-  --input: #343d52;
-  --ring: #3b8bff;
+  --border: var(--swhi-color-border-default, #272e3f);
+  --input: var(--swhi-color-border-input, #343d52);
+  --ring: var(--swhi-color-focus-ring, #3b8bff);
 
-  --success: #4ade80;
-  --success-soft: rgba(34, 197, 94, 0.14);
-  --warning: #fbbf24;
-  --warning-soft: rgba(245, 158, 11, 0.15);
-  --danger: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.16);
-  --info: #60a5fa;
-  --info-soft: rgba(59, 130, 246, 0.16);
-  --neutral: #9ca3af;
-  --neutral-soft: rgba(148, 163, 184, 0.14);
+  --success: var(--swhi-color-status-success, #4ade80);
+  --success-soft: var(--swhi-color-status-success-soft, rgba(34, 197, 94, 0.14));
+  --warning: var(--swhi-color-status-warning, #fbbf24);
+  --warning-soft: var(--swhi-color-status-warning-soft, rgba(245, 158, 11, 0.15));
+  --danger: var(--swhi-color-status-danger, #f87171);
+  --danger-soft: var(--swhi-color-status-danger-soft, rgba(239, 68, 68, 0.16));
+  --info: var(--swhi-color-status-info, #60a5fa);
+  --info-soft: var(--swhi-color-status-info-soft, rgba(59, 130, 246, 0.16));
+  --neutral: var(--swhi-color-status-neutral, #9ca3af);
+  --neutral-soft: var(--swhi-color-status-neutral-soft, rgba(148, 163, 184, 0.14));
 
-  --chart-1: #4d97ff;
-  --chart-2: #2dd4bf;
-  --chart-3: #818cf8;
-  --chart-4: #fbbf24;
-  --chart-5: #fb7185;
-  --chart-grid: #272e3f;
+  --chart-1: var(--swhi-color-chart-1, #4d97ff);
+  --chart-2: var(--swhi-color-chart-2, #2dd4bf);
+  --chart-3: var(--swhi-color-chart-3, #818cf8);
+  --chart-4: var(--swhi-color-chart-4, #fbbf24);
+  --chart-5: var(--swhi-color-chart-5, #fb7185);
+  --chart-grid: var(--swhi-color-chart-grid, #272e3f);
 
-  --sidebar: #151922;
-  --sidebar-foreground: #e5eaf3;
-  --sidebar-primary: #3b8bff;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1d2f4d;
-  --sidebar-accent-foreground: #7cb7ff;
-  --sidebar-border: #262c3b;
-  --sidebar-ring: #3b8bff;
+  --sidebar: var(--swhi-color-sidebar-bg, #151922);
+  --sidebar-foreground: var(--swhi-color-sidebar-fg, #e5eaf3);
+  --sidebar-primary: var(--swhi-color-sidebar-primary, #3b8bff);
+  --sidebar-primary-foreground: var(--swhi-color-sidebar-on-primary, #ffffff);
+  --sidebar-accent: var(--swhi-color-sidebar-accent, #1d2f4d);
+  --sidebar-accent-foreground: var(--swhi-color-sidebar-accent-fg, #7cb7ff);
+  --sidebar-border: var(--swhi-color-sidebar-border, #262c3b);
+  --sidebar-ring: var(--swhi-color-sidebar-ring, #3b8bff);
+
+  --skin-hairline: var(--swhi-shell-skin-hairline, transparent);
+  --skin-sidebar-glow: var(--swhi-shell-sidebar-glow, none);
+  --skin-header-sheen: var(--swhi-shell-header-sheen, none);
 
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.28);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.32), 0 6px 16px -4px rgb(0 0 0 / 0.42);
@@ -441,6 +268,8 @@ html.dark[data-skin="new-year"] {
     line-break: strict;
     text-autospace: normal;
     text-autospace: ideograph-alpha ideograph-numeric;
+    scrollbar-color: var(--border) transparent;
+    scrollbar-width: thin;
   }
 
   /* System-controlled font scale (InupediaOS Settings -> all apps via SDK) */
@@ -511,8 +340,8 @@ html.dark[data-skin="new-year"] {
  * NOTE: Always place `-webkit-backdrop-filter` BEFORE standard `backdrop-filter` so
  * LightningCSS / Vite 8 preserves standard `backdrop-filter` for Chromium & Firefox.
  */
-html[data-hosted="true"]:not([data-reduce-transparency="true"]),
-html[data-hosted="true"]:not([data-reduce-transparency="true"]) body {
+html[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]),
+html[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]) body {
   background-color: transparent;
 }
 
@@ -520,7 +349,7 @@ html[data-hosted="true"]:not([data-reduce-transparency="true"]) body {
   background-color: var(--background);
 }
 
-html[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-shell-surface {
+html[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]) .macos-shell-surface {
   background-color: transparent;
 }
 
@@ -536,11 +365,11 @@ html[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-shell-sur
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-html[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-sidebar-glass {
+html[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]) .macos-sidebar-glass {
   background-color: color-mix(in oklab, var(--sidebar) 76%, transparent);
 }
 
-html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-sidebar-glass {
+html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]) .macos-sidebar-glass {
   background-color: color-mix(in oklab, var(--sidebar) 72%, transparent);
 }
 
@@ -548,11 +377,11 @@ html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-side
   background-color: var(--background);
 }
 
-html[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-stage-surface {
+html[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]) .macos-stage-surface {
   background-color: color-mix(in oklab, var(--background) 92%, transparent);
 }
 
-html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-stage-surface {
+html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]) .macos-stage-surface {
   background-color: color-mix(in oklab, var(--background) 90%, transparent);
 }
 
@@ -576,33 +405,67 @@ html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-stag
   backdrop-filter: blur(28px) saturate(185%);
 }
 
+/* Frosted Material Mode: softer matte translucency with lower saturation & blur cost */
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .macos-sidebar-glass {
+  background-color: color-mix(in oklab, var(--sidebar) 92%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .macos-header-glass {
+  background-color: color-mix(in oklab, var(--card) 90%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .macos-popover-glass {
+  background-color: color-mix(in oklab, var(--popover) 94%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  backdrop-filter: blur(12px) saturate(120%);
+}
+
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .macos-stage-surface {
+  background-color: color-mix(in oklab, var(--background) 96%, transparent);
+}
+
+/* Solid Material Mode & Reduced Transparency Degradation */
 html[data-reduce-transparency="true"] .macos-shell-surface,
-html[data-reduce-transparency="true"] .macos-stage-surface {
+html[data-reduce-transparency="true"] .macos-stage-surface,
+html[data-material="solid"] .macos-shell-surface,
+html[data-material="solid"] .macos-stage-surface {
   background-color: var(--background);
 }
 
-html[data-reduce-transparency="true"] .macos-sidebar-glass {
+html[data-reduce-transparency="true"] .macos-sidebar-glass,
+html[data-material="solid"] .macos-sidebar-glass {
   background-color: var(--sidebar);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
 }
 
-html[data-reduce-transparency="true"] .macos-header-glass {
+html[data-reduce-transparency="true"] .macos-header-glass,
+html[data-material="solid"] .macos-header-glass {
   background-color: var(--card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
 }
 
-html[data-reduce-transparency="true"] .macos-popover-glass {
+html[data-reduce-transparency="true"] .macos-popover-glass,
+html[data-material="solid"] .macos-popover-glass {
   background-color: var(--popover);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-html[data-reduce-transparency="true"] [data-slot="progressive-blur"] {
+html[data-reduce-transparency="true"] [data-slot="progressive-blur"],
+html[data-material="solid"] [data-slot="progressive-blur"] {
   display: none;
+}
+
+html[data-high-contrast="true"] .surface-frame {
+  border-width: 1.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

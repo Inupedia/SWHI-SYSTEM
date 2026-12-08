@@ -29,6 +29,12 @@ function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']):
         maximizable: true,
       },
       sandbox: { allowSameOrigin: true, allowForms: true },
+      appearance: {
+        support: 'full',
+        tokenVersion: 1,
+        supportedModes: ['light', 'dark'],
+        supportsDensity: true,
+      },
       widgets: [],
       capabilities: [
         'window:title',
@@ -49,11 +55,18 @@ function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']):
 function makeHandlers(): HostBridgeHandlers {
   return {
     getTheme: () => ({
+      tokenVersion: 1,
+      revision: 1,
       resolvedTheme: 'dark',
+      themeId: 'default',
+      accentColor: 'theme',
+      material: 'liquid-glass',
       reducedMotion: false,
       reducedTransparency: false,
+      highContrast: false,
       fontScale: 'default',
       skinId: 'default',
+      supportLevel: 'full',
     }),
     getUserSummary: () => ({ id: '11111111-1111-4111-8111-111111111111', displayName: '张敏', login: 'alice' }),
     getCurrentRoute: () => '/',

@@ -57,7 +57,7 @@ export const ControlCenterPanel: React.FC = () => {
           exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
           transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
           className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground"
-          style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
+          style={{ transformOrigin: 'top right' }}
         >
           {/* Theme selector */}
           <div className="rounded-2xl bg-secondary/55 p-2.5">
@@ -108,12 +108,12 @@ export const ControlCenterPanel: React.FC = () => {
             </Tabs>
           </div>
 
-          {/* Quick Wallpapers */}
+          {/* Quick Wallpapers (decoupled from active theme) */}
           <div className="mt-2.5 rounded-2xl bg-secondary/55 p-2.5">
             <div className="mb-2 text-supporting font-semibold text-muted-foreground">桌面壁纸</div>
             <div className="grid grid-cols-5 gap-2">
-              {WALLPAPER_CATALOG.map((wp) => {
-                const active = prefs.skinId === 'default' && prefs.wallpaperId === wp.id;
+              {WALLPAPER_CATALOG.slice(0, 5).map((wp) => {
+                const active = prefs.wallpaperId === wp.id;
                 return (
                   <button
                     key={wp.id}
@@ -125,7 +125,6 @@ export const ControlCenterPanel: React.FC = () => {
                       workspace.updatePreferences((p) => ({
                         ...p,
                         wallpaperId: wp.id,
-                        skinId: 'default',
                       }))
                     }
                     className={`h-9 rounded-lg transition-transform hover:scale-105 ${
@@ -164,10 +163,11 @@ export const ControlCenterPanel: React.FC = () => {
               </span>
               <Switch
                 aria-label="降低毛玻璃透明度"
-                checked={prefs.accessibility.reduceTransparency}
+                checked={prefs.accessibility.reduceTransparency || prefs.material === 'solid'}
                 onCheckedChange={(checked) =>
                   workspace.updatePreferences((p) => ({
                     ...p,
+                    material: checked ? 'solid' : p.material === 'solid' ? 'liquid-glass' : p.material,
                     accessibility: { ...p.accessibility, reduceTransparency: checked },
                   }))
                 }

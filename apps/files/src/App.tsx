@@ -49,9 +49,13 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  applySystemAppearance,
   cn,
 } from '@swhi/system-ui';
+import {
+  bindStandaloneTheme,
+  bindWorkspaceTheme,
+  shadcnAdapter,
+} from '@swhi/system-theme-adapters';
 import { Empty, ToneBadge } from '@swhi/system-ui/patterns';
 import { toast as sonnerToast } from '@swhi/system-ui/sonner';
 import {
@@ -267,12 +271,7 @@ export const App: React.FC = () => {
     };
 
     const bootStandalone = async () => {
-      const mql = window.matchMedia?.('(prefers-color-scheme: dark)');
-      applySystemAppearance({
-        resolvedTheme: mql?.matches ? 'dark' : 'light',
-        reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-        fontScale: 'default',
-      });
+      unsubTheme = bindStandaloneTheme({ adapter: shadcnAdapter() });
       const existing = await checkFileSession();
       if (ac.signal.aborted) return;
       if (existing?.authenticated && existing.user) {
@@ -299,10 +298,9 @@ export const App: React.FC = () => {
           }
           sdkClientRef.current = client;
           const boot = await client.app.getBootInfo();
-          const theme = await client.theme.get();
-          applySystemAppearance(theme);
-
-          unsubTheme = client.theme.subscribe((next) => applySystemAppearance(next));
+          unsubTheme = bindWorkspaceTheme(client, {
+            adapter: shadcnAdapter(),
+          });
           unsubRoute = client.navigation.onOpenRoute((route) => {
             if (route) handleDeepLinkRoute(route);
           });

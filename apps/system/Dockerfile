@@ -12,6 +12,8 @@ COPY packages/system-contracts/package.json ./packages/system-contracts/
 COPY packages/system-core/package.json ./packages/system-core/
 COPY packages/system-runtime/package.json ./packages/system-runtime/
 COPY packages/system-sdk/package.json ./packages/system-sdk/
+COPY packages/system-theme/package.json ./packages/system-theme/
+COPY packages/system-theme-adapters/package.json ./packages/system-theme-adapters/
 COPY packages/system-ui/package.json ./packages/system-ui/
 COPY apps/system/package.json ./apps/system/
 RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \

@@ -6,7 +6,11 @@ import {
   type SpotlightCommandItem,
   type WorkspaceClient,
 } from '@swhi/system-sdk'
-import { applySystemAppearance, type SystemAppearanceState } from '@swhi/system-ui'
+import {
+  bindStandaloneTheme,
+  bindWorkspaceTheme,
+  shadcnAdapter,
+} from '@swhi/system-theme-adapters'
 import { useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
 import { stagePath } from '@/app/utils'
@@ -99,10 +103,6 @@ export function SystemSdkBridge() {
   const lastCommandsRef = useRef<string | null>(null)
 
   useEffect(() => {
-    const applyTheme = (state: SystemAppearanceState) => {
-      applySystemAppearance(state)
-    }
-
     const inIframe = typeof window !== 'undefined' && window.parent && window.parent !== window
     useSystemHostStatus.setState({ hosted: Boolean(inIframe) })
     if (inIframe) {
@@ -112,20 +112,8 @@ export function SystemSdkBridge() {
       }
     }
     if (!inIframe) {
-      // Standalone mode: follow system color-scheme preference cleanly
-      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        const mql = window.matchMedia('(prefers-color-scheme: dark)')
-        const syncStandalone = () =>
-          applyTheme({
-            resolvedTheme: mql.matches ? 'dark' : 'light',
-            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-            fontScale: 'default',
-          })
-        syncStandalone()
-        mql.addEventListener?.('change', syncStandalone)
-        return () => mql.removeEventListener?.('change', syncStandalone)
-      }
-      return
+      // Standalone mode: follow system color-scheme & reduced-motion via unified Theme Adapter
+      return bindStandaloneTheme({ adapter: shadcnAdapter() })
     }
 
     // Forward Cmd/Ctrl+K inside the app iframe directly to SWHI System Spotlight
@@ -162,8 +150,9 @@ export function SystemSdkBridge() {
         }
         clientRef.current = client
         const boot = await client.app.getBootInfo()
-        const theme = await client.theme.get()
-        applyTheme(theme)
+        unsubTheme = bindWorkspaceTheme(client, {
+          adapter: shadcnAdapter(),
+        })
 
         let userSummary: SdkUserSummary | null = null
         if (boot.capabilities.includes('session:summary')) {
@@ -246,10 +235,6 @@ export function SystemSdkBridge() {
         ) {
           navigateRef.current(boot.initialRoute, { replace: true })
         }
-
-        unsubTheme = client.theme.subscribe((next) => {
-          applyTheme(next)
-        })
 
         unsubLifecycle = client.lifecycle.onStateChange((state) => {
           useSystemHostStatus.setState({ runtimeState: state })

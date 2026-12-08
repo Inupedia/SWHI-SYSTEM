@@ -6,17 +6,38 @@ import {
   type SdkThemeState,
   type WorkspaceClient,
 } from '@swhi/system-sdk';
+import {
+  bindWorkspaceTheme,
+  cssVarsAdapter,
+  elementPlusAdapter,
+  toAntDesignThemeConfig,
+  toCustomThemePayload,
+  type AntDesignThemeConfig,
+  type CustomThemeVisualPayload,
+} from '@swhi/system-theme-adapters';
+
+type AdapterView = 'css-vars' | 'element-plus' | 'ant-design' | 'gis';
 
 export const App: React.FC = () => {
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [bootInfo, setBootInfo] = useState<BootInfo | null>(null);
   const [theme, setTheme] = useState<SdkThemeState>({
+    tokenVersion: 1,
+    revision: 1,
     resolvedTheme: 'dark',
+    themeId: 'default',
+    accentColor: 'theme',
+    material: 'liquid-glass',
     reducedMotion: false,
     reducedTransparency: false,
+    highContrast: false,
     fontScale: 'default',
     skinId: 'default',
+    supportLevel: 'full',
   });
+  const [adapterView, setAdapterView] = useState<AdapterView>('css-vars');
+  const [antConfig, setAntConfig] = useState<AntDesignThemeConfig | null>(null);
+  const [gisPayload, setGisPayload] = useState<CustomThemeVisualPayload | null>(null);
   const [currentRoute, setCurrentRoute] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('swhi_route') || '/';
@@ -42,6 +63,10 @@ export const App: React.FC = () => {
     let cancelled = false;
     const abortController = new AbortController();
 
+    // Verify native HTML CSS vars + Vue Element Plus `--el-*` simultaneously on document root
+    const baseAdapter = cssVarsAdapter();
+    const elAdapter = elementPlusAdapter({ applySwhiVars: false });
+
     createWorkspaceClient({ timeoutMs: 10_000, signal: abortController.signal })
       .then(async (client) => {
         if (cancelled) {
@@ -50,17 +75,45 @@ export const App: React.FC = () => {
         }
         clientRef.current = client;
         const boot = await client.app.getBootInfo();
-        const t = await client.theme.get();
         if (cancelled) return;
 
         setBootInfo(boot);
-        setTheme(t);
         setCurrentRoute(boot.initialRoute);
         setStatus('connected');
 
-        unsubTheme = client.theme.subscribe((next) => {
-          setTheme(next);
+        unsubTheme = bindWorkspaceTheme(client, {
+          adapter: {
+            name: 'sdk-test-multi-adapter',
+            apply(snapshot, ctx) {
+              baseAdapter.apply(snapshot, ctx);
+              elAdapter.apply(snapshot, ctx);
+              setAntConfig(toAntDesignThemeConfig(snapshot));
+              setGisPayload(toCustomThemePayload(snapshot));
+              setTheme({
+                tokenVersion: snapshot.tokenVersion,
+                revision: snapshot.revision,
+                resolvedTheme: snapshot.resolvedTheme,
+                themeId: snapshot.themeId,
+                presetId: snapshot.presetId ?? null,
+                accentColor: snapshot.accentColor,
+                customAccentHex: snapshot.customAccentHex ?? null,
+                material: snapshot.material,
+                reducedMotion: snapshot.reducedMotion,
+                reducedTransparency: snapshot.reducedTransparency,
+                highContrast: snapshot.highContrast,
+                fontScale: snapshot.fontScale,
+                skinId: snapshot.skinId,
+                supportLevel: snapshot.supportLevel,
+                tokens: snapshot.tokens,
+              });
+            },
+            dispose() {
+              baseAdapter.dispose?.();
+              elAdapter.dispose?.();
+            },
+          },
         });
+
         unsubRoute = client.navigation.onOpenRoute((route) => {
           setCurrentRoute(route);
           setLastResult(`收到深链路由导航：${route}`);
@@ -101,28 +154,38 @@ export const App: React.FC = () => {
   };
 
   const isDark = theme.resolvedTheme === 'dark';
+  const primaryBtnStyle: React.CSSProperties = {
+    padding: '8px 14px',
+    borderRadius: 8,
+    border: 'none',
+    background: 'var(--swhi-color-action-primary, #2563eb)',
+    color: 'var(--swhi-color-action-on-primary, #ffffff)',
+    fontSize: 13,
+    fontWeight: 500,
+    cursor: 'pointer',
+  };
 
   return (
     <main
       data-testid="sdk-test-app-root"
       data-theme={theme.resolvedTheme}
+      data-theme-id={theme.themeId}
       data-status={status}
       style={{
         minHeight: '100vh',
         padding: 20,
         boxSizing: 'border-box',
         fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',
-        background: isDark ? '#0f172a' : '#f8fafc',
-        color: isDark ? '#f1f5f9' : '#0f172a',
-        transition: theme.reducedMotion ? 'none' : 'background 0.2s, color 0.2s',
+        background: 'var(--swhi-color-surface-canvas, #f8fafc)',
+        color: 'var(--swhi-color-text-primary, #0f172a)',
       }}
     >
-      <div style={{ maxWidth: 680, margin: '0 auto' }}>
+      <div style={{ maxWidth: 720, margin: '0 auto' }}>
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h1 style={{ margin: 0, fontSize: 18 }}>SWHI SDK 独立 Origin 验证应用</h1>
-            <p style={{ margin: '4px 0 0', fontSize: 12, opacity: 0.7 }}>
-              Origin: {window.location.origin} · 仅通过 @swhi/system-sdk 与桌面宿主通信
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--swhi-color-text-muted)' }}>
+              Origin: {window.location.origin} · 原生 HTML / Vue Element Plus / Ant Design / GIS 主题适配验证
             </p>
           </div>
           <span
@@ -134,12 +197,16 @@ export const App: React.FC = () => {
               fontWeight: 600,
               background:
                 status === 'connected'
-                  ? 'rgba(16,185,129,0.2)'
+                  ? 'var(--swhi-color-status-success-soft, rgba(16,185,129,0.2))'
                   : status === 'error'
-                    ? 'rgba(239,68,68,0.2)'
-                    : 'rgba(245,158,11,0.2)',
+                    ? 'var(--swhi-color-status-danger-soft, rgba(239,68,68,0.2))'
+                    : 'var(--swhi-color-status-warning-soft, rgba(245,158,11,0.2))',
               color:
-                status === 'connected' ? '#10b981' : status === 'error' ? '#ef4444' : '#f59e0b',
+                status === 'connected'
+                  ? 'var(--swhi-color-status-success, #10b981)'
+                  : status === 'error'
+                    ? 'var(--swhi-color-status-danger, #ef4444)'
+                    : 'var(--swhi-color-status-warning, #f59e0b)',
             }}
           >
             {status === 'connected' ? '已连接宿主' : status === 'error' ? '连接失败' : '握手中…'}
@@ -153,8 +220,8 @@ export const App: React.FC = () => {
               marginTop: 12,
               padding: 12,
               borderRadius: 10,
-              background: 'rgba(239,68,68,0.15)',
-              color: '#fca5a5',
+              background: 'var(--swhi-color-status-danger-soft)',
+              color: 'var(--swhi-color-status-danger)',
               fontSize: 13,
             }}
           >
@@ -167,8 +234,8 @@ export const App: React.FC = () => {
             marginTop: 16,
             padding: 14,
             borderRadius: 12,
-            border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)'}`,
-            background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+            border: '1px solid var(--swhi-color-border-default)',
+            background: 'var(--swhi-color-surface-card)',
             fontSize: 13,
             lineHeight: 1.7,
           }}
@@ -179,8 +246,9 @@ export const App: React.FC = () => {
           </div>
           <div>
             <strong>同步主题：</strong>
-            <code data-testid="sdk-current-theme">{theme.resolvedTheme}</code>（reducedMotion:{' '}
-            {String(theme.reducedMotion)}）
+            <code data-testid="sdk-current-theme">{theme.resolvedTheme}</code> ·{' '}
+            <code data-testid="sdk-current-theme-id">{theme.themeId}</code> · rev.
+            {theme.revision} · material:{theme.material}（reducedMotion: {String(theme.reducedMotion)}）
           </div>
           <div>
             <strong>授权能力：</strong>
@@ -188,6 +256,146 @@ export const App: React.FC = () => {
               {bootInfo ? bootInfo.capabilities.join(', ') || '无' : '-'}
             </code>
           </div>
+        </section>
+
+        {/* Cross-framework Theme Adapter live verification */}
+        <section
+          style={{
+            marginTop: 14,
+            padding: 14,
+            borderRadius: 12,
+            border: '1px solid var(--swhi-color-border-default)',
+            background: 'var(--swhi-color-surface-card)',
+            fontSize: 12,
+          }}
+        >
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+            {(
+              [
+                ['css-vars', '原生 HTML (--swhi-*)'],
+                ['element-plus', 'Vue Element Plus (--el-*)'],
+                ['ant-design', 'Ant Design Token'],
+                ['gis', '水利 GIS / ECharts'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setAdapterView(key)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--swhi-color-border-default)',
+                  background:
+                    adapterView === key
+                      ? 'var(--swhi-color-accent-soft)'
+                      : 'var(--swhi-color-surface-secondary)',
+                  color:
+                    adapterView === key
+                      ? 'var(--swhi-color-accent-foreground)'
+                      : 'var(--swhi-color-text-primary)',
+                  fontSize: 12,
+                  fontWeight: adapterView === key ? 600 : 400,
+                  cursor: 'pointer',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {adapterView === 'css-vars' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <div>--swhi-color-action-primary: <code>{theme.tokens?.['--swhi-color-action-primary'] ?? '-'}</code></div>
+              <div>--swhi-color-surface-card: <code>{theme.tokens?.['--swhi-color-surface-card'] ?? '-'}</code></div>
+              <div>--swhi-color-status-danger: <code>{theme.tokens?.['--swhi-color-status-danger'] ?? '-'}</code></div>
+              <div>--swhi-color-domain-water: <code>{theme.tokens?.['--swhi-color-domain-water'] ?? '-'}</code></div>
+            </div>
+          )}
+
+          {adapterView === 'element-plus' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  background: 'var(--el-color-primary)',
+                  color: '#fff',
+                  fontWeight: 500,
+                }}
+              >
+                el-button (primary)
+              </span>
+              <span
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  background: 'var(--el-color-primary-light-9)',
+                  color: 'var(--el-color-primary)',
+                  border: '1px solid var(--el-color-primary-light-5)',
+                }}
+              >
+                el-tag (primary-light-9)
+              </span>
+              <span
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  background: 'var(--el-bg-color)',
+                  color: 'var(--el-color-danger)',
+                  border: '1px solid var(--el-border-color)',
+                }}
+              >
+                el-status-danger
+              </span>
+            </div>
+          )}
+
+          {adapterView === 'ant-design' && antConfig && (
+            <pre
+              style={{
+                margin: 0,
+                padding: 8,
+                borderRadius: 8,
+                background: isDark ? 'rgba(0,0,0,0.25)' : '#f1f5f9',
+                overflowX: 'auto',
+                fontSize: 11,
+              }}
+            >
+              {JSON.stringify(
+                {
+                  algorithm: antConfig.algorithm,
+                  colorPrimary: antConfig.token.colorPrimary,
+                  colorBgContainer: antConfig.token.colorBgContainer,
+                  colorError: antConfig.token.colorError,
+                  fontSize: antConfig.token.fontSize,
+                },
+                null,
+                2
+              )}
+            </pre>
+          )}
+
+          {adapterView === 'gis' && gisPayload && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {Object.entries(gisPayload.domainColors).map(([name, hex]) => (
+                <span
+                  key={name}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 8px',
+                    borderRadius: 999,
+                    border: '1px solid var(--swhi-color-border-default)',
+                  }}
+                >
+                  <span style={{ width: 10, height: 10, borderRadius: 99, background: hex }} />
+                  <code>{name}</code>
+                </span>
+              ))}
+            </div>
+          )}
         </section>
 
         <section
@@ -206,8 +414,8 @@ export const App: React.FC = () => {
                 flex: 1,
                 padding: '8px 10px',
                 borderRadius: 8,
-                border: `1px solid ${isDark ? 'rgba(255,255,255,0.2)' : '#cbd5e1'}`,
-                background: isDark ? '#1e293b' : '#ffffff',
+                border: '1px solid var(--swhi-color-border-input)',
+                background: 'var(--swhi-color-surface-card)',
                 color: 'inherit',
                 fontSize: 13,
               }}
@@ -219,7 +427,7 @@ export const App: React.FC = () => {
               onClick={() =>
                 void runAction(`设置窗口标题「${titleInput}」`, (c) => c.window.setTitle(titleInput))
               }
-              style={btnStyle}
+              style={primaryBtnStyle}
             >
               更新窗口标题
             </button>
@@ -240,7 +448,7 @@ export const App: React.FC = () => {
                   return `通知已持久化：${res.id}`;
                 })
               }
-              style={btnStyle}
+              style={primaryBtnStyle}
             >
               发送应用通知
             </button>
@@ -258,7 +466,7 @@ export const App: React.FC = () => {
                   })
                 )
               }
-              style={btnStyle}
+              style={primaryBtnStyle}
             >
               发布 Context
             </button>
@@ -274,7 +482,7 @@ export const App: React.FC = () => {
                   setDirty(next);
                 })
               }
-              style={btnStyle}
+              style={primaryBtnStyle}
             >
               {dirty ? '清除 Dirty 标记' : '标记未保存修改 (Dirty)'}
             </button>
@@ -289,7 +497,7 @@ export const App: React.FC = () => {
                   return `用户摘要：${u.displayName} (@${u.login})`;
                 })
               }
-              style={btnStyle}
+              style={primaryBtnStyle}
             >
               读取用户摘要（测权限）
             </button>
@@ -298,7 +506,11 @@ export const App: React.FC = () => {
               type="button"
               data-testid="sdk-btn-reload"
               onClick={() => window.location.reload()}
-              style={{ ...btnStyle, background: '#475569' }}
+              style={{
+                ...primaryBtnStyle,
+                background: 'var(--swhi-color-action-secondary)',
+                color: 'var(--swhi-color-action-on-secondary)',
+              }}
             >
               iframe 内部刷新（测重握手）
             </button>
@@ -312,7 +524,8 @@ export const App: React.FC = () => {
               marginTop: 16,
               padding: 12,
               borderRadius: 10,
-              background: isDark ? 'rgba(59,130,246,0.16)' : '#eff6ff',
+              background: 'var(--swhi-color-accent-soft)',
+              color: 'var(--swhi-color-accent-foreground)',
               fontSize: 13,
             }}
           >
@@ -322,15 +535,4 @@ export const App: React.FC = () => {
       </div>
     </main>
   );
-};
-
-const btnStyle: React.CSSProperties = {
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: 'none',
-  background: '#2563eb',
-  color: '#ffffff',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
 };

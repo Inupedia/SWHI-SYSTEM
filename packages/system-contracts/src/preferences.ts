@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { AppIdSchema, MAX_WIDGET_ID_LENGTH } from './app.js';
+import {
+  AccentColorIdSchema,
+  CustomAccentHexSchema,
+  SurfaceMaterialSchema,
+  ThemeIdSchema,
+  ThemePresetIdSchema,
+} from './theme.js';
 import { WindowRestoreEntrySchema } from './window.js';
 
 export const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
@@ -27,6 +34,11 @@ export const WallpaperIdSchema = z.enum([
   'swhi-slate',
   'swhi-dusk',
   'swhi-mist',
+  'swhi-spring-lantern',
+  'swhi-mid-autumn-moon',
+  'swhi-dragon-bamboo',
+  'swhi-national-dawn',
+  'swhi-new-year-aurora',
 ]);
 export type WallpaperId = z.infer<typeof WallpaperIdSchema>;
 
@@ -44,7 +56,18 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
+  /** Decoupled Theme package ID (replaces coupled holiday skinId while preserving backward compat). */
+  themeId: ThemeIdSchema.default('default'),
+  /** Optional Theme Preset applied as a starting bundle; subsequent edits to any axis remain independent. */
+  presetId: ThemePresetIdSchema.nullable().default(null),
+  /** Independent accent color override ('theme' follows the active theme package). */
+  accentColor: AccentColorIdSchema.default('theme'),
+  /** Custom 6-digit hex accent used when accentColor === 'custom'. */
+  customAccentHex: CustomAccentHexSchema.nullable().default(null),
+  /** Independent surface material: Liquid Glass, Frosted, or Solid. */
+  material: SurfaceMaterialSchema.default('liquid-glass'),
   fontScale: FontScaleSchema.default('default'),
+  /** Legacy skinId retained for backward compatibility with older clients and stored records. */
   skinId: SkinIdSchema.default('default'),
   wallpaperId: WallpaperIdSchema.default('swhi-aurora'),
   dock: z
@@ -73,6 +96,7 @@ export const UserPreferencesSchema = z.object({
     .object({
       reduceMotion: z.boolean().default(false),
       reduceTransparency: z.boolean().default(false),
+      highContrast: z.boolean().default(false),
     })
     .prefault({}),
   windowRestore: z.array(WindowRestoreEntrySchema).max(12).default([]),

@@ -43,11 +43,7 @@ function buildSandboxAttribute(grantedApp: GrantedApp): string {
 export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedApp }) => {
   const core = useSystemCore();
   const workspace = useWorkspace();
-  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
-  const reduceTransparency = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceTransparency);
-  const fontScale = useWorkspaceSnapshot((s) => s.preferences.fontScale);
-  const skinId = useWorkspaceSnapshot((s) => s.preferences.skinId);
+  const themeSnapshot = useWorkspaceSnapshot((s) => s.themeSnapshot);
   const sessionStatus = useWorkspaceSnapshot((s) => s.session?.status ?? null);
   const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
@@ -117,16 +113,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         sessionEpoch: capturedEpoch,
         handshakeTimeoutMs: 10_000,
         handlers: {
-          getTheme: () => {
-            const snap = workspace.getSnapshot();
-            return {
-              resolvedTheme: snap.resolvedTheme,
-              reducedMotion: snap.preferences.accessibility.reduceMotion,
-              reducedTransparency: snap.preferences.accessibility.reduceTransparency,
-              fontScale: snap.preferences.fontScale,
-              skinId: snap.preferences.skinId,
-            };
-          },
+          getTheme: () => workspace.getThemePayloadForApp(currentApp.manifest),
           getUserSummary: () => {
             if (isStale()) return null;
             const snap = workspace.getSnapshot();
@@ -278,19 +265,24 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   useEffect(() => {
     if (win.runtimeState === 'active' || win.runtimeState === 'idle') {
       bridgeRef.current?.sendEvent('lifecycle.stateChanged', { state: win.runtimeState });
+      // Sync latest theme revision when an idle/hidden app returns to active foreground
+      if (win.runtimeState === 'active') {
+        bridgeRef.current?.sendEvent(
+          'theme.changed',
+          workspace.getThemePayloadForApp(grantedAppRef.current.manifest)
+        );
+      }
     }
-  }, [win.runtimeState]);
+  }, [win.runtimeState, workspace]);
 
-  // Push live theme, font scale, holiday skin & transparency changes over dedicated MessagePort
+  // Push host-resolved theme snapshot over dedicated MessagePort (never remounts iframe)
   useEffect(() => {
-    bridgeRef.current?.sendEvent('theme.changed', {
-      resolvedTheme,
-      reducedMotion: reduceMotion,
-      reducedTransparency: reduceTransparency,
-      fontScale,
-      skinId,
-    });
-  }, [resolvedTheme, reduceMotion, reduceTransparency, fontScale, skinId]);
+    if (win.runtimeState === 'idle') return;
+    bridgeRef.current?.sendEvent(
+      'theme.changed',
+      workspace.getThemePayloadForApp(grantedAppRef.current.manifest)
+    );
+  }, [themeSnapshot, workspace, win.runtimeState]);
 
   // P0-04: Freeze bridge on Lock Screen, unfreeze on authenticated unlock, permanently dispose on logout
   useEffect(() => {
@@ -324,8 +316,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
       >
         <ExternalLink className="h-8 w-8 text-primary" aria-hidden="true" />
-        <div className="text-sm font-semibold">{grantedApp.manifest.name}</div>
-        <p className="max-w-md text-xs text-muted-foreground">
+        <div className="text-section-title font-semibold">{grantedApp.manifest.name}</div>
+        <p className="max-w-md text-supporting text-muted-foreground">
           该应用配置为独立外部链接模式（external_link），不嵌入工作空间 iframe，也不建立 SDK 通信。
         </p>
         <Button
@@ -347,8 +339,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
       >
         <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
-        <div className="text-sm font-semibold">无法以当前安全策略启动「{grantedApp.manifest.name}」</div>
-        <p className="max-w-md text-xs text-muted-foreground">
+        <div className="text-section-title font-semibold">无法以当前安全策略启动「{grantedApp.manifest.name}」</div>
+        <p className="max-w-md text-supporting text-muted-foreground">
           {isSameOriginConflict
             ? '受信任内部应用必须部署在独立 Origin，禁止与桌面宿主同源加载（防止绕过 iframe 沙箱隔离）。'
             : `当前阶段不支持 trustMode="${grantedApp.manifest.trustMode}"。`}
@@ -364,8 +356,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
       >
         <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
-        <div className="text-sm font-semibold">「{grantedApp.manifest.name}」未能正常就绪</div>
-        <p className="max-w-md text-xs text-muted-foreground">
+        <div className="text-section-title font-semibold">「{grantedApp.manifest.name}」未能正常就绪</div>
+        <p className="max-w-md text-supporting text-muted-foreground">
           {win.errorMessage ?? '应用加载或 SDK 握手失败，桌面与其他窗口不受影响。'}
         </p>
         <div className="mt-1 flex gap-2">
@@ -395,7 +387,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         data-testid={`app-host-unloaded-${grantedApp.manifest.id}`}
         className="flex h-full w-full flex-col items-center justify-center gap-2 bg-background p-6 text-center text-muted-foreground"
       >
-        <span className="text-xs">「{grantedApp.manifest.name}」已挂起释放内存，点击窗口或程序坞图标即可按原路径恢复</span>
+        <span className="text-supporting">「{grantedApp.manifest.name}」已挂起释放内存，点击窗口或程序坞图标即可按原路径恢复</span>
       </div>
     );
   }
@@ -408,7 +400,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-background/90 text-muted-foreground backdrop-blur-md"
         >
           <Lock className="h-5 w-5" />
-          <span className="text-xs">会话已锁屏，应用通信已冻结</span>
+          <span className="text-supporting">会话已锁屏，应用通信已冻结</span>
         </div>
       )}
 
@@ -418,7 +410,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/95 text-muted-foreground"
         >
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          <span className="text-xs">正在与「{grantedApp.manifest.name}」建立受控连接…</span>
+          <span className="text-supporting">正在与「{grantedApp.manifest.name}」建立受控连接…</span>
         </div>
       )}
 

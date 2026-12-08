@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AppAppearanceCapabilitySchema } from './theme.js';
 
 const SAFE_ID_REGEX = /^[a-z][a-z0-9._-]{1,63}$/;
 const SEMVER_REGEX = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -155,6 +156,7 @@ export const AppManifestSchema = z
     defaultRoute: SafeRelativeRouteSchema.default('/'),
     window: AppWindowConfigSchema.prefault({}),
     sandbox: AppSandboxPolicySchema.prefault({}),
+    appearance: AppAppearanceCapabilitySchema.prefault({}),
     capabilities: z.array(AppCapabilitySchema).max(16).default([]),
     widgets: z.array(AppWidgetDeclarationSchema).max(6).default([]),
     sdkVersion: z

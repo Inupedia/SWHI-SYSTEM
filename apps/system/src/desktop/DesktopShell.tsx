@@ -22,7 +22,6 @@ export const DesktopShell: React.FC = () => {
 
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
-  const skinId = useWorkspaceSnapshot((s) => s.preferences.skinId);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
@@ -62,13 +61,13 @@ export const DesktopShell: React.FC = () => {
         if (e.target === e.currentTarget) e.preventDefault();
       }}
     >
-      <WallpaperLayer wallpaperId={wallpaperId} skinId={skinId} />
+      <WallpaperLayer wallpaperId={wallpaperId} />
 
       <MenuBar />
 
       {/* Narrow viewport graceful notice (non-blocking, plan.md §8.2) */}
       {narrowWarning && (
-        <div className="fixed left-1/2 top-9 z-[540] flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-4 py-1.5 text-xs text-white backdrop-blur-md">
+        <div className="fixed left-1/2 top-9 z-[540] flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-4 py-1.5 text-supporting text-white backdrop-blur-md">
           <Monitor className="h-3.5 w-3.5 text-primary" />
           <span>当前视窗较窄，建议使用桌面宽屏（≥1280×720）以获得完整多窗口体验</span>
           <CloseButton
@@ -85,7 +84,7 @@ export const DesktopShell: React.FC = () => {
         <div
           role="alert"
           data-testid="system-banner"
-          className="fixed left-1/2 top-10 z-[690] flex max-w-lg -translate-x-1/2 items-center gap-2.5 rounded-xl border border-amber-400/40 bg-black/80 px-4 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur-xl"
+          className="fixed left-1/2 top-10 z-[690] flex max-w-lg -translate-x-1/2 items-center gap-2.5 rounded-xl border border-amber-400/40 bg-black/80 px-4 py-2 text-supporting text-amber-100 shadow-2xl backdrop-blur-xl"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
           <span>{banner.text}</span>

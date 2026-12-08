@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
 import { FontScaleSchema, SkinIdSchema } from './preferences.js';
+import {
+  AccentColorIdSchema,
+  AppearanceSupportLevelSchema,
+  CustomAccentHexSchema,
+  ResolvedThemeTokensSchema,
+  SurfaceMaterialSchema,
+  THEME_TOKEN_VERSION,
+  ThemeIdSchema,
+  ThemePresetIdSchema,
+} from './theme.js';
 
 export const RPC_PROTOCOL = 'swhi.workspace' as const;
 export const RPC_VERSION = 1 as const;
@@ -157,12 +167,33 @@ export const SdkNotificationPayloadSchema = z.object({
 });
 
 export const SdkThemePayloadSchema = z.object({
+  /** Theme protocol token schema version (backward-compatible default: 1). */
+  tokenVersion: z.number().int().min(1).default(THEME_TOKEN_VERSION),
+  /** Monotonic host-resolved snapshot revision for deduplication & resume sync. */
+  revision: z.number().int().min(1).default(1),
+  /** Effective color mode resolved by Host. */
   resolvedTheme: z.enum(['light', 'dark']),
+  /** Active decoupled theme package ID. */
+  themeId: ThemeIdSchema.default('default'),
+  /** Active theme preset ID, if any. */
+  presetId: ThemePresetIdSchema.nullable().optional(),
+  /** Independent accent selection ('theme' follows themeId). */
+  accentColor: AccentColorIdSchema.default('theme'),
+  /** Optional custom 6-digit hex accent color. */
+  customAccentHex: CustomAccentHexSchema.nullable().optional(),
+  /** Independent surface material mode. */
+  material: SurfaceMaterialSchema.default('liquid-glass'),
   reducedMotion: z.boolean(),
   reducedTransparency: z.boolean().default(false),
+  highContrast: z.boolean().default(false),
   fontScale: FontScaleSchema.default('default'),
+  /** Legacy skinId kept for backward compatibility with existing apps. */
   skinId: SkinIdSchema.default('default'),
-  /** Optional allow-listed CSS custom properties for future HQ server-pushed holiday skins. */
+  /** Host-resolved semantic & shell `--swhi-*` tokens filtered for this app's appearance support level. */
+  tokens: ResolvedThemeTokensSchema.optional(),
+  /** Effective appearance support level applied by Host for this app. */
+  supportLevel: AppearanceSupportLevelSchema.default('full'),
+  /** Optional allow-listed legacy CSS custom properties for backward compatibility. */
   skinTokens: z.record(z.string().min(2).max(48), z.string().min(1).max(120)).optional(),
 });
 export type SdkThemeState = z.infer<typeof SdkThemePayloadSchema>;

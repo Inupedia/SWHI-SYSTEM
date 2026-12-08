@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUILTIN_THEME_PACKAGES,
+  PROTECTED_BASE_TOKENS,
+  ThemeEngine,
+  ThemeRegistry,
+  getContrastRatio,
+  sanitizeThemeTokens,
+  validateThemePackage,
+} from './index.js';
+
+describe('@swhi/system-theme engine', () => {
+  it('validates all built-in DTCG theme packages cleanly', () => {
+    expect(BUILTIN_THEME_PACKAGES.length).toBeGreaterThanOrEqual(9);
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      const res = validateThemePackage(pkg);
+      expect(res.valid, `${pkg.manifest.id}: ${res.errors.join(', ')}`).toBe(true);
+    }
+  });
+
+  it('guarantees WCAG AA (>= 4.5:1) contrast for body text and primary action labels across all themes and modes', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      for (const mode of ['light', 'dark'] as const) {
+        const snap = engine.resolve({
+          resolvedTheme: mode,
+          themeId: pkg.manifest.id,
+        });
+        const textContrast = getContrastRatio(
+          snap.tokens['--swhi-color-text-primary']!,
+          snap.tokens['--swhi-color-surface-card']!
+        );
+        expect(textContrast, `${pkg.manifest.id}/${mode} body contrast`).toBeGreaterThanOrEqual(4.5);
+
+        const actionContrast = getContrastRatio(
+          snap.tokens['--swhi-color-action-on-primary']!,
+          snap.tokens['--swhi-color-action-primary']!
+        );
+        expect(actionContrast, `${pkg.manifest.id}/${mode} action contrast`).toBeGreaterThanOrEqual(4.5);
+
+        const accentContrast = getContrastRatio(
+          snap.tokens['--swhi-color-accent-foreground']!,
+          snap.tokens['--swhi-color-accent-soft']!
+        );
+        expect(accentContrast, `${pkg.manifest.id}/${mode} accent soft contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('protects status.* and domain.* semantic tokens even under crimson/spring-festival themes and custom accents', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    const springLight = engine.resolve({
+      resolvedTheme: 'light',
+      themeId: 'spring-festival',
+      accentColor: 'custom',
+      customAccentHex: '#ff0033',
+    });
+
+    expect(springLight.tokens['--swhi-color-status-danger']).toBe(
+      PROTECTED_BASE_TOKENS.light['--swhi-color-status-danger']
+    );
+    expect(springLight.tokens['--swhi-color-status-warning']).toBe(
+      PROTECTED_BASE_TOKENS.light['--swhi-color-status-warning']
+    );
+    expect(springLight.tokens['--swhi-color-status-success']).toBe(
+      PROTECTED_BASE_TOKENS.light['--swhi-color-status-success']
+    );
+    expect(springLight.tokens['--swhi-color-domain-flood-emergency']).toBe(
+      PROTECTED_BASE_TOKENS.light['--swhi-color-domain-flood-emergency']
+    );
+    expect(springLight.tokens['--swhi-color-domain-water']).toBe(
+      PROTECTED_BASE_TOKENS.light['--swhi-color-domain-water']
+    );
+
+    // Custom accent must still achieve >= 4.5:1 contrast with action label
+    const btnContrast = getContrastRatio(
+      springLight.tokens['--swhi-color-action-on-primary']!,
+      springLight.tokens['--swhi-color-action-primary']!
+    );
+    expect(btnContrast).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('blocks CSS injection attempts and protected tier overrides in sanitizeThemeTokens', () => {
+    const clean = sanitizeThemeTokens({
+      '--swhi-color-action-primary': '#0a5fd6',
+      '--swhi-color-surface-card': 'url(javascript:alert(1))',
+      '--swhi-color-border-default': '#fff; } body { display: none }',
+      '--swhi-color-status-danger': '#00ff00',
+      '--swhi-color-domain-water': '#ff00ff',
+      '--evil-var': '#000000',
+    });
+
+    expect(clean).toEqual({
+      '--swhi-color-action-primary': '#0a5fd6',
+    });
+  });
+
+  it('caches identical resolutions without incrementing revision and bumps on change', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    const a = engine.resolve({ resolvedTheme: 'dark', themeId: 'default' });
+    const b = engine.resolve({ resolvedTheme: 'dark', themeId: 'default' });
+    expect(a).toBe(b);
+    expect(a.revision).toBe(1);
+
+    const c = engine.resolve({ resolvedTheme: 'dark', themeId: 'warm' });
+    expect(c.revision).toBe(2);
+    expect(c.themeId).toBe('warm');
+  });
+
+  it('migrates legacy skinId payloads transparently when themeId is omitted', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    const snap = engine.resolve({
+      resolvedTheme: 'light',
+      skinId: 'spring-festival',
+    });
+    expect(snap.themeId).toBe('spring-festival');
+    expect(snap.skinId).toBe('spring-festival');
+    expect(snap.tokens['--swhi-color-action-primary']).toBe('#be123c');
+  });
+
+  it('filters SDK payloads by App Manifest appearance support level (full/color/mode/none)', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    const snap = engine.resolve({
+      resolvedTheme: 'dark',
+      themeId: 'qing-shan',
+      fontScale: 'large',
+    });
+
+    const fullPayload = engine.toSdkPayload(snap, { support: 'full' });
+    expect(Object.keys(fullPayload.tokens ?? {}).length).toBeGreaterThan(25);
+
+    const colorPayload = engine.toSdkPayload(snap, { support: 'color' });
+    expect(colorPayload.tokens?.['--swhi-color-action-primary']).toBeDefined();
+    expect(colorPayload.tokens?.['--swhi-color-surface-canvas']).toBeUndefined();
+
+    const modePayload = engine.toSdkPayload(snap, { support: 'mode' });
+    expect(modePayload.resolvedTheme).toBe('dark');
+    expect(modePayload.tokens).toEqual({});
+
+    const nonePayload = engine.toSdkPayload(snap, { support: 'none', supportedModes: ['light'] });
+    expect(nonePayload.resolvedTheme).toBe('light');
+    expect(nonePayload.tokens).toEqual({});
+  });
+});

@@ -12,6 +12,7 @@
   "dependencies": {
     "@swhi/system-contracts": "workspace:*",
     "@swhi/system-sdk": "workspace:*",
+    "@swhi/system-theme-adapters": "workspace:*",
     "@swhi/system-ui": "workspace:*",
     "pdfjs-dist": "^4.10.38",
     "react": "^19.3.1",

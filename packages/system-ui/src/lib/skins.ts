@@ -1,4 +1,9 @@
 import type { SkinId } from '@swhi/system-contracts';
+import {
+  BUILTIN_THEME_PACKAGES,
+  SAFE_LEGACY_SKIN_VARS,
+  sanitizeLegacySkinTokens,
+} from '@swhi/system-theme';
 
 export interface SkinBackdropPalette {
   skyTop: string;
@@ -24,35 +29,19 @@ export interface SkinDefinition {
   name: string;
   badge: string;
   subtitle: string;
-  /** Preview gradient shown in System Settings skin picker cards. */
   previewGradient: string;
-  /** Preview accent color swatch (light mode primary). */
   accentSwatch: string;
-  /** Preview subtle secondary shimmer swatch (gold / celadon / violet). */
   highlightSwatch: string;
-  /** Optional curated desktop vector backdrop paired with holiday skins (null = follow user wallpaper). */
   backdrop: SkinBackdropPalette | null;
 }
 
-export const SKIN_CATALOG: readonly SkinDefinition[] = [
-  {
-    id: 'default',
-    name: '经纬蓝',
-    badge: '默认标准',
-    subtitle: '冷静克制的工程蓝与通透液态玻璃，跟随自选壁纸',
-    previewGradient: 'linear-gradient(135deg, #0b162c 0%, #1d4e89 52%, #2ec4b6 100%)',
-    accentSwatch: '#0a5fd6',
-    highlightSwatch: '#60a5fa',
+const LEGACY_BACKDROPS: Readonly<Record<SkinId, { gradient: string; backdrop: SkinBackdropPalette | null }>> = {
+  default: {
+    gradient: 'linear-gradient(135deg, #0b162c 0%, #1d4e89 52%, #2ec4b6 100%)',
     backdrop: null,
   },
-  {
-    id: 'spring-festival',
-    name: '岁朝朱金',
-    badge: '春节限定',
-    subtitle: '朱砂绛红与香槟流金，暖意灯火质感外壳',
-    previewGradient: 'linear-gradient(135deg, #3b0a12 0%, #8f1d2c 52%, #d97706 100%)',
-    accentSwatch: '#be123c',
-    highlightSwatch: '#f59e0b',
+  'spring-festival': {
+    gradient: 'linear-gradient(135deg, #3b0a12 0%, #8f1d2c 52%, #d97706 100%)',
     backdrop: {
       skyTop: '#24070d',
       skyMid: '#64121f',
@@ -71,14 +60,8 @@ export const SKIN_CATALOG: readonly SkinDefinition[] = [
       },
     },
   },
-  {
-    id: 'mid-autumn',
-    name: '桂月清辉',
-    badge: '中秋限定',
-    subtitle: '深靛秋夜与桂金月华，温润琥珀光晕',
-    previewGradient: 'linear-gradient(135deg, #0c1433 0%, #1e3264 56%, #d97706 100%)',
-    accentSwatch: '#b45309',
-    highlightSwatch: '#fbbf24',
+  'mid-autumn': {
+    gradient: 'linear-gradient(135deg, #0c1433 0%, #1e3264 56%, #d97706 100%)',
     backdrop: {
       skyTop: '#070c1f',
       skyMid: '#13224a',
@@ -97,14 +80,8 @@ export const SKIN_CATALOG: readonly SkinDefinition[] = [
       },
     },
   },
-  {
-    id: 'dragon-boat',
-    name: '端阳青竹',
-    badge: '端午限定',
-    subtitle: '雨过天青与竹韵青岚，清雅水墨玻璃',
-    previewGradient: 'linear-gradient(135deg, #072624 0%, #0f685f 54%, #34d399 100%)',
-    accentSwatch: '#0f766e',
-    highlightSwatch: '#2dd4bf',
+  'dragon-boat': {
+    gradient: 'linear-gradient(135deg, #072624 0%, #0f685f 54%, #34d399 100%)',
     backdrop: {
       skyTop: '#061d1c',
       skyMid: '#0e4743',
@@ -116,14 +93,8 @@ export const SKIN_CATALOG: readonly SkinDefinition[] = [
       ridgeFront: '#051c1b',
     },
   },
-  {
-    id: 'national-day',
-    name: '山河锦绣',
-    badge: '国庆限定',
-    subtitle: '礼赞赤绯与鎏金朝晖，庄重大气外壳',
-    previewGradient: 'linear-gradient(135deg, #270b14 0%, #7f1d1d 52%, #ea580c 100%)',
-    accentSwatch: '#b91c1c',
-    highlightSwatch: '#f59e0b',
+  'national-day': {
+    gradient: 'linear-gradient(135deg, #270b14 0%, #7f1d1d 52%, #ea580c 100%)',
     backdrop: {
       skyTop: '#1d0911',
       skyMid: '#5a1622',
@@ -135,14 +106,8 @@ export const SKIN_CATALOG: readonly SkinDefinition[] = [
       ridgeFront: '#1b070b',
     },
   },
-  {
-    id: 'new-year',
-    name: '岁启极光',
-    badge: '元旦庆典',
-    subtitle: '星曜靛紫与香槟流光，焕新启岁氛围',
-    previewGradient: 'linear-gradient(135deg, #110b2e 0%, #4c1d95 52%, #a855f7 100%)',
-    accentSwatch: '#6d28d9',
-    highlightSwatch: '#c084fc',
+  'new-year': {
+    gradient: 'linear-gradient(135deg, #110b2e 0%, #4c1d95 52%, #a855f7 100%)',
     backdrop: {
       skyTop: '#0b0820',
       skyMid: '#2a1861',
@@ -154,46 +119,42 @@ export const SKIN_CATALOG: readonly SkinDefinition[] = [
       ridgeFront: '#0f0924',
     },
   },
-] as const;
+};
+
+const LEGACY_SKIN_IDS: readonly SkinId[] = [
+  'default',
+  'spring-festival',
+  'mid-autumn',
+  'dragon-boat',
+  'national-day',
+  'new-year',
+];
+
+/**
+ * Backward-compatible skin catalog derived directly from `@swhi/system-theme` packages
+ * so swatches and metadata remain single-sourced with the Theme Engine.
+ */
+export const SKIN_CATALOG: readonly SkinDefinition[] = LEGACY_SKIN_IDS.map((id) => {
+  const pkg = BUILTIN_THEME_PACKAGES.find((p) => p.manifest.id === id);
+  const visual = LEGACY_BACKDROPS[id];
+  return {
+    id,
+    name: pkg?.manifest.name ?? id,
+    badge: pkg?.manifest.badge ?? '',
+    subtitle: pkg?.manifest.description ?? '',
+    previewGradient: visual.gradient,
+    accentSwatch: pkg?.manifest.swatches.primary ?? '#0a5fd6',
+    highlightSwatch: pkg?.manifest.swatches.secondary ?? '#60a5fa',
+    backdrop: visual.backdrop,
+  };
+});
 
 export function getSkinById(id?: string | null): SkinDefinition {
   return SKIN_CATALOG.find((s) => s.id === id) ?? SKIN_CATALOG[0]!;
 }
 
-/**
- * Strict allow-list of CSS custom properties permitted for future HQ server-pushed holiday skins.
- * Prevents arbitrary CSS injection while allowing dynamic seasonal re-skinning across all apps
- * with zero per-app code changes or rebuilds.
- */
-export const SAFE_SKIN_CSS_VARS = new Set<string>([
-  '--primary',
-  '--primary-hover',
-  '--ring',
-  '--accent',
-  '--accent-foreground',
-  '--sidebar',
-  '--sidebar-accent',
-  '--sidebar-accent-foreground',
-  '--sidebar-border',
-  '--skin-hairline',
-  '--skin-sidebar-glow',
-  '--skin-header-sheen',
-]);
+/** @deprecated Use `SAFE_SWHI_TOKEN_NAMES` from `@swhi/system-theme` for new theme contracts. */
+export const SAFE_SKIN_CSS_VARS = SAFE_LEGACY_SKIN_VARS;
 
-const SAFE_COLOR_VALUE_RE =
-  /^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklab|oklch)\([0-9a-zA-Z.,%\s/+-]+\)|linear-gradient\([0-9a-zA-Z#.,%\s/+-]+\)|radial-gradient\([0-9a-zA-Z#.,%\s/+-]+\))$/;
-
-export function sanitizeSkinTokens(
-  tokens?: Record<string, string> | null
-): Record<string, string> {
-  if (!tokens) return {};
-  const clean: Record<string, string> = {};
-  for (const [key, value] of Object.entries(tokens)) {
-    if (!SAFE_SKIN_CSS_VARS.has(key)) continue;
-    const trimmed = value.trim();
-    if (trimmed.length > 0 && trimmed.length <= 120 && SAFE_COLOR_VALUE_RE.test(trimmed)) {
-      clean[key] = trimmed;
-    }
-  }
-  return clean;
-}
+/** @deprecated Use `sanitizeThemeTokens` from `@swhi/system-theme` for new theme contracts. */
+export const sanitizeSkinTokens = sanitizeLegacySkinTokens;

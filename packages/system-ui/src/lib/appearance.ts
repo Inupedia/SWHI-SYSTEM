@@ -1,48 +1,83 @@
-import type { SkinId } from '@swhi/system-contracts';
-import { SAFE_SKIN_CSS_VARS, sanitizeSkinTokens } from './skins';
+import type {
+  AccentColorId,
+  AppearanceSupportLevel,
+  CustomAccentHex,
+  FontScale,
+  SkinId,
+  SurfaceMaterial,
+  ThemeId,
+  ThemePresetId,
+} from '@swhi/system-contracts';
+import { defaultThemeEngine, type ResolvedThemeSnapshot } from '@swhi/system-theme';
+import {
+  normalizeSdkThemeToSnapshot,
+  shadcnAdapter,
+} from '@swhi/system-theme-adapters';
 
-export type SystemFontScale = 'compact' | 'default' | 'large';
+export type SystemFontScale = FontScale;
 export type SystemSkinId = SkinId;
 
 export interface SystemAppearanceState {
   resolvedTheme: 'light' | 'dark';
+  themeId?: ThemeId;
+  presetId?: ThemePresetId | null;
+  accentColor?: AccentColorId;
+  customAccentHex?: CustomAccentHex | null;
+  material?: SurfaceMaterial;
   reducedMotion?: boolean;
   reducedTransparency?: boolean;
+  highContrast?: boolean;
   fontScale?: SystemFontScale;
   skinId?: SystemSkinId;
   skinTokens?: Record<string, string>;
+  tokens?: Record<string, string>;
+  revision?: number;
+  tokenVersion?: number;
+  supportLevel?: AppearanceSupportLevel;
 }
 
+const rootShadcnAdapter = shadcnAdapter();
+
 /**
- * Unified DOM appearance applier for InupediaOS (System Shell + all embedded apps).
- * Controls dark mode, root rem-based fontScale, holiday/seasonal skin, reduced motion,
- * Liquid Glass transparency, and optional safe server-pushed CSS token overrides.
+ * Unified DOM appearance applier for InupediaOS (System Shell + embedded apps).
+ * Powered by `@swhi/system-theme` and `@swhi/system-theme-adapters`:
+ * writes canonical `--swhi-*` semantic tokens and `data-*` attributes in a single batch.
  */
-export function applySystemAppearance(state: SystemAppearanceState): void {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  const isHosted = typeof window !== 'undefined' && Boolean(window.parent && window.parent !== window);
-  root.setAttribute('data-hosted', String(isHosted));
-  root.classList.toggle('dark', state.resolvedTheme === 'dark');
-  root.style.colorScheme = state.resolvedTheme;
-  root.setAttribute('data-font-scale', state.fontScale ?? 'default');
-  root.setAttribute('data-skin', state.skinId ?? 'default');
+export function applySystemAppearance(state: SystemAppearanceState): ResolvedThemeSnapshot {
+  const snapshot = state.tokens
+    ? normalizeSdkThemeToSnapshot({
+        tokenVersion: state.tokenVersion ?? 1,
+        revision: state.revision ?? 1,
+        resolvedTheme: state.resolvedTheme,
+        themeId: state.themeId ?? 'default',
+        presetId: state.presetId ?? null,
+        accentColor: state.accentColor ?? 'theme',
+        customAccentHex: state.customAccentHex ?? null,
+        material: state.material ?? (state.reducedTransparency ? 'solid' : 'liquid-glass'),
+        reducedMotion: state.reducedMotion ?? false,
+        reducedTransparency: state.reducedTransparency ?? false,
+        highContrast: state.highContrast ?? false,
+        fontScale: state.fontScale ?? 'default',
+        skinId: state.skinId ?? 'default',
+        supportLevel: state.supportLevel ?? 'full',
+        tokens: state.tokens,
+        skinTokens: state.skinTokens,
+      })
+    : defaultThemeEngine.resolve({
+        resolvedTheme: state.resolvedTheme,
+        themeId: state.themeId ?? 'default',
+        presetId: state.presetId ?? null,
+        accentColor: state.accentColor ?? 'theme',
+        customAccentHex: state.customAccentHex ?? null,
+        material: state.material ?? (state.reducedTransparency ? 'solid' : 'liquid-glass'),
+        reducedMotion: state.reducedMotion ?? false,
+        reducedTransparency: state.reducedTransparency ?? false,
+        highContrast: state.highContrast ?? false,
+        fontScale: state.fontScale ?? 'default',
+        skinId: state.skinId,
+        skinTokens: state.skinTokens,
+      });
 
-  // Reset any previously applied remote skin tokens before applying fresh sanitized overrides
-  for (const key of SAFE_SKIN_CSS_VARS) {
-    root.style.removeProperty(key);
-  }
-  const cleanTokens = sanitizeSkinTokens(state.skinTokens);
-  for (const [key, value] of Object.entries(cleanTokens)) {
-    root.style.setProperty(key, value);
-  }
-
-  if (typeof state.reducedMotion === 'boolean') {
-    root.setAttribute('data-reduce-motion', String(state.reducedMotion));
-    root.classList.toggle('swhi-reduce-motion', state.reducedMotion);
-  }
-  if (typeof state.reducedTransparency === 'boolean') {
-    root.setAttribute('data-reduce-transparency', String(state.reducedTransparency));
-    root.classList.toggle('swhi-reduce-transparency', state.reducedTransparency);
-  }
+  rootShadcnAdapter.apply(snapshot);
+  return snapshot;
 }

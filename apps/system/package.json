@@ -16,6 +16,8 @@
     "@swhi/system-core": "workspace:*",
     "@swhi/system-runtime": "workspace:*",
     "@swhi/system-sdk": "workspace:*",
+    "@swhi/system-theme": "workspace:*",
+    "@swhi/system-theme-adapters": "workspace:*",
     "@swhi/system-ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

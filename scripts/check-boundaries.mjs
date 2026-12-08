@@ -18,21 +18,25 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/system-core': ['@swhi/system-contracts'],
   '@swhi/system-sdk': ['@swhi/system-contracts'],
   '@swhi/system-runtime': ['@swhi/system-contracts'],
-  '@swhi/system-ui': ['@swhi/system-contracts'],
+  '@swhi/system-theme': ['@swhi/system-contracts'],
+  '@swhi/system-theme-adapters': ['@swhi/system-contracts', '@swhi/system-theme', '@swhi/system-sdk'],
+  '@swhi/system-ui': ['@swhi/system-contracts', '@swhi/system-theme', '@swhi/system-theme-adapters'],
   '@swhi/system': [
     '@swhi/system-contracts',
     '@swhi/system-core',
     '@swhi/system-sdk',
     '@swhi/system-runtime',
+    '@swhi/system-theme',
+    '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
   '@swhi/platform-api': ['@swhi/system-contracts'],
-  '@swhi/sdk-test-app': ['@swhi/system-sdk'],
+  '@swhi/sdk-test-app': ['@swhi/system-sdk', '@swhi/system-theme-adapters'],
   '@swhi/production-domain': [],
   '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain'],
-  '@swhi/production-management': ['@swhi/system-sdk', '@swhi/system-ui'],
+  '@swhi/production-management': ['@swhi/system-sdk', '@swhi/system-theme-adapters', '@swhi/system-ui'],
   '@swhi/file-api': ['@swhi/system-contracts'],
-  '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk', '@swhi/system-ui'],
+  '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk', '@swhi/system-theme-adapters', '@swhi/system-ui'],
 };
 
 const FORBIDDEN_PACKAGES = [
@@ -88,11 +92,13 @@ for (const [name, { json }] of packages.entries()) {
     }
   }
 
-  // Core, contracts, sdk, domain, and api must never depend on react/react-dom
+  // Core, contracts, sdk, theme engine, adapters, domain, and api must never depend on react/react-dom
   if (
     name === '@swhi/system-core' ||
     name === '@swhi/system-contracts' ||
     name === '@swhi/system-sdk' ||
+    name === '@swhi/system-theme' ||
+    name === '@swhi/system-theme-adapters' ||
     name === '@swhi/platform-api' ||
     name === '@swhi/production-domain' ||
     name === '@swhi/production-api' ||
@@ -162,10 +168,11 @@ for (const [name, { dir }] of packages.entries()) {
     if (/from\s+['"](\.\.\/){2,}[^'"]*\/src\//.test(content)) {
       errors.push(`[DEEP_IMPORT] ${rel} imports another package's internal /src/ path`);
     }
-    // Check headless purity in contracts, core & production-domain (excluding test files)
+    // Check headless purity in contracts, core, theme engine & production-domain (excluding test files)
     if (
       (name === '@swhi/system-core' ||
         name === '@swhi/system-contracts' ||
+        name === '@swhi/system-theme' ||
         name === '@swhi/production-domain') &&
       !/\.test\.ts$/.test(file)
     ) {

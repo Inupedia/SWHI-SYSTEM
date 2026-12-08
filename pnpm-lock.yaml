@@ -58,6 +58,9 @@ importers:
       '@swhi/system-sdk':
         specifier: workspace:*
         version: link:../../packages/system-sdk
+      '@swhi/system-theme-adapters':
+        specifier: workspace:*
+        version: link:../../packages/system-theme-adapters
       '@swhi/system-ui':
         specifier: workspace:*
         version: link:../../packages/system-ui
@@ -101,6 +104,9 @@ importers:
       '@swhi/system-sdk':
         specifier: workspace:*
         version: link:../../packages/system-sdk
+      '@swhi/system-theme-adapters':
+        specifier: workspace:*
+        version: link:../../packages/system-theme-adapters
       '@swhi/system-ui':
         specifier: workspace:*
         version: link:../../packages/system-ui
@@ -162,6 +168,12 @@ importers:
       '@swhi/system-sdk':
         specifier: workspace:*
         version: link:../../packages/system-sdk
+      '@swhi/system-theme':
+        specifier: workspace:*
+        version: link:../../packages/system-theme
+      '@swhi/system-theme-adapters':
+        specifier: workspace:*
+        version: link:../../packages/system-theme-adapters
       '@swhi/system-ui':
         specifier: workspace:*
         version: link:../../packages/system-ui
@@ -202,6 +214,9 @@ importers:
       '@swhi/system-sdk':
         specifier: workspace:*
         version: link:../../packages/system-sdk
+      '@swhi/system-theme-adapters':
+        specifier: workspace:*
+        version: link:../../packages/system-theme-adapters
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -257,6 +272,27 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/system-theme:
+    dependencies:
+      '@swhi/system-contracts':
+        specifier: workspace:*
+        version: link:../system-contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/system-theme-adapters:
+    dependencies:
+      '@swhi/system-contracts':
+        specifier: workspace:*
+        version: link:../system-contracts
+      '@swhi/system-sdk':
+        specifier: workspace:*
+        version: link:../system-sdk
+      '@swhi/system-theme':
+        specifier: workspace:*
+        version: link:../system-theme
 
   packages/system-ui:
     dependencies:
@@ -329,6 +365,12 @@ importers:
       '@swhi/system-contracts':
         specifier: workspace:*
         version: link:../system-contracts
+      '@swhi/system-theme':
+        specifier: workspace:*
+        version: link:../system-theme
+      '@swhi/system-theme-adapters':
+        specifier: workspace:*
+        version: link:../system-theme-adapters
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

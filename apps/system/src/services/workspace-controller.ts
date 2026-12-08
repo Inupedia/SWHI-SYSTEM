@@ -1,8 +1,10 @@
 import {
   DEFAULT_USER_PREFERENCES,
   SafeRelativeRouteSchema,
+  type AppManifest,
   type CreateNotificationRequest,
   type NotificationItem,
+  type SdkThemeState,
   type SessionInfo,
   type ThemeMode,
   type UserPreferences,
@@ -15,7 +17,14 @@ import {
   type SystemCore,
 } from '@swhi/system-core';
 import { createWebRuntime, type SystemRuntime } from '@swhi/system-runtime';
-import { applySystemAppearance } from '@swhi/system-ui';
+import {
+  ThemeEngine,
+  defaultThemeRegistry,
+  resolveEffectiveThemeId,
+  toLegacySkinId,
+  type ResolvedThemeSnapshot,
+} from '@swhi/system-theme';
+import { shadcnAdapter } from '@swhi/system-theme-adapters';
 import {
   consumePendingDeepLink as readPendingDeepLink,
   savePendingDeepLink as persistPendingDeepLink,
@@ -41,6 +50,7 @@ export interface WorkspaceRuntimeSnapshot {
   widgetCatalog: WidgetDefinition[];
   online: boolean;
   resolvedTheme: 'light' | 'dark';
+  themeSnapshot: ResolvedThemeSnapshot;
   bannerMessage: { kind: 'info' | 'error'; text: string } | null;
 }
 
@@ -52,11 +62,26 @@ function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
   return 'dark';
 }
 
+function normalizeLegacyPreferences(prefs: UserPreferences): UserPreferences {
+  const effectiveThemeId = resolveEffectiveThemeId({
+    themeId: prefs.themeId,
+    skinId: prefs.skinId,
+  });
+  if (effectiveThemeId === prefs.themeId) return prefs;
+  return {
+    ...prefs,
+    themeId: effectiveThemeId,
+    skinId: toLegacySkinId(effectiveThemeId),
+  };
+}
+
 export class WorkspaceController {
   readonly core: SystemCore;
   readonly runtime: SystemRuntime;
   readonly api: PlatformApiClient;
+  readonly themeEngine: ThemeEngine;
 
+  private readonly hostThemeAdapter = shadcnAdapter();
   private state: WorkspaceRuntimeSnapshot;
   private listeners = new Set<() => void>();
   private saveTimer: number | null = null;
@@ -66,6 +91,7 @@ export class WorkspaceController {
 
   constructor(apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1') {
     this.runtime = createWebRuntime();
+    this.themeEngine = new ThemeEngine(defaultThemeRegistry);
     const initialDeviceTheme = this.runtime.storage.readDeviceTheme() ?? 'dark';
     const initialPrefs: UserPreferences = {
       ...DEFAULT_USER_PREFERENCES,
@@ -85,6 +111,8 @@ export class WorkspaceController {
       }
     });
 
+    const initialSnapshot = this.resolveAndApplyTheme(initialPrefs);
+
     this.state = {
       booting: true,
       sessionEpoch: 0,
@@ -98,11 +126,11 @@ export class WorkspaceController {
       notificationsError: null,
       widgetCatalog: [],
       online: this.runtime.lifecycle.isOnline(),
-      resolvedTheme: resolveTheme(initialPrefs.theme),
+      resolvedTheme: initialSnapshot.resolvedTheme,
+      themeSnapshot: initialSnapshot,
       bannerMessage: null,
     };
 
-    this.applyDomPreferences(initialPrefs);
     this.registerLifecycleServices();
     this.bindEnvironmentListeners();
   }
@@ -253,8 +281,11 @@ export class WorkspaceController {
       const mql = window.matchMedia('(prefers-color-scheme: dark)');
       const onMediaChange = () => {
         if (this.state.preferences.theme === 'system') {
-          this.applyDomPreferences(this.state.preferences);
-          this.patchState({ resolvedTheme: resolveTheme('system') });
+          const snapshot = this.resolveAndApplyTheme(this.state.preferences);
+          this.patchState({
+            resolvedTheme: snapshot.resolvedTheme,
+            themeSnapshot: snapshot,
+          });
         }
       };
       mql.addEventListener?.('change', onMediaChange);
@@ -274,20 +305,38 @@ export class WorkspaceController {
     this.listeners.forEach((l) => l());
   }
 
-  private applyDomPreferences(prefs: UserPreferences): void {
-    const resolved = resolveTheme(prefs.theme);
-    applySystemAppearance({
-      resolvedTheme: resolved,
-      reducedMotion: prefs.accessibility.reduceMotion,
-      reducedTransparency: prefs.accessibility.reduceTransparency,
-      fontScale: prefs.fontScale,
-      skinId: prefs.skinId,
+  getThemePayloadForApp(manifest: AppManifest): SdkThemeState {
+    const appearance = manifest.appearance;
+    return this.themeEngine.toSdkPayload(this.state.themeSnapshot, {
+      support: appearance?.support ?? 'full',
+      supportedModes: appearance?.supportedModes ?? ['light', 'dark'],
+      supportsDensity: appearance?.supportsDensity ?? true,
     });
-    this.runtime.storage.writeDeviceTheme(prefs.theme);
   }
 
-  private applyLoadedPreferences(prefs: UserPreferences, revision: number): void {
-    this.applyDomPreferences(prefs);
+  private resolveAndApplyTheme(prefs: UserPreferences): ResolvedThemeSnapshot {
+    const resolved = resolveTheme(prefs.theme);
+    const snapshot = this.themeEngine.resolve({
+      resolvedTheme: resolved,
+      themeId: prefs.themeId,
+      presetId: prefs.presetId ?? null,
+      accentColor: prefs.accentColor,
+      customAccentHex: prefs.customAccentHex ?? null,
+      material: prefs.material,
+      fontScale: prefs.fontScale,
+      reducedMotion: prefs.accessibility.reduceMotion,
+      reducedTransparency: prefs.accessibility.reduceTransparency,
+      highContrast: prefs.accessibility.highContrast,
+      skinId: prefs.skinId,
+    });
+    this.hostThemeAdapter.apply(snapshot, { isHosted: false });
+    this.runtime.storage.writeDeviceTheme(prefs.theme);
+    return snapshot;
+  }
+
+  private applyLoadedPreferences(rawPrefs: UserPreferences, revision: number): void {
+    const prefs = normalizeLegacyPreferences(rawPrefs);
+    const snapshot = this.resolveAndApplyTheme(prefs);
     const viewport = this.runtime.lifecycle.getViewportSize();
     this.core.updateViewport(computeWorkArea(viewport, prefs.dock));
     if (this.state.session?.user) {
@@ -304,7 +353,8 @@ export class WorkspaceController {
       preferencesRevision: revision,
       preferencesSync: 'idle',
       preferencesError: null,
-      resolvedTheme: resolveTheme(prefs.theme),
+      resolvedTheme: snapshot.resolvedTheme,
+      themeSnapshot: snapshot,
     });
   }
 
@@ -451,7 +501,7 @@ export class WorkspaceController {
     this.core.resetSession(reason);
     const deviceTheme = this.runtime.storage.readDeviceTheme() ?? 'dark';
     const cleanPrefs: UserPreferences = { ...DEFAULT_USER_PREFERENCES, theme: deviceTheme };
-    this.applyDomPreferences(cleanPrefs);
+    const cleanSnapshot = this.resolveAndApplyTheme(cleanPrefs);
     this.patchState({
       sessionEpoch: this.state.sessionEpoch + 1,
       preferences: cleanPrefs,
@@ -462,7 +512,8 @@ export class WorkspaceController {
       unreadCount: 0,
       notificationsError: null,
       widgetCatalog: [],
-      resolvedTheme: resolveTheme(cleanPrefs.theme),
+      resolvedTheme: cleanSnapshot.resolvedTheme,
+      themeSnapshot: cleanSnapshot,
     });
   }
 
@@ -485,12 +536,13 @@ export class WorkspaceController {
 
   updatePreferences(updater: (prev: UserPreferences) => UserPreferences): void {
     const next = updater(this.state.preferences);
-    this.applyDomPreferences(next);
+    const snapshot = this.resolveAndApplyTheme(next);
     const viewport = this.runtime.lifecycle.getViewportSize();
     this.core.updateViewport(computeWorkArea(viewport, next.dock));
     this.patchState({
       preferences: next,
-      resolvedTheme: resolveTheme(next.theme),
+      resolvedTheme: snapshot.resolvedTheme,
+      themeSnapshot: snapshot,
       preferencesSync: this.state.online ? 'saving' : 'unsynced',
       preferencesError: this.state.online ? null : '离线状态，待恢复联网后同步',
     });

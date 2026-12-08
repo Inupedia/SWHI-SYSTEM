@@ -1,7 +1,7 @@
 ---
-version: "2.1"
+version: "2.2"
 name: "InupediaOS · macOS 26 (Tahoe / Liquid Glass) 统一应用设计规范"
-description: "全系统（含 apps/system 自身与所有独立业务应用）必须遵循的 macOS 26 外壳、Liquid Glass 材质、MagicUI ProgressiveBlur、排印缩放、控件高度、克制文案与节日皮肤架构规范"
+description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的 macOS 26 外壳、Liquid Glass 材质、MagicUI ProgressiveBlur、排印缩放、控件高度、克制文案与解耦式 Theme System v1 架构规范"
 reference_os: "macOS 26 (Tahoe · Liquid Glass)"
 shared_package: "@swhi/system-ui"
 ---
@@ -95,27 +95,27 @@ shared_package: "@swhi/system-ui"
 
 ---
 
-## 6. 节日与主题皮肤架构（零代码跨应用适配）
+## 6. 平台级主题系统架构（Theme Engine · DTCG Tokens · 跨框架 Adapter）
 
-为支持节假日一键推送皮肤且**无需任何独立业务应用改代码或重新发布**，皮肤系统严格分层为「外壳 + 背景 + 点缀色」：
+为支持未来接入 React、Vue/Element Plus、Ant Design、原生 HTML、ECharts 与水利 GIS 等多技术栈应用，且**新增主题无需改动任何业务 App 代码**，主题系统按「宿主单次解析 → SDK 协议分发 → 应用端适配器渲染」解耦：
 
-1. **状态与同步契约**：
-   - `UserPreferencesSchema` 与 `SdkThemePayloadSchema` 统一携带 `skinId`（内置 `default`、`spring-festival`、`mid-autumn`、`dragon-boat`、`national-day`、`new-year`）及面向未来服务端推送的可选 `skinTokens`。
-   - `EmbeddedAppHost` 在 `theme.get` 与 `theme.changed` 中向所有独立 Origin iframe 实时广播；应用端只需调用 `applySystemAppearance(theme)` 即可自动写入 `html[data-skin]` 与清洗后的 CSS 变量。
-2. **仅变更外壳与背景（严禁破坏业务可读性）**：
-   - **桌面与锁屏**：`WallpaperLayer` 接收 `skinId`，自动平滑交叉淡入节日原创矢量背景；切回 `default` 恢复个人壁纸。
-   - **外壳层**：`WindowFrame` 顶边 2px `.swhi-window-skin-hairline` 流光边线、桌面 MenuBar / Dock 玻璃底色、应用 `.macos-sidebar-glass` 角落柔光（`--skin-sidebar-glow`）与 `.macos-header-glass` 微光（`--skin-header-sheen`）、主点缀色 `--primary` / `--accent` / `--sidebar-accent`（深浅模式均须满足 WCAG AA ≥ 4.5:1 对比度）。
-   - **业务内容保护**：数据面板底色 `--card`、正文 `--foreground` / `--muted-foreground`、成功/警告/危险语义色保持稳定不变。
-3. **未来服务端推送安全边界**：
-   - 仅允许覆写 [skins.ts](packages/system-ui/src/lib/skins.ts) 中 `SAFE_SKIN_CSS_VARS` 白名单内的变量，所有色值经 `sanitizeSkinTokens()` 正则校验，阻断 `url()` 等 CSS 注入风险。
+1. **外观属性完全解耦**：
+   - `themeId`（主题方案：经纬蓝 / 暖白宣纸 / 青山翠微 / 石墨中性 / 岁朝朱金 / 桂月清辉 / 端阳青竹 / 山河锦绣 / 岁启极光）、`theme`（浅色 / 深色 / 系统）、`accentColor` + `customAccentHex`（独立强调色）、`material`（`liquid-glass` / `frosted` / `solid`）、`wallpaperId`（10 套独立壁纸）、`fontScale`、`accessibility.highContrast` 各自独立组合；
+   - 节日皮肤升级为 **Theme Preset（外观预设）**：一键设置推荐主题与推荐壁纸，之后单独更换壁纸或强调色互不覆写。
+2. **DTCG 语义 Token 与权限分层（`@swhi/system-theme`）**：
+   - 平台对外稳定接口为 `--swhi-*` CSS Custom Properties；`theme.css` 中的 `--primary`、`--background`、`--card`、`--sidebar` 等作为 shadcn/ui 底层适配映射；
+   - 严格按 `ui.*`、`shell.*`、`status.*`、`domain.*` 分层：`status.*`（正常/预警/险情）与 `domain.*`（水文/防洪/GIS）受引擎保护，绝不被春节等主题或自定义强调色污染；所有内置主题与自定义强调色均自动校验 WCAG AA ≥ 4.5:1 对比度；
+   - `sanitizeThemeTokens()` 白名单校验阻断 `url()`、`expression()` 等 CSS 注入风险。
+3. **跨框架适配与按需降级（`@swhi/system-theme-adapters`）**：
+   - 宿主 `WorkspaceController` 单次解析生成带单调 `revision` 的快照，`EmbeddedAppHost` 按 App Manifest `appearance.support`（`full` / `color` / `mode` / `none`）分发，不重挂载 iframe，不丢失未提交状态；
+   - 应用端通过 `bindWorkspaceTheme(client, { adapter })` 选用 `shadcnAdapter()`、`elementPlusAdapter()`、`antDesignAdapter()`、`cssVarsAdapter()` 或 `customAdapter()`。
 
 ---
 
 ## 7. 新应用 / 独立开发者接入模板（3 步零偏差）
 
-1. **`package.json`**：仅依赖 `"@swhi/system-ui": "workspace:*"`、`"react"`、`"react-dom"`（开发依赖 `@tailwindcss/vite`、`tailwindcss`），不单独安装任何第三方 UI 库。
-2. **`src/index.css`**：首行引入 `@import "@swhi/system-ui/theme.css";`。
-3. **`src/main.tsx` & `src/App.tsx`**：
-   - 根节点包裹 `<SystemUIProvider>`；
-   - SDK 握手后执行 `applySystemAppearance(await client.theme.get())` 并订阅 `client.theme.subscribe(applySystemAppearance)`（自动获得深浅色、字体缩放、减弱动态、降透与全部节日皮肤）；
-   - 应用外框使用 `<AppShell>` + `<AppShellNavGroup>` + `<AppShellNavItem>` + `.surface-frame` + `@swhi/system-ui` 控件，并严格遵循本规范第 3–5 节的字阶、高度与精简文案原则。
+1. **`package.json`**：SWHI 原生应用依赖 `"@swhi/system-ui": "workspace:*"`、`"react"`、`"@swhi/system-sdk"`、`"@swhi/system-theme-adapters"`；Vue / Ant Design / 原生 HTML 应用仅需依赖 `"@swhi/system-sdk"` 与 `"@swhi/system-theme-adapters"`。
+2. **`src/index.css`**（shadcn/system-ui 应用）：首行引入 `@import "@swhi/system-ui/theme.css";`。
+3. **SDK 主题绑定**：
+   - 宿主态：`const dispose = bindWorkspaceTheme(client, { adapter: shadcnAdapter() })`（Vue 用 `elementPlusAdapter()`，Ant Design 用 `antDesignAdapter(...)`，GIS/ECharts 用 `customAdapter(...)`）；
+   - 独立预览态：`bindStandaloneTheme({ adapter: shadcnAdapter() })`。
