@@ -6,10 +6,10 @@ import {
   useSpring,
   useTransform,
   type MotionValue,
-} from 'framer-motion';
+} from '@swhi/system-ui/motion';
 import { selectDockEntries } from '@swhi/system-core';
 import { AppIcon } from '@swhi/system-ui';
-import { PauseCircle, Pin, PinOff, X } from 'lucide-react';
+import { PauseCircle, Pin, PinOff, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';

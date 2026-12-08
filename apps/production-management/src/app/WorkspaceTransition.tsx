@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
-import { PageTransition } from '@/components/ui/page-transition'
+import { PageTransition } from '@swhi/system-ui/ui/page-transition'
 
 export function WorkspaceTransition({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()

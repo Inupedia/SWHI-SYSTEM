@@ -3,7 +3,7 @@ import {
   TableViewport,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
+} from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -17,7 +17,7 @@ import {
   Shield,
   UserRound,
   X,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import { useProgress } from '@/stores/progress'
@@ -34,26 +34,26 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { getLatestStageProgress } from '@/services/progress'
 import { canAccessProjectStage, canManageProject } from '@/services/production'
 import type { NewStageInput, ProjectBasicsInput } from '@/services/projects'
-import { cn } from '@/lib/utils'
-import { notify } from '@/lib/feedback'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { FormField } from '@/components/form'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Progress } from '@/components/ui/progress'
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
-import { NumberTicker } from '@/components/magicui/number-ticker'
-import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from '@/components/reui/timeline'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify } from '@swhi/system-ui/lib/feedback'
+import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Progress } from '@swhi/system-ui/ui/progress'
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
+import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
+import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from '@swhi/system-ui/reui/timeline'
 
 type OverviewView = 'overview' | 'basics' | 'team' | 'nodes' | 'tasks'
 

@@ -30,7 +30,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/sdk-test-app': ['@swhi/system-sdk'],
   '@swhi/production-domain': [],
   '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain'],
-  '@swhi/production-management': ['@swhi/system-sdk'],
+  '@swhi/production-management': ['@swhi/system-sdk', '@swhi/system-ui'],
   '@swhi/file-api': ['@swhi/system-contracts'],
   '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk', '@swhi/system-ui'],
 };

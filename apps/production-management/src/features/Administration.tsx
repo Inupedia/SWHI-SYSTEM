@@ -1,6 +1,6 @@
-import { TableViewport, WorkspaceSearch, WorkspaceTabs, WorkspaceToolbar } from '@/components/workspace'
+import { TableViewport, WorkspaceSearch, WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
-import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldAlert, ShieldCheck } from '@swhi/system-ui/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -13,21 +13,21 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
 import { useSystemHostStatus } from '@/integration/host-status'
 import type { ApprovalRouteConfig, DictionaryConfig, MockBackupManifestKey } from '@/types/domain'
 import type { MockPermissionProbeResult } from '@/services/security-demo'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
-import { FileButton } from '@/components/ui/file-input'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@/components/ui/tabs'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
+import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileButton } from '@swhi/system-ui/ui/file-input'
+import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import {
   Table,
   TableBody,
@@ -35,7 +35,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@swhi/system-ui/ui/table'
 
 const processes: ApprovalRouteConfig['process'][] = ['项目关闭', '项目重开', '后评价审议', '产品质量核对', '计划审批']
 const modules = ['交付', '归档', '关闭', '空间', '配置', '接口', '权限']

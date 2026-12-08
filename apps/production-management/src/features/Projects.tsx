@@ -1,9 +1,9 @@
-import { PageTransitionShared } from '@/components/ui/page-transition'
-import { AnimatePresence } from 'motion/react'
-import { RecordMotionItem } from '@/components/record-motion'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { RecordDrawer } from '@/components/ui/record-drawer'
-import { useRecordPreview } from '@/lib/use-record-preview'
+import { PageTransitionShared } from '@swhi/system-ui/ui/page-transition'
+import { AnimatePresence } from '@swhi/system-ui/motion'
+import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
+import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import {
   RecordListRow,
   RecordTableLink,
@@ -11,10 +11,10 @@ import {
   RecordTable,
   WorkspaceSearch,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { cn } from '@/lib/utils'
-import { useWorkspaceFilterDraft } from '@/lib/use-workspace-filter-draft'
-import { notify, messageOf } from '@/lib/feedback'
+} from '@swhi/system-ui/patterns/workspace'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -31,7 +31,7 @@ import {
   Sprout,
   Table2,
   Waves,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useProduction, defaultQuery } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
 import {
@@ -47,22 +47,22 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { SavedViews } from '@/components/SavedViews'
 import { dateText, stagePath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
 import type { ProjectQuery } from '@/types/domain'
-import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Progress } from '@swhi/system-ui/ui/progress'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@swhi/system-ui/ui/table'
 
 type ProjectView = 'cards' | 'list' | 'table'
 const pageSizes = [20, 50, 100]

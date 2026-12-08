@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { notify } from '@/lib/feedback'
-import { isValidatedField, validationMessage } from '@/lib/form-validation'
+import { notify } from '@swhi/system-ui/lib/feedback'
+import { isValidatedField, validationMessage } from '@swhi/system-ui/lib/form-validation'
 
 export function FormValidationGuard() {
   useEffect(() => {

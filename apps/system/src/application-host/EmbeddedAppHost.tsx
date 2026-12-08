@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RPC_PROTOCOL, RPC_VERSION, type GrantedApp, type WindowInstance } from '@swhi/system-contracts';
 import { Button } from '@swhi/system-ui';
-import { AlertCircle, ExternalLink, Loader2, Lock, RotateCcw } from 'lucide-react';
+import { AlertCircle, ExternalLink, Loader2, Lock, RotateCcw } from '@swhi/system-ui/icons';
 import { useSystemCore } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { HostRpcBridge } from './host-rpc-bridge';

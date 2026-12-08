@@ -1,7 +1,7 @@
 import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, RotateCcw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { AlertTriangle, RotateCcw } from '@swhi/system-ui/icons'
+import { Button } from '@swhi/system-ui/ui/button'
 
 function RouteErrorFallback({ error }: { error: Error }) {
   const headingRef = useRef<HTMLHeadingElement>(null)

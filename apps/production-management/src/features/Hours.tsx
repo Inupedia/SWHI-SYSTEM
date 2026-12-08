@@ -1,17 +1,17 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
-import { RecordMotionItem } from '@/components/record-motion'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
-import { cn } from '@/lib/utils'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
+import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
+import { cn } from '@swhi/system-ui/lib/cn'
 import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AnimatePresence } from 'motion/react'
+import { AnimatePresence } from '@swhi/system-ui/motion'
 import {
   ArrowDownToLine,
   Check,
@@ -21,7 +21,7 @@ import {
   Plus,
   Send,
   Undo2,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
   DetailPlaceholder,
@@ -34,20 +34,20 @@ import {
   Select,
   SelectControl,
   Status,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { FormField } from '@/components/form'
-import { Textarea } from '@/components/ui/textarea'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@swhi/system-ui/ui/item'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@swhi/system-ui/ui/popover'
+import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { useProduction } from '@/stores/production'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useOperations } from '@/stores/operations'
 import type { ActualHourBatch, ActualHourEntry, WorkCategory } from '@/types/domain'
 import { today } from '@/app/utils'

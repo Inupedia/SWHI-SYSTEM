@@ -1,14 +1,143 @@
-export { cn } from './lib/cn.js';
-export { Button, buttonVariants, type ButtonProps } from './primitives/Button.js';
-export { CloseButton, type CloseButtonProps } from './primitives/CloseButton.js';
-export { Input } from './primitives/Input.js';
-export { Switch } from './primitives/Switch.js';
-export { Badge, badgeVariants, type BadgeProps } from './primitives/Badge.js';
+export { cn } from './lib/cn';
+export { motionTransitions } from './lib/motion';
+export { SystemUIProvider, type SystemUIProviderProps } from './provider';
+
+/* Canonical S01 shadcn / Animate UI / Radix primitives */
+export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './ui/accordion';
+export { Alert, AlertTitle, AlertDescription } from './ui/alert';
 export {
-  SegmentedControl,
-  type SegmentedControlProps,
-  type SegmentedOption,
-} from './primitives/SegmentedControl.js';
+  AlertDialog,
+  AlertDialogPortal,
+  AlertDialogOverlay,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from './ui/alert-dialog';
+export { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
+export { Badge, badgeVariants, type BadgeProps } from './ui/badge';
+export {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  BreadcrumbEllipsis,
+} from './ui/breadcrumb';
+export { Button, buttonVariants, type ButtonProps } from './ui/button';
+export { Calendar } from './ui/calendar';
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './ui/card';
+export { Checkbox } from './ui/checkbox';
+export { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
+export {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuCheckboxItem,
+  ContextMenuRadioItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuGroup,
+  ContextMenuPortal,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuRadioGroup,
+} from './ui/context-menu';
+export { DatePicker } from './ui/date-picker';
+export {
+  Dialog,
+  DialogPortal,
+  DialogOverlay,
+  DialogTrigger,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog';
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+  DropdownMenuRadioItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuGroup,
+  DropdownMenuPortal,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuRadioGroup,
+} from './ui/dropdown-menu';
+export {
+  Empty as EmptyState,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from './ui/empty';
+export {
+  Field,
+  FieldLabel,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldContent,
+  FieldTitle,
+} from './ui/field';
+export { FileInput } from './ui/file-input';
+export { Input } from './ui/input';
+export {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupInput,
+  InputGroupTextarea,
+} from './ui/input-group';
+export {
+  Item,
+  ItemMedia,
+  ItemContent,
+  ItemActions,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+  ItemDescription,
+  ItemHeader,
+  ItemFooter,
+} from './ui/item';
+export { Kbd, KbdGroup } from './ui/kbd';
+export { Label } from './ui/label';
+export {
+  Pagination,
+  PaginationContent,
+  PaginationLink,
+  PaginationItem,
+  PaginationPrevious,
+  PaginationNext,
+  PaginationEllipsis,
+} from './ui/pagination';
+export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from './ui/popover';
+export { Progress } from './ui/progress';
+export { RecordDrawer } from './ui/record-drawer';
+export { ScrollArea, ScrollBar } from './ui/scroll-area';
 export {
   Select,
   SelectGroup,
@@ -20,47 +149,64 @@ export {
   SelectSeparator,
   SelectScrollUpButton,
   SelectScrollDownButton,
-  type SelectTriggerProps,
-} from './primitives/Select.js';
+} from './ui/select';
+export { Separator } from './ui/separator';
 export {
-  ContextMenu,
-  ContextMenuTrigger,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuGroup,
-  ContextMenuPortal,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuRadioGroup,
-  type ContextMenuItemProps,
-} from './primitives/ContextMenu.js';
+  Sheet,
+  SheetPortal,
+  SheetOverlay,
+  SheetTrigger,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetFooter,
+  SheetTitle,
+  SheetDescription,
+} from './ui/sheet';
+export { Sidebar, SidebarContent } from './ui/sidebar';
+export { Skeleton } from './ui/skeleton';
+export { Slider } from './ui/slider';
+export { Toaster } from './ui/sonner';
+export { Spinner } from './ui/spinner';
+export { Switch } from './ui/switch';
 export {
-  Dialog,
-  DialogTrigger,
-  DialogPortal,
-  DialogClose,
-  DialogOverlay,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  type DialogContentProps,
-} from './primitives/Dialog.js';
-export { GlassPanel, type GlassPanelProps } from './components/GlassPanel.js';
-export { BrandLogo, type BrandLogoProps } from './components/BrandLogo.js';
-export { AppIcon, type AppIconProps } from './components/AppIcon.js';
-export { SearchField, type SearchFieldProps } from './components/SearchField.js';
-export { SettingsGroup, SettingsRow, type SettingsGroupProps, type SettingsRowProps } from './components/SettingsGroup.js';
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableCaption,
+} from './ui/table';
+export { Tabs, TabsList, TabsTrigger, TabsContent, ScrollableTabsContent } from './ui/tabs';
+export { Textarea } from './ui/textarea';
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
+
+/* Additional InupediaOS Desktop & Shared Controls */
+export { CloseButton, type CloseButtonProps } from './primitives/CloseButton';
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+  type SegmentedOption,
+} from './primitives/SegmentedControl';
+export { GlassPanel, type GlassPanelProps } from './components/GlassPanel';
+export { BrandLogo, type BrandLogoProps } from './components/BrandLogo';
+export { AppIcon, type AppIconProps } from './components/AppIcon';
+export { SearchField, type SearchFieldProps } from './components/SearchField';
+export {
+  SettingsGroup,
+  SettingsRow,
+  type SettingsGroupProps,
+  type SettingsRowProps,
+} from './components/SettingsGroup';
 export {
   WallpaperLayer,
   WALLPAPER_CATALOG,
   getWallpaperById,
   type WallpaperDefinition,
   type WallpaperLayerProps,
-} from './components/WallpaperLayer.js';
+} from './components/WallpaperLayer';
 export {
   AppLayout,
   StudioLayout,
@@ -90,4 +236,4 @@ export {
   type ResourceBrowserHeaderProps,
   type ResourceViewMode,
   type QuickLookProps,
-} from './app/index.js';
+} from './app/index';

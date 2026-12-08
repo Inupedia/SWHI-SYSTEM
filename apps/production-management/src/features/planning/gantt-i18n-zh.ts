@@ -1,5 +1,5 @@
-import { format, getQuarter, subMilliseconds } from 'date-fns'
-import type { GanttI18nOverrides } from '@/components/reui/gantt/gantt-i18n'
+import { format, getQuarter, subMilliseconds } from '@swhi/system-ui/date-fns'
+import type { GanttI18nOverrides } from '@swhi/system-ui/reui/gantt/gantt-i18n'
 
 export const ganttZhCN: GanttI18nOverrides = {
   labels: {

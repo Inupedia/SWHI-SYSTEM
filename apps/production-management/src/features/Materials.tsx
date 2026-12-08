@@ -1,13 +1,13 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { FilePlus2, FileText, Files, LockKeyhole, Upload, X } from 'lucide-react'
+import { FilePlus2, FileText, Files, LockKeyhole, Upload, X } from '@swhi/system-ui/icons'
 import { useProduction } from '@/stores/production'
 import { useProjectSetup } from '@/stores/project-setup'
 import type {
@@ -17,9 +17,9 @@ import type {
 } from '@/services/materials'
 import { ServiceError } from '@/services/production'
 import type { MaterialAccessMode, MaterialRight, MaterialType } from '@/types/domain'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import {
   Empty,
   Failure,
@@ -32,16 +32,16 @@ import {
   Select,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { FileInput } from '@/components/ui/file-input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileInput } from '@swhi/system-ui/ui/file-input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemSeparator, ItemTitle } from '@swhi/system-ui/ui/item'
 
 const materialTypes: MaterialType[] = ['中标通知', '合同文件', '委托文件', '批复文件', '基础资料', '其他']
 const materialRights: MaterialRight[] = ['查看', '下载', '上传版本']

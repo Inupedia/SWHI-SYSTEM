@@ -1,10 +1,10 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   TableViewport,
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceToolbar,
-} from '@/components/workspace'
+} from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -16,25 +16,25 @@ import {
   FileCheck2,
   Layers3,
   Users,
-} from 'lucide-react'
-import { DetailPlaceholder, Empty, MetricCard, Notice, PageHeader, PageLayout, Panel, SectionHeading, Select, ToneBadge } from '@/components/patterns'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
+} from '@swhi/system-ui/icons'
+import { DetailPlaceholder, Empty, MetricCard, Notice, PageHeader, PageLayout, Panel, SectionHeading, Select, ToneBadge } from '@swhi/system-ui/patterns/patterns'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { useDispatch } from '@/stores/dispatch'
 import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import type { WorkloadPersonEvidence, WorkloadReview } from '@/types/domain'
 import type { WorkloadReviewDetail } from '@/services/dispatch'
 import { dateText } from '@/app/utils'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Progress } from '@/components/ui/progress'
-import { Textarea } from '@/components/ui/textarea'
-import { Checkbox } from '@/components/ui/checkbox'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Progress } from '@swhi/system-ui/ui/progress'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
   Table,
   TableBody,
@@ -42,7 +42,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@swhi/system-ui/ui/table'
 
 const isoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
 const EMPTY_REVIEWS: WorkloadReview[] = []

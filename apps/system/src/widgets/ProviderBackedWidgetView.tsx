@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WidgetDataSchema, type WidgetData, type WidgetDefinition } from '@swhi/system-contracts';
-import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Loader2, RefreshCw } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
 import { StandardDataWidgetView } from './WidgetRenderers';

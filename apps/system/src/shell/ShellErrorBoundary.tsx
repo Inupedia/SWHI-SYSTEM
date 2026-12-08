@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from '@swhi/system-ui';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, RotateCcw } from '@swhi/system-ui/icons';
 
 interface Props {
   areaLabel: string;

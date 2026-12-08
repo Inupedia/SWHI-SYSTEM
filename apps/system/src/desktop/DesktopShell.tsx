@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CloseButton, WallpaperLayer } from '@swhi/system-ui';
-import { AlertCircle, Monitor } from 'lucide-react';
+import { AlertCircle, Monitor } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { ControlCenterPanel } from '../control-center/ControlCenterPanel';

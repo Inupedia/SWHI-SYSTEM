@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
   BrandLogo,
   Button,
@@ -22,7 +22,7 @@ import {
   RotateCcw,
   Shield,
   X,
-} from 'lucide-react';
+} from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_WINDOW, pickTransition } from '../motion/tokens';

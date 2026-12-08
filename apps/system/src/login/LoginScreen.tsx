@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from '@swhi/system-ui/motion';
 import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
-import { Lock, LogIn } from 'lucide-react';
+import { Lock, LogIn } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
 

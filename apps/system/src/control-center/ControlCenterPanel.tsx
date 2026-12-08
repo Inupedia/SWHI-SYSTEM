@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { Switch, WALLPAPER_CATALOG } from '@swhi/system-ui';
-import { Eye, Lock, Monitor, Moon, Settings, Sparkles, Sun } from 'lucide-react';
+import { Eye, Lock, Monitor, Moon, Settings, Sparkles, Sun } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';

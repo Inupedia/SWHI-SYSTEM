@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { BookmarkPlus, Trash2, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { SelectControl } from '@/components/patterns'
+import { BookmarkPlus, Trash2, X } from '@swhi/system-ui/icons'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Input } from '@swhi/system-ui/ui/input'
+import { SelectControl } from '@swhi/system-ui/patterns/patterns'
 
 interface SavedView {
   id: string

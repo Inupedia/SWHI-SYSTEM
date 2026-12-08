@@ -79,12 +79,12 @@ rounded:
 
 ## 1. 设计取向与跨应用单一事实来源
 
-本规范直接继承并统一了 **S01（`swhi-production-management`）** 的 macOS 风格高密度工作台视觉语言，并完整扩展了深色模式与跨应用复用层。
+本规范直接继承并统一了 **S01（`swhi-production-management`）** 的 macOS 风格高密度工作台视觉语言，并将 **全部 UI 依赖（shadcn/ui、Radix UI、Animate UI、Base UI、Magic UI、ReUI、Motion、Sonner、Lucide Icons）与全部通用组件** 完整提炼至 `@swhi/system-ui`。
 
-- **单一共享包**：所有内置及后续业务应用（如 `apps/files` 及未来新应用）统一通过 `@swhi/system-ui` 复用共享主题与基础组件，禁止在各 App 中重复手写原生 `<select>`、自造配色或不一致的弹层样式：
-  - 主题样式入口：`@import '@swhi/system-ui/app-theme.css';`
-  - Tailwind 预设：`@swhi/system-ui/tailwind-preset`
-  - 基础控件：`Button`、`Input`、`Select`、`Badge`、`SegmentedControl`、`ContextMenu`、`Dialog`、`Switch`、`AppIcon`、`BrandLogo`
+- **唯一 UI 依赖层**：`apps/system`、`apps/production-management`、`apps/files` 及所有后续新应用均 **不再各自安装** 任何第三方 UI 组件库或重复拷贝 `components/ui`，只需依赖 `@swhi/system-ui` 即可自动获得全套组件与动效，修改 `@swhi/system-ui` 即全系统同步生效：
+  - 主题样式入口：`@import "@swhi/system-ui/theme.css";`（内置 Tailwind v4 `@theme`、明暗变量、`motion.css` 及 `@source` 自动扫描；桌面 Shell 额外引入 `@import "@swhi/system-ui/desktop-glass.css";`）
+  - 根 Provider：`<SystemUIProvider>`（统一装配 `MotionConfig`、`AnimateUIProvider`、`LazyMotion`、`TooltipProvider`、`ConfirmProvider`、`data-pointer-input` 与 `Sonner Toaster`）
+  - 导出子路径：`@swhi/system-ui`（全部 42 个 shadcn/AnimateUI 控件 + 桌面组件）、`@swhi/system-ui/ui/*`、`@swhi/system-ui/magicui/*`、`@swhi/system-ui/reui/*`、`@swhi/system-ui/patterns`、`@swhi/system-ui/icons`、`@swhi/system-ui/motion`、`@swhi/system-ui/sonner`
 
 ## 2. 色彩与明暗双模规范
 
@@ -102,6 +102,6 @@ rounded:
 
 ## 4. 新应用接入模板（标准 3 步）
 
-1. 在 `package.json` 依赖 `"@swhi/system-ui": "workspace:*"`（已在 `scripts/check-boundaries.mjs` 纳入合规白名单）。
-2. 在 `tailwind.config.ts` 中引入 `presets: [swhiTailwindPreset]`，并在 `content` 中包含 `../../packages/system-ui/src/**/*.{ts,tsx}`。
-3. 在 `src/index.css` 顶部引入 `@import '@swhi/system-ui/app-theme.css';`，直接使用 `@swhi/system-ui` 导出的 `Button`、`Input`、`Select`、`Badge`、`SegmentedControl`、`ContextMenu`、`Dialog` 等组件。
+1. 在 `package.json` 仅依赖 `"@swhi/system-ui": "workspace:*"` 与 `react / react-dom`（开发依赖 `@tailwindcss/vite` + `tailwindcss`，已在 `scripts/check-boundaries.mjs` 纳入合规白名单）。
+2. 在 `src/index.css` 顶部直接引入 `@import "@swhi/system-ui/theme.css";`（无需单独维护 `tailwind.config.ts` 或 `postcss.config.js`）。
+3. 在 `src/main.tsx` 使用 `<SystemUIProvider>` 包裹根组件，业务页面直接从 `@swhi/system-ui`、`@swhi/system-ui/patterns`、`@swhi/system-ui/icons`、`@swhi/system-ui/sonner` 引入所有组件；仅在当前 App 内编写业务定制组件。

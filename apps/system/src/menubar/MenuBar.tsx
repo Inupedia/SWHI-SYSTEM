@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   User,
-} from 'lucide-react';
+} from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 

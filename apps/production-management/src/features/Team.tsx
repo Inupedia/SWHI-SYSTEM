@@ -1,15 +1,15 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   RowActions,
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { Plus, UserMinus, UserPlus, UserRoundCheck, Users, X } from 'lucide-react'
+import { Plus, UserMinus, UserPlus, UserRoundCheck, Users, X } from '@swhi/system-ui/icons'
 import {
   BackLink,
   Empty,
@@ -23,21 +23,21 @@ import {
   Select,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { useProduction } from '@/stores/production'
 import { useProjectSetup } from '@/stores/project-setup'
 import { canManageStageTeam } from '@/services/production'
 import { TEAM_ROLES, type TeamAppointmentInput } from '@/services/team'
 import type { TeamRole } from '@/types/domain'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { FormField } from '@/components/form'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
+import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
+import { DropdownMenuItem } from '@swhi/system-ui/ui/dropdown-menu'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Input } from '@swhi/system-ui/ui/input'
 import {
   Dialog,
   DialogContent,
@@ -46,7 +46,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog'
+} from '@swhi/system-ui/ui/dialog'
 import {
   Table,
   TableBody,
@@ -55,7 +55,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@swhi/system-ui/ui/table'
 
 interface CandidateDraft {
   key: string

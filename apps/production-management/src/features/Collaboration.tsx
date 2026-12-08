@@ -1,12 +1,12 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useId, useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -19,9 +19,9 @@ import {
   Send,
   UsersRound,
   X,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
-import { notify, messageOf } from '@/lib/feedback'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import {
   DetailPlaceholder,
   Empty,
@@ -35,15 +35,15 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { FileInput } from '@/components/ui/file-input'
-import { Textarea } from '@/components/ui/textarea'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileInput } from '@swhi/system-ui/ui/file-input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import type { HandoffBatch } from '@/types/domain'

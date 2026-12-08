@@ -1,5 +1,5 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { TableViewport, WorkspaceChoice, WorkspaceTabs, WorkspaceToolbar } from '@/components/workspace'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { TableViewport, WorkspaceChoice, WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -14,7 +14,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import {
   BackLink,
   Empty,
@@ -27,7 +27,7 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { dateText, today } from '@/app/utils'
 import {
@@ -40,14 +40,14 @@ import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import { useProgress } from '@/stores/progress'
 import type { PlanChange, PlanNode } from '@/types/domain'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { FormField } from '@/components/form'
-import { Button } from '@/components/ui/button'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Button } from '@swhi/system-ui/ui/button'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Label } from '@swhi/system-ui/ui/label'
 import {
   Dialog,
   DialogContent,
@@ -55,8 +55,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@/components/ui/tabs'
+} from '@swhi/system-ui/ui/dialog'
+import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import {
   Table,
   TableBody,
@@ -64,8 +64,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { AnimatedCircularProgressBar } from '@/components/magicui/animated-circular-progress-bar'
+} from '@swhi/system-ui/ui/table'
+import { AnimatedCircularProgressBar } from '@swhi/system-ui/magicui/animated-circular-progress-bar'
 
 const emptyProgress: ProgressInput = {
   reportedProgress: 0, progressEvidence: '', actualStart: '', actualEnd: '', forecastStart: '', forecastEnd: '',

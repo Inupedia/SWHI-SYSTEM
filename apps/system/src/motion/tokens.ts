@@ -1,4 +1,4 @@
-import type { Transition } from 'framer-motion';
+import type { Transition } from '@swhi/system-ui/motion';
 
 /**
  * Calibrated Apple / macOS-inspired physics tokens shared across System Shell surfaces.

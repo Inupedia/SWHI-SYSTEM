@@ -1,23 +1,23 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { TableViewport } from '@/components/workspace'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { TableViewport } from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { AnimatePresence } from 'motion/react'
+import { AnimatePresence } from '@swhi/system-ui/motion'
 import {
   ArrowDownToLine,
   ArrowLeft,
   ChevronDown,
   Plus,
   Save,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useProduction } from '@/stores/production'
-import { RecordMotionItem } from '@/components/record-motion'
+import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
 import { useStandardForms } from '@/stores/standard-forms'
 import type { StandardFormDefinition } from '@/mocks/standard-forms'
 import type { StandardFormDraft } from '@/types/domain'
 import { buildStandardFormPrintLayout } from '@/utils/standard-form-layout'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import {
   Empty,
   Loading,
@@ -28,20 +28,20 @@ import {
   PanelBody,
   SectionHeading,
   ToneBadge,
-} from '@/components/patterns'
-import { WorkspaceSearch } from '@/components/workspace'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+} from '@swhi/system-ui/patterns/patterns'
+import { WorkspaceSearch } from '@swhi/system-ui/patterns/workspace'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from '@/components/ui/collapsible'
+} from '@swhi/system-ui/ui/collapsible'
 import {
   Table,
   TableBody,
@@ -49,7 +49,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@swhi/system-ui/ui/table'
 
 const preferredForms = new Set(['020', '022', '023', '025'])
 

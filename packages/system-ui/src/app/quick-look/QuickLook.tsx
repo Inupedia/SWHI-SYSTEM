@@ -1,11 +1,11 @@
 import * as React from 'react';
-import { Button } from '../../primitives/Button.js';
+import { Button } from '../../ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from '../../primitives/Dialog.js';
+} from '../../ui/dialog';
 
 export interface QuickLookProps {
   open: boolean;

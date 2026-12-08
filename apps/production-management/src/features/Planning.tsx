@@ -1,11 +1,11 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   TableViewport,
   WorkspaceChoice,
   WorkspaceSearch,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
+} from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -29,7 +29,7 @@ import {
   Trash2,
   Upload,
   X,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import {
   DetailPlaceholder,
   Empty,
@@ -41,11 +41,11 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { aggregateProgress, wbsContext, deleteSubtree, descendantIds, duplicateSubtree, flattenWbs, isNodeDescendant, indentNode as indentNodeOp, moveNode, outdentNode as outdentNodeOp } from './planning/wbs'
 import { WbsTree } from './planning/WbsTree'
@@ -53,16 +53,16 @@ import { WbsGantt } from './planning/WbsGantt'
 import { dateText } from '@/app/utils'
 import { hasProjectScopePermission } from '@/services/production'
 import type { PlanNode, PlanReview, PlanVersion, Project, Stage, TeamAppointment } from '@/types/domain'
-import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { Checkbox } from '@/components/ui/checkbox'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { FileButton } from '@/components/ui/file-input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Progress } from '@/components/ui/progress'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileButton } from '@swhi/system-ui/ui/file-input'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Progress } from '@swhi/system-ui/ui/progress'
 import {
   Dialog,
   DialogClose,
@@ -70,9 +70,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
+} from '@swhi/system-ui/ui/dialog'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
+import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 
 type ViewMode = '目录编制' | '甘特视图' | '编审发布'
 type PlanMeta = { designScheme: string; reviewScope: string; riskAssessment: string; distributionIds: string[] }

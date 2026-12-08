@@ -1,5 +1,5 @@
-import { addDays, format, parseISO, subDays } from 'date-fns'
-import type { GanttEvent, GanttResource } from '@/components/reui/gantt/gantt-types'
+import { addDays, format, parseISO, subDays } from '@swhi/system-ui/date-fns'
+import type { GanttEvent, GanttResource } from '@swhi/system-ui/reui/gantt/gantt-types'
 import type { PlanNode } from '@/types/domain'
 import { descendantIds, progressOf, wbsContext, type WbsContext } from './wbs'
 

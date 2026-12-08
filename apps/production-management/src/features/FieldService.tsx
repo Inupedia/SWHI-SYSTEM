@@ -1,15 +1,15 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { Camera, Check, FileText, MapPin, NotebookPen, ShieldAlert } from 'lucide-react'
+import { Camera, Check, FileText, MapPin, NotebookPen, ShieldAlert } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
   DetailPlaceholder,
@@ -25,20 +25,20 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import type { DesignChangeRecord, FieldIssue } from '@/types/domain'
 import type { NewWorkflowFile } from '@/services/task-workflow'
-import { notify, messageOf } from '@/lib/feedback'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { Checkbox } from '@/components/ui/checkbox'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { FileInput } from '@/components/ui/file-input'
-import { Textarea } from '@/components/ui/textarea'
-import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileInput } from '@swhi/system-ui/ui/file-input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 
 export function FieldService() {
   const { projectId = '', stageId = '' } = useParams()

@@ -1,17 +1,17 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   WorkspaceChoice,
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceToolbar,
-} from '@/components/workspace'
+} from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useState } from 'react'
-import { RecordDrawer } from '@/components/ui/record-drawer'
-import { useRecordPreview } from '@/lib/use-record-preview'
+import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
+import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import type { SpatialObject } from '@/types/domain'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
-import { ArrowRight, FileUp, Layers3, MapPin } from 'lucide-react'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
+import { ArrowRight, FileUp, Layers3, MapPin } from '@swhi/system-ui/icons'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
 import { GEOJSON_MAX_FILE_BYTES } from '@/services/spatial'
@@ -27,17 +27,17 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { Input } from '@/components/ui/input'
-import { FileButton } from '@/components/ui/file-input'
-import { Switch } from '@/components/ui/switch'
-import { Slider } from '@/components/ui/slider'
-import { GridPattern } from '@/components/magicui/grid-pattern'
-import { cn } from '@/lib/utils'
-import { useWorkspaceFilterDraft } from '@/lib/use-workspace-filter-draft'
-import { notify, messageOf } from '@/lib/feedback'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileButton } from '@swhi/system-ui/ui/file-input'
+import { Switch } from '@swhi/system-ui/ui/switch'
+import { Slider } from '@swhi/system-ui/ui/slider'
+import { GridPattern } from '@swhi/system-ui/magicui/grid-pattern'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 
 const coordinate = (value: number) => value.toFixed(5)
 function coordinatesFor(geometry: { type: string; coordinates: unknown }) {

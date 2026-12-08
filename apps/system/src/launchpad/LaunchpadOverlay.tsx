@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
 import { AppIcon, SearchField } from '@swhi/system-ui';
-import { LayoutGrid, Pin, PinOff } from 'lucide-react';
+import { LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, EASE_LAUNCHPAD, SPRING_POPOVER, SPRING_WINDOW, pickTransition } from '../motion/tokens';

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
 import type { WidgetDefinition, WidgetLayoutItem } from '@swhi/system-contracts';
 import { CloseButton, GlassPanel } from '@swhi/system-ui';
-import { Plus } from 'lucide-react';
+import { Plus } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';

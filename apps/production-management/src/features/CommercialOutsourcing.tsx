@@ -1,4 +1,4 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   RecordTableRow,
   TableViewport,
@@ -6,8 +6,8 @@ import {
   WorkspaceSplit,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -25,9 +25,9 @@ import {
   RefreshCw,
   ShieldCheck,
   TrendingUp,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
-import { notify, messageOf } from '@/lib/feedback'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import {
   DetailPlaceholder,
   Empty,
@@ -40,15 +40,15 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Progress } from '@/components/ui/progress'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@/components/ui/tabs'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Progress } from '@swhi/system-ui/ui/progress'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
+import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import {
   Table,
   TableBody,
@@ -56,15 +56,15 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@swhi/system-ui/ui/table'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { cn } from '@/lib/utils'
+} from '@swhi/system-ui/ui/dialog'
+import { cn } from '@swhi/system-ui/lib/cn'
 import { useOperations } from '@/stores/operations'
 import { useProduction } from '@/stores/production'
 import type { OutsourcingRecord, RevenueAllocation, RevenueBasis } from '@/types/domain'

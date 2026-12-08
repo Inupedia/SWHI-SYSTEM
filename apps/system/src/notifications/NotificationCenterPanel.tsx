@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { Button, CloseButton, Input } from '@swhi/system-ui';
-import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from 'lucide-react';
+import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { SPRING_DRAWER, pickTransition } from '../motion/tokens';

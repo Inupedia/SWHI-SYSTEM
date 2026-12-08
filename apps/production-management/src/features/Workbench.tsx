@@ -1,12 +1,12 @@
-import { AnimatePresence } from 'motion/react'
-import { RecordMotionItem } from '@/components/record-motion'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { WorkspaceSearch, WorkspaceToolbar } from '@/components/workspace'
-import { Item, ItemActions, ItemContent, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
+import { AnimatePresence } from '@swhi/system-ui/motion'
+import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { WorkspaceSearch, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
+import { Item, ItemActions, ItemContent, ItemMedia, ItemSeparator, ItemTitle } from '@swhi/system-ui/ui/item'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useEffect, useState, type ReactNode } from 'react'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
-import { useScrollRestoration } from '@/lib/use-scroll-restoration'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
+import { useScrollRestoration } from '@swhi/system-ui/lib/use-scroll-restoration'
 import {
   CalendarClock,
   CheckCircle2,
@@ -14,21 +14,21 @@ import {
   CircleAlert,
   FolderKanban,
   ListChecks,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
 import { useSystemHostStatus } from '@/integration/host-status'
-import { Empty, PageLayout, Panel, SegmentedControl, Select, Status, ToneBadge } from '@/components/patterns'
+import { Empty, PageLayout, Panel, SegmentedControl, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
 import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary, today } from '@/app/utils'
 import { currentPublishedPlan, planMilestones } from '@/app/planning-utils'
 import { listHandledWorkbenchRecords } from '@/app/workbench-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
 import type { Task } from '@/types/domain'
-import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { NumberTicker } from '@/components/magicui/number-ticker'
-import { BentoGrid } from '@/components/magicui/bento-grid'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { Button } from '@swhi/system-ui/ui/button'
+import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
+import { BentoGrid } from '@swhi/system-ui/magicui/bento-grid'
 
 type WorkbenchRow = {
   id: string

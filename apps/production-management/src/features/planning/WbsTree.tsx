@@ -1,7 +1,7 @@
-import * as m from 'motion/react-m'
-import { useReducedMotion } from 'motion/react'
-import { motionTransitions } from '@/lib/motion'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import * as m from '@swhi/system-ui/motion/m'
+import { useReducedMotion } from '@swhi/system-ui/motion'
+import { motionTransitions } from '@swhi/system-ui/lib/motion'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import { useMemo, useState } from 'react'
 import {
   ChevronRight,
@@ -14,7 +14,7 @@ import {
   Pencil,
   Plus,
   Trash2,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import {
   dragAndDropFeature,
   hotkeysCoreFeature,
@@ -22,21 +22,21 @@ import {
   selectionFeature,
   syncDataLoaderFeature,
   type DragTarget,
-} from '@headless-tree/core'
-import { useTree } from '@headless-tree/react'
-import { Tree, TreeDragLine, TreeItem } from '@/components/reui/tree'
-import { Button } from '@/components/ui/button'
+} from '@swhi/system-ui/headless-tree/core'
+import { useTree } from '@swhi/system-ui/headless-tree/react'
+import { Tree, TreeDragLine, TreeItem } from '@swhi/system-ui/reui/tree'
+import { Button } from '@swhi/system-ui/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Empty, ToneBadge } from '@/components/patterns'
-import { cn } from '@/lib/utils'
+} from '@swhi/system-ui/ui/dropdown-menu'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Empty, ToneBadge } from '@swhi/system-ui/patterns/patterns'
+import { cn } from '@swhi/system-ui/lib/cn'
 import type { PlanNode } from '@/types/domain'
 import { dateText } from '@/app/utils'
 import { aggregateProgress, wbsContext } from './wbs'

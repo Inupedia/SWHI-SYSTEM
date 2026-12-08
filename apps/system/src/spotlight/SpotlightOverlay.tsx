@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
   selectActiveAppSpotlightCommands,
   selectGrantedApps,
@@ -17,7 +17,7 @@ import {
   Search,
   Settings,
   Sun,
-} from 'lucide-react';
+} from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';

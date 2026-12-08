@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { AlertTriangle, Inbox, Loader2, ShieldOff } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
-import { Button } from '../../primitives/Button.js';
+import { Button } from '../../ui/button';
 
 export type AppViewState = 'empty' | 'loading' | 'error' | 'forbidden';
 

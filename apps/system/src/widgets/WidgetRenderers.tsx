@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Calendar as CalendarIcon, CheckCircle2, Circle, Clock } from 'lucide-react';
+import { AlertTriangle, Calendar as CalendarIcon, CheckCircle2, Circle, Clock } from '@swhi/system-ui/icons';
 import { validateWidgetData } from './widget-registry';
 
 export const ClockWidgetView: React.FC<{ timezone: string }> = ({ timezone }) => {

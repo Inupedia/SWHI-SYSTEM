@@ -1,15 +1,15 @@
-import { PageTransitionShared } from '@/components/ui/page-transition'
-import { AnimatePresence } from 'motion/react'
-import { RecordMotionItem } from '@/components/record-motion'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { RecordDrawer } from '@/components/ui/record-drawer'
-import { useRecordPreview } from '@/lib/use-record-preview'
+import { PageTransitionShared } from '@swhi/system-ui/ui/page-transition'
+import { AnimatePresence } from '@swhi/system-ui/motion'
+import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
+import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import {
   RecordTableRow,
   TableViewport,
   WorkspaceSearch,
   WorkspaceToolbar,
-} from '@/components/workspace'
+} from '@swhi/system-ui/patterns/workspace'
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -28,7 +28,7 @@ import {
   TriangleAlert,
   UserRound,
   Workflow,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
   BackLink,
@@ -44,25 +44,25 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { SavedViews } from '@/components/SavedViews'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import type { Role, Task, TaskReviewOpinion } from '@/types/domain'
 import { dateText, isOverdue, overdueText } from '@/app/utils'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { useScrollRestoration } from '@/lib/use-scroll-restoration'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
-import { FileInput } from '@/components/ui/file-input'
-import { FormField } from '@/components/form'
-import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useScrollRestoration } from '@swhi/system-ui/lib/use-scroll-restoration'
+import { Button } from '@swhi/system-ui/ui/button'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Input } from '@swhi/system-ui/ui/input'
+import { FileInput } from '@swhi/system-ui/ui/file-input'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Progress } from '@swhi/system-ui/ui/progress'
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
+import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
 
 type ViewMode = 'list' | 'board' | 'timeline'
 const workflowPhases: { label: string; states: Task['state'][] }[] = [

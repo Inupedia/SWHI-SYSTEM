@@ -1,4 +1,4 @@
-import { TableViewport, WorkspaceSearch } from '@/components/workspace'
+import { TableViewport, WorkspaceSearch } from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -14,8 +14,8 @@ import {
   Search,
   ShieldCheck,
   Users,
-} from 'lucide-react'
-import { notify } from '@/lib/feedback'
+} from '@swhi/system-ui/icons'
+import { notify } from '@swhi/system-ui/lib/feedback'
 import {
   Empty,
   KeyValue,
@@ -30,17 +30,17 @@ import {
   Select,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Switch } from '@/components/ui/switch'
-import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Switch } from '@swhi/system-ui/ui/switch'
+import { Progress } from '@swhi/system-ui/ui/progress'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+import { Alert, AlertDescription, AlertTitle } from '@swhi/system-ui/ui/alert'
 import {
   Dialog,
   DialogContent,
@@ -49,7 +49,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog'
+} from '@swhi/system-ui/ui/dialog'
 import {
   Table,
   TableBody,
@@ -57,20 +57,20 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Separator } from '@/components/ui/separator'
-import { Kbd } from '@/components/ui/kbd'
-import { MagicCard } from '@/components/magicui/magic-card'
-import { BorderBeam } from '@/components/magicui/border-beam'
-import { ShineBorder } from '@/components/magicui/shine-border'
-import { AnimatedShinyText } from '@/components/magicui/animated-shiny-text'
-import { NumberTicker } from '@/components/magicui/number-ticker'
-import { Marquee } from '@/components/magicui/marquee'
-import { ShimmerButton } from '@/components/magicui/shimmer-button'
-import { RippleButton } from '@/components/magicui/ripple-button'
-import { AnimatedCircularProgressBar } from '@/components/magicui/animated-circular-progress-bar'
-import { BlurFade } from '@/components/magicui/blur-fade'
+} from '@swhi/system-ui/ui/table'
+import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
+import { Separator } from '@swhi/system-ui/ui/separator'
+import { Kbd } from '@swhi/system-ui/ui/kbd'
+import { MagicCard } from '@swhi/system-ui/magicui/magic-card'
+import { BorderBeam } from '@swhi/system-ui/magicui/border-beam'
+import { ShineBorder } from '@swhi/system-ui/magicui/shine-border'
+import { AnimatedShinyText } from '@swhi/system-ui/magicui/animated-shiny-text'
+import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
+import { Marquee } from '@swhi/system-ui/magicui/marquee'
+import { ShimmerButton } from '@swhi/system-ui/magicui/shimmer-button'
+import { RippleButton } from '@swhi/system-ui/magicui/ripple-button'
+import { AnimatedCircularProgressBar } from '@swhi/system-ui/magicui/animated-circular-progress-bar'
+import { BlurFade } from '@swhi/system-ui/magicui/blur-fade'
 
 const stageOptions = [
   { value: 'preliminary', label: '初步设计' },

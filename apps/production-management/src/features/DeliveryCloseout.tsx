@@ -3,10 +3,10 @@ import {
   WorkspaceSplit,
   WorkspaceTabs,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
-import { notify, messageOf } from '@/lib/feedback'
+} from '@swhi/system-ui/patterns/workspace'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -19,7 +19,7 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
   DetailPlaceholder,
@@ -32,22 +32,22 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@/components/ui/tabs'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { useS8 } from '@/stores/s8'
 import { canAccessProjectStage } from '@/services/production'
 import { useProduction } from '@/stores/production'
 import type { CloseoutCheck, DeliveryBatch, Role } from '@/types/domain'
-import { cn } from '@/lib/utils'
+import { cn } from '@swhi/system-ui/lib/cn'
 
 const signatureRoles: Role[] = ['设计主办', '校核主办', '审查主办']
 const csvDownload = (filename: string, rows: string[][]) => {

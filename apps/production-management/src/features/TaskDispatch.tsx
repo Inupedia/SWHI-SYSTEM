@@ -1,11 +1,11 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   WorkspaceChoice,
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { matchesWorkspaceSearch } from '@/lib/workspace-search'
+} from '@swhi/system-ui/patterns/workspace'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -21,7 +21,7 @@ import {
   Trash2,
   Users,
   X,
-} from 'lucide-react'
+} from '@swhi/system-ui/icons'
 import {
   BackLink,
   Empty,
@@ -32,25 +32,25 @@ import {
   SectionHeading,
   SelectControl,
   ToneBadge,
-} from '@/components/patterns'
+} from '@swhi/system-ui/patterns/patterns'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { dateText } from '@/app/utils'
 import { useDispatch } from '@/stores/dispatch'
 import { usePlanning } from '@/stores/planning'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@/components/selection-list'
+import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { useProduction } from '@/stores/production'
 import type { Assignment, PlanNode, Role, Task } from '@/types/domain'
 import type { AssignmentInput, TaskDraftInput } from '@/services/dispatch'
 import { hasCurrentQualification } from '@/services/team'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
-import { FormField } from '@/components/form'
-import { Button } from '@/components/ui/button'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { Button } from '@swhi/system-ui/ui/button'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Label } from '@swhi/system-ui/ui/label'
 
 const taskRoles: Role[] = ['设计主办', '校核主办', '审查主办']
 const appointmentRole: Partial<Record<Role, string>> = {

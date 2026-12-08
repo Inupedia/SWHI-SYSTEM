@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { AnimatePresence } from 'framer-motion';
-import { AlertCircle } from 'lucide-react';
+import { AnimatePresence } from '@swhi/system-ui/motion';
+import { AlertCircle } from '@swhi/system-ui/icons';
 import { EmbeddedAppHost } from '../application-host/EmbeddedAppHost';
 import { useSystemSelector } from '../bindings/useSystemCore';
 import { WindowFrame } from './WindowFrame';

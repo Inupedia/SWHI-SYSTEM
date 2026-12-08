@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { motion, useMotionValue } from 'framer-motion';
+import { motion, useMotionValue } from '@swhi/system-ui/motion';
 import type { WindowBounds, WindowInstance } from '@swhi/system-contracts';
 import { clampWindowBounds } from '@swhi/system-core';
 import {
@@ -9,7 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@swhi/system-ui';
-import { Maximize2, Minus, X } from 'lucide-react';
+import { Maximize2, Minus, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';

@@ -1,15 +1,15 @@
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   TableViewport,
   WorkspaceSearch,
   WorkspaceToolbar,
-} from '@/components/workspace'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item'
+} from '@swhi/system-ui/patterns/workspace'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@swhi/system-ui/ui/item'
 import { useEffect, useState, type FormEvent } from 'react'
-import { AnimatePresence } from 'motion/react'
-import { RecordMotionItem } from '@/components/record-motion'
+import { AnimatePresence } from '@swhi/system-ui/motion'
+import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ChevronRight, FilePlus2 } from 'lucide-react'
+import { ArrowRight, ChevronRight, FilePlus2 } from '@swhi/system-ui/icons'
 import {
   BackLink,
   Empty,
@@ -25,14 +25,14 @@ import {
   SelectControl,
   Status,
   ToneBadge,
-} from '@/components/patterns'
-import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/form'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Checkbox } from '@/components/ui/checkbox'
+} from '@swhi/system-ui/patterns/patterns'
+import { Button } from '@swhi/system-ui/ui/button'
+import { FormField } from '@swhi/system-ui/patterns/form'
+import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+import { Input } from '@swhi/system-ui/ui/input'
+import { Label } from '@swhi/system-ui/ui/label'
+import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
   Table,
   TableBody,
@@ -40,10 +40,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { cn } from '@/lib/utils'
-import { notify, messageOf } from '@/lib/feedback'
-import { useConfirm } from '@/components/confirm-context'
+} from '@swhi/system-ui/ui/table'
+import { cn } from '@swhi/system-ui/lib/cn'
+import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useProduction } from '@/stores/production'
 import { useProjectSetup } from '@/stores/project-setup'
 import type { ApplicationDraftInput } from '@/services/applications'
