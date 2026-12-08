@@ -47,4 +47,11 @@ SOFTWARE.
 
 ## 3. Runtime & Build Dependencies
 
-All npm dependencies declared in workspace `package.json` files and locked in `pnpm-lock.yaml` remain under their respective permissive open-source licenses (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC). License audit is checked as part of Sprint 7 verification.
+Npm dependencies retain their upstream licenses. The workspace dependency versions are recorded in `pnpm-lock.yaml`.
+
+### Files engineering viewers
+
+- DXF Viewer 1.0.51 is distributed under MPL 2.0. The unmodified package source is available from the [upstream repository](https://github.com/vagran/dxf-viewer), and the served copy of its license is `/licenses/dxf-viewer.txt`.
+- Web IFC 0.0.81 is distributed under MPL 2.0. The unmodified package source is available from [That Open](https://github.com/ThatOpen/engine_web-ifc), and the served copy of its license is `/licenses/web-ifc.txt`.
+- Noto Sans SC Regular is distributed under the SIL Open Font License 1.1. The original [Simplified Chinese font](https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/SC) and its license are provided in `apps/files/public/cad-font`.
+- GNU LibreDWG 0.15 (`dwg2dxf`) runs as an executable inside the isolated preview image and is distributed under GPL-3.0-or-later. The image contains the unmodified [GNU source archive](https://ftp.gnu.org/gnu/libredwg/libredwg-0.15.tar.xz) and the license in `/usr/share/doc/libredwg`. The Dockerfile records the source hash and build flags.

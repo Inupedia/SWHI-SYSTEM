@@ -8,6 +8,9 @@ export type PreviewRendererKind =
   | 'json'
   | 'text'
   | 'office'
+  | 'worksheet'
+  | 'cad'
+  | 'bim'
   | 'video'
   | 'audio'
   | 'unsupported';
@@ -130,15 +133,27 @@ export const BUILTIN_FILE_HANDLERS: ReadonlyArray<ResolvedFileHandler> = [
   },
   {
     handler: {
+      id: 'builtin.worksheet',
+      appId: 'files.workspace',
+      label: '工作表查看器',
+      extensions: ['xls', 'xlsx', 'ods'],
+      mimeTypes: ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.oasis.opendocument.spreadsheet'],
+      capabilities: ['preview', 'open', 'print'],
+      priority: 60,
+    },
+    renderer: 'worksheet',
+    readyInCurrentPhase: true,
+    note: '本地工作簿可在主动上传后通过工作表查看器打开。',
+  },
+  {
+    handler: {
       id: 'builtin.office',
       appId: 'files.workspace',
       label: 'Office 文档查看器',
-      extensions: ['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'],
+      extensions: ['doc', 'docx', 'odt', 'ppt', 'pptx', 'odp'],
       mimeTypes: [
         'application/msword',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.ms-excel',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'application/vnd.ms-powerpoint',
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       ],
@@ -151,31 +166,29 @@ export const BUILTIN_FILE_HANDLERS: ReadonlyArray<ResolvedFileHandler> = [
   },
   {
     handler: {
-      id: 'planned.cad',
+      id: 'builtin.cad',
       appId: 'files.workspace',
-      label: 'CAD 工程图纸查看器（规划中 · P2）',
+      label: 'CAD 工程图纸查看器',
       extensions: ['dwg', 'dxf'],
       mimeTypes: ['application/acad', 'image/vnd.dxf'],
       capabilities: ['preview', 'open'],
       priority: 50,
     },
-    renderer: 'unsupported',
-    readyInCurrentPhase: false,
-    note: 'DWG / DXF 专业格式转换与 CAD Viewer 计划在 P2 阶段接入；当前可直接下载到本地 CAD 软件打开。',
+    renderer: 'cad',
+    readyInCurrentPhase: true,
   },
   {
     handler: {
-      id: 'planned.bim',
+      id: 'builtin.bim',
       appId: 'files.workspace',
-      label: 'BIM 模型查看器（规划中 · P2）',
+      label: 'BIM 模型查看器',
       extensions: ['ifc'],
       mimeTypes: ['application/x-step'],
       capabilities: ['preview', 'open'],
       priority: 50,
     },
-    renderer: 'unsupported',
-    readyInCurrentPhase: false,
-    note: 'IFC / BIM 模型服务端轻量化转换与查看器计划在 P2 阶段接入。',
+    renderer: 'bim',
+    readyInCurrentPhase: true,
   },
 ];
 

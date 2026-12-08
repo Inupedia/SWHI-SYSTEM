@@ -21,6 +21,7 @@ interface NodesBrowserProps {
   onDragStart: (node: FileNode, event: DragEvent) => void;
   onDrop: (node: FileNode, event: DragEvent) => void;
   renderMenu: (node: FileNode) => ReactNode;
+  thumbnail?: (node: FileNode) => string | undefined;
   onPreview: (node: FileNode) => void;
   onFavorite: (node: FileNode) => void;
   onTrash: (node: FileNode) => void;
@@ -33,7 +34,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 });
 
 export function NodesBrowser(props: NodesBrowserProps) {
-  const { nodes, selected, mode, activeId, total, renderMenu } = props;
+  const { nodes, selected, mode, activeId, total, renderMenu, thumbnail } = props;
   const scroll = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(2);
   const grid = mode === 'grid';
@@ -56,7 +57,14 @@ export function NodesBrowser(props: NodesBrowserProps) {
   });
 
   useEffect(() => {
-    if (!activeId) return;
+    const viewport = scroll.current;
+    if (!activeId || !viewport) return;
+    const active = document.getElementById(`file-node-${activeId}`);
+    if (active && viewport.contains(active)) {
+      const box = active.getBoundingClientRect();
+      const visible = viewport.getBoundingClientRect();
+      if (box.top >= visible.top && box.bottom <= visible.bottom) return;
+    }
     const index = nodes.findIndex((item) => item.id === activeId);
     if (index >= 0) virtualizer.scrollToIndex(grid ? Math.floor(index / columns) : index, { align: 'auto' });
   }, [activeId, columns, grid, nodes, virtualizer]);
@@ -91,13 +99,16 @@ export function NodesBrowser(props: NodesBrowserProps) {
             <div key={row.key} data-index={row.index} ref={virtualizer.measureElement}
               className="absolute inset-x-0 top-0 grid gap-3 px-4 py-1.5"
               style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, transform: `translateY(${row.start}px)` }}>
-              {nodes.slice(row.index * columns, (row.index + 1) * columns).map((node) => (
+              {nodes.slice(row.index * columns, (row.index + 1) * columns).map((node) => {
+                const image = thumbnail?.(node);
+                return (
                 <ContextMenu key={node.id}>
                   <ContextMenuTrigger asChild>
                     <div {...interaction(node)} role="option" data-testid={`file-item-${node.name}`}
                       className={cn('app-lift flex min-w-0 cursor-pointer flex-col items-center rounded-xl border p-3 text-center',
                         selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:border-input')}>
-                      <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />
+                      {image ? <img src={image} alt="" className="mb-2 h-16 w-full rounded-md object-contain" />
+                        : <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />}
                       <span className="w-full truncate text-control font-medium">{node.name}</span>
                       <span className="mt-1 w-full truncate text-supporting text-muted-foreground">
                         {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
@@ -107,7 +118,8 @@ export function NodesBrowser(props: NodesBrowserProps) {
                   </ContextMenuTrigger>
                   {renderMenu(node)}
                 </ContextMenu>
-              ))}
+                );
+              })}
             </div>
           ))}
         </div>

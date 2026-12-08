@@ -183,6 +183,7 @@ export const App: React.FC = () => {
   const [conflicts, setConflicts] = useState<{ clipboard: Clipboard; destination: FileDestination } | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<FileNode[]>([]);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
+  const [thumbnailFrames, setThumbnailFrames] = useState(() => new Map<string, string>());
   const [previewMode, setPreviewMode] = useState<'quick' | 'document'>('quick');
   const [dragOver, setDragOver] = useState(false);
   const [syncingNas, setSyncingNas] = useState(false);
@@ -492,6 +493,8 @@ export const App: React.FC = () => {
       setLocalObjectUrl(null);
       setPreviewMode(mode);
       const locName = locations.find((l) => l.id === node.locationId)?.name ?? node.locationId;
+      const renderer = resolveFileHandler(node.extension, node.mimeType)?.renderer;
+      const previews = `/api/v1/files/${encodeURIComponent(node.id)}/preview`;
       setPreviewTarget({
         id: node.id,
         name: node.name,
@@ -502,8 +505,10 @@ export const App: React.FC = () => {
         readOnly: !node.capabilities.includes('rename'),
         contentUrl: getFileContentUrl(node.id, false),
         allowDownload: node.capabilities.includes('download'),
-        officePreviewUrl: resolveFileHandler(node.extension, node.mimeType)?.renderer === 'office'
-          ? `/api/v1/files/${encodeURIComponent(node.id)}/preview/office` : undefined,
+        officePreviewUrl: renderer === 'office' || renderer === 'worksheet' ? `${previews}/office` : undefined,
+        worksheetPreviewUrl: renderer === 'worksheet' ? `${previews}/worksheet` : undefined,
+        drawingPreviewUrl: renderer === 'cad' && node.extension === 'dwg' ? `${previews}/drawing` : undefined,
+        thumbnailKey: renderer === 'cad' || renderer === 'bim' ? `${node.id}:${node.etag ?? node.updatedAt}` : undefined,
         resourceRefJson: JSON.stringify(node.resourceRef, null, 2),
         sha256: node.sha256,
       });
@@ -538,6 +543,18 @@ export const App: React.FC = () => {
   );
 
   const transferOwner = authState === 'authenticated' ? userSummary?.id ?? null : null;
+  useEffect(() => setThumbnailFrames(new Map()), [transferOwner]);
+  const thumbnailKey = previewTarget?.thumbnailKey;
+  const rememberPreviewFrame = useCallback((image: string) => {
+    if (!thumbnailKey || !transferOwner) return;
+    setThumbnailFrames((previous) => {
+      const frames = new Map(previous);
+      frames.delete(thumbnailKey);
+      frames.set(thumbnailKey, image);
+      if (frames.size > 64) frames.delete(frames.keys().next().value!);
+      return frames;
+    });
+  }, [thumbnailKey, transferOwner]);
   const uploads = useUploads(transferOwner, () => {
     void Promise.all([refreshNodes(), refreshLocations()]);
   });
@@ -1365,6 +1382,24 @@ export const App: React.FC = () => {
               <Button type="button" variant="outline" onClick={() => setTransfersOpen(true)}>
                 文件传输{activeTransfers > 0 ? ` · ${activeTransfers}` : ''}
               </Button>
+            </div>
+          </div>
+
+          {dragOver && (
+            <div className="flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-accent/65 py-6 text-control font-medium text-accent-foreground">
+              松开鼠标即可将文件流式上传到当前目录
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-control text-danger">
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Canonical S01 Surface Frame */}
+          <div className="surface-frame flex flex-1 flex-col overflow-hidden">
+            <div role="group" aria-label="文件操作" className="flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b border-border/80 px-4">
               {section.kind === 'local' && localVisibleEntries.some((entry) => selectionIds.includes(entry.id) && entry.file) && (
                 <Button type="button" variant="outline" onClick={() => setLocalUploadTarget(
                   localVisibleEntries.flatMap((entry) => selectionIds.includes(entry.id) && entry.file ? [entry.file] : [])
@@ -1409,22 +1444,6 @@ export const App: React.FC = () => {
                 </Button>
               )}
             </div>
-          </div>
-
-          {dragOver && (
-            <div className="flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-accent/65 py-6 text-control font-medium text-accent-foreground">
-              松开鼠标即可将文件流式上传到当前目录
-            </div>
-          )}
-
-          {errorMsg && (
-            <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-control text-danger">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Canonical S01 Surface Frame */}
-          <div className="surface-frame flex flex-1 flex-col overflow-hidden">
             {/* S01 Workspace Toolbar (40px InputGroup + 40px AnimateUI Select + Tabs with labels) */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/80 px-4 py-3">
               <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -1639,6 +1658,7 @@ export const App: React.FC = () => {
                     onContextSelect={(node) => { if (!selectionIds.includes(node.id)) setSelectedId(node.id); }}
                     onDragStart={dragStart} onDrop={dropOnFolder}
                     renderMenu={renderNodeContextMenu}
+                    thumbnail={(node) => thumbnailFrames.get(`${node.id}:${node.etag ?? node.updatedAt}`)}
                     onPreview={openRemotePreview} onFavorite={(node) => void handleToggleFavorite(node)}
                     onTrash={(node) => void removeFiles([node], false)} onPurge={(node) => setPurgeTarget([node])}
                     onRestore={(node) => void handleRestore(node)} />
@@ -1838,7 +1858,7 @@ export const App: React.FC = () => {
 
       {previewMode === 'document' && previewTarget ? (
         <Suspense fallback={<p role="status" className="fixed bottom-4 end-4">正在打开文件…</p>}>
-          <DocumentViewer target={previewTarget} onDownload={downloadPreview}
+          <DocumentViewer target={previewTarget} onDownload={downloadPreview} onFrame={rememberPreviewFrame}
             onClose={() => { setPreviewTarget(null); setLocalObjectUrl(null); }}
             onImageStep={(direction) => {
               const local = section.kind === 'local';
@@ -1853,7 +1873,8 @@ export const App: React.FC = () => {
             }} />
         </Suspense>
       ) : (
-        <QuickLookModal target={previewTarget} onDownload={downloadPreview} onClose={() => {
+        <QuickLookModal target={previewTarget} onDownload={downloadPreview} onFrame={rememberPreviewFrame}
+          onOpenViewer={() => setPreviewMode('document')} onClose={() => {
           setPreviewTarget(null);
           setLocalObjectUrl(null);
         }} />

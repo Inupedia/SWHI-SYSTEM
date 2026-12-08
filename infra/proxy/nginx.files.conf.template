@@ -12,7 +12,7 @@ server {
     # Allow embedding ONLY by the configured System Host origin; support local Vite PDF.js worker & local blob previews
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:;" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:;" always;
 
     location /api/ {
         proxy_pass http://file-api:3003;

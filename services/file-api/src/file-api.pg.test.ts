@@ -453,6 +453,12 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     expect(versionUpload.json().node).toMatchObject({ id: bobId, version: 2 });
     const oldContent = await app.inject({ method: 'GET', headers: bob, url: contentPath(bobId) + '?version=1' });
     expect(oldContent.body).toBe('<h1>Other draft</h1>');
+    for (const format of ['worksheet', 'drawing']) {
+      const preview = `/api/v1/files/${bobId}/preview/${format}`;
+      expect((await app.inject({ method: 'GET', url: preview })).statusCode).toBe(401);
+      expect((await app.inject({ method: 'GET', url: preview, headers: alice })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: preview, headers: bob })).statusCode).toBe(415);
+    }
     const restoredVersion = await app.inject({
       method: 'POST', headers: bob, url: `/api/v1/nodes/${bobId}/versions/1/restore`,
     });

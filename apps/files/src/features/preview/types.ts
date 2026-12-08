@@ -10,6 +10,9 @@ export interface PreviewTarget {
   contentUrl: string;
   allowDownload?: boolean;
   officePreviewUrl?: string;
+  worksheetPreviewUrl?: string;
+  drawingPreviewUrl?: string;
+  thumbnailKey?: string;
   isLocalFile?: boolean;
   localFile?: File;
   resourceRefJson?: string;

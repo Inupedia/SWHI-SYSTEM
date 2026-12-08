@@ -12,6 +12,7 @@ import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
 import { StorageError } from '../storage/adapter.js';
 
 const officeFormats = new Set(['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp']);
+const spreadsheets = new Set(['xls', 'xlsx', 'ods']);
 
 async function convert(socketPath: string, extension: string, source: Readable, signal: AbortSignal): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
@@ -24,7 +25,7 @@ async function convert(socketPath: string, extension: string, source: Readable, 
 export function registerOfficePreview(
   app: FastifyInstance, pool: Pool, config: FileApiConfig, platformClient: PlatformAuthClient, adapters: FileRouteAdapters
 ): void {
-  app.get<{ Params: { id: string } }>('/api/v1/files/:id/preview/office', async (request, reply) => {
+  app.get<{ Params: { id: string; representation: string } }>('/api/v1/files/:id/preview/:representation', async (request, reply) => {
     const session = await requireFileSession(request, reply, pool, config, platformClient);
     if (!session) return;
     const id = z.uuid().safeParse(request.params.id);
@@ -37,7 +38,13 @@ export function registerOfficePreview(
         'File is unavailable', request.id);
     }
     const extension = node.name.split('.').at(-1)?.toLowerCase() ?? '';
-    if (!officeFormats.has(extension)) return sendError(reply, 415, 'NOT_SUPPORTED', 'No Office preview for this format', request.id);
+    const { representation } = request.params;
+    const worksheet = representation === 'worksheet';
+    const drawing = representation === 'drawing';
+    const supported = drawing ? extension === 'dwg' : worksheet ? spreadsheets.has(extension) : representation === 'office' && officeFormats.has(extension);
+    if (!supported) {
+      return sendError(reply, 415, 'NOT_SUPPORTED', 'No conversion preview for this format', request.id);
+    }
     const socket = config.officePreviewSocket;
     if (!socket) return sendError(reply, 503, 'PREVIEW_OFFLINE', 'The Office preview service is not configured', request.id);
 
@@ -49,15 +56,15 @@ export function registerOfficePreview(
       const storage = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
       const stat = await storage.stat(node.storage_key);
       if (stat.sizeBytes > 32 * 1024 * 1024) {
-        return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'Office preview supports files up to 32 MiB', request.id);
+        return sendError(reply, 413, 'PREVIEW_TOO_LARGE', 'This preview supports files up to 32 MiB', request.id);
       }
       const original = await storage.openReadStream(node.storage_key, undefined, node.external_fingerprint
         ? { fingerprint: node.external_fingerprint, identity: node.external_identity } : undefined);
-      const preview = await convert(socket, extension, original.stream, signal);
+      const preview = await convert(socket, drawing ? 'drawing/dwg' : worksheet ? `worksheet/${extension}` : extension, original.stream, signal);
       if (preview.statusCode !== 200) {
         preview.resume();
         const code = preview.statusCode === 429 ? 503 : preview.statusCode === 504 ? 504 : 422;
-        return sendError(reply, code, 'PREVIEW_UNAVAILABLE', 'Office preview could not be prepared', request.id);
+        return sendError(reply, code, 'PREVIEW_UNAVAILABLE', 'The file preview could not be prepared', request.id);
       }
       const stillAuthorized = await requireFileSession(request, reply, pool, config, platformClient);
       if (!stillAuthorized || stillAuthorized.id !== session.id) {
@@ -73,14 +80,14 @@ export function registerOfficePreview(
         return sendError(reply, 409, 'RESOURCE_CHANGED', 'File was changed during conversion', request.id);
       }
       watchFileStream(preview, reply, pool, platformClient, session, recheck);
-      reply.header('Content-Type', 'application/pdf');
+      reply.header('Content-Type', drawing ? 'application/dxf' : worksheet ? 'application/json; charset=utf-8' : 'application/pdf');
       reply.header('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'");
       if (preview.headers['content-length']) reply.header('Content-Length', preview.headers['content-length']);
       return reply.send(preview);
     } catch (error) {
       if (error instanceof StorageError) return sendError(reply, error.statusCode, error.code, error.message, request.id);
-      request.log.warn({ err: error }, 'Office preview worker failed');
-      return sendError(reply, 503, 'PREVIEW_UNAVAILABLE', 'Office preview service is unavailable', request.id);
+      request.log.warn({ err: error }, 'File preview worker failed');
+      return sendError(reply, 503, 'PREVIEW_UNAVAILABLE', 'File preview service is unavailable', request.id);
     }
   });
 }

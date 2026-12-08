@@ -16,12 +16,16 @@ import { formatBytes, resolveFileHandler } from '../file-handlers';
 
 import { PdfCanvasPreview } from '../features/preview/PdfPreview';
 import type { PreviewTarget } from '../features/preview/types';
+import type { PreviewFrame } from '../features/preview/preview-frame';
+import { EngineeringViewer } from '../features/preview/EngineeringViewer';
 export type { PreviewTarget } from '../features/preview/types';
 
 export interface QuickLookModalProps {
   target: PreviewTarget | null;
   onClose: () => void;
   onDownload: () => void;
+  onOpenViewer: () => void;
+  onFrame?: PreviewFrame;
 }
 
 function parseCsvRows(text: string): string[][] {
@@ -54,7 +58,7 @@ function parseCsvRows(text: string): string[][] {
   });
 }
 
-export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose, onDownload }) => {
+export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose, onDownload, onOpenViewer, onFrame }) => {
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -142,8 +146,9 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
 
   if (!target) return null;
 
-  const renderer = resolved?.renderer === 'office' && target.officePreviewUrl
-    ? 'pdf' : resolved?.renderer ?? 'unsupported';
+  const kind = resolved?.renderer;
+  const renderer = target.officePreviewUrl && (kind === 'office' || kind === 'worksheet')
+    ? 'pdf' : kind === 'worksheet' ? 'office' : kind ?? 'unsupported';
   const officePdf = target.officePreviewUrl ? {
     ...target, contentUrl: target.officePreviewUrl, extension: 'pdf', mimeType: 'application/pdf',
   } : target;
@@ -241,6 +246,9 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
 
 
 
+            {(renderer === 'cad' || renderer === 'bim' || renderer === 'pdf') && (
+              <Button type="button" variant="outline" size="sm" onClick={onOpenViewer}>打开查看器</Button>
+            )}
             {target.allowDownload && (
               <Button type="button" variant="outline" size="sm" onClick={onDownload} aria-label="下载原文件">
                 <Download className="size-4" />
@@ -262,7 +270,8 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
         </div>
 
         {/* Main Preview Viewport */}
-        <ScrollArea className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
+        {renderer === 'cad' || renderer === 'bim' ? <EngineeringViewer kind={renderer} target={target} compact onFrame={onFrame} /> : (
+          <ScrollArea className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
           {renderer === 'pdf' && (
             <PdfCanvasPreview
               target={officePdf}
@@ -368,7 +377,8 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
               )}
             </div>
           )}
-        </ScrollArea>
+          </ScrollArea>
+        )}
 
         {/* Footer Metadata & ResourceRef Bar */}
         <div className="no-print flex h-11 shrink-0 items-center justify-between border-t border-border/80 bg-sidebar px-4 text-supporting text-muted-foreground">

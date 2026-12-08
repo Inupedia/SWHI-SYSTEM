@@ -3,8 +3,26 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogT
 import { ChevronLeft, ChevronRight, RotateCcw, ZoomIn, ZoomOut } from '@swhi/system-ui/icons';
 import { formatBytes, resolveFileHandler } from '../../file-handlers';
 import type { PreviewTarget } from './types';
+import type { PreviewFrame } from './preview-frame';
+import { EngineeringViewer } from './EngineeringViewer';
 
 const PdfViewer = lazy(() => import('./PdfDocumentViewer').then((module) => ({ default: module.PdfDocumentViewer })));
+const WorksheetViewer = lazy(() => import('./WorksheetViewer').then((module) => ({ default: module.WorksheetViewer })));
+
+function WorkbookViewer({ url, pdf }: { url: string; pdf: PreviewTarget }) {
+  const [printLayout, setPrintLayout] = useState(false);
+  return (
+    <>
+      <div className="flex items-center gap-2 border-b px-4 py-2">
+        <Button type="button" size="sm" variant="outline" aria-pressed={!printLayout} onClick={() => setPrintLayout(false)}>工作表</Button>
+        <Button type="button" size="sm" variant="outline" aria-pressed={printLayout} onClick={() => setPrintLayout(true)}>打印版</Button>
+      </div>
+      <Suspense fallback={<p role="status" className="p-5">正在加载工作簿查看器…</p>}>
+        {printLayout ? <PdfViewer target={pdf} /> : <WorksheetViewer url={url} />}
+      </Suspense>
+    </>
+  );
+}
 
 function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep: (direction: -1 | 1) => void }) {
   const [zoom, setZoom] = useState(1);
@@ -67,11 +85,12 @@ function TextViewer({ target }: { target: PreviewTarget }) {
   );
 }
 
-export function DocumentViewer({ target, onClose, onImageStep, onDownload }: {
+export function DocumentViewer({ target, onClose, onImageStep, onDownload, onFrame }: {
   target: PreviewTarget;
   onClose: () => void;
   onImageStep: (direction: -1 | 1) => void;
   onDownload: () => void;
+  onFrame?: PreviewFrame;
 }) {
   const handler = resolveFileHandler(target.extension, target.mimeType);
   const pdfTarget = useMemo(() => target.officePreviewUrl
@@ -87,7 +106,11 @@ export function DocumentViewer({ target, onClose, onImageStep, onDownload }: {
           <DialogDescription>{target.sourceLabel} · {formatBytes(target.sizeBytes)}</DialogDescription>
           {target.allowDownload && <Button type="button" variant="outline" size="sm" className="self-start" onClick={onDownload}>下载原文件</Button>}
         </DialogHeader>
-        {renderer === 'pdf' || (renderer === 'office' && target.officePreviewUrl) ? (
+        {renderer === 'cad' || renderer === 'bim' ? (
+          <EngineeringViewer kind={renderer} target={target} onFrame={onFrame} />
+        ) : renderer === 'worksheet' && target.worksheetPreviewUrl ? (
+          <WorkbookViewer key={target.id} url={target.worksheetPreviewUrl} pdf={pdfTarget} />
+        ) : renderer === 'pdf' || (renderer === 'office' && target.officePreviewUrl) ? (
           <Suspense fallback={<p role="status" className="p-5">正在加载 PDF 查看器…</p>}>
             <PdfViewer key={target.id} target={pdfTarget} />
           </Suspense>

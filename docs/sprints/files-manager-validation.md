@@ -10,7 +10,7 @@
 | 传输与目录上传 | PASS | 浏览器实测已有分片不重传、下载进度与取消重试、目录层级及空子目录。Local Server 复测并校验 128 MiB 文件 SHA-256 |
 | 本地存储位置 | NOT RUN | 已实现多目录与快照降级。原生挂载授权、持久化和重新授权待实际环境验证 |
 | NAS | NOT RUN | PostgreSQL 后台索引测试使用测试目录。物理挂载、连接恢复和多 NAS 联调待验收 |
-| 查看与打印 | NOT RUN | 已接入 PDF 全文打印和 Office 转换。CAD/BIM、Excel 工作表导航和各实际格式待完成或验收 |
+| 查看与打印 | NOT RUN | 本机 Chromium 和 WebKit 已通过 XLSX、PDF、DXF、IFC4 专项验收。其他格式和 Local Server 增量浏览器验收待覆盖 |
 | ZIP 压缩与解压 | PASS | 真实 PostgreSQL 往返验证文件内容、空目录、权限、重名和无效 ZIP。Chromium 与 WebKit 从已部署的 Files 创建归档并还原空目录 |
 | 组织与检索 | NOT RUN | 实现版本、标签、快捷方式、批量重命名和索引搜索。其余浏览器流程待验收 |
 | Local Server 本轮部署 | PASS | 发布 `9ef3311`。Files 库应用迁移 0003–0009，Platform 库应用迁移 0004。System 和 Files 就绪探针均返回 200，Office worker 与提交中的源码哈希一致 |
@@ -39,3 +39,8 @@
 - Chromium 在 Local Server 单次上传并下载 128 MiB 测试文件。上传含一次人为中断及界面重试，耗时约 6 秒，确认服务端已有的首个分片未再次上传。浏览器保存文件并完成 SHA-256 比对约 3 秒。此处为单次局域网观测。
 - 目录选择器提供文件列表，保留空目录使用拖入目录流程。上传续传由当前网页传输队列管理，下载进度统计服务端传出的字节，文件保存由浏览器执行。
 - 增量验收使用专用账号与临时目录。测试账号已停用并撤销会话，验收生成的文件节点已全部清理。
+
+## 查看器增量验收
+
+- 本机使用真实 PostgreSQL、Platform API、Files API 和 LibreOffice。Chromium 和 WebKit 均验证了 XLSX 工作表切换、稀疏行及格式化值，PDF 文本搜索和两页打印内容生成，DXF 图层与测距，以及 buildingSMART IFC4 样例的构件渲染与属性选择。
+- Chromium 和 WebKit 复测文件行双击定位及 CAD/BIM 网格缩略图。缩略图在首次打开对应预览后生成。本地 Office 和 DWG 可由用户显式上传后使用转换预览。

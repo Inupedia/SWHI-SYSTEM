@@ -44,17 +44,27 @@ export async function inspectStorageRoot(root: string, writable: boolean, requir
   }
 }
 
-const samples = new WeakMap<object, { expires: number; result: Promise<StorageHealth> }>();
+const samples = new WeakMap<object, {
+  expires: number;
+  pending: boolean;
+  backing: StorageHealth['backing'];
+  result: Promise<StorageHealth>;
+}>();
 
 export function storageHealth(adapter: { health(): Promise<StorageHealth> } | undefined): Promise<StorageHealth> {
   if (!adapter) return Promise.resolve({ status: 'offline', backing: 'directory' });
   const cached = samples.get(adapter);
-  if (cached && cached.expires > Date.now()) return cached.result;
+  if (cached && (cached.pending || cached.expires > Date.now())) return cached.result;
+  const backing = cached?.backing ?? 'directory';
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<StorageHealth>((resolve) => {
-    timeout = setTimeout(() => resolve({ status: 'degraded', backing: 'directory' }), 1400);
+    timeout = setTimeout(() => resolve({ status: 'degraded', backing }), 1400);
   });
-  const result = Promise.race([adapter.health(), deadline]).finally(() => clearTimeout(timeout));
-  samples.set(adapter, { expires: Date.now() + 5000, result });
+  const probe = Promise.resolve().then(() => adapter.health()).catch((): StorageHealth => ({ status: 'offline', backing }));
+  const result = Promise.race([probe, deadline]).finally(() => clearTimeout(timeout));
+  samples.set(adapter, { expires: 0, pending: true, backing, result });
+  void probe.then((health) => {
+    samples.set(adapter, { expires: Date.now() + 5000, pending: false, backing: health.backing, result: Promise.resolve(health) });
+  });
   return result;
 }
