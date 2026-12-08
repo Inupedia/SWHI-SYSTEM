@@ -188,6 +188,7 @@ export {
   SheetDescription,
 } from './ui/sheet';
 export { Sidebar, SidebarContent } from './ui/sidebar';
+export { ProgressiveBlur, type ProgressiveBlurProps } from './magicui/progressive-blur';
 export { Skeleton } from './ui/skeleton';
 export { Slider } from './ui/slider';
 export { Toaster } from './ui/sonner';

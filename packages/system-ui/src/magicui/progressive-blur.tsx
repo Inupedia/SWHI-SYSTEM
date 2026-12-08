@@ -23,6 +23,8 @@ export function ProgressiveBlur({
 
   return (
     <div
+      data-slot="progressive-blur"
+      aria-hidden="true"
       className={cn(
         "gradient-blur pointer-events-none absolute inset-x-0 z-10",
         className,
@@ -41,8 +43,8 @@ export function ProgressiveBlur({
         className="absolute inset-0"
         style={{
           zIndex: 1,
-          backdropFilter: `blur(${blurLevels[0]}px)`,
           WebkitBackdropFilter: `blur(${blurLevels[0]}px)`,
+          backdropFilter: `blur(${blurLevels[0]}px)`,
           maskImage:
             position === "bottom"
               ? `linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 37.5%)`
@@ -78,8 +80,8 @@ export function ProgressiveBlur({
             className="absolute inset-0"
             style={{
               zIndex: index + 2,
-              backdropFilter: `blur(${blurLevels[blurIndex]}px)`,
               WebkitBackdropFilter: `blur(${blurLevels[blurIndex]}px)`,
+              backdropFilter: `blur(${blurLevels[blurIndex]}px)`,
               maskImage: maskGradient,
               WebkitMaskImage: maskGradient,
             }}
@@ -92,8 +94,8 @@ export function ProgressiveBlur({
         className="absolute inset-0"
         style={{
           zIndex: blurLevels.length,
-          backdropFilter: `blur(${blurLevels[blurLevels.length - 1]}px)`,
           WebkitBackdropFilter: `blur(${blurLevels[blurLevels.length - 1]}px)`,
+          backdropFilter: `blur(${blurLevels[blurLevels.length - 1]}px)`,
           maskImage:
             position === "bottom"
               ? `linear-gradient(to bottom, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 100%)`

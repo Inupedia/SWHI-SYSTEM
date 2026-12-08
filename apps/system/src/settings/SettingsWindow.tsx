@@ -1,13 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
+  AppShellNavItem,
   BrandLogo,
   Button,
   CloseButton,
   SKIN_CATALOG,
+  ScrollArea,
   SettingsGroup,
   SettingsRow,
+  SidebarContent,
+  Slider,
   Switch,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   WALLPAPER_CATALOG,
   getSkinById,
 } from '@swhi/system-ui';
@@ -91,7 +98,7 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
-  const tabs: Array<{ id: SettingsTab; label: string; Icon: React.ComponentType<{ className?: string }> }> = [
+  const tabs: Array<{ id: SettingsTab; label: string; Icon: React.ComponentType<{ size?: number; className?: string }> }> = [
     { id: 'appearance', label: '外观与壁纸', Icon: Palette },
     { id: 'dock', label: '程序坞', Icon: PanelBottom },
     { id: 'widgets', label: '桌面小组件', Icon: LayoutGrid },
@@ -123,567 +130,579 @@ export const SettingsWindow: React.FC = () => {
                 : { opacity: 0, scale: 0.94, y: 10, transition: { duration: 0.15, ease: EASE_APPLE } }
             }
             transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_WINDOW)}
-            style={{ willChange: 'transform, opacity' }}
-            className="pointer-events-auto flex h-[min(620px,calc(100vh-110px))] w-[min(860px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl"
+            style={{
+              boxShadow: 'var(--swhi-window-shadow)',
+              border: '1px solid var(--swhi-glass-outline)',
+              willChange: 'transform, opacity',
+            }}
+            className="swhi-window-glass pointer-events-auto flex h-[min(660px,calc(100vh-100px))] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl text-foreground"
           >
-          {/* Title bar */}
-          <div
-            className="relative flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
-            style={{ background: 'var(--swhi-window-chrome)' }}
-          >
+            {/* macOS 26 Title Bar */}
             <div
-              aria-hidden="true"
-              className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-            />
-            <div className="group/lights flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="关闭系统设置"
-                onClick={() => core.setSettingsOpen(false)}
-                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={{ background: 'var(--swhi-traffic-red)' }}
-              >
-                <X
-                  className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                  strokeWidth={2.5}
-                />
-              </button>
-              <span className="ml-2 text-sm font-semibold">系统设置</span>
-            </div>
-
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>
-                配置版本 v{revision} ·{' '}
-                {prefSync === 'saving'
-                  ? '正在保存…'
-                  : prefSync === 'unsynced'
-                    ? '未同步'
-                    : prefSync === 'conflict'
-                      ? '存在冲突'
-                      : '已同步'}
-              </span>
-              <CloseButton
-                size="sm"
-                aria-label="关闭设置窗口"
-                onClick={() => core.setSettingsOpen(false)}
+              className="relative flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
+              style={{
+                background: 'var(--swhi-window-chrome)',
+                WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+                backdropFilter: 'blur(24px) saturate(160%)',
+              }}
+            >
+              <div
+                aria-hidden="true"
+                className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
               />
-            </div>
-          </div>
-
-          {prefError && (
-            <div className="flex items-center justify-between border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-600 dark:text-amber-300">
-              <span>{prefError}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  prefSync === 'conflict'
-                    ? void workspace.reloadPreferencesFromServer()
-                    : void workspace.flushPreferences()
-                }
-              >
-                {prefSync === 'conflict' ? '拉取最新配置' : '重试同步'}
-              </Button>
-            </div>
-          )}
-
-          {/* Body: Sidebar + Solid High-Contrast Content */}
-          <div className="flex min-h-0 flex-1">
-            <aside className="w-48 shrink-0 border-r border-border bg-secondary/30 p-3">
-              <nav aria-label="设置分类" className="space-y-1">
-                {tabs.map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`settings-tab-${id}`}
-                    onClick={() => setTab(id)}
-                    className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
-                      tab === id
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-foreground hover:bg-secondary'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </nav>
-            </aside>
-
-            <main className="flex-1 overflow-y-auto p-6">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={tab}
-                  initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -4 }}
-                  transition={pickTransition(prefs.accessibility.reduceMotion, {
-                    duration: 0.14,
-                    ease: EASE_APPLE,
-                  })}
+              <div className="group/lights flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="关闭系统设置"
+                  onClick={() => core.setSettingsOpen(false)}
+                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ background: 'var(--swhi-traffic-red)' }}
                 >
-              {tab === 'appearance' && (
-                <div className="space-y-6">
-                  <SettingsGroup title="外观模式" description="支持浅色、深色或自动跟随操作系统外观">
-                    <SettingsRow
-                      label="主题模式"
-                      control={
-                        <div className="inline-flex rounded-lg border border-border p-0.5">
-                          {(
-                            [
-                              { id: 'light', label: '浅色' },
-                              { id: 'dark', label: '深色' },
-                              { id: 'system', label: '系统' },
-                            ] as Array<{ id: ThemeMode; label: string }>
-                          ).map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-testid={`settings-theme-${item.id}`}
-                              onClick={() =>
-                                workspace.updatePreferences((p) => ({ ...p, theme: item.id }))
-                              }
-                              className={`rounded-md px-3 py-1 text-xs font-medium ${
-                                prefs.theme === item.id
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'text-muted-foreground hover:text-foreground'
-                              }`}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                      }
-                    />
-                    <SettingsRow
-                      label="全局字体大小"
-                      hint="统一缩放系统桌面与全部已打开业务应用的文字及列表高度"
-                      control={
-                        <div className="inline-flex rounded-lg border border-border p-0.5">
-                          {(
-                            [
-                              { id: 'compact', label: '紧凑' },
-                              { id: 'default', label: '标准' },
-                              { id: 'large', label: '大号' },
-                            ] as Array<{ id: FontScale; label: string }>
-                          ).map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-testid={`settings-font-scale-${item.id}`}
-                              onClick={() =>
-                                workspace.updatePreferences((p) => ({ ...p, fontScale: item.id }))
-                              }
-                              className={`rounded-md px-3 py-1 text-xs font-medium ${
-                                prefs.fontScale === item.id
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'text-muted-foreground hover:text-foreground'
-                              }`}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                      }
-                    />
-                  </SettingsGroup>
+                  <X
+                    className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
+                    strokeWidth={2.5}
+                  />
+                </button>
+                <span className="ml-2 text-control font-semibold text-foreground">系统设置</span>
+              </div>
 
-                  <SettingsGroup
-                    title="节日与主题皮肤"
-                    description="一键切换桌面背景与全部应用外壳点缀色（所有独立业务应用通过 SDK 自动适配，无需改业务代码）"
-                  >
-                    <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
-                      {SKIN_CATALOG.map((skin) => {
-                        const active = prefs.skinId === skin.id;
-                        return (
-                          <button
-                            key={skin.id}
-                            type="button"
-                            data-testid={`settings-skin-${skin.id}`}
-                            aria-pressed={active}
-                            onClick={() =>
-                              workspace.updatePreferences((p) => ({ ...p, skinId: skin.id }))
+              <div className="flex items-center gap-2 text-supporting text-muted-foreground">
+                <span className="tabular">
+                  v{revision} ·{' '}
+                  {prefSync === 'saving'
+                    ? '保存中…'
+                    : prefSync === 'unsynced'
+                      ? '未同步'
+                      : prefSync === 'conflict'
+                        ? '存在冲突'
+                        : '已同步'}
+                </span>
+                <CloseButton
+                  size="sm"
+                  aria-label="关闭设置窗口"
+                  onClick={() => core.setSettingsOpen(false)}
+                />
+              </div>
+            </div>
+
+            {prefError && (
+              <div className="flex items-center justify-between border-b border-warning/25 bg-warning-soft px-4 py-2 text-supporting text-warning">
+                <span>{prefError}</span>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() =>
+                    prefSync === 'conflict'
+                      ? void workspace.reloadPreferencesFromServer()
+                      : void workspace.flushPreferences()
+                  }
+                >
+                  {prefSync === 'conflict' ? '拉取最新' : '重试'}
+                </Button>
+              </div>
+            )}
+
+            {/* Canonical macOS 26 Sidebar (with MagicUI ProgressiveBlur) + ScrollArea Stage */}
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              <aside
+                aria-label="设置分类"
+                className="macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden border-r border-sidebar-border"
+              >
+                <SidebarContent className="px-2.5 py-3">
+                  <div className="space-y-0.5">
+                    {tabs.map(({ id, label, Icon }) => (
+                      <AppShellNavItem
+                        key={id}
+                        testId={`settings-tab-${id}`}
+                        active={tab === id}
+                        indicatorGroup="settings-nav"
+                        icon={<Icon size={17} />}
+                        label={label}
+                        onClick={() => setTab(id)}
+                      />
+                    ))}
+                  </div>
+                </SidebarContent>
+              </aside>
+
+              <ScrollArea
+                className="macos-stage-surface min-h-0 flex-1 [--scroll-fade-color:var(--background)]"
+                contentClassName="p-6"
+              >
+                <main>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={tab}
+                      initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={pickTransition(prefs.accessibility.reduceMotion, {
+                        duration: 0.14,
+                        ease: EASE_APPLE,
+                      })}
+                    >
+                      {tab === 'appearance' && (
+                        <div className="space-y-6">
+                          <SettingsGroup title="外观">
+                            <SettingsRow
+                              label="主题模式"
+                              control={
+                                <Tabs
+                                  value={prefs.theme}
+                                  onValueChange={(v) =>
+                                    workspace.updatePreferences((p) => ({ ...p, theme: v as ThemeMode }))
+                                  }
+                                >
+                                  <TabsList size="sm" aria-label="主题模式">
+                                    <TabsTrigger value="light" data-testid="settings-theme-light">
+                                      浅色
+                                    </TabsTrigger>
+                                    <TabsTrigger value="dark" data-testid="settings-theme-dark">
+                                      深色
+                                    </TabsTrigger>
+                                    <TabsTrigger value="system" data-testid="settings-theme-system">
+                                      系统
+                                    </TabsTrigger>
+                                  </TabsList>
+                                </Tabs>
+                              }
+                            />
+                            <SettingsRow
+                              label="字体大小"
+                              control={
+                                <Tabs
+                                  value={prefs.fontScale}
+                                  onValueChange={(v) =>
+                                    workspace.updatePreferences((p) => ({
+                                      ...p,
+                                      fontScale: v as FontScale,
+                                    }))
+                                  }
+                                >
+                                  <TabsList size="sm" aria-label="字体大小">
+                                    <TabsTrigger value="compact" data-testid="settings-font-scale-compact">
+                                      紧凑
+                                    </TabsTrigger>
+                                    <TabsTrigger value="default" data-testid="settings-font-scale-default">
+                                      标准
+                                    </TabsTrigger>
+                                    <TabsTrigger value="large" data-testid="settings-font-scale-large">
+                                      大号
+                                    </TabsTrigger>
+                                  </TabsList>
+                                </Tabs>
+                              }
+                            />
+                          </SettingsGroup>
+
+                          <SettingsGroup title="主题皮肤">
+                            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+                              {SKIN_CATALOG.map((skin) => {
+                                const active = prefs.skinId === skin.id;
+                                return (
+                                  <button
+                                    key={skin.id}
+                                    type="button"
+                                    data-testid={`settings-skin-${skin.id}`}
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                      workspace.updatePreferences((p) => ({ ...p, skinId: skin.id }))
+                                    }
+                                    className={`app-press overflow-hidden rounded-xl border text-left transition-all ${
+                                      active
+                                        ? 'border-primary ring-2 ring-primary'
+                                        : 'border-border hover:border-foreground/35'
+                                    }`}
+                                  >
+                                    <div
+                                      className="relative h-20 w-full overflow-hidden p-2"
+                                      style={{ background: skin.previewGradient }}
+                                    >
+                                      <div className="flex h-full w-full overflow-hidden rounded-md border border-white/25 bg-white/80 shadow-soft backdrop-blur-sm dark:bg-slate-900/75">
+                                        <div
+                                          className="h-full w-1/3 border-r border-black/10 p-1.5 dark:border-white/10"
+                                          style={{
+                                            background: `linear-gradient(180deg, ${skin.highlightSwatch}24 0%, transparent 100%)`,
+                                          }}
+                                        >
+                                          <div className="mb-1 flex gap-0.5">
+                                            <span className="size-1 rounded-full bg-rose-400" />
+                                            <span className="size-1 rounded-full bg-amber-400" />
+                                            <span className="size-1 rounded-full bg-emerald-400" />
+                                          </div>
+                                          <div
+                                            className="mt-1.5 h-2 w-full rounded-[3px]"
+                                            style={{ backgroundColor: `${skin.accentSwatch}30` }}
+                                          />
+                                          <div className="mt-1 h-1.5 w-3/4 rounded-[2px] bg-black/10 dark:bg-white/15" />
+                                        </div>
+                                        <div className="flex flex-1 flex-col justify-between p-1.5">
+                                          <div className="flex items-center justify-between">
+                                            <div className="h-1.5 w-8 rounded-[2px] bg-black/20 dark:bg-white/25" />
+                                            <div
+                                              className="h-2.5 w-6 rounded-full"
+                                              style={{ backgroundColor: skin.accentSwatch }}
+                                            />
+                                          </div>
+                                          <div className="space-y-1">
+                                            <div className="h-1.5 w-full rounded-[2px] bg-black/10 dark:bg-white/15" />
+                                            <div className="h-1.5 w-4/5 rounded-[2px] bg-black/10 dark:bg-white/15" />
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <span className="absolute right-1.5 top-1.5 rounded-full bg-black/45 px-2 py-0.5 text-supporting font-medium leading-none text-white backdrop-blur-md">
+                                        {skin.badge}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 px-3 py-2.5">
+                                      <span
+                                        className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                                        style={{ backgroundColor: skin.accentSwatch }}
+                                      />
+                                      <span className="truncate text-control font-medium text-foreground">
+                                        {skin.name}
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </SettingsGroup>
+
+                          <SettingsGroup title="桌面壁纸">
+                            {prefs.skinId !== 'default' && (
+                              <div className="flex items-center justify-between gap-3 border-b border-border bg-accent/50 px-4 py-2.5 text-supporting">
+                                <span className="text-accent-foreground">
+                                  当前使用「{getSkinById(prefs.skinId).name}」背景
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() =>
+                                    workspace.updatePreferences((p) => ({ ...p, skinId: 'default' }))
+                                  }
+                                >
+                                  恢复默认
+                                </Button>
+                              </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+                              {WALLPAPER_CATALOG.map((wp) => {
+                                const active = prefs.skinId === 'default' && prefs.wallpaperId === wp.id;
+                                return (
+                                  <button
+                                    key={wp.id}
+                                    type="button"
+                                    data-testid={`settings-wallpaper-${wp.id}`}
+                                    onClick={() =>
+                                      workspace.updatePreferences((p) => ({
+                                        ...p,
+                                        wallpaperId: wp.id,
+                                        skinId: 'default',
+                                      }))
+                                    }
+                                    className={`app-press overflow-hidden rounded-xl border text-left transition-all ${
+                                      active
+                                        ? 'border-primary ring-2 ring-primary'
+                                        : 'border-border hover:border-foreground/35'
+                                    }`}
+                                  >
+                                    <div className="h-20 w-full" style={{ background: wp.previewGradient }} />
+                                    <div className="px-3 py-2.5">
+                                      <div className="truncate text-control font-medium text-foreground">
+                                        {wp.name}
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </SettingsGroup>
+                        </div>
+                      )}
+
+                      {tab === 'dock' && (
+                        <SettingsGroup title="程序坞">
+                          <SettingsRow
+                            label="位置"
+                            control={
+                              <Tabs
+                                value={prefs.dock.position}
+                                onValueChange={(v) =>
+                                  workspace.updatePreferences((p) => ({
+                                    ...p,
+                                    dock: { ...p.dock, position: v as DockPosition },
+                                  }))
+                                }
+                              >
+                                <TabsList size="sm" aria-label="程序坞位置">
+                                  <TabsTrigger value="bottom" data-testid="settings-dock-pos-bottom">
+                                    底部
+                                  </TabsTrigger>
+                                  <TabsTrigger value="left" data-testid="settings-dock-pos-left">
+                                    左侧
+                                  </TabsTrigger>
+                                  <TabsTrigger value="right" data-testid="settings-dock-pos-right">
+                                    右侧
+                                  </TabsTrigger>
+                                </TabsList>
+                              </Tabs>
                             }
-                            className={`group overflow-hidden rounded-xl border text-left transition-all ${
-                              active
-                                ? 'border-primary ring-2 ring-primary'
-                                : 'border-border hover:border-foreground/40'
-                            }`}
-                          >
-                            {/* Mini macOS 26 desktop + translucent window shell preview */}
-                            <div
-                              className="relative h-20 w-full overflow-hidden p-2"
-                              style={{ background: skin.previewGradient }}
-                            >
-                              <div className="flex h-full w-full overflow-hidden rounded-md border border-white/25 bg-white/80 shadow-sm backdrop-blur-sm dark:bg-slate-900/75">
-                                <div
-                                  className="h-full w-1/3 border-r border-black/10 p-1.5 dark:border-white/10"
-                                  style={{
-                                    background: `linear-gradient(180deg, ${skin.highlightSwatch}24 0%, transparent 100%)`,
+                          />
+                          <SettingsRow
+                            label="图标尺寸"
+                            control={
+                              <div className="flex items-center gap-3">
+                                <Slider
+                                  aria-label="程序坞图标尺寸"
+                                  min={44}
+                                  max={72}
+                                  step={2}
+                                  value={[prefs.dock.iconSize]}
+                                  onValueChange={(vals) => {
+                                    const next = vals[0];
+                                    if (typeof next === 'number') {
+                                      workspace.updatePreferences((p) => ({
+                                        ...p,
+                                        dock: { ...p.dock, iconSize: next },
+                                      }));
+                                    }
+                                  }}
+                                  className="w-36"
+                                />
+                                <span className="tabular w-10 text-right font-mono text-supporting text-muted-foreground">
+                                  {prefs.dock.iconSize}px
+                                </span>
+                              </div>
+                            }
+                          />
+                          <SettingsRow
+                            label="悬停放大"
+                            control={
+                              <Switch
+                                aria-label="悬停放大"
+                                checked={prefs.dock.magnification}
+                                onCheckedChange={(checked) =>
+                                  workspace.updatePreferences((p) => ({
+                                    ...p,
+                                    dock: { ...p.dock, magnification: checked },
+                                  }))
+                                }
+                              />
+                            }
+                          />
+                          <SettingsRow
+                            label="自动隐藏"
+                            control={
+                              <Switch
+                                aria-label="自动隐藏"
+                                checked={prefs.dock.autoHide}
+                                onCheckedChange={(checked) =>
+                                  workspace.updatePreferences((p) => ({
+                                    ...p,
+                                    dock: { ...p.dock, autoHide: checked },
+                                  }))
+                                }
+                              />
+                            }
+                          />
+                        </SettingsGroup>
+                      )}
+
+                      {tab === 'widgets' && (
+                        <SettingsGroup title="桌面小组件">
+                          {effectiveWidgets.map((def) => {
+                            const enabled = prefs.widgets.items.some((w) => w.widgetId === def.id);
+                            return (
+                              <SettingsRow
+                                key={def.id}
+                                label={def.title}
+                                control={
+                                  <Switch
+                                    aria-label={`启用小组件：${def.title}`}
+                                    data-testid={`settings-widget-toggle-${def.id}`}
+                                    checked={enabled}
+                                    onCheckedChange={() => toggleWidget(def.id)}
+                                  />
+                                }
+                              />
+                            );
+                          })}
+                        </SettingsGroup>
+                      )}
+
+                      {tab === 'accessibility' && (
+                        <SettingsGroup title="辅助功能">
+                          <SettingsRow
+                            label="减弱动态效果"
+                            control={
+                              <Switch
+                                aria-label="减弱动态效果"
+                                checked={prefs.accessibility.reduceMotion}
+                                onCheckedChange={(checked) =>
+                                  workspace.updatePreferences((p) => ({
+                                    ...p,
+                                    accessibility: { ...p.accessibility, reduceMotion: checked },
+                                  }))
+                                }
+                              />
+                            }
+                          />
+                          <SettingsRow
+                            label="降低毛玻璃透明度"
+                            control={
+                              <Switch
+                                aria-label="降低毛玻璃透明度"
+                                checked={prefs.accessibility.reduceTransparency}
+                                onCheckedChange={(checked) =>
+                                  workspace.updatePreferences((p) => ({
+                                    ...p,
+                                    accessibility: { ...p.accessibility, reduceTransparency: checked },
+                                  }))
+                                }
+                              />
+                            }
+                          />
+                          <SettingsRow
+                            label="恢复默认偏好"
+                            control={
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void workspace.resetPreferencesToDefault()}
+                              >
+                                <RotateCcw size={15} />
+                                恢复默认
+                              </Button>
+                            }
+                          />
+                        </SettingsGroup>
+                      )}
+
+                      {tab === 'account' && (
+                        <SettingsGroup title="账户与会话">
+                          <SettingsRow
+                            label="姓名"
+                            control={
+                              <span className="text-control font-medium text-foreground">
+                                {session?.user?.displayName}
+                              </span>
+                            }
+                          />
+                          <SettingsRow
+                            label="账号"
+                            control={
+                              <span className="font-mono text-control text-muted-foreground">
+                                {session?.user?.login}
+                              </span>
+                            }
+                          />
+                          <SettingsRow
+                            label="角色"
+                            control={
+                              <span className="text-control text-muted-foreground">
+                                {session?.user?.roles.join(', ') || 'employee'}
+                              </span>
+                            }
+                          />
+                          <SettingsRow
+                            label="会话到期"
+                            control={
+                              <span className="tabular font-mono text-supporting text-muted-foreground">
+                                {session?.expiresAt
+                                  ? new Date(session.expiresAt).toLocaleString('zh-CN')
+                                  : '-'}
+                              </span>
+                            }
+                          />
+                          <SettingsRow
+                            label="会话操作"
+                            control={
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    core.setSettingsOpen(false);
+                                    void workspace.lock();
                                   }}
                                 >
-                                  <div className="mb-1 flex gap-0.5">
-                                    <span className="size-1 rounded-full bg-rose-400" />
-                                    <span className="size-1 rounded-full bg-amber-400" />
-                                    <span className="size-1 rounded-full bg-emerald-400" />
-                                  </div>
-                                  <div
-                                    className="mt-1.5 h-2 w-full rounded-[3px]"
-                                    style={{ backgroundColor: `${skin.accentSwatch}30` }}
-                                  />
-                                  <div className="mt-1 h-1.5 w-3/4 rounded-[2px] bg-black/10 dark:bg-white/15" />
-                                </div>
-                                <div className="flex flex-1 flex-col justify-between p-1.5">
-                                  <div className="flex items-center justify-between">
-                                    <div className="h-1.5 w-8 rounded-[2px] bg-black/20 dark:bg-white/25" />
-                                    <div
-                                      className="h-2.5 w-6 rounded-full"
-                                      style={{ backgroundColor: skin.accentSwatch }}
-                                    />
-                                  </div>
-                                  <div className="space-y-1">
-                                    <div className="h-1.5 w-full rounded-[2px] bg-black/10 dark:bg-white/15" />
-                                    <div className="h-1.5 w-4/5 rounded-[2px] bg-black/10 dark:bg-white/15" />
-                                  </div>
-                                </div>
+                                  <Lock size={15} />
+                                  锁定屏幕
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() => {
+                                    core.setSettingsOpen(false);
+                                    void workspace.logout();
+                                  }}
+                                >
+                                  <LogOut size={15} />
+                                  退出登录
+                                </Button>
                               </div>
-                              <span className="absolute right-1.5 top-1.5 rounded-full bg-black/45 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
-                                {skin.badge}
-                              </span>
-                            </div>
-
-                            <div className="flex items-start justify-between gap-2 p-2.5">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                  <span
-                                    className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
-                                    style={{ backgroundColor: skin.accentSwatch }}
-                                  />
-                                  <span className="truncate">{skin.name}</span>
-                                </div>
-                                <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                                  {skin.subtitle}
-                                </div>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </SettingsGroup>
-
-                  <SettingsGroup title="桌面壁纸" description="全部为自托管原创矢量壁纸，零第三方版权风险">
-                    {prefs.skinId !== 'default' && (
-                      <div className="flex items-center justify-between gap-3 border-b border-border bg-accent/50 px-4 py-2.5 text-xs">
-                        <span className="text-accent-foreground">
-                          当前正在显示「{getSkinById(prefs.skinId).name}」节日配套背景；选择下方个人壁纸将切回「经纬蓝」标准皮肤。
-                        </span>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() =>
-                            workspace.updatePreferences((p) => ({ ...p, skinId: 'default' }))
-                          }
-                        >
-                          恢复默认皮肤
-                        </Button>
-                      </div>
-                    )}
-                    <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
-                      {WALLPAPER_CATALOG.map((wp) => {
-                        const active = prefs.skinId === 'default' && prefs.wallpaperId === wp.id;
-                        return (
-                          <button
-                            key={wp.id}
-                            type="button"
-                            data-testid={`settings-wallpaper-${wp.id}`}
-                            onClick={() =>
-                              workspace.updatePreferences((p) => ({
-                                ...p,
-                                wallpaperId: wp.id,
-                                skinId: 'default',
-                              }))
                             }
-                            className={`overflow-hidden rounded-xl border text-left transition-all ${
-                              active
-                                ? 'border-primary ring-2 ring-primary'
-                                : 'border-border hover:border-foreground/40'
-                            }`}
-                          >
-                            <div className="h-20 w-full" style={{ background: wp.previewGradient }} />
-                            <div className="p-2">
-                              <div className="text-xs font-semibold">{wp.name}</div>
-                              <div className="truncate text-[11px] text-muted-foreground">
-                                {wp.subtitle}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </SettingsGroup>
-                </div>
-              )}
-
-              {tab === 'dock' && (
-                <SettingsGroup title="程序坞配置" description="更改后实时重新计算桌面工作区与窗口边界">
-                  <SettingsRow
-                    label="程序坞位置"
-                    control={
-                      <div className="inline-flex rounded-lg border border-border p-0.5">
-                        {(
-                          [
-                            { id: 'bottom', label: '底部' },
-                            { id: 'left', label: '左侧' },
-                            { id: 'right', label: '右侧' },
-                          ] as Array<{ id: DockPosition; label: string }>
-                        ).map((pos) => (
-                          <button
-                            key={pos.id}
-                            type="button"
-                            data-testid={`settings-dock-pos-${pos.id}`}
-                            onClick={() =>
-                              workspace.updatePreferences((p) => ({
-                                ...p,
-                                dock: { ...p.dock, position: pos.id },
-                              }))
-                            }
-                            className={`rounded-md px-3 py-1 text-xs font-medium ${
-                              prefs.dock.position === pos.id
-                                ? 'bg-primary text-primary-foreground'
-                                : 'text-muted-foreground hover:text-foreground'
-                            }`}
-                          >
-                            {pos.label}
-                          </button>
-                        ))}
-                      </div>
-                    }
-                  />
-                  <SettingsRow
-                    label="图标尺寸"
-                    hint={`当前 ${prefs.dock.iconSize}px`}
-                    control={
-                      <input
-                        type="range"
-                        min={44}
-                        max={72}
-                        step={2}
-                        aria-label="程序坞图标尺寸"
-                        value={prefs.dock.iconSize}
-                        onChange={(e) =>
-                          workspace.updatePreferences((p) => ({
-                            ...p,
-                            dock: { ...p.dock, iconSize: Number(e.target.value) },
-                          }))
-                        }
-                        className="w-36 accent-primary"
-                      />
-                    }
-                  />
-                  <SettingsRow
-                    label="悬停放大效果"
-                    hint="鼠标经过程序坞时平滑放大邻近图标"
-                    control={
-                      <Switch
-                        aria-label="悬停放大效果"
-                        checked={prefs.dock.magnification}
-                        onCheckedChange={(checked) =>
-                          workspace.updatePreferences((p) => ({
-                            ...p,
-                            dock: { ...p.dock, magnification: checked },
-                          }))
-                        }
-                      />
-                    }
-                  />
-                  <SettingsRow
-                    label="自动隐藏程序坞"
-                    control={
-                      <Switch
-                        aria-label="自动隐藏程序坞"
-                        checked={prefs.dock.autoHide}
-                        onCheckedChange={(checked) =>
-                          workspace.updatePreferences((p) => ({
-                            ...p,
-                            dock: { ...p.dock, autoHide: checked },
-                          }))
-                        }
-                      />
-                    }
-                  />
-                </SettingsGroup>
-              )}
-
-              {tab === 'widgets' && (
-                <SettingsGroup
-                  title="桌面小组件管理"
-                  description="仅包含系统原生组件与标准受控数据渲染器，不执行外部任意脚本"
-                >
-                  {effectiveWidgets.map((def) => {
-                    const enabled = prefs.widgets.items.some((w) => w.widgetId === def.id);
-                    return (
-                      <SettingsRow
-                        key={def.id}
-                        label={`${def.title}${def.source === 'system' ? '' : ` (${def.source})`}`}
-                        hint={def.description}
-                        control={
-                          <Switch
-                            aria-label={`启用小组件：${def.title}`}
-                            data-testid={`settings-widget-toggle-${def.id}`}
-                            checked={enabled}
-                            onCheckedChange={() => toggleWidget(def.id)}
                           />
-                        }
-                      />
-                    );
-                  })}
-                </SettingsGroup>
-              )}
+                        </SettingsGroup>
+                      )}
 
-              {tab === 'accessibility' && (
-                <SettingsGroup title="辅助功能与性能降级">
-                  <SettingsRow
-                    label="减弱动态效果"
-                    hint="禁用窗口、程序坞与浮层的缩放及弹簧动画"
-                    control={
-                      <Switch
-                        aria-label="减弱动态效果"
-                        checked={prefs.accessibility.reduceMotion}
-                        onCheckedChange={(checked) =>
-                          workspace.updatePreferences((p) => ({
-                            ...p,
-                            accessibility: { ...p.accessibility, reduceMotion: checked },
-                          }))
-                        }
-                      />
-                    }
-                  />
-                  <SettingsRow
-                    label="降低毛玻璃透明度"
-                    hint="以高对比实色表面替代 backdrop-filter 模糊，适配高对比度与低功耗设备"
-                    control={
-                      <Switch
-                        aria-label="降低毛玻璃透明度"
-                        checked={prefs.accessibility.reduceTransparency}
-                        onCheckedChange={(checked) =>
-                          workspace.updatePreferences((p) => ({
-                            ...p,
-                            accessibility: { ...p.accessibility, reduceTransparency: checked },
-                          }))
-                        }
-                      />
-                    }
-                  />
-                  <SettingsRow
-                    label="恢复默认偏好"
-                    hint="将主题、壁纸、程序坞和小组件布局恢复为系统默认值"
-                    control={
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void workspace.resetPreferencesToDefault()}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        恢复默认
-                      </Button>
-                    }
-                  />
-                </SettingsGroup>
-              )}
-
-              {tab === 'account' && (
-                <SettingsGroup title="当前员工会话" description="所有会话状态以平台后端数据库为准">
-                  <SettingsRow label="姓名" control={<span className="text-sm font-medium">{session?.user?.displayName}</span>} />
-                  <SettingsRow label="登录账号" control={<span className="font-mono text-xs">{session?.user?.login}</span>} />
-                  <SettingsRow
-                    label="系统角色"
-                    control={
-                      <span className="text-xs text-muted-foreground">
-                        {session?.user?.roles.join(', ') || 'employee'}
-                      </span>
-                    }
-                  />
-                  <SettingsRow
-                    label="会话绝对过期时间"
-                    control={
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {session?.expiresAt ? new Date(session.expiresAt).toLocaleString('zh-CN') : '-'}
-                      </span>
-                    }
-                  />
-                  <SettingsRow
-                    label="安全操作"
-                    control={
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            core.setSettingsOpen(false);
-                            void workspace.lock();
-                          }}
-                        >
-                          <Lock className="h-3.5 w-3.5" />
-                          锁定屏幕
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => {
-                            core.setSettingsOpen(false);
-                            void workspace.logout();
-                          }}
-                        >
-                          <LogOut className="h-3.5 w-3.5" />
-                          退出登录
-                        </Button>
-                      </div>
-                    }
-                  />
-                </SettingsGroup>
-              )}
-
-              {tab === 'about' && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border dark:bg-[#1e2433]">
-                      <BrandLogo className="h-full w-full" aria-label="InupediaOS" />
-                    </div>
-                    <div>
-                      <h2 className="text-lg font-semibold tracking-tight text-foreground">InupediaOS</h2>
-                      <p className="text-xs text-muted-foreground">
-                        SWHI 企业数字工作空间 · Designed &amp; Developed by Inupedia
-                      </p>
-                    </div>
-                  </div>
-                  <SettingsGroup
-                    title="系统信息"
-                    description="Desktop First · Headless Core · SDK Driven · Native Ready Architecture"
-                  >
-                    <SettingsRow label="操作系统名称" control={<span className="text-xs font-semibold text-foreground">InupediaOS</span>} />
-                    <SettingsRow label="开发者署名" control={<span className="text-xs font-medium text-primary">Inupedia</span>} />
-                    <SettingsRow label="系统版本" control={<span className="font-mono text-xs">v0.2.0-phase2.1</span>} />
-                    <SettingsRow label="当前运行环境" control={<span className="font-mono text-xs">{workspace.runtime.kind}</span>} />
-                    <SettingsRow
-                      label="本地文件系统 / 进程 / Sandbox"
-                      hint="Web Runtime 下明确不可用（NOT_SUPPORTED），不伪装成功"
-                      control={
-                        <span className="text-xs text-muted-foreground">
-                          {capabilities
-                            ? `FS:${String(capabilities.localFilesystem)} · Proc:${String(capabilities.localProcess)} · Sandbox:${String(capabilities.localSandbox)}`
-                            : '检测中…'}
-                        </span>
-                      }
-                    />
-                  </SettingsGroup>
-                </div>
-              )}
-                </motion.div>
-              </AnimatePresence>
-            </main>
-          </div>
+                      {tab === 'about' && (
+                        <div className="space-y-4">
+                          <div className="surface-frame flex items-center gap-4 p-5">
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-card p-2 shadow-soft ring-1 ring-border">
+                              <BrandLogo className="h-full w-full" aria-label="InupediaOS" />
+                            </div>
+                            <div>
+                              <h2 className="text-detail-title font-semibold tracking-tight text-foreground">
+                                InupediaOS
+                              </h2>
+                              <p className="text-supporting text-muted-foreground">
+                                Designed &amp; Developed by Inupedia
+                              </p>
+                            </div>
+                          </div>
+                          <SettingsGroup title="系统信息">
+                            <SettingsRow
+                              label="系统名称"
+                              control={<span className="text-control font-semibold text-foreground">InupediaOS</span>}
+                            />
+                            <SettingsRow
+                              label="作者"
+                              control={<span className="text-control font-medium text-primary">Inupedia</span>}
+                            />
+                            <SettingsRow
+                              label="版本"
+                              control={<span className="font-mono text-control text-muted-foreground">v0.2.0</span>}
+                            />
+                            <SettingsRow
+                              label="运行环境"
+                              control={
+                                <span className="font-mono text-control text-muted-foreground">
+                                  {workspace.runtime.kind}
+                                </span>
+                              }
+                            />
+                            <SettingsRow
+                              label="本地能力"
+                              control={
+                                <span className="font-mono text-supporting text-muted-foreground">
+                                  {capabilities
+                                    ? `FS:${String(capabilities.localFilesystem)} · Proc:${String(capabilities.localProcess)} · Sandbox:${String(capabilities.localSandbox)}`
+                                    : '检测中…'}
+                                </span>
+                              }
+                            />
+                          </SettingsGroup>
+                        </div>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </main>
+              </ScrollArea>
+            </div>
           </motion.div>
         </motion.div>
       )}

@@ -93,7 +93,7 @@ export const LoginScreen: React.FC = () => {
             </div>
             <div>
               <h1 className="text-base font-semibold tracking-tight text-white">InupediaOS</h1>
-              <p className="text-xs text-white/70">SWHI 企业数字工作空间 · 请使用员工账号登录</p>
+              <p className="text-supporting text-white/70">SWHI 企业数字工作空间</p>
             </div>
           </div>
 
@@ -165,7 +165,7 @@ export const LoginScreen: React.FC = () => {
 
       <footer className="relative z-10 flex items-center gap-2 text-xs text-white/65">
         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>InupediaOS · Designed &amp; Developed by Inupedia · 受控服务端会话认证</span>
+        <span>InupediaOS · Designed &amp; Developed by Inupedia</span>
       </footer>
     </div>
   );

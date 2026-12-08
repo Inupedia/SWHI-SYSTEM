@@ -1,14 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
-import { Switch, WALLPAPER_CATALOG } from '@swhi/system-ui';
+import {
+  Button,
+  Switch,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  WALLPAPER_CATALOG,
+} from '@swhi/system-ui';
+import type { FontScale, ThemeMode } from '@swhi/system-contracts';
 import { Eye, Lock, Monitor, Moon, Settings, Sparkles, Sun } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
- * Real Control Center: strictly genuine workspace preferences (theme, motion, transparency,
- * Dock toggles, quick wallpaper, lock screen). Zero fake Wi-Fi/Bluetooth/Battery/AirDrop.
+ * Real Control Center: strictly genuine workspace preferences (theme, fontScale, motion,
+ * transparency, Dock auto-hide, quick wallpaper, lock screen).
  */
 export const ControlCenterPanel: React.FC = () => {
   const core = useSystemCore();
@@ -48,78 +56,64 @@ export const ControlCenterPanel: React.FC = () => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
           transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[340px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground"
+          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
-          {/* Theme selector tiles */}
-          <div className="rounded-2xl bg-secondary/60 p-2.5">
-            <div className="mb-2 text-xs font-semibold text-muted-foreground">外观主题</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: 'light', label: '浅色', Icon: Sun },
-                  { id: 'dark', label: '深色', Icon: Moon },
-                  { id: 'system', label: '跟随系统', Icon: Monitor },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = prefs.theme === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`cc-theme-${id}`}
-                    onClick={() => workspace.updatePreferences((p) => ({ ...p, theme: id }))}
-                    className={`flex flex-col items-center gap-1 rounded-xl py-2 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'hover:bg-background/60'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Theme selector */}
+          <div className="rounded-2xl bg-secondary/55 p-2.5">
+            <div className="mb-2 text-supporting font-semibold text-muted-foreground">外观主题</div>
+            <Tabs
+              value={prefs.theme}
+              onValueChange={(v) =>
+                workspace.updatePreferences((p) => ({ ...p, theme: v as ThemeMode }))
+              }
+            >
+              <TabsList size="sm" className="grid w-full grid-cols-3" aria-label="外观主题">
+                <TabsTrigger value="light" data-testid="cc-theme-light" className="gap-1.5">
+                  <Sun size={14} aria-hidden="true" />
+                  浅色
+                </TabsTrigger>
+                <TabsTrigger value="dark" data-testid="cc-theme-dark" className="gap-1.5">
+                  <Moon size={14} aria-hidden="true" />
+                  深色
+                </TabsTrigger>
+                <TabsTrigger value="system" data-testid="cc-theme-system" className="gap-1.5">
+                  <Monitor size={14} aria-hidden="true" />
+                  系统
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
           {/* Font Scale selector */}
-          <div className="mt-2.5 rounded-2xl bg-secondary/60 p-2.5">
-            <div className="mb-2 text-xs font-semibold text-muted-foreground">全局字体大小</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: 'compact', label: '紧凑' },
-                  { id: 'default', label: '标准' },
-                  { id: 'large', label: '大号' },
-                ] as const
-              ).map(({ id, label }) => {
-                const active = prefs.fontScale === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`cc-font-scale-${id}`}
-                    onClick={() => workspace.updatePreferences((p) => ({ ...p, fontScale: id }))}
-                    className={`rounded-xl py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'hover:bg-background/60'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="mt-2.5 rounded-2xl bg-secondary/55 p-2.5">
+            <div className="mb-2 text-supporting font-semibold text-muted-foreground">字体大小</div>
+            <Tabs
+              value={prefs.fontScale}
+              onValueChange={(v) =>
+                workspace.updatePreferences((p) => ({ ...p, fontScale: v as FontScale }))
+              }
+            >
+              <TabsList size="sm" className="grid w-full grid-cols-3" aria-label="字体大小">
+                <TabsTrigger value="compact" data-testid="cc-font-scale-compact">
+                  紧凑
+                </TabsTrigger>
+                <TabsTrigger value="default" data-testid="cc-font-scale-default">
+                  标准
+                </TabsTrigger>
+                <TabsTrigger value="large" data-testid="cc-font-scale-large">
+                  大号
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
           {/* Quick Wallpapers */}
-          <div className="mt-2.5 rounded-2xl bg-secondary/60 p-2.5">
-            <div className="mb-2 text-xs font-semibold text-muted-foreground">快捷壁纸</div>
+          <div className="mt-2.5 rounded-2xl bg-secondary/55 p-2.5">
+            <div className="mb-2 text-supporting font-semibold text-muted-foreground">桌面壁纸</div>
             <div className="grid grid-cols-5 gap-2">
               {WALLPAPER_CATALOG.map((wp) => {
-                const active = prefs.wallpaperId === wp.id;
+                const active = prefs.skinId === 'default' && prefs.wallpaperId === wp.id;
                 return (
                   <button
                     key={wp.id}
@@ -128,7 +122,11 @@ export const ControlCenterPanel: React.FC = () => {
                     aria-label={`切换壁纸：${wp.name}`}
                     data-testid={`cc-wallpaper-${wp.id}`}
                     onClick={() =>
-                      workspace.updatePreferences((p) => ({ ...p, wallpaperId: wp.id }))
+                      workspace.updatePreferences((p) => ({
+                        ...p,
+                        wallpaperId: wp.id,
+                        skinId: 'default',
+                      }))
                     }
                     className={`h-9 rounded-lg transition-transform hover:scale-105 ${
                       active ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
@@ -140,11 +138,11 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
-          {/* Real Accessibility & Dock Switches */}
-          <div className="mt-2.5 space-y-2 rounded-2xl bg-secondary/60 p-3 text-xs">
+          {/* Accessibility & Dock Switches */}
+          <div className="mt-2.5 space-y-2.5 rounded-2xl bg-secondary/55 p-3 text-control">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium">
-                <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
+                <Sparkles className="size-4 text-muted-foreground" />
                 减弱动态效果
               </span>
               <Switch
@@ -161,7 +159,7 @@ export const ControlCenterPanel: React.FC = () => {
 
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium">
-                <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                <Eye className="size-4 text-muted-foreground" />
                 降低毛玻璃透明度
               </span>
               <Switch
@@ -193,28 +191,30 @@ export const ControlCenterPanel: React.FC = () => {
 
           {/* Quick System Actions */}
           <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 core.setOverlay('none');
                 core.setSettingsOpen(true);
               }}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-secondary/70 py-2 text-xs font-medium hover:bg-secondary"
             >
-              <Settings className="h-3.5 w-3.5" />
-              全部设置
-            </button>
-            <button
+              <Settings size={15} />
+              系统设置
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 core.setOverlay('none');
                 void workspace.lock();
               }}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-secondary/70 py-2 text-xs font-medium hover:bg-secondary"
             >
-              <Lock className="h-3.5 w-3.5" />
+              <Lock size={15} />
               锁定屏幕
-            </button>
+            </Button>
           </div>
         </motion.aside>
       )}

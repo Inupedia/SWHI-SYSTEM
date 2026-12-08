@@ -601,6 +601,10 @@ html[data-reduce-transparency="true"] .macos-popover-glass {
   backdrop-filter: none;
 }
 
+html[data-reduce-transparency="true"] [data-slot="progressive-blur"] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

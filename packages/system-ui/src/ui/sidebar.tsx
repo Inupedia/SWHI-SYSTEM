@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
 import { cn } from '../lib/cn'
+import { ProgressiveBlur } from '../magicui/progressive-blur'
 import { ScrollArea } from './scroll-area'
 
 export function Sidebar({
@@ -20,13 +21,34 @@ export function Sidebar({
   )
 }
 
-export function SidebarContent({ className, ...props }: ComponentProps<typeof ScrollArea>) {
+export function SidebarContent({
+  className,
+  contentClassName,
+  progressiveBlur = true,
+  ...props
+}: ComponentProps<typeof ScrollArea> & { progressiveBlur?: boolean }) {
   return (
-    <ScrollArea
-      {...props}
-      data-slot="sidebar-content"
-      className={cn('flex-1', className)}
-      contentClassName="pb-2"
-    />
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ScrollArea
+        {...props}
+        data-slot="sidebar-content"
+        className={cn('flex-1', className)}
+        contentClassName={cn('pb-5', contentClassName)}
+      />
+      {progressiveBlur && (
+        <>
+          <ProgressiveBlur
+            position="top"
+            height="20px"
+            blurLevels={[0.5, 1, 2, 4, 8, 12]}
+          />
+          <ProgressiveBlur
+            position="bottom"
+            height="32px"
+            blurLevels={[0.5, 1, 2, 4, 8, 16]}
+          />
+        </>
+      )}
+    </div>
   )
 }

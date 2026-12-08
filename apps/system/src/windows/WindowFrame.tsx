@@ -347,7 +347,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
             {/* Centered Title (plain text only, XSS safe) */}
             <div
               data-testid={`window-title-${win.appId}`}
-              className="pointer-events-none absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-xs font-semibold text-foreground"
+              className="pointer-events-none absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-supporting font-semibold text-foreground"
             >
               {win.dirty ? '● ' : ''}
               {win.title}

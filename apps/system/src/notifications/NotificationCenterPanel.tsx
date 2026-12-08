@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
-import { Button, CloseButton, Input } from '@swhi/system-ui';
+import { Button, CloseButton, Input, ScrollArea } from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -88,44 +88,50 @@ export const NotificationCenterPanel: React.FC = () => {
         >
           {/* Clock Header */}
           <div className="border-b border-border px-5 pb-3 pt-4 text-center">
-            <div className="text-xs text-muted-foreground">{dateText}</div>
-            <div className="mt-0.5 text-4xl font-light tracking-tight tabular-nums">{clock}</div>
+            <div className="text-supporting text-muted-foreground">{dateText}</div>
+            <div className="tabular mt-0.5 text-4xl font-light tracking-tight">{clock}</div>
           </div>
 
           {/* Action Toolbar */}
-          <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs">
+          <div className="flex items-center justify-between border-b border-border px-4 py-2 text-control">
             <span className="font-semibold">
-              通知中心 {unreadCount > 0 ? `(${unreadCount} 未读)` : ''}
+              通知中心 {unreadCount > 0 ? `(${unreadCount})` : ''}
             </span>
             <div className="flex items-center gap-1">
-              <button
+              <Button
                 type="button"
-                title="新建个人提醒"
-                aria-label="新建个人提醒"
+                variant="ghost"
+                size="icon-xs"
+                title="新建提醒"
+                aria-label="新建提醒"
                 onClick={() => setComposeOpen((o) => !o)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-foreground/10 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="text-muted-foreground"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
-              </button>
-              <button
+                <Plus size={15} />
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 title="刷新通知"
                 aria-label="刷新通知"
                 onClick={() => void workspace.refreshNotifications()}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-foreground/10 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="text-muted-foreground"
               >
-                <RefreshCw className="h-3.5 w-3.5" strokeWidth={2.2} />
-              </button>
+                <RefreshCw size={15} />
+              </Button>
               {unreadCount > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   data-testid="notifications-read-all"
                   onClick={() => void workspace.markAllNotificationsRead()}
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-primary transition-colors duration-150 hover:bg-foreground/10"
+                  className="text-primary"
                 >
-                  <CheckCheck className="h-3.5 w-3.5" strokeWidth={2.2} />
+                  <CheckCheck size={14} />
                   全部已读
-                </button>
+                </Button>
               )}
               <CloseButton
                 size="sm"
@@ -142,34 +148,34 @@ export const NotificationCenterPanel: React.FC = () => {
               className="space-y-2 border-b border-border bg-secondary/40 p-3"
             >
               <Input
+                inputSize="xs"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="提醒标题（纯文本）"
+                placeholder="提醒标题"
                 maxLength={80}
-                className="h-8 text-xs"
               />
               <Input
+                inputSize="xs"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="提醒内容"
                 maxLength={280}
-                className="h-8 text-xs"
               />
               <div className="flex justify-end gap-1.5">
-                <Button size="sm" variant="ghost" type="button" onClick={() => setComposeOpen(false)}>
+                <Button size="xs" variant="ghost" type="button" onClick={() => setComposeOpen(false)}>
                   取消
                 </Button>
-                <Button size="sm" type="submit" disabled={submitting}>
-                  发送提醒
+                <Button size="xs" type="submit" disabled={submitting}>
+                  发送
                 </Button>
               </div>
             </form>
           )}
 
           {/* Notifications List */}
-          <div className="flex-1 overflow-y-auto p-3">
+          <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
             {error && (
-              <div className="mb-2 rounded-xl bg-destructive/15 px-3 py-2 text-xs text-destructive">
+              <div className="mb-2 rounded-xl bg-danger-soft px-3 py-2 text-supporting text-danger">
                 {error}
               </div>
             )}
@@ -180,10 +186,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground"
               >
                 <Bell className="h-7 w-7 opacity-40" />
-                <div className="mt-2 text-xs font-medium">暂无系统或应用通知</div>
-                <div className="mt-1 text-[11px] opacity-75">
-                  仅展示真实持久化消息，不显示虚假业务提醒
-                </div>
+                <div className="mt-2 text-control font-medium">暂无通知</div>
               </div>
             ) : (
               <div className="space-y-2">
@@ -199,11 +202,9 @@ export const NotificationCenterPanel: React.FC = () => {
                           : 'border-border bg-secondary/40 opacity-85'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                        <span className="truncate font-semibold uppercase tracking-wide">
-                          {n.sourceLabel}
-                        </span>
-                        <time className="shrink-0 tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">
+                        <span className="truncate font-semibold">{n.sourceLabel}</span>
+                        <time className="tabular shrink-0">
                           {new Date(n.createdAt).toLocaleTimeString('zh-CN', {
                             hour: '2-digit',
                             minute: '2-digit',
@@ -211,8 +212,8 @@ export const NotificationCenterPanel: React.FC = () => {
                           })}
                         </time>
                       </div>
-                      <h4 className="mt-1 text-xs font-semibold text-foreground">{n.title}</h4>
-                      <p className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">
+                      <h4 className="mt-1 text-control font-semibold text-foreground">{n.title}</h4>
+                      <p className="mt-0.5 break-words text-supporting leading-relaxed text-muted-foreground">
                         {n.body}
                       </p>
                       <div className="mt-2 flex items-center justify-between gap-2">
@@ -225,9 +226,9 @@ export const NotificationCenterPanel: React.FC = () => {
                               workspace.openDeepLink(n.action!.appId, n.action!.route);
                               core.setOverlay('none');
                             }}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                            className="inline-flex items-center gap-1 text-supporting font-medium text-primary hover:underline"
                           >
-                            <ExternalLink className="h-3 w-3" />
+                            <ExternalLink className="h-3.5 w-3.5" />
                             {n.action.label}
                           </button>
                         ) : (
@@ -236,7 +237,7 @@ export const NotificationCenterPanel: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => void workspace.markNotificationRead(n.id, unread)}
-                          className="text-[11px] text-muted-foreground hover:text-foreground"
+                          className="text-supporting text-muted-foreground hover:text-foreground"
                         >
                           {unread ? '标为已读' : '标为未读'}
                         </button>
@@ -246,7 +247,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 })}
               </div>
             )}
-          </div>
+          </ScrollArea>
         </motion.aside>
       )}
     </AnimatePresence>
