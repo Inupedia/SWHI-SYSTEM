@@ -9,3 +9,4 @@ export * from './context.js';
 export * from './platform-api.js';
 export * from './auth-ticket.js';
 export * from './todo.js';
+export * from './resource.js';

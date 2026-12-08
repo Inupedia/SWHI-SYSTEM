@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Aligned 100% with InupediaOS & S01 DESIGN.md Light/Dark visual language */
+:root {
+  --canvas: #f2f4f7;
+  --surface: #ffffff;
+  --surface-secondary: #f8f9fc;
+  --sidebar: #f7f8fa;
+  --foreground: #111827;
+  --muted-foreground: #59606e;
+  --primary: #0a5fd6;
+  --accent: #ebf3ff;
+  --accent-foreground: #084fb3;
+  --border: #e3e6ee;
+  --input: #cbd0dc;
+  --success: #156f3d;
+  --warning: #9a5400;
+  --danger: #c61a2c;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #12151d;
+  --surface: #181c26;
+  --surface-secondary: #1e2330;
+  --sidebar: #151922;
+  --foreground: #eef2f8;
+  --muted-foreground: #96a0b5;
+  --primary: #3b8bff;
+  --accent: #1c2d4a;
+  --accent-foreground: #7db8ff;
+  --border: #272e3f;
+  --input: #343d52;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

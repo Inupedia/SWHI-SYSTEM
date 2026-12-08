@@ -13,8 +13,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TARGETS = [
   path.join(ROOT, 'apps/system/dist'),
+  path.join(ROOT, 'apps/files/dist'),
   path.join(ROOT, 'services/platform-api/dist'),
   path.join(ROOT, 'services/production-api/dist'),
+  path.join(ROOT, 'services/file-api/dist'),
 ];
 
 const FORBIDDEN_PATTERNS = [

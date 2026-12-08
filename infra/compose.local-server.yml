@@ -152,6 +152,72 @@ services:
     networks:
       - internal
 
+  # Independent Resource & File Service (@swhi/file-api, isolated swhi_files DB, SWHI-Managed + Enterprise NAS mount)
+  file-api:
+    build:
+      context: ..
+      dockerfile: services/file-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      FILE_API_HOST: 0.0.0.0
+      FILE_API_PORT: 3003
+      DATABASE_URL: postgresql://${POSTGRES_FILES_APP_USER:-swhi_files_app}:${POSTGRES_FILES_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_FILES_DB:-swhi_files}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: files.workspace
+      SWHI_SERVICE_ID: files.workspace
+      SWHI_SERVICE_SECRET: ${FILES_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${FILES_PUBLIC_ORIGIN:?required}
+      PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:?required}
+      TRUSTED_ORIGINS: ${FILES_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_files_session
+      FILE_STORAGE_BASE: /data/swhi-files
+    volumes:
+      - swhi_files_data_local:/data/swhi-files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3003/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # Independent-origin Files App (@swhi/files, Finder-style Resource & File Foundation)
+  files-web:
+    build:
+      context: ..
+      dockerfile: apps/files/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${FILES_HTTP_PORT:-3083}:8080'
+    environment:
+      NGINX_ENVSUBST_FILTER: 'SYSTEM_PUBLIC_ORIGIN'
+      SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+    volumes:
+      - ./proxy/nginx.files.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      file-api:
+        condition: service_healthy
+    networks:
+      - internal
+
   # Independent-origin SDK verification app (opt-in via `--profile sdk-demo` / `pnpm deploy:local:sdk`)
   sdk-test-app:
     profiles: ['sdk-demo']
@@ -175,3 +241,4 @@ networks:
 
 volumes:
   swhi_pgdata_local:
+  swhi_files_data_local:

@@ -1,8 +1,8 @@
 # SWHI System 实施进度（docs/progress.md）
 
 > **基准计划**：`plan.md` v1.0 + Phase 1.1 架构审阅整改（基于提交 `829572c`）  
-> **最后更新**：2026-12-07  
-> **阶段状态**：**Phase 1.1（S0–S8 硬化与接入就绪基线）完成并通过实测验收**（注：代表可进入 Phase 2 接入 S01 的工程基线，不宣称已完成企业生产级正式安全认证）
+> **最后更新**：2026-12-08  
+> **阶段状态**：**Phase 3（F01–F07 统一资源底座与企业文件系统）完成并通过真实 PostgreSQL 集成测试与实机浏览器端到端验收**
 
 ## 阶段总览
 
@@ -20,6 +20,7 @@
 | **P2-R1** | **Phase 2：S01 全量无损迁移与 SDK 接入** | **DONE** | [s01-architecture.md](app-design/s01-architecture.md) | [s01-prd-migration-matrix.md](migration/s01-prd-migration-matrix.md) | 按用户确认的方案 A 将原版 `swhi-production-management` 全部 P01–P21 功能与原版 macOS 26 白色界面无损迁入独立 Origin 应用 `apps/production-management`；新增非侵入式 `@swhi/system-sdk` 桥接（动态标题、深链、暗色同步、统一 `⌘K` Spotlight 命令注册与透传），去除宿主模式下冗余 App 内角色/权限切换，修复跨源 iframe（OOPIF）下 React 19 `<ViewTransition>` 崩溃 |
 | **P2.1** | **Phase 2.1：纵向业务后端、统一认证与 3 态资源生命周期** | **DONE** | [s01-architecture.md](app-design/s01-architecture.md) | [phase2-1-baseline.md](perf/phase2-1-baseline.md) | 落地独立 `services/production-api` + 隔离库 `swhi_production` 并正式接入 `@swhi/production-domain` 权威校验；打通 ADR-011 Launch Ticket → `HttpOnly` 业务会话闭环、P0-01 服务端分页项目 API、ADR-012 脱离窗口实时 Widget/Todo Provider；落地 `active / idle / unloaded` 3 态资源生命周期 |
 | **P2.1-R2** | **P2.1 深度审阅整改与 InupediaOS 统一视觉** | **DONE** | [s01-architecture.md](app-design/s01-architecture.md) | [phase2-1-baseline.md](perf/phase2-1-baseline.md) | 修复用户级数据权限隔离（`0002_s01_data_scopes.sql`、`403` 越权拒绝、按用户隔离 Widget/Todo Provider）、S01 `Projects.tsx` 完整消费真实服务端 DTO 与导出且认证态禁止静默回退 Mock、快速切号 Cookie 身份强一致与 `?forceVerify=1` 实时核验、禁用不安全 5 分钟自动卸载、新增直连真实 PostgreSQL 的 `production-api.pg.test.ts` 与 5 轮 P50/P95 + OS RSS + 15 轮开关基线实测；统一全系统 `favicon.svg` 图标、**InupediaOS** 署名与 S01 `DESIGN.md` 浅/深色视觉体系 |
+| **P3-F01~F07** | **Phase 3：统一资源与文件底座（VFS + File Service + Files App）** | **DONE** | [files-plan.md](sprints/files-plan.md) | [ADR-013](adr/ADR-013-resource-and-vfs-architecture.md) | 完成 3 层文件底座建设：① `@swhi/system-contracts` 新增 `ResourceRef / StorageLocation / FileNode / FileHandler` 资源契约（零二进制过 SDK `MessagePort`）；② 独立微服务 `services/file-api`（隔离库 `swhi_files`）+ 可插拔 `StorageAdapter`（`ManagedPosixStorageAdapter` 托管分片读写 + `MountedDirectoryAdapter` 企业 NAS 只读外部挂载与 `dev:ino` 指纹同步）、RFC 9110 HTTP Range `206` 流式传输、严格逐用户 ACL 隔离与 ADR-012 Files Widget Provider；③ 独立 Origin Finder 应用 `apps/files`（`:3083`）支持 5 类企业空间、企业 NAS 挂载、本地电脑（File System Access API + `webkitdirectory` 降级，零上传预览）、真实 `pdfjs-dist` 分页 Canvas Quick Look / CSV 表格 / Markdown / 图片 / 音视频预览、上传、右键菜单、回收站与暗色同步；真实 PG 集成测试（`file-api.pg.test.ts`）与实机 Playwright 端到端验收全量 PASS |
 
 ## Phase 1.1 交付摘要
 

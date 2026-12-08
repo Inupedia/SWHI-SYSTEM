@@ -26,6 +26,7 @@ REMOTE_DIR="${SWHI_REMOTE_DIR:-}"
 SYSTEM_PORT="${SYSTEM_HTTP_PORT:-3080}"
 SDK_PORT="${SDK_TEST_HTTP_PORT:-3081}"
 S01_PORT="${S01_HTTP_PORT:-3082}"
+FILES_PORT="${FILES_HTTP_PORT:-3083}"
 COMPOSE_FILE="infra/compose.local-server.yml"
 ENV_FILE=".env.local-server"
 
@@ -50,6 +51,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --s01)
       MODE="s01"
+      shift
+      ;;
+    --files)
+      MODE="files"
       shift
       ;;
     --api)
@@ -130,7 +135,7 @@ rsync -az --delete \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
 
 echo "==> [2/4] Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
-ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" <<'REMOTE_ENV'
+ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" "$FILES_PORT" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -138,10 +143,12 @@ REMOTE_IP="$3"
 SYSTEM_PORT="$4"
 SDK_PORT="$5"
 S01_PORT="$6"
+FILES_PORT="$7"
 cd "$REMOTE_DIR"
 
 chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || true
 S01_ORIGIN="http://${REMOTE_IP}:${S01_PORT}"
+FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   MIGRATOR_PASS="$(openssl rand -hex 20)"
@@ -158,34 +165,41 @@ SESSION_CSRF_SECRET=${CSRF_SECRET}
 SYSTEM_HTTP_PORT=${SYSTEM_PORT}
 SDK_TEST_HTTP_PORT=${SDK_PORT}
 S01_HTTP_PORT=${S01_PORT}
+FILES_HTTP_PORT=${FILES_PORT}
 SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
 TRUSTED_ORIGINS=http://${REMOTE_IP}:${SYSTEM_PORT},http://127.0.0.1:${SYSTEM_PORT},http://localhost:${SYSTEM_PORT}
-ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT},${S01_ORIGIN}
-CSP_FRAME_SRC_ORIGINS="http://${REMOTE_IP}:${SDK_PORT} ${S01_ORIGIN}"
+ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT},${S01_ORIGIN},${FILES_ORIGIN}
+CSP_FRAME_SRC_ORIGINS="http://${REMOTE_IP}:${SDK_PORT} ${S01_ORIGIN} ${FILES_ORIGIN}"
 EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random secrets."
 else
-  # Backfill public origin & S01 origin without disturbing existing credentials.
+  # Backfill public origin, S01 & Files origins without disturbing existing credentials.
   if ! grep -q '^SYSTEM_PUBLIC_ORIGIN=' "$ENV_FILE"; then
     echo "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" >> "$ENV_FILE"
   fi
   if ! grep -q '^S01_HTTP_PORT=' "$ENV_FILE"; then
     echo "S01_HTTP_PORT=${S01_PORT}" >> "$ENV_FILE"
   fi
+  if ! grep -q '^FILES_HTTP_PORT=' "$ENV_FILE"; then
+    echo "FILES_HTTP_PORT=${FILES_PORT}" >> "$ENV_FILE"
+  fi
   ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
   if [[ ",${ALLOWED_LINE}," != *",${S01_ORIGIN},"* ]]; then
     ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${S01_ORIGIN}"
-    grep -v '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
-    echo "ALLOWED_APP_ORIGINS=${ALLOWED_LINE}" >> "${ENV_FILE}.tmp"
-    mv "${ENV_FILE}.tmp" "$ENV_FILE"
   fi
+  if [[ ",${ALLOWED_LINE}," != *",${FILES_ORIGIN},"* ]]; then
+    ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${FILES_ORIGIN}"
+  fi
+  grep -v '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
+  echo "ALLOWED_APP_ORIGINS=${ALLOWED_LINE}" >> "${ENV_FILE}.tmp"
+  mv "${ENV_FILE}.tmp" "$ENV_FILE"
   # Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
   CSP_VALUE="$(echo "$ALLOWED_LINE" | tr ',' ' ' | xargs || true)"
   grep -v '^CSP_FRAME_SRC_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
   echo "CSP_FRAME_SRC_ORIGINS=\"${CSP_VALUE}\"" >> "${ENV_FILE}.tmp"
   mv "${ENV_FILE}.tmp" "$ENV_FILE"
-  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; S01 origin & dynamic CSP synced)."
+  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; S01 & Files origins + dynamic CSP synced)."
 fi
 
 # Ensure S01 Production API isolated DB secrets, Launch Ticket service credentials, and Provider Gateway endpoints
@@ -214,12 +228,33 @@ if ! grep -q '^S01_PROVIDER_TOKEN=' "$ENV_FILE"; then
 fi
 set_env_var "S01_PUBLIC_ORIGIN" "${S01_ORIGIN}"
 
+if ! grep -q '^POSTGRES_FILES_DB=' "$ENV_FILE"; then
+  set_env_var "POSTGRES_FILES_DB" "swhi_files"
+fi
+if ! grep -q '^POSTGRES_FILES_APP_USER=' "$ENV_FILE"; then
+  set_env_var "POSTGRES_FILES_APP_USER" "swhi_files_app"
+fi
+if ! grep -q '^POSTGRES_FILES_APP_PASSWORD=' "$ENV_FILE"; then
+  set_env_var "POSTGRES_FILES_APP_PASSWORD" "$(openssl rand -hex 20)"
+fi
+if ! grep -q '^FILES_SERVICE_SECRET=' "$ENV_FILE"; then
+  set_env_var "FILES_SERVICE_SECRET" "$(openssl rand -hex 24)"
+fi
+if ! grep -q '^FILES_PROVIDER_TOKEN=' "$ENV_FILE"; then
+  set_env_var "FILES_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+fi
+set_env_var "FILES_PUBLIC_ORIGIN" "${FILES_ORIGIN}"
+
 S01_SECRET_VAL="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 S01_TOKEN_VAL="$(grep '^S01_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 S01_SECRET_HASH="$(printf '%s' "$S01_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
-SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\"}]"
-PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"s01.production\",\"id\":\"s01.production.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"s01.production\",\"id\":\"s01.production.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${S01_TOKEN_VAL}\"}]"
+FILES_SECRET_VAL="$(grep '^FILES_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+FILES_TOKEN_VAL="$(grep '^FILES_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+FILES_SECRET_HASH="$(printf '%s' "$FILES_SECRET_VAL" | sha256sum | awk '{print $1}')"
+
+SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\"},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"}]"
+PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"s01.production\",\"id\":\"s01.production.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"s01.production\",\"id\":\"s01.production.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}]"
 
 set_env_var "INTERNAL_SERVICE_CREDENTIALS" "'${SERVICE_CREDS_JSON}'"
 set_env_var "APP_PROVIDER_ENDPOINTS" "'${PROVIDERS_JSON}'"
@@ -249,6 +284,7 @@ if [[ "$WITH_SDK_DEMO" == "1" ]]; then
 fi
 MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}"
 PROD_MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_PROD_DB}"
+FILES_MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_FILES_DB}"
 
 ensure_production_db() {
   "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
@@ -287,6 +323,38 @@ migrate_production_api() {
   ensure_production_db
 }
 
+ensure_files_db() {
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
+    -v files_db="$POSTGRES_FILES_DB" \
+    -v files_user="$POSTGRES_FILES_APP_USER" \
+    -v files_pass="$POSTGRES_FILES_APP_PASSWORD" <<'EOSQL'
+SELECT format('CREATE DATABASE %I', :'files_db')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'files_db')\gexec
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', :'files_user', :'files_pass')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'files_user')\gexec
+SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'files_user', :'files_pass')\gexec
+EOSQL
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_FILES_DB" \
+    -v files_db="$POSTGRES_FILES_DB" \
+    -v files_user="$POSTGRES_FILES_APP_USER" \
+    -v migrator_user="$POSTGRES_MIGRATOR_USER" <<'EOSQL'
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'files_db', :'files_user')\gexec
+SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'files_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'migrator_user', :'files_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'migrator_user', :'files_user')\gexec
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'files_user')\gexec
+SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'files_user')\gexec
+EOSQL
+}
+
+migrate_file_api() {
+  ensure_files_db
+  "${DC[@]}" stop file-api || true
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FILES_MIGRATION_URL}" file-api node services/file-api/dist/scripts/migrate.js
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FILES_MIGRATION_URL}" file-api node services/file-api/dist/scripts/seed.js
+  ensure_files_db
+}
+
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
@@ -294,12 +362,17 @@ elif [[ "$MODE" == "s01" ]]; then
   "${DC[@]}" build production-api s01-production
   migrate_production_api
   "${DC[@]}" up -d --no-deps --force-recreate production-api s01-production
+elif [[ "$MODE" == "files" ]]; then
+  "${DC[@]}" build file-api files-web
+  migrate_file_api
+  "${DC[@]}" up -d --no-deps --force-recreate file-api files-web
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
-  "${DC[@]}" build platform-api production-api
+  "${DC[@]}" build platform-api production-api file-api
   migrate_platform_api
   migrate_production_api
-  "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api
+  migrate_file_api
+  "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api file-api
 else
   "${DC[@]}" up -d postgres
   "${DC[@]}" build
@@ -311,6 +384,7 @@ else
   done
   migrate_platform_api
   migrate_production_api
+  migrate_file_api
   "${DC[@]}" up -d --remove-orphans
 fi
 REMOTE_DEPLOY
@@ -335,6 +409,7 @@ echo "=========================================================="
 echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP})"
 echo " Web System URL : http://${REMOTE_IP}:${SYSTEM_PORT}"
 echo " S01 App URL    : http://${REMOTE_IP}:${S01_PORT}"
+echo " Files App URL  : http://${REMOTE_IP}:${FILES_PORT}"
 if [[ "$WITH_SDK_DEMO" -eq 1 ]]; then
   echo " SDK Test App   : http://${REMOTE_IP}:${SDK_PORT}"
 fi

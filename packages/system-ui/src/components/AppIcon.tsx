@@ -5,6 +5,7 @@ import {
   Briefcase,
   Compass,
   FolderKanban,
+  FolderOpen,
   Layers,
   LayoutGrid,
   Search,
@@ -40,6 +41,10 @@ const ICON_PRESETS: Record<
   'icon:projects': {
     Icon: FolderKanban,
     gradient: 'linear-gradient(155deg, #38bdf8 0%, #0284c7 52%, #1d4ed8 100%)',
+  },
+  'icon:files': {
+    Icon: FolderOpen,
+    gradient: 'linear-gradient(155deg, #60a5fa 0%, #0a5fd6 52%, #1e40af 100%)',
   },
   'icon:analytics': {
     Icon: BarChart3,

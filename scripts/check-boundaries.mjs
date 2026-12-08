@@ -31,6 +31,8 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/production-domain': [],
   '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain'],
   '@swhi/production-management': ['@swhi/system-sdk'],
+  '@swhi/file-api': ['@swhi/system-contracts'],
+  '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk'],
 };
 
 const FORBIDDEN_PACKAGES = [
@@ -93,7 +95,8 @@ for (const [name, { json }] of packages.entries()) {
     name === '@swhi/system-sdk' ||
     name === '@swhi/platform-api' ||
     name === '@swhi/production-domain' ||
-    name === '@swhi/production-api'
+    name === '@swhi/production-api' ||
+    name === '@swhi/file-api'
   ) {
     for (const forbidden of ['react', 'react-dom', 'react-router-dom']) {
       if (allDeps[forbidden]) {

@@ -1,0 +1,51 @@
+# Rendered dynamically at Nginx container startup via envsubst.
+# Serves InupediaOS Files frontend + same-origin streaming reverse proxy to @swhi/file-api.
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 512m;
+
+    # Allow embedding ONLY by the configured System Host origin; support local Vite PDF.js worker & local blob previews
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:;" always;
+
+    location /api/ {
+        proxy_pass http://file-api:3003;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+
+    location /health/ {
+        proxy_pass http://file-api:3003;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+    }
+
+    # PDF.js worker is emitted as an ES module (.mjs); browsers enforce strict JavaScript MIME for module scripts.
+    location ~* \.mjs$ {
+        default_type text/javascript;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Cache-Control "public, immutable";
+        expires 1y;
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
