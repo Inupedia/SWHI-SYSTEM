@@ -22,6 +22,7 @@ export const DesktopShell: React.FC = () => {
 
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const skinId = useWorkspaceSnapshot((s) => s.preferences.skinId);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
@@ -61,7 +62,7 @@ export const DesktopShell: React.FC = () => {
         if (e.target === e.currentTarget) e.preventDefault();
       }}
     >
-      <WallpaperLayer wallpaperId={wallpaperId} />
+      <WallpaperLayer wallpaperId={wallpaperId} skinId={skinId} />
 
       <MenuBar />
 

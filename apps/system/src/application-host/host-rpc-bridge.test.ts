@@ -53,6 +53,7 @@ function makeHandlers(): HostBridgeHandlers {
       reducedMotion: false,
       reducedTransparency: false,
       fontScale: 'default',
+      skinId: 'default',
     }),
     getUserSummary: () => ({ id: '11111111-1111-4111-8111-111111111111', displayName: '张敏', login: 'alice' }),
     getCurrentRoute: () => '/',

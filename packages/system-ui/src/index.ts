@@ -4,7 +4,16 @@ export {
   applySystemAppearance,
   type SystemAppearanceState,
   type SystemFontScale,
+  type SystemSkinId,
 } from './lib/appearance';
+export {
+  SKIN_CATALOG,
+  SAFE_SKIN_CSS_VARS,
+  getSkinById,
+  sanitizeSkinTokens,
+  type SkinBackdropPalette,
+  type SkinDefinition,
+} from './lib/skins';
 export { SystemUIProvider, type SystemUIProviderProps } from './provider';
 export {
   AppShell,

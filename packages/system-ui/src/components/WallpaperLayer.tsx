@@ -1,5 +1,6 @@
 import * as React from 'react';
-import type { WallpaperId } from '@swhi/system-contracts';
+import type { SkinId, WallpaperId } from '@swhi/system-contracts';
+import { SKIN_CATALOG } from '../lib/skins';
 
 export interface WallpaperDefinition {
   id: WallpaperId;
@@ -95,15 +96,23 @@ export function getWallpaperById(id: WallpaperId): WallpaperDefinition {
 
 export interface WallpaperLayerProps {
   wallpaperId: WallpaperId;
+  /** Optional active holiday/seasonal skin; overrides desktop backdrop when skin has a curated backdrop. */
+  skinId?: SkinId;
   className?: string;
 }
 
-export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({ wallpaperId, className }) => {
+export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({
+  wallpaperId,
+  skinId = 'default',
+  className,
+}) => {
   const gradId = React.useId().replace(/:/g, '');
+  const skinWithBackdrop = SKIN_CATALOG.find((s) => s.id === skinId && s.backdrop !== null);
 
   return (
     <div
       className={className}
+      data-skin-backdrop={skinWithBackdrop ? skinWithBackdrop.id : 'wallpaper'}
       style={{
         position: 'absolute',
         inset: 0,
@@ -113,9 +122,9 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({ wallpaperId, cla
       }}
       aria-hidden="true"
     >
-      {/* Crossfade all 5 lightweight vector wallpapers smoothly via GPU opacity */}
+      {/* Crossfade all 5 personal vector wallpapers smoothly via GPU opacity */}
       {WALLPAPER_CATALOG.map((wp) => {
-        const active = wp.id === wallpaperId;
+        const active = !skinWithBackdrop && wp.id === wallpaperId;
         return (
           <div
             key={wp.id}
@@ -161,6 +170,85 @@ export const WallpaperLayer: React.FC<WallpaperLayerProps> = ({ wallpaperId, cla
               <path
                 d="M0 910 Q 480 820 980 895 T 1920 865 L 1920 1080 L 0 1080 Z"
                 fill={wp.ridgeFront}
+                opacity="0.96"
+              />
+            </svg>
+          </div>
+        );
+      })}
+
+      {/* Crossfade curated festive/seasonal skin backdrops (original vector, zero third-party art) */}
+      {SKIN_CATALOG.filter((s) => s.backdrop !== null).map((skin) => {
+        const bp = skin.backdrop!;
+        const active = skinWithBackdrop?.id === skin.id;
+        return (
+          <div
+            key={`skin-${skin.id}`}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              opacity: active ? 1 : 0,
+              transition: 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+              willChange: 'opacity',
+              background: `linear-gradient(180deg, ${bp.skyTop} 0%, ${bp.skyMid} 52%, ${bp.skyBottom} 100%)`,
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: '-15%',
+                background: `radial-gradient(58% 46% at 22% 24%, ${bp.glowA}, transparent 70%), radial-gradient(52% 44% at 78% 28%, ${bp.glowB}, transparent 72%)`,
+              }}
+            />
+            <svg
+              viewBox="0 0 1920 1080"
+              preserveAspectRatio="xMidYMax slice"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+            >
+              <defs>
+                <linearGradient id={`${gradId}-skin-${skin.id}-back`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={bp.ridgeBack} stopOpacity="0.88" />
+                  <stop offset="100%" stopColor={bp.ridgeMid} stopOpacity="0.98" />
+                </linearGradient>
+                <linearGradient id={`${gradId}-skin-${skin.id}-mid`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={bp.ridgeMid} stopOpacity="0.92" />
+                  <stop offset="100%" stopColor={bp.ridgeFront} stopOpacity="1" />
+                </linearGradient>
+                {bp.celestial && (
+                  <radialGradient id={`${gradId}-skin-${skin.id}-orb`} cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor={bp.celestial.halo} stopOpacity="0.9" />
+                    <stop offset="60%" stopColor={bp.celestial.halo} stopOpacity="0.24" />
+                    <stop offset="100%" stopColor={bp.celestial.halo} stopOpacity="0" />
+                  </radialGradient>
+                )}
+              </defs>
+              {bp.celestial && (
+                <>
+                  <circle
+                    cx={bp.celestial.cx}
+                    cy={bp.celestial.cy}
+                    r={bp.celestial.r * 3.2}
+                    fill={`url(#${gradId}-skin-${skin.id}-orb)`}
+                  />
+                  <circle
+                    cx={bp.celestial.cx}
+                    cy={bp.celestial.cy}
+                    r={bp.celestial.r}
+                    fill={bp.celestial.fill}
+                  />
+                </>
+              )}
+              <path
+                d="M0 680 Q 280 510 560 610 T 1180 540 T 1700 620 L 1920 570 L 1920 1080 L 0 1080 Z"
+                fill={`url(#${gradId}-skin-${skin.id}-back)`}
+              />
+              <path
+                d="M0 790 Q 340 650 720 755 T 1420 695 T 1920 760 L 1920 1080 L 0 1080 Z"
+                fill={`url(#${gradId}-skin-${skin.id}-mid)`}
+              />
+              <path
+                d="M0 910 Q 480 820 980 895 T 1920 865 L 1920 1080 L 0 1080 Z"
+                fill={bp.ridgeFront}
                 opacity="0.96"
               />
             </svg>

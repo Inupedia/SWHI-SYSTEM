@@ -281,6 +281,7 @@ export class WorkspaceController {
       reducedMotion: prefs.accessibility.reduceMotion,
       reducedTransparency: prefs.accessibility.reduceTransparency,
       fontScale: prefs.fontScale,
+      skinId: prefs.skinId,
     });
     this.runtime.storage.writeDeviceTheme(prefs.theme);
   }

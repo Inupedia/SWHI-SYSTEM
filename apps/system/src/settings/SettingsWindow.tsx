@@ -4,10 +4,12 @@ import {
   BrandLogo,
   Button,
   CloseButton,
+  SKIN_CATALOG,
   SettingsGroup,
   SettingsRow,
   Switch,
   WALLPAPER_CATALOG,
+  getSkinById,
 } from '@swhi/system-ui';
 import type { DockPosition, FontScale, ThemeMode } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
@@ -126,9 +128,13 @@ export const SettingsWindow: React.FC = () => {
           >
           {/* Title bar */}
           <div
-            className="flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
+            className="relative flex h-11 shrink-0 items-center justify-between border-b border-border px-4"
             style={{ background: 'var(--swhi-window-chrome)' }}
           >
+            <div
+              aria-hidden="true"
+              className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+            />
             <div className="group/lights flex items-center gap-2">
               <button
                 type="button"
@@ -282,17 +288,122 @@ export const SettingsWindow: React.FC = () => {
                     />
                   </SettingsGroup>
 
+                  <SettingsGroup
+                    title="节日与主题皮肤"
+                    description="一键切换桌面背景与全部应用外壳点缀色（所有独立业务应用通过 SDK 自动适配，无需改业务代码）"
+                  >
+                    <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+                      {SKIN_CATALOG.map((skin) => {
+                        const active = prefs.skinId === skin.id;
+                        return (
+                          <button
+                            key={skin.id}
+                            type="button"
+                            data-testid={`settings-skin-${skin.id}`}
+                            aria-pressed={active}
+                            onClick={() =>
+                              workspace.updatePreferences((p) => ({ ...p, skinId: skin.id }))
+                            }
+                            className={`group overflow-hidden rounded-xl border text-left transition-all ${
+                              active
+                                ? 'border-primary ring-2 ring-primary'
+                                : 'border-border hover:border-foreground/40'
+                            }`}
+                          >
+                            {/* Mini macOS 26 desktop + translucent window shell preview */}
+                            <div
+                              className="relative h-20 w-full overflow-hidden p-2"
+                              style={{ background: skin.previewGradient }}
+                            >
+                              <div className="flex h-full w-full overflow-hidden rounded-md border border-white/25 bg-white/80 shadow-sm backdrop-blur-sm dark:bg-slate-900/75">
+                                <div
+                                  className="h-full w-1/3 border-r border-black/10 p-1.5 dark:border-white/10"
+                                  style={{
+                                    background: `linear-gradient(180deg, ${skin.highlightSwatch}24 0%, transparent 100%)`,
+                                  }}
+                                >
+                                  <div className="mb-1 flex gap-0.5">
+                                    <span className="size-1 rounded-full bg-rose-400" />
+                                    <span className="size-1 rounded-full bg-amber-400" />
+                                    <span className="size-1 rounded-full bg-emerald-400" />
+                                  </div>
+                                  <div
+                                    className="mt-1.5 h-2 w-full rounded-[3px]"
+                                    style={{ backgroundColor: `${skin.accentSwatch}30` }}
+                                  />
+                                  <div className="mt-1 h-1.5 w-3/4 rounded-[2px] bg-black/10 dark:bg-white/15" />
+                                </div>
+                                <div className="flex flex-1 flex-col justify-between p-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <div className="h-1.5 w-8 rounded-[2px] bg-black/20 dark:bg-white/25" />
+                                    <div
+                                      className="h-2.5 w-6 rounded-full"
+                                      style={{ backgroundColor: skin.accentSwatch }}
+                                    />
+                                  </div>
+                                  <div className="space-y-1">
+                                    <div className="h-1.5 w-full rounded-[2px] bg-black/10 dark:bg-white/15" />
+                                    <div className="h-1.5 w-4/5 rounded-[2px] bg-black/10 dark:bg-white/15" />
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="absolute right-1.5 top-1.5 rounded-full bg-black/45 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
+                                {skin.badge}
+                              </span>
+                            </div>
+
+                            <div className="flex items-start justify-between gap-2 p-2.5">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                                  <span
+                                    className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                                    style={{ backgroundColor: skin.accentSwatch }}
+                                  />
+                                  <span className="truncate">{skin.name}</span>
+                                </div>
+                                <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                  {skin.subtitle}
+                                </div>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </SettingsGroup>
+
                   <SettingsGroup title="桌面壁纸" description="全部为自托管原创矢量壁纸，零第三方版权风险">
+                    {prefs.skinId !== 'default' && (
+                      <div className="flex items-center justify-between gap-3 border-b border-border bg-accent/50 px-4 py-2.5 text-xs">
+                        <span className="text-accent-foreground">
+                          当前正在显示「{getSkinById(prefs.skinId).name}」节日配套背景；选择下方个人壁纸将切回「经纬蓝」标准皮肤。
+                        </span>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() =>
+                            workspace.updatePreferences((p) => ({ ...p, skinId: 'default' }))
+                          }
+                        >
+                          恢复默认皮肤
+                        </Button>
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
                       {WALLPAPER_CATALOG.map((wp) => {
-                        const active = prefs.wallpaperId === wp.id;
+                        const active = prefs.skinId === 'default' && prefs.wallpaperId === wp.id;
                         return (
                           <button
                             key={wp.id}
                             type="button"
                             data-testid={`settings-wallpaper-${wp.id}`}
                             onClick={() =>
-                              workspace.updatePreferences((p) => ({ ...p, wallpaperId: wp.id }))
+                              workspace.updatePreferences((p) => ({
+                                ...p,
+                                wallpaperId: wp.id,
+                                skinId: 'default',
+                              }))
                             }
                             className={`overflow-hidden rounded-xl border text-left transition-all ${
                               active

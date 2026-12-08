@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
-import { FontScaleSchema } from './preferences.js';
+import { FontScaleSchema, SkinIdSchema } from './preferences.js';
 
 export const RPC_PROTOCOL = 'swhi.workspace' as const;
 export const RPC_VERSION = 1 as const;
@@ -161,6 +161,9 @@ export const SdkThemePayloadSchema = z.object({
   reducedMotion: z.boolean(),
   reducedTransparency: z.boolean().default(false),
   fontScale: FontScaleSchema.default('default'),
+  skinId: SkinIdSchema.default('default'),
+  /** Optional allow-listed CSS custom properties for future HQ server-pushed holiday skins. */
+  skinTokens: z.record(z.string().min(2).max(48), z.string().min(1).max(120)).optional(),
 });
 export type SdkThemeState = z.infer<typeof SdkThemePayloadSchema>;
 

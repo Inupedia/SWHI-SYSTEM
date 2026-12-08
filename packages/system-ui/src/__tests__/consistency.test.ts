@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cn } from '../lib/cn';
+import { SKIN_CATALOG, getSkinById, sanitizeSkinTokens } from '../lib/skins';
 import { buttonVariants } from '../ui/button';
 import { inputVariants } from '../ui/input';
 
@@ -111,5 +112,29 @@ describe('@swhi/system-ui Liquid Glass CSS LightningCSS safety', () => {
         }
       }
     }
+  });
+});
+
+describe('@swhi/system-ui holiday skin catalog & token sanitization', () => {
+  it('provides built-in default plus 5 holiday skins with curated backdrops', () => {
+    expect(SKIN_CATALOG.length).toBe(6);
+    expect(getSkinById('default').backdrop).toBeNull();
+    expect(getSkinById('spring-festival').backdrop).not.toBeNull();
+    expect(getSkinById('mid-autumn').backdrop?.celestial).toBeDefined();
+    expect(getSkinById('unknown-skin-id').id).toBe('default');
+  });
+
+  it('allows safe allow-listed skin CSS variables and blocks injection attempts', () => {
+    const clean = sanitizeSkinTokens({
+      '--primary': '#be123c',
+      '--skin-hairline': 'linear-gradient(90deg, #be123c, #f59e0b)',
+      '--background': '#000000',
+      '--primary-hover': 'url(javascript:alert(1))',
+      '--evil-var': 'red',
+    });
+    expect(clean).toEqual({
+      '--primary': '#be123c',
+      '--skin-hairline': 'linear-gradient(90deg, #be123c, #f59e0b)',
+    });
   });
 });

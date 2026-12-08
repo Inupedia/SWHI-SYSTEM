@@ -177,7 +177,191 @@
   --sidebar-border: #e4e7ee;
   --sidebar-ring: #0a5fd6;
 
+  --skin-hairline: transparent;
+  --skin-sidebar-glow: none;
+  --skin-header-sheen: none;
+
   color-scheme: light;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Holiday & Seasonal Skin Tokens (Shell-Only Accent & Glass Tints)        */
+/*  Zero per-app business code needed; propagated via SDK theme.changed.    */
+/* ------------------------------------------------------------------------ */
+
+/* 1. 岁朝朱金 · 春节限定 (Spring Festival — Vermilion & Champagne Gold) */
+html[data-skin="spring-festival"] {
+  --primary: #be123c;
+  --primary-hover: #9f1239;
+  --ring: #be123c;
+  --accent: #fff1f2;
+  --accent-foreground: #9f1239;
+  --sidebar: #fdf6f5;
+  --sidebar-primary: #be123c;
+  --sidebar-accent: #ffe4e6;
+  --sidebar-accent-foreground: #9f1239;
+  --sidebar-border: #f1d9dc;
+  --sidebar-ring: #be123c;
+  --skin-hairline: linear-gradient(90deg, rgba(190, 18, 60, 0.72) 0%, rgba(217, 119, 6, 0.85) 50%, rgba(190, 18, 60, 0.72) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 42% at 15% 0%, rgba(217, 119, 6, 0.14), transparent 72%), radial-gradient(80% 35% at 90% 100%, rgba(190, 18, 60, 0.08), transparent 70%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(255, 241, 242, 0.48), rgba(254, 243, 199, 0.34), rgba(255, 241, 242, 0.42));
+}
+
+html.dark[data-skin="spring-festival"] {
+  --primary: #e11d48;
+  --primary-hover: #f43f5e;
+  --ring: #fb7185;
+  --accent: #3d1421;
+  --accent-foreground: #fda4af;
+  --sidebar: #1c1216;
+  --sidebar-primary: #f43f5e;
+  --sidebar-accent: #3f1622;
+  --sidebar-accent-foreground: #fda4af;
+  --sidebar-border: #3a2029;
+  --sidebar-ring: #fb7185;
+  --skin-hairline: linear-gradient(90deg, rgba(244, 63, 94, 0.78) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(244, 63, 94, 0.78) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(251, 191, 36, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(244, 63, 94, 0.12), transparent 72%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(159, 18, 57, 0.22), rgba(217, 119, 6, 0.16), rgba(159, 18, 57, 0.18));
+}
+
+/* 2. 桂月清辉 · 中秋限定 (Mid-Autumn — Moonlit Indigo & Osmanthus Gold) */
+html[data-skin="mid-autumn"] {
+  --primary: #b45309;
+  --primary-hover: #92400e;
+  --ring: #b45309;
+  --accent: #fef3c7;
+  --accent-foreground: #92400e;
+  --sidebar: #f8f6f0;
+  --sidebar-primary: #b45309;
+  --sidebar-accent: #fef3c7;
+  --sidebar-accent-foreground: #92400e;
+  --sidebar-border: #e9e1cf;
+  --sidebar-ring: #b45309;
+  --skin-hairline: linear-gradient(90deg, rgba(30, 58, 138, 0.52) 0%, rgba(217, 119, 6, 0.82) 50%, rgba(30, 58, 138, 0.52) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 42% at 20% 0%, rgba(245, 158, 11, 0.15), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(30, 64, 175, 0.08), transparent 70%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(254, 243, 199, 0.42), rgba(239, 246, 255, 0.35), rgba(254, 243, 199, 0.38));
+}
+
+html.dark[data-skin="mid-autumn"] {
+  --primary: #b45309;
+  --primary-hover: #d97706;
+  --ring: #fbbf24;
+  --accent: #332512;
+  --accent-foreground: #fcd34d;
+  --sidebar: #131726;
+  --sidebar-primary: #f59e0b;
+  --sidebar-accent: #312516;
+  --sidebar-accent-foreground: #fcd34d;
+  --sidebar-border: #283049;
+  --sidebar-ring: #fbbf24;
+  --skin-hairline: linear-gradient(90deg, rgba(96, 165, 250, 0.55) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(96, 165, 250, 0.55) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(251, 191, 36, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(59, 130, 246, 0.12), transparent 72%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(217, 119, 6, 0.18), rgba(30, 58, 138, 0.22), rgba(217, 119, 6, 0.16));
+}
+
+/* 3. 端阳青竹 · 端午限定 (Dragon Boat — Celadon Jade & Bamboo Mist) */
+html[data-skin="dragon-boat"] {
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --ring: #0f766e;
+  --accent: #e6f7f5;
+  --accent-foreground: #115e59;
+  --sidebar: #f3f9f8;
+  --sidebar-primary: #0f766e;
+  --sidebar-accent: #dff4f1;
+  --sidebar-accent-foreground: #115e59;
+  --sidebar-border: #d5e8e5;
+  --sidebar-ring: #0f766e;
+  --skin-hairline: linear-gradient(90deg, rgba(15, 118, 110, 0.65) 0%, rgba(45, 212, 191, 0.82) 50%, rgba(15, 118, 110, 0.65) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 42% at 18% 0%, rgba(20, 184, 166, 0.14), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(16, 185, 129, 0.08), transparent 70%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(204, 251, 241, 0.42), rgba(236, 253, 245, 0.34), rgba(204, 251, 241, 0.38));
+}
+
+html.dark[data-skin="dragon-boat"] {
+  --primary: #0f766e;
+  --primary-hover: #14b8a6;
+  --ring: #2dd4bf;
+  --accent: #133332;
+  --accent-foreground: #5eead4;
+  --sidebar: #101b1c;
+  --sidebar-primary: #14b8a6;
+  --sidebar-accent: #143635;
+  --sidebar-accent-foreground: #5eead4;
+  --sidebar-border: #1e3536;
+  --sidebar-ring: #2dd4bf;
+  --skin-hairline: linear-gradient(90deg, rgba(20, 184, 166, 0.72) 0%, rgba(94, 234, 212, 0.84) 50%, rgba(20, 184, 166, 0.72) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(45, 212, 191, 0.15), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(16, 185, 129, 0.10), transparent 72%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(15, 118, 110, 0.22), rgba(16, 185, 129, 0.14), rgba(15, 118, 110, 0.20));
+}
+
+/* 4. 山河锦绣 · 国庆限定 (National Day — Ceremonial Crimson & Gilded Dawn) */
+html[data-skin="national-day"] {
+  --primary: #b91c1c;
+  --primary-hover: #991b1b;
+  --ring: #b91c1c;
+  --accent: #fef2f2;
+  --accent-foreground: #991b1b;
+  --sidebar: #fbf6f4;
+  --sidebar-primary: #b91c1c;
+  --sidebar-accent: #fee2e2;
+  --sidebar-accent-foreground: #991b1b;
+  --sidebar-border: #eedad5;
+  --sidebar-ring: #b91c1c;
+  --skin-hairline: linear-gradient(90deg, rgba(185, 28, 28, 0.75) 0%, rgba(234, 88, 12, 0.82) 50%, rgba(217, 119, 6, 0.78) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 42% at 16% 0%, rgba(234, 88, 12, 0.13), transparent 72%), radial-gradient(80% 35% at 88% 100%, rgba(185, 28, 28, 0.08), transparent 70%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(254, 226, 226, 0.42), rgba(255, 237, 213, 0.36), rgba(254, 226, 226, 0.36));
+}
+
+html.dark[data-skin="national-day"] {
+  --primary: #dc2626;
+  --primary-hover: #ef4444;
+  --ring: #f87171;
+  --accent: #3a1718;
+  --accent-foreground: #fca5a5;
+  --sidebar: #1a1315;
+  --sidebar-primary: #ef4444;
+  --sidebar-accent: #3d181a;
+  --sidebar-accent-foreground: #fca5a5;
+  --sidebar-border: #372125;
+  --sidebar-ring: #f87171;
+  --skin-hairline: linear-gradient(90deg, rgba(239, 68, 68, 0.78) 0%, rgba(251, 146, 60, 0.85) 50%, rgba(251, 191, 36, 0.80) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(251, 146, 60, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(239, 68, 68, 0.11), transparent 72%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(185, 28, 28, 0.22), rgba(234, 88, 12, 0.16), rgba(185, 28, 28, 0.18));
+}
+
+/* 5. 岁启极光 · 元旦庆典 (New Year — Starlight Violet & Aurora Champagne) */
+html[data-skin="new-year"] {
+  --primary: #6d28d9;
+  --primary-hover: #5b21b6;
+  --ring: #6d28d9;
+  --accent: #f3e8ff;
+  --accent-foreground: #5b21b6;
+  --sidebar: #f6f5fc;
+  --sidebar-primary: #6d28d9;
+  --sidebar-accent: #ede9fe;
+  --sidebar-accent-foreground: #5b21b6;
+  --sidebar-border: #e2dcf2;
+  --sidebar-ring: #6d28d9;
+  --skin-hairline: linear-gradient(90deg, rgba(109, 40, 217, 0.70) 0%, rgba(168, 85, 247, 0.84) 50%, rgba(56, 189, 248, 0.72) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 42% at 18% 0%, rgba(139, 92, 246, 0.15), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(56, 189, 248, 0.09), transparent 70%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(237, 233, 254, 0.44), rgba(224, 242, 254, 0.34), rgba(237, 233, 254, 0.40));
+}
+
+html.dark[data-skin="new-year"] {
+  --primary: #7c3aed;
+  --primary-hover: #8b5cf6;
+  --ring: #a78bfa;
+  --accent: #271b47;
+  --accent-foreground: #c4b5fd;
+  --sidebar: #141324;
+  --sidebar-primary: #8b5cf6;
+  --sidebar-accent: #2b1d4f;
+  --sidebar-accent-foreground: #c4b5fd;
+  --sidebar-border: #2c2647;
+  --sidebar-ring: #a78bfa;
+  --skin-hairline: linear-gradient(90deg, rgba(139, 92, 246, 0.78) 0%, rgba(192, 132, 252, 0.85) 50%, rgba(56, 189, 248, 0.75) 100%);
+  --skin-sidebar-glow: radial-gradient(95% 45% at 15% 0%, rgba(168, 85, 247, 0.16), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(56, 189, 248, 0.11), transparent 72%);
+  --skin-header-sheen: linear-gradient(90deg, rgba(109, 40, 217, 0.22), rgba(56, 189, 248, 0.14), rgba(109, 40, 217, 0.20));
 }
 
 .dark {
@@ -342,6 +526,7 @@ html[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-shell-sur
 
 .macos-sidebar-glass {
   background-color: color-mix(in oklab, var(--sidebar) 84%, transparent);
+  background-image: var(--skin-sidebar-glow, none);
   -webkit-backdrop-filter: blur(32px) saturate(185%);
   backdrop-filter: blur(32px) saturate(185%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
@@ -373,6 +558,7 @@ html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-stag
 
 .macos-header-glass {
   background-color: color-mix(in oklab, var(--card) 78%, transparent);
+  background-image: var(--skin-header-sheen, none);
   -webkit-backdrop-filter: blur(32px) saturate(185%);
   backdrop-filter: blur(32px) saturate(185%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
@@ -380,6 +566,7 @@ html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]) .macos-stag
 
 .dark .macos-header-glass {
   background-color: color-mix(in oklab, var(--card) 74%, transparent);
+  background-image: var(--skin-header-sheen, none);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 

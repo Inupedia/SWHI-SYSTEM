@@ -15,6 +15,7 @@ export const App: React.FC = () => {
     reducedMotion: false,
     reducedTransparency: false,
     fontScale: 'default',
+    skinId: 'default',
   });
   const [currentRoute, setCurrentRoute] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);

@@ -280,10 +280,15 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
             className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
             style={{
               background: 'var(--swhi-window-chrome)',
-              backdropFilter: 'blur(24px) saturate(160%)',
               WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+              backdropFilter: 'blur(24px) saturate(160%)',
             }}
           >
+            {/* Subtle top-edge holiday skin shimmer hairline (invisible on default skin) */}
+            <div
+              aria-hidden="true"
+              className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+            />
             {/* Traffic Lights with macOS cluster-wide hover reveal */}
             <div
               className="group/lights z-10 flex items-center gap-2"

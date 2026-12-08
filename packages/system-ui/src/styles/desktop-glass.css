@@ -102,6 +102,76 @@
   backdrop-filter: blur(48px) saturate(190%);
 }
 
+/* Festive Skin Window Chrome & Desktop Shell Accents */
+.swhi-window-skin-hairline {
+  background: var(--skin-hairline, transparent);
+}
+
+html[data-skin="spring-festival"] {
+  --swhi-menubar-bg: rgba(253, 245, 244, 0.80);
+  --swhi-dock-bg: rgba(253, 243, 242, 0.66);
+  --swhi-window-chrome: rgba(253, 246, 245, 0.82);
+  --swhi-window-surface: rgba(252, 246, 246, 0.82);
+}
+html.dark[data-skin="spring-festival"] {
+  --swhi-menubar-bg: rgba(30, 16, 20, 0.78);
+  --swhi-dock-bg: rgba(36, 18, 24, 0.64);
+  --swhi-window-chrome: rgba(30, 18, 22, 0.82);
+  --swhi-window-surface: rgba(24, 15, 19, 0.82);
+}
+
+html[data-skin="mid-autumn"] {
+  --swhi-menubar-bg: rgba(249, 247, 241, 0.80);
+  --swhi-dock-bg: rgba(248, 245, 237, 0.66);
+  --swhi-window-chrome: rgba(249, 246, 239, 0.82);
+  --swhi-window-surface: rgba(248, 246, 241, 0.82);
+}
+html.dark[data-skin="mid-autumn"] {
+  --swhi-menubar-bg: rgba(18, 22, 38, 0.78);
+  --swhi-dock-bg: rgba(22, 27, 46, 0.64);
+  --swhi-window-chrome: rgba(19, 23, 38, 0.82);
+  --swhi-window-surface: rgba(16, 19, 32, 0.82);
+}
+
+html[data-skin="dragon-boat"] {
+  --swhi-menubar-bg: rgba(243, 250, 249, 0.80);
+  --swhi-dock-bg: rgba(240, 249, 247, 0.66);
+  --swhi-window-chrome: rgba(243, 249, 248, 0.82);
+  --swhi-window-surface: rgba(243, 249, 248, 0.82);
+}
+html.dark[data-skin="dragon-boat"] {
+  --swhi-menubar-bg: rgba(14, 27, 28, 0.78);
+  --swhi-dock-bg: rgba(16, 32, 33, 0.64);
+  --swhi-window-chrome: rgba(15, 27, 28, 0.82);
+  --swhi-window-surface: rgba(13, 23, 24, 0.82);
+}
+
+html[data-skin="national-day"] {
+  --swhi-menubar-bg: rgba(252, 246, 244, 0.80);
+  --swhi-dock-bg: rgba(251, 244, 241, 0.66);
+  --swhi-window-chrome: rgba(251, 246, 244, 0.82);
+  --swhi-window-surface: rgba(251, 245, 244, 0.82);
+}
+html.dark[data-skin="national-day"] {
+  --swhi-menubar-bg: rgba(28, 17, 20, 0.78);
+  --swhi-dock-bg: rgba(34, 19, 23, 0.64);
+  --swhi-window-chrome: rgba(28, 18, 21, 0.82);
+  --swhi-window-surface: rgba(23, 15, 18, 0.82);
+}
+
+html[data-skin="new-year"] {
+  --swhi-menubar-bg: rgba(246, 244, 252, 0.80);
+  --swhi-dock-bg: rgba(244, 242, 252, 0.66);
+  --swhi-window-chrome: rgba(246, 245, 252, 0.82);
+  --swhi-window-surface: rgba(246, 245, 252, 0.82);
+}
+html.dark[data-skin="new-year"] {
+  --swhi-menubar-bg: rgba(20, 18, 38, 0.78);
+  --swhi-dock-bg: rgba(25, 22, 46, 0.64);
+  --swhi-window-chrome: rgba(21, 19, 38, 0.82);
+  --swhi-window-surface: rgba(17, 16, 32, 0.82);
+}
+
 .swhi-reduce-transparency .swhi-glass,
 .swhi-reduce-transparency .swhi-widget-glass,
 .swhi-reduce-transparency .swhi-glass-strong {

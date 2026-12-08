@@ -9,6 +9,7 @@ export const LockScreenOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const skinId = useWorkspaceSnapshot((s) => s.preferences.skinId);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [password, setPassword] = useState('');
@@ -64,7 +65,7 @@ export const LockScreenOverlay: React.FC = () => {
       transition={{ duration: 0.35 }}
       className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white"
     >
-      <WallpaperLayer wallpaperId={wallpaperId} />
+      <WallpaperLayer wallpaperId={wallpaperId} skinId={skinId} />
       <div className="pointer-events-none absolute inset-0 bg-black/45 backdrop-blur-xl" />
 
       <div className="relative z-10 mt-6 text-center">

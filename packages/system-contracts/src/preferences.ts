@@ -8,6 +8,16 @@ export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 export const FontScaleSchema = z.enum(['compact', 'default', 'large']);
 export type FontScale = z.infer<typeof FontScaleSchema>;
 
+export const SkinIdSchema = z.enum([
+  'default',
+  'spring-festival',
+  'mid-autumn',
+  'dragon-boat',
+  'national-day',
+  'new-year',
+]);
+export type SkinId = z.infer<typeof SkinIdSchema>;
+
 export const DockPositionSchema = z.enum(['bottom', 'left', 'right']);
 export type DockPosition = z.infer<typeof DockPositionSchema>;
 
@@ -35,6 +45,7 @@ export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
 export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
   fontScale: FontScaleSchema.default('default'),
+  skinId: SkinIdSchema.default('default'),
   wallpaperId: WallpaperIdSchema.default('swhi-aurora'),
   dock: z
     .object({
