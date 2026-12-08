@@ -21,6 +21,7 @@ export type { PreviewTarget } from '../features/preview/types';
 export interface QuickLookModalProps {
   target: PreviewTarget | null;
   onClose: () => void;
+  onDownload: () => void;
 }
 
 function parseCsvRows(text: string): string[][] {
@@ -53,7 +54,7 @@ function parseCsvRows(text: string): string[][] {
   });
 }
 
-export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose }) => {
+export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose, onDownload }) => {
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -240,12 +241,10 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
 
 
 
-            {target.downloadUrl && (
-              <Button asChild variant="outline" size="sm">
-                <a href={target.downloadUrl} download={target.name}>
-                  <Download className="size-4" />
-                  <span className="hidden sm:inline">下载</span>
-                </a>
+            {target.allowDownload && (
+              <Button type="button" variant="outline" size="sm" onClick={onDownload} aria-label="下载原文件">
+                <Download className="size-4" />
+                <span className="hidden sm:inline">下载</span>
               </Button>
             )}
 
@@ -361,12 +360,10 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose 
                 {resolved?.note ??
                   '当前文件格式暂不支持网页内直接预览，您可以下载到本地使用专业软件打开。'}
               </p>
-              {target.downloadUrl && (
-                <Button asChild size="sm">
-                  <a href={target.downloadUrl} download={target.name}>
-                    <Download className="size-4" />
-                    下载到本地
-                  </a>
+              {target.allowDownload && (
+                <Button type="button" size="sm" onClick={onDownload}>
+                  <Download className="size-4" />
+                  下载到本地
                 </Button>
               )}
             </div>

@@ -8,7 +8,7 @@ export interface PreviewTarget {
   readOnly: boolean;
   /** Authorized HTTP URL (Range 206 supported) OR local Blob Object URL */
   contentUrl: string;
-  downloadUrl?: string;
+  allowDownload?: boolean;
   officePreviewUrl?: string;
   isLocalFile?: boolean;
   localFile?: File;

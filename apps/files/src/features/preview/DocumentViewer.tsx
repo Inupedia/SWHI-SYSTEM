@@ -67,10 +67,11 @@ function TextViewer({ target }: { target: PreviewTarget }) {
   );
 }
 
-export function DocumentViewer({ target, onClose, onImageStep }: {
+export function DocumentViewer({ target, onClose, onImageStep, onDownload }: {
   target: PreviewTarget;
   onClose: () => void;
   onImageStep: (direction: -1 | 1) => void;
+  onDownload: () => void;
 }) {
   const handler = resolveFileHandler(target.extension, target.mimeType);
   const pdfTarget = useMemo(() => target.officePreviewUrl
@@ -84,6 +85,7 @@ export function DocumentViewer({ target, onClose, onImageStep }: {
         <DialogHeader className="border-b border-border px-4 pb-3 pt-4">
           <DialogTitle className="truncate pe-8">{target.name}</DialogTitle>
           <DialogDescription>{target.sourceLabel} · {formatBytes(target.sizeBytes)}</DialogDescription>
+          {target.allowDownload && <Button type="button" variant="outline" size="sm" className="self-start" onClick={onDownload}>下载原文件</Button>}
         </DialogHeader>
         {renderer === 'pdf' || (renderer === 'office' && target.officePreviewUrl) ? (
           <Suspense fallback={<p role="status" className="p-5">正在加载 PDF 查看器…</p>}>
@@ -96,7 +98,6 @@ export function DocumentViewer({ target, onClose, onImageStep }: {
                 ? <TextViewer key={target.id} target={target} />
                 : <div className="m-auto space-y-3 p-4 text-center">
                   <p>{handler?.note ?? '当前格式没有可用的查看器。'}</p>
-                  {target.downloadUrl && <Button asChild variant="outline"><a href={target.downloadUrl} download={target.name}>下载原文件</a></Button>}
                 </div>}
       </DialogContent>
     </Dialog>

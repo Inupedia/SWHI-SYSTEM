@@ -5,11 +5,14 @@
 | 领域 | 状态 | 当前证据 |
 | --- | --- | --- |
 | Files API 集成 | PASS | 真实 PostgreSQL 应用迁移 0003–0009。覆盖 125 项分页与定位、节点权限、递归复制和迁移、归档、独立副本回收、版本恢复、按标签检索、分片偏移校验及续传、250 项后台索引 |
-| 深链接和复杂文件操作 UI | NOT RUN | 已接入目录虚拟化、取消过期请求、导航历史、多选、剪贴板、跨位置移动与批量操作。待专项浏览器验收 |
-| 传输与本地位置 | NOT RUN | 已接入上传队列和快照降级。网页断点续传、下载任务、空目录上传仍待完成 |
+| 分页、选择、导航与剪贴板 UI | PASS | Local Server Chromium 实测 103 项分页、Shift 范围、Command 切换和跨页全选、键盘复制和剪切、粘贴、批量回收、后退和前进，以及深链接定位末页条目 |
+| 复杂操作 UI 其余场景 | NOT RUN | WebKit 键盘操作、跨位置拖放、共享深链接和快速切换请求代次待专项验收 |
+| 传输与目录上传 | PASS | 浏览器实测已有分片不重传、下载进度与取消重试、目录层级及空子目录。Local Server 复测并校验 128 MiB 文件 SHA-256 |
+| 本地存储位置 | NOT RUN | 已实现多目录与快照降级。原生挂载授权、持久化和重新授权待实际环境验证 |
 | NAS | NOT RUN | PostgreSQL 后台索引测试使用测试目录。物理挂载、连接恢复和多 NAS 联调待验收 |
 | 查看与打印 | NOT RUN | 已接入 PDF 全文打印和 Office 转换。CAD/BIM、Excel 工作表导航和各实际格式待完成或验收 |
-| 组织与检索 | NOT RUN | 实现版本、标签、快捷方式、批量重命名和索引搜索。ZIP 整理解压和浏览器验收待完成 |
+| ZIP 压缩与解压 | PASS | 真实 PostgreSQL 往返验证文件内容、空目录、权限、重名和无效 ZIP。Chromium 与 WebKit 从已部署的 Files 创建归档并还原空目录 |
+| 组织与检索 | NOT RUN | 实现版本、标签、快捷方式、批量重命名和索引搜索。其余浏览器流程待验收 |
 | Local Server 本轮部署 | PASS | 发布 `9ef3311`。Files 库应用迁移 0003–0009，Platform 库应用迁移 0004。System 和 Files 就绪探针均返回 200，Office worker 与提交中的源码哈希一致 |
 
 ## 工程检查
@@ -21,10 +24,18 @@
 | `pnpm typecheck` | PASS | 23 项任务 |
 | `pnpm test` | PASS | 23 项任务，真实 PostgreSQL 集成测试启用 |
 | `pnpm build` | PASS | 15 个包的生产构建 |
-| `pnpm test:e2e` | PASS | Chromium、WebKit 共 4 项 System 用例 |
+| `pnpm test:e2e` | FAIL | 上轮的 4 项 System 用例通过。本轮在合并桌面改动后的基线运行，Chromium、WebKit 共 4 项 System 用例失败。两种浏览器均发现小组件刷新请求重复，并在第二次添加小组件时超时。Files 专项浏览器验收通过 |
 
 ## Local Server 浏览器验收
 
 - Chromium 和 WebKit 从 System 通过独立 Origin 启动 Files，验证创建目录、上传 PDF、Quick Look 和完整 Viewer、共享与撤销、代理 HTTP 206、只读挂载位置、回收与恢复、锁屏鉴权及同名目录隔离。WebKit 首轮控制台断言未通过，单独重跑通过且控制台无错误。
 - Chromium 额外验证实际下载事件和 ZIP 响应、105 个条目分两页返回，以及经实际反向代理读取分片偏移并继续上传。使用 DOCX 请求容器内的 LibreOffice 后，校验返回的 PDF 及其提取文本。
 - 验收运行在 Local Server 的现有私有环境。测试账号已停用并撤销会话，专用测试文件数为 0。现有挂载位置使用 Docker volume，实体 NAS 连通性及断线恢复仍待验证。
+
+## 传输与 ZIP 增量验收
+
+- 本机以真实 Platform API、Files API 和 PostgreSQL 联调 Chromium 与 WebKit。9 MiB 上传在第二个分片遇到中断后重试，从 4 MiB 处继续上传。限速连接可观察下载进度、取消传输并重新下载，校验文件 SHA-256。浏览器目录选择器保留了文件层级。Chromium 在 Files 独立页面拖入真实目录时，空子目录与非空子目录均落库。
+- Local Server 部署 Files Web 和 File API，实际运行镜像摘要分别以 `199237116500` 和 `ece1c2230b03` 开头。Chromium 和 WebKit 从 System 宿主打开 Files，完成分片上传、浏览器保存和 SHA-256 校验，并通过界面创建 ZIP 和还原空目录。
+- Chromium 在 Local Server 单次上传并下载 128 MiB 测试文件。上传含一次人为中断及界面重试，耗时约 6 秒，确认服务端已有的首个分片未再次上传。浏览器保存文件并完成 SHA-256 比对约 3 秒。此处为单次局域网观测。
+- 目录选择器提供文件列表，保留空目录使用拖入目录流程。上传续传由当前网页传输队列管理，下载进度统计服务端传出的字节，文件保存由浏览器执行。
+- 增量验收使用专用账号与临时目录。测试账号已停用并撤销会话，验收生成的文件节点已全部清理。

@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createFolder, FileApiError, uploadFile } from '../../api';
+import { createFolder, FileApiError, uploadFile, uploadFileInChunks } from '../../api';
 import type { FileDestination } from '../file-operations/DestinationDialog';
+import { filesToUpload, type UploadSource } from './directoryUploads';
 
 export interface UploadTask {
   id: string;
-  file: File;
+  owner: string;
+  label: string;
+  source?: UploadSource;
   destination: FileDestination;
-  directories: string[];
+  resolvedParentId?: string | null;
+  sizeBytes: number;
   uploadedBytes: number;
   status: 'queued' | 'uploading' | 'complete' | 'canceled' | 'failed' | 'conflict';
   error?: string;
   conflict?: 'fail' | 'keepBoth';
   replaceId?: string;
+  uploadId?: string;
 }
 
 const MAX_UPLOADS = 2;
+const resumableThreshold = 8 * 1024 * 1024;
 
-export function useUploads(onChange: () => void) {
+export function useUploads(owner: string | null, onChange: () => void) {
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const running = useRef(new Map<string, AbortController>());
   const refresh = useRef(onChange);
@@ -27,51 +33,76 @@ export function useUploads(onChange: () => void) {
     setTasks((items) => items.map((item) => item.id === id ? { ...item, ...patch } : item));
   }, []);
 
-  const enqueue = (files: FileList | File[], destination: FileDestination, directory = false, replaceId?: string) => {
-    const jobs: UploadTask[] = Array.from(files, (file) => ({
+  const enqueueSources = (sources: UploadSource[], destination: FileDestination, replaceId?: string) => {
+    if (!owner) return;
+    const jobs: UploadTask[] = sources.map((source) => ({
       id: crypto.randomUUID?.() ?? `upload-${Date.now()}-${Math.random()}`,
-      file,
+      owner,
+      label: [...source.directories, ...(source.file ? [source.file.name] : [])].join('/'),
+      source,
       destination,
-      directories: directory ? file.webkitRelativePath.split('/').filter(Boolean).slice(0, -1) : [],
+      sizeBytes: source.file?.size ?? 0,
       uploadedBytes: 0,
       status: 'queued',
       replaceId,
     }));
     if (jobs.length) setTasks((current) => [...current, ...jobs]);
   };
+  const enqueue = (files: FileList | File[], destination: FileDestination, directory = false, replaceId?: string) =>
+    enqueueSources(filesToUpload(files, directory), destination, replaceId);
 
   useEffect(() => {
+    if (!owner) return;
     for (const task of tasks) {
-      if (running.current.size === MAX_UPLOADS) break;
-      if (task.status !== 'queued' || running.current.has(task.id)) continue;
+      if (running.current.size >= MAX_UPLOADS) break;
+      const source = task.source;
+      if (task.owner !== owner || !source || task.status !== 'queued' || running.current.has(task.id)) continue;
       const controller = new AbortController();
       running.current.set(task.id, controller);
       const { signal } = controller;
       update(task.id, { status: 'uploading' });
 
+      let preparingFolders = true;
       const transfer = async () => {
-        let parentId = task.destination.parentId;
+        let parentId = task.resolvedParentId ?? task.destination.parentId;
         const { locationId } = task.destination;
-        for (const name of task.directories) {
-          const folder = await createFolder({ locationId, parentId, name, reuse: true }, signal);
-          parentId = folder.id;
+        if (task.resolvedParentId === undefined) {
+          for (const name of source.directories) {
+            const folder = await createFolder({ locationId, parentId, name, reuse: true }, signal);
+            parentId = folder.id;
+          }
+          update(task.id, { resolvedParentId: parentId });
         }
-        await uploadFile({ locationId, parentId, file: task.file, conflict: task.conflict, replaceId: task.replaceId }, signal,
-          (uploadedBytes) => update(task.id, { uploadedBytes }));
-        update(task.id, { status: 'complete', uploadedBytes: task.file.size });
+        preparingFolders = false;
+        const { file } = source;
+        if (!file) return;
+        const input = { locationId, parentId, file, conflict: task.conflict, replaceId: task.replaceId };
+        const onProgress = (uploadedBytes: number) => update(task.id, { uploadedBytes });
+        if (file.size >= resumableThreshold) {
+          await uploadFileInChunks(input, {
+            signal, uploadId: task.uploadId, onSession: (uploadId) => update(task.id, { uploadId }), onProgress,
+          });
+        } else {
+          await uploadFile(input, signal, onProgress);
+        }
       };
 
-      void transfer().catch((error: unknown) => {
-        const status = signal.aborted ? 'canceled'
-          : error instanceof FileApiError && error.code === 'DUPLICATE_NAME' ? 'conflict' : 'failed';
-        update(task.id, { status, error: error instanceof Error ? error.message : '上传失败' });
-      }).finally(() => {
+      void transfer().then<Partial<UploadTask>, Partial<UploadTask>>(
+        () => ({ status: 'complete', uploadedBytes: task.sizeBytes, source: undefined }),
+        (error: unknown) => ({
+          status: signal.aborted ? 'canceled' : !preparingFolders && error instanceof FileApiError &&
+            error.code === 'DUPLICATE_NAME' ? 'conflict' : 'failed',
+          error: preparingFolders && error instanceof FileApiError && error.code === 'DUPLICATE_NAME'
+            ? '目标位置已有同名文件，请处理重名后重试' : error instanceof Error ? error.message : '上传失败',
+        })
+      ).then((result) => {
         running.current.delete(task.id);
+        update(task.id, result);
         window.clearTimeout(refreshTimer.current);
         refreshTimer.current = window.setTimeout(() => refresh.current(), 250);
       });
     }
-  }, [tasks, update]);
+  }, [owner, tasks, update]);
 
   useEffect(() => {
     const active = running.current;
@@ -79,17 +110,20 @@ export function useUploads(onChange: () => void) {
       for (const controller of active.values()) controller.abort();
       window.clearTimeout(refreshTimer.current);
     };
-  }, []);
+  }, [owner]);
+
+  useEffect(() => setTasks((items) => items.filter((item) => item.owner === owner)), [owner]);
 
   return {
-    tasks, enqueue,
+    tasks: tasks.filter((item) => item.owner === owner), enqueue, enqueueSources,
     cancel: (task: UploadTask) => {
       const controller = running.current.get(task.id);
       if (controller) controller.abort();
       else update(task.id, { status: 'canceled' });
     },
     retry: (task: UploadTask, keepBoth = false) => update(task.id, {
-      status: 'queued', uploadedBytes: 0, conflict: keepBoth ? 'keepBoth' : 'fail', error: undefined,
+      status: 'queued', uploadedBytes: task.uploadId ? task.uploadedBytes : 0,
+      conflict: keepBoth ? 'keepBoth' : task.conflict, error: undefined,
     }),
     clearFinished: () => setTasks((current) => current.filter((item) => item.status !== 'complete' && item.status !== 'canceled')),
   };

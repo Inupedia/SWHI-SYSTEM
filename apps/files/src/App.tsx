@@ -101,7 +101,9 @@ import {
   relocateNode,
   restoreNode,
   syncExternalLocation,
+  type ArchiveAction,
 } from './api';
+import { ArchiveDialog } from './features/file-operations/ArchiveDialog';
 import { BatchRenameDialog } from './features/file-operations/BatchRenameDialog';
 import { DestinationDialog, type FileDestination } from './features/file-operations/DestinationDialog';
 import { FileSearchDialog } from './features/search/FileSearchDialog';
@@ -112,6 +114,8 @@ import { FileGlyph } from './features/browser/FileGlyph';
 import { useLocalLocations } from './features/local-files/useLocalLocations';
 import { TransferDialog } from './features/transfers/TransferDialog';
 import { useUploads } from './features/transfers/useUploads';
+import { useDownloads } from './features/transfers/useDownloads';
+import { readDroppedUploads } from './features/transfers/directoryUploads';
 import { useFileSelection } from './features/selection/useFileSelection';
 import { useDirectoryListing } from './features/navigator/useDirectoryListing';
 import { personalRoot, resolveFilesRoute, smartViewLabels, useFilesNavigation, type Directory } from './features/navigator/useFilesNavigation';
@@ -175,6 +179,7 @@ export const App: React.FC = () => {
   const [clipboard, setClipboard] = useState<Clipboard | null>(null);
   const [moveTarget, setMoveTarget] = useState<FileNode[]>([]);
   const [batchRename, setBatchRename] = useState<FileNode[]>([]);
+  const [archiveTask, setArchiveTask] = useState<{ action: ArchiveAction; destination: FileDestination; name: string } | null>(null);
   const [conflicts, setConflicts] = useState<{ clipboard: Clipboard; destination: FileDestination } | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<FileNode[]>([]);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
@@ -496,7 +501,7 @@ export const App: React.FC = () => {
         sourceLabel: node.readOnly ? `${locName} · 只读` : locName,
         readOnly: !node.capabilities.includes('rename'),
         contentUrl: getFileContentUrl(node.id, false),
-        downloadUrl: getFileContentUrl(node.id, true),
+        allowDownload: node.capabilities.includes('download'),
         officePreviewUrl: resolveFileHandler(node.extension, node.mimeType)?.renderer === 'office'
           ? `/api/v1/files/${encodeURIComponent(node.id)}/preview/office` : undefined,
         resourceRefJson: JSON.stringify(node.resourceRef, null, 2),
@@ -532,9 +537,13 @@ export const App: React.FC = () => {
     [navigateLocal]
   );
 
-  const uploads = useUploads(() => {
+  const transferOwner = authState === 'authenticated' ? userSummary?.id ?? null : null;
+  const uploads = useUploads(transferOwner, () => {
     void Promise.all([refreshNodes(), refreshLocations()]);
   });
+  const downloads = useDownloads(transferOwner);
+  const activeTransfers = uploads.tasks.filter((task) => task.status === 'queued' || task.status === 'uploading').length +
+    downloads.tasks.filter((task) => ['queued', 'waiting', 'downloading'].includes(task.status)).length;
   const handleUploadFiles = (files: FileList | File[], directory = false) => {
     if (!canWriteHere || section.kind !== 'location') {
       showToast('请选择可写目录后上传。');
@@ -723,12 +732,34 @@ export const App: React.FC = () => {
       showToast('每个下载归档可选择最多 100 个文件或文件夹。');
       return;
     }
-    const anchor = document.createElement('a');
-    anchor.href = eligible.length === 1 && eligible[0]?.kind === 'file'
-      ? getFileContentUrl(eligible[0].id, true)
-      : `/api/v1/files/archive?${new URLSearchParams({ ids: eligible.map((node) => node.id).join(',') })}`;
-    anchor.download = eligible.length === 1 && eligible[0]?.kind === 'file' ? eligible[0].name : 'SWHI-Files.zip';
-    anchor.click();
+    const [file] = eligible;
+    if (eligible.length === 1 && file?.kind === 'file') {
+      downloads.enqueue({ kind: 'file', id: file.id }, file.name);
+    } else {
+      downloads.enqueue({ kind: 'archive', ids: eligible.map((node) => node.id) }, 'SWHI-Files.zip');
+    }
+    showToast('已加入下载队列');
+  };
+
+  const downloadPreview = () => {
+    if (!previewTarget?.allowDownload) return;
+    downloads.enqueue({ kind: 'file', id: previewTarget.id }, previewTarget.name);
+    showToast('已加入下载队列');
+  };
+
+  const compressFiles = (items: FileNode[]) => {
+    if (!canWriteHere || !currentDestination || !items.length) return;
+    if (items.length > 100) { showToast('每个 ZIP 最多可以选择 100 个文件或文件夹。'); return; }
+    const name = items.length === 1 ? items[0]!.name.slice(0, 196) + '.zip' : '文件归档.zip';
+    setArchiveTask({ action: { kind: 'compress', ids: items.map((item) => item.id) }, destination: currentDestination, name });
+  };
+
+  const extractFile = (node: FileNode) => {
+    if (!canWriteHere || !currentDestination) return;
+    setArchiveTask({
+      action: { kind: 'extract', id: node.id }, destination: currentDestination,
+      name: node.name.replace(/\.zip$/i, '').trim() || '解压文件',
+    });
   };
 
   const removeFiles = async (items: FileNode[], permanent: boolean) => {
@@ -922,6 +953,13 @@ export const App: React.FC = () => {
           下载到本地
         </ContextMenuItem>
       )}
+      {node.capabilities.includes('open') && currentDestination && canWriteHere && (
+        <>
+          <ContextMenuItem onSelect={() => compressFiles(selectionFor(node))}>压缩为 ZIP…</ContextMenuItem>
+          {node.kind === 'file' && node.extension === 'zip' &&
+            <ContextMenuItem onSelect={() => extractFile(node)}>解压 ZIP…</ContextMenuItem>}
+        </>
+      )}
       {(node.capabilities.includes('rename') || node.capabilities.includes('trash')) && (
         <>
           <ContextMenuSeparator />
@@ -1092,7 +1130,8 @@ export const App: React.FC = () => {
         {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
         className="hidden"
         onChange={(event) => {
-          if (event.target.files) handleUploadFiles(event.target.files, true);
+          if (event.target.files?.length) handleUploadFiles(event.target.files, true);
+          else showToast('目录选择器只能读取文件。可以将整个文件夹拖入可写目录以保留空文件夹。');
           event.target.value = '';
         }}
       />
@@ -1159,9 +1198,13 @@ export const App: React.FC = () => {
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
-          if (canWriteHere && e.dataTransfer.files.length > 0) {
-            void handleUploadFiles(e.dataTransfer.files);
-          }
+          if (!canWriteHere || section.kind !== 'location' || !e.dataTransfer.types.includes('Files')) return;
+          const destination = { locationId: section.locationId, parentId };
+          void readDroppedUploads(e.dataTransfer).then((sources) => {
+            if (!sources.length) return;
+            uploads.enqueueSources(sources, destination);
+            showToast(`已加入上传队列，共 ${sources.length} 项`);
+          }).catch((error: unknown) => showToast(error instanceof Error ? error.message : '无法读取拖入的文件夹'));
         }}
         renderNavigation={(collapsed, closeMobile) => (
           <>
@@ -1311,7 +1354,7 @@ export const App: React.FC = () => {
                     <Upload className="size-4" />
                     上传文件
                   </Button>
-                  <Button type="button" variant="outline" onClick={() => directoryUploadRef.current?.click()}>
+                  <Button type="button" variant="outline" title="拖入文件夹可保留空目录" onClick={() => directoryUploadRef.current?.click()}>
                     上传文件夹
                   </Button>
                 </>
@@ -1320,9 +1363,7 @@ export const App: React.FC = () => {
               <Button type="button" variant="outline" onClick={() => setSearchDialogOpen(true)}>高级搜索</Button>
               <Button type="button" variant="outline" onClick={() => setMountsOpen(true)}>存储位置</Button>
               <Button type="button" variant="outline" onClick={() => setTransfersOpen(true)}>
-                文件传输{uploads.tasks.filter((task) => task.status === 'uploading' || task.status === 'queued').length
-                  ? ` · ${uploads.tasks.filter((task) => task.status === 'uploading' || task.status === 'queued').length}`
-                  : ''}
+                文件传输{activeTransfers > 0 ? ` · ${activeTransfers}` : ''}
               </Button>
               {section.kind === 'local' && localVisibleEntries.some((entry) => selectionIds.includes(entry.id) && entry.file) && (
                 <Button type="button" variant="outline" onClick={() => setLocalUploadTarget(
@@ -1344,6 +1385,9 @@ export const App: React.FC = () => {
               )}
               {selectedNodes.length > 1 && (
                 <Button type="button" variant="outline" onClick={() => downloadFiles(selectedNodes)}>下载所选项目</Button>
+              )}
+              {selectedNodes.length > 1 && canWriteHere && currentDestination && (
+                <Button type="button" variant="outline" onClick={() => compressFiles(selectedNodes)}>压缩为 ZIP…</Button>
               )}
               {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('trash')) && (
                 <Button type="button" variant="outline" onClick={() => void removeFiles(selectedNodes, false)}>移至回收站</Button>
@@ -1606,6 +1650,10 @@ export const App: React.FC = () => {
                   location={locations.find((location) => location.id === selectedNode.locationId)?.name ?? selectedNode.locationId}
                   onPreview={() => openRemotePreview(selectedNode)}
                   onChange={refreshNodes}
+                  onVersionDownload={(version) => {
+                    downloads.enqueue({ kind: 'file', id: selectedNode.id, version }, selectedNode.name);
+                    showToast('已加入下载队列');
+                  }}
                   onVersionUpload={(file) => {
                     uploads.enqueue([file], { locationId: selectedNode.locationId, parentId: selectedNode.parentId }, false, selectedNode.id);
                     setTransfersOpen(true);
@@ -1710,8 +1758,7 @@ export const App: React.FC = () => {
       )}
       <StorageLocationsDialog open={mountsOpen} onOpenChange={setMountsOpen} locations={locations}
         syncing={syncingNas} onSync={(id) => void handleSyncNas(id)} onRefresh={() => void refreshLocations()} />
-      <TransferDialog open={transfersOpen} onOpenChange={setTransfersOpen} tasks={uploads.tasks}
-        onCancel={uploads.cancel} onRetry={uploads.retry} onClear={uploads.clearFinished} />
+      <TransferDialog open={transfersOpen} onOpenChange={setTransfersOpen} uploads={uploads} downloads={downloads} />
 
       {localUploadTarget.length > 0 && (
         <DestinationDialog action="upload" locations={locations} count={localUploadTarget.length}
@@ -1736,6 +1783,15 @@ export const App: React.FC = () => {
           if (renamed) showToast(`已重命名 ${renamed} 项`);
           await refreshNodes();
         }} />
+      )}
+      {archiveTask && (
+        <ArchiveDialog action={archiveTask.action} destination={archiveTask.destination} suggestedName={archiveTask.name}
+          onClose={() => setArchiveTask(null)} onComplete={(id) => {
+            setArchiveTask(null);
+            setSelectedId(id);
+            showToast(archiveTask.action.kind === 'compress' ? 'ZIP 已保存' : 'ZIP 已解压');
+            void refreshNodes();
+          }} />
       )}
       {moveTarget.length > 0 && (
         <DestinationDialog
@@ -1782,7 +1838,7 @@ export const App: React.FC = () => {
 
       {previewMode === 'document' && previewTarget ? (
         <Suspense fallback={<p role="status" className="fixed bottom-4 end-4">正在打开文件…</p>}>
-          <DocumentViewer target={previewTarget}
+          <DocumentViewer target={previewTarget} onDownload={downloadPreview}
             onClose={() => { setPreviewTarget(null); setLocalObjectUrl(null); }}
             onImageStep={(direction) => {
               const local = section.kind === 'local';
@@ -1797,7 +1853,7 @@ export const App: React.FC = () => {
             }} />
         </Suspense>
       ) : (
-        <QuickLookModal target={previewTarget} onClose={() => {
+        <QuickLookModal target={previewTarget} onDownload={downloadPreview} onClose={() => {
           setPreviewTarget(null);
           setLocalObjectUrl(null);
         }} />

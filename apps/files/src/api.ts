@@ -174,13 +174,15 @@ export async function createFolder(input: {
   return data.node;
 }
 
-export async function uploadFile(input: {
+interface UploadInput {
   locationId: string;
   parentId?: string | null;
   file: File;
   conflict?: 'fail' | 'keepBoth';
   replaceId?: string;
-}, signal: AbortSignal, onProgress: (bytes: number) => void): Promise<FileNode> {
+}
+
+export async function uploadFile(input: UploadInput, signal: AbortSignal, onProgress: (bytes: number) => void): Promise<FileNode> {
   const q = new URLSearchParams({ locationId: input.locationId });
   if (input.parentId) q.set('parentId', input.parentId);
   if (input.conflict) q.set('conflict', input.conflict);
@@ -210,6 +212,108 @@ export async function uploadFile(input: {
   });
   const data = await ensureOk<{ node: FileNode }>(res, '上传文件失败');
   return data.node;
+}
+
+export async function uploadFileInChunks(
+  input: UploadInput,
+  options: {
+    signal: AbortSignal;
+    uploadId?: string;
+    onSession: (uploadId: string) => void;
+    onProgress: (bytes: number) => void;
+  }
+): Promise<void> {
+  type UploadPosition = { id: string; offset: number; nodeId?: string | null };
+  const { file, locationId, replaceId, parentId, conflict = 'fail' } = input;
+  const { signal, uploadId, onSession, onProgress } = options;
+  const root = '/api/v1/uploads';
+  const chunkSize = 4 * 1024 * 1024;
+  const state = async (id: string) => {
+    const response = await fetch(`${root}/${encodeURIComponent(id)}`, { credentials: 'include', signal });
+    return ensureOk<UploadPosition>(response, '无法读取上传进度');
+  };
+
+  let position: UploadPosition | undefined;
+  if (uploadId) {
+    try {
+      position = await state(uploadId);
+    } catch (error) {
+      if (!(error instanceof FileApiError && error.code === 'UPLOAD_EXPIRED')) throw error;
+    }
+  }
+  if (!position) {
+    const response = await fetch(root, {
+      method: 'POST', credentials: 'include', signal, headers: writeHeaders(true),
+      body: JSON.stringify({ locationId, parentId: parentId ?? null, replaceId, name: file.name, mime: file.type, sizeBytes: file.size }),
+    });
+    position = await ensureOk<UploadPosition>(response, '无法创建上传任务');
+  }
+  onSession(position.id);
+  onProgress(position.offset);
+  if (position.nodeId) return;
+
+  const url = `${root}/${encodeURIComponent(position.id)}`;
+  let offset = position.offset;
+  while (offset < file.size) {
+    const end = Math.min(offset + chunkSize, file.size);
+    const response = await fetch(`${url}?offset=${offset}`, {
+      method: 'PATCH', credentials: 'include', signal,
+      headers: { ...writeHeaders(), 'content-type': 'application/octet-stream' }, body: file.slice(offset, end),
+    });
+    const result = await ensureOk<{ offset: number }>(response, '分片上传失败，可从已上传位置重试');
+    if (result.offset !== end) throw new Error('服务端返回的分片位置不一致，请重试');
+    offset = result.offset;
+    onProgress(offset);
+  }
+
+  const response = await fetch(`${url}/complete`, {
+    method: 'POST', credentials: 'include', signal, headers: writeHeaders(true), body: JSON.stringify({ conflict }),
+  });
+  await ensureOk(response, '无法保存已上传文件');
+}
+
+export type DownloadTarget = { kind: 'file'; id: string; version?: number } | { kind: 'archive'; ids: string[] };
+
+export interface DownloadStatus {
+  status: 'waiting' | 'downloading' | 'complete' | 'canceled' | 'failed';
+  transferred: number;
+  total: number | null;
+  failure?: number;
+}
+
+export async function startDownload(target: DownloadTarget, signal: AbortSignal): Promise<{ id: string; url: string }> {
+  const response = await fetch('/api/v1/downloads', {
+    method: 'POST', credentials: 'include', signal, headers: writeHeaders(true), body: JSON.stringify(target),
+  });
+  return ensureOk(response, '无法创建下载任务');
+}
+
+export async function readDownload(id: string, signal: AbortSignal): Promise<DownloadStatus> {
+  const response = await fetch(`/api/v1/downloads/${encodeURIComponent(id)}`, { credentials: 'include', signal });
+  return ensureOk(response, '无法查询下载进度');
+}
+
+export async function stopDownload(id: string): Promise<{ status: DownloadStatus['status'] }> {
+  const response = await fetch(`/api/v1/downloads/${encodeURIComponent(id)}`, {
+    method: 'DELETE', credentials: 'include', headers: writeHeaders(),
+  });
+  return ensureOk(response, '无法取消下载');
+}
+
+export type ArchiveAction = { kind: 'compress'; ids: string[] } | { kind: 'extract'; id: string };
+
+export async function organizeArchive(action: ArchiveAction, destination: {
+  locationId: string;
+  parentId: string | null;
+  name: string;
+  conflict: 'fail' | 'keepBoth';
+}, signal: AbortSignal): Promise<{ nodeId: string }> {
+  const url = action.kind === 'compress' ? '/api/v1/files/archive' : `/api/v1/files/${encodeURIComponent(action.id)}/extract`;
+  const payload = action.kind === 'compress' ? { ...destination, ids: action.ids } : destination;
+  const response = await fetch(url, {
+    method: 'POST', credentials: 'include', signal, headers: writeHeaders(true), body: JSON.stringify(payload),
+  });
+  return ensureOk(response, '无法整理 ZIP 归档');
 }
 
 export async function copyNode(

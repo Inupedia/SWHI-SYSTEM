@@ -21,6 +21,7 @@ import { storageHealth } from '../storage/health.js';
 
 import type { FileRevision } from '../storage/versions.js';
 import { publishManagedUpload } from '../storage/publish-upload.js';
+import type { TrackDownload } from './downloads.js';
 
 const NodesQuerySchema = z.object({
   locationId: z.string().max(80).optional(),
@@ -148,7 +149,8 @@ export function registerFileRoutes(
   pool: Pool,
   config: FileApiConfig,
   platformClient: PlatformAuthClient,
-  adapters: FileRouteAdapters
+  adapters: FileRouteAdapters,
+  trackDownload: TrackDownload
 ): void {
   // 1. List all authorized Enterprise Spaces & Storage Locations
   app.get('/api/v1/locations', async (request, reply) => {
@@ -774,10 +776,17 @@ export function registerFileRoutes(
       return sendError(reply, 400, 'INVALID_ID', 'Invalid file ID', request.id);
     }
 
-    const contentQuery = z.object({ version: z.coerce.number().int().positive().optional(), download: z.string().optional() })
+    const contentQuery = z.object({
+      version: z.coerce.number().int().positive().optional(), download: z.string().optional(), transfer: z.uuid().optional(),
+    })
       .safeParse(request.query);
     if (!contentQuery.success) return sendError(reply, 400, 'INVALID_VERSION', 'Invalid file version', request.id);
-    const { version } = contentQuery.data;
+    const { version, transfer } = contentQuery.data;
+    if (transfer && contentQuery.data.download !== '1') {
+      return sendError(reply, 400, 'VALIDATION_ERROR', 'Download task requires an attachment request', request.id);
+    }
+    const tracked = trackDownload(transfer, session.id, { kind: 'file', id, version }, request, reply);
+    if (!tracked) return;
     const required = version === undefined ? 'read' : 'write';
     const access = await checkNodeAccess(pool, session.user, id, required);
     if (!access.allowed || !access.node) {
@@ -825,7 +834,8 @@ export function registerFileRoutes(
         );
       }
 
-      const rangeHeader = request.headers.range;
+      const ifRange = request.headers['if-range'];
+      const rangeHeader = !ifRange || (etag && !etag.startsWith('W/') && ifRange === etag) ? request.headers.range : undefined;
       const parsedRange = parseHttpRangeHeader(rangeHeader, st.sizeBytes);
       if (parsedRange === 'invalid') {
         reply.header('Content-Range', `bytes */${st.sizeBytes}`);
@@ -870,7 +880,7 @@ export function registerFileRoutes(
         const current = await checkNodeAccess(pool, session.user, id, required);
         return current.allowed && current.node?.status === 'active';
       });
-      return reply.send(readRes.stream);
+      return reply.send(tracked.stream(readRes.stream, readRes.totalSize, readRes.start));
     } catch (err) {
       if (err instanceof StorageError) {
         return sendError(reply, err.statusCode, err.code, err.message, request.id);

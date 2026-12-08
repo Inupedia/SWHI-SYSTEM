@@ -492,6 +492,66 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
     expect((await completeUpload()).json()).toEqual(completed.json());
     expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(completed.json().nodeId) })).body).toBe('first part!');
 
+    const newDownload = () => app.inject({
+      method: 'POST', url: '/api/v1/downloads', headers: bob,
+      payload: { kind: 'file', id: completed.json().nodeId },
+    });
+    const downloadTask = await newDownload();
+    expect(downloadTask.statusCode, downloadTask.body).toBe(201);
+    const download = downloadTask.json();
+    const downloadState = `/api/v1/downloads/${download.id}`;
+    expect((await app.inject({ method: 'GET', headers: alice, url: downloadState })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', headers: alice, url: download.url })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', headers: bob, url: downloadState })).json().status).toBe('waiting');
+    const received = await app.inject({ method: 'GET', headers: bob, url: download.url });
+    expect(received.body).toBe('first part!');
+    expect((await app.inject({ method: 'GET', headers: bob, url: downloadState })).json()).toMatchObject({
+      status: 'complete', transferred: 11, total: 11,
+    });
+    const resumableDownload = (await newDownload()).json();
+    const partialHeaders = { ...bob, range: 'bytes=0-4', 'if-range': received.headers.etag };
+    expect((await app.inject({ method: 'GET', headers: partialHeaders, url: resumableDownload.url })).statusCode).toBe(206);
+    const rangeHeaders = { ...partialHeaders, range: 'bytes=5-' };
+    expect((await app.inject({ method: 'GET', headers: rangeHeaders, url: resumableDownload.url })).body).toBe(' part!');
+    expect((await app.inject({ method: 'GET', headers: bob, url: `/api/v1/downloads/${resumableDownload.id}` })).json().status).toBe('complete');
+    const canceled = (await newDownload()).json();
+    expect((await app.inject({ method: 'DELETE', headers: bob, url: `/api/v1/downloads/${canceled.id}` })).json().status).toBe('canceled');
+    expect((await app.inject({ method: 'GET', headers: bob, url: canceled.url })).statusCode).toBe(409);
+
+    const sourceFolder = await createFolder(bob, 'ZIP round trip', bobFolder);
+    await createFolder(bob, 'empty child', sourceFolder);
+    expect((await upload(bob, 'document.txt', '原始文件内容', sourceFolder)).statusCode).toBe(201);
+    const destination = { locationId: 'space.personal', parentId: bobFolder };
+    const compressed = await app.inject({
+      method: 'POST', url: '/api/v1/files/archive', headers: bob,
+      payload: { ...destination, ids: [sourceFolder], name: 'round-trip.zip' },
+    });
+    expect(compressed.statusCode, compressed.body).toBe(201);
+    const zipId = compressed.json().nodeId;
+    expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(zipId) })).rawPayload.subarray(0, 2).toString()).toBe('PK');
+    const extractPath = `/api/v1/files/${zipId}/extract`;
+    const output = { ...destination, name: 'extracted contents' };
+    expect((await app.inject({ method: 'POST', url: extractPath, headers: alice, payload: output })).statusCode).toBe(403);
+    const extracted = await app.inject({ method: 'POST', url: extractPath, headers: bob, payload: output });
+    expect(extracted.statusCode, extracted.body).toBe(201);
+    const childrenOf = async (parentId: string) => (await app.inject({
+      method: 'GET', url: `/api/v1/nodes?locationId=space.personal&parentId=${parentId}`, headers: bob,
+    })).json().items as { id: string; name: string; kind: string }[];
+    const [newFolder] = await childrenOf(extracted.json().nodeId);
+    expect(newFolder).toMatchObject({ name: 'ZIP round trip', kind: 'folder' });
+    const extractedFiles = await childrenOf(newFolder!.id);
+    expect(extractedFiles.map((entry) => entry.name).sort()).toEqual(['document.txt', 'empty child']);
+    const document = extractedFiles.find((entry) => entry.kind === 'file')!;
+    expect((await app.inject({ method: 'GET', headers: bob, url: contentPath(document.id) })).body).toBe('原始文件内容');
+    expect((await app.inject({ method: 'POST', url: extractPath, headers: bob, payload: output })).statusCode).toBe(409);
+    const invalid = await upload(bob, 'invalid.zip', 'A regular text file', bobFolder);
+    const rejected = await app.inject({
+      method: 'POST', url: `/api/v1/files/${invalid.json().node.id}/extract`, headers: bob,
+      payload: { ...destination, name: 'invalid output' },
+    });
+    expect(rejected.statusCode).toBe(422);
+    expect((await pool.query('SELECT count(*)::int AS pending FROM fs_pending_uploads')).rows[0]?.pending).toBe(0);
+
     const batchPath = path.join(config.externalNasRoot, 'batch-scan');
     await fsp.mkdir(batchPath);
     await Promise.all(Array.from({ length: 250 }, (_, index) => fsp.writeFile(path.join(batchPath, `entry-${index}.txt`), 'test', 'utf8')));

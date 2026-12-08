@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
 import { Button, Input } from '@swhi/system-ui';
 import { Download, Eye, Upload } from '@swhi/system-ui/icons';
-import { fetchFileVersions, getFileContentUrl, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
+import { fetchFileVersions, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { FileGlyph } from '../browser/FileGlyph';
 
@@ -16,11 +16,12 @@ const colors: Record<FileTag['color'], { label: string; swatch: string }> = {
   purple: { label: '紫色', swatch: '#9333ea' },
 };
 
-export function FileInspector({ node, location, onPreview, onVersionUpload, onChange }: {
+export function FileInspector({ node, location, onPreview, onVersionUpload, onVersionDownload, onChange }: {
   node: FileNode;
   location: string;
   onPreview: () => void;
   onVersionUpload: (file: File) => void;
+  onVersionDownload: (version: number) => void;
   onChange: () => Promise<void>;
 }) {
   const canVersion = node.capabilities.includes('version');
@@ -132,8 +133,8 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onCh
                 <div className="text-xs">V{revision.version} · {revision.authorLogin}</div>
                 <time className="text-xs text-muted-foreground">{new Date(revision.createdAt).toLocaleString('zh-CN')}</time>
                 <div className="flex flex-wrap gap-1">
-                  <Button variant="ghost" size="sm" asChild>
-                    <a href={getFileContentUrl(node.id, true, revision.version)} download><Download className="size-3" />下载</a>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => onVersionDownload(revision.version)}>
+                    <Download className="size-3" />下载
                   </Button>
                   {revision.version !== node.version && <Button type="button" variant="ghost" size="sm" disabled={busy}
                     onClick={() => void commit(() => restoreFileVersion(node.id, revision.version))}>恢复为新版本</Button>}

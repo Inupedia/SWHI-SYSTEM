@@ -13,6 +13,8 @@ import { registerOfficePreview } from './routes/previews.js';
 import { registerMoveRoutes } from './routes/moves.js';
 import { registerFolderShortcuts } from './routes/shortcuts.js';
 import { registerArchiveRoutes } from './routes/archives.js';
+import { registerZipExtraction } from './routes/unzip.js';
+import { registerDownloads } from './routes/downloads.js';
 import { registerCopyRoutes } from './routes/copies.js';
 import { registerShareRoutes } from './routes/shares.js';
 import { registerProviderRoutes } from './routes/providers.js';
@@ -71,13 +73,15 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   });
 
   registerAuthRoutes(app, pool, config, platformClient);
-  registerFileRoutes(app, pool, config, platformClient, adapters);
+  const trackDownload = registerDownloads(app, pool, config, platformClient);
+  registerFileRoutes(app, pool, config, platformClient, adapters, trackDownload);
   registerProviderRoutes(app, pool, config);
   registerShareRoutes(app, pool, config, platformClient);
   registerCopyRoutes(app, pool, config, platformClient);
   registerMoveRoutes(app, pool, config, platformClient);
   registerAttributeRoutes(app, pool, config, platformClient);
-  registerArchiveRoutes(app, pool, config, platformClient, adapters);
+  registerArchiveRoutes(app, pool, config, platformClient, adapters, trackDownload);
+  registerZipExtraction(app, pool, config, platformClient, adapters);
   registerFolderShortcuts(app, pool, config, platformClient);
   registerOfficePreview(app, pool, config, platformClient, adapters);
   registerResumableUploads(app, pool, config, platformClient, adapters.managed);

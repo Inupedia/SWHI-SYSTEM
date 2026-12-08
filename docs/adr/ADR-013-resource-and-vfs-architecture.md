@@ -19,3 +19,5 @@ InupediaOS / SWHI System requires an enterprise file and resource foundation bef
 - Office 只读预览由独立 LibreOffice 容器转换成 PDF。容器以非特权身份运行，关闭网络，使用临时配置和文件，仅经 Unix socket 从 Files API 接收经授权的文档。应用读取本地文件时不会自动将原件送入转换服务。
 - Files 下载与打印依赖 `sandbox.allowFileActions`。该字段仅允许受信任、严格跨源的 `files.workspace` 使用，宿主据此添加 `allow-downloads` 和 `allow-modals`。现有生产注册清单由 Platform API 迁移更新。
 - 断点续传服务用短事务维护上传位置、分片偏移和发布租约。分片校验权限后写入暂存区，合并和计算哈希脱离数据库事务，最终事务同时提交文件元数据和完成状态。
+- 下载直接交给浏览器保存。Files API 以会话和资源为边界跟踪发送字节，支持从传输中心终止服务端流。普通文件继续支持基于 ETag 校验的 HTTP Range；ZIP 流按实际发送字节报告进度。下载状态属于当前服务实例，服务重启后可重新发起任务。
+- 新建 ZIP 和解压均先以服务器生成的对象 ID 暂存数据。解压校验目录、字节数、CRC 和条目类型，使用随机范围读取 ZIP 文件。仅在复核当前会话、源文件和目标目录权限后，以一个事务发布文件层级。

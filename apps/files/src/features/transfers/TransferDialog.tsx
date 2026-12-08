@@ -1,9 +1,12 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui';
 import { formatBytes } from '../../file-handlers';
 import type { UploadTask } from './useUploads';
+import type { DownloadTask } from './useDownloads';
 
-const statusLabel: Record<UploadTask['status'], string> = {
-  queued: '等待上传',
+const statusLabel: Record<UploadTask['status'] | DownloadTask['status'], string> = {
+  queued: '排队中',
+  waiting: '等待浏览器开始下载',
+  downloading: '下载中',
   uploading: '上传中',
   complete: '已完成',
   canceled: '已取消',
@@ -11,53 +14,84 @@ const statusLabel: Record<UploadTask['status'], string> = {
   conflict: '目标目录已有同名项目',
 };
 
+interface TransferItem {
+  id: string;
+  label: string;
+  direction: '上传' | '下载';
+  status: UploadTask['status'] | DownloadTask['status'];
+  transferred: number;
+  total: number | null;
+  bytesPerSecond?: number;
+  error?: string;
+  onCancel: () => void;
+  onRetry: (keepBoth?: boolean) => void;
+}
+
+function TransferRow({ item }: { item: TransferItem }) {
+  const transferring = item.status === 'uploading' || item.status === 'downloading';
+  return (
+    <li className="space-y-1 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-medium" title={item.label}>{item.label}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{item.direction} · {statusLabel[item.status]}</span>
+      </div>
+      {transferring && (
+        <progress className="w-full" aria-label={`${item.label} ${item.direction}进度`}
+          value={item.total === null ? undefined : item.transferred} max={item.total || 1} />
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          {formatBytes(item.transferred)}
+          {item.total !== null && ` / ${formatBytes(item.total)}`}
+          {!!item.bytesPerSecond && transferring && ` · ${formatBytes(item.bytesPerSecond)}/秒`}
+        </span>
+        <div className="flex gap-1">
+          {(transferring || item.status === 'queued' || item.status === 'waiting' || item.status === 'conflict') &&
+            <Button type="button" variant="ghost" size="sm" onClick={item.onCancel}>{item.status === 'conflict' ? '跳过' : '取消'}</Button>}
+          {(item.status === 'failed' || item.status === 'canceled') &&
+            <Button type="button" variant="outline" size="sm" onClick={() => item.onRetry()}>重试</Button>}
+          {item.status === 'conflict' &&
+            <Button type="button" variant="outline" size="sm" onClick={() => item.onRetry(true)}>保留两者</Button>}
+        </div>
+      </div>
+      {item.error && item.status === 'failed' && <p className="text-xs text-danger">{item.error}</p>}
+    </li>
+  );
+}
+
 export function TransferDialog({
-  open, onOpenChange, tasks, onCancel, onRetry, onClear,
+  open, onOpenChange, uploads, downloads,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tasks: UploadTask[];
-  onCancel: (task: UploadTask) => void;
-  onRetry: (task: UploadTask, keepBoth?: boolean) => void;
-  onClear: () => void;
+  uploads: { tasks: UploadTask[]; cancel: (task: UploadTask) => void; retry: (task: UploadTask, keepBoth?: boolean) => void; clearFinished: () => void };
+  downloads: { tasks: DownloadTask[]; cancel: (task: DownloadTask) => void; retry: (task: DownloadTask) => void; clearFinished: () => void };
 }) {
-  const pending = tasks.filter((task) => task.status === 'queued' || task.status === 'uploading').length;
+  const items: TransferItem[] = [
+    ...uploads.tasks.map((task): TransferItem => ({
+      ...task, direction: '上传', total: task.sizeBytes, transferred: task.uploadedBytes,
+      onCancel: () => uploads.cancel(task), onRetry: (keepBoth) => uploads.retry(task, keepBoth),
+    })),
+    ...downloads.tasks.map((task): TransferItem => ({
+      ...task, direction: '下载', onCancel: () => downloads.cancel(task), onRetry: () => downloads.retry(task),
+    })),
+  ];
+  const pending = items.filter((task) => ['queued', 'waiting', 'downloading', 'uploading'].includes(task.status)).length;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>文件传输</DialogTitle>
-          <DialogDescription>{pending ? `${pending} 项待完成，最多同时上传 2 个文件` : '没有正在进行的上传'}</DialogDescription>
+          <DialogDescription aria-live="polite">{pending ? `${pending} 项正在传输或排队` : '没有正在进行的传输'}</DialogDescription>
         </DialogHeader>
         <ul className="max-h-[55vh] divide-y overflow-y-auto">
-          {tasks.map((item) => (
-            <li key={item.id} className="space-y-1 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium">{[...item.directories, item.file.name].join('/')}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{statusLabel[item.status]}</span>
-              </div>
-              {item.status === 'uploading' && (
-                <progress className="w-full" aria-label={`${item.file.name} 上传进度`} value={item.uploadedBytes} max={item.file.size || 1} />
-              )}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {formatBytes(item.uploadedBytes)} / {formatBytes(item.file.size)}
-                </span>
-                <div className="flex gap-1">
-                  {(item.status === 'queued' || item.status === 'uploading' || item.status === 'conflict') &&
-                    <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(item)}>{item.status === 'conflict' ? '跳过' : '取消'}</Button>}
-                  {(item.status === 'failed' || item.status === 'canceled') &&
-                    <Button type="button" variant="outline" size="sm" onClick={() => onRetry(item)}>重试</Button>}
-                  {item.status === 'conflict' &&
-                    <Button type="button" variant="outline" size="sm" onClick={() => onRetry(item, true)}>保留两者</Button>}
-                </div>
-              </div>
-              {item.error && item.status === 'failed' && <p className="text-xs text-danger">{item.error}</p>}
-            </li>
-          ))}
+          {items.map((item) => <TransferRow key={item.id} item={item} />)}
         </ul>
-        {tasks.some((item) => item.status === 'complete' || item.status === 'canceled') &&
-          <Button type="button" variant="outline" className="justify-self-end" onClick={onClear}>清理已结束</Button>}
+        {items.some((item) => item.status === 'complete' || item.status === 'canceled') &&
+          <Button type="button" variant="outline" className="justify-self-end" onClick={() => {
+            uploads.clearFinished();
+            downloads.clearFinished();
+          }}>清理已结束</Button>}
       </DialogContent>
     </Dialog>
   );

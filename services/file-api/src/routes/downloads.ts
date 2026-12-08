@@ -1,0 +1,181 @@
+import { randomUUID } from 'node:crypto';
+import { pipeline, Transform, type Readable } from 'node:stream';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
+import { checkNodeAccess } from '../auth/scope.js';
+import { requireFileSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
+import type { FileApiConfig } from '../config/env.js';
+
+const targetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('file'), id: z.uuid(), version: z.number().int().positive().optional() }),
+  z.object({ kind: z.literal('archive'), ids: z.array(z.uuid()).min(1).max(100) }),
+]);
+type Target = z.infer<typeof targetSchema>;
+type State = 'waiting' | 'downloading' | 'complete' | 'canceled' | 'failed';
+
+interface Download {
+  sessionId: string;
+  target: Target;
+  status: State;
+  transferred: number;
+  total: number | null;
+  updated: number;
+  failure?: number;
+  stop?: () => void;
+}
+
+function route(target: Target, downloadId: string): string {
+  const query = new URLSearchParams({ transfer: downloadId });
+  if (target.kind === 'archive') {
+    query.set('ids', target.ids.join(','));
+    return `/api/v1/files/archive?${query}`;
+  }
+  query.set('download', '1');
+  if (target.version) query.set('version', String(target.version));
+  return `/api/v1/files/${target.id}/content?${query}`;
+}
+
+function matches(left: Target, right: Target): boolean {
+  if (left.kind === 'file' && right.kind === 'file') return left.id === right.id && left.version === right.version;
+  return left.kind === 'archive' && right.kind === 'archive' && left.ids.join(',') === right.ids.join(',');
+}
+
+export type TrackDownload = (
+  id: string | undefined, sessionId: string, target: Target, request: FastifyRequest, reply: FastifyReply,
+) => false | { stream: (source: Readable, total: number | null, offset?: number) => Readable };
+
+export function registerDownloads(
+  app: FastifyInstance, pool: Pool, config: FileApiConfig, platformClient: PlatformAuthClient,
+): TrackDownload {
+  const tasks = new Map<string, Download>();
+  const idleLimit = 6 * 60 * 1000;
+  const resultLimit = 20 * 60 * 1000;
+
+  function prune() {
+    const now = Date.now();
+    for (const [id, task] of tasks) {
+      if (task.status === 'downloading' && task.updated + idleLimit < now) task.stop?.();
+      if (task.status === 'waiting' && task.updated + 20_000 < now) {
+        task.status = 'failed';
+        task.updated = now;
+      }
+      if (task.status !== 'downloading' && task.updated + resultLimit < now) tasks.delete(id);
+    }
+  }
+
+  app.post('/api/v1/downloads', async (request, reply) => {
+    if (!verifyTrustedOrigin(request, reply, config)) return;
+    const session = await requireFileSession(request, reply, pool, config, platformClient);
+    if (!session) return;
+    const result = targetSchema.safeParse(request.body);
+    if (!result.success) return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid download request', request.id);
+    const target = result.data;
+    if (target.kind === 'archive') target.ids = [...new Set(target.ids)];
+    for (const id of target.kind === 'file' ? [target.id] : target.ids) {
+      const access = await checkNodeAccess(pool, session.user, id,
+        target.kind === 'file' && target.version ? 'write' : 'read');
+      if (access.node?.status !== 'active') {
+        return sendError(reply, access.reason === 'FORBIDDEN' ? 403 : 404, access.reason ?? 'NOT_FOUND', 'Download source is unavailable', request.id);
+      }
+    }
+    prune();
+    const active = [...tasks.values()].filter((task) => task.sessionId === session.id &&
+      (task.status === 'waiting' || task.status === 'downloading')).length;
+    if (tasks.size >= 1000 || active >= 4) {
+      return sendError(reply, 429, 'TOO_MANY_DOWNLOADS', 'Too many downloads are in progress', request.id);
+    }
+    const id = randomUUID();
+    tasks.set(id, { sessionId: session.id, target, status: 'waiting', transferred: 0, total: null, updated: Date.now() });
+    return reply.code(201).send({ id, url: route(target, id) });
+  });
+
+  const find = async (request: FastifyRequest, reply: FastifyReply) => {
+    const session = await requireFileSession(request, reply, pool, config, platformClient);
+    if (!session) return undefined;
+    prune();
+    const id = (request.params as { id?: string }).id;
+    const task = id ? tasks.get(id) : undefined;
+    if (task?.sessionId === session.id) return task;
+    sendError(reply, 404, 'DOWNLOAD_EXPIRED', 'Download task is unavailable', request.id);
+    return undefined;
+  };
+
+  app.get('/api/v1/downloads/:id', async (request, reply) => {
+    const task = await find(request, reply);
+    if (task) return { status: task.status, transferred: task.transferred, total: task.total, failure: task.failure };
+  });
+
+  app.delete('/api/v1/downloads/:id', async (request, reply) => {
+    if (!verifyTrustedOrigin(request, reply, config)) return;
+    const task = await find(request, reply);
+    if (!task) return;
+    if (task.status !== 'complete') {
+      task.status = 'canceled';
+      task.updated = Date.now();
+      task.stop?.();
+    }
+    return { status: task.status };
+  });
+
+  const timer = setInterval(prune, 30_000).unref();
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+    for (const task of tasks.values()) task.stop?.();
+  });
+
+  return (id, sessionId, target, request, reply) => {
+    if (!id) return { stream: (source) => source };
+    const task = tasks.get(id);
+    if (!task || task.sessionId !== sessionId || !matches(task.target, target)) {
+      sendError(reply, 404, 'DOWNLOAD_EXPIRED', 'Download task is unavailable', request.id);
+      return false;
+    }
+    if (request.method === 'HEAD') return { stream: (source) => source };
+    if (task.status !== 'waiting' && !(task.status === 'failed' && target.kind === 'file' && request.headers.range)) {
+      sendError(reply, 409, 'DOWNLOAD_ALREADY_STARTED', 'Download task is already in use', request.id);
+      return false;
+    }
+
+    task.status = 'downloading';
+    task.updated = Date.now();
+    task.failure = undefined;
+    task.stop = () => reply.raw.destroy();
+    let finished = false;
+    const finish = (completed: boolean) => {
+      if (finished) return;
+      finished = true;
+      task.stop = undefined;
+      task.updated = Date.now();
+      if (task.status !== 'downloading') return;
+      const allBytes = task.total === null || task.transferred >= task.total;
+      task.status = completed && allBytes && reply.statusCode < 400 ? 'complete' : 'failed';
+      task.failure = reply.statusCode >= 400 ? reply.statusCode : undefined;
+    };
+    reply.raw.once('finish', () => finish(true));
+    reply.raw.once('close', () => finish(false));
+
+    return {
+      stream(source, total, offset = 0) {
+        if (reply.raw.destroyed) {
+          source.destroy();
+          return source;
+        }
+        task.total = total;
+        task.transferred = offset;
+        const meter = new Transform({
+          transform(chunk: Buffer, _encoding, done) {
+            task.transferred += chunk.byteLength;
+            task.updated = Date.now();
+            done(null, chunk);
+          },
+        });
+        task.stop = () => meter.destroy(new Error('Download stopped'));
+        reply.raw.once('close', () => meter.destroy());
+        pipeline(source, meter, () => {});
+        return meter;
+      },
+    };
+  };
+}
