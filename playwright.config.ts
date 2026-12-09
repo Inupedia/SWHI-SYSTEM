@@ -24,6 +24,10 @@ export default defineConfig({
       maxDiffPixelRatio: 0.02,
     },
   },
+  // Never auto-write snapshots: on CI Playwright otherwise defaults to "missing",
+  // which would silently create baselines instead of comparing them. Updating is
+  // always an explicit `--update-snapshots` run.
+  updateSnapshots: 'none',
   // Visual baselines are per platform: font rasterisation and scrollbars differ
   // between macOS and the Linux CI image. Platforms without committed baselines
   // skip the visual matrix instead of failing (see tests/e2e/visual.e2e.spec.ts).
