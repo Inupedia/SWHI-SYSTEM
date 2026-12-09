@@ -46,7 +46,7 @@ import { FormField } from '@swhi/system-ui/patterns/form'
 import { DatePicker } from '@swhi/system-ui/ui/date-picker'
 import { Input } from '@swhi/system-ui/ui/input'
 import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Progress } from '@swhi/system-ui/ui/progress'
+import { TaskProgress } from '@swhi/system-ui/patterns/domain'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
 import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import {
@@ -562,7 +562,7 @@ export function Commercial() {
                               </small>
                             ))}
                             {basis.reviewNote && (
-                              <small className="block text-supporting leading-relaxed text-muted-foreground">最近核对：{basis.reviewNote}</small>
+                              <small className="block text-balance text-supporting leading-relaxed text-muted-foreground">最近核对：{basis.reviewNote}</small>
                             )}
                           </div>
                           <div className="flex flex-col items-start gap-1.5 md:items-end md:text-right">
@@ -1449,7 +1449,7 @@ export function Outsourcing() {
 
       <div className="flex shrink-0 items-center gap-2 px-0.5 text-supporting text-muted-foreground">
         <ShieldCheck size={14} className="shrink-0" aria-hidden="true" />
-        <span>验收通过不代表结算或付款；供方信用结果仍归采购系统维护。</span>
+        <span className="text-pretty">验收通过不代表结算或付款；供方信用结果仍归采购系统维护。</span>
       </div>
 
 
@@ -1696,10 +1696,10 @@ export function Outsourcing() {
               <div className="border-b border-border p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <p className="font-mono text-supporting text-muted-foreground">
-                      {selected.id} · {disciplines.find((item) => item.id === selected.disciplineId)?.name} 专业
+                    <p className="text-supporting text-muted-foreground">
+                      {disciplines.find((item) => item.id === selected.disciplineId)?.name ?? '未指定'} 专业
                     </p>
-                    <h2 className="text-detail-title font-semibold wrap-anywhere text-foreground">{selected.name}</h2>
+                    <h2 className="text-balance text-detail-title font-semibold text-foreground">{selected.name}</h2>
                     <p className="max-w-3xl text-supporting leading-relaxed text-muted-foreground">{selected.scope}</p>
                   </div>
                   <Status value={selected.status} />
@@ -1719,23 +1719,17 @@ export function Outsourcing() {
                 <KeyValue label="合同引用">{selected.contractRef || '待归口核对'}</KeyValue>
               </dl>
 
-              <div className="space-y-1.5 border-b border-border px-4 py-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-supporting text-muted-foreground">执行进度</span>
-                  <strong className="tabular text-body font-semibold text-foreground">{selected.progress}%</strong>
-                </div>
-                <Progress
-                  value={selected.progress}
-                  className="h-2"
-                  aria-label="外协执行进度"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={selected.progress}
-                />
-                <small className="block text-supporting leading-relaxed text-muted-foreground">
-                  更新进度按版本留痕；到 100% 仍需提交实际完成量和成果进行验收。
-                </small>
-              </div>
+              <TaskProgress
+                className="border-b border-border px-4 py-4"
+                value={selected.progress}
+                label="执行进度"
+                ariaLabel="外协执行进度"
+                detail={(
+                  <span className="block leading-relaxed">
+                    更新进度按版本留痕；到 100% 仍需提交实际完成量和成果进行验收。
+                  </span>
+                )}
+              />
 
               <div className="space-y-3 p-4">
                 {['需求草稿', '需求退回'].includes(selected.status) && isLead && (

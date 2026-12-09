@@ -8,6 +8,7 @@ import {
   RecordListRow,
   RecordTableLink,
   RecordTableRow,
+  onTableViewportKeyDown,
   RecordTable,
   WorkspaceSearch,
   WorkspaceToolbar,
@@ -45,16 +46,15 @@ import {
   SegmentedControl,
   Select,
   SelectControl,
-  Status,
   ToneBadge,
 } from '@swhi/system-ui/patterns/patterns'
+import { ProjectPhase, ProjectStatus, TaskProgress } from '@swhi/system-ui/patterns/domain'
 import { SavedViews } from '@/components/SavedViews'
 import { dateText, stagePath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
 import type { ProjectQuery } from '@/types/domain'
 import { Button } from '@swhi/system-ui/ui/button'
-import { Progress } from '@swhi/system-ui/ui/progress'
 import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
   TableBody,
@@ -644,6 +644,7 @@ export function Projects() {
             role: 'region',
             'aria-label': '授权项目结果',
             tabIndex: 0,
+            onKeyDown: onTableViewportKeyDown,
           }}
         >
           {listLoading && !list.ids.length ? (
@@ -662,7 +663,7 @@ export function Projects() {
                                   <ProjectTypeIcon type={project.type} size={14} />
                                   {project.type}
                                 </span>
-                                <Status value={project.status} />
+                                <ProjectStatus value={project.status} />
                               </div>
                               <Link
                                 data-row-action
@@ -680,9 +681,8 @@ export function Projects() {
 
                               <div className="mt-3 rounded-xl bg-surface-secondary p-3">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
                                   <span className="text-supporting text-muted-foreground">当前阶段</span>
-                                  <strong className="text-control font-semibold text-foreground">{stage.name}</strong>
+                                  <ProjectPhase name={stage.name} current />
                                 </div>
                                 <p className="mt-1 text-supporting text-muted-foreground">
                                   {planRoot?.startDate ?? stage.start} — {planRoot?.endDate ?? stage.end} ·{' '}
@@ -690,29 +690,19 @@ export function Projects() {
                                 </p>
                               </div>
 
-                              <div className="mt-3 space-y-1.5">
-                                <div className="flex items-center justify-between text-supporting">
-                                  <span className="text-muted-foreground">阶段任务完成率</span>
-                                  <strong className="tabular text-foreground">
-                                    {summary.rate === null ? '无任务' : `${summary.rate}%`}
-                                  </strong>
-                                </div>
-                                <Progress
-                                  value={summary.rate ?? 0}
-                                  className="h-1.5"
-                                  aria-label={
-                                    summary.rate === null
-                                      ? '当前阶段没有任务'
-                                      : `当前阶段任务完成 ${summary.rate}%`
-                                  }
-                                />
-                                <div className="flex items-center justify-between text-supporting text-muted-foreground">
-                                  <span>
-                                    {summary.done} / {summary.total} 项已完成
+                              <TaskProgress
+                                className="mt-3"
+                                value={summary.rate}
+                                label="阶段任务完成率"
+                                emptyLabel="无任务"
+                                ariaLabel={summary.rate === null ? '当前阶段没有任务' : `当前阶段任务完成 ${summary.rate}%`}
+                                detail={(
+                                  <span className="flex items-center justify-between gap-2">
+                                    <span>{summary.done} / {summary.total} 项已完成</span>
+                                    <span>叶任务统计</span>
                                   </span>
-                                  <span>叶任务统计</span>
-                                </div>
-                              </div>
+                                )}
+                              />
 
                               <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border/80 pt-3">
                                 <KeyValue label="项目设总">{lead?.name ?? '待任命'}</KeyValue>
@@ -765,7 +755,7 @@ export function Projects() {
                               >
                                 <PageTransitionShared name={`project-title-${project.id}-${view}`}>{project.name}</PageTransitionShared>
                               </Link>
-                              <Status value={project.status} />
+                              <ProjectStatus value={project.status} />
                             </div>
                             <p className="mt-1 text-supporting wrap-anywhere text-muted-foreground">
                               {project.code} · {project.type} · {project.region}
@@ -773,25 +763,19 @@ export function Projects() {
                             </p>
                           </div>
                         </div>
-                        <div className="min-w-0 space-y-1">
+                        <div className="col-span-2 min-w-0 space-y-1 @min-[52rem]:col-span-1">
                           <p className="text-supporting text-muted-foreground">当前阶段</p>
-                          <p className="text-control font-medium wrap-anywhere text-foreground">{stage.name}</p>
-                          <p className="text-supporting text-muted-foreground">
+                          <ProjectPhase name={stage.name} current />
+                          <p className="text-supporting tabular text-muted-foreground">
                             {planRoot?.startDate ?? stage.start} — {planRoot?.endDate ?? stage.end}
                           </p>
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center justify-between gap-2 text-supporting">
-                            <span className="text-muted-foreground">任务完成</span>
-                            <strong className="tabular text-foreground">
-                              {summary.rate === null ? '—' : `${summary.rate}%`}
-                            </strong>
-                          </div>
-                          <Progress value={summary.rate ?? 0} className="mt-1 h-1" aria-hidden="true" />
-                          <p className="mt-1 text-supporting text-muted-foreground">
-                            {summary.done} / {summary.total} 项
-                          </p>
-                        </div>
+                        <TaskProgress
+                          className="col-span-2 @min-[52rem]:col-span-1"
+                          value={summary.rate}
+                          label="任务完成"
+                          detail={<span>{summary.done} / {summary.total} 项</span>}
+                        />
                         <div className="col-span-2 min-w-0 space-y-1 @min-[52rem]:col-span-1">
                           <p className="text-supporting text-muted-foreground">项目设总 · 下个节点</p>
                           <p className="text-control font-medium wrap-anywhere text-foreground">
@@ -884,7 +868,7 @@ export function Projects() {
                               ) : null}
                             </TableCell>
                             <TableCell>
-                              <Status value={project.status} />
+                              <ProjectStatus value={project.status} />
                             </TableCell>
                             <TableCell className="pr-3 text-right">
                               <Button
@@ -962,7 +946,7 @@ export function Projects() {
             </Button>
           }
         >
-          <Status value={previewProject.project.status} />
+          <ProjectStatus value={previewProject.project.status} />
           <dl className="mt-4 grid gap-4">
             <KeyValue label="当前阶段">{previewProject.stage.name}</KeyValue>
             <KeyValue label="项目设总">{previewProject.lead?.name ?? '待任命'}</KeyValue>

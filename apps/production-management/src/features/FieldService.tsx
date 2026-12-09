@@ -170,7 +170,7 @@ export function FieldService() {
             ) : null}
       </PageHeader>
 
-      <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
+      <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <MetricCard compact
           label="未关闭问题"
           value={issues.filter((item) => item.status !== '已关闭').length}
@@ -395,8 +395,8 @@ export function FieldService() {
                         <p className="text-supporting text-muted-foreground">
                           {issue.issueNo} · {disciplineById.get(issue.disciplineId)} · 期限 {issue.dueDate}
                         </p>
-                        <h2 className="text-section-title font-semibold leading-snug text-foreground">{issue.title}</h2>
-                        <p className="max-w-3xl text-control leading-relaxed text-muted-foreground">{issue.description}</p>
+                        <h2 className="text-balance text-section-title font-semibold leading-snug text-foreground">{issue.title}</h2>
+                        <p className="max-w-3xl text-balance text-control leading-relaxed text-muted-foreground">{issue.description}</p>
                       </div>
                       <Status value={issue.status} />
                     </div>
@@ -447,9 +447,7 @@ export function FieldService() {
                           level={3}
                           title="关联设计变更"
                           actions={
-                            <ToneBadge tone={issueChange.status === '已通过校审' ? 'success' : 'warning'}>
-                              {issueChange.status}
-                            </ToneBadge>
+                            <Status value={issueChange.status} />
                           }
                         />
                         <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

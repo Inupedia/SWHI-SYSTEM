@@ -17,21 +17,37 @@
   --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(247, 248, 250, 0.78));
   --swhi-window-surface: var(--swhi-shell-window-surface, rgba(244, 246, 250, 0.8));
   --swhi-window-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(227, 230, 238, 0.92);
+  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(255, 255, 255, 0.8));
+  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.56));
+  --swhi-widget-shadow-fallback:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px -6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  --swhi-widget-shadow: var(--swhi-shell-widget-shadow, var(--swhi-widget-shadow-fallback));
+  --swhi-widget-blur: var(--swhi-shell-widget-blur, 26px);
   --swhi-traffic-red: #ff5f57;
   --swhi-traffic-yellow: #ffbd2e;
   --swhi-traffic-green: #28c840;
   --swhi-traffic-inactive: rgba(148, 163, 184, 0.55);
+  --swhi-traffic-glyph: #3d2914;
 
-  /* Z-index Hierarchy (OverlayManager contract) */
+  /* Paint order. Core window order stays in System Core; these values match the shell classes. */
   --z-wallpaper: 0;
   --z-widgets: 10;
   --z-windows-base: 20;
   --z-menubar: 500;
-  --z-dock: 520;
+  --z-notice: 540;
+  --z-settings: 560;
   --z-launchpad: 600;
+  --z-dock-reveal: 610;
+  --z-dock: 620;
   --z-spotlight: 650;
+  --z-widget-gallery: 660;
   --z-panel: 680;
-  --z-dialog: 750;
+  --z-banner: 690;
+  --z-dialog: 860;
+  --z-popover: 880;
+  --z-tooltip: 890;
   --z-lock: 900;
 }
 
@@ -48,6 +64,14 @@
   --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(21, 25, 34, 0.78));
   --swhi-window-surface: var(--swhi-shell-window-surface, rgba(18, 21, 29, 0.8));
   --swhi-window-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(24, 28, 38, 0.72));
+  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.11));
+  --swhi-widget-shadow-fallback:
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 14px 30px -10px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --swhi-widget-shadow: var(--swhi-shell-widget-shadow, var(--swhi-widget-shadow-fallback));
+  --swhi-widget-blur: var(--swhi-shell-widget-blur, 26px);
   --swhi-traffic-inactive: rgba(255, 255, 255, 0.22);
 }
 
@@ -55,6 +79,13 @@
   background: var(--swhi-menubar-bg);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   backdrop-filter: blur(28px) saturate(180%);
+  isolation: isolate;
+}
+
+.swhi-dock-glass {
+  background: var(--swhi-dock-bg);
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  backdrop-filter: blur(36px) saturate(190%);
   isolation: isolate;
 }
 
@@ -72,16 +103,13 @@
 }
 
 .swhi-widget-glass {
-  background: rgba(255, 255, 255, 0.8);
-  -webkit-backdrop-filter: blur(26px) saturate(175%);
-  backdrop-filter: blur(26px) saturate(175%);
+  background: var(--swhi-widget-bg);
+  -webkit-backdrop-filter: blur(var(--swhi-widget-blur)) saturate(175%);
+  backdrop-filter: blur(var(--swhi-widget-blur)) saturate(175%);
   isolation: isolate;
   backface-visibility: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.56);
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 8px 24px -6px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  border: 1px solid var(--swhi-widget-border);
+  box-shadow: var(--swhi-widget-shadow);
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 220ms ease,
@@ -90,29 +118,9 @@
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.dark .swhi-widget-glass {
-  background: rgba(24, 28, 38, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    0 2px 6px rgba(0, 0, 0, 0.22),
-    0 14px 30px -10px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .swhi-widget-glass[data-interactive='true']:hover {
     transform: translateY(-2px);
-    box-shadow:
-      0 2px 6px rgba(15, 23, 42, 0.08),
-      0 14px 32px -8px rgba(15, 23, 42, 0.2),
-      inset 0 1px 0 rgba(255, 255, 255, 0.72);
-  }
-
-  .dark .swhi-widget-glass[data-interactive='true']:hover {
-    box-shadow:
-      0 4px 10px rgba(0, 0, 0, 0.28),
-      0 18px 38px -10px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 }
 
@@ -153,7 +161,14 @@ html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-menub
   backdrop-filter: blur(14px) saturate(120%);
 }
 
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-dock-glass {
+  background: color-mix(in oklab, var(--background) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+}
+
 html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass,
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-widget-glass,
 html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass-strong {
   background: color-mix(in oklab, var(--popover) 92%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
@@ -179,6 +194,14 @@ html[data-material="solid"] .swhi-glass-strong,
   border-color: var(--border) !important;
 }
 
+html[data-material="solid"] .swhi-dock-glass,
+.swhi-reduce-transparency .swhi-dock-glass {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--popover) !important;
+  border-color: var(--border) !important;
+}
+
 html[data-material="solid"] .swhi-window-glass,
 .swhi-reduce-transparency .swhi-window-glass {
   -webkit-backdrop-filter: none !important;
@@ -192,6 +215,17 @@ html[data-material="solid"] .swhi-window-glass,
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
+}
+
+.swhi-traffic-glyph {
+  color: var(--swhi-traffic-glyph);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.group\/lights:hover .swhi-traffic-glyph,
+.group\/lights:focus-within .swhi-traffic-glyph {
+  opacity: 1;
 }
 
 .swhi-focus-ring:focus-visible {

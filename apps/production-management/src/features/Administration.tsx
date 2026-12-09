@@ -205,17 +205,19 @@ export function SystemAdministration() {
 
       {!isAdmin && !canAudit ? (
         <Panel className="shrink-0 p-4">
-          <div className="flex flex-wrap items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
-              <ShieldCheck size={22} aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1 space-y-1">
-              <h2 className="text-body font-semibold text-foreground">无配置或审计访问权限</h2>
-              <p className="max-w-3xl text-control leading-relaxed text-muted-foreground">
-                当前演示身份不在已发布的技术管理员或审计人员范围。此提示只演示前端边界，真实授权必须由服务端校验。
-              </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
+                <ShieldCheck size={22} aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h2 className="text-balance text-body font-semibold text-foreground">无配置或审计访问权限</h2>
+                <p className="max-w-3xl text-balance text-control leading-relaxed text-muted-foreground">
+                  当前演示身份不在已发布的技术管理员或审计人员范围。此提示只演示前端边界，真实授权必须由服务端校验。
+                </p>
+              </div>
             </div>
-            <Button asChild variant="outline" size="sm" className="h-9">
+            <Button asChild variant="outline" size="sm" className="h-9 self-start">
               <Link to="/workbench">返回我的工作台</Link>
             </Button>
           </div>

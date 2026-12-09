@@ -50,6 +50,12 @@
   --color-info-soft: var(--info-soft);
   --color-neutral: var(--neutral);
   --color-neutral-soft: var(--neutral-soft);
+  --color-domain-water: var(--domain-water);
+  --color-domain-hydro: var(--domain-hydro);
+  --color-domain-watch: var(--domain-watch);
+  --color-domain-warning: var(--domain-warning);
+  --color-domain-emergency: var(--domain-emergency);
+  --color-domain-gis: var(--domain-gis);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -86,6 +92,9 @@
 
 @theme {
   --spacing: 0.25rem;
+  --text-display: 2rem;
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.02em;
   --text-page-title: 1.625rem;
   --text-page-title--line-height: 1.3;
   --text-detail-title: 1.125rem;
@@ -98,6 +107,9 @@
   --text-control--line-height: 1.5;
   --text-supporting: 0.75rem;
   --text-supporting--line-height: 1.5;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.45;
+  --text-caption--letter-spacing: 0.01em;
   --text-metric: 1.75rem;
   --text-metric--line-height: 1.2;
 
@@ -121,6 +133,9 @@
 
   --radius: 12px;
   --control-height: 2.5rem;
+  --z-dialog: 860;
+  --z-popover: 880;
+  --z-tooltip: 890;
   --motion-highlight: var(--swhi-color-motion-highlight, #7ec8ff);
 
   /* shadcn/ui Adapter Layer mapped from stable `--swhi-*` Semantic Tokens */
@@ -162,6 +177,12 @@
   --info-soft: var(--swhi-color-status-info-soft, #ecf3ff);
   --neutral: var(--swhi-color-status-neutral, #4f5665);
   --neutral-soft: var(--swhi-color-status-neutral-soft, #eef0f5);
+  --domain-water: var(--swhi-color-domain-water, #0284c7);
+  --domain-hydro: var(--swhi-color-domain-hydro-normal, #15803d);
+  --domain-watch: var(--swhi-color-domain-flood-watch, #ca8a04);
+  --domain-warning: var(--swhi-color-domain-flood-warning, #ea580c);
+  --domain-emergency: var(--swhi-color-domain-flood-emergency, #dc2626);
+  --domain-gis: var(--swhi-color-domain-gis-selected, #0284c7);
 
   --chart-1: var(--swhi-color-chart-1, #0a5fd6);
   --chart-2: var(--swhi-color-chart-2, #0f766e);
@@ -227,6 +248,12 @@
   --info-soft: var(--swhi-color-status-info-soft, rgba(59, 130, 246, 0.16));
   --neutral: var(--swhi-color-status-neutral, #9ca3af);
   --neutral-soft: var(--swhi-color-status-neutral-soft, rgba(148, 163, 184, 0.14));
+  --domain-water: var(--swhi-color-domain-water, #38bdf8);
+  --domain-hydro: var(--swhi-color-domain-hydro-normal, #4ade80);
+  --domain-watch: var(--swhi-color-domain-flood-watch, #facc15);
+  --domain-warning: var(--swhi-color-domain-flood-warning, #fb923c);
+  --domain-emergency: var(--swhi-color-domain-flood-emergency, #f87171);
+  --domain-gis: var(--swhi-color-domain-gis-selected, #38bdf8);
 
   --chart-1: var(--swhi-color-chart-1, #4d97ff);
   --chart-2: var(--swhi-color-chart-2, #2dd4bf);
@@ -477,6 +504,19 @@ html[data-high-contrast="true"] .surface-frame {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* User preference from Appearance. Apps load theme.css and do not load desktop glass. */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after,
+.swhi-reduce-motion *,
+.swhi-reduce-motion *::before,
+.swhi-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 

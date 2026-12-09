@@ -23,7 +23,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({
     <div
       data-testid="app-action-bar"
       className={cn(
-        'flex h-12 items-center justify-between gap-3 border-t border-border bg-card/95 px-4 text-xs backdrop-blur-md',
+        'flex h-12 items-center justify-between gap-3 border-t border-border bg-card/95 px-4 text-caption backdrop-blur-md',
         className
       )}
     >
@@ -31,9 +31,9 @@ export const ActionBar: React.FC<ActionBarProps> = ({
         {dirty && (
           <span
             data-testid="action-bar-dirty-badge"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-300"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-caption font-medium text-warning"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
             {dirtyLabel}
           </span>
         )}

@@ -1,153 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { hashPassword } from '../../services/platform-api/dist/auth/crypto.js';
-import { createDbPool } from '../../services/platform-api/dist/db/pool.js';
-import { assertIsolatedTestDatabaseUrl } from '../../services/platform-api/dist/db/test-db-guard.js';
-import { runMigrations } from '../../services/platform-api/dist/scripts/migrate.js';
-
-const MIGRATION_URL =
-  process.env.DATABASE_MIGRATION_URL ||
-  'postgresql://swhi_migrator:swhi_dev_migrator_password@127.0.0.1:54329/swhi_system_test';
+import {
+  ALICE_LOGIN,
+  ALICE_PASS,
+  BOB_LOGIN,
+  BOB_PASS,
+  loginAs,
+  revokeAliceAppGrant,
+  seedE2eDatabase,
+} from './support/harness';
 
 const SCREENSHOT_DIR = path.resolve(process.env.SWHI_E2E_SCREENSHOT_DIR || 'docs/sprints/s7-screenshots');
 
-const ALICE_LOGIN = 'e2e.alice';
-const ALICE_PASS = 'AliceE2eStrong!2026';
-const BOB_LOGIN = 'e2e.bob';
-const BOB_PASS = 'BobE2eStrong!2026';
-
-async function revokeAliceAppGrant(appId: string) {
-  assertIsolatedTestDatabaseUrl(MIGRATION_URL, 'DATABASE_MIGRATION_URL');
-  const client = createDbPool(MIGRATION_URL);
-  try {
-    await client.query(
-      `DELETE FROM app_grants g
-       USING users u
-       WHERE g.user_id = u.id AND u.login = $1 AND g.app_id = $2`,
-      [ALICE_LOGIN, appId]
-    );
-  } finally {
-    await client.end();
-  }
-}
-
-async function seedE2eDatabase() {
-  assertIsolatedTestDatabaseUrl(MIGRATION_URL, 'DATABASE_MIGRATION_URL');
-  await runMigrations(MIGRATION_URL);
-  const client = createDbPool(MIGRATION_URL);
-  try {
-    await client.query(
-      `TRUNCATE TABLE notifications, user_preferences, app_grants, apps, sessions, user_roles, audit_events, users CASCADE`
-    );
-
-    const aliceHash = await hashPassword(ALICE_PASS);
-    const bobHash = await hashPassword(BOB_PASS);
-
-    const aliceIns = await client.query<{ id: string }>(
-      `INSERT INTO users (login, display_name, password_hash, status) VALUES ($1, '张敏', $2, 'active') RETURNING id`,
-      [ALICE_LOGIN, aliceHash]
-    );
-    const bobIns = await client.query<{ id: string }>(
-      `INSERT INTO users (login, display_name, password_hash, status) VALUES ($1, '李明', $2, 'active') RETURNING id`,
-      [BOB_LOGIN, bobHash]
-    );
-
-    const aliceId = aliceIns.rows[0]!.id;
-    const bobId = bobIns.rows[0]!.id;
-
-    await client.query(
-      `INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'employee'), ($2, 'employee')`,
-      [aliceId, bobId]
-    );
-
-    // Register two test apps in test DB: normal independent-origin SDK test app & fault-injected hang app
-    const sdkAppManifest = {
-      schemaVersion: 1,
-      id: 'example.sdk-test',
-      version: '0.1.0',
-      name: 'SDK 验证应用',
-      description: '独立 origin 协议验证工作台',
-      aliases: ['sdk', 'yanzheng', 'test'],
-      icon: 'icon:terminal',
-      accentColor: '#0ea5e9',
-      category: 'testing',
-      trustMode: 'trusted_internal',
-      entry: 'http://127.0.0.1:5174/',
-      allowedOrigins: ['http://127.0.0.1:5174'],
-      defaultRoute: '/',
-      window: {
-        defaultMode: 'normal',
-        defaultWidth: 820,
-        defaultHeight: 540,
-        minWidth: 480,
-        minHeight: 320,
-        singleton: true,
-        resizable: true,
-        maximizable: true,
-      },
-      sandbox: { allowSameOrigin: true, allowForms: true },
-      capabilities: [
-        'window:title',
-        'window:control',
-        'theme:read',
-        'notification:create',
-        'context:write',
-        'navigation:receive',
-        'session:summary',
-      ],
-      widgets: [
-        {
-          id: 'example.sdk-test.app-summary',
-          title: 'SDK 应用受控指标',
-          description: '无需打开窗口即可拉取授权业务指标',
-          rendererKind: 'metric',
-          allowedSizes: ['sm', 'md'],
-          defaultSize: 'sm',
-          dataProviderKey: 'app.notification-summary',
-          refreshIntervalMs: 30000,
-        },
-      ],
-      sdkVersion: { min: 1, max: 1 },
-    };
-
-    const hangAppManifest = {
-      ...sdkAppManifest,
-      id: 'example.hang-test',
-      name: '故障注入测试应用',
-      description: '模拟握手超时（T19）',
-      aliases: ['hang', 'fault'],
-      icon: 'icon:tools',
-      entry: 'http://127.0.0.1:5174/?simulate=hang',
-      widgets: [],
-    };
-
-    await client.query(
-      `INSERT INTO apps (id, manifest, enabled, revision) VALUES ($1, $2::jsonb, true, 1), ($3, $4::jsonb, true, 1)`,
-      ['example.sdk-test', JSON.stringify(sdkAppManifest), 'example.hang-test', JSON.stringify(hangAppManifest)]
-    );
-
-    // Grant sdk-test (WITHOUT session:summary to verify capability denial!) + hang-test to Alice ONLY; Bob gets 0 apps!
-    await client.query(
-      `INSERT INTO app_grants (user_id, app_id, allowed_capabilities)
-       VALUES ($1, 'example.sdk-test', ARRAY['window:title','window:control','theme:read','notification:create','context:write','navigation:receive']),
-              ($1, 'example.hang-test', ARRAY['window:title'])`,
-      [aliceId]
-    );
-  } finally {
-    await client.end();
-  }
-}
-
-async function loginAs(page: Page, login: string, password: string) {
-  await page.goto('/desktop');
-  await expect(page).toHaveURL(/\/login$/);
-  await page.fill('#swhi-login-account', login);
-  await page.fill('#swhi-login-password', password);
-  await page.click('button[type="submit"]');
-  await expect(page.getByTestId('desktop-shell')).toBeVisible();
-  await expect(page).toHaveURL(/\/desktop$/);
-}
 
 async function searchForSdkApp(page: Page) {
   await page.keyboard.press('Control+k');
@@ -245,6 +110,14 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await page.reload();
     await expect(page.getByTestId('desktop-shell')).toBeVisible();
 
+    // Menu bar keeps the clock and notifications as separate hit targets, and AI stays unavailable.
+    await expect(page.getByTestId('menubar-clock')).toBeVisible();
+    await expect(page.getByTestId('menubar-notifications')).toBeVisible();
+    const clockBox = await page.getByTestId('menubar-clock').boundingBox();
+    const bellBox = await page.getByTestId('menubar-notifications').boundingBox();
+    expect(clockBox && bellBox && Math.abs(clockBox.x - bellBox.x) > 8).toBeTruthy();
+    await expect(page.getByTestId('menubar-ai-entry')).toContainText('未开放');
+
     // T20: AI entry is in MenuBar only, opens "尚未开放" panel, NOT in Launchpad, ZERO external requests
     await page.getByTestId('menubar-ai-entry').click();
     await expect(page.getByTestId('intelligence-panel')).toBeVisible();
@@ -297,6 +170,8 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await page.getByTestId('dock-launchpad').click();
     await expect(page.getByTestId('launchpad-overlay')).toBeVisible();
     await expect(page.getByTestId('launchpad-app-example.sdk-test')).toBeVisible();
+    await expect(page.getByTestId('launchpad-app-example.sdk-test')).toContainText('内部应用');
+    await expect(page.getByRole('heading', { name: '测试' })).toBeVisible();
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-launchpad-${browserName}-1366x768.png`) });
     await page.keyboard.press('Escape');

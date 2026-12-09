@@ -17,7 +17,7 @@ import {
   Layers3,
   Users,
 } from '@swhi/system-ui/icons'
-import { DetailPlaceholder, Empty, MetricCard, Notice, PageHeader, PageLayout, Panel, SectionHeading, Select, ToneBadge } from '@swhi/system-ui/patterns/patterns'
+import { DetailPlaceholder, Empty, MetricCard, Notice, PageHeader, PageLayout, Panel, SectionHeading, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
 import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { useDispatch } from '@/stores/dispatch'
 import { usePlanning } from '@/stores/planning'
@@ -58,13 +58,6 @@ const statusOptions = [
 function reviewDateWindow(review: WorkloadReview) {
   const dates = review.arrangementSnapshot.flatMap((snapshot) => snapshot.assignments.flatMap((item) => [item.plannedStart, item.plannedEnd])).filter((item): item is string => Boolean(item)).sort()
   return dates.length ? { start: dates[0], end: dates.at(-1)! } : null
-}
-
-function statusTone(status: WorkloadReview['status']) {
-  if (status === '可安排' || status === '已派工') return 'success' as const
-  if (status === '需协调' || status === '已失效') return 'warning' as const
-  if (status === '待核对') return 'info' as const
-  return 'neutral' as const
 }
 
 function emptyEvidence(personId: string): WorkloadPersonEvidence {
@@ -199,7 +192,7 @@ export function Workload() {
         <ToneBadge tone="brand">{productionManager ? '生产管理核对人' : '只读演示身份'}</ToneBadge>
       </PageHeader>
 
-      <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
+      <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <MetricCard compact
           label="待核对"
           value={reviews.filter((item) => item.status === '待核对').length}
@@ -323,7 +316,7 @@ export function Workload() {
                 onClick={() => selectReview(review)}
                 overline={
                   <>
-                    <ToneBadge tone={statusTone(review.status)}>{review.status}</ToneBadge>
+                    <Status value={review.status} />
                     <span className="truncate font-mono">{review.baselineVersionId}</span>
                   </>
                 }
@@ -373,7 +366,7 @@ export function Workload() {
                   <SectionHeading
                     title={`${packageNode?.name ?? '专业工作包'} · 跨项目安排`}
                     description={`${project.code} · ${project.name} · ${stage.name} · ${detail.review.baselineVersionId}`}
-                    actions={<ToneBadge tone={statusTone(detail.review.status)}>{detail.review.status}</ToneBadge>}
+                    actions={<Status value={detail.review.status} />}
                   />
                 </div>
 

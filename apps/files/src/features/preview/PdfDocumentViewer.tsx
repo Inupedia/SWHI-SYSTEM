@@ -148,7 +148,7 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
         <Button type="button" variant="ghost" size="icon-sm" aria-label="上一页" disabled={page === 1} onClick={() => changePage(page - 1)}><ChevronLeft className="size-4" /></Button>
         <Input type="number" aria-label="当前页" min={1} max={pdf.numPages} value={page}
           className="w-16" onChange={(event) => changePage(Number(event.target.value))} />
-        <span className="px-1 text-sm">/ {pdf.numPages}</span>
+        <span className="px-1 text-control">/ {pdf.numPages}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="下一页" disabled={page === pdf.numPages} onClick={() => changePage(page + 1)}><ChevronRight className="size-4" /></Button>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => setZoom((old) => Math.max(0.5, old / 1.2))}><ZoomOut className="size-4" /></Button>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="放大" onClick={() => setZoom((old) => Math.min(3, old * 1.2))}><ZoomIn className="size-4" /></Button>
@@ -161,13 +161,13 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
           <Button type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search className="size-4" /></Button>
         </form>
       </div>
-      {status && <div role="status" className="border-b border-border px-3 py-1 text-sm text-muted-foreground">{status}</div>}
+      {status && <div role="status" className="border-b border-border px-3 py-1 text-control text-muted-foreground">{status}</div>}
       <div className="flex min-h-0 flex-1">
         {thumbs && (
           <aside aria-label="页面缩略图" className="w-28 shrink-0 overflow-auto border-e border-border p-2">
             {thumbnails.map((item) => (
               <button key={item} type="button" aria-label={`前往第 ${item} 页`} aria-current={item === page ? 'page' : undefined}
-                className="mb-2 block w-full rounded border border-border p-1 text-xs aria-[current=page]:border-primary"
+                className="mb-2 block w-full rounded border border-border p-1 text-caption aria-[current=page]:border-primary"
                 onClick={() => changePage(item)}>
                 <PdfPageCanvas pdf={pdf} pageNumber={item} scale={0.1} />
                 {item}
@@ -184,8 +184,8 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
           <aside aria-label="搜索结果" className="w-48 shrink-0 overflow-auto border-s border-border p-2">
             {matches.map((match) => (
               <button type="button" key={match.page} onClick={() => changePage(match.page)}
-                className="block w-full rounded px-2 py-1.5 text-start text-sm hover:bg-accent">
-                <strong>第 {match.page} 页</strong><span className="block text-xs text-muted-foreground">{match.text}</span>
+                className="block w-full rounded px-2 py-1.5 text-start text-control hover:bg-accent">
+                <strong>第 {match.page} 页</strong><span className="block text-caption text-muted-foreground">{match.text}</span>
               </button>
             ))}
           </aside>

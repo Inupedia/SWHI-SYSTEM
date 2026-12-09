@@ -169,6 +169,39 @@ export default tseslint.config(
       ],
     },
   },
+  // First-party apps compose @swhi/system-ui. Third-party UI libraries stay inside that package.
+  {
+    files: [
+      'apps/system/src/**/*.{ts,tsx}',
+      'apps/files/src/**/*.{ts,tsx}',
+      'apps/production-management/src/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'antd', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'element-plus', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'lucide-react', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'sonner', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'framer-motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+          ],
+          patterns: [
+            {
+              group: ['../../*/src/*', '../../../*/src/*', '**/packages/*/src/*', '**/apps/*/src/*'],
+              message: 'Cross-package deep src imports are forbidden; use package public exports.',
+            },
+            {
+              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*'],
+              message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Platform API: Node backend, no frontend packages
   {
     files: ['services/platform-api/src/**/*.ts'],

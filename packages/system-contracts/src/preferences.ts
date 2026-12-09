@@ -58,7 +58,7 @@ export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
   /** Decoupled Theme package ID (replaces coupled holiday skinId while preserving backward compat). */
   themeId: ThemeIdSchema.default('default'),
-  /** Optional Theme Preset applied as a starting bundle; subsequent edits to any axis remain independent. */
+  /** Last applied Theme Preset. Axes stay independent; a mismatch is the customized appearance state. */
   presetId: ThemePresetIdSchema.nullable().default(null),
   /** Independent accent color override ('theme' follows the active theme package). */
   accentColor: AccentColorIdSchema.default('theme'),

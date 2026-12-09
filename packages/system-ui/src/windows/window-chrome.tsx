@@ -1,0 +1,204 @@
+import * as React from 'react';
+import { BadgeCheck, Maximize2, Minus, X } from 'lucide-react';
+import { cn } from '../lib/cn';
+
+export type WindowResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+export interface WindowControlsProps {
+  title: string;
+  focused?: boolean;
+  maximized?: boolean;
+  maximizable?: boolean;
+  closeLabel?: string;
+  minimizeLabel?: string;
+  maximizeLabel?: string;
+  restoreLabel?: string;
+  closeTestId?: string;
+  minimizeTestId?: string;
+  maximizeTestId?: string;
+  onClose?: () => void;
+  onMinimize?: () => void;
+  onMaximize?: () => void;
+}
+
+const RESIZE_HANDLES: Array<{ dir: WindowResizeDirection; className: string }> = [
+  { dir: 'n', className: 'absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize' },
+  { dir: 's', className: 'absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize' },
+  { dir: 'w', className: 'absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize' },
+  { dir: 'e', className: 'absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize' },
+  { dir: 'nw', className: 'absolute left-0 top-0 h-3 w-3 cursor-nwse-resize' },
+  { dir: 'ne', className: 'absolute right-0 top-0 h-3 w-3 cursor-nesw-resize' },
+  { dir: 'sw', className: 'absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize' },
+  { dir: 'se', className: 'absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize' },
+];
+
+function TrafficButton({
+  label,
+  testId,
+  color,
+  disabled,
+  glyph,
+  onClick,
+}: {
+  label: string;
+  testId?: string;
+  color: string;
+  disabled?: boolean;
+  glyph: React.ReactNode;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-testid={testId}
+      disabled={disabled}
+      onClick={onClick}
+      className="relative flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+    >
+      <span
+        aria-hidden="true"
+        className="size-3 rounded-full transition-transform duration-150 group-hover/lights:scale-110"
+        style={{ background: color }}
+      />
+      <span className="swhi-traffic-glyph pointer-events-none absolute inset-0 flex items-center justify-center">
+        {glyph}
+      </span>
+    </button>
+  );
+}
+
+/** Shared traffic-light controls. Lifecycle stays in the shell; this is only the control surface. */
+export function WindowControls({
+  title,
+  focused = true,
+  maximized = false,
+  maximizable = true,
+  closeLabel,
+  minimizeLabel,
+  maximizeLabel,
+  restoreLabel,
+  closeTestId,
+  minimizeTestId,
+  maximizeTestId,
+  onClose,
+  onMinimize,
+  onMaximize,
+}: WindowControlsProps) {
+  const inactive = 'var(--swhi-traffic-inactive)';
+  return (
+    <div className="group/lights z-10 flex shrink-0 items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
+      <TrafficButton
+        label={closeLabel ?? `关闭 ${title}`}
+        testId={closeTestId}
+        color={focused ? 'var(--swhi-traffic-red)' : inactive}
+        glyph={<X className="size-2" strokeWidth={2.5} />}
+        onClick={onClose}
+      />
+      <TrafficButton
+        label={minimizeLabel ?? `最小化 ${title}`}
+        testId={minimizeTestId}
+        color={focused ? 'var(--swhi-traffic-yellow)' : inactive}
+        glyph={<Minus className="size-2" strokeWidth={2.5} />}
+        onClick={onMinimize}
+      />
+      <TrafficButton
+        label={maximized ? (restoreLabel ?? `还原 ${title}`) : (maximizeLabel ?? `最大化 ${title}`)}
+        testId={maximizeTestId}
+        disabled={!maximizable}
+        color={focused ? 'var(--swhi-traffic-green)' : inactive}
+        glyph={<Maximize2 className="size-2" strokeWidth={2.5} />}
+        onClick={onMaximize}
+      />
+    </div>
+  );
+}
+
+export interface WindowTitlebarProps extends WindowControlsProps {
+  dirty?: boolean;
+  official?: boolean;
+  titlebarTestId?: string;
+  titleTestId?: string;
+  officialTestId?: string;
+  onPointerDown?: React.PointerEventHandler<HTMLDivElement>;
+  onDoubleClick?: () => void;
+  trailing?: React.ReactNode;
+}
+
+export function WindowTitlebar({
+  title,
+  dirty = false,
+  official = false,
+  titlebarTestId,
+  titleTestId,
+  officialTestId,
+  onPointerDown,
+  onDoubleClick,
+  trailing,
+  ...controls
+}: WindowTitlebarProps) {
+  return (
+    <div
+      data-testid={titlebarTestId}
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      className="relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 select-none"
+      style={{ background: 'var(--swhi-window-chrome)' }}
+    >
+      <div aria-hidden="true" className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
+      <WindowControls title={title} {...controls} />
+      <div
+        data-testid={titleTestId}
+        className="pointer-events-none min-w-0 truncate text-center text-supporting font-semibold text-foreground"
+      >
+        {dirty ? '● ' : ''}
+        {title}
+      </div>
+      {trailing ??
+        (official ? (
+          <span
+            data-testid={officialTestId}
+            title="InupediaOS · SWHI 官方应用"
+            onPointerDown={(event) => event.stopPropagation()}
+            className="z-10 inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-caption font-medium leading-none text-primary"
+          >
+            <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
+            <span>官方</span>
+          </span>
+        ) : (
+          <div className="w-[5.75rem]" aria-hidden="true" />
+        ))}
+    </div>
+  );
+}
+
+export function WindowResizeHandles({
+  onResizeStart,
+}: {
+  onResizeStart: (direction: WindowResizeDirection, event: React.PointerEvent<HTMLDivElement>) => void;
+}) {
+  return (
+    <>
+      {RESIZE_HANDLES.map((handle) => (
+        <div
+          key={handle.dir}
+          onPointerDown={(event) => onResizeStart(handle.dir, event)}
+          className={handle.className}
+        />
+      ))}
+    </>
+  );
+}
+
+export function windowSurfaceClassName(className?: string): string {
+  return cn('swhi-window-glass flex h-full w-full flex-col overflow-hidden rounded-2xl', className);
+}
+
+export function windowSurfaceStyle(focused: boolean): React.CSSProperties {
+  return {
+    border: '1px solid var(--swhi-glass-outline)',
+    boxShadow: focused
+      ? 'var(--swhi-window-shadow)'
+      : '0 14px 36px -10px rgba(0, 0, 0, 0.28), inset 0 0 1px rgba(255, 255, 255, 0.1)',
+  };
+}

@@ -62,7 +62,7 @@ import { Input } from '@swhi/system-ui/ui/input'
 import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { Label } from '@swhi/system-ui/ui/label'
 import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Progress } from '@swhi/system-ui/ui/progress'
+import { TaskProgress } from '@swhi/system-ui/patterns/domain'
 import {
   Dialog,
   DialogClose,
@@ -1560,10 +1560,11 @@ function PlanWorkflow({
               actions={reviews.length ? (
                 <div className="flex items-center gap-2 text-supporting text-muted-foreground">
                   <span className="tabular">已处理 {resolvedReviewCount}/{reviews.length}</span>
-                  <Progress
+                  <TaskProgress
+                    header={false}
                     value={reviewProgress}
-                    className="h-1.5 w-20"
-                    aria-label={`评审已处理 ${resolvedReviewCount} / ${reviews.length} 项`}
+                    ariaLabel={`评审已处理 ${resolvedReviewCount} / ${reviews.length} 项`}
+                    className="w-20"
                   />
                 </div>
               ) : undefined}

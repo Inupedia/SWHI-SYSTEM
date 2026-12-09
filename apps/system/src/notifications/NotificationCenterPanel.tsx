@@ -4,6 +4,7 @@ import { Button, CloseButton, Input, ScrollArea } from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import { SPRING_DRAWER, pickTransition } from '../motion/tokens';
 
 export const NotificationCenterPanel: React.FC = () => {
@@ -22,6 +23,7 @@ export const NotificationCenterPanel: React.FC = () => {
   const [body, setBody] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  useShellPanelFocus(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
@@ -76,20 +78,23 @@ export const NotificationCenterPanel: React.FC = () => {
       {open && (
         <motion.aside
           ref={panelRef}
+          id="notification-center-panel"
           role="dialog"
+          aria-modal="false"
           aria-label="通知中心"
+          tabIndex={-1}
           data-testid="notification-center-panel"
           initial={reduceMotion ? false : { opacity: 0, x: 28, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0, x: 24, scale: 0.98 }}
           transition={pickTransition(reduceMotion, SPRING_DRAWER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground"
+          className="swhi-glass-strong fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           {/* Clock Header */}
           <div className="border-b border-border px-5 pb-3 pt-4 text-center">
             <div className="text-supporting text-muted-foreground">{dateText}</div>
-            <div className="tabular mt-0.5 text-4xl font-light tracking-tight">{clock}</div>
+            <div className="tabular mt-0.5 text-display font-light">{clock}</div>
           </div>
 
           {/* Action Toolbar */}

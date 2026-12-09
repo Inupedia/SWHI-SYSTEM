@@ -1,5 +1,6 @@
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
+  onTableViewportKeyDown,
   TableViewport,
   WorkspaceSearch,
   WorkspaceToolbar,
@@ -26,6 +27,7 @@ import {
   Status,
   ToneBadge,
 } from '@swhi/system-ui/patterns/patterns'
+import { ApprovalTimeline, type ApprovalStepState } from '@swhi/system-ui/patterns/domain'
 import { Button } from '@swhi/system-ui/ui/button'
 import { FormField } from '@swhi/system-ui/patterns/form'
 import { DatePicker } from '@swhi/system-ui/ui/date-picker'
@@ -102,6 +104,13 @@ function snapshotMaterialReferences(content: string) {
   }
 }
 
+function approvalStepState(state: ProjectApplication['approvalSteps'][number]['state']): ApprovalStepState {
+  if (state === '已同意') return 'done'
+  if (state === '已退回') return 'rejected'
+  if (state === '待处理') return 'current'
+  return 'pending'
+}
+
 function ApprovalHistory({ application, people }: { application: ProjectApplication; people: { id: string; name: string }[] }) {
   const rounds = [...new Set([
     ...application.submissionSnapshots.map((item) => item.round),
@@ -142,25 +151,39 @@ function ApprovalHistory({ application, people }: { application: ProjectApplicat
                 </ul>
               )}
               {steps.length > 0 && (
+                <ApprovalTimeline
+                  label={`第 ${round} 轮审批过程`}
+                  steps={steps.map((step) => ({
+                    id: step.id,
+                    title: people.find((person) => person.id === step.approverId)?.name ?? '未知人员',
+                    detail: step.opinion || undefined,
+                    at: step.processedAt
+                      ? new Date(step.processedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
+                      : undefined,
+                    state: approvalStepState(step.state),
+                  }))}
+                />
+              )}
+              {steps.length > 0 && (
                 <TableViewport aria-label={`第 ${round} 轮审批步骤`}>
-                  <Table containerProps={null} className="min-w-[340px] text-control">
+                  <Table containerProps={null} className="w-full min-w-[340px] text-control">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="h-8 px-2">审批人</TableHead>
-                        <TableHead className="h-8 px-2">状态</TableHead>
-                        <TableHead className="h-8 px-2">意见</TableHead>
+                        <TableHead className="h-8 whitespace-nowrap px-2">审批人</TableHead>
+                        <TableHead className="h-8 whitespace-nowrap px-2">状态</TableHead>
+                        <TableHead className="h-8 w-full px-2">意见</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {steps.map((step) => (
                         <TableRow key={step.id}>
-                          <TableCell className="px-2 py-2 font-medium">
+                          <TableCell className="whitespace-nowrap px-2 py-2 font-medium">
                             {people.find((person) => person.id === step.approverId)?.name ?? '未知人员'}
                           </TableCell>
-                          <TableCell className="px-2 py-2">
+                          <TableCell className="whitespace-nowrap px-2 py-2">
                             <Status value={step.state} />
                           </TableCell>
-                          <TableCell className="px-2 py-2 text-supporting text-muted-foreground">{step.opinion}</TableCell>
+                          <TableCell className="px-2 py-2 text-pretty text-supporting leading-relaxed text-muted-foreground">{step.opinion}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -282,7 +305,7 @@ export function Applications() {
         />
 
         {applications.length ? (
-          <ScrollArea className="min-h-0 flex-1" contentClassName="relative divide-y divide-border/80" viewportProps={{ role: 'list', tabIndex: 0, 'aria-label': '立项申请列表' }}>
+          <ScrollArea className="min-h-0 flex-1" contentClassName="relative divide-y divide-border/80" viewportProps={{ role: 'list', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '立项申请列表' }}>
             <AnimatePresence initial={false} mode="popLayout">
             {applications.map((application) => (
               <RecordMotionItem key={application.id} role="listitem" animateLayout={applications.length <= 50}>

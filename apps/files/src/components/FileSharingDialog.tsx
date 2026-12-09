@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from '@swhi/system-ui';
+import { SelectControl } from '@swhi/system-ui/patterns';
 import type { FileNode } from '@swhi/system-contracts';
 import { fetchFileSharing, revokeNodeShare, shareNode, type FileSharing } from '../api';
 
@@ -59,8 +60,8 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
           <DialogTitle>共享「{node.name}」</DialogTitle>
           <DialogDescription>向已登录过 Files 的同事授予此文件的只读访问权限。</DialogDescription>
         </DialogHeader>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        {loading && <p role="status" className="text-sm text-muted-foreground">正在查询共享权限…</p>}
+        {error && <p role="alert" className="text-control text-danger">{error}</p>}
+        {loading && <p role="status" className="text-control text-muted-foreground">正在查询共享权限…</p>}
         {sharing && (
           <>
             <form onSubmit={grant} className="space-y-2">
@@ -75,23 +76,27 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
                 }}
               />
               <div className="flex gap-2">
-                <select
-                  aria-label="共享接收人" value={selected} disabled={loading || saving}
-                  onChange={(event) => setSelected(event.target.value)}
-                  className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
-                >
-                  <option value="">{sharing.recipients.length ? '选择接收人' : '没有符合条件的同事'}</option>
-                  {sharing.recipients.map((user) => (
-                    <option key={user.id} value={user.id}>{user.displayName}（{user.login}）</option>
-                  ))}
-                </select>
+                <SelectControl
+                  label="共享接收人"
+                  value={selected}
+                  disabled={loading || saving}
+                  className="min-w-0 flex-1"
+                  onChange={setSelected}
+                  options={[
+                    { value: '', label: sharing.recipients.length ? '选择接收人' : '没有符合条件的同事' },
+                    ...sharing.recipients.map((user) => ({
+                      value: user.id,
+                      label: `${user.displayName}（${user.login}）`,
+                    })),
+                  ]}
+                />
                 <Button type="submit" disabled={!selected || loading || saving}>授予只读权限</Button>
               </div>
             </form>
             {sharing.grants.length > 0 && (
               <ul aria-label="共享授权" className="max-h-52 divide-y overflow-y-auto">
                 {sharing.grants.map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-control">
                     <span className="min-w-0 truncate">
                       {item.login} · {item.active ? '只读' : '未生效'} · {item.sharedBy} 授予
                     </span>

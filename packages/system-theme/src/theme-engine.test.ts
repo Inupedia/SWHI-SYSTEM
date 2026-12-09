@@ -5,11 +5,42 @@ import {
   ThemeEngine,
   ThemeRegistry,
   getContrastRatio,
+  isSafeTokenValue,
   sanitizeThemeTokens,
   validateThemePackage,
 } from './index.js';
 
 describe('@swhi/system-theme engine', () => {
+  it('emits widget shell tokens on every built-in theme without recoloring protected semantics', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      for (const mode of ['light', 'dark'] as const) {
+        const snap = engine.resolve({ resolvedTheme: mode, themeId: pkg.manifest.id });
+        expect(snap.tokens['--swhi-shell-widget-bg'], `${pkg.manifest.id}/${mode} widget bg`).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-widget-border'], `${pkg.manifest.id}/${mode} widget border`).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-widget-blur']).toBe('26px');
+        expect(snap.tokens['--swhi-shell-widget-shadow']).toContain('rgba');
+        expect(snap.tokens['--swhi-color-status-danger']).toBe(
+          PROTECTED_BASE_TOKENS[mode]['--swhi-color-status-danger']
+        );
+        expect(snap.tokens['--swhi-color-domain-flood-warning']).toBe(
+          PROTECTED_BASE_TOKENS[mode]['--swhi-color-domain-flood-warning']
+        );
+      }
+    }
+  });
+
+  it('accepts widget blur and shadow token values and still rejects CSS injection', () => {
+    expect(isSafeTokenValue('26px')).toBe(true);
+    expect(
+      isSafeTokenValue(
+        '0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.58)'
+      )
+    ).toBe(true);
+    expect(isSafeTokenValue('0 8px 24px url(https://evil.example/x)')).toBe(false);
+    expect(isSafeTokenValue('26px; background: url(https://evil.example)')).toBe(false);
+  });
+
   it('validates all built-in DTCG theme packages cleanly', () => {
     expect(BUILTIN_THEME_PACKAGES.length).toBeGreaterThanOrEqual(9);
     for (const pkg of BUILTIN_THEME_PACKAGES) {

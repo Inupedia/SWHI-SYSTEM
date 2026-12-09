@@ -76,6 +76,7 @@ export {
   ContextMenuRadioGroup,
 } from './ui/context-menu';
 export { DatePicker } from './ui/date-picker';
+export { RadioGroup, nextRadioIndex, type RadioOption } from './ui/radio-group';
 export {
   Dialog,
   DialogPortal,
@@ -222,6 +223,17 @@ export { Textarea } from './ui/textarea';
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 
 /* Additional InupediaOS Desktop & Shared Controls */
+export {
+  WindowControls,
+  WindowResizeHandles,
+  WindowTitlebar,
+  windowSurfaceClassName,
+  windowSurfaceStyle,
+  type WindowControlsProps,
+  type WindowResizeDirection,
+  type WindowTitlebarProps,
+} from './windows/window-chrome';
+export { containTabKey, resolveSurfaceOpener } from './lib/focus-trap';
 export { CloseButton, type CloseButtonProps } from './primitives/CloseButton';
 export {
   SegmentedControl,

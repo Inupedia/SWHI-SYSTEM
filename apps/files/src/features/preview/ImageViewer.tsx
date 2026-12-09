@@ -55,7 +55,7 @@ export function ImageViewer({ target, onStep }: { target: PreviewTarget; onStep:
         <Button type="button" variant="ghost" aria-label="缩小图片" onClick={() => setZoom((z) => Math.max(0.25, z / 1.25))}><ZoomOut className="size-4" /></Button>
         <Button type="button" variant="ghost" aria-label="放大图片" onClick={() => setZoom((z) => Math.min(5, z * 1.25))}><ZoomIn className="size-4" /></Button>
         <Button type="button" variant="ghost" aria-label="旋转图片" onClick={() => setRotation((value) => (value + 90) % 360)}><RotateCcw className="size-4" /></Button>
-        <span role="status" className="px-2 text-sm text-muted-foreground">{loading ? '正在查找相邻图片…' : message}</span>
+        <span role="status" className="px-2 text-control text-muted-foreground">{loading ? '正在查找相邻图片…' : message}</span>
       </div>
       <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-5">
         <img src={target.contentUrl} alt={target.name} className="max-h-[62vh] max-w-full object-contain"

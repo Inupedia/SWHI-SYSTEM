@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import { motion } from '@swhi/system-ui/motion';
 import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
 import { Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
@@ -15,6 +16,8 @@ export const LockScreenOverlay: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const rootRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(true, rootRef);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000);
@@ -56,13 +59,16 @@ export const LockScreenOverlay: React.FC = () => {
 
   return (
     <motion.div
+      ref={rootRef}
+      id="lock-screen"
       role="dialog"
       aria-modal="true"
       aria-label="应用隐私锁屏"
+      tabIndex={-1}
       initial={reduceMotion ? false : { opacity: 0, y: -24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35 }}
-      className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white"
+      className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
     >
       <WallpaperLayer wallpaperId={wallpaperId} />
       <div className="pointer-events-none absolute inset-0 bg-black/45 backdrop-blur-xl" />

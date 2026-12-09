@@ -127,6 +127,7 @@ rsync -az --delete \
   --exclude='test-results' \
   --exclude='playwright-report' \
   --exclude='docs/sprints/s7-screenshots' \
+  --exclude='tests/e2e/__screenshots__' \
   --exclude='docs/upstream/screenshots' \
   --exclude='.env' \
   --exclude='.env.local' \

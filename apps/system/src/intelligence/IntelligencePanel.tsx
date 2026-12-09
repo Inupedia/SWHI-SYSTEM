@@ -4,6 +4,7 @@ import { CloseButton, Input } from '@swhi/system-ui';
 import { Sparkles } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
@@ -18,6 +19,7 @@ export const IntelligencePanel: React.FC = () => {
   const activeContext = useSystemSelector((s) => s.activeContext);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const panelRef = useRef<HTMLDivElement>(null);
+  useShellPanelFocus(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
@@ -43,14 +45,17 @@ export const IntelligencePanel: React.FC = () => {
       {open && (
         <motion.aside
           ref={panelRef}
+          id="intelligence-panel"
           role="dialog"
+          aria-modal="false"
           aria-label="SWHI 智能助手（尚未开放）"
+          tabIndex={-1}
           data-testid="intelligence-panel"
           initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
           transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[360px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground"
+          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[360px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           <div className="flex items-start justify-between gap-2">

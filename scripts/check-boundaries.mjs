@@ -51,6 +51,26 @@ const FORBIDDEN_PACKAGES = [
   '@vercel/analytics',
 ];
 
+/** First-party apps compose @swhi/system-ui. They do not own a second UI kit. */
+const FIRST_PARTY_UI_APPS = new Set(['@swhi/system', '@swhi/files', '@swhi/production-management']);
+const FORBIDDEN_APP_UI_PACKAGES = ['lucide-react', 'sonner', 'motion', 'framer-motion'];
+const FORBIDDEN_APP_UI_PREFIXES = ['@radix-ui/', '@animate-ui/', '@base-ui/', '@mui/'];
+const APP_UI_IMPORT =
+  /from\s+['"](?:@radix-ui\/[^'"]+|@animate-ui\/[^'"]+|@base-ui\/[^'"]+|@mui\/[^'"]+|lucide-react|sonner|framer-motion|antd|element-plus|motion(?:\/[^'"]+)?)['"]/;
+const APP_THEME_ROOT =
+  /:root\s*\{[^}]*(?:--primary|--background|--foreground|--swhi-color-)\s*:/s;
+/**
+ * Known non-theme surfaces. New arbitrary color utilities outside this list fail the boundary check.
+ * Window chrome glyphs move to shared tokens when WindowChrome lands.
+ */
+const ARBITRARY_COLOR_ALLOW = new Set([
+  'apps/system/src/login/LoginScreen.tsx',
+  'apps/system/src/login/LockScreenOverlay.tsx',
+  'apps/files/src/features/preview/CadViewer.tsx',
+  'apps/files/src/features/preview/BimViewer.tsx',
+]);
+const ARBITRARY_COLOR = /(?:bg|text|border|from|to|via|fill|stroke)-\[#[0-9a-fA-F]{3,8}/;
+
 const WORKSPACE_DIRS = ['packages', 'apps', 'services', 'examples'];
 
 const errors = [];
@@ -80,6 +100,14 @@ for (const [name, { json }] of packages.entries()) {
   for (const dep of Object.keys(allDeps)) {
     if (FORBIDDEN_PACKAGES.includes(dep) || dep.startsWith('@tauri-apps/')) {
       errors.push(`[FORBIDDEN_DEP] ${name} declares forbidden dependency "${dep}"`);
+    }
+    if (
+      FIRST_PARTY_UI_APPS.has(name) &&
+      (FORBIDDEN_APP_UI_PACKAGES.includes(dep) || FORBIDDEN_APP_UI_PREFIXES.some((prefix) => dep.startsWith(prefix)))
+    ) {
+      errors.push(
+        `[APP_UI_BOUNDARY] ${name} must not depend on third-party UI package "${dep}". Import it through @swhi/system-ui.`
+      );
     }
 
     if (dep.startsWith('@swhi/')) {
@@ -148,7 +176,7 @@ function walkFiles(dir, result = []) {
         errors.push(`[NATIVE_FORBIDDEN] Tauri directory found in Phase 1: ${path.relative(ROOT, full)}`);
       }
       walkFiles(full, result);
-    } else if (/\.(ts|tsx|js|mjs|rs)$/.test(entry.name)) {
+    } else if (/\.(ts|tsx|js|mjs|rs|css)$/.test(entry.name)) {
       if (entry.name.endsWith('.rs') || entry.name === 'Cargo.toml') {
         errors.push(`[NATIVE_FORBIDDEN] Rust file found in Phase 1: ${path.relative(ROOT, full)}`);
       }
@@ -167,6 +195,22 @@ for (const [name, { dir }] of packages.entries()) {
     // Deep src import check
     if (/from\s+['"](\.\.\/){2,}[^'"]*\/src\//.test(content)) {
       errors.push(`[DEEP_IMPORT] ${rel} imports another package's internal /src/ path`);
+    }
+    if (FIRST_PARTY_UI_APPS.has(name)) {
+      if (APP_UI_IMPORT.test(content)) {
+        errors.push(`[APP_UI_IMPORT] ${rel} imports a third-party UI module. Use @swhi/system-ui.`);
+      }
+      if (/\/src\/ui\/(button|dialog|input|select|table|popover|tooltip)\.(tsx|ts)$/.test(rel)) {
+        errors.push(`[APP_UI_DUPLICATE] ${rel} reimplements a platform control. Add it to @swhi/system-ui.`);
+      }
+      if (file.endsWith('.css') && APP_THEME_ROOT.test(content)) {
+        errors.push(`[APP_THEME_OVERRIDE] ${rel} defines global theme colors. Tokens belong to @swhi/system-theme.`);
+      }
+      if (/\.(ts|tsx)$/.test(file) && ARBITRARY_COLOR.test(content) && !ARBITRARY_COLOR_ALLOW.has(rel)) {
+        errors.push(
+          `[APP_HARDCODED_COLOR] ${rel} bypasses design tokens with an arbitrary color utility. Use semantic tokens.`
+        );
+      }
     }
     // Check headless purity in contracts, core, theme engine & production-domain (excluding test files)
     if (

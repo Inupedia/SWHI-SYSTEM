@@ -23,7 +23,7 @@ function uiColor(cssVar: string, value: string, description?: string): DtcgToken
 function shellToken(
   cssVar: string,
   value: string,
-  type: 'color' | 'gradient' = 'color'
+  type: 'color' | 'gradient' | 'shadow' | 'dimension' = 'color'
 ): DtcgTokenLeaf {
   return {
     $value: value,
@@ -133,7 +133,30 @@ export interface ThemePaletteSpec {
   headerSheen: string;
 }
 
+const WIDGET_BLUR = '26px';
+const WIDGET_SHADOW = {
+  light:
+    '0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.58)',
+  dark:
+    '0 2px 6px rgba(0, 0, 0, 0.22), 0 14px 30px -10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
+} as const;
+
+function channelLinear(hex: string, start: number): number {
+  const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+/** Light text on a palette means the dark appearance mode. */
+function paletteMode(palette: ThemePaletteSpec): 'light' | 'dark' {
+  const hex = palette.textPrimary.trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return 'light';
+  const luminance =
+    0.2126 * channelLinear(hex, 1) + 0.7152 * channelLinear(hex, 3) + 0.0722 * channelLinear(hex, 5);
+  return luminance > 0.5 ? 'dark' : 'light';
+}
+
 function buildModeGroup(p: ThemePaletteSpec): DtcgTokenGroup {
+  const mode = paletteMode(p);
   return {
     color: {
       surface: {
@@ -200,6 +223,10 @@ function buildModeGroup(p: ThemePaletteSpec): DtcgTokenGroup {
       dockBorder: shellToken('--swhi-shell-dock-border', p.dockBorder),
       windowChrome: shellToken('--swhi-shell-window-chrome', p.windowChrome),
       windowSurface: shellToken('--swhi-shell-window-surface', p.windowSurface),
+      widgetBg: shellToken('--swhi-shell-widget-bg', p.shellGlass),
+      widgetBorder: shellToken('--swhi-shell-widget-border', p.shellGlassBorder),
+      widgetShadow: shellToken('--swhi-shell-widget-shadow', WIDGET_SHADOW[mode], 'shadow'),
+      widgetBlur: shellToken('--swhi-shell-widget-blur', WIDGET_BLUR, 'dimension'),
       skinHairline: shellToken('--swhi-shell-skin-hairline', p.skinHairline, 'gradient'),
       sidebarGlow: shellToken('--swhi-shell-sidebar-glow', p.sidebarGlow, 'gradient'),
       headerSheen: shellToken('--swhi-shell-header-sheen', p.headerSheen, 'gradient'),

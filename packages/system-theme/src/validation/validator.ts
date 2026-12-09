@@ -66,6 +66,10 @@ export const SWHI_TOKEN_TIERS: Readonly<Record<string, SemanticTokenTier>> = {
   '--swhi-shell-dock-border': 'shell',
   '--swhi-shell-window-chrome': 'shell',
   '--swhi-shell-window-surface': 'shell',
+  '--swhi-shell-widget-bg': 'shell',
+  '--swhi-shell-widget-border': 'shell',
+  '--swhi-shell-widget-shadow': 'shell',
+  '--swhi-shell-widget-blur': 'shell',
   '--swhi-shell-skin-hairline': 'shell',
   '--swhi-shell-sidebar-glow': 'shell',
   '--swhi-shell-header-sheen': 'shell',
@@ -118,11 +122,39 @@ const FORBIDDEN_CSS_PATTERNS = /url\s*\(|expression\s*\(|javascript:|@import|[;{
 const SAFE_TOKEN_VALUE_RE =
   /^(transparent|none|#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklab|oklch)\([0-9a-zA-Z.,%\s/+-]+\)|linear-gradient\([0-9a-zA-Z#.,%\s/+()-]+\)|radial-gradient\([0-9a-zA-Z#.,%\s/+()-]+\)(,\s*radial-gradient\([0-9a-zA-Z#.,%\s/+()-]+\))*)$/;
 
+const SAFE_DIMENSION_RE = /^\d+(?:\.\d+)?(?:px|rem)$/;
+const SHADOW_LENGTH = '(?:0|-?\\d+(?:\\.\\d+)?px)';
+const SHADOW_COLOR =
+  '(?:#[0-9a-fA-F]{3,8}|transparent|(?:rgb|rgba|hsl|hsla|oklab|oklch)\\([^)]+\\))';
+const SAFE_SHADOW_LAYER_RE = new RegExp(
+  `^(?:inset\\s+)?${SHADOW_LENGTH}(?:\\s+${SHADOW_LENGTH}){1,3}\\s+${SHADOW_COLOR}$`
+);
+
+function splitTopLevelCommas(value: string): string[] {
+  const layers: string[] = [];
+  let current = '';
+  let depth = 0;
+  for (const char of value) {
+    if (char === '(') depth += 1;
+    else if (char === ')') depth = Math.max(0, depth - 1);
+    if (char === ',' && depth === 0) {
+      layers.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  if (current.trim().length > 0) layers.push(current.trim());
+  return layers;
+}
+
 export function isSafeTokenValue(value: string): boolean {
   const trimmed = value.trim();
   if (trimmed.length === 0 || trimmed.length > 240) return false;
   if (FORBIDDEN_CSS_PATTERNS.test(trimmed)) return false;
-  return SAFE_TOKEN_VALUE_RE.test(trimmed);
+  if (SAFE_TOKEN_VALUE_RE.test(trimmed) || SAFE_DIMENSION_RE.test(trimmed)) return true;
+  const layers = splitTopLevelCommas(trimmed);
+  return layers.length > 0 && layers.length <= 4 && layers.every((layer) => SAFE_SHADOW_LAYER_RE.test(layer));
 }
 
 /**

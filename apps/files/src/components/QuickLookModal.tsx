@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Button, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, containTabKey } from '@swhi/system-ui';
 import { ToneBadge } from '@swhi/system-ui/patterns';
 import {
   Check,
@@ -65,6 +65,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfNumPages, setPdfNumPages] = useState(1);
   const [copiedRef, setCopiedRef] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const resolved = useMemo(
     () => {
@@ -85,7 +86,18 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
 
   useEffect(() => {
     if (!target) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => previouslyFocused?.focus();
+  }, [target]);
+
+  useEffect(() => {
+    if (!target) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && dialogRef.current) {
+        containTabKey(e, dialogRef.current);
+        return;
+      }
       if (e.key === 'Escape' || e.key === ' ') {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -170,15 +182,17 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
       aria-modal="true"
       aria-label={`快速预览 ${target.name}`}
       data-testid="quicklook-modal"
+      ref={dialogRef}
+      tabIndex={-1}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 outline-none sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="flex h-[min(86vh,780px)] w-[min(92vw,1060px)] flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-modal sm:rounded-3xl"
       >
         {/* Quick Look Top Bar */}
-        <div className="no-print flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/90 px-4 backdrop-blur-xl">
+        <div className="no-print flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="truncate text-section-title font-semibold">{target.name}</span>
             <ToneBadge tone="brand">{target.sourceLabel}</ToneBadge>
@@ -189,7 +203,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             {renderer === 'pdf' && (
               <div className="mr-1 inline-flex h-9 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-supporting shadow-soft">
                 <Button
@@ -288,7 +302,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
                 alt={target.name}
                 data-testid="quicklook-image"
                 style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                className="max-h-[68vh] max-w-full rounded-2xl border border-border bg-white object-contain shadow-card transition-transform"
+                className="max-h-[68vh] max-w-full rounded-2xl border border-border bg-card object-contain shadow-card transition-transform"
               />
             </div>
           )}

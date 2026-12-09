@@ -1,40 +1,89 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { UserPreferences } from '@swhi/system-contracts';
+import { SURFACE_MATERIAL_OPTIONS, defaultThemeRegistry } from '@swhi/system-theme';
 import {
-  SURFACE_MATERIAL_OPTIONS,
-  defaultThemeRegistry,
-} from '@swhi/system-theme';
-import { Button, getWallpaperById } from '@swhi/system-ui';
-import { FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
+  Button,
+  Input,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  getWallpaperById,
+} from '@swhi/system-ui';
+import { FileText, FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
+import { EngineeringAlert, GisLegend, ProjectPhase, ProjectStatus, TaskProgress } from '@swhi/system-ui/patterns/domain';
 
 export interface AppearanceLivePreviewProps {
   prefs: UserPreferences;
   resolvedTheme: 'light' | 'dark';
 }
 
+type PreviewScene = 'desktop' | 'files' | 'business';
+
 /**
- * Live interactive preview stage inside System Settings -> Appearance.
- * Renders real `@swhi/system-ui` tokens and controls over the user's currently selected
- * wallpaper so Theme, Accent, Material, Color Mode, Font Scale, and Wallpaper combinations
- * are immediately visible — while showing that operational status badges stay protected.
+ * Live preview built from real system-ui controls.
+ * Desktop shows shell chrome. Files and business scenes stay on solid surfaces
+ * so glass remains a shell material, not the content background.
  */
 export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   prefs,
   resolvedTheme,
 }) => {
+  const [scene, setScene] = useState<PreviewScene>('desktop');
   const wallpaper = getWallpaperById(prefs.wallpaperId);
   const themePkg = defaultThemeRegistry.get(prefs.themeId);
   const effectiveMaterialId = prefs.accessibility.reduceTransparency ? 'solid' : prefs.material;
   const materialOption =
-    SURFACE_MATERIAL_OPTIONS.find((m) => m.id === effectiveMaterialId) ??
+    SURFACE_MATERIAL_OPTIONS.find((item) => item.id === effectiveMaterialId) ??
     SURFACE_MATERIAL_OPTIONS[0]!;
+  const sceneLabel =
+    scene === 'desktop' ? '桌面' : scene === 'files' ? '文件' : '业务';
 
   return (
-    <div
-      data-testid="appearance-live-preview"
-      className="relative overflow-hidden rounded-2xl border border-border"
-    >
-      {/* Live miniature desktop wallpaper backdrop */}
+    <div data-testid="appearance-live-preview" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={scene} onValueChange={(value) => setScene(value as PreviewScene)}>
+          <TabsList size="sm" aria-label="预览场景">
+            <TabsTrigger value="desktop" data-testid="appearance-scene-desktop">
+              桌面
+            </TabsTrigger>
+            <TabsTrigger value="files" data-testid="appearance-scene-files">
+              文件
+            </TabsTrigger>
+            <TabsTrigger value="business" data-testid="appearance-scene-business">
+              业务
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <p className="tabular text-caption text-muted-foreground">
+          {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '深色' : '浅色'} · {materialOption.name}
+          {prefs.accessibility.highContrast ? ' · 高对比度' : ''} · {sceneLabel}
+        </p>
+      </div>
+
+      {scene === 'desktop' ? (
+        <DesktopScene wallpaper={wallpaper} />
+      ) : scene === 'files' ? (
+        <FilesScene wallpaperName={wallpaper.name} />
+      ) : (
+        <BusinessScene />
+      )}
+    </div>
+  );
+};
+
+function DesktopScene({
+  wallpaper,
+}: {
+  wallpaper: ReturnType<typeof getWallpaperById>;
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-border">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -49,106 +98,155 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
           }}
         />
       </div>
-
-      {/* Live preview window floating above the chosen wallpaper */}
-      <div className="relative z-10 p-4 sm:p-5">
+      <div className="relative z-10 flex min-h-[220px] flex-col gap-3 p-3 sm:p-4">
         <div
-          className="swhi-window-glass relative overflow-hidden rounded-xl border text-foreground shadow-modal"
+          className="swhi-menubar-glass flex h-8 items-center justify-between rounded-lg px-3 text-caption"
+          style={{ color: 'var(--swhi-menubar-fg)' }}
+        >
+          <span className="font-medium">InupediaOS</span>
+          <span className="tabular">09:41</span>
+        </div>
+        <div
+          className="swhi-window-glass relative flex-1 overflow-hidden rounded-xl border text-foreground shadow-modal"
           style={{ borderColor: 'var(--swhi-glass-outline)' }}
         >
-          {/* Theme hairline */}
           <div
             aria-hidden="true"
             className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
           />
-
-          {/* Mini Window Titlebar */}
           <div
-            className="flex h-8 items-center justify-between border-b border-border px-3"
+            className="flex h-8 items-center gap-1.5 border-b border-border px-3"
             style={{ background: 'var(--swhi-window-chrome)' }}
           >
-            <div className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-red)' }} />
-              <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-yellow)' }} />
-              <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-green)' }} />
-              <span className="ml-2 text-supporting font-medium text-foreground">生产项目管理</span>
-            </div>
-            <span className="tabular text-supporting text-muted-foreground">
-              {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '深色' : '浅色'} · {materialOption.name}
-              {prefs.accessibility.highContrast ? ' · 高对比度' : ''}
-            </span>
+            <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-red)' }} />
+            <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-yellow)' }} />
+            <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-green)' }} />
+            <span className="ml-2 text-caption font-medium">生产项目管理</span>
           </div>
-
-          {/* Mini AppShell: Sidebar + Real Business Stage */}
-          <div className="grid min-h-[152px] grid-cols-1 sm:grid-cols-[156px_minmax(0,1fr)]">
-            {/* Translucent Sidebar */}
-            <div className="macos-sidebar-glass hidden flex-col justify-between border-r border-sidebar-border p-2.5 sm:flex">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 rounded-lg bg-sidebar-accent px-2.5 py-1.5 text-supporting font-semibold text-sidebar-accent-foreground">
-                  <FolderKanban size={14} aria-hidden="true" />
-                  <span>项目总览</span>
-                </div>
-                <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-supporting text-sidebar-foreground/80">
-                  <Layers size={14} aria-hidden="true" />
-                  <span>资源文件</span>
-                </div>
-                <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-supporting text-sidebar-foreground/80">
-                  <ShieldAlert size={14} aria-hidden="true" />
-                  <span>防汛监测</span>
-                </div>
-              </div>
-              <div className="truncate px-1 text-supporting text-muted-foreground">
-                壁纸：{wallpaper.name}
-              </div>
-            </div>
-
-            {/* Real Business Controls + Protected Status Row */}
-            <div className="macos-stage-surface flex flex-col justify-between gap-3 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 py-1 text-supporting text-muted-foreground">
-                  <Search size={13} aria-hidden="true" />
-                  <span>检索工程与测站…</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button type="button" size="xs" tabIndex={-1}>
-                    <Plus size={13} aria-hidden="true" />
-                    新建项目
-                  </Button>
-                  <Button type="button" size="xs" variant="outline" tabIndex={-1}>
-                    导出
-                  </Button>
-                </div>
-              </div>
-
-              {/* Real status & domain row demonstrating semantic protection */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2">
-                <div className="min-w-0">
-                  <div className="truncate text-control font-medium text-foreground">
-                    骨干水库汛期巡检
-                  </div>
-                  <div className="tabular text-supporting text-muted-foreground">
-                    12 处测站在线 · 水位 142.8m
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-supporting font-medium text-success">
-                    <span className="size-1.5 rounded-full bg-success" />
-                    正常
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-supporting font-medium text-warning">
-                    <span className="size-1.5 rounded-full bg-warning" />
-                    预警
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-supporting font-medium text-danger">
-                    <span className="size-1.5 rounded-full bg-danger" />
-                    险情
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="bg-background/92 px-4 py-5">
+            <p className="text-section-title font-semibold text-foreground">项目工作台</p>
+            <p className="mt-1 text-caption text-muted-foreground">{wallpaper.name}</p>
           </div>
+        </div>
+        <div className="swhi-glass mx-auto flex items-center gap-2 rounded-2xl px-3 py-2">
+          <DockGlyph icon={<FolderKanban size={16} />} label="项目" />
+          <DockGlyph icon={<Layers size={16} />} label="文件" />
+          <DockGlyph icon={<ShieldAlert size={16} />} label="监测" />
         </div>
       </div>
     </div>
   );
-};
+}
+
+function DockGlyph({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <span className="flex size-9 items-center justify-center rounded-xl bg-card text-foreground shadow-soft" title={label}>
+      {icon}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+function FilesScene({ wallpaperName }: { wallpaperName: string }) {
+  const files = [
+    { name: '可研报告.pdf', meta: 'PDF · 2.4 MB', selected: true },
+    { name: '地形图.dxf', meta: 'CAD · 18 MB', selected: false },
+    { name: '测站照片', meta: '文件夹 · 36 项', selected: false },
+  ];
+  return (
+    <div className="grid overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[148px_minmax(0,1fr)_168px]">
+      <div className="hidden flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2.5 text-sidebar-foreground sm:flex">
+        <div className="rounded-lg bg-sidebar-accent px-2.5 py-1.5 text-caption font-semibold text-sidebar-accent-foreground">
+          项目资料
+        </div>
+        <div className="px-2.5 py-1.5 text-caption text-sidebar-foreground/80">企业 NAS</div>
+        <div className="mt-auto truncate px-1 text-caption text-muted-foreground">{wallpaperName}</div>
+      </div>
+      <div className="bg-background p-3">
+        <div className="mb-3 flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-input bg-card px-2.5 text-caption text-muted-foreground">
+            <Search size={13} aria-hidden="true" />
+            <span className="truncate py-1.5">搜索当前目录</span>
+          </div>
+        </div>
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {files.map((file) => (
+            <li
+              key={file.name}
+              className={`flex items-center justify-between gap-3 px-3 py-2 ${
+                file.selected ? 'bg-accent text-accent-foreground' : 'text-foreground'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <FileText size={14} aria-hidden="true" />
+                <span className="truncate text-control">{file.name}</span>
+              </span>
+              <span
+                className={`shrink-0 text-caption ${file.selected ? 'text-accent-foreground' : 'text-muted-foreground'}`}
+              >
+                {file.meta}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <aside className="border-t border-border bg-surface-secondary p-3 sm:border-t-0 sm:border-l">
+        <p className="text-caption font-medium text-muted-foreground">预览</p>
+        <p className="mt-2 truncate text-control font-medium text-foreground">可研报告.pdf</p>
+        <p className="mt-1 text-caption text-muted-foreground">只读 · 已同步</p>
+      </aside>
+    </div>
+  );
+}
+
+function BusinessScene() {
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-background p-3 sm:p-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <label className="min-w-[180px] flex-1 space-y-1">
+          <span className="text-caption text-muted-foreground">项目名称</span>
+          <Input inputSize="sm" readOnly tabIndex={-1} value="骨干水库汛期巡检" />
+        </label>
+        <Button type="button" size="sm" tabIndex={-1}>
+          <Plus size={14} aria-hidden="true" />
+          新建项目
+        </Button>
+      </div>
+      <Table containerProps={null}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>项目</TableHead>
+            <TableHead>阶段</TableHead>
+            <TableHead>状态</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>骨干水库汛期巡检</TableCell>
+            <TableCell><ProjectPhase name="校审" current /></TableCell>
+            <TableCell><ProjectStatus value="进行中" /></TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>东干渠加固</TableCell>
+            <TableCell><ProjectPhase name="施工" /></TableCell>
+            <TableCell><ProjectStatus value="待审批" /></TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>下游堤防</TableCell>
+            <TableCell><ProjectPhase name="应急" /></TableCell>
+            <TableCell><ProjectStatus value="拒绝发布" /></TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <TaskProgress value={64} />
+      <EngineeringAlert level="emergency">下游堤防监测值超过险情线，现场以归口数据为准。</EngineeringAlert>
+      <GisLegend
+        items={[
+          { id: 'water', label: '工程范围', swatch: 'water' },
+          { id: 'warning', label: '预警', swatch: 'warning' },
+          { id: 'emergency', label: '险情', swatch: 'emergency' },
+        ]}
+      />
+    </div>
+  );
+}

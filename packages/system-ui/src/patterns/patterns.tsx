@@ -86,28 +86,95 @@ export function ToneBadge({
   )
 }
 
+const SUCCESS_STATUS = new Set([
+  '已完成',
+  '已关闭',
+  '已审批',
+  '已确认',
+  '已发布',
+  '质量已通过',
+  '验收通过',
+  '已评价',
+  '需求已批准',
+  '有效',
+  '一致',
+  '已同意',
+  '已处理',
+  '已核对',
+  '已接收',
+  '已批准',
+  '已通过校审',
+  '已派工',
+  '已连接',
+  '在任',
+  '已建档',
+  '已更正',
+  '可安排',
+  '已解决',
+  '已核验',
+])
+
+const DANGER_STATUS = new Set(['拒绝发布', '异常', '不一致', '已失效', 'Mock 核对异常'])
+
+const WARNING_STATUS = new Set([
+  '有争议',
+  '待审查',
+  '待评审',
+  '待审议',
+  '待校核',
+  '待审批',
+  '待正式审批',
+  '待核对',
+  '待专业核对',
+  '待设总核对',
+  '待财务核实',
+  '待确认',
+  '待经营确认',
+  '需协调',
+  '未接入',
+  '部分接收',
+  '待重核',
+  '待变更校审',
+  '待现场确认',
+  '变更待审批',
+])
+
+const NEUTRAL_STATUS = new Set(['待开始', '未开始', '草稿', '已撤回', '已作废'])
+
+const INFO_STATUS = new Set([
+  '进行中',
+  '设计中',
+  '审查中',
+  '校核中',
+  '执行中',
+  '办理中',
+  '校审中',
+  '跟踪中',
+  '处理中',
+  '专业处理中',
+  '变更核对中',
+  '重试已提交',
+])
+
+export function statusTone(value: string): Tone {
+  if (SUCCESS_STATUS.has(value)) return 'success'
+  if (DANGER_STATUS.has(value)) return 'danger'
+  if (
+    value.includes('修改') ||
+    value.includes('退回') ||
+    value.includes('整改') ||
+    value.includes('逾期') ||
+    WARNING_STATUS.has(value)
+  ) {
+    return 'warning'
+  }
+  if (NEUTRAL_STATUS.has(value)) return 'neutral'
+  if (value.includes('待') || INFO_STATUS.has(value)) return 'info'
+  return 'neutral'
+}
+
 export function Status({ value }: { value: string }) {
-  const tone: Tone =
-    ['已完成', '已关闭', '已审批', '已确认', '已发布', '质量已通过', '验收通过', '已评价', '需求已批准', '有效', '一致'].includes(value)
-      ? 'success'
-      : value.includes('修改') ||
-          value.includes('退回') ||
-          value.includes('整改') ||
-          value.includes('逾期') ||
-          value === '有争议' ||
-          ['待审查', '待校核', '待审批', '待核对', '待确认'].includes(value)
-        ? 'warning'
-        : ['待开始', '未开始', '草稿', '已撤回', '已作废'].includes(value)
-          ? 'neutral'
-          : value.includes('待') ||
-              value === '进行中' ||
-              value === '设计中' ||
-              value === '审查中' ||
-              value === '校核中' ||
-              value === '执行中' ||
-              value === '办理中'
-            ? 'info'
-            : 'neutral'
+  const tone = statusTone(value)
   return (
     <ToneBadge tone={tone}>
       {value === '已完成' && <Check size={11} aria-hidden="true" />}
@@ -195,7 +262,7 @@ export function PageHeader({
           {transitionName ? <PageTransitionShared name={transitionName}>{title}</PageTransitionShared> : title}
         </h1>
         {description ? (
-          <p className="max-w-[42ic] text-body wrap-anywhere text-muted-foreground">{description}</p>
+          <p className="max-w-[42ic] text-balance text-body break-words text-muted-foreground">{description}</p>
         ) : null}
       </div>
       {children ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div> : null}
@@ -316,7 +383,7 @@ export function DetailPlaceholder({
           {icon}
         </span>
         <h2 className="mt-5 text-detail-title font-semibold text-foreground">{title}</h2>
-        <p className="mt-2 text-control leading-relaxed text-muted-foreground">{detail}</p>
+        <p className="mt-2 text-balance text-control leading-relaxed text-muted-foreground">{detail}</p>
         {items.length ? (
           <ul className="mt-6 divide-y divide-border border-y border-border">
             {items.map((item) => (
@@ -328,7 +395,7 @@ export function DetailPlaceholder({
                 ) : null}
                 <div className="min-w-0">
                   <strong className="block text-control font-medium text-foreground">{item.title}</strong>
-                  <p className="mt-0.5 text-supporting leading-relaxed text-muted-foreground">{item.detail}</p>
+                  <p className="mt-0.5 text-balance text-supporting leading-relaxed text-muted-foreground">{item.detail}</p>
                 </div>
               </li>
             ))}
@@ -686,7 +753,7 @@ export function MetricCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-supporting font-medium leading-snug text-balance text-muted-foreground">{label}</p>
-          <p className={cn('mt-1.5 text-[26px] leading-[1.2] font-semibold tabular text-foreground', compact && 'max-sm:mt-1 max-sm:text-2xl')}>
+          <p className={cn('mt-1.5 text-metric font-semibold tabular text-foreground', compact && 'max-sm:mt-1')}>
             {typeof value === 'number' ? <NumberTicker value={value} /> : value}
           </p>
         </div>

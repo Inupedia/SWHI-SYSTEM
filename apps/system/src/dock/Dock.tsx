@@ -8,11 +8,21 @@ import {
   type MotionValue,
 } from '@swhi/system-ui/motion';
 import { selectDockEntries } from '@swhi/system-core';
-import { AppIcon } from '@swhi/system-ui';
+import {
+  AppIcon,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@swhi/system-ui';
 import { PauseCircle, Pin, PinOff, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
+import { EASE_APPLE } from '../motion/tokens';
 
 const DOCK_GAP = 10;
 const DOCK_PAD = 12;
@@ -67,13 +77,10 @@ export const Dock: React.FC = () => {
   );
 
   const [hovered, setHovered] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{
-    appId: string;
-    x: number;
-    y: number;
-    pinned: boolean;
-    windowId: string | null;
-  } | null>(null);
+  const [viewportSpan, setViewportSpan] = useState(() =>
+    typeof window === 'undefined' ? 1280 : window.innerWidth
+  );
+  const [dockMenuAppId, setDockMenuAppId] = useState<string | null>(null);
   const [bounceTokens, setBounceTokens] = useState<Record<string, number>>({});
   const dockRef = useRef<HTMLElement>(null);
 
@@ -123,18 +130,18 @@ export const Dock: React.FC = () => {
   }, [magnificationEnabled, restingCursor]);
 
   useEffect(() => {
-    if (!contextMenu) return;
-    const onClose = () => setContextMenu(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setContextMenu(null);
+    const measure = () => {
+      setViewportSpan(isVertical ? window.innerHeight : window.innerWidth);
     };
-    window.addEventListener('mousedown', onClose);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onClose);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [contextMenu]);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [isVertical]);
+
+  const fitScale = Math.min(
+    1,
+    Math.max(0.72, (viewportSpan - 32) / (layoutGeometry.totalSpan + DOCK_PAD * 2))
+  );
 
   const triggerBounce = (id: string) => {
     if (reduceMotion) return;
@@ -156,7 +163,7 @@ export const Dock: React.FC = () => {
     core.launchApp(appId);
   };
 
-  const hiddenByAutoHide = dockPrefs.autoHide && !hovered && !contextMenu;
+  const hiddenByAutoHide = dockPrefs.autoHide && !hovered && !dockMenuAppId;
 
   const positionClasses =
     dockPrefs.position === 'left'
@@ -166,6 +173,7 @@ export const Dock: React.FC = () => {
         : `bottom-2.5 left-1/2 -translate-x-1/2 flex-row items-end ${hiddenByAutoHide ? 'translate-y-[120%] opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'}`;
 
   return (
+    <TooltipProvider delayDuration={150} disableHoverableContent>
     <>
       {dockPrefs.autoHide && (
         <div
@@ -198,7 +206,7 @@ export const Dock: React.FC = () => {
           setHovered(false);
           restingCursor.set(Infinity);
         }}
-        className={`fixed z-[620] flex overflow-visible rounded-[22px] ${positionClasses}`}
+        className={`swhi-dock-glass fixed z-[620] flex overflow-visible rounded-[22px] ${positionClasses}`}
         style={{
           gap: `${DOCK_GAP}px`,
           padding: isVertical
@@ -206,10 +214,8 @@ export const Dock: React.FC = () => {
             : `8px ${DOCK_PAD}px 11px ${DOCK_PAD}px`,
           height: isVertical ? undefined : `${baseSize + 19}px`,
           width: isVertical ? `${baseSize + 20}px` : undefined,
-          background: 'var(--swhi-dock-bg)',
           border: '0.5px solid var(--swhi-dock-border)',
-          backdropFilter: 'blur(36px) saturate(190%)',
-          WebkitBackdropFilter: 'blur(36px) saturate(190%)',
+          zoom: fitScale,
           boxShadow:
             '0 10px 30px -6px rgba(0,0,0,0.36), 0 2px 8px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.3), inset 0 -0.5px 0 rgba(0,0,0,0.2)',
           transition: reduceMotion
@@ -231,6 +237,8 @@ export const Dock: React.FC = () => {
           running={activeOverlay === 'launchpad'}
           bounceToken={bounceTokens.__launchpad ?? 0}
           testId="dock-launchpad"
+          expanded={activeOverlay === 'launchpad'}
+          controls="launchpad-overlay"
           onClick={() => core.toggleOverlay('launchpad')}
         />
 
@@ -247,6 +255,8 @@ export const Dock: React.FC = () => {
           running={activeOverlay === 'spotlight'}
           bounceToken={bounceTokens.__spotlight ?? 0}
           testId="dock-spotlight"
+          expanded={activeOverlay === 'spotlight'}
+          controls="spotlight-overlay"
           onClick={() => core.toggleOverlay('spotlight')}
         />
 
@@ -263,37 +273,65 @@ export const Dock: React.FC = () => {
         )}
 
         {/* Authorized Pinned & Running Business Apps */}
-        {dockEntries.map((entry) => (
-          <DockTile
-            key={entry.app.manifest.id}
-            label={entry.app.manifest.name}
-            icon={entry.app.manifest.icon}
-            accentColor={entry.app.manifest.accentColor}
-            size={baseSize}
-            maxScale={maxScale}
-            restingCenter={layoutGeometry.centers[entry.app.manifest.id]!}
-            restingCursor={restingCursor}
-            dockPosition={dockPrefs.position}
-            reduceMotion={reduceMotion}
-            running={entry.running}
-            minimized={entry.minimized}
-            bounceToken={bounceTokens[entry.app.manifest.id] ?? 0}
-            testId={`dock-app-${entry.app.manifest.id}`}
-            onClick={() =>
-              handleDockAppClick(entry.app.manifest.id, entry.windowId, entry.minimized)
-            }
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setContextMenu({
-                appId: entry.app.manifest.id,
-                x: Math.min(window.innerWidth - 190, e.clientX),
-                y: Math.max(40, e.clientY - 120),
-                pinned: entry.pinned,
-                windowId: entry.windowId,
-              });
-            }}
-          />
-        ))}
+        {dockEntries.map((entry) => {
+          const windowId = entry.windowId;
+          const appWindow = windowId ? windows[windowId] : undefined;
+          return (
+            <DockTile
+              key={entry.app.manifest.id}
+              label={entry.app.manifest.name}
+              icon={entry.app.manifest.icon}
+              accentColor={entry.app.manifest.accentColor}
+              size={baseSize}
+              maxScale={maxScale}
+              restingCenter={layoutGeometry.centers[entry.app.manifest.id]!}
+              restingCursor={restingCursor}
+              dockPosition={dockPrefs.position}
+              reduceMotion={reduceMotion}
+              running={entry.running}
+              minimized={entry.minimized}
+              suspended={appWindow?.runtimeState === 'unloaded'}
+              bounceToken={bounceTokens[entry.app.manifest.id] ?? 0}
+              testId={`dock-app-${entry.app.manifest.id}`}
+              onClick={() => handleDockAppClick(entry.app.manifest.id, windowId, entry.minimized)}
+              onMenuOpenChange={(open) =>
+                setDockMenuAppId((current) => (open ? entry.app.manifest.id : current === entry.app.manifest.id ? null : current))
+              }
+              menu={
+                <ContextMenuContent className="w-44">
+                  <ContextMenuItem className="gap-2" onSelect={() => workspace.togglePinApp(entry.app.manifest.id)}>
+                    {entry.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+                    <span>{entry.pinned ? '从程序坞移除' : '固定到程序坞'}</span>
+                  </ContextMenuItem>
+                  {windowId && appWindow && appWindow.runtimeState !== 'unloaded' && !appWindow.dirty && (
+                    <ContextMenuItem
+                      className="gap-2 text-warning focus:bg-warning-soft focus:text-warning"
+                      data-testid={`dock-suspend-${entry.app.manifest.id}`}
+                      title="卸载后台 iframe 释放内存（再次点击图标将按当前路由恢复，页面内未提交草稿将被重置）"
+                      onSelect={() => core.unloadWindow(windowId)}
+                    >
+                      <PauseCircle className="size-3.5" />
+                      <span>挂起并重置草稿</span>
+                    </ContextMenuItem>
+                  )}
+                  {windowId && (
+                    <ContextMenuItem
+                      className="gap-2 text-destructive focus:bg-destructive focus:text-destructive-foreground"
+                      onSelect={() =>
+                        window.dispatchEvent(
+                          new CustomEvent('swhi-window-action', { detail: { id: windowId, action: 'close' } })
+                        )
+                      }
+                    >
+                      <X className="size-3.5" />
+                      <span>关闭应用窗口</span>
+                    </ContextMenuItem>
+                  )}
+                </ContextMenuContent>
+              }
+            />
+          );
+        })}
 
         <div
           aria-hidden="true"
@@ -318,6 +356,8 @@ export const Dock: React.FC = () => {
           running={settingsOpen}
           bounceToken={bounceTokens.__settings ?? 0}
           testId="dock-settings"
+          expanded={settingsOpen}
+          controls="settings-window"
           onClick={() => {
             if (!settingsOpen) {
               core.setSettingsOpen(true);
@@ -329,68 +369,8 @@ export const Dock: React.FC = () => {
           }}
         />
       </nav>
-
-      {/* Dock Context Menu */}
-      <AnimatePresence>
-        {contextMenu && (
-          <motion.div
-            role="menu"
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, scale: 0.95, y: 4 }}
-            transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-            onMouseDown={(e) => e.stopPropagation()}
-            className="swhi-glass-strong fixed z-[700] w-44 rounded-xl p-1.5 text-xs text-foreground shadow-2xl"
-            style={{ left: contextMenu.x, top: contextMenu.y, transformOrigin: 'bottom left' }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                workspace.togglePinApp(contextMenu.appId);
-                setContextMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-primary hover:text-primary-foreground"
-            >
-              {contextMenu.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
-              <span>{contextMenu.pinned ? '从程序坞移除' : '固定到程序坞'}</span>
-            </button>
-            {contextMenu.windowId &&
-              windows[contextMenu.windowId]?.runtimeState !== 'unloaded' &&
-              !windows[contextMenu.windowId]?.dirty && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid={`dock-suspend-${contextMenu.appId}`}
-                  title="卸载后台 iframe 释放内存（再次点击图标将按当前路由恢复，页面内未提交草稿将被重置）"
-                  onClick={() => {
-                    core.unloadWindow(contextMenu.windowId!);
-                    setContextMenu(null);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-primary hover:text-primary-foreground"
-                >
-                  <PauseCircle className="h-3.5 w-3.5" />
-                  <span>挂起释放内存</span>
-                </button>
-              )}
-            {contextMenu.windowId && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  core.closeWindow(contextMenu.windowId!);
-                  setContextMenu(null);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-                <span>关闭应用窗口</span>
-              </button>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>
+    </TooltipProvider>
   );
 };
 
@@ -406,10 +386,14 @@ interface DockTileProps {
   reduceMotion: boolean;
   running?: boolean;
   minimized?: boolean;
+  suspended?: boolean;
   bounceToken: number;
   testId?: string;
+  expanded?: boolean;
+  controls?: string;
   onClick: () => void;
-  onContextMenu?: (e: React.MouseEvent) => void;
+  menu?: React.ReactNode;
+  onMenuOpenChange?: (open: boolean) => void;
 }
 
 const DockTile: React.FC<DockTileProps> = ({
@@ -424,10 +408,14 @@ const DockTile: React.FC<DockTileProps> = ({
   reduceMotion,
   running,
   minimized,
+  suspended,
   bounceToken,
   testId,
+  expanded,
+  controls,
   onClick,
-  onContextMenu,
+  menu,
+  onMenuOpenChange,
 }) => {
   const isVertical = dockPosition === 'left' || dockPosition === 'right';
 
@@ -442,12 +430,7 @@ const DockTile: React.FC<DockTileProps> = ({
 
   const smoothSize = useSpring(targetSize, DOCK_SPRING);
 
-  const tooltipPosClass =
-    dockPosition === 'left'
-      ? 'left-full ml-3 top-1/2 -translate-y-1/2'
-      : dockPosition === 'right'
-        ? 'right-full mr-3 top-1/2 -translate-y-1/2'
-        : 'bottom-full mb-3 left-1/2 -translate-x-1/2';
+  const tooltipSide = dockPosition === 'left' ? 'right' : dockPosition === 'right' ? 'left' : 'top';
 
   const dotPosClass =
     dockPosition === 'left'
@@ -456,49 +439,46 @@ const DockTile: React.FC<DockTileProps> = ({
         ? '-right-2 top-1/2 -translate-y-1/2'
         : '-bottom-[7px] left-1/2 -translate-x-1/2';
 
-  return (
+  const tile = (
     <motion.div
-      className="group relative flex shrink-0 items-center justify-center overflow-visible"
+      className="relative flex shrink-0 items-center justify-center overflow-visible"
       style={{
         width: smoothSize,
         height: smoothSize,
       }}
     >
-        {/* Floating macOS-style label tooltip with crisp contrast on light & dark surfaces */}
-      <div
-        role="tooltip"
-        data-testid={testId ? `${testId}-tooltip` : undefined}
-        className={`pointer-events-none absolute ${tooltipPosClass} z-50 translate-y-1 whitespace-nowrap rounded-lg border border-white/20 bg-neutral-950/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100`}
-      >
-        {label}
-        {!isVertical && (
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-white/20 bg-neutral-950/95"
-          />
-        )}
-      </div>
-
-      {/* Subtle click-launch hop (only on new launch, never detaching icon from Dock) */}
-      <motion.button
-        key={bounceToken}
-        type="button"
-        data-testid={testId}
-        aria-label={label}
-        onClick={onClick}
-        onContextMenu={onContextMenu}
-        initial={false}
-        animate={
-          bounceToken > 0 && !reduceMotion
-            ? { y: isVertical ? 0 : [0, -10, 0] }
-            : undefined
-        }
-        whileTap={reduceMotion ? undefined : { scale: 0.92 }}
-        transition={{ duration: 0.3, ease: EASE_APPLE }}
-        className="swhi-focus-ring relative h-full w-full rounded-[22.5%] p-0"
-      >
-        <AppIcon icon={icon} name={label} size={size} fluid accentColor={accentColor} />
-      </motion.button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <motion.button
+            key={bounceToken}
+            type="button"
+            data-testid={testId}
+            aria-label={label}
+            aria-expanded={expanded}
+            aria-controls={controls}
+            onClick={onClick}
+            initial={false}
+            animate={
+              bounceToken > 0 && !reduceMotion
+                ? { y: isVertical ? 0 : [0, -10, 0] }
+                : undefined
+            }
+            whileTap={reduceMotion ? undefined : { scale: 0.92 }}
+            transition={{ duration: 0.3, ease: EASE_APPLE }}
+            className="swhi-focus-ring relative h-full w-full rounded-[22.5%] p-0"
+          >
+            <AppIcon icon={icon} name={label} size={size} fluid accentColor={accentColor} />
+          </motion.button>
+        </TooltipTrigger>
+        <TooltipContent
+          side={tooltipSide}
+          sideOffset={10}
+          data-testid={testId ? `${testId}-tooltip` : undefined}
+          className="pointer-events-none whitespace-nowrap"
+        >
+          {label}
+        </TooltipContent>
+      </Tooltip>
 
       {/* macOS running indicator dot tucked neatly inside bottom Dock padding */}
       <AnimatePresence>
@@ -510,13 +490,23 @@ const DockTile: React.FC<DockTileProps> = ({
             exit={reduceMotion ? undefined : { scale: 0, opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE_APPLE }}
             className={`pointer-events-none absolute ${dotPosClass} h-1 w-1 rounded-full ${
-              minimized
-                ? 'bg-neutral-400/70 dark:bg-white/40'
-                : 'bg-neutral-800/85 dark:bg-white/95 dark:shadow-[0_0_5px_rgba(255,255,255,0.75)]'
+              suspended
+                ? 'bg-transparent ring-2 ring-warning'
+                : minimized
+                  ? 'bg-muted-foreground/55'
+                  : 'bg-foreground'
             }`}
           />
         )}
       </AnimatePresence>
     </motion.div>
+  );
+
+  if (!menu) return tile;
+  return (
+    <ContextMenu onOpenChange={onMenuOpenChange}>
+      <ContextMenuTrigger asChild>{tile}</ContextMenuTrigger>
+      {menu}
+    </ContextMenu>
   );
 };

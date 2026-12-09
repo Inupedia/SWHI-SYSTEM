@@ -8,8 +8,11 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  WindowResizeHandles,
+  WindowTitlebar,
+  windowSurfaceClassName,
+  windowSurfaceStyle,
 } from '@swhi/system-ui';
-import { BadgeCheck, Maximize2, Minus, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
@@ -20,9 +23,11 @@ type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 export interface WindowFrameProps {
   win: WindowInstance;
   children: React.ReactNode;
+  /** Shell paint order. Core z-index still decides which window is in front. */
+  paintZIndex?: number;
 }
 
-export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
+export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZIndex }) => {
   const core = useSystemCore();
   const isFocused = useSystemSelector((s) => s.focusedWindowId === win.id);
   const appEntry = useSystemSelector((s) => s.catalog[win.appId]);
@@ -204,6 +209,23 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
     }
   };
 
+  useEffect(() => {
+    const onAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; action?: string }>).detail;
+      if (!detail || detail.id !== win.id) return;
+      if (detail.action === 'close') {
+        const res = core.closeWindow(win.id);
+        if (!res.ok && res.code === 'WINDOW_DIRTY') setDirtyDialogOpen(true);
+      } else if (detail.action === 'minimize') {
+        core.minimizeWindow(win.id);
+      } else if (detail.action === 'maximize' && win.maximizable) {
+        core.maximizeWindow(win.id);
+      }
+    };
+    window.addEventListener('swhi-window-action', onAction);
+    return () => window.removeEventListener('swhi-window-action', onAction);
+  }, [core, win.id, win.maximizable]);
+
   // Smooth maximize/restore geometry transitions ONLY during explicit normal <-> maximized toggles
   const geometryTransition =
     !reduceMotion && interaction === 'idle' && modeTransitioning
@@ -221,7 +243,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
           top: bounds.y,
           width: bounds.width,
           height: bounds.height,
-          zIndex: win.zIndex,
+          zIndex: paintZIndex ?? win.zIndex,
           x: dragX,
           y: dragY,
           transition: geometryTransition,
@@ -262,110 +284,33 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
                 }
           }
           transition={pickTransition(reduceMotion, SPRING_WINDOW)}
-          className="swhi-window-glass flex h-full w-full flex-col overflow-hidden rounded-2xl"
+          className={windowSurfaceClassName()}
           style={{
             transformOrigin: 'center bottom',
-            boxShadow: isFocused
-              ? 'var(--swhi-window-shadow)'
-              : '0 14px 36px -10px rgba(0, 0, 0, 0.28), 0 0 1px rgba(255, 255, 255, 0.1) inset',
-            border: '1px solid var(--swhi-glass-outline)',
+            ...windowSurfaceStyle(isFocused),
           }}
         >
-          {/* macOS-style Glass Window Chrome (backdrop blur provided by parent .swhi-window-glass) */}
-          <div
-            data-testid={`window-titlebar-${win.appId}`}
+          <WindowTitlebar
+            title={win.title}
+            dirty={win.dirty}
+            focused={isFocused}
+            maximized={win.mode === 'maximized'}
+            maximizable={win.maximizable}
+            official={isOfficial}
+            titlebarTestId={`window-titlebar-${win.appId}`}
+            titleTestId={`window-title-${win.appId}`}
+            officialTestId={`window-official-badge-${win.appId}`}
+            closeTestId={`window-close-${win.appId}`}
+            minimizeTestId={`window-minimize-${win.appId}`}
+            maximizeTestId={`window-maximize-${win.appId}`}
             onPointerDown={startDrag}
             onDoubleClick={() => {
               if (win.maximizable) core.maximizeWindow(win.id);
             }}
-            className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
-            style={{
-              background: 'var(--swhi-window-chrome)',
-            }}
-          >
-            {/* Subtle top-edge holiday skin shimmer hairline (invisible on default skin) */}
-            <div
-              aria-hidden="true"
-              className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-            />
-            {/* Traffic Lights with macOS cluster-wide hover reveal */}
-            <div
-              className="group/lights z-10 flex items-center gap-2"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                aria-label={`关闭 ${win.title}`}
-                data-testid={`window-close-${win.appId}`}
-                onClick={handleCloseClick}
-                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={{
-                  background: isFocused ? 'var(--swhi-traffic-red)' : 'var(--swhi-traffic-inactive)',
-                }}
-              >
-                <X
-                  className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                  strokeWidth={2.5}
-                />
-              </button>
-
-              <button
-                type="button"
-                aria-label={`最小化 ${win.title}`}
-                data-testid={`window-minimize-${win.appId}`}
-                onClick={() => core.minimizeWindow(win.id)}
-                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={{
-                  background: isFocused ? 'var(--swhi-traffic-yellow)' : 'var(--swhi-traffic-inactive)',
-                }}
-              >
-                <Minus
-                  className="h-2 w-2 text-[#704000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                  strokeWidth={2.5}
-                />
-              </button>
-
-              <button
-                type="button"
-                disabled={!win.maximizable}
-                aria-label={win.mode === 'maximized' ? `还原 ${win.title}` : `最大化 ${win.title}`}
-                data-testid={`window-maximize-${win.appId}`}
-                onClick={() => core.maximizeWindow(win.id)}
-                className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={{
-                  background: isFocused ? 'var(--swhi-traffic-green)' : 'var(--swhi-traffic-inactive)',
-                }}
-              >
-                <Maximize2
-                  className="h-2 w-2 text-[#004d00] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                  strokeWidth={2.5}
-                />
-              </button>
-            </div>
-
-            {/* Centered Title (plain text only, XSS safe) */}
-            <div
-              data-testid={`window-title-${win.appId}`}
-              className="pointer-events-none absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-supporting font-semibold text-foreground"
-            >
-              {win.dirty ? '● ' : ''}
-              {win.title}
-            </div>
-
-            {isOfficial ? (
-              <span
-                data-testid={`window-official-badge-${win.appId}`}
-                title="InupediaOS · SWHI 官方应用"
-                onPointerDown={(e) => e.stopPropagation()}
-                className="z-10 inline-flex h-[20px] shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-[11px] font-medium leading-none text-primary"
-              >
-                <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>官方</span>
-              </span>
-            ) : (
-              <div className="w-14" aria-hidden="true" />
-            )}
-          </div>
+            onClose={handleCloseClick}
+            onMinimize={() => core.minimizeWindow(win.id)}
+            onMaximize={() => core.maximizeWindow(win.id)}
+          />
 
           {/* Content Slot with Pointer Shield during drag/resize so iframes never steal pointer events */}
           <div className="relative flex-1 overflow-hidden bg-transparent">
@@ -381,16 +326,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children }) => {
 
           {/* 8-Edge & Corner Resize Handles */}
           {win.mode === 'normal' && win.resizable && (
-            <>
-              <div onPointerDown={startResize('n')} className="absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize" />
-              <div onPointerDown={startResize('s')} className="absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize" />
-              <div onPointerDown={startResize('w')} className="absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize" />
-              <div onPointerDown={startResize('e')} className="absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize" />
-              <div onPointerDown={startResize('nw')} className="absolute left-0 top-0 h-3 w-3 cursor-nwse-resize" />
-              <div onPointerDown={startResize('ne')} className="absolute right-0 top-0 h-3 w-3 cursor-nesw-resize" />
-              <div onPointerDown={startResize('sw')} className="absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize" />
-              <div onPointerDown={startResize('se')} className="absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize" />
-            </>
+            <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
           )}
         </motion.section>
       </motion.div>

@@ -54,12 +54,12 @@ export const StatePanel: React.FC<StatePanelProps> = ({
       <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-muted/60 text-muted-foreground">
         {state === 'loading' && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
         {state === 'empty' && <Inbox className="h-5 w-5" />}
-        {state === 'error' && <AlertTriangle className="h-5 w-5 text-amber-500" />}
+        {state === 'error' && <AlertTriangle className="h-5 w-5 text-warning" />}
         {state === 'forbidden' && <ShieldOff className="h-5 w-5 text-destructive" />}
       </div>
       <div className="space-y-1">
-        <div className="text-sm font-semibold text-foreground">{title ?? def.title}</div>
-        <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+        <div className="text-control font-semibold text-foreground">{title ?? def.title}</div>
+        <p className="max-w-sm text-caption leading-relaxed text-muted-foreground">
           {description ?? def.description}
         </p>
       </div>

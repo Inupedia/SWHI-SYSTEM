@@ -1,7 +1,7 @@
 import { AnimatePresence } from '@swhi/system-ui/motion'
 import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { WorkspaceSearch, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
+import { onTableViewportKeyDown, WorkspaceSearch, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
 import { Item, ItemActions, ItemContent, ItemMedia, ItemSeparator, ItemTitle } from '@swhi/system-ui/ui/item'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -88,7 +88,7 @@ function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClas
           <span className="text-supporting font-medium leading-snug text-muted-foreground">{label}</span>
           <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg max-md:hidden', metricTone[tone].icon)}>{icon}</span>
         </span>
-        <span className={cn('text-[26px] leading-[1.2] font-semibold tabular text-foreground max-md:text-2xl', valueClassName)}>
+        <span className={cn('text-metric font-semibold tabular text-foreground', valueClassName)}>
           <NumberTicker value={value} />
         </span>
         <span className={cn('text-supporting text-muted-foreground max-md:hidden', tone === 'danger' && value > 0 && 'text-danger')}>
@@ -300,7 +300,7 @@ export function Workbench() {
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 id="workbench-greeting" className="text-[22px] leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none sm:text-[24px]">
+            <h1 id="workbench-greeting" className="text-page-title font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none">
               {greeting}，{greetingName}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-supporting text-muted-foreground">
@@ -318,7 +318,7 @@ export function Workbench() {
           {view === 'pending' && overdueCount > 0 ? (
             <button
               type="button"
-              className="min-h-8 rounded-lg bg-danger-soft px-3 py-1 text-supporting font-medium text-danger transition-colors hover:bg-danger/15 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="min-h-8 rounded-lg bg-danger-soft px-3 py-1 text-supporting font-medium text-danger transition-colors hover:bg-danger/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={`筛选逾期待办，共 ${overdueCount} 项`}
               aria-pressed={period === 'overdue'}
               onClick={() => setPeriod(period === 'overdue' ? '' : 'overdue')}
@@ -459,7 +459,7 @@ export function Workbench() {
           />
 
           {filtered.length > 0 ? (
-            <ScrollArea className="min-h-0 flex-1" contentClassName="p-0" viewportProps={{ id: 'workbench-queue-viewport', role: 'region', tabIndex: 0, 'aria-label': view === 'handled' ? '已办事项列表' : '按期限排列的待办事项' }}>
+            <ScrollArea className="min-h-0 flex-1" contentClassName="p-0" viewportProps={{ id: 'workbench-queue-viewport', role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': view === 'handled' ? '已办事项列表' : '按期限排列的待办事项' }}>
               {Array.from(queueGroups, ([label, rows]) => (
                 <section key={label} aria-label={`${label}，${rows.length} 项`}>
                   <div className="flex items-center justify-between gap-3 border-y border-border/80 bg-surface-secondary/90 px-4 py-2 first:border-t-0">
@@ -511,7 +511,7 @@ export function Workbench() {
                                   )}
                                 </ItemMedia>
                                 <ItemContent className="min-w-0 gap-1">
-                                  <ItemTitle className="min-w-0 wrap-anywhere font-semibold">{item.title}</ItemTitle>
+                                  <ItemTitle className="w-full min-w-0 text-pretty font-semibold">{item.title}</ItemTitle>
                                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-supporting text-muted-foreground">
                                     <span className="min-w-0 max-w-full truncate">
                                       {item.projectName} · {item.stageName}
@@ -525,7 +525,7 @@ export function Workbench() {
                                     </span>
                                   </div>
                                 </ItemContent>
-                                <ItemActions className="ml-auto self-start gap-1.5 sm:self-center">
+                                <ItemActions className="ml-auto w-full shrink-0 justify-end self-start gap-1.5 sm:w-auto sm:self-center">
                                   <Status value={item.state} />
                                   <ChevronRight size={15} className="shrink-0 text-muted-foreground transition-transform group-hover/item:translate-x-0.5" aria-hidden="true" />
                                 </ItemActions>

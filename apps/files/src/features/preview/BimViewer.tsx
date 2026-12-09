@@ -229,17 +229,17 @@ export function BimViewer({ target, compact = false, onFrame }: {
     <section className="flex min-h-0 w-full flex-1 flex-col bg-[#172331] text-white" data-testid="bim-viewer">
       {!compact && state && <div className="flex flex-wrap items-center gap-3 bg-background px-4 py-2 text-foreground">
         <Button type="button" variant="outline" size="sm" onClick={() => zoomToModel.current?.()}>适应模型</Button>
-        <span className="text-xs text-muted-foreground">{state.schema} · {state.count.toLocaleString()} 个构件</span>
-        {state.truncated && <span role="status" className="text-xs text-muted-foreground">模型超出渲染容量，当前显示部分构件</span>}
+        <span className="text-caption text-muted-foreground">{state.schema} · {state.count.toLocaleString()} 个构件</span>
+        {state.truncated && <span role="status" className="text-caption text-muted-foreground">模型超出渲染容量，当前显示部分构件</span>}
       </div>}
       <div className="relative flex min-h-44 flex-1 overflow-hidden">
         <div ref={host} className="min-w-0 flex-1 overflow-hidden" />
-        {!state && <div role={error ? 'alert' : 'status'} className="pointer-events-none absolute inset-0 grid place-items-center p-5 text-center text-sm">{error || message}</div>}
-        {selection && <aside aria-label="构件属性" className="w-56 shrink-0 space-y-2 overflow-auto border-s bg-background p-4 text-sm text-foreground">
+        {!state && <div role={error ? 'alert' : 'status'} className="pointer-events-none absolute inset-0 grid place-items-center p-5 text-center text-control">{error || message}</div>}
+        {selection && <aside aria-label="构件属性" className="w-56 shrink-0 space-y-2 overflow-auto border-s bg-background p-4 text-control text-foreground">
           <div className="font-medium">{selection.name || `构件 #${selection.id}`}</div>
-          <p className="break-words text-xs text-muted-foreground">{selection.type}</p>
-          {selection.globalId && <p className="break-all font-mono text-xs">{selection.globalId}</p>}
-          {selection.description && <p className="break-words text-xs">{selection.description}</p>}
+          <p className="break-words text-caption text-muted-foreground">{selection.type}</p>
+          {selection.globalId && <p className="break-all font-mono text-caption">{selection.globalId}</p>}
+          {selection.description && <p className="break-words text-caption">{selection.description}</p>}
         </aside>}
       </div>
     </section>

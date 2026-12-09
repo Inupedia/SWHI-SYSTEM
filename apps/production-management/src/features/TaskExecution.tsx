@@ -6,6 +6,7 @@ import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import {
   RecordTableRow,
+  onTableViewportKeyDown,
   TableViewport,
   WorkspaceSearch,
   WorkspaceToolbar,
@@ -59,7 +60,7 @@ import { Input } from '@swhi/system-ui/ui/input'
 import { FileInput } from '@swhi/system-ui/ui/file-input'
 import { FormField } from '@swhi/system-ui/patterns/form'
 import { Label } from '@swhi/system-ui/ui/label'
-import { Progress } from '@swhi/system-ui/ui/progress'
+import { TaskProgress } from '@swhi/system-ui/patterns/domain'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
 import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { Textarea } from '@swhi/system-ui/ui/textarea'
@@ -410,9 +411,9 @@ export function TaskExecution() {
                         <TableHead scope="col">任务 / 成果</TableHead>
                         <TableHead scope="col" className="hidden lg:table-cell">专业</TableHead>
                         <TableHead scope="col" className="hidden xl:table-cell">设计 / 校核 / 审查</TableHead>
-                        <TableHead scope="col" className="hidden sm:table-cell">当前环节</TableHead>
-                        <TableHead scope="col">期限</TableHead>
-                        <TableHead scope="col" className="pr-4">本人下一步</TableHead>
+                        <TableHead scope="col">当前环节</TableHead>
+                        <TableHead scope="col" className="hidden sm:table-cell">期限</TableHead>
+                        <TableHead scope="col" className="hidden pr-4 md:table-cell">本人下一步</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -443,6 +444,7 @@ export function TaskExecution() {
                                 <PageTransitionShared name={`task-title-${task.id}-${view}`}>{task.title}</PageTransitionShared>
                               </Link>
                               <span className="mt-0.5 block text-supporting text-muted-foreground">{task.deliverable}</span>
+                              <span className="mt-0.5 block text-supporting tabular text-muted-foreground sm:hidden">期限 {dateText(task.deadline)}</span>
                             </TableCell>
                             <TableCell className="hidden text-control lg:table-cell">
                               {disciplines.find((item) => item.id === task.disciplineId)?.name ?? task.disciplineId}
@@ -458,16 +460,16 @@ export function TaskExecution() {
                                 ))}
                               </div>
                             </TableCell>
-                            <TableCell className="hidden sm:table-cell">
+                            <TableCell>
                               <Status value={task.state} />
                             </TableCell>
-                            <TableCell className="text-control">
+                            <TableCell className="hidden text-control sm:table-cell">
                               {dateText(task.deadline)}
                               <span className="mt-0.5 block text-supporting text-muted-foreground">
                                 {task.plannedStart && task.plannedEnd ? `${dateText(task.plannedStart)} – ${dateText(task.plannedEnd)}` : '计划时间待补充'}
                               </span>
                             </TableCell>
-                            <TableCell className="pr-4">
+                            <TableCell className="hidden pr-4 md:table-cell">
                               <span className="inline-flex rounded-md bg-muted px-1.5 py-0.5 text-supporting font-medium text-muted-foreground">
                                 {nextAction(task, actorId, workflowAssignments)}
                               </span>
@@ -516,13 +518,7 @@ export function TaskExecution() {
                     }
                   />
                 ) : (
-                  <ScrollArea axis="horizontal" viewportProps={{ "id": "task-board-lanes-viewport", "role": "region", "tabIndex": 0, "aria-label": "任务状态看板", "aria-describedby": "task-board-overview-caption", "onKeyDown": (event) => {
-                      if (event.target !== event.currentTarget || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-                      event.preventDefault()
-                      const distance = event.key === 'ArrowRight' ? 180 : -180
-                      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-                      event.currentTarget.scrollBy({ left: distance, behavior })
-                    } }}>
+                  <ScrollArea axis="horizontal" viewportProps={{ id: 'task-board-lanes-viewport', role: 'region', tabIndex: 0, 'aria-label': '任务状态看板', 'aria-describedby': 'task-board-overview-caption', onKeyDown: onTableViewportKeyDown }}>
                     <div className="flex gap-3 pb-1">
                       {workflowStates.map((state) => {
                         const lane = visibleTasks.filter((task) => task.state === state)
@@ -624,7 +620,7 @@ export function TaskExecution() {
             )}
 
             {view === 'timeline' && (
-              <ScrollArea className="flex-1" contentClassName="p-4" viewportProps={{ id: 'task-timeline-viewport' }}>
+              <ScrollArea className="flex-1" contentClassName="p-4" viewportProps={{ id: 'task-timeline-viewport', role: 'region', tabIndex: 0, 'aria-label': '任务甘特', onKeyDown: onTableViewportKeyDown }}>
                 <TaskTimeline
                   tasks={visibleTasks}
                   onOpen={preview.openPreview}
@@ -721,7 +717,7 @@ function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (taskId: strin
                 <i
                   className={cn(
                     'absolute inset-y-0 rounded-sm',
-                    task.state === '已完成' ? 'bg-success/70' : task.state.includes('修改') ? 'bg-warning/70' : 'bg-primary/70',
+                    task.state === '已完成' ? 'bg-success/70' : task.state.includes('修改') ? 'bg-warning/70' : 'bg-info/70',
                   )}
                   style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
                 />
@@ -915,13 +911,7 @@ export function TaskWorkflowDetail() {
                   <span className="truncate">{task.deliverable}</span>
                 </span>
               </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-3 text-supporting">
-                  <span className="text-muted-foreground">办理进度</span>
-                  <span className="tabular font-medium text-foreground">{taskStep}%</span>
-                </div>
-                <Progress value={taskStep} className="h-1.5" aria-label={`任务办理进度 ${taskStep}%`} />
-              </div>
+              <TaskProgress value={taskStep} />
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {roles.map((role) => {
                   const assignment = primaryFor(task, role, assignments)
@@ -1029,11 +1019,11 @@ export function TaskWorkflowDetail() {
               </div>
 
               <ScrollableTabsContent id="task-overview" tabIndex={-1} value="overview" className="m-0 min-h-0 flex-1" contentClassName="space-y-4 p-4">
-                <dl className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2 xl:grid-cols-4">
+                <dl className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2">
                   <KeyValue label="任务来源">{task.sourceWorkPackageId ? '批准专业工作包' : '项目阶段任务'}</KeyValue>
                   <KeyValue label="工作包基线">{task.baselineVersionId ? '已发布版本' : '历史任务'}</KeyValue>
                   <KeyValue label="安排日期">
-                    <span className="tabular">{task.plannedStart ?? '—'} 至 {task.plannedEnd ?? '—'}</span>
+                    <span className="whitespace-nowrap tabular">{task.plannedStart ?? '—'} 至 {task.plannedEnd ?? '—'}</span>
                   </KeyValue>
                   <KeyValue label="实际开始">{task.actualStart ? dateText(task.actualStart) : '未开始'}</KeyValue>
                 </dl>
@@ -1082,7 +1072,7 @@ export function TaskWorkflowDetail() {
                               }}
                             />
                             <Label htmlFor={`draft-${item.id}`} className="min-w-0 text-control font-normal leading-normal">
-                              <span className="block truncate">{item.filename}</span>
+                              <span className="block break-all">{item.filename}</span>
                               <small className="mt-0.5 block text-supporting text-muted-foreground">
                                 {peopleById.get(item.ownerId) ?? '未知人员'} · {bytes(item.size)}
                               </small>
@@ -1114,7 +1104,7 @@ export function TaskWorkflowDetail() {
                         {files.map((file, index) => (
                           <li key={`${file.filename}-${index}`} className="flex items-center gap-2 px-3 py-2">
                             <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate">{file.filename}</span>
+                            <span className="min-w-0 flex-1 break-all">{file.filename}</span>
                             <span className="text-supporting tabular text-muted-foreground">{bytes(file.size)}</span>
                           </li>
                         ))}
@@ -1144,7 +1134,7 @@ export function TaskWorkflowDetail() {
                     {draftFile && (
                       <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-control">
                         <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">{draftFile.filename}</span>
+                        <span className="min-w-0 flex-1 basis-40 break-all">{draftFile.filename}</span>
                         <span className="text-supporting tabular text-muted-foreground">{bytes(draftFile.size)}</span>
                         <Button variant="outline" size="sm" type="button" onClick={saveDraft}>
                           保存为草稿
@@ -1290,7 +1280,7 @@ export function TaskWorkflowDetail() {
                           <li key={file.id} className="flex items-center gap-2 px-3 py-2 text-control">
                             <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate">{file.filename}</span>
+                              <span className="block break-all">{file.filename}</span>
                               <small className="block text-supporting text-muted-foreground">{file.changeNote || '无版本说明'}</small>
                             </span>
                             <em className="text-supporting not-italic tabular text-muted-foreground">{bytes(file.size)}</em>
@@ -1312,9 +1302,7 @@ export function TaskWorkflowDetail() {
                   opinions.map((item) => (
                     <article key={item.id} className="space-y-2 rounded-lg border border-border p-3">
                       <div className="flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
-                        <ToneBadge tone={item.status === '已核验' ? 'success' : item.status === '待整改' ? 'warning' : 'neutral'}>
-                          {item.status}
-                        </ToneBadge>
+                        <Status value={item.status} />
                         <span>{item.reviewerRole} · {peopleById.get(item.reviewerId) ?? '未知人员'}</span>
                       </div>
                       <strong className="block text-control font-semibold leading-relaxed text-foreground">{item.content}</strong>

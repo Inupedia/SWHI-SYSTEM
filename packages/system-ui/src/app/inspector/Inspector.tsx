@@ -25,10 +25,10 @@ export const Inspector: React.FC<InspectorProps> = ({
     <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-4 py-3">
       <div className="min-w-0 space-y-1">
         <div className="flex items-center gap-2">
-          <h2 className="truncate text-[13.5px] font-semibold text-foreground">{title}</h2>
+          <h2 className="truncate text-control font-semibold text-foreground">{title}</h2>
           {badge}
         </div>
-        {subtitle && <div className="truncate text-[11.5px] text-muted-foreground">{subtitle}</div>}
+        {subtitle && <div className="truncate text-caption text-muted-foreground">{subtitle}</div>}
       </div>
       {onClose && <CloseButton size="sm" aria-label="折叠检查器" onClick={onClose} />}
     </div>
@@ -52,7 +52,7 @@ export const InspectorSection: React.FC<InspectorSectionProps> = ({
 }) => (
   <section className={cn('space-y-2', className)}>
     <div className="flex items-center justify-between">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <h3 className="text-caption font-semibold text-muted-foreground">
         {title}
       </h3>
       {action}
@@ -68,7 +68,7 @@ export interface InspectorFieldProps {
 }
 
 export const InspectorField: React.FC<InspectorFieldProps> = ({ label, value, mono = false }) => (
-  <div className="flex items-baseline justify-between gap-3 text-xs">
+  <div className="flex items-baseline justify-between gap-3 text-caption">
     <span className="shrink-0 text-muted-foreground">{label}</span>
     <span className={cn('min-w-0 truncate text-right font-medium text-foreground', mono && 'tabular-nums')}>
       {value}

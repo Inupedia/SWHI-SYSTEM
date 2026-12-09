@@ -12,7 +12,7 @@
 - `@swhi/system-core`：仅依赖 `@swhi/system-contracts` 与 `zustand/vanilla`；禁止依赖 React、DOM、`localStorage`、HTTP、Tauri 或任何业务 App。
 - `@swhi/system-sdk`：仅依赖 `@swhi/system-contracts` 与 `zod`；框架无关，浏览器 `postMessage`/`MessageChannel` 仅封装在 `transport/` adapter 内。
 - `@swhi/system-runtime`：仅依赖 `@swhi/system-contracts`；ports 与 `web/` adapter 清晰分离；Web 下 `localProcess`/`localSandbox` 恒为 `false`，不支持能力返回 `NOT_SUPPORTED`。
-- `@swhi/system-ui`：仅依赖 React、Radix/shadcn primitives、Tailwind tokens 与 `lucide-react`；禁止依赖 Core、SDK 或业务域。
+- `@swhi/system-ui`：仅依赖 React、Radix/shadcn primitives、Tailwind tokens 与 `lucide-react`；禁止依赖 Core、SDK 或业务域。第一方应用不得直接 import 这些第三方 UI 库，也不得在应用内复制平台控件或重定义全局主题色；`pnpm check:boundaries` 与 ESLint 强制执行。
 - `apps/system`：系统装配根（bootstrap、services、bindings、shell、application-host）。
 - `services/platform-api`：Fastify + PostgreSQL (`pg`) + Argon2id；仅引用 `@swhi/system-contracts`，严禁引入前端包。
 - `examples/sdk-test-app`：仅依赖 `@swhi/system-sdk`（与 React/Vite）；严禁引用 `apps/system` 或 `system-core` 内部路径。

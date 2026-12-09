@@ -54,7 +54,7 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
           <DialogDescription>{saving ? `将 ${action.ids.length} 项压缩到当前目录。` : '在当前目录新建文件夹，保存解压出的内容。'}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(); }}>
-          <label className="grid gap-2 text-sm" htmlFor="files-archive-name">
+          <label className="grid gap-2 text-control" htmlFor="files-archive-name">
             {saving ? 'ZIP 文件名' : '解压文件夹名称'}
             <Input id="files-archive-name" value={name} maxLength={200} autoFocus disabled={busy} onChange={(event) => {
               setName(event.target.value);
@@ -62,8 +62,8 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
               setMessage('');
             }} />
           </label>
-          {busy && <div role="status" className="text-sm text-muted-foreground">{saving ? '正在压缩…' : '正在解压…'}</div>}
-          {message && <div role="alert" className="text-sm text-danger">{message}</div>}
+          {busy && <div role="status" className="text-control text-muted-foreground">{saving ? '正在压缩…' : '正在解压…'}</div>}
+          {message && <div role="alert" className="text-control text-danger">{message}</div>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>取消</Button>
             {duplicate && <Button type="button" variant="outline" onClick={() => void submit(true)}>保留两者</Button>}

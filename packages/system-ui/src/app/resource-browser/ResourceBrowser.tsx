@@ -42,9 +42,9 @@ export const ResourceBrowserHeader: React.FC<ResourceBrowserHeaderProps> = ({
   <div className={cn('space-y-2.5 border-b border-border bg-card/40 px-4 py-3', className)}>
     <div className="flex flex-wrap items-center justify-between gap-2.5">
       <div className="flex items-center gap-2">
-        <h1 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h1>
+        <h1 className="text-section-title font-semibold text-foreground">{title}</h1>
         {count !== undefined && (
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-caption font-medium tabular-nums text-muted-foreground">
             {count}
           </span>
         )}
@@ -60,7 +60,7 @@ export const ResourceBrowserHeader: React.FC<ResourceBrowserHeaderProps> = ({
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
             data-testid="resource-browser-search"
-            className="h-8 w-56 rounded-lg border border-input bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-8 w-56 rounded-lg border border-input bg-background pl-8 pr-3 text-caption text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
 
@@ -78,7 +78,7 @@ export const ResourceBrowserHeader: React.FC<ResourceBrowserHeaderProps> = ({
               aria-pressed={viewMode === id}
               onClick={() => onViewModeChange(id)}
               className={cn(
-                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors',
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-caption transition-colors',
                 viewMode === id
                   ? 'bg-background font-medium text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'

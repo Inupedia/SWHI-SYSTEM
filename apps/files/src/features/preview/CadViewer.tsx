@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DxfViewer, type LayerInfo } from 'dxf-viewer';
 import { Color } from 'three';
-import { Button } from '@swhi/system-ui';
+import { Button, Checkbox } from '@swhi/system-ui';
 import type { PreviewTarget } from './types';
 import { capturePreviewFrame, type PreviewFrame } from './preview-frame';
 import { detectDxfEncoding } from './dxf-encoding';
@@ -114,22 +114,26 @@ export function CadViewer({ target, compact = false, onFrame }: {
         }}>适应图纸</Button>
         <Button type="button" size="sm" variant="outline" aria-expanded={showLayers} onClick={() => setShowLayers(!showLayers)}>图层</Button>
         <Button type="button" size="sm" variant="outline" aria-pressed={measure} onClick={() => { setMeasure(!measure); setPoints([]); }}>测量距离</Button>
-        {measure && <span aria-live="polite" className="text-xs text-muted-foreground">
+        {measure && <span aria-live="polite" className="text-caption text-muted-foreground">
           {distance === undefined ? `选择${points.length ? '第二个' : '第一个'}测量点` : `${distance.toLocaleString(undefined, { maximumFractionDigits: 3 })} 图纸单位`}
         </span>}
       </div>}
       <div className="relative flex min-h-44 flex-1 overflow-hidden">
         {showLayers && <div className="w-52 shrink-0 overflow-auto border-e bg-background p-3 text-foreground">
-          {layers.map((layer) => <label key={layer.name} className="mb-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={layer.visible} onChange={(event) => {
-              viewer.current?.ShowLayer(layer.name, event.target.checked);
-              setLayers((all) => all.map((item) => item.name === layer.name ? { ...item, visible: event.target.checked } : item));
-            }} />
+          {layers.map((layer) => <label key={layer.name} className="mb-2 flex items-center gap-2 text-control">
+            <Checkbox
+              checked={layer.visible}
+              onCheckedChange={(checked) => {
+                const visible = checked === true;
+                viewer.current?.ShowLayer(layer.name, visible);
+                setLayers((all) => all.map((item) => item.name === layer.name ? { ...item, visible } : item));
+              }}
+            />
             <span className="truncate" title={layer.displayName}>{layer.displayName}</span>
           </label>)}
         </div>}
         <div ref={host} className={`min-w-0 flex-1 ${measure ? 'cursor-crosshair' : ''}`} />
-        {!loaded && <div role={error ? 'alert' : 'status'} className="pointer-events-none absolute inset-0 grid place-items-center p-5 text-center text-sm">{error || message}</div>}
+        {!loaded && <div role={error ? 'alert' : 'status'} className="pointer-events-none absolute inset-0 grid place-items-center p-5 text-center text-control">{error || message}</div>}
       </div>
     </section>
   );

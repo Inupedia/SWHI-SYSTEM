@@ -201,7 +201,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                   <DrawerTitle className="text-section-title font-semibold text-foreground">
                     小组件库
                   </DrawerTitle>
-                  <span className="inline-flex h-5 items-center rounded-full bg-primary/10 px-2 text-[11px] font-medium tabular-nums text-primary">
+                  <span className="inline-flex h-5 items-center rounded-full bg-primary/10 px-2 text-caption font-medium tabular-nums text-primary">
                     {availableWidgets.length}
                   </span>
                 </div>
@@ -314,11 +314,11 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                               <span className="truncate text-control font-semibold text-foreground">
                                 {def.title}
                               </span>
-                              <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+                              <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-caption font-medium leading-none text-muted-foreground">
                                 {formatSizeLabel(def.defaultSize)}
                               </span>
                             </div>
-                            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                            <div className="mt-0.5 truncate text-caption text-muted-foreground">
                               {formatSourceLabel(def.source, catalog)} · {def.description}
                             </div>
                           </div>
@@ -330,7 +330,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                           variant="secondary"
                           data-testid={`widget-add-option-${def.id}`}
                           onClick={() => onAddWidget(def.id)}
-                          className="h-7 shrink-0 gap-1 rounded-full px-2.5 text-[11px]"
+                          className="h-7 shrink-0 gap-1 rounded-full px-2.5 text-caption"
                         >
                           <Plus className="h-3 w-3" aria-hidden="true" />
                           添加

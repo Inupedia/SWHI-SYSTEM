@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import { SelectControl, ToneBadge } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import {
@@ -99,19 +99,19 @@ export function LocalLocationsView({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-        <select
-          aria-label="本地位置"
+        <SelectControl
+          label="本地位置"
+          size="wide"
           value={mount?.id ?? ''}
-          onChange={(event) => onSelectMount(event.target.value || undefined)}
-          className="h-9 min-w-40 rounded-md border border-input bg-background px-2"
-        >
-          <option value="">本地位置</option>
-          {mounts.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.rootName}{item.mode === 'snapshot' ? '（本次选择）' : ''}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => onSelectMount(value || undefined)}
+          options={[
+            { value: '', label: '本地位置' },
+            ...mounts.map((item) => ({
+              value: item.id,
+              label: `${item.rootName}${item.mode === 'snapshot' ? '（本次选择）' : ''}`,
+            })),
+          ]}
+        />
         <Button type="button" variant="outline" size="sm" onClick={onConnectDirectory}>添加本地目录</Button>
         {directoryMode === 'native' && (
           <Button type="button" variant="outline" size="sm" onClick={onPickFallback}>兼容目录选择</Button>
@@ -125,7 +125,7 @@ export function LocalLocationsView({
       </div>
 
       {listingError && (
-        <div role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-danger">
+        <div role="alert" className="flex items-center gap-2 px-4 py-2 text-control text-danger">
           {listingError}
           {mount && requiresPermission && directoryMode === 'native' && (
             <Button type="button" size="sm" onClick={() => reauthorize(mount)}>

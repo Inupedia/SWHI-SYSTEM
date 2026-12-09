@@ -32,15 +32,15 @@ function TransferRow({ item }: { item: TransferItem }) {
   return (
     <li className="space-y-1 py-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium" title={item.label}>{item.label}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{item.direction} · {statusLabel[item.status]}</span>
+        <span className="truncate text-control font-medium" title={item.label}>{item.label}</span>
+        <span className="shrink-0 text-caption text-muted-foreground">{item.direction} · {statusLabel[item.status]}</span>
       </div>
       {transferring && (
         <progress className="w-full" aria-label={`${item.label} ${item.direction}进度`}
           value={item.total === null ? undefined : item.transferred} max={item.total || 1} />
       )}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
+        <span className="text-caption text-muted-foreground">
           {formatBytes(item.transferred)}
           {item.total !== null && ` / ${formatBytes(item.total)}`}
           {!!item.bytesPerSecond && transferring && ` · ${formatBytes(item.bytesPerSecond)}/秒`}
@@ -54,7 +54,7 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button type="button" variant="outline" size="sm" onClick={() => item.onRetry(true)}>保留两者</Button>}
         </div>
       </div>
-      {item.error && item.status === 'failed' && <p className="text-xs text-danger">{item.error}</p>}
+      {item.error && item.status === 'failed' && <p className="text-caption text-danger">{item.error}</p>}
     </li>
   );
 }
@@ -94,7 +94,7 @@ export function TransferDialog({
           </DialogDescription>
         </DialogHeader>
         {items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">暂无上传或下载记录</p>
+          <p className="py-6 text-center text-control text-muted-foreground">暂无上传或下载记录</p>
         ) : (
           <ul className="max-h-[55vh] divide-y overflow-y-auto">
             {items.map((item) => <TransferRow key={item.id} item={item} />)}

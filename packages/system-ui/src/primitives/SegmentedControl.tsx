@@ -46,7 +46,7 @@ export function SegmentedControl<T extends string>({
             data-testid={opt.testId}
             onClick={() => onValueChange(opt.value)}
             className={cn(
-              'app-press inline-flex h-full items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'app-press inline-flex h-full items-center justify-center gap-1.5 rounded-[8px] text-control font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               opt.iconOnly ? 'w-7 px-0' : 'px-2.5',
               active
                 ? 'bg-card text-foreground shadow-soft'

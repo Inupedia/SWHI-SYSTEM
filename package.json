@@ -36,7 +36,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "check:boundaries": "node scripts/check-boundaries.mjs",
-    "check": "pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check:design": "node scripts/check-design-gates.mjs",
+    "check": "pnpm check:boundaries && pnpm check:design && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "db:migrate": "pnpm --filter @swhi/platform-api db:migrate",
     "bootstrap:admin": "pnpm --filter @swhi/platform-api bootstrap:admin",
     "deploy:local": "bash scripts/deploy-local.sh",
@@ -45,7 +46,9 @@
     "deploy:local:files": "bash scripts/deploy-local.sh --files",
     "deploy:local:api": "bash scripts/deploy-local.sh --api",
     "deploy:local:sdk": "bash scripts/deploy-local.sh --sdk-demo",
-    "clean": "turbo run clean && rm -rf .turbo"
+    "clean": "turbo run clean && rm -rf .turbo",
+    "test:visual": "playwright test visual",
+    "test:quality": "playwright test design-system"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

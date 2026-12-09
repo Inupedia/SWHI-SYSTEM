@@ -7,12 +7,14 @@ import { buttonVariants } from '../ui/button';
 import { inputVariants } from '../ui/input';
 
 const CUSTOM_FONT_SIZES = [
+  'text-display',
   'text-page-title',
   'text-detail-title',
   'text-section-title',
   'text-body',
   'text-control',
   'text-supporting',
+  'text-caption',
   'text-metric',
 ] as const;
 
@@ -64,10 +66,23 @@ describe('@swhi/system-ui cn() token consistency', () => {
     expect(classes).toContain('text-success');
   });
 
+  it('keeps caption typography beside protected domain colors', () => {
+    const merged = cn('text-caption text-domain-warning', 'bg-domain-emergency');
+    const classes = merged.split(/\s+/);
+    expect(classes).toContain('text-caption');
+    expect(classes).toContain('text-domain-warning');
+    expect(classes).toContain('bg-domain-emergency');
+  });
+
   it('merges custom shadow tokens without retaining stale shadows', () => {
     expect(cn('shadow-soft', 'shadow-float')).toBe('shadow-float');
     expect(cn('shadow-card', 'shadow-none')).toBe('shadow-none');
     expect(cn('shadow-none', 'shadow-modal')).toBe('shadow-modal');
+  });
+
+  it('lets a later z-index replace the shared dialog layer', () => {
+    expect(cn('z-[var(--z-dialog)]', 'z-[660]')).toBe('z-[660]');
+    expect(cn('z-[660]', 'z-[var(--z-dialog)]')).toBe('z-[var(--z-dialog)]');
   });
 });
 
@@ -91,6 +106,18 @@ describe('@swhi/system-ui control height parity', () => {
     const outline = cn(buttonVariants({ variant: 'outline' })).split(/\s+/);
     expect(outline).toContain('text-control');
     expect(outline).toContain('text-foreground');
+  });
+});
+
+describe('@swhi/system-ui widget material tokens', () => {
+  it('paints widget glass from theme-engine shell tokens instead of hardcoded colors', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, '../styles/desktop-glass.css'), 'utf8');
+    const block = css.match(/\.swhi-widget-glass\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(block).toContain('background: var(--swhi-widget-bg)');
+    expect(block).toContain('border: 1px solid var(--swhi-widget-border)');
+    expect(block).toContain('box-shadow: var(--swhi-widget-shadow)');
+    expect(block).toContain('blur(var(--swhi-widget-blur))');
+    expect(block).not.toMatch(/background:\s*rgba\(/);
   });
 });
 

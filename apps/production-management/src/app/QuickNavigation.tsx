@@ -83,7 +83,7 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
         <Button type="button" variant="ghost" className="h-9 gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" title="快速导航">
           <Search aria-hidden="true" />
           <span className="hidden md:inline">快速导航</span>
-          <kbd className="hidden rounded border border-border bg-muted px-1.5 text-xs lg:inline">{shortcut}</kbd>
+          <kbd className="hidden rounded border border-border bg-muted px-1.5 text-caption lg:inline">{shortcut}</kbd>
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -170,19 +170,19 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
           <span aria-live="polite">{results.length} 个可打开页面</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-[10px] leading-none">↑↓</kbd>
+              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-caption leading-none">↑↓</kbd>
               选择
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-[10px] leading-none">↵</kbd>
+              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-caption leading-none">↵</kbd>
               打开
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-[10px] leading-none">esc</kbd>
+              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-caption leading-none">esc</kbd>
               关闭
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-[10px] leading-none">/</kbd>
+              <kbd className="rounded border border-border bg-muted px-1 py-0.5 text-caption leading-none">/</kbd>
               页内搜索
             </span>
           </span>

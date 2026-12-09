@@ -1,5 +1,5 @@
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { TableViewport } from '@swhi/system-ui/patterns/workspace'
+import { onTableViewportKeyDown, TableViewport } from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence } from '@swhi/system-ui/motion'
@@ -213,7 +213,7 @@ export function StandardForms() {
         </span>
       </div>
 
-      <ScrollArea as="section" className="min-h-0 flex-1" contentClassName="relative grid content-start gap-3 md:grid-cols-2 xl:grid-cols-3" viewportProps={{ id: "forms-directory-viewport", "aria-label": "标准表单目录" }}>
+      <ScrollArea as="section" className="min-h-0 flex-1" contentClassName="relative grid content-start gap-3 md:grid-cols-2 xl:grid-cols-3" viewportProps={{ id: "forms-directory-viewport", role: "region", tabIndex: 0, onKeyDown: onTableViewportKeyDown, "aria-label": "标准表单目录" }}>
         <AnimatePresence initial={false} mode="popLayout">
         {visibleForms.map((definition) => (
           <RecordMotionItem key={definition.code} className="h-full" animateLayout={visibleForms.length <= 24}>
@@ -231,19 +231,19 @@ export function StandardForms() {
                   >
                     {definition.code}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-control font-semibold leading-snug text-foreground">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1.5">
+                    <h2 className="w-full text-balance text-control font-semibold leading-snug text-foreground">
                       表{definition.code} · {definition.title}
                     </h2>
-                    <p className="tabular mt-1 text-supporting leading-relaxed text-muted-foreground">
+                    {preferredForms.has(definition.code) && (
+                      <ToneBadge tone="info" className="shrink-0">
+                        TC038 重点核对
+                      </ToneBadge>
+                    )}
+                    <p className="w-full tabular text-supporting leading-relaxed text-muted-foreground">
                       {definition.pages.join(' / ')} · {definition.fields.length} 个语义区域
                     </p>
                   </div>
-                  {preferredForms.has(definition.code) && (
-                    <ToneBadge tone="info" className="shrink-0">
-                      TC038 重点核对
-                    </ToneBadge>
-                  )}
                 </div>
               </article>
             </div>
@@ -499,6 +499,10 @@ export function StandardFormDetail() {
       : formNo === '025'
         ? ['产品名称', '数量', '单位（张、本）', '电子编码']
         : []
+  const repeatedColumnClass =
+    formNo === '020'
+      ? ['min-w-[9.5rem]', 'min-w-[14rem]', 'min-w-[8.5rem]', 'min-w-[14rem]', 'min-w-[8.5rem]', 'min-w-[22rem]']
+      : ['min-w-[14rem]', 'min-w-[6rem]', 'min-w-[8.5rem]', 'min-w-[12rem]']
   const repeatedColumnCount = formNo === '020' ? 6 : 4
 
   return (
@@ -695,11 +699,11 @@ export function StandardFormDetail() {
                     <TableViewport
                       aria-label={formNo === '020' ? '收发登记明细表' : '产品发送明细表'}
                     >
-                      <Table containerProps={null} className="min-w-[720px]">
+                      <Table containerProps={null} className="min-w-full">
                         <TableHeader>
                           <TableRow>
                             {repeatedColumns.map((label, columnIndex) => (
-                              <TableHead key={label} className="min-w-[132px]">
+                              <TableHead key={label} className={repeatedColumnClass[columnIndex]}>
                                 <span className="block text-control font-medium text-foreground">{label}</span>
                                 <span className="mt-0.5 block font-mono text-supporting text-muted-foreground">
                                   {formNo === '020'
@@ -717,7 +721,7 @@ export function StandardFormDetail() {
                           {rows.map((row, rowIndex) => (
                             <TableRow key={`${draft?.id}-${rowIndex}`}>
                               {Array.from({ length: repeatedColumnCount }, (_, columnIndex) => (
-                                <TableCell key={columnIndex} className="p-1.5">
+                                <TableCell key={columnIndex} className={cn('p-1.5', repeatedColumnClass[columnIndex])}>
                                   <Input
                                     className="h-9 text-control"
                                     disabled={repeatedRowsLocked}
@@ -803,13 +807,13 @@ export function StandardFormDetail() {
                 />
               </div>
               <PanelBody className="relative bg-surface-secondary/75 p-4 print:overflow-visible print:bg-transparent print:p-0">
+                <div className="mb-4 rounded-xl bg-warning-soft px-3.5 py-2.5 text-supporting leading-relaxed text-warning">
+                  <strong className="block font-semibold">Mock 草稿 · 未签署 · 未归档</strong>
+                  <span className="mt-0.5 block">
+                    不适用区域应列明原因；未配置的业务制度与签署规则请由归口确认。
+                  </span>
+                </div>
                 <ScrollArea axis="horizontal" className="rounded-xl bg-card shadow-card print:overflow-visible print:bg-transparent print:shadow-none" contentClassName="p-4 sm:p-5 print:p-0" viewportProps={{ className: "print:overflow-visible!" }} data-form-code={definition.code} id="standard-form-paper">
-                  <div className="mb-4 rounded-xl bg-warning-soft px-3.5 py-2.5 text-supporting leading-relaxed text-warning">
-                    <strong className="block font-semibold">Mock 草稿 · 未签署 · 未归档</strong>
-                    <span className="mt-0.5 block">
-                      不适用区域应列明原因；未配置的业务制度与签署规则请由归口确认。
-                    </span>
-                  </div>
                   <FormPrintPreview
                     definition={definition}
                     projectName={project.name}

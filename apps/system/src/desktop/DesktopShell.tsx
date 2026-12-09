@@ -25,6 +25,8 @@ export const DesktopShell: React.FC = () => {
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
+  const windows = useSystemSelector((s) => s.windows);
+  const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
 
   const [narrowWarning, setNarrowWarning] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 900
@@ -47,15 +49,48 @@ export const DesktopShell: React.FC = () => {
       if (e.key === 'Escape' && activeOverlay !== 'none') {
         e.preventDefault();
         core.setOverlay('none');
+        return;
+      }
+      if (activeOverlay !== 'none') return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const typing = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      );
+      if (typing || !(e.metaKey || e.ctrlKey) || !focusedWindowId) return;
+      const key = e.key.toLowerCase();
+      if (key === 'w' || key === 'm' || (e.altKey && key === 'f')) {
+        e.preventDefault();
+        const action = key === 'w' ? 'close' : key === 'm' ? 'minimize' : 'maximize';
+        window.dispatchEvent(new CustomEvent('swhi-window-action', { detail: { id: focusedWindowId, action } }));
+        return;
+      }
+      if (e.key === '`') {
+        const ordered = Object.values(windows)
+          .filter((win) => win.mode !== 'minimized')
+          .sort((a, b) => b.zIndex - a.zIndex);
+        if (ordered.length < 2) return;
+        e.preventDefault();
+        const index = ordered.findIndex((win) => win.id === focusedWindowId);
+        const step = e.shiftKey ? -1 : 1;
+        const next = ordered[(index + step + ordered.length) % ordered.length];
+        if (next) core.focusWindow(next.id);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [core, activeOverlay]);
+  }, [core, activeOverlay, focusedWindowId, windows]);
+
+  const locked = session?.status === 'locked';
 
   return (
+    <>
     <div
       data-testid="desktop-shell"
+      inert={locked || undefined}
       className="relative h-screen w-screen overflow-hidden"
       onContextMenu={(e) => {
         if (e.target === e.currentTarget) e.preventDefault();
@@ -84,13 +119,13 @@ export const DesktopShell: React.FC = () => {
         <div
           role="alert"
           data-testid="system-banner"
-          className="fixed left-1/2 top-10 z-[690] flex max-w-lg -translate-x-1/2 items-center gap-2.5 rounded-xl border border-amber-400/40 bg-black/80 px-4 py-2 text-supporting text-amber-100 shadow-2xl backdrop-blur-xl"
+          className="fixed left-1/2 top-10 z-[690] flex max-w-lg -translate-x-1/2 items-center gap-2.5 rounded-xl border border-warning/40 bg-popover px-4 py-2 text-supporting text-warning shadow-md"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+          <AlertCircle className="h-4 w-4 shrink-0 text-warning" />
           <span>{banner.text}</span>
           <CloseButton
             size="sm"
-            tone="on-dark"
+            tone="subtle"
             aria-label="关闭系统提示"
             onClick={() => workspace.clearBanner()}
             className="ml-1"
@@ -133,8 +168,8 @@ export const DesktopShell: React.FC = () => {
       <IntelligencePanel />
       <Dock />
 
-      {/* Server-enforced Lock Screen */}
-      {session?.status === 'locked' && <LockScreenOverlay />}
     </div>
+    {locked && <LockScreenOverlay />}
+    </>
   );
 };

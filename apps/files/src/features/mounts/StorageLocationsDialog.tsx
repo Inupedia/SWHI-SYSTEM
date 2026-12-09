@@ -93,7 +93,7 @@ export function StorageLocationsDialog({
                   <span className="font-medium">{location.name}</span>
                   <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
                 </div>
-                <div className="text-xs text-muted-foreground">
+                <div className="text-caption text-muted-foreground">
                   {backingLabel(location)}
                   {' · '}
                   {location.canCreate ? '读写' : '只读'}
@@ -106,7 +106,7 @@ export function StorageLocationsDialog({
 
                 {remote ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span role="status" className="text-xs text-muted-foreground">{remoteStatusText(location)}</span>
+                    <span role="status" className="text-caption text-muted-foreground">{remoteStatusText(location)}</span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {perUser && onConnectRemote && (
                         <Button
@@ -144,7 +144,7 @@ export function StorageLocationsDialog({
                   </div>
                 ) : location.mode === 'external_ro' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span role="status" className="text-xs text-muted-foreground">{indexText(location)}</span>
+                    <span role="status" className="text-caption text-muted-foreground">{indexText(location)}</span>
                     <Button
                       type="button"
                       variant="outline"

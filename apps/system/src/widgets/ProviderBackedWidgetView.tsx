@@ -83,7 +83,7 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
   const current = result?.key === cacheKey ? result : undefined;
   if (!current) {
     return (
-      <div className="flex h-full min-h-[72px] flex-col items-center justify-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex h-full min-h-[72px] flex-col items-center justify-center gap-1.5 text-caption text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin text-primary" />
         <span>加载「{definition.title}」…</span>
       </div>
@@ -94,7 +94,7 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
     <button
       type="button"
       onClick={() => retry.current?.()}
-      className="inline-flex items-center gap-1 rounded-md bg-secondary/70 px-2 py-0.5 text-[10px] text-foreground hover:bg-secondary"
+      className="inline-flex items-center gap-1 rounded-md bg-secondary/70 px-2 py-0.5 text-caption text-foreground hover:bg-secondary"
     >
       <RefreshCw className="h-2.5 w-2.5" />
       重试
@@ -105,11 +105,11 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
     return (
       <div
         data-testid={`widget-provider-error-${id}`}
-        className="flex h-full min-h-[72px] flex-col items-center justify-center gap-1.5 text-center text-xs text-amber-600 dark:text-amber-300"
+        className="flex h-full min-h-[72px] flex-col items-center justify-center gap-1.5 text-center text-caption text-warning"
       >
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span className="font-medium">{definition.title}</span>
-        <span className="text-[11px] opacity-80">{current.error}</span>
+        <span className="text-caption opacity-80">{current.error}</span>
         {retryButton}
       </div>
     );
@@ -118,7 +118,7 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
   return (
     <div className="flex h-full min-h-0 flex-col gap-1">
       {current.error && (
-        <div role="status" className="flex shrink-0 flex-wrap items-center gap-1 text-[10px] text-amber-700 dark:text-amber-300">
+        <div role="status" className="flex shrink-0 flex-wrap items-center gap-1 text-caption text-warning">
           <AlertTriangle className="h-3 w-3 shrink-0" />
           <span>刷新失败 · 旧数据 · 更新于 </span>
           <time dateTime={current.data.updatedAt}>

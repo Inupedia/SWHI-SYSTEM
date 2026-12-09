@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@swhi/system-ui';
+import { SelectControl } from '@swhi/system-ui/patterns';
 import type { StorageLocation } from '@swhi/system-contracts';
 import { useDirectoryListing } from '../navigator/useDirectoryListing';
 
@@ -48,10 +49,13 @@ export function DestinationDialog({
         </DialogHeader>
         {writable.length ? (
           <>
-            <select aria-label="目标空间" value={locationId} disabled={busy} className="h-9 rounded-md border border-input bg-background px-2"
-              onChange={(event) => { setLocationId(event.target.value); setParentId(null); }}>
-              {writable.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </select>
+            <SelectControl
+              label="目标空间"
+              value={locationId}
+              disabled={busy}
+              onChange={(value) => { setLocationId(value); setParentId(null); }}
+              options={writable.map((location) => ({ value: location.id, label: location.name }))}
+            />
             <nav aria-label="目标目录" className="flex flex-wrap gap-1">
               {listing?.breadcrumbs.map((crumb) => (
                 <Button key={crumb.id ?? locationId} type="button" variant="ghost" size="sm" disabled={busy}
@@ -64,10 +68,10 @@ export function DestinationDialog({
                   onClick={() => setParentId(folder.id)}>{folder.name}</Button>
               ))}
               {loadNext && <Button type="button" variant="ghost" size="sm" disabled={loading || busy} onClick={() => void loadNext()}>加载更多目录</Button>}
-              {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+              {error && <p role="alert" className="text-control text-danger">{error}</p>}
             </div>
           </>
-        ) : <p className="text-sm text-muted-foreground">没有可写空间。</p>}
+        ) : <p className="text-control text-muted-foreground">没有可写空间。</p>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>取消</Button>
           <Button type="button" disabled={busy || loading || !listing?.canCreate} onClick={() => void chooseDestination()}>{uploading ? '上传到这里' : '移到这里'}</Button>

@@ -15,7 +15,19 @@ const testDbAppUrl =
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 60_000,
-  expect: { timeout: 12_000 },
+  expect: {
+    timeout: 12_000,
+    toHaveScreenshot: {
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+      maxDiffPixelRatio: 0.02,
+    },
+  },
+  // Visual baselines are per platform: font rasterisation and scrollbars differ
+  // between macOS and the Linux CI image. Platforms without committed baselines
+  // skip the visual matrix instead of failing (see tests/e2e/visual.e2e.spec.ts).
+  snapshotPathTemplate: `tests/e2e/__screenshots__/${process.platform}/{projectName}/{arg}{ext}`,
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -24,6 +36,9 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // A deadlocked browser must fail the test instead of waiting forever.
+    actionTimeout: 25_000,
+    navigationTimeout: 30_000,
   },
   projects: [
     {

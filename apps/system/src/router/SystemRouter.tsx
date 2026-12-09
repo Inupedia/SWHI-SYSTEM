@@ -54,7 +54,7 @@ export const SystemRouter: React.FC = () => {
     return (
       <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <div className="text-xs text-muted-foreground">正在初始化 SWHI 数字工作空间…</div>
+        <div className="text-caption text-muted-foreground">正在初始化 SWHI 数字工作空间…</div>
       </div>
     );
   }

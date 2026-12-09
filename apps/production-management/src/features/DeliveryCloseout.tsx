@@ -128,6 +128,7 @@ export function DeliveryCloseout() {
   const visibleBatches = batches.filter((item) => matchesWorkspaceSearch(search, String(item.batchNo), item.recipientUnit, ...item.items.map((product) => product.productName)))
   const archives = (data?.archives ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId)
   const selectedBatch = batches.find((item) => item.id === params.get('batch')) ?? batches[0]
+  const resubmittedFrom = batches.find((item) => item.id === selectedBatch?.resubmitsBatchId)
   const receipt = (selectedBatch && receipts[selectedBatch.id]) ?? emptyReceipt
   const recipientDraft = selectedBatch ? recipientDrafts[selectedBatch.id] ?? {} : {}
   const recipient = {
@@ -409,7 +410,7 @@ export function DeliveryCloseout() {
                       </h2>
                       <p className="mt-1 text-control leading-relaxed text-muted-foreground">
                         {selectedBatch.recipientUnit || '接收单位待填写'} · {selectedBatch.method} ·{' '}
-                        {selectedBatch.resubmitsBatchId ? `补充自 ${selectedBatch.resubmitsBatchId}` : '独立交付批次'}
+                        {resubmittedFrom ? `补充自第 ${resubmittedFrom.batchNo} 批` : '独立交付批次'}
                       </p>
                     </div>
                     <Status value={selectedBatch.status} />

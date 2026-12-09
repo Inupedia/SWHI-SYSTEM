@@ -15,6 +15,9 @@ import {
   TabsList,
   TabsTrigger,
   WALLPAPER_CATALOG,
+  WindowResizeHandles,
+  WindowTitlebar,
+  resolveSurfaceOpener,
 } from '@swhi/system-ui';
 import type {
   AccentColorId,
@@ -34,31 +37,45 @@ import {
 } from '@swhi/system-theme';
 import {
   Accessibility,
-  BadgeCheck,
   Check,
   Info,
   LayoutGrid,
   Lock,
   LogOut,
-  Maximize2,
-  Minus,
   Palette,
   PanelBottom,
   RotateCcw,
   Shield,
   Sparkles,
-  X,
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { resolveEffectiveWidgetCatalog } from '../widgets/widget-registry';
+import { applyPresetPreferences, isPresetMatched } from './appearance-preset';
 import { AppearanceLivePreview } from './AppearanceLivePreview';
 
 type SettingsTab = 'appearance' | 'dock' | 'widgets' | 'accessibility' | 'account' | 'about';
 type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 const SETTINGS_MIN_WIDTH = 680;
+const SETTINGS_STACKED_NAV_WIDTH = 520;
+
+function useStackedSettingsNav(open: boolean, ref: React.RefObject<HTMLElement | null>) {
+  const [stacked, setStacked] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? element.clientWidth;
+      setStacked(width < SETTINGS_STACKED_NAV_WIDTH);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, ref]);
+  return stacked;
+}
 const SETTINGS_MIN_HEIGHT = 480;
 
 function computeDefaultSettingsBounds(workArea: {
@@ -115,7 +132,10 @@ export const SettingsWindow: React.FC = () => {
   const latestBoundsRef = useRef<WindowBounds>(normalBounds);
   const rafRef = useRef<number | null>(null);
   const prevOpenRef = useRef(open);
+  const settingsOpenerRef = useRef<HTMLElement | null>(null);
   const prevMaximizedRef = useRef(maximized);
+  const settingsBodyRef = useRef<HTMLDivElement>(null);
+  const stackedNav = useStackedSettingsNav(open, settingsBodyRef);
 
   const reduceMotion = prefs.accessibility.reduceMotion;
 
@@ -130,6 +150,22 @@ export const SettingsWindow: React.FC = () => {
       latestBoundsRef.current = next;
     }
   }, [open, core]);
+
+  // Return keyboard focus to whatever opened Settings, matching the shell overlays.
+  useEffect(() => {
+    if (open) {
+      const current = settingsOpenerRef.current;
+      if (current?.isConnected) return;
+      settingsOpenerRef.current = resolveSurfaceOpener(
+        document.getElementById('settings-window'),
+        '[aria-controls="settings-window"]'
+      );
+      return;
+    }
+    const opener = settingsOpenerRef.current;
+    settingsOpenerRef.current = null;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }, [open]);
 
   // Smooth maximize/restore geometry transition
   useLayoutEffect(() => {
@@ -368,98 +404,50 @@ export const SettingsWindow: React.FC = () => {
             }}
             className="swhi-window-glass relative flex h-full w-full flex-col overflow-hidden rounded-2xl text-foreground"
           >
-            {/* Unified macOS 26 Window Title Bar (matches WindowFrame 1:1) */}
-            <div
-              data-testid="settings-window-titlebar"
+            <WindowTitlebar
+              title="系统设置"
+              focused
+              maximized={maximized}
+              titlebarTestId="settings-window-titlebar"
+              closeLabel="关闭系统设置"
+              minimizeLabel="最小化系统设置"
+              maximizeLabel="最大化系统设置"
+              restoreLabel="还原系统设置"
+              closeTestId="settings-window-close"
+              minimizeTestId="settings-window-minimize"
+              maximizeTestId="settings-window-maximize"
+              officialTestId="window-official-badge-settings"
+              official
               onPointerDown={startDrag}
-              onDoubleClick={() => setMaximized((m) => !m)}
-              className="relative flex h-10 shrink-0 cursor-move items-center justify-between border-b border-border px-3.5 select-none"
-              style={{
-                background: 'var(--swhi-window-chrome)',
-              }}
-            >
-              <div
-                aria-hidden="true"
-                className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-              />
-              {/* Full 3-button macOS traffic lights matching WindowFrame */}
-              <div
-                className="group/lights z-10 flex items-center gap-2"
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  aria-label="关闭系统设置"
-                  data-testid="settings-window-close"
-                  onClick={() => core.setSettingsOpen(false)}
-                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ background: 'var(--swhi-traffic-red)' }}
+              onDoubleClick={() => setMaximized((current) => !current)}
+              onClose={() => core.setSettingsOpen(false)}
+              onMinimize={() => core.setSettingsMinimized(true)}
+              onMaximize={() => setMaximized((current) => !current)}
+              trailing={
+                <div
+                  className="z-10 flex items-center gap-2 text-caption text-muted-foreground"
+                  onPointerDown={(event) => event.stopPropagation()}
                 >
-                  <X
-                    className="h-2 w-2 text-[#6b0000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                    strokeWidth={2.5}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  aria-label="最小化系统设置"
-                  data-testid="settings-window-minimize"
-                  onClick={() => core.setSettingsMinimized(true)}
-                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ background: 'var(--swhi-traffic-yellow)' }}
-                >
-                  <Minus
-                    className="h-2 w-2 text-[#704000] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                    strokeWidth={2.5}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  aria-label={maximized ? '还原系统设置' : '最大化系统设置'}
-                  data-testid="settings-window-maximize"
-                  onClick={() => setMaximized((m) => !m)}
-                  className="flex h-3 w-3 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ background: 'var(--swhi-traffic-green)' }}
-                >
-                  <Maximize2
-                    className="h-2 w-2 text-[#004d00] opacity-0 transition-opacity duration-150 group-hover/lights:opacity-100"
-                    strokeWidth={2.5}
-                  />
-                </button>
-              </div>
-
-              {/* Centered Window Title */}
-              <div className="pointer-events-none absolute left-1/2 max-w-[50%] -translate-x-1/2 truncate text-supporting font-semibold text-foreground">
-                系统设置
-              </div>
-
-              {/* Right: Sync Status + Official Badge (no duplicate close button) */}
-              <div
-                className="z-10 flex items-center gap-2 text-supporting text-muted-foreground"
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <span className="hidden text-[11px] tabular sm:inline">
-                  v{revision} ·{' '}
-                  {prefSync === 'saving'
-                    ? '保存中…'
-                    : prefSync === 'unsynced'
-                      ? '未同步'
-                      : prefSync === 'conflict'
-                        ? '存在冲突'
-                        : '已同步'}
-                </span>
-                <span
-                  data-testid="window-official-badge-settings"
-                  title="InupediaOS 官方系统组件"
-                  className="inline-flex h-[20px] shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-[11px] font-medium leading-none text-primary"
-                >
-                  <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>官方</span>
-                </span>
-              </div>
-            </div>
+                  <span className="hidden tabular sm:inline">
+                    v{revision} ·{' '}
+                    {prefSync === 'saving'
+                      ? '保存中…'
+                      : prefSync === 'unsynced'
+                        ? '未同步'
+                        : prefSync === 'conflict'
+                          ? '存在冲突'
+                          : '已同步'}
+                  </span>
+                  <span
+                    data-testid="window-official-badge-settings"
+                    title="InupediaOS 官方系统组件"
+                    className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-caption font-medium leading-none text-primary"
+                  >
+                    <span>官方</span>
+                  </span>
+                </div>
+              }
+            />
 
             {prefError && (
               <div className="flex items-center justify-between border-b border-warning/25 bg-warning-soft px-4 py-2 text-supporting text-warning">
@@ -479,31 +467,52 @@ export const SettingsWindow: React.FC = () => {
             )}
 
             {/* Canonical macOS 26 Sidebar (with MagicUI ProgressiveBlur) + ScrollArea Stage */}
-            <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div ref={settingsBodyRef} className={`flex min-h-0 flex-1 overflow-hidden ${stackedNav ? 'flex-col' : ''}`}>
               <aside
                 aria-label="设置分类"
-                className="macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden border-r border-sidebar-border"
+                className={
+                  stackedNav
+                    ? 'macos-sidebar-glass shrink-0 overflow-x-auto border-b border-sidebar-border'
+                    : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden border-r border-sidebar-border'
+                }
               >
-                <SidebarContent className="px-2.5 py-3">
-                  <div className="space-y-0.5">
+                {stackedNav ? (
+                  <div className="flex w-max gap-1 px-2.5 py-2">
                     {tabs.map(({ id, label, Icon }) => (
-                      <AppShellNavItem
-                        key={id}
-                        testId={`settings-tab-${id}`}
-                        active={tab === id}
-                        indicatorGroup="settings-nav"
-                        icon={<Icon size={17} />}
-                        label={label}
-                        onClick={() => setTab(id)}
-                      />
+                      <div key={id} className="w-36 shrink-0">
+                        <AppShellNavItem
+                          testId={`settings-tab-${id}`}
+                          active={tab === id}
+                          indicatorGroup="settings-nav"
+                          icon={<Icon size={17} />}
+                          label={label}
+                          onClick={() => setTab(id)}
+                        />
+                      </div>
                     ))}
                   </div>
-                </SidebarContent>
+                ) : (
+                  <SidebarContent className="px-2.5 py-3">
+                    <div className="space-y-0.5">
+                      {tabs.map(({ id, label, Icon }) => (
+                        <AppShellNavItem
+                          key={id}
+                          testId={`settings-tab-${id}`}
+                          active={tab === id}
+                          indicatorGroup="settings-nav"
+                          icon={<Icon size={17} />}
+                          label={label}
+                          onClick={() => setTab(id)}
+                        />
+                      ))}
+                    </div>
+                  </SidebarContent>
+                )}
               </aside>
 
               <ScrollArea
                 className="macos-stage-surface min-h-0 flex-1 [--scroll-fade-color:var(--background)]"
-                contentClassName="p-6"
+                contentClassName={stackedNav ? 'p-4' : 'p-6'}
               >
                 <main>
                   <AnimatePresence mode="wait" initial={false}>
@@ -522,49 +531,125 @@ export const SettingsWindow: React.FC = () => {
                           {/* Live real-component preview stage */}
                           <AppearanceLivePreview prefs={prefs} resolvedTheme={resolvedTheme} />
 
-                          {/* One-click Theme Presets (initialize theme + recommended wallpaper, axes stay independent) */}
-                          <SettingsGroup title="外观预设">
-                            <div className="flex flex-wrap gap-2 p-4">
+                          {(() => {
+                            const source = BUILTIN_THEME_PRESETS.find((preset) => preset.id === prefs.presetId);
+                            if (!source || isPresetMatched(prefs, source)) return null;
+                            return (
+                              <div
+                                data-testid="appearance-custom-state"
+                                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-control font-medium text-foreground">自定义</p>
+                                  <p className="truncate text-caption text-muted-foreground">{source.name}</p>
+                                </div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  data-testid="appearance-restore-preset"
+                                  onClick={() =>
+                                    workspace.updatePreferences((current) => applyPresetPreferences(current, source))
+                                  }
+                                >
+                                  <RotateCcw size={14} />
+                                  恢复预设
+                                </Button>
+                              </div>
+                            );
+                          })()}
+
+                          <SettingsGroup title="推荐外观">
+                            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
                               {BUILTIN_THEME_PRESETS.map((preset) => {
-                                const active =
-                                  prefs.presetId === preset.id &&
-                                  prefs.themeId === preset.themeId &&
-                                  prefs.wallpaperId === preset.recommendedWallpaperId;
+                                const matched = isPresetMatched(prefs, preset);
+                                const customized = prefs.presetId === preset.id && !matched;
                                 const pkg = BUILTIN_THEME_PACKAGES.find(
-                                  (p) => p.manifest.id === preset.themeId
+                                  (item) => item.manifest.id === preset.themeId
+                                );
+                                const wallpaper = WALLPAPER_CATALOG.find(
+                                  (item) => item.id === preset.recommendedWallpaperId
                                 );
                                 return (
                                   <button
                                     key={preset.id}
                                     type="button"
                                     data-testid={`settings-preset-${preset.id}`}
-                                    aria-pressed={active}
+                                    aria-pressed={matched}
                                     onClick={() =>
-                                      workspace.updatePreferences((p) => ({
-                                        ...p,
-                                        presetId: preset.id,
-                                        themeId: preset.themeId,
-                                        skinId: toLegacySkinId(preset.themeId),
-                                        wallpaperId: preset.recommendedWallpaperId,
-                                        accentColor: preset.recommendedAccent,
-                                        material: preset.recommendedMaterial,
-                                      }))
+                                      workspace.updatePreferences((current) =>
+                                        applyPresetPreferences(current, preset)
+                                      )
                                     }
-                                    className={`app-press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-control font-medium transition-colors ${
-                                      active
-                                        ? 'border-primary bg-accent text-accent-foreground'
-                                        : 'border-border bg-card text-foreground hover:border-foreground/35'
+                                    className={`app-press overflow-hidden rounded-xl border text-left transition-colors ${
+                                      matched
+                                        ? 'border-primary ring-2 ring-primary'
+                                        : 'border-border hover:border-foreground/35'
                                     }`}
                                   >
-                                    <span
-                                      className="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
-                                      style={{ backgroundColor: pkg?.manifest.swatches.primary ?? '#0a5fd6' }}
-                                    />
-                                    <span>{preset.name}</span>
+                                    <div
+                                      className="relative h-[92px]"
+                                      style={{ background: wallpaper?.previewGradient }}
+                                    >
+                                      <div className="absolute inset-x-2 top-2 h-4 rounded-md bg-card/85 shadow-soft" />
+                                      <div className="absolute inset-x-5 top-8 bottom-5 rounded-md border border-border bg-card/80 shadow-soft">
+                                        <span
+                                          className="absolute top-2 left-2 size-2 rounded-full"
+                                          style={{
+                                            backgroundColor: pkg?.manifest.swatches.primary ?? '#0a5fd6',
+                                          }}
+                                        />
+                                      </div>
+                                      <div className="absolute inset-x-0 bottom-1.5 flex justify-center gap-1">
+                                        <span className="size-2 rounded-[3px] bg-card" />
+                                        <span className="size-2 rounded-[3px] bg-card" />
+                                        <span className="size-2 rounded-[3px] bg-card" />
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2 bg-card px-3 py-2">
+                                      <span className="truncate text-control font-medium text-foreground">
+                                        {preset.name}
+                                      </span>
+                                      {matched ? (
+                                        <Check size={14} className="shrink-0 text-primary" aria-hidden="true" />
+                                      ) : customized ? (
+                                        <span className="shrink-0 text-caption text-muted-foreground">自定义</span>
+                                      ) : (
+                                        <span className="shrink-0 text-caption text-muted-foreground">
+                                          {preset.badge}
+                                        </span>
+                                      )}
+                                    </div>
                                   </button>
                                 );
                               })}
                             </div>
+                          </SettingsGroup>
+
+                          <SettingsGroup title="颜色模式">
+                            <SettingsRow
+                              label="颜色模式"
+                              control={
+                                <Tabs
+                                  value={prefs.theme}
+                                  onValueChange={(v) =>
+                                    workspace.updatePreferences((p) => ({ ...p, theme: v as ThemeMode }))
+                                  }
+                                >
+                                  <TabsList size="sm" aria-label="颜色模式">
+                                    <TabsTrigger value="light" data-testid="settings-theme-light">
+                                      浅色
+                                    </TabsTrigger>
+                                    <TabsTrigger value="dark" data-testid="settings-theme-dark">
+                                      深色
+                                    </TabsTrigger>
+                                    <TabsTrigger value="system" data-testid="settings-theme-system">
+                                      系统
+                                    </TabsTrigger>
+                                  </TabsList>
+                                </Tabs>
+                              }
+                            />
                           </SettingsGroup>
 
                           {/* Decoupled Theme Schemes chunked into Workspace (4) and Seasonal (5) */}
@@ -603,7 +688,6 @@ export const SettingsWindow: React.FC = () => {
                                                 ...p,
                                                 themeId: pkg.manifest.id,
                                                 skinId: toLegacySkinId(pkg.manifest.id),
-                                                presetId: null,
                                               }))
                                             }
                                             className={`app-press overflow-hidden rounded-xl border text-left transition-all ${
@@ -648,31 +732,7 @@ export const SettingsWindow: React.FC = () => {
                             </div>
                           </SettingsGroup>
 
-                          {/* Independent Appearance Axes */}
-                          <SettingsGroup title="模式、材质与排印">
-                            <SettingsRow
-                              label="颜色模式"
-                              control={
-                                <Tabs
-                                  value={prefs.theme}
-                                  onValueChange={(v) =>
-                                    workspace.updatePreferences((p) => ({ ...p, theme: v as ThemeMode }))
-                                  }
-                                >
-                                  <TabsList size="sm" aria-label="颜色模式">
-                                    <TabsTrigger value="light" data-testid="settings-theme-light">
-                                      浅色
-                                    </TabsTrigger>
-                                    <TabsTrigger value="dark" data-testid="settings-theme-dark">
-                                      深色
-                                    </TabsTrigger>
-                                    <TabsTrigger value="system" data-testid="settings-theme-system">
-                                      系统
-                                    </TabsTrigger>
-                                  </TabsList>
-                                </Tabs>
-                              }
-                            />
+                          <SettingsGroup title="强调色">
                             <SettingsRow
                               label="强调色"
                               control={
@@ -691,7 +751,6 @@ export const SettingsWindow: React.FC = () => {
                                           workspace.updatePreferences((p) => ({
                                             ...p,
                                             accentColor: opt.id as AccentColorId,
-                                            presetId: null,
                                           }))
                                         }
                                         className={`inline-flex h-7 items-center justify-center rounded-full border transition-all ${
@@ -744,7 +803,6 @@ export const SettingsWindow: React.FC = () => {
                                           ...p,
                                           accentColor: 'custom',
                                           customAccentHex: hex,
-                                          presetId: null,
                                         }));
                                       }}
                                       className="sr-only"
@@ -753,6 +811,9 @@ export const SettingsWindow: React.FC = () => {
                                 </div>
                               }
                             />
+                          </SettingsGroup>
+
+                          <SettingsGroup title="材质">
                             <SettingsRow
                               label="窗口材质"
                               control={
@@ -763,7 +824,6 @@ export const SettingsWindow: React.FC = () => {
                                     workspace.updatePreferences((p) => ({
                                       ...p,
                                       material: nextMat,
-                                      presetId: null,
                                       accessibility: {
                                         ...p.accessibility,
                                         reduceTransparency: nextMat === 'solid',
@@ -783,48 +843,6 @@ export const SettingsWindow: React.FC = () => {
                                     ))}
                                   </TabsList>
                                 </Tabs>
-                              }
-                            />
-                            <SettingsRow
-                              label="字体大小"
-                              control={
-                                <Tabs
-                                  value={prefs.fontScale}
-                                  onValueChange={(v) =>
-                                    workspace.updatePreferences((p) => ({
-                                      ...p,
-                                      fontScale: v as FontScale,
-                                    }))
-                                  }
-                                >
-                                  <TabsList size="sm" aria-label="字体大小">
-                                    <TabsTrigger value="compact" data-testid="settings-font-scale-compact">
-                                      紧凑
-                                    </TabsTrigger>
-                                    <TabsTrigger value="default" data-testid="settings-font-scale-default">
-                                      标准
-                                    </TabsTrigger>
-                                    <TabsTrigger value="large" data-testid="settings-font-scale-large">
-                                      大号
-                                    </TabsTrigger>
-                                  </TabsList>
-                                </Tabs>
-                              }
-                            />
-                            <SettingsRow
-                              label="高对比度"
-                              control={
-                                <Switch
-                                  aria-label="高对比度"
-                                  data-testid="settings-high-contrast"
-                                  checked={prefs.accessibility.highContrast}
-                                  onCheckedChange={(checked) =>
-                                    workspace.updatePreferences((p) => ({
-                                      ...p,
-                                      accessibility: { ...p.accessibility, highContrast: checked },
-                                    }))
-                                  }
-                                />
                               }
                             />
                           </SettingsGroup>
@@ -858,7 +876,6 @@ export const SettingsWindow: React.FC = () => {
                                               workspace.updatePreferences((p) => ({
                                                 ...p,
                                                 wallpaperId: wp.id,
-                                                presetId: null,
                                               }))
                                             }
                                             className={`app-press overflow-hidden rounded-xl border text-left transition-all ${
@@ -884,6 +901,91 @@ export const SettingsWindow: React.FC = () => {
                                 );
                               })}
                             </div>
+                          </SettingsGroup>
+
+                          <SettingsGroup title="排印">
+                            <SettingsRow
+                              label="字体大小"
+                              control={
+                                <Tabs
+                                  value={prefs.fontScale}
+                                  onValueChange={(v) =>
+                                    workspace.updatePreferences((p) => ({
+                                      ...p,
+                                      fontScale: v as FontScale,
+                                    }))
+                                  }
+                                >
+                                  <TabsList size="sm" aria-label="字体大小">
+                                    <TabsTrigger value="compact" data-testid="settings-font-scale-compact">
+                                      紧凑
+                                    </TabsTrigger>
+                                    <TabsTrigger value="default" data-testid="settings-font-scale-default">
+                                      标准
+                                    </TabsTrigger>
+                                    <TabsTrigger value="large" data-testid="settings-font-scale-large">
+                                      大号
+                                    </TabsTrigger>
+                                  </TabsList>
+                                </Tabs>
+                              }
+                            />
+                          </SettingsGroup>
+
+                          <SettingsGroup title="辅助功能">
+                            <SettingsRow
+                              label="高对比度"
+                              control={
+                                <Switch
+                                  aria-label="高对比度"
+                                  data-testid="settings-high-contrast"
+                                  checked={prefs.accessibility.highContrast}
+                                  onCheckedChange={(checked) =>
+                                    workspace.updatePreferences((p) => ({
+                                      ...p,
+                                      accessibility: { ...p.accessibility, highContrast: checked },
+                                    }))
+                                  }
+                                />
+                              }
+                            />
+                            <SettingsRow
+                              label="减弱动态效果"
+                              control={
+                                <Switch
+                                  aria-label="减弱动态效果"
+                                  data-testid="settings-reduce-motion"
+                                  checked={prefs.accessibility.reduceMotion}
+                                  onCheckedChange={(checked) =>
+                                    workspace.updatePreferences((p) => ({
+                                      ...p,
+                                      accessibility: { ...p.accessibility, reduceMotion: checked },
+                                    }))
+                                  }
+                                />
+                              }
+                            />
+                            <SettingsRow
+                              label="降低毛玻璃透明度"
+                              control={
+                                <Switch
+                                  aria-label="降低毛玻璃透明度"
+                                  data-testid="settings-reduce-transparency"
+                                  checked={prefs.accessibility.reduceTransparency || prefs.material === 'solid'}
+                                  onCheckedChange={(checked) =>
+                                    workspace.updatePreferences((p) => ({
+                                      ...p,
+                                      material: checked
+                                        ? 'solid'
+                                        : p.material === 'solid'
+                                          ? 'liquid-glass'
+                                          : p.material,
+                                      accessibility: { ...p.accessibility, reduceTransparency: checked },
+                                    }))
+                                  }
+                                />
+                              }
+                            />
                           </SettingsGroup>
                         </div>
                       )}
@@ -1191,16 +1293,7 @@ export const SettingsWindow: React.FC = () => {
 
             {/* 8-Edge & Corner Resize Handles (matching WindowFrame) */}
             {!maximized && (
-              <>
-                <div onPointerDown={startResize('n')} className="absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize" />
-                <div onPointerDown={startResize('s')} className="absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize" />
-                <div onPointerDown={startResize('w')} className="absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize" />
-                <div onPointerDown={startResize('e')} className="absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize" />
-                <div onPointerDown={startResize('nw')} className="absolute left-0 top-0 h-3 w-3 cursor-nwse-resize" />
-                <div onPointerDown={startResize('ne')} className="absolute right-0 top-0 h-3 w-3 cursor-nesw-resize" />
-                <div onPointerDown={startResize('sw')} className="absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize" />
-                <div onPointerDown={startResize('se')} className="absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize" />
-              </>
+              <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
             )}
           </motion.section>
         </motion.div>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { ChevronDown, LayoutGrid, ListFilter, MoreHorizontal, Search, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/button'
@@ -71,8 +71,10 @@ export function WorkspaceToolbar({
         className,
       )}
     >
-      <div ref={rowRef} data-slot="workspace-toolbar-row" className="flex min-w-0 items-center gap-2">
-        {search && <div className="min-w-0 max-w-80 flex-1">{search}</div>}
+      <div ref={rowRef} data-slot="workspace-toolbar-row" className="flex min-w-0 flex-wrap items-center gap-2">
+        {search && (
+          <div className={cn('min-w-0 max-w-80 flex-1', iconOnly && 'max-w-none basis-full')}>{search}</div>
+        )}
         {inlineFilters && primaryFilters && (
           <div className="flex shrink-0 items-center gap-2 [&_[data-slot=field-label]]:sr-only">
             {primaryFilters}
@@ -93,7 +95,7 @@ export function WorkspaceToolbar({
                 {filterCount > 0 && (
                   <span
                     key={filterCount}
-                    className={cn('app-view grid size-5 place-items-center rounded-full bg-primary text-xs text-primary-foreground', iconOnly && 'absolute -right-1 -top-1')}
+                    className={cn('app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground', iconOnly && 'absolute -right-1 -top-1')}
                     aria-hidden="true"
                   >
                     {filterCount}
@@ -121,10 +123,10 @@ export function WorkspaceToolbar({
                 </DialogDescription>
               </DialogHeader>
               {(filtersInDialog || filters) && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&_[role=combobox]]:w-full">
+                <FilterPanel>
                   {filtersInDialog}
                   {filters}
-                </div>
+                </FilterPanel>
               )}
               {filterActions && <div className="space-y-3 border-t border-border pt-4">{filterActions}</div>}
             </DialogContent>
@@ -283,8 +285,27 @@ export function WorkspaceSplit({ className, ...props }: ComponentProps<'div'>) {
   )
 }
 
+export function onTableViewportKeyDown(event: KeyboardEvent<HTMLElement>) {
+  if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return
+  const viewport = event.currentTarget
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    if (viewport.scrollWidth <= viewport.clientWidth) return
+    event.preventDefault()
+    viewport.scrollBy({ left: event.key === 'ArrowRight' ? 180 : -180 })
+  } else if (event.key === 'Home' || event.key === 'End') {
+    if (viewport.scrollHeight <= viewport.clientHeight) return
+    event.preventDefault()
+    viewport.scrollTop = event.key === 'Home' ? 0 : viewport.scrollHeight
+  } else if (event.key === 'PageUp' || event.key === 'PageDown') {
+    if (viewport.scrollHeight <= viewport.clientHeight) return
+    event.preventDefault()
+    viewport.scrollTop += (event.key === 'PageDown' ? 1 : -1) * viewport.clientHeight
+  }
+}
+
 export function TableViewport({ className, children, ...props }: ComponentProps<'div'>) {
   const named = props['aria-label'] || props['aria-labelledby']
+  const { onKeyDown, ...viewportProps } = props
   return (
     <ScrollArea
       axis="both"
@@ -298,11 +319,23 @@ export function TableViewport({ className, children, ...props }: ComponentProps<
         role: named ? 'region' : undefined,
         tabIndex: 0,
         className: 'rounded-[var(--table-inner-radius)] [clip-path:inset(0_round_var(--table-inner-radius))] focus-visible:-outline-offset-2',
-        ...props,
+        ...viewportProps,
+        onKeyDown: (event) => {
+          onTableViewportKeyDown(event)
+          onKeyDown?.(event)
+        },
       }}
     >
       {children}
     </ScrollArea>
+  )
+}
+
+export function FilterPanel({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div data-slot="filter-panel" className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 [&_[role=combobox]]:w-full', className)}>
+      {children}
+    </div>
   )
 }
 
@@ -329,27 +362,13 @@ export function RecordTable({
           'max-lg:max-h-[65dvh] lg:flex-1 [&_thead_th]:whitespace-nowrap [&_thead]:bg-surface-secondary [&_thead]:backdrop-blur-none',
           viewportClassName,
         ),
-        onKeyDown: (event) => {
-          if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return
-          const viewport = event.currentTarget
-          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-            if (viewport.scrollWidth <= viewport.clientWidth) return
-            event.preventDefault()
-            viewport.scrollBy({ left: event.key === 'ArrowRight' ? 180 : -180 })
-          } else if (event.key === 'Home' || event.key === 'End') {
-            if (viewport.scrollHeight <= viewport.clientHeight) return
-            event.preventDefault()
-            viewport.scrollTop = event.key === 'Home' ? 0 : viewport.scrollHeight
-          } else if (event.key === 'PageUp' || event.key === 'PageDown') {
-            if (viewport.scrollHeight <= viewport.clientHeight) return
-            event.preventDefault()
-            viewport.scrollTop += (event.key === 'PageDown' ? 1 : -1) * viewport.clientHeight
-          }
-        },
+        onKeyDown: (event) => onTableViewportKeyDown(event),
       }}
     />
   )
 }
+
+export { RecordTable as DataTable }
 
 export function RecordTableLink({
   code,

@@ -1,0 +1,68 @@
+import type { AppCategory, AppId, AppTrustMode, GrantedApp } from '@swhi/system-contracts';
+
+export const LAUNCHPAD_TRUST_LABEL: Record<AppTrustMode, string> = {
+  trusted_internal: '内部应用',
+  restricted_external: '受限外部',
+  external_link: '外部链接',
+};
+
+export const LAUNCHPAD_CATEGORY_LABEL: Record<AppCategory, string> = {
+  productivity: '综合办公',
+  engineering: '工程设计',
+  operations: '生产运行',
+  analytics: '分析',
+  communication: '沟通',
+  utilities: '工具',
+  testing: '测试',
+};
+
+export interface LaunchpadSection {
+  id: string;
+  title: string;
+  apps: GrantedApp[];
+}
+
+/** Pinned, then currently open, then the remaining apps grouped by category. Each app appears once. */
+export function buildLaunchpadSections(
+  apps: readonly GrantedApp[],
+  pinnedIds: readonly AppId[],
+  recentIds: readonly AppId[],
+  frequentIds: readonly AppId[] = []
+): LaunchpadSection[] {
+  const byId = new Map(apps.map((app) => [app.manifest.id, app]));
+  const used = new Set<AppId>();
+  const take = (ids: readonly AppId[]) => {
+    const picked: GrantedApp[] = [];
+    for (const id of ids) {
+      const app = byId.get(id);
+      if (!app || used.has(id)) continue;
+      used.add(id);
+      picked.push(app);
+    }
+    return picked;
+  };
+
+  const sections: LaunchpadSection[] = [];
+  const pinned = take(pinnedIds);
+  if (pinned.length > 0) sections.push({ id: 'pinned', title: '固定', apps: pinned });
+  const frequent = take(frequentIds);
+  if (frequent.length > 0) sections.push({ id: 'frequent', title: '常用', apps: frequent });
+  const recent = take(recentIds);
+  if (recent.length > 0) sections.push({ id: 'recent', title: '最近使用', apps: recent });
+
+  const remaining = apps.filter((app) => !used.has(app.manifest.id));
+  const categories = new Map<AppCategory, GrantedApp[]>();
+  for (const app of remaining) {
+    const list = categories.get(app.manifest.category) ?? [];
+    list.push(app);
+    categories.set(app.manifest.category, list);
+  }
+  for (const [category, categoryApps] of categories) {
+    sections.push({
+      id: category,
+      title: LAUNCHPAD_CATEGORY_LABEL[category],
+      apps: categoryApps,
+    });
+  }
+  return sections;
+}

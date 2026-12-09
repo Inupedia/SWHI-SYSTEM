@@ -52,11 +52,6 @@ import type { HandoffDraftInput } from '@/services/collaboration'
 
 const bytes = (size: number) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`
 
-const requestStatusTone = (status: string) =>
-  status === '已解决' ? 'success' : status.includes('退回') ? 'warning' : 'neutral'
-const batchStatusTone = (status: string) =>
-  status === '已接收' ? 'success' : status.includes('退回') ? 'warning' : 'neutral'
-
 export function Collaboration() {
   const { projectId = '', stageId = '' } = useParams()
   const [params, setParams] = useSearchParams()
@@ -281,7 +276,7 @@ export function Collaboration() {
                       key={request.id}
                       selected={active}
                       onClick={() => { setCreating(false); setSelectedRequest(request.id) }}
-                      overline={<ToneBadge tone={requestStatusTone(request.status)}>{request.status}</ToneBadge>}
+                      overline={<Status value={request.status} />}
                       title={request.title}
                       status={<span className="tabular">{request.dueDate}</span>}
                       meta={tasks.find((task) => task.id === request.sourceTaskId)?.title ?? '来源任务'}
@@ -603,7 +598,7 @@ export function Collaboration() {
                       onClick={() => { setCreating(false); setSelectedBatch(batch.id) }}
                       overline={<span className="font-mono">{batch.versionNo}</span>}
                       title={batch.title}
-                      status={<ToneBadge tone={batchStatusTone(batch.status)}>{batch.status}</ToneBadge>}
+                      status={<Status value={batch.status} />}
                       meta={batch.file.filename}
                       footer={`${batch.receipts.filter((item) => item.status === '已接收').length}/${batch.receipts.length} 人已签收`}
                     />
@@ -786,20 +781,20 @@ export function Collaboration() {
                           {peopleById.get(selectedBatch.providerId)}
                         </p>
                       </div>
-                      <ToneBadge tone={batchStatusTone(selectedBatch.status)}>{selectedBatch.status}</ToneBadge>
+                      <Status value={selectedBatch.status} />
                     </div>
 
-                    <div className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-xl border border-border bg-card p-3.5">
+                    <div className="relative flex flex-wrap items-start gap-x-3 gap-y-2 overflow-hidden rounded-xl border border-border bg-card p-3.5">
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
                         <FileText size={17} aria-hidden="true" />
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <strong className="block truncate text-control font-semibold text-foreground">{selectedBatch.file.filename}</strong>
+                      <div className="min-w-0 flex-1 basis-[12rem]">
+                        <strong className="block break-all text-control font-semibold text-foreground">{selectedBatch.file.filename}</strong>
                         <small className="mt-0.5 block text-supporting text-muted-foreground">
                           {selectedBatch.versionNo} · {bytes(selectedBatch.file.size)} · {selectedBatch.file.changeNote || '无版本说明'}
                         </small>
                       </div>
-                      <span className="text-supporting text-muted-foreground">适用：{selectedBatch.effectiveObject}</span>
+                      <span className="basis-full text-supporting text-muted-foreground sm:basis-auto">适用：{selectedBatch.effectiveObject}</span>
                     </div>
 
                     <dl className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-2">
@@ -834,7 +829,7 @@ export function Collaboration() {
                                   {receipt.processedAt ? receipt.processedAt.slice(0, 16).replace('T', ' ') : '等待接收主办办理'}
                                 </small>
                               </div>
-                              <ToneBadge tone={batchStatusTone(receipt.status)}>{receipt.status}</ToneBadge>
+                              <Status value={receipt.status} />
                             </div>
                             {receipt.note ? (
                               <p className="text-control leading-relaxed text-muted-foreground">{receipt.note}</p>

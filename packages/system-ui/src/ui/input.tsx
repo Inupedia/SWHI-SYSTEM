@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/cn"
 
 const inputVariants = cva(
-  "flex w-full rounded-[10px] border border-input aria-invalid:border-destructive aria-invalid:focus:border-destructive bg-card px-3 py-1 text-control max-sm:text-base shadow-none transition-[border-color,box-shadow,background-color] hover:border-muted-foreground/45 file:border-0 file:bg-transparent file:text-control file:font-medium file:text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/15 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+  "flex w-full rounded-[10px] border border-input aria-invalid:border-destructive aria-invalid:focus:border-destructive bg-card px-3 py-1 text-control max-sm:text-section-title shadow-none transition-[border-color,box-shadow,background-color] hover:border-muted-foreground/45 file:border-0 file:bg-transparent file:text-control file:font-medium file:text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/15 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
   {
     variants: {
       inputSize: {

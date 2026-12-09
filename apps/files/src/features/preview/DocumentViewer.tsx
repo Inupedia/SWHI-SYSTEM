@@ -57,7 +57,7 @@ function TextViewer({ target }: { target: PreviewTarget }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 text-sm">{text}</pre>
+      <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 text-body">{text}</pre>
       {error && <div role="alert" className="p-2 text-danger">{error}</div>}
       {bytes + size < target.sizeBytes && !error && <Button type="button" variant="outline" className="m-2 self-center"
         onClick={() => setBytes((previous) => previous + size)}>继续读取</Button>}

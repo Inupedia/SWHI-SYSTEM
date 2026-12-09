@@ -31,7 +31,7 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
     <div
       data-testid="studio-layout"
       className={cn(
-        'flex h-screen w-screen flex-col overflow-hidden bg-background text-[13px] text-foreground antialiased',
+        'flex h-screen w-screen flex-col overflow-hidden bg-background text-control text-foreground antialiased',
         className
       )}
     >

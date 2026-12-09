@@ -1,5 +1,6 @@
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
+  onTableViewportKeyDown,
   WorkspaceChoice,
   WorkspaceSearch,
   WorkspaceSplit,
@@ -28,6 +29,12 @@ import {
   Status,
   ToneBadge,
 } from '@swhi/system-ui/patterns/patterns'
+import {
+  EngineeringAlert,
+  GisLegend,
+  ObjectStatus,
+  type DomainSwatch,
+} from '@swhi/system-ui/patterns/domain'
 import { Button } from '@swhi/system-ui/ui/button'
 import { FormField } from '@swhi/system-ui/patterns/form'
 import { Input } from '@swhi/system-ui/ui/input'
@@ -55,6 +62,22 @@ function coordinatesFor(geometry: { type: string; coordinates: unknown }) {
 }
 
 const compactMapQuery = '(width < 64rem)'
+
+const OBJECT_SWATCH: Record<string, DomainSwatch> = {
+  工程范围: 'water',
+  建筑物: 'hydro',
+  勘探点: 'watch',
+  现场问题: 'warning',
+  成果: 'selected',
+}
+
+const GIS_LEGEND = [
+  { id: 'extent', label: '工程范围', swatch: 'water' },
+  { id: 'structure', label: '建筑物', swatch: 'hydro' },
+  { id: 'borehole', label: '勘探点', swatch: 'watch' },
+  { id: 'issue', label: '现场问题', swatch: 'warning' },
+  { id: 'deliverable', label: '成果', swatch: 'selected' },
+] as const
 
 function objectSourcePath(item: SpatialObject, currentStageId?: string) {
   const stageId = item.stageId ?? currentStageId
@@ -377,7 +400,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
           {!activeProjectName ? (
             <Empty title="请选择项目" />
           ) : indexView === 'objects' ? (
-            <ScrollArea className="min-h-0 flex-1 focus-visible:outline-none" contentClassName="flex flex-col gap-3 p-4" viewportProps={{ "role": "region", "tabIndex": 0, "aria-label": "空间对象工作区" }}>
+            <ScrollArea className="min-h-0 flex-1 focus-visible:outline-none" contentClassName="flex flex-col gap-3 p-4" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '空间对象工作区' }}>
               <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border border-border/75 bg-surface-secondary px-4 py-3">
                 <GridPattern
                   width={28}
@@ -397,13 +420,14 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                   </div>
                 </div>
                 {selectedObject ? (
-                  <p className="relative max-w-full truncate rounded-lg border border-border/75 bg-card px-2.5 py-1 font-mono text-supporting tabular text-foreground">
+                  <p className="relative w-full rounded-lg border border-border/75 bg-card px-2.5 py-1 font-mono text-supporting tabular leading-relaxed text-foreground">
                     {selectedObject.name} · {coordinatesFor(selectedObject.geometry)}
                   </p>
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+              <div className="flex shrink-0 flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
                   <span className="text-supporting font-medium text-muted-foreground">对象类型</span>
                   <SelectControl
@@ -429,6 +453,8 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                   </Link>
                 </Button>
               </div>
+              <GisLegend items={GIS_LEGEND} />
+              </div>
 
               <div className="grid min-h-[180px] flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)]">
                 <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
@@ -439,7 +465,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                     </div>
                     <span className="shrink-0 text-supporting tabular text-muted-foreground">{visibleObjects.length} 项</span>
                   </div>
-                  <ScrollArea className="min-h-0 flex-1" contentClassName="p-2" viewportProps={{ role: 'list', tabIndex: 0, 'aria-label': '空间对象列表' }}>
+                  <ScrollArea className="min-h-0 flex-1" contentClassName="p-2" viewportProps={{ role: 'list', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '空间对象列表' }}>
                   {visibleObjects.map((item) => {
                     const layer = projectLayers.find((entry) => entry.id === item.layerId)
                     const path = objectSourcePath(item, activeProjectStage)
@@ -473,7 +499,9 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                           <span className="min-w-0 flex-1">
                             <strong className="line-clamp-2 text-control font-semibold text-foreground">{item.name}</strong>
                             <small className="mt-0.5 line-clamp-2 text-supporting leading-relaxed text-muted-foreground">
-                              {item.type} · {layer?.name ?? '未命名图层'} · {coordinatesFor(item.geometry)}
+                              <ObjectStatus label={item.type} swatch={OBJECT_SWATCH[item.type] ?? 'neutral'} />
+                              {' · '}
+                              {layer?.name ?? '未命名图层'} · {coordinatesFor(item.geometry)}
                             </small>
                           </span>
                         </WorkspaceChoice>
@@ -548,7 +576,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                 </p>
               )}
 
-              <ScrollArea className="min-h-0 flex-1 focus-visible:outline-none" viewportProps={{ "role": "region", "tabIndex": 0, "aria-label": "专题图层工作区" }}>
+              <ScrollArea className="min-h-0 flex-1 focus-visible:outline-none" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '专题图层工作区' }}>
                 {projectLayers.map((layer) => {
                   const preference = data.preferences.find((item) => item.actorId === actorId && item.layerId === layer.id)
                   const visible = preference?.visible ?? layer.visible
@@ -566,9 +594,9 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                         <Status value={layer.status} />
                       </div>
                       {layer.status === '拒绝发布' ? (
-                        <p className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-supporting leading-relaxed text-danger">
+                        <EngineeringAlert level="emergency" title="图层拒绝发布">
                           {layer.errorReason}
-                        </p>
+                        </EngineeringAlert>
                       ) : (
                         <>
                           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[auto_120px_minmax(0,1fr)] lg:items-end">

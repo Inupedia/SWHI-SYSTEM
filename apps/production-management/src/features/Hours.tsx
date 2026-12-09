@@ -1,5 +1,6 @@
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
+  onTableViewportKeyDown,
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceTabs,
@@ -424,7 +425,7 @@ export function PersonalHours() {
               提交所选 {selectedDrafts.length || ''}
             </Button>
           </div>
-          <ScrollArea className="min-h-0 flex-1" contentClassName="relative divide-y divide-border/80" viewportProps={{ role: 'list', tabIndex: 0, 'aria-label': '我的工时明细' }}>
+          <ScrollArea className="min-h-0 flex-1" contentClassName="relative divide-y divide-border/80" viewportProps={{ role: 'list', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '我的工时明细' }}>
           <AnimatePresence initial={false} mode="popLayout">
           {[...entries].sort((a, b) => b.workDate.localeCompare(a.workDate) || b.updatedAt.localeCompare(a.updatedAt)).map((entry) => {
             const batch = batches.find((item) => item.id === entry.batchId)
@@ -749,6 +750,10 @@ export function HoursReview() {
   }
   if (!production || !operations) return null
 
+  const correctedSource = selected?.reversalOfBatchId
+    ? batches.find((item) => item.id === selected.reversalOfBatchId)
+    : undefined
+
   const tabs = [
     ['verification', '专业核对', batches.filter((item) => item.verifierId === actorId && item.status === '待专业核对').length],
     ['approval', '正式审批', batches.filter((item) => item.approverId === actorId && item.status === '待正式审批').length],
@@ -791,11 +796,10 @@ export function HoursReview() {
 
       {selected ? (
         <Panel className="min-h-0 min-w-0 flex flex-col">
-          <ScrollArea className="flex-1" contentClassName="space-y-5 p-4 pb-6 lg:p-5 lg:pb-6">
+          <ScrollArea className="flex-1" contentClassName="space-y-5 p-4 pb-6 lg:p-5 lg:pb-6" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '工时批次详情' }}>
           <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border/80 pb-4">
             <div className="min-w-0">
-              <span className="block font-mono text-supporting text-muted-foreground">{selected.id}</span>
-              <h2 className="mt-1 text-detail-title font-semibold wrap-anywhere text-foreground">
+              <h2 className="text-balance text-detail-title font-semibold text-foreground">
                 {projectById.get(selected.projectId)} · {production.stages.find((item) => item.id === selected.stageId)?.name}
               </h2>
               <p className="mt-1 text-control leading-relaxed text-muted-foreground">
@@ -858,7 +862,7 @@ export function HoursReview() {
                 <div>
                   <span className="text-supporting font-medium tracking-wide text-muted-foreground">更正原因</span>
                   <p className="mt-0.5 text-control leading-relaxed text-foreground">
-                    {selected.correctionReason} · 原批次 {selected.reversalOfBatchId}
+                    {selected.correctionReason} · 原批次 {correctedSource ? `${correctedSource.periodStart} 至 ${correctedSource.periodEnd}` : '先前版本'}
                   </p>
                 </div>
               ) : null}

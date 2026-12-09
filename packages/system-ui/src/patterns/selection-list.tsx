@@ -3,7 +3,7 @@ import { SearchX } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { Panel } from './patterns'
 import { ScrollArea } from '../ui/scroll-area'
-import { WorkspaceChoice, WorkspaceChoiceLink } from './workspace'
+import { onTableViewportKeyDown, WorkspaceChoice, WorkspaceChoiceLink } from './workspace'
 
 /**
  * Shared master-list shell for workspaces that select one record and show its
@@ -56,7 +56,12 @@ export function SelectionList({
       <ScrollArea
         className={cn('min-h-0 flex-1', scrollClassName)}
         contentClassName={cn('p-2', contentClassName)}
-        viewportProps={{ role: 'list', tabIndex: 0, 'aria-labelledby': titleId }}
+        viewportProps={{
+          role: 'list',
+          tabIndex: 0,
+          'aria-labelledby': titleId,
+          onKeyDown: onTableViewportKeyDown,
+        }}
       >
         {empty ?? children}
       </ScrollArea>

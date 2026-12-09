@@ -12,6 +12,7 @@ import type { FontScale, ThemeMode } from '@swhi/system-contracts';
 import { Eye, Lock, Monitor, Moon, Settings, Sparkles, Sun } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
@@ -24,6 +25,7 @@ export const ControlCenterPanel: React.FC = () => {
   const open = useSystemSelector((s) => s.activeOverlay === 'control-center');
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
   const panelRef = useRef<HTMLDivElement>(null);
+  useShellPanelFocus(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
@@ -49,14 +51,17 @@ export const ControlCenterPanel: React.FC = () => {
       {open && (
         <motion.aside
           ref={panelRef}
+          id="control-center-panel"
           role="dialog"
+          aria-modal="false"
           aria-label="控制中心"
+          tabIndex={-1}
           data-testid="control-center-panel"
+          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground outline-none"
           initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
           transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground"
           style={{ transformOrigin: 'top right' }}
         >
           {/* Theme selector */}

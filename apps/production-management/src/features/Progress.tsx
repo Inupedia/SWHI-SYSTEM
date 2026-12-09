@@ -413,17 +413,17 @@ export function Progress() {
       </PageHeader>
 
       <Panel className="shrink-0 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5">
+        <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-2 sm:py-2.5">
           <SectionHeading
-            className="min-w-0 flex-1"
+            className="shrink-0"
             icon={Activity}
             title="进度概览"
           />
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div className="min-w-0">
               <p className="text-supporting font-medium tracking-wide text-muted-foreground">当前批准基线</p>
               <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-                <span className="min-w-0 text-section-title font-semibold wrap-anywhere text-foreground">
+                <span className="text-section-title font-semibold text-foreground">
                   {publishedPlan?.versionNo ?? '尚未发布'}
                 </span>
                 <span className="text-supporting tabular text-muted-foreground">
@@ -739,7 +739,7 @@ export function Progress() {
                               {disciplineName(node?.disciplineId ?? null, production.disciplines)} · {personById.get(report.reporterId)?.name ?? '未知报告人'} · {report.reportedProgress}%
                             </span>
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              <ToneBadge tone="warning">待核对</ToneBadge>
+                              <Status value="待核对" />
                             </div>
                           </TableCell>
                           <TableCell>
@@ -997,9 +997,7 @@ export function Progress() {
                 icon={ClipboardCheck}
                 title="计划变更"
                 description={publishedPlan?.versionNo}
-                actions={
-                  <ToneBadge tone={openChange ? 'warning' : 'neutral'}>{openChange?.status ?? '无待处理变更'}</ToneBadge>
-                }
+                actions={openChange ? <Status value={openChange.status} /> : <ToneBadge tone="neutral">无待处理变更</ToneBadge>}
               />
             </div>
             <div className="grid xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
@@ -1057,7 +1055,7 @@ export function Progress() {
                                   <p className="tabular text-control font-medium text-foreground">{oldNode?.endDate ?? '—'}</p>
                                 </div>
                                 <ArrowRight size={15} className="hidden text-muted-foreground sm:block" aria-hidden="true" />
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid gap-2">
                                   <FormField label="拟改开始" required>
                                     <DatePicker
                                       required
@@ -1184,7 +1182,7 @@ export function Progress() {
                       tabIndex={-1}
                       className="rounded-xl border border-primary/25 bg-accent/40 p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <strong className="block text-control font-semibold text-foreground">变更记录 · {selectedChange.id}</strong>
+                      <strong className="block text-control font-semibold text-foreground">本次变更申请</strong>
                       <p className="mt-1 text-supporting leading-relaxed text-muted-foreground">{selectedChange.reason}</p>
                       <p className="mt-1 text-supporting text-muted-foreground">
                         基线 {planningData.versions.find((version) => version.id === selectedChange.baseVersionId)?.versionNo ?? '历史版本'} · {dateText(selectedChange.createdAt)}
@@ -1266,7 +1264,11 @@ export function Progress() {
                           <small className="mt-0.5 block text-supporting text-muted-foreground">审批结论不自动切换批准基线</small>
                         </div>
                       </div>
-                      <ToneBadge>{selectedChange.approvalSteps.at(-1)?.status ?? '未送审'}</ToneBadge>
+                      {selectedChange.approvalSteps.at(-1)?.status ? (
+                        <Status value={selectedChange.approvalSteps.at(-1)!.status} />
+                      ) : (
+                        <ToneBadge tone="neutral">未送审</ToneBadge>
+                      )}
                     </div>
 
                     {selectedChange.status === '变更待审批' &&
@@ -1367,7 +1369,7 @@ export function Progress() {
                         <small className="mt-0.5 block text-supporting text-muted-foreground">审批通过后才更新当前基线</small>
                       </div>
                     </div>
-                    <ToneBadge>未开始</ToneBadge>
+                    <Status value="未开始" />
                   </div>
                 ) : null}
               </aside>

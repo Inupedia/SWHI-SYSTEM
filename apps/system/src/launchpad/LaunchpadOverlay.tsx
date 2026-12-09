@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AppId, GrantedApp } from '@swhi/system-contracts';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
-import { AppIcon, SearchField } from '@swhi/system-ui';
+import { AppIcon, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
 import { LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, EASE_LAUNCHPAD, SPRING_POPOVER, SPRING_WINDOW, pickTransition } from '../motion/tokens';
+import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
+import { buildLaunchpadSections, LAUNCHPAD_TRUST_LABEL } from './launchpad-groups';
 
 const PAGE_SIZE = 24;
 
@@ -14,12 +17,16 @@ export const LaunchpadOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'launchpad');
   const catalog = useSystemSelector((s) => s.catalog);
+  const windows = useSystemSelector((s) => s.windows);
   const pinnedIds = useWorkspaceSnapshot((s) => s.preferences.dock.pinnedAppIds);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const [launchCounts, setLaunchCounts] = useState<Record<string, number>>({});
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(open, rootRef);
 
   const grantedApps = useMemo(
     () =>
@@ -56,9 +63,38 @@ export const LaunchpadOverlay: React.FC = () => {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const searching = query.trim().length > 0;
+
+  const recentIds = useMemo(() => {
+    const ids: AppId[] = [];
+    for (const win of Object.values(windows).sort((a, b) => b.zIndex - a.zIndex)) {
+      if (!ids.includes(win.appId)) ids.push(win.appId);
+    }
+    return ids;
+  }, [windows]);
+
+  const frequentIds = useMemo(
+    () =>
+      Object.entries(launchCounts)
+        .filter(([, count]) => count > 0)
+        .sort((a, b) => b[1] - a[1])
+        .map(([id]) => id as AppId),
+    [launchCounts]
+  );
+
+  const sections = useMemo(
+    () => (searching ? [] : buildLaunchpadSections(grantedApps, pinnedIds, recentIds, frequentIds)),
+    [searching, grantedApps, pinnedIds, recentIds, frequentIds]
+  );
+
+  const openApp = (id: AppId) => {
+    setLaunchCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    core.launchApp(id);
+  };
 
   useEffect(() => {
     if (!open) return;
+    const previous = resolveSurfaceOpener(rootRef.current, '[aria-controls="launchpad-overlay"]');
     setQuery('');
     setPage(0);
     const id = window.setTimeout(() => inputRef.current?.focus(), 80);
@@ -72,6 +108,7 @@ export const LaunchpadOverlay: React.FC = () => {
     return () => {
       window.clearTimeout(id);
       window.removeEventListener('keydown', onKey);
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [open, core]);
 
@@ -80,9 +117,12 @@ export const LaunchpadOverlay: React.FC = () => {
       {open && (
         <motion.div
           key="launchpad-root"
+          ref={rootRef}
+          id="launchpad-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="启动台"
+          tabIndex={-1}
           data-testid="launchpad-overlay"
           initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
@@ -158,70 +198,54 @@ export const LaunchpadOverlay: React.FC = () => {
                   <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10">
                     <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
                   </div>
-                  <p className="mt-4 text-base font-medium text-white">
+                  <p className="mt-4 text-section-title font-medium text-white">
                     {grantedApps.length === 0 ? '当前账号暂无已授权的业务应用' : `未找到匹配「${query}」的应用`}
                   </p>
-                  <p className="mt-1.5 max-w-md text-xs text-white/60">
+                  <p className="mt-1.5 max-w-md text-caption text-white/60">
                     {grantedApps.length === 0
                       ? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。'
                       : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
                   </p>
                 </motion.div>
-              ) : (
+              ) : searching ? (
                 <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                  {pageItems.map((entry, idx) => {
-                    const m = entry.manifest;
-                    const pinned = pinnedIds.includes(m.id);
-                    return (
-                      <motion.div
-                        key={m.id}
-                        initial={reduceMotion ? false : { opacity: 0, scale: 0.62, y: 26 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={
-                          reduceMotion
-                            ? undefined
-                            : { opacity: 0, scale: 0.72, y: 20, transition: { duration: 0.2, ease: EASE_APPLE } }
-                        }
-                        transition={pickTransition(reduceMotion, {
-                          ...SPRING_WINDOW,
-                          delay: Math.min(idx * 0.03, 0.24),
-                        })}
-                        className="group relative flex flex-col items-center"
-                      >
-                        <motion.button
-                          type="button"
-                          data-testid={`launchpad-app-${m.id}`}
-                          whileHover={reduceMotion ? undefined : { scale: 1.09, y: -4 }}
-                          whileTap={reduceMotion ? undefined : { scale: 0.93 }}
-                          transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-                          onClick={() => core.launchApp(m.id)}
-                          className="swhi-focus-ring flex flex-col items-center gap-2 rounded-2xl p-2"
-                        >
-                          <AppIcon icon={m.icon} name={m.name} size={68} accentColor={m.accentColor} />
-                          <span className="max-w-[104px] truncate text-xs font-medium text-white drop-shadow">
-                            {m.name}
-                          </span>
-                        </motion.button>
-                        <button
-                          type="button"
-                          aria-label={pinned ? `取消固定 ${m.name}` : `固定 ${m.name} 到程序坞`}
-                          title={pinned ? '取消固定到程序坞' : '固定到程序坞'}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            workspace.togglePinApp(m.id);
-                          }}
-                          className="absolute right-2 top-1 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
-                        >
-                          {pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
-                        </button>
-                      </motion.div>
-                    );
-                  })}
+                  {pageItems.map((entry, idx) => (
+                    <LaunchpadAppTile
+                      key={entry.manifest.id}
+                      entry={entry}
+                      index={idx}
+                      pinned={pinnedIds.includes(entry.manifest.id)}
+                      reduceMotion={reduceMotion}
+                      onOpen={openApp}
+                      onTogglePin={workspace.togglePinApp}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex w-full flex-col gap-8">
+                  {sections.map((section) => (
+                    <section key={section.id} aria-label={section.title} className="w-full">
+                      <h2 className="mb-4 px-2 text-caption font-medium text-white/75">{section.title}</h2>
+                      <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
+                        {section.apps.map((entry, idx) => (
+                          <LaunchpadAppTile
+                            key={entry.manifest.id}
+                            entry={entry}
+                            index={idx}
+                            pinned={pinnedIds.includes(entry.manifest.id)}
+                            reduceMotion={reduceMotion}
+                            onOpen={openApp}
+                            onTogglePin={workspace.togglePinApp}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
                 </div>
               )}
             </div>
 
-            {totalPages > 1 && (
+            {searching && totalPages > 1 && (
               <div className="mt-4 flex justify-center gap-2">
                 {Array.from({ length: totalPages }).map((_, i) => (
                   <button
@@ -240,5 +264,60 @@ export const LaunchpadOverlay: React.FC = () => {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+};
+
+const LaunchpadAppTile: React.FC<{
+  entry: GrantedApp;
+  index: number;
+  pinned: boolean;
+  reduceMotion: boolean;
+  onOpen: (id: AppId) => void;
+  onTogglePin: (id: AppId) => void;
+}> = ({ entry, index, pinned, reduceMotion, onOpen, onTogglePin }) => {
+  const manifest = entry.manifest;
+  return (
+    <motion.div
+      initial={reduceMotion ? false : { opacity: 0, scale: 0.62, y: 26 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={
+        reduceMotion
+          ? undefined
+          : { opacity: 0, scale: 0.72, y: 20, transition: { duration: 0.2, ease: EASE_APPLE } }
+      }
+      transition={pickTransition(reduceMotion, {
+        ...SPRING_WINDOW,
+        delay: Math.min(index * 0.03, 0.24),
+      })}
+      className="group relative flex flex-col items-center"
+    >
+      <motion.button
+        type="button"
+        data-testid={`launchpad-app-${manifest.id}`}
+        whileHover={reduceMotion ? undefined : { scale: 1.09, y: -4 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.93 }}
+        transition={pickTransition(reduceMotion, SPRING_POPOVER)}
+        onClick={() => onOpen(manifest.id)}
+        className="swhi-focus-ring flex flex-col items-center gap-1.5 rounded-2xl p-2"
+      >
+        <AppIcon icon={manifest.icon} name={manifest.name} size={68} accentColor={manifest.accentColor} />
+        <span className="max-w-[104px] truncate text-caption font-medium text-white drop-shadow">{manifest.name}</span>
+        <span className="max-w-[104px] truncate text-caption text-white/70">
+          {LAUNCHPAD_TRUST_LABEL[manifest.trustMode]}
+        </span>
+      </motion.button>
+      <button
+        type="button"
+        aria-label={pinned ? `取消固定 ${manifest.name}` : `固定 ${manifest.name} 到程序坞`}
+        title={pinned ? '取消固定到程序坞' : '固定到程序坞'}
+        onClick={(event) => {
+          event.stopPropagation();
+          onTogglePin(manifest.id);
+        }}
+        className="absolute right-2 top-1 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
+      >
+        {pinned ? <PinOff className="size-3" /> : <Pin className="size-3" />}
+      </button>
+    </motion.div>
   );
 };

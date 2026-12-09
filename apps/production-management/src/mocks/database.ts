@@ -424,14 +424,15 @@ export function createDatabase(): Database {
     id, filename, versionNo, size: 256000, uploadedBy, uploadedAt: '2026-11-09T15:20:00+08:00', changeNote,
   })
   for (const taskId of ['s6-task-check', 's6-task-review', 's6-task-completed']) {
+    const taskTitle = s6TaskRows.find((row) => row.id === taskId)?.title ?? '任务成果'
     const submissionId = `${taskId}-submission-v1`
-    const file = seedFile(`${submissionId}-file`, `${taskId}-成果文件.pdf`, 'V1.0', 'person-zhao', '首轮成果提交（演示）')
+    const file = seedFile(`${submissionId}-file`, `${taskTitle}.pdf`, 'V1.0', 'person-zhao', '首轮成果提交（演示）')
     db.taskSubmissions.push({
       id: submissionId, taskId, revisionNo: 1, versionNo: 'V1.0', purpose: '首次提交', submitterId: 'person-zhao',
       submittedAt: '2026-11-08T14:30:00+08:00', summary: '成果已按批准工作包要求编制，提交校审。', files: [file],
     })
     if (taskId === 's6-task-review' || taskId === 's6-task-completed') {
-      const checkSubmission = { ...file, id: `${submissionId}-check-file`, filename: `${taskId}-校核通过记录.pdf`, uploadedBy: 'person-wang' }
+      const checkSubmission = { ...file, id: `${submissionId}-check-file`, filename: `${taskTitle}-校核记录.pdf`, uploadedBy: 'person-wang' }
       db.taskSubmissions.push({
         id: `${taskId}-submission-v2`, taskId, revisionNo: 2, versionNo: 'V2.0', purpose: '校核整改', submitterId: 'person-zhao',
         submittedAt: '2026-11-09T10:30:00+08:00', summary: '根据校核核验记录完善成果，送审查。', files: [checkSubmission],

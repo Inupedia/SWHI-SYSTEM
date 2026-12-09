@@ -50,7 +50,7 @@ export function DatePicker({
   const latest = parsePickerDate(max)
   const isMonth = type === 'month'
   const placeholder = isMonth ? '选择月份' : '选择日期'
-  const caption = selected && format(selected, isMonth ? 'yyyy年M月' : 'yyyy年M月d日')
+  const caption = selected && format(selected, isMonth ? 'yyyy-MM' : 'yyyy-MM-dd')
 
   function select(next: string) {
     if (value === undefined) setUncontrolledValue(next)
@@ -103,7 +103,7 @@ export function DatePicker({
               error && 'border-destructive',
             )}
           >
-            <span className="truncate">{caption || placeholder}</span>
+            <span className="truncate tabular">{caption || placeholder}</span>
             <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           </Button>
         </PopoverTrigger>

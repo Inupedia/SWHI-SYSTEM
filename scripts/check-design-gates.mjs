@@ -1,0 +1,341 @@
+#!/usr/bin/env node
+/**
+ * Static design-system gates for the platform refinement.
+ * These checks fail closed when a required shell, token, or page contract disappears.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+
+function read(relativePath) {
+  return fs.readFileSync(path.join(root, relativePath), 'utf8');
+}
+
+const failures = [];
+
+function requireIncludes(relativePath, needles) {
+  const source = read(relativePath);
+  for (const needle of needles) {
+    if (!source.includes(needle)) {
+      failures.push(`${relativePath} is missing ${JSON.stringify(needle)}`);
+    }
+  }
+  return source;
+}
+
+const theme = requireIncludes('packages/system-ui/src/styles/theme.css', [
+  '--domain-warning: var(--swhi-color-domain-flood-warning',
+  '--domain-emergency: var(--swhi-color-domain-flood-emergency',
+  '--color-domain-warning: var(--domain-warning)',
+  '--text-display:',
+  '--text-caption:',
+]);
+if (/--domain-warning:\s*var\(--primary/.test(theme) || /--domain-emergency:\s*var\(--accent/.test(theme)) {
+  failures.push('domain warning colors must not alias accent or primary');
+}
+
+requireIncludes('packages/system-ui/src/patterns/domain.tsx', [
+  'export function ProjectStatus',
+  'export function ProjectPhase',
+  'export function TaskProgress',
+  'export function ApprovalTimeline',
+  'export function EngineeringAlert',
+  'export function GisLegend',
+  'export function ObjectStatus',
+  'bg-domain-emergency',
+]);
+
+const tables = requireIncludes('packages/system-ui/src/patterns/workspace.tsx', [
+  'export function FilterPanel',
+  'export { RecordTable as DataTable }',
+  'export function onTableViewportKeyDown',
+]);
+if (tables.split('onTableViewportKeyDown(').length - 1 < 2) {
+  failures.push('table keyboard scrolling must cover RecordTable and TableViewport');
+}
+const team = requireIncludes('apps/production-management/src/features/Team.tsx', ['<TableViewport']);
+if (team.includes('<ScrollArea')) failures.push('team member list must use TableViewport');
+requireIncludes('packages/system-ui/src/patterns/selection-list.tsx', ['onKeyDown: onTableViewportKeyDown']);
+for (const page of [
+  'apps/production-management/src/features/Workbench.tsx',
+  'apps/production-management/src/features/Spatial.tsx',
+  'apps/production-management/src/features/Applications.tsx',
+  'apps/production-management/src/features/Hours.tsx',
+  'apps/production-management/src/features/Projects.tsx',
+  'apps/production-management/src/features/TaskExecution.tsx',
+  'apps/production-management/src/features/StandardForms.tsx',
+  'apps/production-management/src/features/TaskDispatch.tsx',
+]) {
+  requireIncludes(page, ['onKeyDown: onTableViewportKeyDown']);
+}
+requireIncludes('apps/production-management/src/features/planning/WbsTree.tsx', [
+  'onKeyDown: onTableViewportKeyDown',
+  "'aria-label': 'WBS 目录滚动区域'",
+]);
+requireIncludes('apps/production-management/src/features/TaskExecution.tsx', [
+  "task.state === '已完成' ? 'bg-success/70' : task.state.includes('修改') ? 'bg-warning/70' : 'bg-info/70'",
+  "'aria-label': '任务甘特'",
+]);
+requireIncludes('apps/production-management/src/features/StandardForms.tsx', [
+  '"aria-label": "标准表单目录"',
+]);
+requireIncludes('apps/production-management/src/features/TaskDispatch.tsx', [
+  "'aria-label': '专业任务树滚动区域'",
+]);
+requireIncludes('apps/production-management/src/features/Hours.tsx', [
+  "'aria-label': '工时批次详情'",
+]);
+const rawType = /\btext-(xs|sm|base)\b|text-\[10px\]/;
+for (const overlay of [
+  'apps/system/src/launchpad/LaunchpadOverlay.tsx',
+  'apps/system/src/spotlight/SpotlightOverlay.tsx',
+]) {
+  if (rawType.test(read(overlay))) {
+    failures.push(`${overlay} must use semantic typography tokens`);
+  }
+}
+const rawStatus = /\btext-(xs|sm|base)\b|text-\[1[01]px\]|text-(rose|amber|emerald|sky|red)-|bg-(rose|amber|red)-/;
+for (const surface of [
+  'apps/system/src/widgets/WidgetRenderers.tsx',
+  'apps/system/src/widgets/ProviderBackedWidgetView.tsx',
+  'apps/system/src/widgets/WidgetGalleryDrawer.tsx',
+  'packages/system-ui/src/app/layout/ActionBar.tsx',
+  'apps/system/src/desktop/DesktopShell.tsx',
+]) {
+  if (rawStatus.test(read(surface))) {
+    failures.push(`${surface} must use semantic type and status colors`);
+  }
+}
+requireIncludes('apps/system/src/widgets/WidgetRenderers.tsx', [
+  'text-success',
+  'text-warning',
+  'text-danger',
+  'bg-danger-soft',
+  'bg-primary',
+]);
+requireIncludes('packages/system-ui/src/app/layout/ActionBar.tsx', ['bg-warning-soft', 'text-warning']);
+for (const fileSurface of [
+  'apps/files/src/features/preview/PdfDocumentViewer.tsx',
+  'apps/files/src/features/preview/CadViewer.tsx',
+  'apps/files/src/features/preview/BimViewer.tsx',
+  'apps/files/src/features/preview/WorksheetViewer.tsx',
+  'apps/files/src/features/preview/ImageViewer.tsx',
+  'apps/files/src/features/transfers/TransferDialog.tsx',
+  'apps/files/src/features/mounts/NasConnectDialog.tsx',
+  'apps/files/src/components/FileSharingDialog.tsx',
+]) {
+  if (/\btext-sm\b/.test(read(fileSurface))) {
+    failures.push(`${fileSurface} must use semantic typography`);
+  }
+}
+requireIncludes('apps/files/src/features/preview/DocumentViewer.tsx', ['text-body']);
+for (const fileControl of [
+  'apps/files/src/components/FileSharingDialog.tsx',
+  'apps/files/src/features/file-operations/DestinationDialog.tsx',
+  'apps/files/src/features/file-operations/BatchRenameDialog.tsx',
+  'apps/files/src/features/local-files/LocalLocationsView.tsx',
+  'apps/files/src/features/search/FileSearchDialog.tsx',
+  'apps/files/src/features/preview/WorksheetViewer.tsx',
+]) {
+  const source = requireIncludes(fileControl, ['<SelectControl']);
+  if (source.includes('<select')) failures.push(`${fileControl} must use SelectControl`);
+}
+const search = requireIncludes('apps/files/src/features/search/FileSearchDialog.tsx', ['<DatePicker']);
+if (search.includes('type="date"')) failures.push('file search dates must use DatePicker');
+const cad = requireIncludes('apps/files/src/features/preview/CadViewer.tsx', ['<Checkbox']);
+if (cad.includes('type="checkbox"')) failures.push('CAD layers must use Checkbox');
+requireIncludes('packages/system-ui/src/index.ts', ['RadioGroup']);
+const nas = requireIncludes('apps/files/src/features/mounts/NasConnectDialog.tsx', ['<RadioGroup']);
+if (nas.includes('type="radio"')) failures.push('NAS credentials must use RadioGroup');
+requireIncludes('apps/production-management/src/features/ComponentShowcase.tsx', [
+  '<RadioGroup',
+  '<Status value="拒绝发布" />',
+  '<Status value="在任" />',
+]);
+requireIncludes('apps/files/src/features/inspector/FileInspector.tsx', [
+  '访问权限',
+  "tone={node.capabilities.includes('rename') ? 'success' : 'warning'}",
+  '<SelectControl',
+]);
+const fixedType = /text-\[[0-9.]+px\]/;
+for (const chrome of [
+  'packages/system-ui/src/app/layout/AppLayout.tsx',
+  'packages/system-ui/src/app/layout/StudioLayout.tsx',
+  'packages/system-ui/src/app/inspector/Inspector.tsx',
+  'packages/system-ui/src/app/navigator/Navigator.tsx',
+  'packages/system-ui/src/app/resource-browser/ResourceBrowser.tsx',
+  'packages/system-ui/src/app/quick-look/QuickLook.tsx',
+  'packages/system-ui/src/patterns/patterns.tsx',
+  'packages/system-ui/src/primitives/SegmentedControl.tsx',
+  'apps/production-management/src/app/QuickNavigation.tsx',
+]) {
+  if (fixedType.test(read(chrome))) {
+    failures.push(`${chrome} must use semantic type so font scale applies`);
+  }
+}
+requireIncludes('packages/system-ui/src/app/layout/StatePanel.tsx', ['text-warning', 'text-control', 'text-caption']);
+requireIncludes('packages/system-ui/src/patterns/patterns.tsx', [
+  'export function statusTone',
+  "'拒绝发布'",
+  "'在任'",
+  "'校审中'",
+]);
+requireIncludes('apps/system/src/settings/AppearanceLivePreview.tsx', [
+  'ProjectStatus',
+  'EngineeringAlert',
+  'GisLegend',
+  'TaskProgress',
+]);
+requireIncludes('apps/production-management/src/features/Projects.tsx', ['<TaskProgress']);
+requireIncludes('apps/production-management/src/features/ProjectSpace.tsx', ['<TaskProgress']);
+requireIncludes('apps/production-management/src/features/CommercialOutsourcing.tsx', ['<TaskProgress']);
+requireIncludes('apps/production-management/src/features/Planning.tsx', ['<TaskProgress']);
+requireIncludes('apps/production-management/src/features/planning/WbsTree.tsx', ["progress >= 100 ? 'bg-success' : 'bg-info'"]);
+requireIncludes('packages/system-ui/src/styles/theme.css', [
+  'html[data-reduce-motion="true"] *',
+  '.swhi-reduce-motion *',
+]);
+requireIncludes('packages/system-ui/src/ui/input.tsx', ['max-sm:text-section-title']);
+requireIncludes('packages/system-ui/src/ui/textarea.tsx', ['max-sm:text-section-title']);
+if (/max-sm:text-base/.test(read('packages/system-ui/src/ui/input.tsx'))) {
+  failures.push('inputs must keep a 16px semantic size on narrow screens');
+}
+
+requireIncludes('packages/system-ui/src/index.ts', ['WindowTitlebar', 'WindowControls', 'WindowResizeHandles']);
+requireIncludes('packages/system-ui/src/windows/window-chrome.tsx', [
+  'grid-cols-[auto_minmax(0,1fr)_auto]',
+  'size-7',
+]);
+const dialog = requireIncludes('packages/system-ui/src/ui/dialog.tsx', ['z-[var(--z-dialog)]']);
+const popover = requireIncludes('packages/system-ui/src/ui/popover.tsx', ['z-[var(--z-popover)]']);
+if (/\bz-50\b/.test(dialog) || /\bz-50\b/.test(popover)) {
+  failures.push('dialogs and popovers must stay above the dock');
+}
+requireIncludes('apps/system/src/windows/WindowLayer.tsx', ['paintZIndex={Math.min(480, 100 + index)}']);
+requireIncludes('packages/system-ui/src/styles/theme.css', [
+  '--z-tooltip: 890;',
+  '--z-popover: 880;',
+  '--z-dialog: 860;',
+]);
+requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
+  '--z-dock: 620;',
+  '--z-dialog: 860;',
+  '--z-tooltip: 890;',
+  '--z-popover: 880;',
+]);
+requireIncludes('docs/design/design-system.md', ['`--z-dock` | `620`', '`--z-dialog` | `860`']);
+requireIncludes('apps/system/src/settings/SettingsWindow.tsx', ['useStackedSettingsNav', 'SETTINGS_STACKED_NAV_WIDTH']);
+const tooltip = requireIncludes('packages/system-ui/src/ui/tooltip.tsx', [
+  'bg-popover',
+  'text-popover-foreground',
+  'text-caption',
+  'z-[var(--z-tooltip)]',
+]);
+if (tooltip.includes('bg-primary')) failures.push('tooltip must use the popover surface, not the accent fill');
+requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
+  '.swhi-dock-glass',
+  'html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-dock-glass',
+  'html[data-material="solid"] .swhi-dock-glass',
+  '.swhi-reduce-transparency .swhi-dock-glass',
+]);
+const dock = requireIncludes('apps/system/src/dock/Dock.tsx', [
+  'swhi-dock-glass',
+  'ContextMenuContent',
+  'TooltipContent',
+  'data-testid={`dock-suspend-${entry.app.manifest.id}`}',
+  '`${testId}-tooltip`',
+]);
+if (dock.includes('role="menu"')) {
+  failures.push('dock context menu must use the shared ContextMenu');
+}
+
+const menuBar = requireIncludes('apps/system/src/menubar/MenuBar.tsx', [
+  'data-testid="menubar-clock"',
+  'data-testid="menubar-notifications"',
+  'data-testid="menubar-ai-entry"',
+  '未开放',
+  'aria-expanded={activeOverlay === \'control-center\'}',
+  'aria-controls="control-center-panel"',
+  'aria-controls="notification-center-panel"',
+  'aria-controls="intelligence-panel"',
+  'max-w-[5.5rem] truncate',
+  'sm:hidden">{clockTime}',
+]);
+if (menuBar.includes('>AI<')) failures.push('menubar AI entry must not present itself as an available product');
+
+requireIncludes('apps/system/src/desktop/useShellPanelFocus.ts', ['export function useShellPanelFocus']);
+requireIncludes('packages/system-ui/src/lib/focus-trap.ts', ['export function containTabKey']);
+requireIncludes('apps/system/src/desktop/useModalFocusTrap.ts', ['export function useModalFocusTrap', 'containTabKey']);
+requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['containTabKey']);
+requireIncludes('apps/system/src/launchpad/LaunchpadOverlay.tsx', ['useModalFocusTrap', 'id="launchpad-overlay"']);
+requireIncludes('apps/system/src/spotlight/SpotlightOverlay.tsx', ['useModalFocusTrap']);
+requireIncludes('apps/system/src/login/LockScreenOverlay.tsx', ['useModalFocusTrap', 'id="lock-screen"']);
+requireIncludes('apps/system/src/desktop/DesktopShell.tsx', ['inert={locked || undefined}']);
+requireIncludes('apps/system/src/dock/Dock.tsx', [
+  'controls="launchpad-overlay"',
+  'controls="spotlight-overlay"',
+]);
+for (const panel of [
+  'apps/system/src/control-center/ControlCenterPanel.tsx',
+  'apps/system/src/notifications/NotificationCenterPanel.tsx',
+  'apps/system/src/intelligence/IntelligencePanel.tsx',
+]) {
+  requireIncludes(panel, ['useShellPanelFocus', 'aria-modal="false"', 'tabIndex={-1}']);
+}
+requireIncludes('apps/system/src/launchpad/launchpad-groups.ts', ['export function buildLaunchpadSections']);
+requireIncludes('apps/system/src/spotlight/providers.ts', ['export function registerSpotlightProvider']);
+requireIncludes('apps/files/src/App.tsx', [
+  'aria-label="页面操作"',
+  'aria-label="浏览工具"',
+  'aria-label="选中项操作"',
+  'aria-label="选中项操作" className="flex min-h-12 shrink-0 flex-wrap',
+]);
+requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['min-h-14 shrink-0 flex-wrap']);
+requireIncludes('docs/design/design-system.md', ['ProjectStatus', 'FilterPanel', 'DataTable']);
+requireIncludes('docs/design/component-api.md', [
+  'ProjectStatus',
+  'TaskProgress',
+  'ApprovalTimeline',
+  'EngineeringAlert',
+  'GisLegend',
+  'WindowTitlebar',
+  'FilterPanel',
+  'DataTable',
+  'registerSpotlightProvider',
+  'ContextMenu',
+  'Tooltip',
+  'containTabKey',
+  'TableViewport',
+]);
+requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
+
+const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src'];
+for (const appRoot of appRoots) {
+  walk(path.join(root, appRoot), (file, source) => {
+    if (source.includes('dangerouslySetInnerHTML')) {
+      failures.push(`${path.relative(root, file)} uses dangerouslySetInnerHTML`);
+    }
+  });
+}
+
+if (failures.length > 0) {
+  console.error('Design gates failed:');
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exit(1);
+}
+
+console.log('Design gates passed (tokens, domain components, shell contracts, files toolbar, plain-text rendering).');
+
+function walk(directory, visit) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      walk(fullPath, visit);
+      continue;
+    }
+    if (!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
+    visit(fullPath, fs.readFileSync(fullPath, 'utf8'));
+  }
+}

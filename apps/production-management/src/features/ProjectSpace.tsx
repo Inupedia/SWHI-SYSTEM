@@ -48,7 +48,7 @@ import { Button } from '@swhi/system-ui/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
 import { DatePicker } from '@swhi/system-ui/ui/date-picker'
 import { Input } from '@swhi/system-ui/ui/input'
-import { Progress } from '@swhi/system-ui/ui/progress'
+import { TaskProgress } from '@swhi/system-ui/patterns/domain'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
 import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { Textarea } from '@swhi/system-ui/ui/textarea'
@@ -236,7 +236,7 @@ export function ProjectOverview() {
         <PageHeader
           title={project.name}
           transitionName={`project-title-${project.id}-${projectTitleView}`}
-          description={`${project.type} · ${project.code} · ${project.basin} · ${publishedPlan ? `批准计划 ${publishedPlan.versionNo}` : '尚未发布批准基线'}`}
+          description={`${project.type} · ${project.code} · ${project.basin} · ${publishedPlan ? `批准计划\u00A0${publishedPlan.versionNo}`.split('').join('\u2060') : '尚未发布批准基线'}`}
         >
           <Status value={project.status} />
           {canEditProject && (
@@ -264,10 +264,10 @@ export function ProjectOverview() {
         onValueChange={(value) => chooseOverviewView(value as OverviewView)}
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
-        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+        <div className="mb-3 flex shrink-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <WorkspaceToolbar
             standalone
-            className="min-w-0 flex-1"
+            className="min-w-0 sm:flex-1"
             compactViewsLabel={
               (
                 [
@@ -302,8 +302,8 @@ export function ProjectOverview() {
             }
           />
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="text-supporting text-muted-foreground">阶段</span>
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 whitespace-nowrap text-supporting text-muted-foreground">阶段</span>
             <SelectControl
               label="当前阶段"
               value={stage.id}
@@ -311,7 +311,7 @@ export function ProjectOverview() {
               options={data.stages
                 .filter((item) => item.projectId === project.id && canAccessProjectStage(project.id, item.id, actorId))
                 .map((item) => ({ value: item.id, label: item.name }))}
-              className="h-9 w-[144px]"
+              className="h-9 min-w-0 flex-1 sm:w-[144px] sm:flex-none"
             />
             {stage.status !== project.status && <Status value={stage.status} />}
             {canEditProject && (
@@ -363,10 +363,11 @@ export function ProjectOverview() {
                     {summary.done} / {summary.total} 项已完成
                   </ToneBadge>
                 </div>
-                <Progress
-                  value={summary.rate ?? 0}
-                  className="mt-3 h-1.5"
-                  aria-label={summary.rate === null ? '当前阶段没有任务' : `当前阶段任务完成 ${summary.rate}%`}
+                <TaskProgress
+                  className="mt-3"
+                  value={summary.rate}
+                  header={false}
+                  ariaLabel={summary.rate === null ? '当前阶段没有任务' : `当前阶段任务完成 ${summary.rate}%`}
                 />
                 <dl className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-3">
                   <KeyValue label="已完成 / 有效任务">

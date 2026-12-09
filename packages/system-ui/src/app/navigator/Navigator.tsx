@@ -31,7 +31,7 @@ export const NavigatorSection: React.FC<NavigatorSectionProps> = ({
 }) => (
   <div className={cn('space-y-0.5', className)}>
     <div className="flex items-center justify-between px-2 pb-1">
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground">{title}</span>
+      <span className="text-caption font-semibold text-muted-foreground">{title}</span>
       {action}
     </div>
     <div className="space-y-0.5">{children}</div>
@@ -60,7 +60,7 @@ export const NavigatorItem: React.FC<NavigatorItemProps> = ({
     type="button"
     style={{ paddingLeft: `${8 + indent * 14}px`, ...style }}
     className={cn(
-      'flex w-full items-center justify-between gap-2 rounded-lg py-1.5 pr-2 text-left text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'flex w-full items-center justify-between gap-2 rounded-lg py-1.5 pr-2 text-left text-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       active
         ? 'bg-primary/12 font-medium text-primary'
         : 'text-foreground/85 hover:bg-secondary/80 hover:text-foreground',
@@ -75,7 +75,7 @@ export const NavigatorItem: React.FC<NavigatorItemProps> = ({
     {badge !== undefined && badge !== null && (
       <span
         className={cn(
-          'shrink-0 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums',
+          'shrink-0 rounded-md px-1.5 py-0.5 text-caption tabular-nums',
           active ? 'bg-primary/15 text-primary' : 'bg-secondary text-muted-foreground'
         )}
       >

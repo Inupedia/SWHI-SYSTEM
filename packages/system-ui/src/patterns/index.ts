@@ -1,5 +1,6 @@
 export * from './app-shell';
 export * from './patterns';
+export * from './domain';
 export * from './workspace';
 export * from './selection-list';
 export * from './form';

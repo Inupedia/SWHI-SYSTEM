@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
   selectActiveAppSpotlightCommands,
   selectGrantedApps,
 } from '@swhi/system-core';
-import { AppIcon } from '@swhi/system-ui';
+import { AppIcon, resolveSurfaceOpener } from '@swhi/system-ui';
 import {
   ArrowRight,
   Compass,
@@ -21,6 +21,18 @@ import {
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
+import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
+import { collectSpotlightHits, type SpotlightProviderId } from './providers';
+
+const PROVIDER_SECTION: Record<SpotlightProviderId, string> = {
+  apps: '已授权应用',
+  commands: '系统命令',
+  files: '文件',
+  messages: '消息',
+  projects: '项目',
+  knowledge: '知识',
+  people: '人员',
+};
 
 interface SpotlightResultItem {
   id: string;
@@ -48,9 +60,17 @@ export const SpotlightOverlay: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [query, setQuery] = useState('');
+  const [recentQueries, setRecentQueries] = useState<string[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
+  const rememberQuery = useCallback((value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    setRecentQueries((prev) => [trimmed, ...prev.filter((item) => item !== trimmed)].slice(0, 5));
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(open, rootRef);
   const prevFocusedRef = useRef<HTMLElement | null>(null);
 
   const activeAppBundles = useMemo(
@@ -253,32 +273,54 @@ export const SpotlightOverlay: React.FC = () => {
   }, [activeAppBundles, catalog, core, workspace, resolvedTheme]);
 
   const results = useMemo(() => {
+    const extensionItems: SpotlightResultItem[] = collectSpotlightHits(query, 8).map((hit) => ({
+      id: `ext:${hit.providerId}:${hit.id}`,
+      kind: 'command',
+      section: PROVIDER_SECTION[hit.providerId],
+      badge: PROVIDER_SECTION[hit.providerId],
+      title: hit.title,
+      subtitle: hit.subtitle,
+      keywords: [hit.title, hit.subtitle, ...hit.keywords],
+      execute: () => {
+        hit.execute();
+        core.setOverlay('none');
+      },
+    }));
     const q = query.trim().toLowerCase();
     if (!q) {
-      if (appActionItems.length > 0) {
-        return [...appActionItems.slice(0, 7), ...systemItems.slice(0, 5)];
-      }
-      return systemItems.slice(0, 8);
+      const head =
+        appActionItems.length > 0
+          ? [...appActionItems.slice(0, 7), ...systemItems.slice(0, 5)]
+          : systemItems.slice(0, 8);
+      return [...head, ...extensionItems].slice(0, 24);
     }
     const tokens = q.split(/\s+/).filter(Boolean);
     const matches = (item: SpotlightResultItem) =>
       tokens.every((token) => item.keywords.some((kw) => kw.toLowerCase().includes(token)));
-    return [...appActionItems.filter(matches), ...systemItems.filter(matches)].slice(0, 24);
-  }, [appActionItems, systemItems, query]);
+    return [...appActionItems.filter(matches), ...systemItems.filter(matches), ...extensionItems].slice(0, 24);
+  }, [appActionItems, systemItems, query, core]);
 
   useEffect(() => {
     if (open) {
-      prevFocusedRef.current = document.activeElement as HTMLElement | null;
+      prevFocusedRef.current = resolveSurfaceOpener(
+        rootRef.current,
+        '[aria-controls="spotlight-overlay"]'
+      );
       setQuery('');
       setActiveIndex(0);
-      window.setTimeout(() => {
+      // Cancel on close: a delayed focus could otherwise land after the overlay
+      // is dismissed and steal focus from the restored opener.
+      const focusTimer = window.setTimeout(() => {
         window.focus();
         inputRef.current?.focus();
       }, 30);
-    } else if (prevFocusedRef.current) {
-      prevFocusedRef.current.focus?.();
+      return () => window.clearTimeout(focusTimer);
+    }
+    if (prevFocusedRef.current) {
+      if (prevFocusedRef.current.isConnected) prevFocusedRef.current.focus?.();
       prevFocusedRef.current = null;
     }
+    return undefined;
   }, [open]);
 
   useEffect(() => {
@@ -299,12 +341,13 @@ export const SpotlightOverlay: React.FC = () => {
         setActiveIndex((i) => Math.max(0, i - 1));
       } else if (e.key === 'Enter' && results[activeIndex]) {
         e.preventDefault();
+        rememberQuery(query);
         results[activeIndex]!.execute();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, results, activeIndex, core]);
+  }, [open, results, activeIndex, core, query, rememberQuery]);
 
   useEffect(() => {
     if (!open || !listRef.current) return;
@@ -317,6 +360,8 @@ export const SpotlightOverlay: React.FC = () => {
       {open && (
         <motion.div
           key="spotlight-root"
+          ref={rootRef}
+          id="spotlight-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Spotlight 全局搜索"
@@ -378,14 +423,14 @@ export const SpotlightOverlay: React.FC = () => {
                 }
                 aria-label="Spotlight 搜索框"
                 data-testid="spotlight-input"
-                className="flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+                className="flex-1 bg-transparent text-body text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
               {focusedAppName && (
-                <span className="hidden shrink-0 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
+                <span className="hidden shrink-0 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-caption font-medium text-muted-foreground sm:inline-block">
                   已载入 {focusedAppName}
                 </span>
               )}
-              <kbd className="rounded-md border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              <kbd className="rounded-md border border-border px-1.5 py-0.5 text-caption text-muted-foreground">
                 ESC
               </kbd>
             </div>
@@ -394,8 +439,23 @@ export const SpotlightOverlay: React.FC = () => {
               ref={listRef}
               className="max-h-[54vh] overflow-y-auto border-t border-border p-2"
             >
+              {!query.trim() && recentQueries.length > 0 && (
+                <div className="mb-2 flex flex-wrap items-center gap-1.5 px-2 pt-1">
+                  <span className="text-caption text-muted-foreground">最近搜索</span>
+                  {recentQueries.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setQuery(item)}
+                      className="rounded-full bg-secondary px-2 py-0.5 text-caption text-secondary-foreground hover:bg-secondary/80"
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              )}
               {results.length === 0 ? (
-                <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+                <div className="px-4 py-6 text-center text-control text-muted-foreground">
                   未找到与「{query}」匹配的应用功能或系统命令
                 </div>
               ) : (
@@ -409,7 +469,7 @@ export const SpotlightOverlay: React.FC = () => {
                         {showSectionHeader && (
                           <li
                             role="presentation"
-                            className={`px-3 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground ${
+                            className={`px-3 pb-1 text-caption font-semibold text-muted-foreground ${
                               idx === 0 ? 'pt-1' : 'pt-2.5'
                             }`}
                           >
@@ -421,7 +481,10 @@ export const SpotlightOverlay: React.FC = () => {
                             type="button"
                             data-testid={`spotlight-item-${item.id}`}
                             onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={() => item.execute()}
+                            onClick={() => {
+                              rememberQuery(query);
+                              item.execute();
+                            }}
                             className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
                               active
                                 ? 'bg-primary text-primary-foreground'
@@ -445,9 +508,9 @@ export const SpotlightOverlay: React.FC = () => {
                               </div>
                             ) : null}
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-sm font-medium">{item.title}</div>
+                              <div className="truncate text-control font-medium">{item.title}</div>
                               <div
-                                className={`truncate text-xs ${
+                                className={`truncate text-caption ${
                                   active ? 'text-primary-foreground/80' : 'text-muted-foreground'
                                 }`}
                               >
@@ -455,7 +518,7 @@ export const SpotlightOverlay: React.FC = () => {
                               </div>
                             </div>
                             <span
-                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] tracking-wide ${
+                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-caption ${
                                 active
                                   ? 'bg-white/15 text-primary-foreground/90'
                                   : 'bg-secondary/70 text-muted-foreground'

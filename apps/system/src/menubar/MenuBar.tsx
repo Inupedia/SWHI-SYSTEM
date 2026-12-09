@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { selectFocusedWindow } from '@swhi/system-core';
-import { BrandLogo } from '@swhi/system-ui';
+import { BrandLogo, Popover, PopoverContent, PopoverTrigger } from '@swhi/system-ui';
 import {
   AlertCircle,
   Bell,
@@ -33,7 +33,8 @@ export const MenuBar: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
-  const [openMenu, setOpenMenu] = useState<'system' | 'user' | null>(null);
+  const [systemMenuOpen, setSystemMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const barRef = useRef<HTMLElement>(null);
 
@@ -41,24 +42,6 @@ export const MenuBar: React.FC = () => {
     const t = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(t);
   }, []);
-
-  useEffect(() => {
-    if (!openMenu) return;
-    const onDown = (e: MouseEvent) => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenu(null);
-    };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [openMenu]);
 
   const activeAppName = focusedWin
     ? (catalog[focusedWin.appId]?.manifest.name ?? focusedWin.title)
@@ -73,9 +56,17 @@ export const MenuBar: React.FC = () => {
     minute: '2-digit',
     hour12: false,
   });
+  const clockTime = now.toLocaleTimeString('zh-CN', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 
   const btnClass =
-    'inline-flex h-[22px] items-center justify-center gap-1.5 rounded-md px-2 text-[12px] font-medium leading-none transition-colors hover:bg-black/15 dark:hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'inline-flex h-full min-w-7 items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/10';
+  const menuItemClass =
+    'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-control hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   const hideForLaunchpad = activeOverlay === 'launchpad';
 
@@ -83,7 +74,7 @@ export const MenuBar: React.FC = () => {
     <header
       ref={barRef}
       role="banner"
-      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-[28px] items-center justify-between px-2.5 text-[12px] leading-none select-none"
+      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between px-2.5 text-caption leading-none select-none"
       style={{
         color: 'var(--swhi-menubar-fg)',
         borderBottom: '1px solid var(--swhi-glass-outline)',
@@ -95,99 +86,95 @@ export const MenuBar: React.FC = () => {
       }}
     >
       {/* Left: System Brand Menu + Active App */}
-      <div className="relative flex h-full items-center gap-1">
-        <div className="relative flex h-full items-center">
-          <button
-            type="button"
-            aria-label="InupediaOS 系统菜单"
-            aria-expanded={openMenu === 'system'}
-            onClick={() => setOpenMenu((m) => (m === 'system' ? null : 'system'))}
-            className={`${btnClass} font-semibold`}
-          >
-            <BrandLogo className="h-3.5 w-3.5 shrink-0" />
-            <span className="leading-none">InupediaOS</span>
-          </button>
-
-          {openMenu === 'system' && (
-            <div
-              role="menu"
-              className="swhi-glass-strong fixed left-2.5 top-8 z-[680] w-56 rounded-xl p-1.5 text-xs text-foreground shadow-2xl"
-            >
-              <div className="flex items-center gap-2 px-2.5 py-1.5">
-                <BrandLogo className="h-4 w-4" />
-                <div className="min-w-0">
-                  <div className="truncate font-semibold text-foreground">InupediaOS</div>
-                  <div className="truncate text-[10px] text-muted-foreground">by Inupedia · SWHI</div>
-                </div>
+      <div className="relative flex h-full min-w-0 flex-1 items-center gap-1">
+        <Popover
+          open={systemMenuOpen}
+          onOpenChange={(open) => {
+            setSystemMenuOpen(open);
+            if (open) setUserMenuOpen(false);
+          }}
+        >
+          <PopoverTrigger asChild>
+            <button type="button" aria-label="InupediaOS 系统菜单" className={`${btnClass} font-semibold`}>
+              <BrandLogo className="size-3.5 shrink-0" />
+              <span className="hidden leading-none sm:inline">InupediaOS</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" sideOffset={8} className="w-56 p-1.5">
+            <div className="flex items-center gap-2 px-2.5 py-1.5">
+              <BrandLogo className="size-4" />
+              <div className="min-w-0">
+                <div className="truncate text-control font-semibold text-foreground">InupediaOS</div>
+                <div className="truncate text-caption text-muted-foreground">by Inupedia · SWHI</div>
               </div>
-              <div className="my-1 h-px bg-border" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  core.setSettingsOpen(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-primary hover:text-primary-foreground"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                <span>系统设置…</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  void workspace.refreshCatalog();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-primary hover:text-primary-foreground"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>刷新授权应用目录</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  core.minimizeAllWindows();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-primary hover:text-primary-foreground"
-              >
-                <Minimize2 className="h-3.5 w-3.5" />
-                <span>显示桌面（最小化全部）</span>
-              </button>
-              <div className="my-1 h-px bg-border" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  void workspace.lock();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-primary hover:text-primary-foreground"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>锁定屏幕</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  void workspace.logout();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-destructive hover:bg-destructive hover:text-destructive-foreground"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>退出登录</span>
-              </button>
             </div>
-          )}
-        </div>
+            <div className="my-1 h-px bg-border" />
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                setSystemMenuOpen(false);
+                core.setSettingsOpen(true);
+              }}
+            >
+              <Settings className="size-3.5" />
+              <span>系统设置…</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                setSystemMenuOpen(false);
+                void workspace.refreshCatalog();
+              }}
+            >
+              <RefreshCw className="size-3.5" />
+              <span>刷新授权应用目录</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                setSystemMenuOpen(false);
+                core.minimizeAllWindows();
+              }}
+            >
+              <Minimize2 className="size-3.5" />
+              <span>显示桌面</span>
+            </button>
+            <div className="my-1 h-px bg-border" />
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                setSystemMenuOpen(false);
+                void workspace.lock();
+              }}
+            >
+              <Lock className="size-3.5" />
+              <span>锁定屏幕</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={`${menuItemClass} text-destructive hover:bg-destructive hover:text-destructive-foreground`}
+              onClick={() => {
+                setSystemMenuOpen(false);
+                void workspace.logout();
+              }}
+            >
+              <LogOut className="size-3.5" />
+              <span>退出登录</span>
+            </button>
+          </PopoverContent>
+        </Popover>
 
         <span
-          className="inline-flex h-[22px] items-center px-2 font-semibold leading-none"
+          className="inline-block min-w-0 max-w-[5.5rem] truncate px-2 font-semibold leading-[22px] sm:max-w-[14rem]"
           data-testid="menubar-active-app"
         >
           {activeAppName}
@@ -196,23 +183,26 @@ export const MenuBar: React.FC = () => {
         {focusedWin && (
           <button
             type="button"
+            aria-label="最小化窗口"
             onClick={() => core.minimizeWindow(focusedWin.id)}
-            className={`${btnClass} opacity-80`}
+            className={`${btnClass} shrink-0 opacity-80`}
           >
-            <span className="leading-none">最小化窗口</span>
+            <Minimize2 className="size-3.5 md:hidden" aria-hidden="true" />
+            <span className="hidden leading-none md:inline">最小化窗口</span>
           </button>
         )}
       </div>
 
       {/* Right: Real system status indicators only (no fake Wi-Fi/Bluetooth/Battery) */}
-      <div className="flex h-full items-center gap-1">
+      <div className="flex h-full shrink-0 items-center gap-1">
         {!online && (
           <span
-            className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300"
+            className="inline-flex h-full items-center gap-1 rounded-md bg-warning-soft px-2 text-caption font-medium text-warning"
             title="网络连接已断开"
+            aria-label="网络连接已断开"
           >
-            <CloudOff className="h-3 w-3" />
-            离线
+            <CloudOff className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">离线</span>
           </span>
         )}
 
@@ -225,134 +215,145 @@ export const MenuBar: React.FC = () => {
                 ? void workspace.reloadPreferencesFromServer()
                 : void workspace.flushPreferences()
             }
-            className="inline-flex items-center gap-1 rounded-md bg-amber-500/25 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/35"
-            title={
-              prefSync === 'conflict'
-                ? '配置发生版本冲突，点击拉取服务器最新配置'
-                : '配置未同步，点击重试保存'
-            }
+            className="inline-flex h-full items-center gap-1 rounded-md bg-warning-soft px-2 text-caption font-medium text-warning"
+            aria-label={prefSync === 'conflict' ? '配置发生版本冲突，点击拉取服务器最新配置' : '配置未同步，点击重试保存'}
+            title={prefSync === 'conflict' ? '配置发生版本冲突，点击拉取服务器最新配置' : '配置未同步，点击重试保存'}
           >
-            <AlertCircle className="h-3 w-3" />
-            <span>{prefSync === 'conflict' ? '配置冲突·重载' : '未同步·重试'}</span>
+            <AlertCircle className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{prefSync === 'conflict' ? '配置冲突' : '未同步'}</span>
           </button>
         )}
 
         <button
           type="button"
-          aria-label="全局搜索 Spotlight (Ctrl+K)"
-          title="Spotlight 搜索 (Ctrl/⌘ + K)"
+          aria-label="全局搜索"
+          aria-expanded={activeOverlay === 'spotlight'}
+          aria-controls="spotlight-overlay"
+          title="全局搜索"
           onClick={() => core.toggleOverlay('spotlight')}
-          className={`${btnClass} ${activeOverlay === 'spotlight' ? 'bg-black/20 dark:bg-white/20' : ''}`}
+          className={`${btnClass} ${activeOverlay === 'spotlight' ? 'bg-black/15 dark:bg-white/15' : ''}`}
         >
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          <Search className="size-3.5" aria-hidden="true" />
         </button>
 
-        {/* System-level AI Entry (NOT in App Registry, plan.md §1.2, §8.1, T20) */}
         <button
           type="button"
           aria-label="系统智能助手（尚未开放）"
-          title="SWHI 智能助手（尚未开放）"
+          aria-expanded={activeOverlay === 'intelligence'}
+          aria-controls="intelligence-panel"
+          title="尚未开放"
           data-testid="menubar-ai-entry"
           onClick={() => core.toggleOverlay('intelligence')}
-          className={`${btnClass} ${activeOverlay === 'intelligence' ? 'bg-primary/25 text-primary' : ''}`}
+          className={`${btnClass} text-muted-foreground ${activeOverlay === 'intelligence' ? 'bg-black/10 dark:bg-white/10' : ''}`}
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">AI</span>
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">未开放</span>
         </button>
 
         <button
           type="button"
           aria-label="控制中心"
+          aria-expanded={activeOverlay === 'control-center'}
+          aria-controls="control-center-panel"
           title="控制中心"
           data-testid="menubar-control-center"
           onClick={() => core.toggleOverlay('control-center')}
-          className={`${btnClass} ${activeOverlay === 'control-center' ? 'bg-black/20 dark:bg-white/20' : ''}`}
+          className={`${btnClass} ${activeOverlay === 'control-center' ? 'bg-black/15 dark:bg-white/15' : ''}`}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+          <SlidersHorizontal className="size-3.5" aria-hidden="true" />
         </button>
 
         <button
           type="button"
           aria-label="通知中心"
+          aria-expanded={activeOverlay === 'notifications'}
+          aria-controls="notification-center-panel"
           title="通知中心"
           data-testid="menubar-notifications"
           onClick={() => core.toggleOverlay('notifications')}
-          className={`${btnClass} relative ${activeOverlay === 'notifications' ? 'bg-black/20 dark:bg-white/20' : ''}`}
+          className={`${btnClass} ${activeOverlay === 'notifications' ? 'bg-black/15 dark:bg-white/15' : ''}`}
         >
-          <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+          <Bell className="size-3.5" aria-hidden="true" />
           {unreadCount > 0 && (
             <span
               data-testid="menubar-unread-badge"
-              className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white"
+              className="flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-caption font-semibold text-white"
             >
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}
-          <span className="ml-0.5 tabular-nums">{timeString}</span>
         </button>
 
-        {/* User Menu */}
-        <div className="relative flex h-full items-center">
-          <button
-            type="button"
-            aria-label="用户账户菜单"
-            data-testid="menubar-user-menu"
-            onClick={() => setOpenMenu((m) => (m === 'user' ? null : 'user'))}
-            className={btnClass}
-          >
-            <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="max-w-[96px] truncate leading-none">{user?.displayName ?? '未登录'}</span>
-          </button>
+        <button
+          type="button"
+          aria-label="日期与时间"
+          aria-expanded={activeOverlay === 'control-center'}
+          aria-controls="control-center-panel"
+          data-testid="menubar-clock"
+          onClick={() => core.toggleOverlay('control-center')}
+          className={`${btnClass} tabular`}
+        >
+          <span className="sm:hidden">{clockTime}</span>
+          <span className="hidden sm:inline">{timeString}</span>
+        </button>
 
-          {openMenu === 'user' && (
-            <div
-              role="menu"
-              className="swhi-glass-strong fixed right-2.5 top-8 z-[680] w-52 rounded-xl p-1.5 text-xs text-foreground shadow-2xl"
-            >
-              <div className="px-2.5 py-1.5">
-                <div className="font-semibold">{user?.displayName}</div>
-                <div className="text-[11px] text-muted-foreground">@{user?.login}</div>
-              </div>
-              <div className="my-1 h-px bg-border" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  core.setSettingsOpen(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-primary hover:text-primary-foreground"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                <span>个人偏好设置</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  void workspace.lock();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-primary hover:text-primary-foreground"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>锁定屏幕</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenu(null);
-                  void workspace.logout();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-destructive hover:bg-destructive hover:text-destructive-foreground"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>退出登录</span>
-              </button>
+        <Popover
+          open={userMenuOpen}
+          onOpenChange={(open) => {
+            setUserMenuOpen(open);
+            if (open) setSystemMenuOpen(false);
+          }}
+        >
+          <PopoverTrigger asChild>
+            <button type="button" aria-label="用户账户菜单" data-testid="menubar-user-menu" className={btnClass}>
+              <User className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden max-w-24 truncate leading-none sm:inline">{user?.displayName ?? '未登录'}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" sideOffset={8} className="w-52 p-1.5">
+            <div className="px-2.5 py-1.5">
+              <div className="text-control font-semibold">{user?.displayName}</div>
+              <div className="text-caption text-muted-foreground">@{user?.login}</div>
             </div>
-          )}
-        </div>
+            <div className="my-1 h-px bg-border" />
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                setUserMenuOpen(false);
+                core.setSettingsOpen(true);
+              }}
+            >
+              <Settings className="size-3.5" />
+              <span>个人偏好设置</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                setUserMenuOpen(false);
+                void workspace.lock();
+              }}
+            >
+              <Lock className="size-3.5" />
+              <span>锁定屏幕</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={`${menuItemClass} text-destructive hover:bg-destructive hover:text-destructive-foreground`}
+              onClick={() => {
+                setUserMenuOpen(false);
+                void workspace.logout();
+              }}
+            >
+              <LogOut className="size-3.5" />
+              <span>退出登录</span>
+            </button>
+          </PopoverContent>
+        </Popover>
       </div>
     </header>
   );

@@ -23,7 +23,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full bg-transparent text-sm text-white placeholder:text-white/50 focus:outline-none"
+        className="w-full bg-transparent text-control text-white placeholder:text-white/50 focus:outline-none"
         {...props}
       />
       {value && (

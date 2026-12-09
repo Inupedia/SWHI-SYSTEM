@@ -431,7 +431,7 @@ export const App: React.FC = () => {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-canvas text-foreground">
         <RefreshCw className="h-5 w-5 animate-spin text-primary" />
-        <p className="text-xs text-muted-foreground">{authMessage}</p>
+        <p className="text-caption text-muted-foreground">{authMessage}</p>
       </div>
     );
   }
@@ -440,8 +440,8 @@ export const App: React.FC = () => {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-canvas p-6 text-center text-foreground">
         <HardDrive className="h-8 w-8 text-danger" />
-        <h1 className="text-sm font-semibold">无法连接企业文件服务</h1>
-        <p className="max-w-md text-xs text-muted-foreground">{authMessage}</p>
+        <h1 className="text-section-title font-semibold">无法连接企业文件服务</h1>
+        <p className="max-w-md text-caption text-muted-foreground">{authMessage}</p>
       </div>
     );
   }
@@ -582,7 +582,7 @@ export const App: React.FC = () => {
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="页面操作" className="flex flex-wrap items-center gap-2">
               <ToneBadge tone="brand" className="tabular h-7 px-2.5">
                 {currentCount} 个项目
               </ToneBadge>
@@ -642,6 +642,11 @@ export const App: React.FC = () => {
                 </>
               )}
 
+              {ops.clipboard && currentDestination && canWriteHere && (
+                <Button type="button" variant="outline" onClick={() => void ops.transferFiles(ops.clipboard!, currentDestination)}>
+                  粘贴 {ops.clipboard.items.length} 项
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={() => setSearchDialogOpen(true)}>高级搜索</Button>
               <Button type="button" variant="outline" onClick={() => setMountsOpen(true)}>存储位置</Button>
               <Button type="button" variant="outline" onClick={() => setTransfersOpen(true)}>
@@ -663,91 +668,9 @@ export const App: React.FC = () => {
           )}
 
           <div className="surface-frame flex flex-1 flex-col overflow-hidden">
-            <div role="group" aria-label="文件操作" className="flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b border-border/80 px-4">
-              {section.kind === 'local' && localVisibleEntries.length > 0 && (
-                <Button type="button" variant="outline" onClick={() => void selectCurrentDirectory()}>全选</Button>
-              )}
-              {section.kind === 'local' && localVisibleEntries.some((entry) => selectionIds.includes(entry.id) && entry.file) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    ops.setLocalUploadTarget(
-                      localVisibleEntries.flatMap((entry) =>
-                        selectionIds.includes(entry.id) && entry.file ? [entry.file] : []
-                      )
-                    )
-                  }
-                >
-                  上传所选本地文件…
-                </Button>
-              )}
-              {ops.clipboard && currentDestination && canWriteHere && (
-                <Button type="button" variant="outline" onClick={() => void ops.transferFiles(ops.clipboard!, currentDestination)}>
-                  粘贴 {ops.clipboard.items.length} 项
-                </Button>
-              )}
-              {section.kind !== 'local' && nodes.length > 0 && (
-                <Button type="button" variant="outline" disabled={selectingAll} onClick={() => void selectCurrentDirectory()}>
-                  {selectingAll ? '正在选择…' : '全选'}
-                </Button>
-              )}
-              {selectedNodes.filter((node) => node.capabilities.includes('rename')).length > 1 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => ops.setBatchRename(selectedNodes.filter((node) => node.capabilities.includes('rename')))}
-                >
-                  批量重命名…
-                </Button>
-              )}
-              {selectedNodes.length > 1 && (
-                <Button type="button" variant="outline" onClick={() => ops.downloadFiles(selectedNodes)}>下载所选项目</Button>
-              )}
-              {selectedNodes.length > 1 && canWriteHere && currentDestination && (
-                <Button type="button" variant="outline" onClick={() => ops.compressFiles(selectedNodes)}>压缩为 ZIP…</Button>
-              )}
-              {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('trash')) && (
-                <Button type="button" variant="outline" onClick={() => void ops.removeFiles(selectedNodes, false)}>移至回收站</Button>
-              )}
-              {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('purge')) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => ops.setPurgeTarget(selectedNodes.filter((node) => node.capabilities.includes('purge')))}
-                >
-                  彻底删除…
-                </Button>
-              )}
-
-              {selectedNode?.capabilities.includes('preview') && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  data-testid="btn-quicklook"
-                  onClick={() => preview.openRemotePreview(selectedNode)}
-                  className="bg-accent text-accent-foreground hover:bg-accent/80"
-                >
-                  <Eye className="size-4" />
-                  快速预览
-                </Button>
-              )}
-              {selectedNode && viewMode !== 'split' && (
-                <Button
-                  type="button"
-                  variant={inspectorOpen ? 'secondary' : 'outline'}
-                  aria-pressed={inspectorOpen}
-                  onClick={() => setInspectorOpen((open) => !open)}
-                >
-                  <Info className="size-4" />
-                  简介与版本
-                </Button>
-              )}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/80 px-4 py-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <InputGroup className="max-w-72 flex-1">
+            <div role="group" aria-label="浏览工具" className="@container flex shrink-0 flex-wrap items-center gap-2.5 border-b border-border/80 px-4 py-3">
+              <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 @min-[40rem]:basis-auto @min-[40rem]:flex-1">
+                <InputGroup className="min-w-0 basis-full @min-[40rem]:max-w-72 @min-[40rem]:flex-1 @min-[40rem]:basis-52">
                   <InputGroupAddon>
                     <Search size={15} className="text-muted-foreground" aria-hidden="true" />
                   </InputGroupAddon>
@@ -788,25 +711,109 @@ export const App: React.FC = () => {
                 )}
               </div>
 
-              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-                <TabsList aria-label="切换文件视图">
-                  <TabsTrigger value="list" className="gap-1.5">
-                    <List size={15} aria-hidden="true" />
-                    列表
-                  </TabsTrigger>
-                  <TabsTrigger value="grid" className="gap-1.5">
-                    <LayoutGrid size={15} aria-hidden="true" />
-                    图标
-                  </TabsTrigger>
-                  <TabsTrigger value="split" className="gap-1.5">
-                    <Columns size={15} aria-hidden="true" />
-                    分栏
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+              <div className="flex min-w-0 flex-wrap items-center gap-2 @min-[40rem]:ml-auto">
+                <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+                  <TabsList aria-label="切换文件视图">
+                    <TabsTrigger value="list" aria-label="列表" className="gap-1.5">
+                      <List size={15} aria-hidden="true" />
+                      <span className="@max-[24rem]:sr-only">列表</span>
+                    </TabsTrigger>
+                    <TabsTrigger value="grid" aria-label="图标" className="gap-1.5">
+                      <LayoutGrid size={15} aria-hidden="true" />
+                      <span className="@max-[24rem]:sr-only">图标</span>
+                    </TabsTrigger>
+                    <TabsTrigger value="split" aria-label="分栏" className="gap-1.5">
+                      <Columns size={15} aria-hidden="true" />
+                      <span className="@max-[24rem]:sr-only">分栏</span>
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                {section.kind === 'local' && localVisibleEntries.length > 0 && (
+                  <Button type="button" variant="outline" onClick={() => void selectCurrentDirectory()}>全选</Button>
+                )}
+                {section.kind !== 'local' && nodes.length > 0 && (
+                  <Button type="button" variant="outline" disabled={selectingAll} onClick={() => void selectCurrentDirectory()}>
+                    {selectingAll ? '正在选择…' : '全选'}
+                  </Button>
+                )}
+              </div>
             </div>
 
-            <div className="flex min-h-[380px] flex-1">
+            {(selectionIds.length > 0 || selectedNodes.length > 0) && (
+              <div role="group" aria-label="选中项操作" className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border/80 bg-accent/35 px-4 py-2">
+                <span className="shrink-0 text-caption font-medium text-accent-foreground">
+                  已选 {Math.max(selectionIds.length, selectedNodes.length)} 项
+                </span>
+                {section.kind === 'local' && localVisibleEntries.some((entry) => selectionIds.includes(entry.id) && entry.file) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      ops.setLocalUploadTarget(
+                        localVisibleEntries.flatMap((entry) =>
+                          selectionIds.includes(entry.id) && entry.file ? [entry.file] : []
+                        )
+                      )
+                    }
+                  >
+                    上传所选本地文件…
+                  </Button>
+                )}
+                {selectedNodes.filter((node) => node.capabilities.includes('rename')).length > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => ops.setBatchRename(selectedNodes.filter((node) => node.capabilities.includes('rename')))}
+                  >
+                    批量重命名…
+                  </Button>
+                )}
+                {selectedNodes.length > 1 && (
+                  <Button type="button" variant="outline" onClick={() => ops.downloadFiles(selectedNodes)}>下载所选项目</Button>
+                )}
+                {selectedNodes.length > 1 && canWriteHere && currentDestination && (
+                  <Button type="button" variant="outline" onClick={() => ops.compressFiles(selectedNodes)}>压缩为 ZIP…</Button>
+                )}
+                {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('trash')) && (
+                  <Button type="button" variant="outline" onClick={() => void ops.removeFiles(selectedNodes, false)}>移至回收站</Button>
+                )}
+                {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('purge')) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="text-destructive"
+                    onClick={() => ops.setPurgeTarget(selectedNodes.filter((node) => node.capabilities.includes('purge')))}
+                  >
+                    彻底删除…
+                  </Button>
+                )}
+                {selectedNode?.capabilities.includes('preview') && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    data-testid="btn-quicklook"
+                    onClick={() => preview.openRemotePreview(selectedNode)}
+                    className="bg-accent text-accent-foreground hover:bg-accent/80"
+                  >
+                    <Eye className="size-4" />
+                    快速预览
+                  </Button>
+                )}
+                {selectedNode && viewMode !== 'split' && (
+                  <Button
+                    type="button"
+                    variant={inspectorOpen ? 'secondary' : 'outline'}
+                    aria-pressed={inspectorOpen}
+                    onClick={() => setInspectorOpen((open) => !open)}
+                  >
+                    <Info className="size-4" />
+                    简介与版本
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <div className="flex min-h-[380px] flex-1 flex-col lg:flex-row">
               <div className="flex min-w-0 flex-1 flex-col">
                 {section.kind === 'local' ? (
                   <LocalLocationsView

@@ -2,6 +2,7 @@ import * as m from '@swhi/system-ui/motion/m'
 import { useReducedMotion } from '@swhi/system-ui/motion'
 import { motionTransitions } from '@swhi/system-ui/lib/motion'
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { onTableViewportKeyDown } from '@swhi/system-ui/patterns/workspace'
 import { useMemo, useState } from 'react'
 import {
   ChevronRight,
@@ -298,7 +299,17 @@ function TreeView({
           />
         </div>
       ) : (
-        <ScrollArea axis="both" className="flex-1" contentClassName="px-3 py-2.5 max-sm:px-2">
+        <ScrollArea
+          axis="both"
+          className="flex-1"
+          contentClassName="px-3 py-2.5 max-sm:px-2"
+          viewportProps={{
+            role: 'region',
+            tabIndex: 0,
+            'aria-label': 'WBS 目录滚动区域',
+            onKeyDown: onTableViewportKeyDown,
+          }}
+        >
           <Tree tree={tree} indent={18} className="relative w-full" aria-label="WBS 计划目录">
             {rows.map((item) => {
               // Read through the live node map: Headless Tree caches item
@@ -440,21 +451,19 @@ function TreeView({
                       </div>
                     </div>
 
-                    {children ? (
-                      <div className="hidden w-20 shrink-0 items-center gap-1.5 sm:flex" title={`汇总完成 ${progress}%`}>
-                        <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                          <span className="block h-full rounded-full bg-primary/65" style={{ width: `${progress}%` }} />
-                        </span>
-                        <span className="w-7 text-right text-supporting tabular text-muted-foreground">{progress}%</span>
-                      </div>
-                    ) : (
-                      <div className="hidden w-20 shrink-0 items-center gap-1.5 sm:flex" title={`完成 ${progress}%`}>
-                        <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                          <span className={cn('block h-full rounded-full', progress >= 100 ? 'bg-success' : 'bg-primary')} style={{ width: `${progress}%` }} />
-                        </span>
-                        <span className="w-7 text-right text-supporting tabular text-muted-foreground">{progress}%</span>
-                      </div>
-                    )}
+                    <div
+                      className="hidden w-20 shrink-0 items-center gap-1.5 sm:flex"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={progress}
+                      aria-label={children ? `汇总完成 ${progress}%` : `完成 ${progress}%`}
+                    >
+                      <span className="h-1 flex-1 overflow-hidden rounded-full bg-info-soft">
+                        <span className={cn('block h-full rounded-full', progress >= 100 ? 'bg-success' : 'bg-info')} style={{ width: `${progress}%` }} />
+                      </span>
+                      <span className="w-7 text-right text-supporting tabular text-muted-foreground">{progress}%</span>
+                    </div>
 
                     {editable ? (
                       <TreeNodeAction

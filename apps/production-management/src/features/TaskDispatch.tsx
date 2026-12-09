@@ -1,5 +1,6 @@
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
+  onTableViewportKeyDown,
   WorkspaceChoice,
   WorkspaceSearch,
   WorkspaceSplit,
@@ -31,6 +32,7 @@ import {
   Panel,
   SectionHeading,
   SelectControl,
+  Status,
   ToneBadge,
 } from '@swhi/system-ui/patterns/patterns'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
@@ -100,16 +102,6 @@ function personName(
 ) {
   const assignment = assignments.find((item) => item.role === role && item.isPrimary)
   return people.find((item) => item.id === assignment?.personId)?.name ?? '待配置'
-}
-
-function dispatchTone(state: string | undefined) {
-  return state === '已派工'
-    ? 'success'
-    : state === '可安排'
-      ? 'info'
-      : state === '需协调' || state === '待重核'
-        ? 'warning'
-        : 'neutral'
 }
 
 export function TaskDispatch() {
@@ -510,7 +502,7 @@ export function TaskDispatch() {
         </SelectionList>
 
         <Panel key={selectedPackage.id} className="app-detail-view min-h-0 flex flex-col">
-          <ScrollArea className="flex-1" contentClassName="flex flex-col">
+          <ScrollArea className="flex-1" contentClassName="flex h-full min-h-0 flex-col">
           <div className="shrink-0 border-b border-border p-4">
             <SectionHeading
               title={selectedPackage.name}
@@ -635,7 +627,7 @@ export function TaskDispatch() {
 
           <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-0 max-[1500px]:auto-rows-max min-[1500px]:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] min-[1500px]:grid-rows-[minmax(0,1fr)]">
             <section className="flex min-h-0 min-w-0 flex-col border-t border-border" aria-label="专业任务树">
-              <ScrollArea className="min-h-0 flex-1">
+              <ScrollArea className="min-h-0 flex-1" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '专业任务树滚动区域' }}>
               {rows.length ? (
                 <div role="list" aria-label="专业任务树" className="border-b border-border">
                   <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-2 text-supporting text-muted-foreground">
@@ -690,9 +682,11 @@ export function TaskDispatch() {
                             <strong className="tabular text-control text-foreground">
                               {parent ? '汇总' : `${task.plannedDays || 0} 工日`}
                             </strong>
-                            <ToneBadge tone={dispatchTone(parent ? undefined : task.dispatchState)}>
-                              {parent ? '父任务' : (task.dispatchState ?? '编制中')}
-                            </ToneBadge>
+                            {parent ? (
+                              <ToneBadge tone="neutral">父任务</ToneBadge>
+                            ) : (
+                              <Status value={task.dispatchState ?? '编制中'} />
+                            )}
                           </span>
                         </WorkspaceChoice>
                       </div>
@@ -984,9 +978,7 @@ export function TaskDispatch() {
                           : '专业叶任务'
                     }
                     actions={
-                      <ToneBadge tone={dispatchTone(selectedTask.dispatchState)}>
-                        {selectedTask.dispatchState ?? '编制中'}
-                      </ToneBadge>
+                      <Status value={selectedTask.dispatchState ?? '编制中'} />
                     }
                   />
 
@@ -995,9 +987,7 @@ export function TaskDispatch() {
                       {publishedPlan.versionNo} · {selectedPackage.name}
                     </KeyValue>
                     <KeyValue label="工程对象／目录">
-                      {allPlanNodes.find((node) => node.id === selectedTask.objectRef)?.name ??
-                        selectedTask.objectRef ??
-                        '待补充'}
+                      {allPlanNodes.find((node) => node.id === selectedTask.objectRef)?.name ?? '待补充'}
                     </KeyValue>
                     <KeyValue label="成果要求">{selectedTask.deliverable || '待补充'}</KeyValue>
                     <KeyValue label="拟安排日期">

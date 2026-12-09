@@ -37,9 +37,19 @@ import { Input } from '@swhi/system-ui/ui/input'
 import { Label } from '@swhi/system-ui/ui/label'
 import { Textarea } from '@swhi/system-ui/ui/textarea'
 import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+import { RadioGroup } from '@swhi/system-ui/ui/radio-group'
 import { Switch } from '@swhi/system-ui/ui/switch'
 import { Progress } from '@swhi/system-ui/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+import {
+  ApprovalTimeline,
+  EngineeringAlert,
+  GisLegend,
+  ObjectStatus,
+  ProjectPhase,
+  ProjectStatus,
+  TaskProgress,
+} from '@swhi/system-ui/patterns/domain'
 import { Alert, AlertDescription, AlertTitle } from '@swhi/system-ui/ui/alert'
 import {
   Dialog,
@@ -91,6 +101,7 @@ export function ComponentShowcase() {
   const [note, setNote] = useState('')
   const [reminders, setReminders] = useState(true)
   const [checked, setChecked] = useState(false)
+  const [persistence, setPersistence] = useState('persistent')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [tab, setTab] = useState('overview')
@@ -218,6 +229,16 @@ export function ComponentShowcase() {
               快捷键 <Kbd>⌘</Kbd> <Kbd>K</Kbd>
             </span>
           </div>
+          <RadioGroup
+            label="凭据保存方式"
+            className="mt-4 max-w-xl"
+            value={persistence}
+            onValueChange={setPersistence}
+            options={[
+              { value: 'persistent', title: '加密保存凭据', description: '方向键可以切换选项。' },
+              { value: 'session', title: '仅本次会话记住', description: 'Home 和 End 跳到两端。' },
+            ]}
+          />
         </Panel>
 
         <Panel className="p-4">
@@ -235,6 +256,30 @@ export function ComponentShowcase() {
             <Status value="已完成" />
             <Status value="待核对" />
             <Status value="有争议" />
+            <Status value="在任" />
+            <Status value="拒绝发布" />
+            <Status value="校审中" />
+            <ProjectStatus value="进行中" />
+            <ProjectPhase name="初步设计" current />
+            <ObjectStatus label="建筑物" swatch="hydro" />
+          </div>
+          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+            <TaskProgress value={64} label="任务办理进度" />
+            <GisLegend
+              items={[
+                { id: 'water', label: '水域', swatch: 'water' },
+                { id: 'watch', label: '关注', swatch: 'watch' },
+                { id: 'warning', label: '预警', swatch: 'warning' },
+                { id: 'emergency', label: '险情', swatch: 'emergency' },
+              ]}
+            />
+            <ApprovalTimeline
+              steps={[
+                { id: 'draft', title: '专业负责人', detail: '已提交', state: 'done' },
+                { id: 'review', title: '设总', detail: '待审批', state: 'current' },
+              ]}
+            />
+            <EngineeringAlert level="warning">河道水位接近预警线，现场测量仍以归口数据为准。</EngineeringAlert>
           </div>
 
           <div className="mt-4 grid gap-2">

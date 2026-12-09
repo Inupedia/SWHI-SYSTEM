@@ -17,14 +17,14 @@ export const WindowLayer: React.FC = () => {
   return (
     <div aria-label="应用窗口层">
       <AnimatePresence>
-        {windows.map((win) => {
+        {windows.map((win, index) => {
           const granted = catalog[win.appId];
           return (
-            <WindowFrame key={win.id} win={win}>
+            <WindowFrame key={win.id} win={win} paintZIndex={Math.min(480, 100 + index)}>
               {!granted ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
                   <AlertCircle className="h-6 w-6 text-destructive" />
-                  <p className="text-sm">应用授权已变更或不存在</p>
+                  <p className="text-control">应用授权已变更或不存在</p>
                 </div>
               ) : (
                 <EmbeddedAppHost win={win} grantedApp={granted} />

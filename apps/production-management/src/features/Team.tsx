@@ -1,6 +1,6 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
   RowActions,
+  TableViewport,
   WorkspaceSearch,
   WorkspaceSplit,
   WorkspaceToolbar,
@@ -304,13 +304,17 @@ export function Team() {
             />
           </div>
 
-          <ScrollArea key={disciplineId} axis="both" className="app-detail-view min-h-0 flex-1" viewportProps={{ "role": "region", "aria-label": `${discipline?.name ?? ''}团队成员`, "tabIndex": 0 }}>
+          <TableViewport
+            key={disciplineId}
+            className="app-detail-view min-h-0 flex-1 rounded-none border-0"
+            aria-label={`${discipline?.name ?? ''}团队成员`}
+          >
             {activeAppointments.length ? (
               <Table containerProps={null} className="w-full text-control">
                 <TableCaption className="sr-only">{discipline?.name ?? ''}团队候选人</TableCaption>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="pl-4">岗位</TableHead>
+                    <TableHead className="whitespace-nowrap pl-4">岗位</TableHead>
                     <TableHead>人员</TableHead>
                     <TableHead className="hidden md:table-cell">职责与依据</TableHead>
                     <TableHead className="hidden md:table-cell">任命信息</TableHead>
@@ -326,7 +330,7 @@ export function Team() {
                     const qualificationCurrent = qualification && qualification.validFrom <= date && qualification.validTo >= date
                     return (
                       <TableRow key={appointment.id}>
-                        <TableCell className="pl-4 align-top">
+                        <TableCell className="whitespace-nowrap pl-4 align-top">
                           <strong className="text-control font-semibold text-foreground">{appointment.role}</strong>
                         </TableCell>
                         <TableCell className="align-top">
@@ -340,7 +344,7 @@ export function Team() {
                               <p className="truncate text-control font-medium text-foreground">{person?.name ?? '未知人员'}</p>
                               <p className="truncate text-supporting text-muted-foreground">{person?.department ?? ''}</p>
                               <div className="mt-2 space-y-1 text-supporting leading-relaxed text-muted-foreground md:hidden">
-                                <p>{appointment.responsibility}</p>
+                                <p className="text-balance">{appointment.responsibility}</p>
                                 {appointment.qualificationRef ? <p>资格依据：{appointment.qualificationRef}</p> : null}
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                   <Status value="在任" />
@@ -445,7 +449,7 @@ export function Team() {
                 团队记录维护各专业的有效候选人；策划草稿为每个专业工作包指定唯一负责人并随批准版本发布。任务主办与协作人再于“任务分解与派工”中按岗位分别配置。任命结束后历史仍保留。
               </p>
             </div>
-          </ScrollArea>
+          </TableViewport>
 
           {canManage ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border p-4">

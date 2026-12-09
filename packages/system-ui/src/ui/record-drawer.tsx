@@ -48,8 +48,8 @@ export function RecordDrawer({
       {...(bottom && { snapPoints, snapPoint: snap, onSnapPointChange: setSnap })}
     >
       <Drawer.Portal>
-        <Drawer.Backdrop className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[8px]" />
-        <Drawer.Viewport className="fixed inset-0 z-50">
+        <Drawer.Backdrop className="fixed inset-0 z-[var(--z-dialog)] bg-black/30 backdrop-blur-[8px]" />
+        <Drawer.Viewport className="fixed inset-0 z-[var(--z-dialog)]">
           <Drawer.Popup
             data-slot="record-drawer"
             className={cn(
@@ -76,7 +76,7 @@ export function RecordDrawer({
                 >
                   <X aria-hidden="true" />
                 </Drawer.Close>
-                <Drawer.Title className="line-clamp-2 text-base font-semibold">{title}</Drawer.Title>
+                <Drawer.Title className="line-clamp-2 text-section-title font-semibold">{title}</Drawer.Title>
                 <Drawer.Description className="mt-1 text-supporting text-muted-foreground">{description}</Drawer.Description>
                 {bottom && (
                   <div className="mt-3 flex flex-wrap items-center gap-2">

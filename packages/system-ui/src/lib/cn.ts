@@ -13,12 +13,14 @@ const twMerge = extendTailwindMerge({
       'font-size': [
         {
           text: [
+            'display',
             'page-title',
             'detail-title',
             'section-title',
             'body',
             'control',
             'supporting',
+            'caption',
             'metric',
           ],
         },

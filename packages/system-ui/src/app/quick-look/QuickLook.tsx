@@ -35,13 +35,13 @@ export const QuickLook: React.FC<QuickLookProps> = ({
         data-testid="app-quicklook"
         className="max-w-xl border border-border bg-card/98 p-5"
       >
-        <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-        {subtitle && <DialogDescription className="mt-1 text-xs">{subtitle}</DialogDescription>}
+        <DialogTitle className="pr-8 text-section-title">{title}</DialogTitle>
+        {subtitle && <DialogDescription className="mt-1 text-caption">{subtitle}</DialogDescription>}
 
         <div className="mt-4 max-h-[60vh] overflow-y-auto">{children}</div>
 
         <div className="mt-5 flex items-center justify-between border-t border-border pt-3.5">
-          <span className="text-[11px] text-muted-foreground">按 Space 或 Esc 关闭快览</span>
+          <span className="text-caption text-muted-foreground">按 Space 或 Esc 关闭快览</span>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
               关闭
