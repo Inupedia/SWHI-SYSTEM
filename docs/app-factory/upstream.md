@@ -1,0 +1,45 @@
+# DSH、上游 Skills 与升级维护
+
+## 1. DSH 候选版本与可用接口
+
+首轮集成候选为 npm 的 `@deepseek-ai/dsh@0.2.2-rc.5` 和精确同版本的 `@deepseek-ai/dsh-sdk-client@0.2.2-rc.5`，均 MIT，在 npm 于 2026-11-18 UTC 发布。已下载公开 tarball 并对照 registry integrity，检查了客户端和协议包的声明及 README。此候选是 AF-S1 的试验输入。真实运行、兼容与资源限制通过后才进入生产锁。npm 的 SDK `latest` 当时指向 `0.0.1-rc.1`，运行包的 `latest` 指向 `0.2.2-rc.5`。两者都不能按 tag 独立安装。[SDK registry 元数据](https://registry.npmjs.org/@deepseek-ai%2fdsh-sdk-client/0.2.2-rc.5) · [DSH registry 元数据](https://registry.npmjs.org/@deepseek-ai%2fdsh/0.2.2-rc.5)
+
+| Factory 适配点 | 候选包已核对的能力与接法 |
+| --- | --- |
+| `initialize()` | `new DeepSeekHarness(options)` 与 `start()`，或者 `HarnessClient.initialize(...)`。官方客户端定位同版本 CLI，使用当前 Node 启动 `sdk` profile。注入独立 `dshHome`、受控 `processCwd`、固定 profile patches、环境 allowlist、超时及 Provider/model |
+| `createSession(input)` | `harness.session(id?)` 返回句柄，通常懒创建，不能把拿到句柄当作持久 Session 成功。以第一次 `prompt` 的原生接纳回执和存储证据关联 Job |
+| `resumeSession(id)` | `harness.resumeSession(id)` 或 `client.resumeSession(id)`，沿用原 DSH home 与目录。失败显式返回且不会替建新会话。不会恢复外部进程 |
+| `execute(input)` | 对用户文字使用 `client.prompt(sessionId, blocks)`，先订阅 `subscribeSessionTree(id)`，使用 `request('session/wait', { sessionId })` 等官方协议观察持久回执和受管理后代，排空通知后由可信阶段门禁做判断。高层 `run` 也可用在受控路径，其首个空闲和原生命令解析语义需注意 |
+| Subagents | 通过原生 Preset/Workflow 或受控工具编排，保留 `subagent.started`、`subagent.finished` 的父子标识与审查输出。候选 SDK 未提供通用顶层 `createSubagent()` |
+| `cancel(id)` | 这是 Factory 契约。候选协议请求表无 session cancel RPC，超时也不发送取消。V1 默认一 Job 一 Runner，以 SDK `close()`（`shutdown` 与终止回收）和任务容器有界退出确认实际停止。只有验证过的公开原生能力才能替代这条路径 |
+| `dispose()` | 关闭订阅、SDK 和任务外部资源，确认容器退出。时间超限走 Runner 清理，并记录失败或阻塞 |
+| 视觉输入 | 候选客户端支持编码图像内容块。须在目标视觉 Provider 与模型路由实测真正消费图片并审查截图。SDK 接受图片类型本身无法证明模型完成视觉验收 |
+
+官方请求表、初始化选项、异常名及事件结构，以精确 npm tarball 内 `README.md`、`lib/types/*.d.ts` 为准。官方 GitHub 源码参照固定 commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`，它用于理解 Workflow、Skill、Subagent，未核实与 npm 候选包一一对应。registry 中两个候选包未提供 `gitHead`，本次对候选 GitHub tag 的 API 查询返回 404。版本锁用已验证 tarball integrity 与独立依赖锁。可追溯的源码提交与对应关系后续有一手证据时补录。[SDK 源码参考](https://github.com/deepseek-ai/deepseek-harness/tree/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/sdk) · [Workflow 机制](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/workflow.md) · [Skills](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/skills.md) · [Subagent](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/subagent.md)
+
+| npm 包 `0.2.2-rc.5` | 已验证 sha512 integrity |
+| --- | --- |
+| `dsh` | `sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==` |
+| `dsh-sdk-client` | `sha512-mVgnx31VhkZ23TiaNlRLxrCtSiAtRUs1zAlJMQlbST8FcTS/uKlG9dEtnvIAXY3+gEF/bAIdHFI1s5MRrZTY3w==` |
+| `dsh-sdk-protocol` | `sha512-cTpUbYEfKJJoPd31nQD6uP48j+JzlK/TbhtXuVa0y5zHKnXO7DjiP+zkf6tZYHwy6dAM1pIvI90fZXYCZMO9jQ==` |
+| `dsh-sdk-app` | `sha512-XgBY30DFVNWdLyAzN9Y3XvEh+xw/5KrRU23MNoCqaA+IzSo8jR1ZbgK/FNtAgsE8UDjIT8/1lhynYiwfd+7jQQ==` |
+
+## 2. 上游能力、源码与引入边界
+
+以下是 2026-12-09 的研究候选快照。已解析发布 tag 的 commit，并读取各固定提交的许可证，均为 MIT 根许可证。依然要核对实际引入的文件级声明、捆绑资产、版权保留与商标。BMAD 和 BMad TEA 根 LICENSE 含商标声明。gstack 树内有额外第三方许可证，按实际文件清单处理。
+
+| 上游 | 版本与固定源码 | 引入办法 |
+| --- | --- | --- |
+| BMAD-METHOD | `v7.2.1` · 2026-12-07 · `5b9138e610fb5f9d16e302b4be3f5f031f440864` | 选取 `skills/method/` 下 Analyst、PM、Architect、UX Designer、Code Review 的需求、设计、架构和审查方法。把数据输入、PRD 与架构输出收敛到 SWHI 产物结构，完整协作流、CLI 和角色菜单不启用。[固定源码](https://github.com/bmad-code-org/BMAD-METHOD/tree/5b9138e610fb5f9d16e302b4be3f5f031f440864/skills/method) |
+| Superpowers | `v7.0.2` · 2026-11-03 · `22f0b463e7a5e579904dd6211a520321035526f7` | 参考 `writing-plans`、`test-driven-development`、`systematic-debugging`、`subagent-driven-development`、`verification-before-completion` 及 spec/质量两轮。将工具和调用换成 DSH 原生入口，保留失效门禁与独立审查。完整安装器和重复工作流不进生产。[固定源码](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills) |
+| gstack | `v1.109.2.0` · 2026-12-08 · `746976e1d44a2f2c7ed774b7753bb05a03fc55d0` | 使用 `design-review/`、`browse/`、`qa-only/` 的视觉及浏览器证据协议。该快照的浏览器 Skill 使用 Aside，不能假设已在目标环境或 DSH 可用。接到白名单的隔离浏览器/现有 Playwright，保留真实观察与截图。排除独立设计体系、自动提交发布、浏览器 cookie 导入和通用安装脚本。[固定源码](https://github.com/garrytan/gstack/tree/746976e1d44a2f2c7ed774b7753bb05a03fc55d0) |
+| BMad TEA | `v4.10.3` · 2026-12-04 · `c54253c304c812c7e6ac8a313378a526b019c73d` | 参考 `bmad-tea-test-design`、`bmad-tea-test-review`、`bmad-tea-trace` 做风险、覆盖与测试质量评审。在 SWHI 工件中保存需求 ID 和 gate 决议，完整模块不加载。[固定源码](https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise/tree/c54253c304c812c7e6ac8a313378a526b019c73d/skills) |
+| GitHub Spec Kit | `v1.4.9` · 2026-12-08 · `37ab63b4bd3040d66dbdabfe212007500bf34b9d` | 参考 `templates/spec-template.md` 的用户场景、需求、验收追踪。沿用 SWHI 权威规范和三个阶段，独立 Constitution、工作流与 CLI 不引入。[固定源码](https://github.com/github/spec-kit/blob/37ab63b4bd3040d66dbdabfe212007500bf34b9d/templates/spec-template.md) |
+
+## 3. 锁定、验证与升级手续
+
+1. `engineering/upstream.lock.json` 记录每项 repo、tag、完整 commit、实际引入或仅参考路径、对应文件摘要、许可证路径、适配 patch 与检测结果。npm 另记录精确 package/version/source URL/integrity 和运行要求。所有兼容结果附可复查证据，未经验证的候选维持候选状态。
+2. `engineering/upstream/{bmad,superpowers,gstack}/` 只保留经审查的导入资产。TEA/Spec Kit 用风险和追踪思想，若复制指定文件，同样登记来源及保留许可。新增或更新仓根 `THIRD_PARTY_NOTICES.md`，以实际复制内容为准。规则沿用 [ADR-001](../adr/ADR-001-upstream-selection-and-sync.md)。
+3. `engineering/patches/` 记录宿主适配，`engineering/scripts/sync-upstream.ts` 从白名单和完整 SHA 下载、比较、校验、生成差异并经审查再应用。不得执行上游安装器、自动下载到生产 DSH home、自动采用分支 HEAD 或携带无明确许可素材。
+4. 更新单个上游先在独立环境验证打包、加载、工具 allowlist 和具体 workflow/Skill 调用，并检查 license diff。升级 DSH 时锁定同版 SDK/Runtime，实测服务启动、stdio、真实模型、Session 恢复、后代、整体限额、取消、视觉模型和隔离。备份原 Session home 和制品元数据，恢复历史兼容需要用已脱敏的实际格式验证。
+5. 执行真实计算器生成与 [A/B 对照](acceptance.md#6-preset-对照实验) 的既定口径，记录成功率、质量、成本、耗时、资源峰值。升级通过后才替换生产锁。运行失败保留既有镜像、锁、Profile、存储快照，将接单和新版本部署退回上一个合格环境。已有合格 App 按稳定制品与目录机制继续提供服务。

@@ -6,6 +6,8 @@
 > **状态**：拟定实施基线；上游源码、许可、运行性能须在 S0 实证  
 > **核心原则**：Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready
 
+> **后续阶段**：[App Factory V1 开发总计划](docs/app-factory/plan.md) · [调研](docs/research/2026-12-09-app-factory.md)。本页保留 Phase 1 基线，App Factory 按独立阶段授权及验收管理。
+
 ---
 
 ## 0. 给执行智能体的总指令
