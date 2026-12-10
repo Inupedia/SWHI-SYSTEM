@@ -274,7 +274,7 @@ export const WidgetBoard: React.FC = () => {
   );
 
   // Pluggable renderer dispatch based purely on WidgetDefinition.rendererKind + dataProviderKey
-  const renderByDefinition = (def: WidgetDefinition) => {
+  const renderByDefinition = (def: WidgetDefinition, options?: { preview?: boolean }) => {
     if (def.rendererKind === 'clock') {
       return <ClockWidgetView timezone={timezone} />;
     }
@@ -285,6 +285,7 @@ export const WidgetBoard: React.FC = () => {
       return (
         <ProviderBackedWidgetView
           definition={def}
+          preview={options?.preview}
           onAction={(appId, route) => {
             workspace.openDeepLink(appId, route);
           }}
@@ -461,8 +462,11 @@ export const WidgetBoard: React.FC = () => {
         onOpenChange={setDrawerOpen}
         availableWidgets={availableToAdd}
         reduceMotion={reduceMotion}
-        renderPreview={renderByDefinition}
-        onAddWidget={addWidget}
+        renderPreview={(def) => renderByDefinition(def, { preview: true })}
+        onAddWidget={(widgetId) => {
+          addWidget(widgetId);
+          setDrawerOpen(false);
+        }}
         onDragStateChange={setDrawerDrag}
       />
 

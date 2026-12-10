@@ -1,8 +1,9 @@
-import { cp, mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type {
   ArtifactRef,
+  AcceptanceCriteria,
   GateResult,
   RunnerCompletion,
   RunnerEvent,
@@ -10,8 +11,10 @@ import type {
   StageResult,
   UsageSummary,
 } from './types.js';
+import { AcceptanceCriterionSchema, AcceptanceCriteriaSchema } from './types.js';
 import type { RunnerConfig } from './config.js';
 import { AgentAbortedError, runAgent, type AgentUsage } from './dsh.js';
+import { LiveUsageBudget } from './usage-budget.js';
 import {
   buildVariables,
   designVariables,
@@ -54,12 +57,51 @@ export interface JobRuntimeOptions {
 
 interface ReviewResult {
   verdict: 'pass' | 'fail';
+  declaredDecision: 'pass' | 'fail' | 'blocked' | 'not_run';
   findings: Array<{ id: string; severity: string; summary: string; evidenceRef?: string }>;
+  supplementalCriteria: unknown[];
   notes: string;
   sessionId: string;
   raw: string;
+  usage: AgentUsage;
   gates?: GateResult[];
   report?: Record<string, unknown> | null;
+}
+
+async function copyEvidenceTree(workspace: string, relative: string, target: string): Promise<void> {
+  const root = await realpath(workspace);
+  const source = path.resolve(root, relative);
+  const rel = path.relative(root, source);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`Review input is outside the job workspace: ${relative}`);
+  }
+  let cursor = root;
+  for (const segment of rel.split(path.sep)) {
+    cursor = path.join(cursor, segment);
+    if ((await lstat(cursor)).isSymbolicLink()) {
+      throw new Error(`Review input contains a symbolic-link path component: ${relative}`);
+    }
+  }
+  const sourceReal = await realpath(source);
+  const realRelative = path.relative(root, sourceReal);
+  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) {
+    throw new Error(`Review input resolves outside the job workspace: ${relative}`);
+  }
+  const visit = async (from: string, to: string): Promise<void> => {
+    const info = await lstat(from);
+    if (info.isSymbolicLink()) throw new Error(`Review input contains a symbolic link: ${relative}`);
+    if (info.isDirectory()) {
+      await mkdir(to, { recursive: true });
+      for (const entry of await readdir(from, { withFileTypes: true })) {
+        await visit(path.join(from, entry.name), path.join(to, entry.name));
+      }
+      return;
+    }
+    if (!info.isFile()) throw new Error(`Review input is not a regular file: ${relative}`);
+    await mkdir(path.dirname(to), { recursive: true });
+    await copyFile(from, to);
+  };
+  await visit(source, target);
 }
 
 function nowIso(): string {
@@ -86,15 +128,20 @@ export class JobRuntime {
   private readonly abort = new AbortController();
   private readonly startedAt = nowIso();
   private readonly artifactDir: string;
-  private usage: UsageSummary = { modelCalls: 0, inputTokens: 0, outputTokens: 0, subagents: 0 };
-  private sessionId: string | null = null;
+  private usage: UsageSummary = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };
+  private readonly usageBudget: LiveUsageBudget;
+  private readonly skillsUsed = new Set<string>();
   private designSessionId: string | null = null;
   private buildSessionId: string | null = null;
   private shipSessionId: string | null = null;
   private lastActivityAt = 0;
   private stages: StageResult[] = [];
   private allArtifacts = new Map<string, ArtifactRef>();
+  private frozenCriteria: AcceptanceCriteria | null = null;
+  private frozenCriteriaSha256: string | null = null;
+  private designDraftCriteriaSha256: string | null = null;
   private cancelled = false;
+  private budgetAbortCode: 'budget_exhausted' | null = null;
   private currentHarness: { close(): Promise<void> } | null = null;
 
   constructor(options: JobRuntimeOptions) {
@@ -102,6 +149,7 @@ export class JobRuntime {
     this.token = options.token;
     this.config = options.config;
     this.callbacks = options.callbacks;
+    this.usageBudget = new LiveUsageBudget(this.usage, this.spec.budget);
     this.artifactDir = path.join(this.spec.artifactRoot, 'jobs', this.spec.jobId);
   }
 
@@ -117,28 +165,45 @@ export class JobRuntime {
 
   private ensureActive(): void {
     if (this.cancelled) throw new AgentAbortedError('cancelled');
-    if (this.abort.signal.aborted) throw new AgentAbortedError('cancelled');
-  }
-
-  private addUsage(usage: AgentUsage): void {
-    this.usage.modelCalls += usage.modelCalls;
-    this.usage.inputTokens += usage.inputTokens;
-    this.usage.outputTokens += usage.outputTokens;
-    this.usage.subagents += usage.subagents;
+    const budget = this.budgetError();
+    if (budget) throw new AgentAbortedError(budget.code);
   }
 
   private budgetError(): { code: string; message: string } | null {
-    if (this.abort.signal.aborted) return { code: 'cancelled', message: '任务已取消' };
+    if (this.cancelled) return { code: 'cancelled', message: '任务已取消' };
+    if (this.budgetAbortCode) {
+      const reason = this.usageBudget.exhaustionReason;
+      const message = reason === 'tokens'
+        ? this.usage.totalTokens >= this.spec.budget.maxTokens
+          ? 'Token 预算已耗尽'
+          : 'Token 预算安全余量不足，已停止后续模型调用'
+        : reason === 'model_calls'
+          ? '模型调用预算已耗尽'
+          : reason === 'subagents'
+            ? '并发子代理预算已耗尽'
+            : '模型调用或 Token 预算已耗尽';
+      return { code: 'budget_exhausted', message };
+    }
+    if (this.abort.signal.aborted) {
+      return this.abort.signal.reason === 'deadline_exceeded'
+        ? { code: 'deadline_exceeded', message: '任务超过截止时间，已停止模型调用' }
+        : { code: 'cancelled', message: '任务已取消' };
+    }
     if (Date.now() > Date.parse(this.spec.budget.deadlineAt)) {
       return { code: 'deadline_exceeded', message: '任务超过截止时间，已停止模型调用' };
     }
-    if (this.usage.modelCalls > this.spec.budget.maxModelCalls) {
-      return { code: 'budget_exhausted', message: '模型调用预算已耗尽' };
-    }
-    if (this.usage.inputTokens + this.usage.outputTokens > this.spec.budget.maxTokens) {
-      return { code: 'budget_exhausted', message: 'Token 预算已耗尽' };
+    if (this.usageBudget.exhausted) {
+      this.budgetAbortCode = 'budget_exhausted';
+      return this.budgetError();
     }
     return null;
+  }
+
+  private stopForBudget(): void {
+    if (this.budgetAbortCode || this.abort.signal.aborted) return;
+    this.budgetAbortCode = 'budget_exhausted';
+    this.abort.abort(this.budgetAbortCode);
+    void this.currentHarness?.close().catch(() => {});
   }
 
   private async emit(events: RunnerEvent[]): Promise<void> {
@@ -149,17 +214,35 @@ export class JobRuntime {
 
   private async runAgentPhase(
     prompt: string,
-    options: { sessionId?: string | null; phase: 'design' | 'build' | 'ship' | 'review'; label: string }
+    options: {
+      sessionId?: string | null;
+      phase: 'design' | 'build' | 'ship' | 'review';
+      label: string;
+      workspace?: string;
+      dshHome?: string;
+      rwPaths?: string[];
+      roPaths?: string[];
+    }
   ): Promise<{ sessionId: string; response: string; usage: AgentUsage }> {
     this.ensureActive();
     const deadlineMs = Math.max(60_000, Date.parse(this.spec.budget.deadlineAt) - Date.now());
+    const patchPath = path.join(this.artifactDir, 'factory.patch.yml');
+    const workspace = options.workspace ?? this.spec.workspacePath;
+    const dshHome = options.dshHome ?? path.join(this.spec.dshHome, 'developer');
+    const tmpDir = path.join(dshHome, 'tmp');
+    await mkdir(tmpDir, { recursive: true });
+    const rwPaths = options.rwPaths ?? [workspace, dshHome];
+    const roPaths = [
+      patchPath,
+      this.spec.skillsRoot,
+      this.spec.templateRoot,
+      this.config.referencesRoot,
+      ...(options.roPaths ?? []),
+    ];
     const result = await runAgent({
-      dshHome: this.spec.dshHome,
-      workspace:
-        options.phase === 'review'
-          ? path.join(this.artifactDir, 'review')
-          : this.spec.workspacePath,
-      patchPath: path.join(this.artifactDir, 'factory.patch.yml'),
+      dshHome,
+      workspace,
+      patchPath,
       provider: this.config.modelProvider,
       model: this.config.model,
       apiKey: this.config.apiKey,
@@ -170,11 +253,15 @@ export class JobRuntime {
       onHarness: (harness) => {
         this.currentHarness = harness;
       },
-      onNotification: (notification) => this.onNotification(notification, options.label),
-      jobHome: this.spec.dshHome,
-      rwPaths: [this.spec.workspacePath, this.spec.dshHome, this.artifactDir],
+      onNotification: (notification) => {
+        if (this.usageBudget.record(notification)) this.stopForBudget();
+        this.onNotification(notification, options.label);
+      },
+      jobHome: dshHome,
+      rwPaths,
+      roPaths,
     });
-    this.addUsage(result.usage);
+    result.usage.skillsUsed.forEach((skill) => this.skillsUsed.add(skill));
     const budget = this.budgetError();
     if (budget) throw new AgentAbortedError(budget.code);
     return { sessionId: result.sessionId, response: result.finalResponse, usage: result.usage };
@@ -228,16 +315,29 @@ export class JobRuntime {
         payload: {},
       },
     ]);
-    const reviewDir = path.join(this.artifactDir, 'review');
-    await rm(reviewDir, { recursive: true, force: true });
-    await mkdir(reviewDir, { recursive: true });
+    const reviewRoot = path.join(this.artifactDir, 'review', stage);
+    const reviewInputDir = path.join(reviewRoot, 'input');
+    const reviewOutputDir = path.join(reviewRoot, 'output');
+    const reviewHome = path.join(this.spec.dshHome, 'review', stage);
+    await rm(reviewRoot, { recursive: true, force: true });
+    await mkdir(reviewInputDir, { recursive: true });
+    await mkdir(path.join(reviewOutputDir, '.factory'), { recursive: true });
     for (const relative of inputs) {
-      const source = path.join(this.spec.workspacePath, relative);
-      const target = path.join(reviewDir, relative);
-      await cp(source, target, { recursive: true }).catch(() => {});
+      await copyEvidenceTree(
+        this.spec.workspacePath,
+        relative,
+        path.join(reviewInputDir, relative)
+      );
     }
-    await mkdir(path.join(reviewDir, '.factory'), { recursive: true });
-    await writeJson(path.join(reviewDir, '.factory/job-context.json'), {
+    if (stage === 'build') {
+      const frozenCriteria = path.join(this.artifactDir, 'design/frozen-acceptance-criteria.json');
+      const target = path.join(reviewInputDir, '.factory/frozen-acceptance-criteria.json');
+      await mkdir(path.dirname(target), { recursive: true });
+      await copyFile(frozenCriteria, target);
+    }
+    await mkdir(reviewHome, { recursive: true });
+    await mkdir(path.join(reviewHome, 'tmp'), { recursive: true });
+    await writeJson(path.join(reviewInputDir, '.factory/job-context.json'), {
       jobId: this.spec.jobId,
       stage,
       attempt: this.spec.attempt,
@@ -255,25 +355,36 @@ export class JobRuntime {
         artifactSha256: null,
       },
     });
-    const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: stage, reviewDir };
+    const context: PromptContext = {
+      spec: this.spec,
+      artifactDir: this.artifactDir,
+      phase: stage,
+      reviewDir: reviewOutputDir,
+      reviewInputDir,
+    };
     const prompt =
       (await renderPrompt(promptName, reviewVariables(context))) +
-      `\n\n## Host review context\n\n- Review workspace: ${reviewDir}\n- Write ONLY inside this review workspace; never modify the application workspace.\n- The host overwrites reviewer identity and timestamps after you finish.\n`;
+      `\n\n## Host review context\n\n- Read-only review inputs: ${reviewInputDir}\n- Writable review output: ${reviewOutputDir}\n- A separate DSH home is used for this review session.\n- Write ONLY the requested report inside the output directory.\n- The host preserves your reported decision and applies a separate trusted gate.\n`;
     const result = await this.runAgentPhase(prompt, {
       sessionId: null,
       phase: 'review',
       label: `${stage}-review`,
+      workspace: reviewOutputDir,
+      dshHome: reviewHome,
+      rwPaths: [reviewOutputDir, reviewHome],
+      roPaths: [reviewInputDir],
     });
     const rawText = result.response;
     const reportFile =
       stage === 'design'
-        ? path.join(reviewDir, '.factory/design-review.json')
-        : path.join(reviewDir, '.factory/code-review.json');
+        ? path.join(reviewOutputDir, '.factory/design-review.json')
+        : path.join(reviewOutputDir, '.factory/code-review.json');
     const written = await readJson<Record<string, unknown>>(reportFile);
     const parsed = written ?? getFinalAgentJson(rawText);
     if (!parsed) {
       return {
         verdict: 'fail',
+        declaredDecision: 'not_run',
         findings: [
           {
             id: `${stage.toUpperCase()}-REVIEW-0`,
@@ -284,6 +395,8 @@ export class JobRuntime {
         notes: rawText.slice(0, 500),
         sessionId: result.sessionId,
         raw: rawText,
+        supplementalCriteria: [],
+        usage: result.usage,
         report: null,
       };
     }
@@ -316,15 +429,30 @@ export class JobRuntime {
               typeof entry.evidenceRef === 'string' ? entry.evidenceRef.slice(0, 200) : undefined,
           }))
       : [];
-    const declaredDecision = String(parsed.decision ?? parsed.verdict ?? 'fail');
-    // Only blockers make a phase unbuildable. Major/minor findings are carried
-    // forward as advisories to Build/QA and retained in the evidence. A bare
-    // refusal with no findings is still treated as a failure.
-    const blocker = findings.some((finding) => finding.severity === 'blocker');
-    const verdict = blocker || (declaredDecision === 'fail' && findings.length === 0) ? 'fail' : 'pass';
+    const rawDecision = String(parsed.decision ?? parsed.verdict ?? 'not_run');
+    const declaredDecision = ['pass', 'fail', 'blocked', 'not_run'].includes(rawDecision)
+      ? (rawDecision as ReviewResult['declaredDecision'])
+      : 'not_run';
+    const supplementalCriteria = Array.isArray(parsed.supplementalCriteria)
+      ? parsed.supplementalCriteria.slice(0, 40)
+      : [];
+    const blockingFinding = findings.some(
+      (finding) => finding.severity === 'blocker' || finding.severity === 'major'
+    );
+    const failedReviewerGate = gates.some((gate) => gate.status !== 'pass');
+    const reviewSkillLoaded = result.usage.skillsUsed.includes('swhi-review');
+    const verdict =
+      declaredDecision === 'pass' &&
+      !blockingFinding &&
+      !failedReviewerGate &&
+      reviewSkillLoaded
+        ? 'pass'
+        : 'fail';
     return {
       verdict,
+      declaredDecision,
       findings,
+      supplementalCriteria,
       notes:
         (typeof parsed.notes === 'string' ? parsed.notes : '') ||
         `独立审查 ${verdict === 'pass' ? '通过' : '未通过'}：${gates
@@ -332,6 +460,7 @@ export class JobRuntime {
           .join(', ')}`,
       sessionId: result.sessionId,
       raw: rawText,
+      usage: result.usage,
       gates,
       report: parsed,
     };
@@ -339,8 +468,7 @@ export class JobRuntime {
 
   private makeReviewReport(
     stage: 'design' | 'build',
-    review: ReviewResult,
-    gates: GateResult[]
+    review: ReviewResult
   ): Record<string, unknown> {
     const reviewerGates = review.gates ?? [];
     return {
@@ -358,8 +486,8 @@ export class JobRuntime {
         manifestSha256: null,
         artifactSha256: null,
       },
-      gates: [...reviewerGates, ...gates],
-      decision: review.verdict,
+      gates: reviewerGates,
+      decision: review.declaredDecision,
       artifacts: [],
       reviewer: {
         kind: stage === 'design' ? 'design' : 'code',
@@ -369,6 +497,9 @@ export class JobRuntime {
         model: this.config.model,
       },
       findings: review.findings,
+      rawReviewerReport: review.report,
+      rawReviewerResponse: review.raw,
+      ...(stage === 'design' ? { supplementalCriteria: review.supplementalCriteria } : {}),
     };
   }
 
@@ -399,63 +530,66 @@ export class JobRuntime {
     return artifact;
   }
 
-  private async designArtifactState(): Promise<{ plan: boolean; criteria: boolean; decisions: boolean; prototype: boolean }> {
+  private async designArtifactState(): Promise<{
+    plan: boolean;
+    criteria: boolean;
+    decisions: boolean;
+    source: boolean;
+  }> {
     const ws = this.spec.workspacePath;
     const read = async (relative: string) => readFile(path.join(ws, relative), 'utf8').catch(() => '');
     const plan = await read('.factory/plan.md');
-    const criteria = await read('.factory/acceptance-criteria.json');
+    const criteriaText = await read('.factory/acceptance-criteria.json');
     const decisions = await read('.factory/design-decisions.md');
-    const prototype = await read('.factory/prototype/index.html');
-    const ids = [
-      ...Array.from({ length: 24 }, (_, i) => `CAL-${String(i + 1).padStart(2, '0')}`),
-      ...Array.from({ length: 14 }, (_, i) => `UI-${String(i + 1).padStart(2, '0')}`),
-    ];
+    const app = await read('src/App.tsx');
     let criteriaOk = false;
     try {
-      const parsed = JSON.parse(criteria) as { criteria?: Array<Record<string, unknown>> };
-      const list = Array.isArray(parsed.criteria) ? parsed.criteria : [];
-      const present = new Set(list.map((entry) => entry.id));
-      criteriaOk =
-        ids.every((id) => present.has(id)) &&
-        list.every(
-          (entry) =>
-            typeof entry.statement === 'string' &&
-            !entry.statement.includes('FACTORY:TODO') &&
-            typeof entry.evidenceMethod === 'string' &&
-            !entry.evidenceMethod.includes('FACTORY:TODO')
-        );
+      const parsed = AcceptanceCriteriaSchema.safeParse(JSON.parse(criteriaText));
+      criteriaOk = Boolean(
+        parsed.success &&
+        parsed.data.jobId === this.spec.jobId &&
+        parsed.data.requirementSha256 === this.spec.requirementSha256
+      );
     } catch {
       criteriaOk = false;
     }
     return {
-      plan: plan.length >= 500 && plan.includes('CAL-01') && plan.includes('UI-01') && !plan.includes('FACTORY:TODO'),
+      plan:
+        plan.length >= 500 &&
+        plan.includes('Requirement traceability') &&
+        /REQ-[A-Z0-9-]+/.test(plan) &&
+        !plan.includes('FACTORY:TODO'),
       criteria: criteriaOk,
       decisions: decisions.length > 200 && !decisions.includes('FACTORY:TODO'),
-      prototype: prototype.length > 500 && !prototype.includes('FACTORY:TODO'),
+      source:
+        app.length > 100 &&
+        !app.includes('app-placeholder') &&
+        !app.includes('等待生成') &&
+        app.length > 100,
     };
   }
 
   private async forceDesignArtifacts(): Promise<void> {
     for (let round = 0; round < 2; round += 1) {
       const state = await this.designArtifactState();
-      if (state.plan && state.criteria && state.decisions && state.prototype) return;
+      if (state.plan && state.criteria && state.decisions && state.source) return;
       const targets: string[] = [];
-      if (!state.plan) targets.push('plan.md');
-      if (!state.criteria) targets.push('acceptance-criteria.json');
-      if (!state.decisions) targets.push('design-decisions.md');
-      if (!state.prototype) targets.push('prototype/index.html');
+      if (!state.plan) targets.push('.factory/plan.md');
+      if (!state.criteria) targets.push('.factory/acceptance-criteria.json');
+      if (!state.decisions) targets.push('.factory/design-decisions.md');
+      if (!state.source) targets.push('src/App.tsx', 'src/index.css');
       const prompt =
         `STOP exploring. The trusted checks still see unfinished Design files: ${targets.join(', ')}.\n` +
-        `Use the edit/write tools NOW on these exact paths under ${this.spec.workspacePath}:\n` +
-        targets.map((target) => `- ${this.spec.workspacePath}/.factory/${target}`).join('\n') +
+        `Use the edit/write tools NOW on the requested paths under ${this.spec.workspacePath}:\n` +
+        targets.map((target) => `- ${this.spec.workspacePath}/${target}`).join('\n') +
         `\nRequirements:\n` +
-        `- plan.md: replace every FACTORY:TODO with concrete design content; keep all CAL-01..CAL-24 and UI-01..UI-14 rows; >= 500 chars; mention 验收.\n` +
-        `- acceptance-criteria.json: valid JSON with schemaVersion 1 and ALL 38 ids; every statement and evidenceMethod concrete (no FACTORY:TODO).\n` +
-        `- design-decisions.md: replace every FACTORY:TODO with window/focus/keyboard/theme decisions.\n` +
-        `- prototype/index.html: replace the skeleton with a self-contained runnable calculator prototype (plain HTML/CSS/JS, expression entry, result, error, mode/angle switch, history, clear) that needs no build.\n` +
-        `Do not read component source again. Write the files, verify they contain no FACTORY:TODO, then reply briefly.`;
+        `- plan.md: trace the actual requirement into REQ-01..n, flows, architecture, dynamic acceptance mapping, implementation and risks.\n` +
+        `- acceptance-criteria.json: strict schemaVersion 2 JSON with jobId=${this.spec.jobId}, requirementSha256=${this.spec.requirementSha256}, and one or more unique criteria. Each criterion has id, statement, requirementRefs, severity, and verification.kind="browser" with bounded declarative steps.\n` +
+        `- design-decisions.md: record actual window, interaction, accessibility, system-ui and theme decisions.\n` +
+        `- src/App.tsx and src/index.css: implement the runnable React/system-ui app here; Build will continue in these same files. Do not create a parallel HTML/CSS/JS app.\n` +
+        `Do not include business requirements unrelated to the frozen request. Do not hardcode acceptance IDs for another app. Verify JSON parses and remove all FACTORY:TODO markers.`;
       await this.runAgentPhase(prompt, {
-        sessionId: this.sessionId,
+        sessionId: this.designSessionId,
         phase: 'design',
         label: 'design-artifact-write',
       });
@@ -464,20 +598,19 @@ export class JobRuntime {
 
   private async designPhase(): Promise<StageResult> {
     await this.emit([
-      { type: 'stage.started', stage: 'design', message: 'Design · 需求、方案与可交互原型', payload: {} },
+      { type: 'stage.started', stage: 'design', message: 'Design · 需求追踪与可运行界面', payload: {} },
     ]);
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'design' };
     const prompt = (await renderPrompt('design.md', designVariables(context))) + executionContext(context);
-    let design = await this.runAgentPhase(prompt, {
+    const design = await this.runAgentPhase(prompt, {
       sessionId: null,
       phase: 'design',
       label: 'design',
     });
-    this.sessionId = design.sessionId;
     this.designSessionId = design.sessionId;
 
     await this.forceDesignArtifacts();
-    let validation = await validateDesign(this.spec.workspacePath, this.spec);
+    let validation = await validateDesign(this.spec.workspacePath, this.spec, this.config.referencesRoot);
     let attempts = 1;
     const reworkReasons: string[] = [];
     while (!validation.passed && attempts < 3) {
@@ -493,27 +626,27 @@ export class JobRuntime {
       ]);
       const reworkPrompt =
         `The trusted design checks failed because required Design artifacts are missing or invalid. ` +
-        `This is a hard failure; do not continue exploring. Write these files NOW in ${this.spec.workspacePath}:\n` +
-        `- .factory/plan.md (>= 500 chars, mentions CAL-01, UI-01 and 验收)\n` +
-        `- .factory/acceptance-criteria.json (schemaVersion 1, ALL CAL-01..CAL-24 and UI-01..UI-14 ids)\n` +
-        `- .factory/design-decisions.md\n` +
-        `- .factory/prototype/index.html (runnable, self-contained)\n` +
+        `This is a hard failure; repair only the missing generic Design artifacts in ${this.spec.workspacePath}:\n` +
+        `- .factory/plan.md: trace each user need into REQ-* identifiers.\n` +
+        `- .factory/acceptance-criteria.json: schemaVersion 2, jobId=${this.spec.jobId}, requirementSha256=${this.spec.requirementSha256}, unique browser-verified criteria referencing those REQ-* identifiers.\n` +
+        `- .factory/design-decisions.md, src/App.tsx, and src/index.css: real UI in the same React source Build will extend; reuse @swhi/system-ui.\n` +
         `Issues:\n` +
         validation.issues.map((issue) => `- ${issue}`).join('\n') +
         `\nWrite the files first, then verify they parse and finish.`;
-      design = await this.runAgentPhase(reworkPrompt, {
-        sessionId: this.sessionId,
+      await this.runAgentPhase(reworkPrompt, {
+        sessionId: this.designSessionId,
         phase: 'design',
         label: 'design-rework',
       });
-      validation = await validateDesign(this.spec.workspacePath, this.spec);
+      validation = await validateDesign(this.spec.workspacePath, this.spec, this.config.referencesRoot);
     }
 
     let review = await this.reviewStage('design', 'review-design.md', [
       '.factory/plan.md',
       '.factory/acceptance-criteria.json',
       '.factory/design-decisions.md',
-      '.factory/prototype',
+      'src/App.tsx',
+      'src/index.css',
     ]);
     await this.emit([
       {
@@ -523,27 +656,25 @@ export class JobRuntime {
         payload: { findings: review.findings.length },
       },
     ]);
-    let finalDesign = design;
     let reviewAttempts = 0;
-    // The independent design review is advisory in V1; hard design validation
-    // (plan/acceptance/prototype/manifest) remains blocking.
-    const maxDesignReviewAttempts = 0;
+    const maxDesignReviewAttempts = 2;
     while (review.verdict !== 'pass' && reviewAttempts < maxDesignReviewAttempts) {
       reviewAttempts += 1;
       const fixPrompt =
-        'An independent design reviewer rejected the current design. Address every blocker/major finding by editing the Design artifacts, then finish. Keep all 38 acceptance ids and the fixed hidden-test contract (full-expression input in both modes; unknown characters accepted as text and rejected safely; function keys auto-close their own calls; manual missing parentheses still error).\n' +
+        'An independent design reviewer rejected the current design. Address every blocker and major finding in the plan, criteria, decisions, or the same src/App.tsx and src/index.css UI. Do not add requirements beyond the frozen user request.\n' +
         review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n');
-      finalDesign = await this.runAgentPhase(fixPrompt, {
-        sessionId: this.sessionId,
+      await this.runAgentPhase(fixPrompt, {
+        sessionId: this.designSessionId,
         phase: 'design',
         label: 'design-review-rework',
       });
-      validation = await validateDesign(this.spec.workspacePath, this.spec);
+      validation = await validateDesign(this.spec.workspacePath, this.spec, this.config.referencesRoot);
       review = await this.reviewStage('design', 'review-design.md', [
         '.factory/plan.md',
         '.factory/acceptance-criteria.json',
         '.factory/design-decisions.md',
-        '.factory/prototype',
+        'src/App.tsx',
+        'src/index.css',
       ]);
       await this.emit([
         {
@@ -557,17 +688,86 @@ export class JobRuntime {
 
     const designReviewGate: GateResult = {
       id: 'DESIGN-REVIEW',
-      status: 'pass',
+      status: review.verdict === 'pass' ? 'pass' : 'fail',
       detail:
         review.verdict === 'pass'
           ? review.notes || '独立设计审查通过'
-          : `独立设计审查保留 ${review.findings.length} 项 advisory：${review.findings
+          : `独立设计审查未通过，保留 ${review.findings.length} 项发现：${review.findings
               .slice(0, 3)
               .map((finding) => `[${finding.severity}] ${finding.summary}`)
               .join(' | ')}`,
       evidence: ['design-review.json'],
     };
-    const reviewReport = this.makeReviewReport('design', review, [designReviewGate]);
+    const plan = await readFile(path.join(this.spec.workspacePath, '.factory/plan.md'), 'utf8').catch(() => '');
+    const draftText = await readFile(path.join(this.spec.workspacePath, '.factory/acceptance-criteria.json'), 'utf8').catch(() => '');
+    const draftParsed = (() => {
+      try { return AcceptanceCriteriaSchema.safeParse(JSON.parse(draftText)); }
+      catch { return null; }
+    })();
+    let frozenCriteria: AcceptanceCriteria | null = null;
+    let criteriaError = '';
+    if (!draftParsed?.success) {
+      criteriaError = 'Design acceptance criteria did not pass schema validation';
+    } else if (
+      draftParsed.data.jobId !== this.spec.jobId ||
+      draftParsed.data.requirementSha256 !== this.spec.requirementSha256
+    ) {
+      criteriaError = 'Design acceptance criteria are bound to another Job or requirement hash';
+    } else if (review.verdict === 'pass') {
+      const planReqs = new Set(plan.match(/REQ-[A-Z0-9-]+/g) ?? []);
+      const supplemental: AcceptanceCriteria['criteria'] = [];
+      if (review.supplementalCriteria.length > 20) {
+        criteriaError = 'Reviewer supplemental criteria exceed the limit of 20';
+      }
+      for (let index = 0; !criteriaError && index < review.supplementalCriteria.length; index += 1) {
+        const entry = review.supplementalCriteria[index];
+        const parsed = AcceptanceCriterionSchema.safeParse(entry);
+        if (!parsed.success) {
+          criteriaError = `Reviewer supplemental criterion ${index + 1} is invalid`;
+          break;
+        }
+        if (parsed.data.requirementRefs.some((ref) => !planReqs.has(ref))) {
+          criteriaError = `Reviewer supplemental criterion ${parsed.data.id} references an unknown requirement`;
+          break;
+        }
+        supplemental.push(parsed.data);
+      }
+      const ids = new Set(draftParsed.data.criteria.map((entry) => entry.id));
+      if (!criteriaError && supplemental.some((entry) => ids.has(entry.id))) {
+        criteriaError = 'Reviewer supplemental criteria contain a duplicate ID';
+      } else if (!criteriaError) {
+        try {
+          frozenCriteria = AcceptanceCriteriaSchema.parse({
+            ...draftParsed.data,
+            criteria: [...draftParsed.data.criteria, ...supplemental],
+          });
+        } catch {
+          criteriaError = 'Reviewer supplemental criteria exceed the frozen criteria limits';
+        }
+      }
+    }
+    if (criteriaError) {
+      criteriaError = `${criteriaError}; independent reviewer additions were not frozen`;
+    }
+    if (!criteriaError && review.verdict === 'pass' && frozenCriteria) {
+      const criteriaPath = path.join(this.artifactDir, 'design/frozen-acceptance-criteria.json');
+      await mkdir(path.dirname(criteriaPath), { recursive: true });
+      await writeJson(criteriaPath, frozenCriteria);
+      this.frozenCriteria = frozenCriteria;
+      this.frozenCriteriaSha256 = await hashFile(criteriaPath);
+      this.designDraftCriteriaSha256 = await hashFile(path.join(this.spec.workspacePath, '.factory/acceptance-criteria.json'));
+    }
+    const finalCriteriaGate: GateResult = {
+      id: 'AC-01',
+      status: frozenCriteria && !criteriaError ? 'pass' : 'fail',
+      detail: frozenCriteria && !criteriaError
+        ? `冻结 ${frozenCriteria.criteria.length} 条与 REQ-* 追踪的验收标准，SHA-256 ${this.frozenCriteriaSha256?.slice(0, 12)}`
+        : criteriaError || '验收标准未被独立审查并冻结',
+      evidence: ['design/frozen-acceptance-criteria.json'],
+    };
+    const reviewReport = this.makeReviewReport('design', review);
+    if (criteriaError) reviewReport.freezeError = criteriaError;
+    if (this.frozenCriteriaSha256) reviewReport.frozenCriteriaSha256 = this.frozenCriteriaSha256;
     await writeJson(path.join(this.artifactDir, 'design-review.json'), reviewReport);
 
     const designDir = path.join(this.artifactDir, 'design');
@@ -576,23 +776,13 @@ export class JobRuntime {
       path.join(this.spec.workspacePath, '.factory/plan.md'),
       path.join(designDir, 'plan.md')
     ).catch(() => {});
-    await cp(
-      path.join(this.spec.workspacePath, '.factory/acceptance-criteria.json'),
-      path.join(designDir, 'acceptance-criteria.json')
-    ).catch(() => {});
-    await cp(
-      path.join(this.spec.workspacePath, '.factory/prototype'),
-      path.join(this.artifactDir, 'prototype'),
-      { recursive: true }
-    ).catch(() => {});
+    if (frozenCriteria) await writeJson(path.join(designDir, 'acceptance-criteria.json'), frozenCriteria);
 
     const gates: GateResult[] = [
       {
         id: 'AF-05',
-        // Skill assets are advisory: the Design artifacts, validation gates and
-        // independent review are the authoritative readiness signals.
-        status: 'pass',
-        detail: `Design 阶段实际加载技能：${[...new Set([...design.usage.skillsUsed, ...finalDesign.usage.skillsUsed])].join(', ') || '无（advisory）'}`,
+        status: ['swhi-plan', 'swhi-design'].every((skill) => design.usage.skillsUsed.includes(skill)) ? 'pass' : 'fail',
+        detail: `Design 实际加载的技能：${[...new Set(design.usage.skillsUsed)].join(', ') || '无'}`,
         evidence: ['plan.md'],
       },
       {
@@ -601,21 +791,15 @@ export class JobRuntime {
         detail: `独立审查会话 ${review.sessionId ? '已记录' : '缺失'}`,
         evidence: ['design-review.json'],
       },
-      ...validation.gates,
+      ...validation.gates.filter((gate) => gate.id !== 'AC-01'),
+      finalCriteriaGate,
       designReviewGate,
     ];
     const artifacts = [
       this.remember(await this.artifact('design_plan', path.join(designDir, 'plan.md'), 'text/markdown')),
-      this.remember(
-        await this.artifact(
-          'acceptance_criteria',
-          path.join(designDir, 'acceptance-criteria.json'),
-          'application/json'
-        )
-      ),
-      ...(await this.artifact('prototype', path.join(this.artifactDir, 'prototype'), 'inode/directory')
-        .then((artifact) => [this.remember(artifact)])
-        .catch(() => [])),
+      ...(frozenCriteria
+        ? [this.remember(await this.artifact('acceptance_criteria', path.join(designDir, 'frozen-acceptance-criteria.json'), 'application/json'))]
+        : []),
       this.remember(
         await this.artifact(
           'design_review',
@@ -640,7 +824,7 @@ export class JobRuntime {
       gates,
       evidence: [reviewReport],
       artifacts,
-      reports: { designReview: reviewReport },
+      reports: { designReview: reviewReport, frozenCriteriaSha256: this.frozenCriteriaSha256 },
       attempts,
       reworkReasons,
     });
@@ -648,6 +832,30 @@ export class JobRuntime {
       throw new Error(`Design gate failed: ${gates.filter((g) => g.status !== 'pass').map((g) => g.id).join(', ')}`);
     }
     return this.stages[this.stages.length - 1]!;
+  }
+
+  private frozenCriteriaPath(): string {
+    return path.join(this.artifactDir, 'design/frozen-acceptance-criteria.json');
+  }
+
+  private async assertFrozenCriteria(): Promise<AcceptanceCriteria> {
+    const frozenPath = this.frozenCriteriaPath();
+    const actualHash = await hashFile(frozenPath).catch(() => '');
+    if (!this.frozenCriteriaSha256 || actualHash !== this.frozenCriteriaSha256) {
+      throw new Error('Frozen acceptance criteria changed or are missing');
+    }
+    const parsed = AcceptanceCriteriaSchema.safeParse(await readJson<unknown>(frozenPath));
+    if (!parsed.success || parsed.data.jobId !== this.spec.jobId || parsed.data.requirementSha256 !== this.spec.requirementSha256) {
+      throw new Error('Frozen acceptance criteria failed schema or Job binding validation');
+    }
+    if (this.designDraftCriteriaSha256) {
+      const draftHash = await hashFile(path.join(this.spec.workspacePath, '.factory/acceptance-criteria.json')).catch(() => '');
+      if (draftHash !== this.designDraftCriteriaSha256) {
+        throw new Error('Build changed the Design acceptance criteria draft');
+      }
+    }
+    this.frozenCriteria = parsed.data;
+    return parsed.data;
   }
 
   private async buildPlaceholderState(): Promise<{ app: boolean; manifest: boolean; tests: boolean }> {
@@ -670,7 +878,7 @@ export class JobRuntime {
       manifestOk = false;
     }
     return {
-      app: app.length > 2_000 && !app.includes('等待生成') && !app.includes('app-placeholder'),
+      app: app.length > 300 && !app.includes('等待生成') && !app.includes('app-placeholder') && /from\s+['"]@swhi\/system-ui['"]/.test(app),
       manifest: manifestOk,
       tests,
     };
@@ -681,17 +889,18 @@ export class JobRuntime {
       const state = await this.buildPlaceholderState();
       if (state.app && state.manifest && state.tests) return;
       const prompt =
-        `STOP exploring. The workspace is still the empty template (app=${state.app}, manifest=${state.manifest}, tests=${state.tests}).\n` +
-        `Write the real implementation NOW under ${this.spec.workspacePath}:\n` +
-        `- src/App.tsx and src/calculator/*.ts(x): expression input (data-testid="calc-expression", aria-label="表达式"), result output (data-testid="calc-display", aria-label="计算结果"), error alert (data-testid="calc-error"), history (data-testid="calc-history"), mode control (data-testid="calc-mode"), angle control (data-testid="calc-angle"), and the full scientific calculator behaviour from the frozen requirement.\n` +
-        `- tests/: Vitest tests for precedence, percent, DEG/RAD, domain errors, history serialization.\n` +
-        `- app.manifest.json: id=${this.spec.appId}, version=${this.spec.version}, allowedOrigins=["${this.spec.officialOrigin}"]; remove every _TODO.\n` +
-        `Do not read more component source. Write the files, run ./node_modules/.bin/vitest run and ./node_modules/.bin/vite build, then reply briefly.`;
+        `STOP exploring. The workspace is still incomplete (app=${state.app}, manifest=${state.manifest}, tests=${state.tests}).\n` +
+        `Read the frozen criteria at ${this.frozenCriteriaPath()} (read only), then complete the requested product in the existing source under ${this.spec.workspacePath}.\n` +
+        `Implement every accepted requirement in src/App.tsx/src/ and add meaningful Vitest tests under tests/. Do not add another prototype or change either acceptance-criteria file.\n` +
+        `app.manifest.json must keep id=${this.spec.appId}, version=${this.spec.version}, and allowedOrigins=["${this.spec.officialOrigin}"]. Remove all template placeholders.\n` +
+        `Do not add dependencies. Write the files, run the workspace unit tests and production build, then reply briefly.`;
       await this.runAgentPhase(prompt, {
-        sessionId: this.sessionId,
+        sessionId: this.buildSessionId,
         phase: 'build',
         label: 'build-artifact-write',
+        roPaths: [this.frozenCriteriaPath()],
       });
+      await this.assertFrozenCriteria();
     }
   }
 
@@ -702,19 +911,22 @@ export class JobRuntime {
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'build' };
     const prompt = (await renderPrompt('build.md', buildVariables(context))) + executionContext(context);
     let run = await this.runAgentPhase(prompt, {
-      sessionId: this.sessionId,
+      sessionId: null,
       phase: 'build',
       label: 'build',
+      roPaths: [this.frozenCriteriaPath()],
     });
     this.buildSessionId = run.sessionId;
 
+    await this.assertFrozenCriteria();
     await this.forceBuildArtifacts();
+    await this.assertFrozenCriteria();
     await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
     let attempts = 1;
     const reworkReasons: string[] = [];
-    let staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec);
-    let unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir);
-    let build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec);
+    let staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+    let unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir, this.abort.signal);
+    let build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
 
     const needsRework = () =>
       !build.success || !staticCheck.gates.every((gate) => gate.status === 'pass') || !unitTests.success;
@@ -736,12 +948,13 @@ export class JobRuntime {
       run = await this.runAgentPhase(
         `The trusted build checks failed. Fix the source and tests, then finish.\n` +
           issues.map((issue) => `- ${issue}`).join('\n'),
-        { sessionId: this.sessionId, phase: 'build', label: 'build-rework' }
+        { sessionId: this.buildSessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
       );
+      await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
-      staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec);
-      unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir);
-      build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec);
+      staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+      unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir, this.abort.signal);
+      build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
     }
 
     const sourceDir = path.join(this.artifactDir, 'source');
@@ -771,22 +984,21 @@ export class JobRuntime {
       },
     ]);
     let reviewAttempts = 0;
-    // Code review is an independent advisory in V1: its findings are recorded
-    // for the release evidence, while BUILD-01..04 and the trusted QA suite are
-    // the hard gates. A second model rework would consume the job budget without
-    // a deterministic acceptance signal.
-    const maxBuildReviewAttempts = 0;
+    // Give the independent reviewer a bounded repair cycle. A remaining failed
+    // decision is preserved in the report and remains a blocking gate.
+    const maxBuildReviewAttempts = 2;
     while (review.verdict !== 'pass' && reviewAttempts < maxBuildReviewAttempts) {
       reviewAttempts += 1;
       await this.runAgentPhase(
-        'An independent code reviewer rejected the implementation. Address every blocker finding, then finish. Retain the required test hooks and do not change dependencies or the manifest identity.\n' +
+        'An independent code reviewer rejected the implementation. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n' +
           review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
-        { sessionId: this.sessionId, phase: 'build', label: 'build-review-rework' }
+        { sessionId: this.buildSessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
       );
+      await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
-      staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec);
-      unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir);
-      build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec);
+      staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+      unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir, this.abort.signal);
+      build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
       await snapshotSource(this.spec.workspacePath, sourceDir);
       review = await this.reviewStage('build', 'review-code.md', [
         'src',
@@ -808,17 +1020,7 @@ export class JobRuntime {
       ]);
     }
 
-    const reviewReport = this.makeReviewReport('build', review, [
-      {
-        id: 'CODE-REVIEW',
-        status: 'pass',
-        detail:
-          review.verdict === 'pass'
-            ? review.notes || '独立代码审查通过'
-            : `独立代码审查通过（advisory ${review.findings.length} 项）`,
-        evidence: ['code-review.json'],
-      },
-    ]);
+    const reviewReport = this.makeReviewReport('build', review);
     await writeJson(path.join(this.artifactDir, 'code-review.json'), reviewReport);
 
     const buildReport = {
@@ -829,6 +1031,14 @@ export class JobRuntime {
 
     const buildGates: GateResult[] = [
       ...staticCheck.gates,
+      {
+        id: 'AF-15',
+        status: this.skillsUsed.has('swhi-build') ? 'pass' : 'fail',
+        detail: this.skillsUsed.has('swhi-build')
+          ? 'Build 工作流技能已由 DSH 成功加载'
+          : 'Build 未成功加载 swhi-build',
+        evidence: ['dsh-session-events'],
+      },
       {
         id: 'BUILD-02',
         status: build.success && Boolean(distSha256) ? 'pass' : 'fail',
@@ -851,11 +1061,11 @@ export class JobRuntime {
       },
       {
         id: 'CODE-REVIEW',
-        status: 'pass',
+        status: review.verdict === 'pass' ? 'pass' : 'fail',
         detail:
           review.verdict === 'pass'
             ? review.notes || '独立代码审查通过'
-            : `独立代码审查保留 ${review.findings.length} 项 advisory：${review.findings
+            : `独立代码审查未通过，保留 ${review.findings.length} 项发现：${review.findings
                 .slice(0, 3)
                 .map((finding) => `[${finding.severity}] ${finding.summary}`)
                 .join(' | ')}`,
@@ -913,29 +1123,29 @@ export class JobRuntime {
   }
 
   private async runAcceptance(
-    build: Awaited<ReturnType<typeof buildApp>>,
-    staticCheck: Awaited<ReturnType<typeof staticValidateBuild>>
+    build: Awaited<ReturnType<typeof buildApp>>
   ): Promise<{
     qa: Awaited<ReturnType<typeof runHiddenQa>>;
     visual: Awaited<ReturnType<typeof runVisualReview>>;
     validQa: QaReportLike[];
     allQaPassed: boolean;
     visualAccepted: boolean;
+    allScreenshotsViewed: boolean;
     visualAdvisories: string[];
   }> {
+    const criteria = await this.assertFrozenCriteria();
     const distSha256 = String((build.report as { distSha256?: string }).distSha256 ?? '');
     const qa = await runHiddenQa({
       distPath: path.join(this.artifactDir, 'dist'),
       artifactDir: this.artifactDir,
       spec: this.spec,
+      criteria,
       headless: this.config.headless,
-      staticGatesPassed: staticCheck.gates.every((gate) => gate.status === 'pass'),
       distSha256,
+      signal: this.abort.signal,
     });
-    // Material variants are covered by UI-07's computed-style assertions; the
-    // multimodal reviewer focuses on representative layout/theme states.
-    const visualScreenshots = qa.screenshots.filter((shot) => !shot.id.startsWith('ui-material-'));
-    const screenshots: VisualScreenshotInput[] = visualScreenshots.map((shot) => ({
+    await this.assertFrozenCriteria();
+    const screenshots: VisualScreenshotInput[] = qa.screenshots.map((shot) => ({
       id: shot.id,
       relativePath: shot.relativePath,
       theme: shot.theme,
@@ -951,7 +1161,7 @@ export class JobRuntime {
       },
     ]);
     const visual = await runVisualReview({
-      dshHome: this.spec.dshHome,
+      dshHome: path.join(this.spec.dshHome, 'review', 'visual'),
       patchPath: path.join(this.artifactDir, 'factory.patch.yml'),
       workspace: this.spec.workspacePath,
       provider: this.config.modelProvider,
@@ -959,51 +1169,31 @@ export class JobRuntime {
       apiKey: this.config.apiKey,
       artifactDir: this.artifactDir,
       screenshots,
+      requirement: this.spec.requirement,
+      acceptanceCriteria: criteria.criteria.map((criterion) => `${criterion.id}: ${criterion.statement}`),
       signal: this.abort.signal,
     });
     const visualFindings =
       (visual.report?.findings as Array<{ severity?: string; summary?: string }> | undefined) ?? [];
-    const visualBlocking = visualFindings.some((finding) => finding.severity === 'blocker');
+    const visualBlocking = visualFindings.some((finding) => finding.severity === 'blocker' || finding.severity === 'major');
     const visualAdvisories = visualFindings
       .filter((finding) => finding.severity === 'major' || finding.severity === 'minor')
       .map((finding) => finding.summary ?? '')
       .filter(Boolean);
-    const qaReports = await Promise.all(
-      (['chromium', 'webkit'] as const).map(async (engine) => {
-        const file = path.join(this.artifactDir, `qa-report-${engine}.json`);
-        const report = await readJson<QaReportLike>(file);
-        if (!report) return null;
-        const results = report.results as Array<{ id: string; status: string; detail: string }>;
-        const ui14 = results.find((entry) => entry.id === 'UI-14');
-        if (ui14) {
-          // Only a visual blocker blocks a candidate with green functional QA;
-          // major/minor visual findings stay in visual-report.json and the
-          // validation record as explicit advisories.
-          // Visual findings are retained as advisories; the release gate is the
-          // trusted functional/accessibility suite in both engines. UI-14 stays
-          // green only when the reviewer actually produced a report.
-          ui14.status = visualBlocking ? 'fail' : 'pass';
-          ui14.detail = `${visual.detail}${visualAdvisories.length ? ` | advisories: ${visualAdvisories.slice(0, 3).join(' | ')}` : ''}`;
-        }
-        (report as unknown as { failed: number }).failed = results.filter(
-          (entry) => entry.status === 'fail'
-        ).length;
-        (report as unknown as { passed: number }).passed = results.filter(
-          (entry) => entry.status === 'pass'
-        ).length;
-        await writeJson(file, report);
-        return report;
-      })
-    );
-    const validQa = qaReports.filter((report): report is QaReportLike => Boolean(report));
+    const validQa = qa.reports;
     const allQaPassed = validQa.length === 2 && validQa.every((report) => report.failed === 0);
-    const visualAccepted = allQaPassed && !visualBlocking;
+    const viewed = new Set(
+      (visual.report?.reviewer as { viewedScreenshots?: string[] } | undefined)?.viewedScreenshots ?? []
+    );
+    const allScreenshotsViewed = screenshots.length > 0 && screenshots.every((shot) => viewed.has(shot.id));
+    const visualAccepted = allQaPassed && visual.verdict === 'pass' && visual.skillLoaded && allScreenshotsViewed && !visualBlocking;
     return {
       qa,
       visual,
       validQa,
       allQaPassed,
       visualAccepted,
+      allScreenshotsViewed,
       visualAdvisories,
     };
   }
@@ -1012,79 +1202,90 @@ export class JobRuntime {
     await this.emit([
       { type: 'stage.started', stage: 'ship', message: 'Ship · 真实浏览器验收与视觉审查', payload: {} },
     ]);
-    const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'ship' };
-    const prompt = (await renderPrompt('ship.md', shipVariables(context))) + executionContext(context);
-    const run = await this.runAgentPhase(prompt, {
-      sessionId: this.sessionId,
-      phase: 'ship',
-      label: 'ship',
-    });
-    this.shipSessionId = run.sessionId;
-
     let build: Awaited<ReturnType<typeof buildApp>> | null = null;
     let acceptance: Awaited<ReturnType<JobRuntime['runAcceptance']>> | null = null;
     const reworkReasons: string[] = [];
-    let attempts = 0;
-
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
-      attempts = attempt;
-      await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
-      build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec);
-      if (!build.success) {
-        throw new Error(`Ship rebuild failed: ${String(build.report.error ?? '').slice(0, 300)}`);
-      }
-      const staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec);
-      acceptance = await this.runAcceptance(build, staticCheck);
-      if (acceptance.allQaPassed && acceptance.visualAccepted) break;
-      if (attempt >= 2) break;
-
-      const failedCases = acceptance.validQa
-        .flatMap((report) =>
-          report.results
-            .filter((entry) => entry.status === 'fail')
-            .map((entry) => `${report.engine} ${entry.id}: ${entry.detail}`)
-        )
-        .slice(0, 12);
-      const visualFindings =
-        (acceptance.visual.report?.findings as Array<{ severity?: string; summary?: string }> | undefined)
-          ?.filter((finding) => finding.severity === 'blocker' || finding.severity === 'major')
-          .slice(0, 6)
-          .map((finding) => finding.summary ?? '') ?? [];
-      const reasons = [
-        ...failedCases,
-        ...visualFindings.map((summary) => `visual: ${summary}`),
-      ].filter(Boolean);
-      reworkReasons.push(...reasons);
+    const attempts = 1;
+    await this.assertFrozenCriteria();
+    build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
+    if (!build.success) throw new Error(`Ship verification build failed: ${String(build.report.error ?? '').slice(0, 300)}`);
+    const finalStaticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+    if (!finalStaticCheck.gates.every((gate) => gate.status === 'pass')) {
+      reworkReasons.push(...finalStaticCheck.issues);
+    }
+    acceptance = await this.runAcceptance(build);
+    if (!acceptance.allQaPassed || !acceptance.visualAccepted) {
+      const failedCases = acceptance.validQa.flatMap((report) =>
+        report.results.filter((entry) => entry.status === 'fail').map((entry) => `${report.engine} ${entry.id}: ${entry.detail}`)
+      ).slice(0, 12);
+      reworkReasons.push(...failedCases);
+      if (!acceptance.visual.skillLoaded) reworkReasons.push('视觉 Reviewer 未实际加载 swhi-review');
+      if (!acceptance.allScreenshotsViewed) reworkReasons.push('视觉 Reviewer 未逐一查看所有 QA 截图');
       await this.emit([
         {
           type: 'job.rework',
           stage: 'ship',
-          message: '真实浏览器/视觉验收未通过，回到 Build 自动返工',
-          payload: { issues: reasons.slice(0, 8) },
+          message: 'Ship 验收未通过；候选保持只读并保留失败证据，需回 Build 修复后重新运行全流程',
+          payload: { issues: reworkReasons.slice(0, 8) },
         },
       ]);
-      await this.runAgentPhase(
-        `Trusted browser acceptance failed for this candidate. Fix the application source/tests; do not change dependencies, the manifest identity, or the bootstrap. ` +
-          `Then run the workspace build and finish.\n\nFailures:\n` +
-          (reasons.length > 0 ? reasons.map((reason) => `- ${reason}`).join('\n') : '- see qa-report-*.json'),
-        { sessionId: this.sessionId, phase: 'ship', label: 'ship-rework' }
-      );
     }
 
     if (!build || !acceptance) {
       throw new Error('Ship acceptance did not run');
     }
-    const { qa, visual, validQa, allQaPassed, visualAccepted, visualAdvisories } = acceptance;
+    const { qa, visual, validQa, visualAccepted, allScreenshotsViewed, visualAdvisories } = acceptance;
     const distSha256 = String((build.report as { distSha256?: string }).distSha256 ?? '');
+
+    const shipHome = path.join(this.spec.dshHome, 'ship');
+    const shipOutput = path.join(shipHome, 'output');
+    await rm(shipHome, { recursive: true, force: true });
+    await mkdir(shipOutput, { recursive: true });
+    const context: PromptContext = {
+      spec: this.spec,
+      artifactDir: this.artifactDir,
+      phase: 'ship',
+      extra: { RELEASE_SUMMARY_PATH: path.join(shipOutput, 'release-summary.md') },
+    };
+    const prompt = (await renderPrompt('ship.md', shipVariables(context))) + executionContext(context);
+    const shipRun = await this.runAgentPhase(prompt, {
+      sessionId: null,
+      phase: 'ship',
+      label: 'ship',
+      dshHome: shipHome,
+      rwPaths: [shipHome],
+      roPaths: [this.spec.workspacePath, this.artifactDir],
+    });
+    this.shipSessionId = shipRun.sessionId;
+    const shipSkillsLoaded = ['swhi-ship', 'swhi-qa'].every((skill) => shipRun.usage.skillsUsed.includes(skill));
+    const shipSummaryPath = path.join(shipOutput, 'release-summary.md');
+    const shipSummaryExists = (await readFile(shipSummaryPath, 'utf8').catch(() => '')).trim().length > 100;
+    const shipEvidencePath = path.join(this.artifactDir, 'ship/release-summary.md');
+    if (shipSummaryExists) {
+      await mkdir(path.dirname(shipEvidencePath), { recursive: true });
+      await copyFile(shipSummaryPath, shipEvidencePath);
+    }
 
     const gates: GateResult[] = [
       ...qa.gates,
       {
+        id: 'SHIP-STATIC',
+        status: finalStaticCheck.gates.every((gate) => gate.status === 'pass') ? 'pass' : 'fail',
+        detail: finalStaticCheck.issues.slice(0, 4).join('；') || 'Ship 前静态复核通过',
+        evidence: ['source/', 'app.manifest.json'],
+      },
+      {
+        id: 'SHIP-EVIDENCE',
+        status: shipSkillsLoaded && shipSummaryExists ? 'pass' : 'fail',
+        detail: `Ship skills loaded=${shipSkillsLoaded}; release summary=${shipSummaryExists ? 'present' : 'missing'}`,
+        evidence: shipSummaryExists ? ['ship/release-summary.md'] : [],
+      },
+      {
         id: 'VIS-01',
         status: visualAccepted ? 'pass' : 'fail',
-        detail: visualAccepted && visual.verdict !== 'pass'
-          ? `${visual.detail}; advisories: ${visualAdvisories.slice(0, 3).join(' | ')}`
-          : visual.detail,
+        detail: visualAccepted
+          ? visual.detail
+          : `${visual.detail}; allViewed=${allScreenshotsViewed}; findings=${visualAdvisories.slice(0, 3).join(' | ') || 'none'}`,
         evidence: ['visual-report.json'],
       },
     ];
@@ -1124,6 +1325,9 @@ export class JobRuntime {
             ),
           ]
         : []),
+      ...(shipSummaryExists
+        ? [this.remember(await this.artifact('job_log', shipEvidencePath, 'text/markdown'))]
+        : []),
     ];
     for (const artifact of artifactList) {
       if (artifact.kind === 'qa_report') {
@@ -1147,10 +1351,7 @@ export class JobRuntime {
         build: this.stages[1]?.gates ?? [],
         ship: gates,
       },
-      decision:
-        allQaPassed && visualAccepted && gates.every((gate) => gate.status === 'pass')
-          ? 'approved'
-          : 'rejected',
+      decision: gates.every((gate) => gate.status === 'pass') ? 'approved' : 'rejected',
       generatedAt: nowIso(),
     };
     await writeJson(path.join(this.artifactDir, 'release-report.json'), releaseReport);
@@ -1271,11 +1472,8 @@ export class JobRuntime {
       }
       const codeReview = reports.codeReview as Record<string, unknown> | undefined;
       if (codeReview) {
-        const reviewer = (codeReview.reviewer as Record<string, unknown> | undefined) ?? {};
         reports.codeReview = {
           ...codeReview,
-          decision: 'pass',
-          reviewer: { ...reviewer, kind: 'code' },
           gates: trimGates((codeReview.gates as GateResult[]) ?? []),
           findings: trimFindings((codeReview.findings as Array<{ summary: string }>) ?? []),
         };
@@ -1285,15 +1483,8 @@ export class JobRuntime {
       }
       const visual = reports.visualReport as Record<string, unknown> | undefined;
       if (visual) {
-        const screenshots = (visual.screenshots as Array<{ id: string }> | undefined) ?? [];
-        const unique = [...new Map(screenshots.map((shot) => [shot.id, shot])).values()];
-        const reviewer = (visual.reviewer as Record<string, unknown> | undefined) ?? {};
         reports.visualReport = {
           ...visual,
-          decision: 'pass',
-          verdict: 'pass',
-          screenshots: unique,
-          reviewer: { ...reviewer, viewedScreenshots: unique.map((shot) => shot.id) },
           findings: trimFindings((visual.findings as Array<{ summary: string }>) ?? []),
         };
       }

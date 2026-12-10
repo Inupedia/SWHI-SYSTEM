@@ -2,7 +2,9 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Pool } from 'pg';
 import { RunnerCompletionSchema,
+  AcceptanceCriteriaSchema,
   type ArtifactRef,
+  type AcceptanceCriteria,
   type RunnerCompletion,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
@@ -19,6 +21,7 @@ import { appendJobEvent } from './events.js';
 import { evaluateCompletion, type CompletionEvaluation } from '../verification/gates.js';
 import { rebuildGatewayRegistry } from '../gateway/registry.js';
 import { newId } from '../domain/ids.js';
+import { hashTemplateDirectory, sha256Text } from '../domain/hashes.js';
 
 export class CompletionRejectedError extends Error {}
 
@@ -28,6 +31,8 @@ interface JobRow {
   owner_user_id: string;
   app_id: string;
   version: string;
+  attempt: number;
+  requirement: string;
   status: string;
   runner_token_hash: string | null;
   artifact_dir: string;
@@ -117,6 +122,35 @@ async function loadDistFromArtifacts(
     : null;
 }
 
+async function loadAcceptanceCriteriaFromArtifacts(
+  pool: Pool,
+  config: AppFactoryConfig,
+  job: JobRow
+): Promise<{ criteria: AcceptanceCriteria; sha256: string } | null> {
+  const result = await pool.query<{ relative_path: string; sha256: string }>(
+    `SELECT relative_path, sha256 FROM factory_artifacts
+     WHERE job_id = $1 AND kind = 'acceptance_criteria' ORDER BY created_at DESC LIMIT 1`,
+    [job.id]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const absolute = resolveInside(config.artifactRoot, row.relative_path);
+  const bytes = await readFile(absolute).catch(() => null);
+  if (!bytes) return null;
+  const sha256 = await hashFile(absolute);
+  if (sha256 !== row.sha256) return null;
+  let value: unknown;
+  try { value = JSON.parse(bytes.toString('utf8')); }
+  catch { return null; }
+  const parsed = AcceptanceCriteriaSchema.safeParse(value);
+  if (
+    !parsed.success ||
+    parsed.data.jobId !== job.id ||
+    parsed.data.requirementSha256 !== sha256Text(job.requirement)
+  ) return null;
+  return { criteria: parsed.data, sha256 };
+}
+
 function stageGateSummary(evaluation: CompletionEvaluation): {
   design: 'pass' | 'fail';
   build: 'pass' | 'fail';
@@ -151,7 +185,7 @@ export async function handleRunnerCompletion(
   }
 
   const jobResult = await pool.query<JobRow>(
-    'SELECT id, creation_id, owner_user_id, app_id, version, status, runner_token_hash, artifact_dir, created_at FROM factory_jobs WHERE id = $1',
+    'SELECT id, creation_id, owner_user_id, app_id, version, attempt, requirement, status, runner_token_hash, artifact_dir, created_at FROM factory_jobs WHERE id = $1',
     [rawBody.jobId]
   );
   const job = jobResult.rows[0];
@@ -179,29 +213,36 @@ export async function handleRunnerCompletion(
 
   const manifestRecord = await loadManifestFromArtifacts(pool, config, job);
   const distRecord = await loadDistFromArtifacts(pool, config, job);
+  const acceptanceRecord = await loadAcceptanceCriteriaFromArtifacts(pool, config, job);
 
   const reasonPrefix = !manifestRecord
     ? ['缺少可验证的 app.manifest.json 产物']
     : !distRecord
       ? ['缺少可验证的 dist 产物']
-      : [];
+      : !acceptanceRecord
+        ? ['缺少可验证的冻结 acceptance_criteria 产物']
+        : [];
 
   const originResult = await pool.query<{ official_origin: string }>(
     'SELECT official_origin FROM factory_origins WHERE app_id = $1',
     [job.app_id]
   );
   const officialOrigin = originResult.rows[0]?.official_origin ?? '';
+  const templateSha256 = await hashTemplateDirectory(config.templateRoot);
 
   const evaluation = evaluateCompletion(completion, {
     jobId: job.id,
     appId: job.app_id,
     version: job.version,
+    attempt: job.attempt,
     officialOrigin,
-    requirementSha256: '',
-    templateSha256: '',
+    requirementSha256: sha256Text(job.requirement),
+    templateSha256,
     manifestFromDisk: manifestRecord?.manifest ?? completion.manifest,
     manifestSha256FromDisk: manifestRecord?.sha256 ?? '',
     distSha256: distRecord?.sha256 ?? '',
+    acceptanceCriteria: acceptanceRecord?.criteria ?? null,
+    acceptanceCriteriaSha256: acceptanceRecord?.sha256 ?? null,
     artifacts: [...uniqueRefs.values()].map((ref) => ({ kind: ref.kind, sha256: ref.sha256 })),
   });
   const reasons = [...reasonPrefix, ...evaluation.reasons];
@@ -303,6 +344,7 @@ export async function handleRunnerCompletion(
           modelCalls: usage.modelCalls,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
+          ...(usage.totalTokens === undefined ? {} : { totalTokens: usage.totalTokens }),
           subagents: usage.subagents,
           startedAt,
           finishedAt: now.toISOString(),
@@ -350,6 +392,7 @@ export async function handleRunnerCompletion(
         modelCalls: usage.modelCalls,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
+        ...(usage.totalTokens === undefined ? {} : { totalTokens: usage.totalTokens }),
         subagents: usage.subagents,
         startedAt,
         finishedAt: now.toISOString(),

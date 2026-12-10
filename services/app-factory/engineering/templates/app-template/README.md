@@ -15,7 +15,7 @@ prepared copy is read-only input for the Run; only the following paths may be ch
 | `src/**` | Build agent | Replace/extend to implement the approved design. Keep `src/hooks/useWorkspaceSession.ts` responsibilities. |
 | `tests/**` | Build agent | Add real unit/component tests. Keep or replace the smoke test with equally meaningful assertions. |
 | `app.manifest.json` | Build agent | Replace every `_TODO` and placeholder value with the allocated id/version/entry/origins. |
-| `.factory/**` | Design/Build/Ship roles | Plans, criteria, prototype, reports and screenshots. Never `.factory/hidden`. |
+| `.factory/**` | Design/Build/Ship roles | Plans, criteria, design decisions, reports and screenshots. Never `.factory/hidden`. |
 
 Everything else is template infrastructure:
 

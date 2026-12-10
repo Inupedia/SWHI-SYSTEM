@@ -68,6 +68,7 @@ export const JobUsageSchema = z.object({
   modelCalls: z.number().int().min(0).default(0),
   inputTokens: z.number().int().min(0).default(0),
   outputTokens: z.number().int().min(0).default(0),
+  totalTokens: z.number().int().min(0).optional(),
   subagents: z.number().int().min(0).default(0),
   startedAt: z.iso.datetime().nullable().default(null),
   finishedAt: z.iso.datetime().nullable().default(null),

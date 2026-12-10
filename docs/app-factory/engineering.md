@@ -4,12 +4,12 @@
 
 | DSH Skill | 使用阶段 | 输入与产出 | 上游来源 |
 | --- | --- | --- | --- |
-| `swhi-plan` | Design | 要求、产品行为、架构、验收标准、实施计划。交给独立设计审查 | BMAD、Spec Kit 的追踪思想 |
-| `swhi-design` | Design | 查实际组件、主题、窗口、必要状态与键盘路径，生成可运行原型 | BMAD UX、gstack Design Review |
-| `swhi-build` | Build | 实现业务、按风险选择 TDD/拆分、运行测试、复现缺陷并返工 | Superpowers、BMAD |
-| `swhi-review` | Design、Build、Ship | 独立核对需求、规范、源码、证据与修复。先规格符合性，再工程质量 | Superpowers、BMAD |
-| `swhi-qa` | Ship | 风险覆盖、真实宿主、浏览器截图、交互、可访问性与视觉审查 | gstack、BMad TEA |
-| `swhi-ship` | Ship | 组织报告和发布清单，交给可信 Publisher | SWHI |
+| `swhi-plan` | Design | 将本 Job 需求拆成优先场景、REQ 追踪和 schema v2 动态验收标准 | BMAD、Spec Kit、BMad TEA |
+| `swhi-design` | Design | 读取真实公共组件和 DESIGN.md，在同一 React 源码实现可运行 UI | BMAD UX、gstack Design Review |
+| `swhi-build` | Build | 实现冻结标准、补充行为测试，按根因调试并运行检查 | Superpowers |
+| `swhi-review` | Design、Build、视觉 | 独立只读复核需求、实现、QA 或截图；保存原始判定和证据 | BMad TEA、gstack |
+| `swhi-qa` | Ship | 为动态标准提供风险覆盖；可信 Runner 在 Chromium/WebKit 实际执行 | gstack、BMad TEA |
+| `swhi-ship` | Ship | 只读汇总真实检查结果，不改候选，不作发布决定 | Superpowers、SWHI |
 
 DSH Skills 是六个公开入口，内部引用短的 References、Scripts 或 Tools。读取真实 `DESIGN.md`、`AGENTS.md`、组件与 SDK 源码的只读快照。使用原生 Skill Loader、Profile/Preset、Plugin、Hooks、Tool Runtime、Subagents、Workflow。仅允许发布配置选择已审计的扩展。独立 Subagent 由可信工作流启动，使用独套 session trace、审查职责与只读输入。Agent 可以决定要不要增加专业协作或执行额外的测试。必须保留独立 Reviewer 和视觉验收证据。阶段入口、验收策略与写权限均由宿主持有。
 
@@ -17,11 +17,11 @@ DSH Skills 是六个公开入口，内部引用短的 References、Scripts 或 T
 
 | 阶段 | 证据和生产者 | 晋级门禁 | 失败去向 |
 | --- | --- | --- | --- |
-| Design | Agent 写 `plan.md`、`prototype/`、`acceptance-criteria.json`。独立审查会话写 `design-review.json` | 验收项具 ID、证据方法及关联用户需求。原型真实构建可交互，设计/可行性/可访问性审查通过。可信验证器冻结规格和原型摘要 | 用户需求没丢失且可修复时回 Design。缺少输入或基础设施则阻塞并保留证据 |
-| Build | Agent 写 `src/`、`tests/`、`app.manifest.json`。可信 runner 写 `build-report.json`。独立审查写 `code-review.json` | 复核实际代码与需求、验证计划、测试结果、依赖与 Token。Build 前预留 App ID、版本与正式 Origin。可信验证器解析 Agent 声明、构建 `dist`、生成和冻结最终发行 Manifest，将源码、制品和 Manifest 摘要绑定到候选证据 | 一般功能/代码/测试问题回 Build，规格错误回 Design 并标记此前下游证据过期 |
-| Ship | 可信构建冻结 `dist/`，QA/多模态 Reviewer 生成 `qa-report.json` 与 `visual-report.json`，可信服务生成 `release-report.json` | CLI、独立隐藏测试、主题/窗口/浏览器、可访问性、客观视觉布局、独立多模态审查、权限与摘要全部过关。产出可安装候选 | 业务或主题失败回 Build，规格错误回 Design。发布健康失败走发布补偿或重试，保留已通过证据。当输入摘要变化时重跑受影响门禁 |
+| Design | `swhi-plan` 生成 `plan.md`/schema v2 动态标准；`swhi-design` 在 `src/App.tsx`、`src/index.css` 实现第一版真实 UI；独立只读会话写 `design-review.json` | Job ID、需求摘要、REQ 追踪、用户场景、UI 合规和独立审查通过后，由宿主校验 Reviewer 补项并冻结唯一验收清单和摘要 | 需求/界面可修复时回 Design。缺少输入或基础设施则阻塞并保留证据 |
+| Build | Agent 更新同一 `src/`、`tests/` 与声明式 Manifest；可信 Runner 写构建/测试报告，独立只读审查写 `code-review.json` | 冻结清单不可变；静态规则、依赖、Manifest、单元测试、生产构建和独立代码审查均通过 | 功能/代码问题回 Build；规格错误回 Design 并使下游证据过期 |
+| Ship | 可信 Runner 对最终构建在 Chromium/WebKit 执行每条冻结标准并截图；独立会话审图；Ship 只读候选并写 evidence summary；服务生成 release report | 动态标准完整覆盖、两浏览器无失败、视觉审查确实查看每张截图、静态和所有必需证据通过 | 业务或主题失败只保留证据并回 Build，必须重新跑完整构建/QA/审查；规格错误回 Design。Ship 会话无源代码写权限 |
 
-可信工作流只接受有版本的证据结构。报告至少记录 `schemaVersion`、`jobId`、`stage`、`attempt`、开始/结束时间、生产者、规格/源码/制品摘要、关联测试 ID、判定、脱敏证据位置及失败原因。Reviewer 可写审查意见和结构化判定。可信验证器从独立执行结果重算 gate 决策。即使 Reviewer 判定通过，机器门禁失败仍不可激活。Agent 可写自己的 `tests/` 和建议验收项。已冻结的需求、隐藏测试与可信判定没有 Worker 写权限。
+可信工作流只接受有版本的证据结构。报告至少记录 `schemaVersion`、`jobId`、`stage`、`attempt`、开始/结束时间、生产者、规格/源码/制品摘要、关联测试 ID、判定、脱敏证据位置及失败原因。Design Reviewer 可补充与现有 REQ 关联的 bounded 标准，宿主验证并冻结后交给 Build；Builder 不可写冻结文件。可信验证器从独立执行结果重算 gate 决策。Review FAIL、blocker/major、机器门禁失败、标准缺测和截图未查看均不能激活。隐藏测试与可信判定没有 Worker 写权限。上游来源和本地实现映射见 [integration map](../../services/app-factory/engineering/upstream/integration-map.md)。
 
 优先在 AF-S2 验证宿主持有的 DSH 原生 Workflow 定义。验证项涵盖固定三阶段、独立后代、结构化判定、跨阶段失败回退、kill 后恢复以及模型无法写晋级。原生工具由模型提交的脚本不具授权。原生 Workflow 若不能覆盖生命周期，Engineering Service 只补三个阶段的持久状态、租约与 gate 转移，以官方 SDK 驱动 Agent，继续复用 Subagents 等原生能力。两种设计均使用同一证据契约和验收。AF-S2 记录实测结果及选定路径。
 

@@ -11,6 +11,34 @@ export interface CommandResult {
   stderr: string;
   durationMs: number;
   timedOut: boolean;
+  aborted: boolean;
+}
+
+export interface IsolatedCommandOptions {
+  signal?: AbortSignal;
+  writablePaths?: string[];
+  readOnlyPaths?: string[];
+}
+
+const LANDLOCK_READ_ROOTS = ['/app', '/usr', '/lib', '/bin', '/sbin', '/etc', '/dev', '/sys', '/ms-playwright'];
+
+export function isolatedCommandEnvironment(
+  cwd: string,
+  options: IsolatedCommandOptions = {}
+): NodeJS.ProcessEnv {
+  const home = path.join(cwd, '.factory', 'exec-home');
+  const env: NodeJS.ProcessEnv = {
+    PATH: '/usr/local/bin:/usr/bin:/bin',
+    HOME: home,
+    TMPDIR: path.join(home, 'tmp'),
+    LANG: 'C.UTF-8',
+    NODE_ENV: 'production',
+    CI: '1',
+    PLAYWRIGHT_BROWSERS_PATH: '/ms-playwright',
+    FACTORY_LANDLOCK_RO: [...LANDLOCK_READ_ROOTS, ...(options.readOnlyPaths ?? [])].join(':'),
+    FACTORY_LANDLOCK_RW: [...new Set([cwd, ...(options.writablePaths ?? []), path.join(home, 'tmp')])].join(':'),
+  };
+  return env;
 }
 
 export async function runCommand(
@@ -18,19 +46,22 @@ export async function runCommand(
   args: string[],
   cwd: string,
   timeoutMs: number,
-  env: NodeJS.ProcessEnv = {}
+  options: IsolatedCommandOptions = {}
 ): Promise<CommandResult> {
   const started = Date.now();
+  const env = isolatedCommandEnvironment(cwd, options);
+  const helper = process.env.FACTORY_LANDLOCK_EXEC ?? '/usr/local/bin/landlock-exec';
   return new Promise((resolve) => {
-    const child = spawn(command, args, {
+    const child = spawn(helper, [command, ...args], {
       cwd,
-      env: { ...process.env, NODE_ENV: 'production', CI: '1', ...env },
+      env,
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let aborted = Boolean(options.signal?.aborted);
     const limit = 200_000;
     child.stdout?.on('data', (chunk) => {
       if (stdout.length < limit) stdout += String(chunk);
@@ -38,17 +69,34 @@ export async function runCommand(
     child.stderr?.on('data', (chunk) => {
       if (stderr.length < limit) stderr += String(chunk);
     });
-    const timer = setTimeout(() => {
-      timedOut = true;
+    let killTimer: NodeJS.Timeout | null = null;
+    const terminate = (reason: 'timeout' | 'abort') => {
+      if (reason === 'timeout') timedOut = true;
+      else aborted = true;
       try {
-        if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
-        else child.kill('SIGKILL');
+        if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM');
+        else child.kill('SIGTERM');
       } catch {
-        child.kill('SIGKILL');
+        child.kill('SIGTERM');
       }
-    }, timeoutMs);
+      killTimer = setTimeout(() => {
+        try {
+          if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+          else child.kill('SIGKILL');
+        } catch {
+          child.kill('SIGKILL');
+        }
+      }, 1_000);
+      killTimer.unref?.();
+    };
+    const timer = setTimeout(() => terminate('timeout'), timeoutMs);
+    const abortHandler = () => terminate('abort');
+    options.signal?.addEventListener('abort', abortHandler, { once: true });
+    if (aborted) terminate('abort');
     child.on('error', (error) => {
       clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      options.signal?.removeEventListener('abort', abortHandler);
       resolve({
         command: `${command} ${args.join(' ')}`,
         exitCode: null,
@@ -56,10 +104,13 @@ export async function runCommand(
         stderr: `${stderr}\n${error.message}`,
         durationMs: Date.now() - started,
         timedOut,
+        aborted,
       });
     });
     child.on('close', (exitCode) => {
       clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      options.signal?.removeEventListener('abort', abortHandler);
       resolve({
         command: `${command} ${args.join(' ')}`,
         exitCode,
@@ -67,6 +118,7 @@ export async function runCommand(
         stderr,
         durationMs: Date.now() - started,
         timedOut,
+        aborted,
       });
     });
   });
@@ -93,46 +145,24 @@ export interface BuildOutcome {
 }
 
 
-/**
- * Deterministic visual baseline for every generated app. The model owns the
- * component tree; the platform guarantees a readable page backdrop, a
- * scrollable minimum window and a visible scrollbar so theme tokens can never
- * be rendered dark-on-dark or clip the primary action.
- */
-async function injectVisualGuard(distDirectory: string): Promise<void> {
-  const indexPath = path.join(distDirectory, 'index.html');
-  let html: string;
-  try {
-    html = await readFile(indexPath, 'utf8');
-  } catch {
-    return;
-  }
-  const guard = `<style id="factory-runtime-guard">
-html, body { height: auto !important; min-height: 100% !important; overflow-y: auto !important; background-color: var(--background, #ffffff) !important; color: var(--foreground, #111827) !important; }
-html[data-theme="light"] body { background-color: #ffffff !important; color: #111827 !important; }
-html[data-theme="dark"] body { background-color: #0b1220 !important; color: #e5e7eb !important; }
-body::-webkit-scrollbar { width: 10px; }
-body::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 999px; }
-</style>`;
-  if (html.includes('id="factory-runtime-guard"')) return;
-  html = html.includes('</head>') ? html.replace('</head>', `${guard}</head>`) : `${guard}${html}`;
-  await writeFile(indexPath, html, 'utf8');
-}
-
 export async function buildApp(
   workspace: string,
   artifactDir: string,
-  spec: RunnerJobSpec
+  spec: RunnerJobSpec,
+  signal?: AbortSignal
 ): Promise<BuildOutcome> {
   const logsDir = path.join(artifactDir, 'logs');
   await mkdir(logsDir, { recursive: true });
+  const execHome = path.join(workspace, '.factory', 'exec-home');
+  await mkdir(path.join(execHome, 'tmp'), { recursive: true });
   const distSource = path.join(workspace, 'dist');
   await rm(distSource, { recursive: true, force: true });
   const result = await runCommand(
     './node_modules/.bin/vite',
     ['build', '--logLevel', 'warn'],
     workspace,
-    240_000
+    240_000,
+    { signal }
   );
   const logs = `$ ${result.command}\nexit=${result.exitCode} timedOut=${result.timedOut}\n\n${result.stdout}\n${result.stderr}`;
   await writeFile(path.join(logsDir, 'vite-build.log'), logs, 'utf8');
@@ -170,7 +200,6 @@ export async function buildApp(
     return { success: false, report, distPath: null, logs };
   }
 
-  await injectVisualGuard(distSource);
   const distPath = path.join(artifactDir, 'dist');
   await rm(distPath, { recursive: true, force: true });
   await mkdir(distPath, { recursive: true });
@@ -214,17 +243,22 @@ export interface UnitTestOutcome {
 
 export async function runUnitTests(
   workspace: string,
-  artifactDir: string
+  artifactDir: string,
+  signal?: AbortSignal
 ): Promise<UnitTestOutcome> {
   const logsDir = path.join(artifactDir, 'logs');
   await mkdir(logsDir, { recursive: true });
-  const outputFile = path.join(artifactDir, 'unit-tests.json');
+  const outputFile = path.join(workspace, '.factory', 'runner-unit-tests.json');
+  const trustedOutputFile = path.join(artifactDir, 'unit-tests.json');
   await rm(outputFile, { force: true });
+  await rm(trustedOutputFile, { force: true });
+  await mkdir(path.join(workspace, '.factory', 'exec-home', 'tmp'), { recursive: true });
   const result = await runCommand(
     './node_modules/.bin/vitest',
     ['run', '--reporter=json', `--outputFile=${outputFile}`],
     workspace,
-    180_000
+    180_000,
+    { signal }
   );
   await writeFile(
     path.join(logsDir, 'vitest.log'),
@@ -237,6 +271,7 @@ export async function runUnitTests(
   } catch {
     parsed = null;
   }
+  await rm(outputFile, { force: true }).catch(() => {});
   const numFailed =
     typeof parsed?.numFailedTests === 'number'
       ? parsed.numFailedTests
@@ -244,11 +279,22 @@ export async function runUnitTests(
         ? parsed.numFailed
         : null;
   const success = result.exitCode === 0 && (numFailed === null || numFailed === 0);
+  await writeFile(trustedOutputFile, `${JSON.stringify({
+    schemaVersion: 1,
+    success,
+    exitCode: result.exitCode,
+    timedOut: result.timedOut,
+    aborted: result.aborted,
+    durationMs: result.durationMs,
+    numPassedTests: parsed?.numPassedTests ?? null,
+    numFailedTests: numFailed,
+  }, null, 2)}\n`, 'utf8');
   return {
     success,
     summary: {
       exitCode: result.exitCode,
       timedOut: result.timedOut,
+      aborted: result.aborted,
       durationMs: result.durationMs,
       numPassedTests: parsed?.numPassedTests ?? null,
       numFailedTests: numFailed,

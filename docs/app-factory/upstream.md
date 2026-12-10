@@ -26,20 +26,20 @@
 
 ## 2. 上游能力、源码与引入边界
 
-以下是 2026-12-09 的研究候选快照。已解析发布 tag 的 commit，并读取各固定提交的许可证，均为 MIT 根许可证。依然要核对实际引入的文件级声明、捆绑资产、版权保留与商标。BMAD 和 BMad TEA 根 LICENSE 含商标声明。gstack 树内有额外第三方许可证，按实际文件清单处理。
+以下为 2026-12-10 的固定来源研究。已读取锁定 Skills/workflow 文件并核对 commit 和许可证信息；五个上游的工作流均已映射到真实 SWHI Skill、schema、Runner 和 service 门禁。没有复制上游文件、CLI、installer 或 asset。具体路径、适配点和本地执行位置见 [`integration-map.md`](../../services/app-factory/engineering/upstream/integration-map.md)。BMAD 与 BMad TEA 根 LICENSE 含商标声明。gstack 树内有额外第三方许可证；本次未导入其文件。
 
 | 上游 | 版本与固定源码 | 引入办法 |
 | --- | --- | --- |
-| BMAD-METHOD | `v7.2.1` · 2026-12-07 · `5b9138e610fb5f9d16e302b4be3f5f031f440864` | 选取 `skills/method/` 下 Analyst、PM、Architect、UX Designer、Code Review 的需求、设计、架构和审查方法。把数据输入、PRD 与架构输出收敛到 SWHI 产物结构，完整协作流、CLI 和角色菜单不启用。[固定源码](https://github.com/bmad-code-org/BMAD-METHOD/tree/5b9138e610fb5f9d16e302b4be3f5f031f440864/skills/method) |
-| Superpowers | `v7.0.2` · 2026-11-03 · `22f0b463e7a5e579904dd6211a520321035526f7` | 参考 `writing-plans`、`test-driven-development`、`systematic-debugging`、`subagent-driven-development`、`verification-before-completion` 及 spec/质量两轮。将工具和调用换成 DSH 原生入口，保留失效门禁与独立审查。完整安装器和重复工作流不进生产。[固定源码](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills) |
-| gstack | `v1.109.2.0` · 2026-12-08 · `746976e1d44a2f2c7ed774b7753bb05a03fc55d0` | 使用 `design-review/`、`browse/`、`qa-only/` 的视觉及浏览器证据协议。该快照的浏览器 Skill 使用 Aside，不能假设已在目标环境或 DSH 可用。接到白名单的隔离浏览器/现有 Playwright，保留真实观察与截图。排除独立设计体系、自动提交发布、浏览器 cookie 导入和通用安装脚本。[固定源码](https://github.com/garrytan/gstack/tree/746976e1d44a2f2c7ed774b7753bb05a03fc55d0) |
-| BMad TEA | `v4.10.3` · 2026-12-04 · `c54253c304c812c7e6ac8a313378a526b019c73d` | 参考 `bmad-tea-test-design`、`bmad-tea-test-review`、`bmad-tea-trace` 做风险、覆盖与测试质量评审。在 SWHI 工件中保存需求 ID 和 gate 决议，完整模块不加载。[固定源码](https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise/tree/c54253c304c812c7e6ac8a313378a526b019c73d/skills) |
+| BMAD-METHOD | `v7.2.1` · 2026-12-07 · `5b9138e610fb5f9d16e302b4be3f5f031f440864` | 实读 Analyst、PM、Architect、UX Designer 固定 Skill。提取按需求规模选文档层级、把 settled requirements 当合同、显式约束/非目标、UI 状态与可访问性盘点；剔除交互人格、脚本初始化、ticket tree 和 `uv` engine。适配到 SWHI 的 REQ 计划与真实组件清单。[固定源码](https://github.com/bmad-code-org/BMAD-METHOD/tree/5b9138e610fb5f9d16e302b4be3f5f031f440864/skills/method) |
+| Superpowers | `v7.0.2` · 2026-11-03 · `22f0b463e7a5e579904dd6211a520321035526f7` | 实读 `systematic-debugging` 与 `verification-before-completion`。先复现、追根因、做单假设最小验证；声明通过前运行完整新检查并读结果。以这些步骤约束 `swhi-build` 和仓库验证流程。[固定源码](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills) |
+| gstack | `v1.109.2.0` · 2026-12-08 · `746976e1d44a2f2c7ed774b7753bb05a03fc55d0` | 实读 `design-review` 与 report-only `qa-only` workflow。移植设计层级/可读性 review 和只报告可复现问题的纪律到只读视觉审查；不引入 Aside、交互式修复、自动 commit、cookie 导入和 installer。浏览器由受控 Playwright 执行。[固定源码](https://github.com/garrytan/gstack/tree/746976e1d44a2f2c7ed774b7753bb05a03fc55d0) |
+| BMad TEA | `v4.10.3` · 2026-12-04 · `c54253c304c812c7e6ac8a313378a526b019c73d` | 实读 `bmad-tea-test-design`、risk/testability 与 coverage-plan 步骤。用证据支撑风险，不把功能目标误算成风险，按优先级规划覆盖和需求到测试追踪；SWHI 将其缩成有界 Job 标准和验证结果。[固定源码](https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise/tree/c54253c304c812c7e6ac8a313378a526b019c73d/skills) |
 | GitHub Spec Kit | `v1.4.9` · 2026-12-08 · `37ab63b4bd3040d66dbdabfe212007500bf34b9d` | 参考 `templates/spec-template.md` 的用户场景、需求、验收追踪。沿用 SWHI 权威规范和三个阶段，独立 Constitution、工作流与 CLI 不引入。[固定源码](https://github.com/github/spec-kit/blob/37ab63b4bd3040d66dbdabfe212007500bf34b9d/templates/spec-template.md) |
 
 ## 3. 锁定、验证与升级手续
 
 1. `engineering/upstream.lock.json` 记录每项 repo、tag、完整 commit、实际引入或仅参考路径、对应文件摘要、许可证路径、适配 patch 与检测结果。npm 另记录精确 package/version/source URL/integrity 和运行要求。所有兼容结果附可复查证据，未经验证的候选维持候选状态。
-2. `engineering/upstream/{bmad,superpowers,gstack}/` 只保留经审查的导入资产。TEA/Spec Kit 用风险和追踪思想，若复制指定文件，同样登记来源及保留许可。新增或更新仓根 `THIRD_PARTY_NOTICES.md`，以实际复制内容为准。规则沿用 [ADR-001](../adr/ADR-001-upstream-selection-and-sync.md)。
+2. `engineering/upstream/integration-map.md` 列出当前被实际应用的方法及对应 SWHI 源码位置。当前没有 `engineering/upstream/{bmad,superpowers,gstack}/` 导入目录，也没有复制上游 Skill。若未来要 vendoring，先登记每个源文件 SHA-256、许可证和适配差异，再更新仓根 `THIRD_PARTY_NOTICES.md`。规则沿用 [ADR-001](../adr/ADR-001-upstream-selection-and-sync.md)。
 3. `engineering/patches/` 记录宿主适配，`engineering/scripts/sync-upstream.ts` 从白名单和完整 SHA 下载、比较、校验、生成差异并经审查再应用。不得执行上游安装器、自动下载到生产 DSH home、自动采用分支 HEAD 或携带无明确许可素材。
 4. 更新单个上游先在独立环境验证打包、加载、工具 allowlist 和具体 workflow/Skill 调用，并检查 license diff。升级 DSH 时锁定同版 SDK/Runtime，实测服务启动、stdio、真实模型、Session 恢复、后代、整体限额、取消、视觉模型和隔离。备份原 Session home 和制品元数据，恢复历史兼容需要用已脱敏的实际格式验证。
 5. 执行真实计算器生成与 [A/B 对照](acceptance.md#6-preset-对照实验) 的既定口径，记录成功率、质量、成本、耗时、资源峰值。升级通过后才替换生产锁。运行失败保留既有镜像、锁、Profile、存储快照，将接单和新版本部署退回上一个合格环境。已有合格 App 按稳定制品与目录机制继续提供服务。

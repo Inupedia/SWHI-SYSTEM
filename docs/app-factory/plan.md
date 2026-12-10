@@ -1,6 +1,6 @@
 # SWHI System · App Factory V1 开发总计划
 
-> 状态：实施规格，尚未开工。仓库基线为 `f91a0d7`，调研日期为 2026-12-09。
+> 状态：V1 基础设施已交付；通用化与质量整改见 [AF-S8](../sprints/AF-S8-plan.md)。当前基线为 `4488ca0`。
 >
 > 需求基线：[App Factory 完整建设方案](https://chatgpt.com/s/t_6b18f9865a408191b7f251d646876da4)。
 >
@@ -8,7 +8,7 @@
 
 ## 1. 目标与开工条件
 
-员工从真实 SWHI Launchpad 打开 App Factory，输入科学计算器需求。系统使用真实 DSH 模型完成 Design → Build → Ship、独立审查和返工。员工在系统窗口试用合格产物，明确点击安装，获得独立可启动的应用。关闭 App Factory 后仍可从 Launchpad 打开计算器。用户可基于已交付版本提出改进、更新、回滚和卸载。
+员工从真实 SWHI Launchpad 打开 App Factory，输入任意合规应用需求。系统使用真实 DSH 完成 Design → Build → Ship、动态验收契约、独立审查和返工。员工在系统窗口试用合格产物，明确点击安装，获得独立可启动的应用。关闭 App Factory 后仍可从 Launchpad 打开应用。用户可基于已交付版本提出改进、更新、回滚和卸载。科学计算器只作为外部 benchmark，不定义生产引擎的业务语义。
 
 App Factory 是 SWHI 第一方独立 Origin 应用。“原生”指真实 Catalog、Launchpad、窗口及 SDK 集成。架构分为 App Factory UI、Engineering Service 和官方 DSH Runtime 三部分。生产部署使用官方 `sdk` profile，DSH 与 SWHI 独立进程及升级。V1 不启用 DSH Web/Desktop UI，不改 DSH Core，不重写 Agent Loop、Session、Subagent、Provider 或工具运行时。沿用现行 Web Runtime 及其能力声明。V1 范围外为 Tauri/Rust、独立模型平台、可视化工作流、RAG、低代码引擎、应用商城、多智能体组织管理、独立 Preset 仓、自动合入 Monorepo 及系统 Core 自动修改。
 
@@ -42,6 +42,7 @@ App Factory 是 SWHI 第一方独立 Origin 应用。“原生”指真实 Catal
 | AF-S5 构建与发布 | [计划](../sprints/AF-S5-plan.md) | [记录](../sprints/AF-S5-validation.md) | 可信部署、授权、注册、安装、更新、回滚和卸载 |
 | AF-S6 科学计算器 E2E | [计划](../sprints/AF-S6-plan.md) | [记录](../sprints/AF-S6-validation.md) | 从用户需求到正式安装的真实、可复核证据 |
 | AF-S7 稳定性和对照 | [计划](../sprints/AF-S7-plan.md) | [记录](../sprints/AF-S7-validation.md) | 失败注入、全系统回归、A/B 对照和现场交付 |
+| AF-S8 通用化、真实质量门禁与隔离整改 | [计划](../sprints/AF-S8-plan.md) | [记录](../sprints/AF-S8-validation.md) | 生产引擎不含 benchmark 业务逻辑；动态验收契约被冻结；失败结论不可降级；真实隔离与上游能力有证据 |
 
 依赖顺序为 AF-S1 → AF-S2 → AF-S3 → AF-S4 → AF-S5 → AF-S6 → AF-S7。可提前编写互不依赖的测试与运维资料。发布与宿主的跨包接口由主集成 Agent 固定后再拆写，避免多个 Agent 同改契约、边界规则、迁移或入口。流程沿用 Plan → Develop → Test → Review → Commit → Push。由有提交或推送授权的角色执行对应动作。
 
@@ -55,7 +56,7 @@ App Factory 是 SWHI 第一方独立 Origin 应用。“原生”指真实 Catal
 | §5–6 专业能力、六个 Skills、三阶段 Workflow | [工程](engineering.md)、[上游](upstream.md)、AF-S2 |
 | §7–8 设计系统、模板、合规验证、应用体验 | [工程](engineering.md)、[架构 §5](architecture.md#5-app-factory-交互)、AF-S3–S4 |
 | §9–10 发布、Manifest、隔离和权限 | [架构 §6](architecture.md#6-预览部署与发布)、[安全](security.md)、AF-S3–S5 |
-| §11–16 计算器、产品/视觉/平台、失败注入、Preset 对照 | [验收](acceptance.md)、AF-S6–S7 |
+| 计算器、任务清单、库存管理及 Preset 对照 | [验收](acceptance.md)、AF-S6–S8；计算器逻辑仅用于 benchmark |
 | §17–21 Sprint、十项交付、16 项现场检查、开发目标及排除项 | 本文、[验收](acceptance.md)、七个 Sprint 计划与记录 |
 
 ## 5. 实施默认值与待实证项

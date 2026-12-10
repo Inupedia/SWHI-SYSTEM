@@ -89,22 +89,11 @@ export async function treeSize(
   await walk('');
   return total;
 }
-
-
-const CAL_IDS = Array.from({ length: 24 }, (_, index) => `CAL-${String(index + 1).padStart(2, '0')}`);
-const UI_IDS = Array.from({ length: 14 }, (_, index) => `UI-${String(index + 1).padStart(2, '0')}`);
-
 function planSkeleton(spec: RunnerJobSpec): string {
-  const calRows = CAL_IDS.map(
-    (id) => `| ${id} | FACTORY:TODO 具体验收行为 | FACTORY:TODO 证据方法 |`
-  ).join('\n');
-  const uiRows = UI_IDS.map(
-    (id) => `| ${id} | FACTORY:TODO 具体验收行为 | FACTORY:TODO 证据方法 |`
-  ).join('\n');
   return `# FACTORY:TODO 应用名称 — Design Plan
 
 > The host pre-created this skeleton. Replace every FACTORY:TODO marker with the real design.
-> Keep all sections and all 38 acceptance IDs. The phase fails while any marker remains.
+> The phase fails while any marker remains.
 
 ## 1. Frozen requirement
 
@@ -114,12 +103,11 @@ ${spec.feedback ? `### Requested refinement\n\n${spec.feedback}\n` : ''}
 
 ## 2. Product behavior and semantics
 
-- FACTORY:TODO freeze percent semantics (\`50% = 0.5\`), DEG/RAD, precision/display, grammar,
-  repeated equals, post-equals input, error recovery and history ordering.
+- FACTORY:TODO enumerate requested user flows, state transitions, error states, persistence and recovery.
 
 ## 3. Architecture
 
-- FACTORY:TODO pure evaluator module, React surface, storage namespace, no network/no secrets.
+- FACTORY:TODO application modules, platform SDK/system-ui integration, storage and trust boundaries.
 
 ## 4. Window, layout and accessibility
 
@@ -127,10 +115,7 @@ ${spec.feedback ? `### Requested refinement\n\n${spec.feedback}\n` : ''}
 
 ## 5. Acceptance mapping
 
-| ID | Statement | Evidence method |
-| --- | --- | --- |
-${calRows}
-${uiRows}
+- FACTORY:TODO map each requirement reference to a unique acceptance ID, severity and browser verification steps.
 
 ## 6. Implementation plan
 
@@ -143,21 +128,12 @@ ${uiRows}
 }
 
 function criteriaSkeleton(spec: RunnerJobSpec): string {
-  const criteria = [
-    ...CAL_IDS.map((id) => ({
-      id,
-      statement: `FACTORY:TODO 验收行为 ${id}`,
-      evidenceMethod: 'FACTORY:TODO 隐藏浏览器断言',
-      requirementRefs: ['requirement:calculator'],
-    })),
-    ...UI_IDS.map((id) => ({
-      id,
-      statement: `FACTORY:TODO 验收行为 ${id}`,
-      evidenceMethod: 'FACTORY:TODO 浏览器与截图证据',
-      requirementRefs: ['requirement:calculator'],
-    })),
-  ];
-  return `${JSON.stringify({ schemaVersion: 1, criteria, jobId: spec.jobId }, null, 2)}\n`;
+  return `${JSON.stringify({
+    schemaVersion: 2,
+    jobId: spec.jobId,
+    requirementSha256: spec.requirementSha256,
+    criteria: [],
+  }, null, 2)}\n`;
 }
 
 function designDecisionsSkeleton(): string {
@@ -167,45 +143,18 @@ function designDecisionsSkeleton(): string {
 - FACTORY:TODO focus order and keyboard map
 - FACTORY:TODO accessible names
 - FACTORY:TODO theme token/material/font/high-contrast behaviour
-- FACTORY:TODO prototype limitations and gaps for Build
+  - FACTORY:TODO decisions and open implementation gaps
 `;
 }
 
-function prototypeSkeleton(_spec: RunnerJobSpec): string {
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FACTORY:TODO 原型</title>
-  <style>
-    :root { color-scheme: light dark; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; }
-    body { margin: 0; padding: 24px; }
-    main { max-width: 720px; margin: 0 auto; }
-    button, input { font: inherit; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>FACTORY:TODO 科学计算器原型</h1>
-    <p>FACTORY:TODO replace this skeleton with the real runnable prototype: expression entry,
-      result, error state, standard/scientific switch, DEG/RAD, history, clear, copy, light/dark.</p>
-  </main>
-</body>
-</html>
-`;
-}
-
-/** Pre-seeds deliverable skeletons so the agent edits concrete files instead of exploring. */
+/** Pre-seeds product and acceptance artifacts. The React app in src/ is the runnable product UI. */
 async function seedDesignSkeletons(workspace: string, spec: RunnerJobSpec): Promise<void> {
   const factoryDir = path.join(workspace, '.factory');
-  await mkdir(path.join(factoryDir, 'prototype'), { recursive: true });
+  await mkdir(factoryDir, { recursive: true });
   const files: Array<[string, string]> = [
     [path.join(factoryDir, 'plan.md'), planSkeleton(spec)],
     [path.join(factoryDir, 'acceptance-criteria.json'), criteriaSkeleton(spec)],
     [path.join(factoryDir, 'design-decisions.md'), designDecisionsSkeleton()],
-    [path.join(factoryDir, 'prototype/index.html'), prototypeSkeleton(spec)],
-    [path.join(factoryDir, 'prototype/README.md'), '# Prototype\n\nFACTORY:TODO replace with the runnable prototype notes.\n'],
   ];
   for (const [file, content] of files) {
     await writeFile(file, content, 'utf8').catch(() => {});
@@ -216,14 +165,14 @@ const WORKSPACE_AGENTS = `# Generated App Workspace
 
 This workspace is owned by the SWHI App Factory. Follow these rules:
 
-- Build a complete React 19 + TypeScript + Vite application in \`src/\`.
+- Build a complete React 19 + TypeScript + Vite application in \`src/\`. Design and Build share this source tree; never create a parallel HTML/CSS/JS prototype.
 - Use ONLY \`@swhi/system-ui\` for controls, icons and layout primitives. Never add another UI library, CSS framework, or a second icon set.
 - Use only semantic SWHI theme tokens/classes. Never hardcode hex colours, gradients or a new global theme.
 - Never use \`eval\`, \`new Function\`, \`dangerouslySetInnerHTML\`, \`document.write\`, \`innerHTML\` assignment or remote script loading.
-- Keep all user text plain text. Accessible names are mandatory for every control. The result display must be an element with \`data-testid="calc-display"\` and an accessible name (for example \`aria-label="计算结果"\`).
-- Persist user history in this origin's \`localStorage\` under a stable key. Do not use cookies or IndexedDB for history.
+- Keep all user text plain text. Every interactive control must have an accessible name.
+- Persist only product data required by the frozen requirement. Never store credentials, session tokens, or platform identity in browser storage.
 - Network access at runtime is not available. Do not fetch remote resources.
-- Run \`./node_modules/.bin/vitest run\` and \`./node_modules/.bin/vite build\` while developing.
+- Read \`.factory/frozen-acceptance-criteria.json\` as the immutable contract; do not edit it. Run \`./node_modules/.bin/vitest run\` and \`./node_modules/.bin/vite build\` while developing.
 - Do not touch \`node_modules\`, \`app.manifest.json\` fields prefixed by the Factory contract, or any file outside this workspace.
 - Do not invent a different application identity: the Factory allocates the App ID, version, entry origin and capabilities.
 `;

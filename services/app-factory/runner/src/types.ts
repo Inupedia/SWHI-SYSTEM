@@ -71,7 +71,6 @@ export interface ArtifactRef {
     | 'source_snapshot'
     | 'design_plan'
     | 'acceptance_criteria'
-    | 'prototype'
     | 'app_manifest'
     | 'build_report'
     | 'code_review'
@@ -95,6 +94,50 @@ export interface GateResult {
   evidence: string[];
 }
 
+export const AcceptanceTargetSchema = z.discriminatedUnion('by', [
+  z.object({ by: z.literal('role'), role: z.string().min(1).max(40), name: z.string().min(1).max(120) }),
+  z.object({ by: z.literal('label'), value: z.string().min(1).max(120) }),
+  z.object({ by: z.literal('text'), value: z.string().min(1).max(160) }),
+  z.object({ by: z.literal('testId'), value: z.string().min(1).max(80) }),
+  z.object({ by: z.literal('placeholder'), value: z.string().min(1).max(120) }),
+]);
+
+const AcceptanceStepSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('click'), target: AcceptanceTargetSchema, timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('fill'), target: AcceptanceTargetSchema, value: z.string().max(2_000), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('press'), target: AcceptanceTargetSchema, value: z.string().min(1).max(40), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('expectVisible'), target: AcceptanceTargetSchema, timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('expectText'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('expectValue'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('expectCount'), target: AcceptanceTargetSchema, value: z.number().int().min(0).max(200), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+]);
+
+export const AcceptanceCriterionSchema = z.object({
+  id: z.string().regex(/^[A-Z][A-Z0-9]{1,15}-\d{2,4}$/),
+  statement: z.string().min(1).max(400),
+  requirementRefs: z.array(z.string().regex(/^REQ-[A-Z0-9-]{1,32}$/)).min(1).max(12),
+  severity: z.enum(['blocker', 'major', 'minor', 'note']),
+  verification: z.object({ kind: z.literal('browser'), steps: z.array(AcceptanceStepSchema).min(1).max(10) }),
+  tolerance: z.string().max(80).optional(),
+});
+export type AcceptanceCriterion = z.infer<typeof AcceptanceCriterionSchema>;
+
+export const AcceptanceCriteriaSchema = z.object({
+  schemaVersion: z.literal(2),
+  jobId: z.uuid(),
+  requirementSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  criteria: z.array(AcceptanceCriterionSchema).min(1).max(40),
+}).superRefine((value, context) => {
+  const ids = new Set<string>();
+  value.criteria.forEach((criterion, index) => {
+    if (ids.has(criterion.id)) {
+      context.addIssue({ code: 'custom', path: ['criteria', index, 'id'], message: 'Acceptance criterion ids must be unique' });
+    }
+    ids.add(criterion.id);
+  });
+});
+export type AcceptanceCriteria = z.infer<typeof AcceptanceCriteriaSchema>;
+
 export interface StageResult {
   stage: JobStage;
   decision: 'pass' | 'fail' | 'blocked' | 'not_run';
@@ -110,6 +153,7 @@ export interface UsageSummary {
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
+  totalTokens: number;
   subagents: number;
 }
 
@@ -190,6 +234,7 @@ export const RunnerCompleteRequestSchema = z.object({
       modelCalls: z.number().int().min(0),
       inputTokens: z.number().int().min(0),
       outputTokens: z.number().int().min(0),
+      totalTokens: z.number().int().min(0),
       subagents: z.number().int().min(0),
     }),
     error: z

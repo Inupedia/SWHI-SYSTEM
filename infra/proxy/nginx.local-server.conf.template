@@ -4,6 +4,12 @@ server {
     listen 8080;
     server_name _;
 
+    # Platform CSP includes every exact pre-allocated app origin and can exceed
+    # Nginx's 4 KiB default upstream-header buffer.
+    proxy_buffer_size 8k;
+    proxy_buffers 8 8k;
+    proxy_busy_buffers_size 16k;
+
     root /usr/share/nginx/html;
     index index.html;
 
@@ -12,7 +18,17 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
-    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' ${CSP_FRAME_SRC_ORIGINS}; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self';" always;
+    # Keep each substituted allowlist chunk below Nginx's parser token limit;
+    # the response still carries the complete exact-origin list.
+    set $factory_frame_origins_1 "${CSP_FRAME_SRC_ORIGINS_1}";
+    set $factory_frame_origins_2 "${CSP_FRAME_SRC_ORIGINS_2}";
+    set $factory_frame_origins_3 "${CSP_FRAME_SRC_ORIGINS_3}";
+    set $factory_frame_origins_4 "${CSP_FRAME_SRC_ORIGINS_4}";
+    set $factory_frame_origins_5 "${CSP_FRAME_SRC_ORIGINS_5}";
+    set $factory_frame_origins_6 "${CSP_FRAME_SRC_ORIGINS_6}";
+    set $factory_frame_origins_7 "${CSP_FRAME_SRC_ORIGINS_7}";
+    set $factory_frame_origins_8 "${CSP_FRAME_SRC_ORIGINS_8}";
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' $factory_frame_origins_1 $factory_frame_origins_2 $factory_frame_origins_3 $factory_frame_origins_4 $factory_frame_origins_5 $factory_frame_origins_6 $factory_frame_origins_7 $factory_frame_origins_8; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self';" always;
 
     # Same-origin Platform API reverse proxy
     location ^~ /api/v1/internal/ {

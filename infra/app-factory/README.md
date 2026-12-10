@@ -213,6 +213,11 @@ COUNT`, `FACTORY_PREVIEW_PORT_BASE/COUNT`. `ALLOWED_APP_ORIGINS` /
   processes and must not expose the key to generated code or shell tools. If
   that cannot be guaranteed, use a controlled provider proxy before enabling
   factory jobs.
+- DSH's pinned subprocess layer filters environment names containing `KEY`,
+  `PASSWORD`, `SECRET`, or `TOKEN` before starting shell children. The DSH
+  Landlock profile also denies `/proc` reads, preventing same-UID sessions
+  from recovering peer process environments or file descriptors. Generated
+  build/test commands use a separate explicit environment allowlist.
 - Do not attach the BFF or gateway to `factory-runner-net`.
 - Chromium runs as uid 10001 with `cap_drop: ALL`. On hosts that disable
   unprivileged user namespaces, Chromium's sandbox cannot start; the Runner's

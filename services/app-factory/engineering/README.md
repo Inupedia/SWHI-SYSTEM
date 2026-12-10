@@ -13,8 +13,9 @@ Runner's job workspace.
 | `prompts/design.md`, `build.md`, `ship.md` | Host-controlled phase prompts sent by the Runner to DSH. |
 | `prompts/review-design.md`, `review-code.md`, `review-qa.md`, `visual-review.md` | Independent reviewer prompts (spec/code/QA/visual). |
 | `templates/app-template/` | Empty React/Vite template. No calculator or business code. |
-| `upstream.lock.json` | Upstream versions/commits, DSH npm integrities, concept-only provenance per skill. |
-| `NOTICE.md` | Concepts-only statement and license/provenance notice. |
+| `upstream.lock.json` | Fixed upstream versions/commits, DSH npm integrities, adapted-workflow provenance. |
+| `upstream/integration-map.md` | Concrete workflow changes and local executable integration points for pinned sources. |
+| `NOTICE.md` | Source/license provenance and no-upstream-files-copied statement. |
 | `../../../scripts/app-factory-prepare-template.mjs` | Builds the template vendor cache and can install dependencies. |
 
 Nothing here is generated app output and nothing here may be written by a model at job time. The
@@ -90,7 +91,9 @@ Recommended job flow (host-controlled; the model never edits this):
 | `{{OFFICIAL_ORIGIN}}` | Allocated stable official origin (no trailing slash/path). |
 | `{{PREVIEW_ORIGIN}}` | Allocated preview origin for this job. |
 | `{{ARTIFACT_DIR}}` | Host artifact root for this job (read-only to the agent). |
-| `{{TEST_IDS}}` | The host acceptance IDs assigned to this run, e.g. `CAL-01..CAL-24, UI-01..UI-14`. |
+| `{{TEST_IDS}}` | The IDs from this Job's frozen schema v2 criteria; there is no fixed business-ID list. |
+| `{{JOB_ID}}` | UUID assigned by the trusted service. |
+| `{{RELEASE_SUMMARY_PATH}}` | Isolated Ship output path; candidate and Runner evidence remain read-only. |
 
 Prompt outputs (all relative to `{{WORKSPACE}}`):
 
@@ -98,23 +101,23 @@ Prompt outputs (all relative to `{{WORKSPACE}}`):
 | --- | --- |
 | `.factory/plan.md` | Design agent (`swhi-plan`) |
 | `.factory/acceptance-criteria.json` | Design agent (`swhi-plan`) |
-| `.factory/prototype/index.html` + assets | Design agent (`swhi-design`) |
+| `src/App.tsx`, `src/index.css` | Design UI, continued by Build in the same app source |
 | `.factory/design-decisions.md` | Design agent (`swhi-design`) |
 | `.factory/design-review.json` | Independent design reviewer (`swhi-review`) |
 | `src/**`, `tests/**`, `app.manifest.json` | Build agent (`swhi-build`) |
 | `.factory/build-report.json` | Build agent self-report; trusted runner report is authoritative |
 | `.factory/code-review.json` | Independent code reviewer (`swhi-review`) |
-| `.factory/qa-report.json` + screenshots | Independent QA reviewer (`swhi-qa`) |
-| `.factory/visual-report.json` | Independent multimodal reviewer (`swhi-qa` + `swhi-review`) |
-| `.factory/release-summary.md` | Ship agent (`swhi-ship`) |
+| `qa-report-chromium.json`, `qa-report-webkit.json` + screenshots | Trusted Playwright Runner executing frozen criteria |
+| `visual-report.json` | Separate read-only visual reviewer (`swhi-review`) |
+| `ship/release-summary.md` | Ship agent writes in isolated DSH home; Runner copies the summary as evidence |
 
 `.factory/hidden` and the hidden test root are outside the workspace and must never be mounted into
 an agent session. Do not substitute `{{ARTIFACT_DIR}}` for an agent-writable path.
 
 ### Job context required by review evidence
 
-The review/QA/visual prompts reference `{{WORKSPACE}}/.factory/job-context.json`. Before starting a
-review session, the Runner must write a read-only file with at least:
+The Runner gives each independent review a read-only input directory containing
+`.factory/job-context.json`. Before starting a review session, it writes at least:
 
 ```json
 {
@@ -161,5 +164,6 @@ npm run build
 ```
 
 `dist/index.html` must exist after the build. The vendor tree, `node_modules`, and `dist` are not
-committed. See [`NOTICE.md`](NOTICE.md) for the concepts-only upstream statement and
-[`upstream.lock.json`](upstream.lock.json) for exact provenance.
+committed. Ship reads the candidate and evidence after QA and does not execute commands or mutate
+the candidate. See [`NOTICE.md`](NOTICE.md), [`upstream/integration-map.md`](upstream/integration-map.md),
+and [`upstream.lock.json`](upstream.lock.json) for provenance.

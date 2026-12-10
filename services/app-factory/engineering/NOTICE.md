@@ -1,7 +1,8 @@
 # Third-party notices — App Factory Engineering Preset
 
 This notice covers `services/app-factory/engineering/` and the App Factory template preparation
-script. It is intentionally narrow: the preset **only adapts concepts and workflow ideas**. No
+script. The preset adapts selected upstream workflows into SWHI-owned skills, contracts, and trusted
+Runner gates. No
 upstream repository file, prompt, skill, template, CLI, installer, hook, script, image, or other asset
 is copied, vendored, or executed.
 
@@ -9,17 +10,17 @@ is copied, vendored, or executed.
 
 | Upstream | Fixed version / commit | License | What was used | Copied files |
 | --- | --- | --- | --- | --- |
-| BMAD-METHOD | `v7.2.1` / `5b9138e610fb5f9d16e302b4be3f5f031f440864` | MIT | requirement decomposition, PRD/architecture artifact shape, UX inventory, review findings, always applying the analyst/PM/architect/reviewer *approach* to SWHI artifacts | none |
-| Superpowers | `v7.0.2` / `22f0b463e7a5e579904dd6211a520321035526f7` | MIT | plan risk ordering, TDD, systematic debugging, spec-then-quality independent review, verification-before-completion | none |
-| gstack | `v1.109.2.0` / `746976e1d44a2f2c7ed774b7753bb05a03fc55d0` | MIT | design-review evidence framing, real-browser observation discipline, screenshot-backed QA | none |
-| BMad TEA | `v4.10.3` / `c54253c304c812c7e6ac8a313378a526b019c73d` | MIT | risk-based test design, test-quality review, requirement-to-test traceability | none |
-| GitHub Spec Kit | `v1.4.9` / `37ab63b4bd3040d66dbdabfe212007500bf34b9d` | MIT | user-scenario specification and requirement-to-acceptance tracking shape | none |
+| BMAD-METHOD | `v7.2.1` / `5b9138e610fb5f9d16e302b4be3f5f031f440864` | MIT | requirement decomposition, explicit constraints, and UX interaction inventory adapted to SWHI plan/design | none |
+| Superpowers | `v7.0.2` / `22f0b463e7a5e579904dd6211a520321035526f7` | MIT | root-cause-first debugging, minimal hypothesis testing, and verification evidence adapted to SWHI build/ship | none |
+| gstack | `v1.109.2.0` / `746976e1d44a2f2c7ed774b7753bb05a03fc55d0` | MIT | design craft review framing and report-only browser evidence discipline adapted to the trusted Playwright/visual path | none |
+| BMad TEA | `v4.10.3` / `c54253c304c812c7e6ac8a313378a526b019c73d` | MIT | evidence-grounded risks, testability, priority/coverage mapping, and requirement trace | none |
+| GitHub Spec Kit | `v1.4.9` / `37ab63b4bd3040d66dbdabfe212007500bf34b9d` | MIT | prioritized user scenarios, independent acceptance, and explicit assumptions/scope | none |
 
-The exact fixed commits, integrity values, referenced paths, and per-skill concept derivations are
-recorded in [`upstream.lock.json`](upstream.lock.json). The skills themselves are original SWHI prose
-written for this repository; they do not reproduce upstream text, role menus, file layouts, or
-workflow implementations. No directory named `engineering/upstream/` exists because nothing was
-imported. No upstream repository was downloaded while authoring this preset.
+The exact fixed commits, integrity values, referenced paths, and per-skill workflow derivations are
+recorded in [`upstream.lock.json`](upstream.lock.json) and [`upstream/integration-map.md`](upstream/integration-map.md).
+The skills are original SWHI prose and the Runner integrations are repository-owned code. They do not
+reproduce upstream text, role menus, file layouts, CLIs, or installers. No upstream source file is
+vendored, copied, or executed in production.
 
 BMAD, BMad TEA, Superpowers, gstack, and Spec Kit names and marks belong to their respective owners.
 Mentioning them records provenance and does not imply affiliation or endorsement. BMAD and BMad TEA
@@ -52,7 +53,6 @@ project-wide dependency notices.
 
 ## Verification statement
 
-If a future change imports an upstream file, it must extend `upstream.lock.json` with the source
-path, file digest, license text location, and adaptation patch, update this notice, and pass the
-review gate. Until then, the statement above — concepts only, zero copied upstream files — is the
-accurate description of this preset.
+If a future change imports an upstream file, extend `upstream.lock.json` with its source path, file
+digest, license text location, and adaptation patch, update this notice, and pass review. Current
+workflow adaptations have concrete local implementations but copy zero upstream files.

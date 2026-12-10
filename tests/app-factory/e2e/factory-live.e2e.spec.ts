@@ -101,8 +101,7 @@ test.describe('App Factory live acceptance', () => {
     await page.screenshot({ path: path.join(SHOTS, '02-factory-open.png') });
 
     // 2. Submit the frozen natural-language requirement.
-    await factory.getByRole('button', { name: '填入计算器需求' }).click();
-    await expect(factory.locator('#factory-requirement')).toHaveValue(CALCULATOR_REQUIREMENT);
+    await factory.locator('#factory-requirement').fill(CALCULATOR_REQUIREMENT);
     await factory.locator('form button[type="submit"]').click();
 
     await expect(factory.getByText('最新任务')).toBeVisible({ timeout: 30_000 });
