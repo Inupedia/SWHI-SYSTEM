@@ -38,6 +38,8 @@ Write strict JSON to `.factory/acceptance-criteria.json` using `AcceptanceCriter
 
 Before finishing, validate the JSON against the schema, verify unique IDs and traceability, and check every user requirement has executable coverage. Reviewer may add up to 20 request-grounded criteria; the host validates and freezes the final list after independent review.
 
+Keep the plan compact and specific to the frozen request. Do not restate the requirement at length, create duplicate criteria, or add speculative edge cases. Batch the final schema, uniqueness and traceability check with the write pass; after it succeeds, stop exploring.
+
 ## Lineage and limits
 
 This SWHI workflow applies BMAD analyst/PM requirement decomposition, GitHub Spec Kit's independently testable prioritized scenarios, and BMad TEA's risk/testability/trace approach. It adapts those work products into this runner's `REQ-*` plan and bounded browser-criterion schema; it does not import upstream CLIs or templates. See `engineering/upstream.lock.json`.

@@ -16,6 +16,7 @@ Design owns interaction, states, layout, and the first runnable UI. Build contin
 - Use only public system-ui exports and semantic theme tokens. Keep the platform SDK/theme bootstrap. Do not import Radix, shadcn, lucide, or private paths.
 - Record concrete hierarchy, states, keyboard/focus order, accessible names, responsive constraints, theme decisions, and risks in .factory/design-decisions.md.
 - Keep the UI usable at the manifest minimum size. Avoid clipped content, overflow, inaccessible dialogs, and dead-end errors.
+- Work from one bounded discovery pass and one implementation pass. Batch related file reads; inspect only the relevant template entry points and public component exports. Do not recursively dump the repository, repeatedly reopen unchanged files, or run Build/test commands in Design. Once the five required artifacts are complete and self-checked, stop exploring.
 
 ## Boundaries
 

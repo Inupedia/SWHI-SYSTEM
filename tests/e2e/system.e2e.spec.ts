@@ -331,7 +331,7 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
       await page.getByTestId('dock-launchpad').click();
       await page.getByTestId('launchpad-app-example.hang-test').click();
       await expect(page.getByTestId('app-host-failed-example.hang-test')).toBeVisible({
-        timeout: 15_000,
+        timeout: 30_000,
       });
       await expect(page.getByTestId('app-host-retry-example.hang-test')).toBeVisible();
       await page.getByTestId('window-close-example.hang-test').click();

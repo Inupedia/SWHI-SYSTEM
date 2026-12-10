@@ -24,11 +24,44 @@ Refinement feedback:
 
 ## Work sequence
 
-1. Load and follow `swhi-plan`; extract specific user needs as `REQ-01`, `REQ-02`, … in `.factory/plan.md`.
-2. Load and follow `swhi-design`; inspect the real template and public `@swhi/system-ui` exports.
-3. Write a small, runnable React UI directly in `src/App.tsx` and `src/index.css` using `@swhi/system-ui`. Build will continue in these exact source files.
-4. Write `.factory/acceptance-criteria.json` as strict schema version 2 JSON. Bind `jobId` and `requirementSha256` exactly as provided in the job context. Include at most 20 unique draft criteria, reserving space for up to 20 Reviewer additions (40 total). Every criterion must reference one or more requirement IDs and use bounded declarative browser steps (`click`, `fill`, `press`, `expectVisible`, `expectText`, `expectValue`, `expectCount`; at most 10 steps, each timeout at most 5 seconds).
-5. Record assumptions, navigation, key interactions, accessibility, responsive layout, SWHI tokens, and known Build risks in `.factory/design-decisions.md`.
+1. Load `swhi-plan` and `swhi-design` (two `skill` calls).
+2. Do ONE bounded discovery pass (at most 3 `read` calls, ZERO `bash` calls): read `.factory/job-context.json`, `docs/design/component-api.md`, and `src/App.tsx`. Do NOT inspect `node_modules/` or dump directories.
+3. Immediately write all five required artifacts in ONE write pass using `write`:
+   - `.factory/plan.md`: concise `REQ-01`, `REQ-02`, … plan covering every distinct user need.
+   - `.factory/acceptance-criteria.json`: strict schema v2 JSON (exact shape below), bound to `jobId` and `requirementSha256` from `.factory/job-context.json`. Include 6–15 unique criteria (max 20) covering every `REQ-*` without duplicates.
+   - `.factory/design-decisions.md`: concise assumptions, layout, keyboard/focus, accessible names, SWHI tokens, and Build risks.
+   - `src/App.tsx` and `src/index.css`: runnable React UI using ONLY public `@swhi/system-ui` components for ALL interactive and structural controls (`Button`, `Input`, `Textarea`, `Checkbox`, `Select`, `Tabs`/`SegmentedControl`, `Dialog`/`AlertDialog`, `Card`, `Badge`, `Progress`, `EmptyState`, etc. — check `docs/design/component-api.md` and NEVER hand-roll native `<button>`, `<input>`, `<dialog>`, or `<progress>` when `@swhi/system-ui` provides it). Build continues in these exact files.
+4. Run ONE quick `bash` check (`node -e "JSON.parse(require('fs').readFileSync('.factory/acceptance-criteria.json','utf8'))"`) to verify valid JSON and zero `FACTORY:TODO` markers, then STOP and reply concisely. Do not run builds or tests in Design.
+
+### Exact `.factory/acceptance-criteria.json` schema (version 2)
+
+```json
+{
+  "schemaVersion": 2,
+  "jobId": "<exact jobId from .factory/job-context.json>",
+  "requirementSha256": "<exact 64-hex sha256 from .factory/job-context.json>",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "statement": "Concise verifiable behavior",
+      "requirementRefs": ["REQ-01"],
+      "severity": "blocker",
+      "verification": {
+        "kind": "browser",
+        "steps": [
+          { "action": "fill", "target": { "by": "testId", "value": "example-input" }, "value": "sample" },
+          { "action": "click", "target": { "by": "role", "role": "button", "name": "Submit" } },
+          { "action": "expectVisible", "target": { "by": "text", "value": "sample" } }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- `id`: `/^[A-Z][A-Z0-9]{1,15}-\d{2,4}$/` (unique); `requirementRefs`: `REQ-*`; `severity`: `blocker|major|minor|note`.
+- `target.by`: `role` (`role`,`name`) | `label` (`value`) | `text` (`value`) | `testId` (`value`) | `placeholder` (`value`).
+- `action`: `click` | `fill` (`value: string`) | `press` (`value: string`) | `expectVisible` | `expectText` (`value: string`) | `expectValue` (`value: string`) | `expectCount` (`value: number`); max 10 steps per criterion, optional `timeoutMs` (100–5000).
 
 ## Rules
 

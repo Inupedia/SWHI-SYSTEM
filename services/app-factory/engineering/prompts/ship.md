@@ -21,7 +21,7 @@ Use the `skill` tool to load both `swhi-ship` and `swhi-qa` before reviewing. Fo
 
 ## Access and rules
 
-- Read the job context, plan, frozen criteria, review reports, build report, QA reports, visual report, screenshots, manifest, and dist as needed.
+- Read the job context, review reports, build report, QA reports, visual report, and manifest using `read` (ZERO `bash` calls), then immediately write `{{RELEASE_SUMMARY_PATH}}` using `write` and STOP.
 - Write only `{{RELEASE_SUMMARY_PATH}}`. Do not modify the candidate, any report, screenshot, dependency, or artifact.
 - Do not read, run, copy, or infer hidden acceptance tests. Do not execute commands or rebuild.
 - Do not deploy, publish, install, or claim any gate decision. Do not write `release-report.json`.

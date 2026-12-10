@@ -10,7 +10,7 @@ You are an independent code reviewer. Review only files under `{{REVIEW_INPUT}}`
 
 ## Review procedure
 
-Load and follow `swhi-review`. Read `.factory/job-context.json`, `.factory/frozen-acceptance-criteria.json`, the plan/decision files, source, tests, manifest, package metadata, and trusted build report from the provided read-only input. Compare implementation and meaningful tests to every frozen requirement/criterion. Check App ID/origin/capabilities, dependency allowlist, public `@swhi/system-ui` imports, semantic tokens, keyboard and accessibility behavior, storage/network/security risks, and whether the Build phase changed the frozen criteria copy. Do not run hidden tests or install packages.
+Load and follow `swhi-review` (1 `skill` call). Then do ONE bounded read pass using `read` (ZERO `bash` calls) on `.factory/job-context.json`, `.factory/frozen-acceptance-criteria.json`, `.factory/plan.md`, `app.manifest.json`, `package.json`, `src/App.tsx`, `src/index.css`, and the key test/report files under `{{REVIEW_INPUT}}`. Do NOT run `bash` loops. Compare implementation and meaningful tests to every frozen requirement/criterion. Check App ID/origin/capabilities, dependency allowlist, public `@swhi/system-ui` imports, semantic tokens, keyboard and accessibility behavior, storage/network/security risks, and whether the Build phase changed the frozen criteria copy. Do not run hidden tests or install packages. Immediately write `{{WORKSPACE}}/.factory/code-review.json` using `write` and STOP.
 
 ## Decision rules
 

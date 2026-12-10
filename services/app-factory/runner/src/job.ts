@@ -131,7 +131,6 @@ export class JobRuntime {
   private usage: UsageSummary = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };
   private readonly usageBudget: LiveUsageBudget;
   private readonly skillsUsed = new Set<string>();
-  private sessionId: string | null = null;
   private designSessionId: string | null = null;
   private buildSessionId: string | null = null;
   private shipSessionId: string | null = null;
@@ -590,7 +589,7 @@ export class JobRuntime {
         `- src/App.tsx and src/index.css: implement the runnable React/system-ui app here; Build will continue in these same files. Do not create a parallel HTML/CSS/JS app.\n` +
         `Do not include business requirements unrelated to the frozen request. Do not hardcode acceptance IDs for another app. Verify JSON parses and remove all FACTORY:TODO markers.`;
       await this.runAgentPhase(prompt, {
-        sessionId: this.sessionId,
+        sessionId: this.designSessionId,
         phase: 'design',
         label: 'design-artifact-write',
       });
@@ -608,7 +607,6 @@ export class JobRuntime {
       phase: 'design',
       label: 'design',
     });
-    this.sessionId = design.sessionId;
     this.designSessionId = design.sessionId;
 
     await this.forceDesignArtifacts();
@@ -636,7 +634,7 @@ export class JobRuntime {
         validation.issues.map((issue) => `- ${issue}`).join('\n') +
         `\nWrite the files first, then verify they parse and finish.`;
       await this.runAgentPhase(reworkPrompt, {
-        sessionId: this.sessionId,
+        sessionId: this.designSessionId,
         phase: 'design',
         label: 'design-rework',
       });
@@ -666,7 +664,7 @@ export class JobRuntime {
         'An independent design reviewer rejected the current design. Address every blocker and major finding in the plan, criteria, decisions, or the same src/App.tsx and src/index.css UI. Do not add requirements beyond the frozen user request.\n' +
         review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n');
       await this.runAgentPhase(fixPrompt, {
-        sessionId: this.sessionId,
+        sessionId: this.designSessionId,
         phase: 'design',
         label: 'design-review-rework',
       });
@@ -897,7 +895,7 @@ export class JobRuntime {
         `app.manifest.json must keep id=${this.spec.appId}, version=${this.spec.version}, and allowedOrigins=["${this.spec.officialOrigin}"]. Remove all template placeholders.\n` +
         `Do not add dependencies. Write the files, run the workspace unit tests and production build, then reply briefly.`;
       await this.runAgentPhase(prompt, {
-        sessionId: this.sessionId,
+        sessionId: this.buildSessionId,
         phase: 'build',
         label: 'build-artifact-write',
         roPaths: [this.frozenCriteriaPath()],
@@ -913,7 +911,7 @@ export class JobRuntime {
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'build' };
     const prompt = (await renderPrompt('build.md', buildVariables(context))) + executionContext(context);
     let run = await this.runAgentPhase(prompt, {
-      sessionId: this.sessionId,
+      sessionId: null,
       phase: 'build',
       label: 'build',
       roPaths: [this.frozenCriteriaPath()],
@@ -950,7 +948,7 @@ export class JobRuntime {
       run = await this.runAgentPhase(
         `The trusted build checks failed. Fix the source and tests, then finish.\n` +
           issues.map((issue) => `- ${issue}`).join('\n'),
-        { sessionId: this.sessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: this.buildSessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
@@ -994,7 +992,7 @@ export class JobRuntime {
       await this.runAgentPhase(
         'An independent code reviewer rejected the implementation. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n' +
           review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
-        { sessionId: this.sessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: this.buildSessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);

@@ -8,11 +8,13 @@ import { StandardDataWidgetView } from './WidgetRenderers';
 export interface ProviderBackedWidgetViewProps {
   definition: WidgetDefinition;
   onAction?: (appId: string, route: string) => void;
+  preview?: boolean;
 }
 
 export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> = ({
   definition,
   onAction,
+  preview = false,
 }) => {
   const workspace = useWorkspace();
   const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
@@ -63,7 +65,7 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
         }
       } finally {
         running = false;
-        if (isCurrent()) {
+        if (!preview && isCurrent()) {
           timer = window.setTimeout(() => { void fetchData(); }, Math.max(15_000, refreshIntervalMs ?? 60_000));
         }
       }
@@ -77,7 +79,7 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [authenticated, cacheKey, id, refreshIntervalMs, rendererKind, sessionEpoch, source, workspace]);
+  }, [authenticated, cacheKey, id, preview, refreshIntervalMs, rendererKind, sessionEpoch, source, workspace]);
 
   if (!authenticated) return null;
   const current = result?.key === cacheKey ? result : undefined;
