@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      'infra/app-factory/ms-playwright/**',
       // Independent-origin S01 app maintains its own oxlint + TypeScript 7 toolchain
       'apps/production-management/**',
       // Repo-external App Factory runtime state, tool caches and generated apps
@@ -63,6 +64,14 @@ export default tseslint.config(
   // Node scripts and config files
   {
     files: ['scripts/**/*.{js,mjs,ts}', '*.config.{js,mjs,ts}', 'apps/*/vite.config.ts', 'examples/*/vite.config.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  {
+    files: ['services/app-factory/**/*.{cjs,js,mjs}', 'tests/**/*.{cjs,js,mjs}'],
     languageOptions: {
       globals: {
         ...globals.node,

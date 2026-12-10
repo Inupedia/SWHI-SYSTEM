@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -37,26 +38,47 @@ static struct landlock_path_beneath_attr path_attr;
 static int add_path(int ruleset_fd, const char *path, uint64_t access) {
   if (path == NULL || path[0] == '\0') return 0;
   int fd = open(path, O_PATH | O_CLOEXEC);
-  if (fd < 0) return 0; // optional path; the allowlist simply omits it
+  if (fd < 0) {
+    fprintf(stderr, "landlock: required allowlist path unavailable: %s: %s\n", path,
+            strerror(errno));
+    return -1;
+  }
+  struct stat path_stat;
+  if (fstat(fd, &path_stat) != 0) {
+    fprintf(stderr, "landlock: cannot inspect allowlist path: %s: %s\n", path,
+            strerror(errno));
+    close(fd);
+    return -1;
+  }
+  // READ_DIR is valid only for directories. Trusted evidence often grants
+  // access to one immutable file, which must not make the whole directory
+  // readable just to satisfy the Landlock rule type.
+  if (!S_ISDIR(path_stat.st_mode)) access &= ~FS_READ_DIR;
   path_attr.allowed_access = access;
   path_attr.parent_fd = fd;
   int rc = (int)syscall(SYS_landlock_add_rule, ruleset_fd, LANDLOCK_RULE_PATH_BENEATH,
                         &path_attr, 0);
+  if (rc != 0) {
+    fprintf(stderr, "landlock: cannot allow path %s: %s\n", path, strerror(errno));
+  }
   close(fd);
   return rc;
 }
 
-static void add_list(int ruleset_fd, const char *list, uint64_t access) {
+static int add_list(int ruleset_fd, const char *list, uint64_t access) {
   char *copy = strdup(list == NULL ? "" : list);
-  if (copy == NULL) return;
+  if (copy == NULL) return -1;
+  int status = 0;
   char *save = NULL;
   for (char *part = strtok_r(copy, ":", &save); part != NULL;
        part = strtok_r(NULL, ":", &save)) {
     if (add_path(ruleset_fd, part, access) != 0) {
-      fprintf(stderr, "landlock: cannot allow %s: %s\n", part, strerror(errno));
+      status = -1;
+      break;
     }
   }
   free(copy);
+  return status;
 }
 
 int main(int argc, char **argv) {
@@ -91,9 +113,11 @@ int main(int argc, char **argv) {
   if (abi >= 2) rw |= FS_REFER;
   if (abi >= 3) rw |= FS_TRUNCATE;
 
-  add_list(ruleset_fd, getenv("FACTORY_LANDLOCK_RO"), ro);
-  add_list(ruleset_fd, getenv("FACTORY_LANDLOCK_RW"), rw);
-  add_path(ruleset_fd, "/tmp", rw);
+  if (add_list(ruleset_fd, getenv("FACTORY_LANDLOCK_RO"), ro) != 0 ||
+      add_list(ruleset_fd, getenv("FACTORY_LANDLOCK_RW"), rw) != 0) {
+    close(ruleset_fd);
+    return 126;
+  }
 
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
     fprintf(stderr, "landlock-exec: no_new_privs failed: %s\n", strerror(errno));

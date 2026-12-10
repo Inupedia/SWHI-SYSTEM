@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import type { AcceptanceCriteria, RunnerCompletion, RunnerStageResult } from '@swhi/app-factory-contracts';
+import { AcceptanceCriteriaSchema } from '@swhi/app-factory-contracts';
+import { evaluateCompletion, type CompletionEvaluationInput } from '../../src/verification/gates.js';
+
+const jobId = '11111111-1111-4111-8111-111111111111';
+const requirementSha256 = 'a'.repeat(64);
+const templateSha256 = 'b'.repeat(64);
+const frozenCriteriaSha256 = 'c'.repeat(64);
+const distSha256 = 'd'.repeat(64);
+const timestamp = '2026-12-10T00:00:00.000Z';
+
+function criteria(requirementHash = requirementSha256): AcceptanceCriteria {
+  return AcceptanceCriteriaSchema.parse({
+    schemaVersion: 2,
+    jobId,
+    requirementSha256: requirementHash,
+    criteria: [{
+      id: 'APP-01',
+      statement: 'The requested action is available.',
+      requirementRefs: ['REQ-01'],
+      severity: 'major',
+      verification: {
+        kind: 'browser',
+        steps: [{ action: 'expectVisible', target: { by: 'role', role: 'button', name: 'Save' } }],
+      },
+    }],
+  });
+}
+
+function input(acceptanceCriteria: AcceptanceCriteria, overrides: Partial<CompletionEvaluationInput> = {}): CompletionEvaluationInput {
+  return {
+    jobId,
+    appId: 'factory.generated.example',
+    version: '1.0.0',
+    attempt: 1,
+    officialOrigin: 'https://example.swhi.local',
+    requirementSha256,
+    templateSha256,
+    manifestFromDisk: null,
+    manifestSha256FromDisk: '',
+    distSha256,
+    artifacts: [{ kind: 'acceptance_criteria', sha256: frozenCriteriaSha256 }],
+    acceptanceCriteria,
+    acceptanceCriteriaSha256: frozenCriteriaSha256,
+    ...overrides,
+  };
+}
+
+function completion(stages: RunnerStageResult[]): RunnerCompletion {
+  return {
+    jobId,
+    status: 'succeeded',
+    stages,
+    artifacts: [],
+    release: null,
+    build: null,
+    manifest: null,
+    usage: { modelCalls: 0, inputTokens: 0, outputTokens: 0, subagents: 0 },
+    error: null,
+  } as unknown as RunnerCompletion;
+}
+
+describe('App Factory completion evidence binding', () => {
+  it('rejects a frozen criteria artifact bound to a different requirement hash', () => {
+    const frozen = criteria('e'.repeat(64));
+    const designReview = {
+      schemaVersion: 1,
+      jobId,
+      stage: 'design',
+      attempt: 1,
+      producer: 'dsh-reviewer',
+      startedAt: timestamp,
+      finishedAt: timestamp,
+      inputs: {
+        requirementSha256,
+        templateSha256,
+        sourceSha256: null,
+        manifestSha256: null,
+        artifactSha256: null,
+      },
+      gates: [{ id: 'REQ-01', status: 'pass' }],
+      decision: 'pass',
+      artifacts: [],
+      reviewer: {
+        kind: 'design',
+        sessionId: 'reviewer-session-1',
+        parentSessionId: null,
+        independent: true,
+        model: 'test-model',
+      },
+      findings: [],
+      supplementalCriteria: [],
+    };
+    const designStage = {
+      stage: 'design',
+      decision: 'pass',
+      gates: [{ id: 'DESIGN-REVIEW', status: 'pass' }],
+      evidence: [],
+      artifacts: [],
+      reports: { designReview, frozenCriteriaSha256 },
+      attempts: 1,
+      reworkReasons: [],
+    } as unknown as RunnerStageResult;
+
+    const evaluation = evaluateCompletion(completion([designStage]), input(frozen));
+
+    expect(evaluation.decision).toBe('rejected');
+    expect(evaluation.reasons).toContain('冻结验收标准需求摘要与服务端不一致');
+  });
+
+  it('rejects Chromium and WebKit QA reports that do not bind to the trusted dist digest', () => {
+    const frozen = criteria();
+    const makeReport = (engine: 'chromium' | 'webkit') => ({
+      schemaVersion: 1,
+      engine,
+      browserVersion: 'test',
+      viewport: { width: 960, height: 680, deviceScaleFactor: 1 },
+      origin: 'http://127.0.0.1:43121/',
+      version: '1.0.0',
+      artifactSha256: 'f'.repeat(64),
+      startedAt: timestamp,
+      finishedAt: timestamp,
+      results: [{ id: 'APP-01', title: 'Requested action', status: 'pass', durationMs: 1, detail: '' }],
+      passed: 1,
+      failed: 0,
+      skipped: 0,
+      screenshots: [],
+    });
+    const shipStage = {
+      stage: 'ship',
+      decision: 'pass',
+      gates: [],
+      evidence: [],
+      artifacts: [],
+      reports: { qaReports: [makeReport('chromium'), makeReport('webkit')] },
+      attempts: 1,
+      reworkReasons: [],
+    } as unknown as RunnerStageResult;
+
+    const evaluation = evaluateCompletion(completion([shipStage]), input(frozen));
+
+    expect(evaluation.decision).toBe('rejected');
+    expect(evaluation.reasons).toContain('chromium QA 报告未绑定可信 dist 摘要');
+    expect(evaluation.reasons).toContain('webkit QA 报告未绑定可信 dist 摘要');
+  });
+});

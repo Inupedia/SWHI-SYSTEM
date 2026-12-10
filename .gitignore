@@ -16,5 +16,13 @@ test-results/
 services/app-factory/engineering/templates/app-template/node_modules/
 services/app-factory/engineering/templates/app-template/dist/
 services/app-factory/engineering/templates/app-template/vendor/
+infra/app-factory/template/*
+!infra/app-factory/template/.gitkeep
+infra/app-factory/skills/*
+!infra/app-factory/skills/.gitkeep
+infra/app-factory/hidden-tests/*
+!infra/app-factory/hidden-tests/.gitkeep
+infra/app-factory/distribution/*
+!infra/app-factory/distribution/.gitkeep
 infra/app-factory/ms-playwright/
 .pnpm-store/

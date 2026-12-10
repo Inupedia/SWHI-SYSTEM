@@ -10,7 +10,7 @@ await writeFile(path.join(workspace, 'package.json'), JSON.stringify({ dependenc
 await writeFile(path.join(workspace, 'src/App.tsx'), "import { Button } from 'antd';\nexport default function App(){return <Button/>}\n");
 await writeFile(path.join(workspace, 'tests/smoke.test.ts'), "import { test } from 'vitest';\ntest('x',()=>{});\n");
 const spec = { appId: 'factory.generated.neg01', version: '0.1.0', officialOrigin: 'http://127.0.0.1:3110' };
-const result = await staticValidateBuild(workspace, spec);
+const result = await staticValidateBuild(workspace, spec, path.resolve('DESIGN.md'));
 const failed = result.gates.some((gate) => gate.status === 'fail');
 const flagged = result.issues.some((issue) => issue.includes('未批准的运行时依赖：antd'));
 console.log(JSON.stringify({ ok: failed && flagged, issues: result.issues.slice(0, 5) }, null, 2));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SDK dshBin shim: start the real DSH runtime under the Landlock exec helper.
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { spawn } = require('node:child_process');
-const path = require('node:path');
 
 const real = process.env.FACTORY_REAL_DSH_BIN || '/app/node_modules/@deepseek-ai/dsh/lib/bin.js';
 const helper = process.env.FACTORY_LANDLOCK_EXEC || '/usr/local/bin/landlock-exec';

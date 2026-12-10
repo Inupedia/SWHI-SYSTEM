@@ -199,7 +199,7 @@ export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSna
         },
     usage: parsedUsage.success
       ? parsedUsage.data
-      : { modelCalls: 0, inputTokens: 0, outputTokens: 0, subagents: 0, startedAt: null, finishedAt: null, durationMs: null },
+      : { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0, startedAt: null, finishedAt: null, durationMs: null },
     preview,
     candidateVersion: job.candidate_version,
     error: parsedError.success ? parsedError.data : null,

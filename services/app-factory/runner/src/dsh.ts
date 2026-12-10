@@ -2,6 +2,7 @@ import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type { SdkPromptContentBlock } from '@deepseek-ai/dsh-sdk-client';
 import type { UsageSummary } from './types.js';
+import { readModelUsageDelta } from './usage-budget.js';
 
 export interface AgentUsage extends UsageSummary {
   skillsUsed: string[];
@@ -26,6 +27,7 @@ export interface RunAgentOptions {
   /** Per-job HOME/TMPDIR and Landlock allowlist. */
   jobHome?: string;
   rwPaths?: string[];
+  roPaths?: string[];
   dshBin?: string;
 }
 
@@ -44,7 +46,9 @@ export class AgentAbortedError extends Error {
   }
 }
 
-const LANDLOCK_RO = '/app:/opt:/usr:/lib:/lib64:/bin:/sbin:/etc:/dev:/proc:/sys:/run';
+// The DSH process owns the provider key. Keep procfs inaccessible so same-UID
+// sessions cannot recover another process's environment or file descriptors.
+export const DSH_LANDLOCK_READ_ROOTS = ['/app', '/usr', '/lib', '/bin', '/sbin', '/etc', '/dev', '/sys', '/ms-playwright'] as const;
 
 function childEnv(apiKey: string, options: RunAgentOptions): NodeJS.ProcessEnv {
   const home = options.jobHome ?? process.env.HOME ?? '/tmp';
@@ -60,7 +64,7 @@ function childEnv(apiKey: string, options: RunAgentOptions): NodeJS.ProcessEnv {
     FACTORY_REAL_DSH_BIN:
       process.env.FACTORY_REAL_DSH_BIN ?? '/app/node_modules/@deepseek-ai/dsh/lib/bin.js',
     FACTORY_LANDLOCK_EXEC: process.env.FACTORY_LANDLOCK_EXEC ?? '/usr/local/bin/landlock-exec',
-    FACTORY_LANDLOCK_RO: LANDLOCK_RO,
+    FACTORY_LANDLOCK_RO: [...DSH_LANDLOCK_READ_ROOTS, ...(options.roPaths ?? [])].join(':'),
     FACTORY_LANDLOCK_RW: (options.rwPaths ?? []).join(':'),
   };
 }
@@ -70,12 +74,14 @@ function extractUsage(notifications: HarnessNotification[]): AgentUsage {
     modelCalls: 0,
     inputTokens: 0,
     outputTokens: 0,
+    totalTokens: 0,
     subagents: 0,
     skillsUsed: [],
     subagentSessions: [],
     toolCalls: 0,
   };
   const skills = new Set<string>();
+  const pendingSkillCalls = new Map<string, string>();
   for (const notification of notifications) {
     if (notification.method === 'subagent.started') {
       usage.subagents += 1;
@@ -88,27 +94,81 @@ function extractUsage(notifications: HarnessNotification[]): AgentUsage {
       | { type?: string; data?: Record<string, unknown> }
       | undefined;
     if (!event?.type) continue;
-    if (event.type === 'assistant/message') {
-      const eventUsage = (event.data?.usage ?? (event.data?.message as
-        | { usage?: { inputTokens?: number; outputTokens?: number } }
-        | undefined)?.usage) as
-        | { inputTokens?: number; outputTokens?: number }
-        | undefined;
-      if (eventUsage) {
-        usage.modelCalls += 1;
-        usage.inputTokens += Number(eventUsage.inputTokens ?? 0);
-        usage.outputTokens += Number(eventUsage.outputTokens ?? 0);
-      }
-    } else if (event.type === 'tool/call') {
+    const modelDelta = readModelUsageDelta(notification);
+    if (modelDelta) {
+      usage.modelCalls += modelDelta.modelCalls;
+      usage.inputTokens += modelDelta.inputTokens;
+      usage.outputTokens += modelDelta.outputTokens;
+      usage.totalTokens += modelDelta.totalTokens;
+    }
+    if (event.type === 'tool/call') {
       usage.toolCalls += 1;
       const name = event.data?.name;
       if (name === 'skill') {
         try {
           const args = JSON.parse(String(event.data?.arguments ?? '{}')) as { name?: string };
-          if (args.name) skills.add(args.name);
+          const callId = typeof event.data?.callId === 'string' ? event.data.callId : '';
+          if (args.name && callId) pendingSkillCalls.set(callId, args.name);
         } catch {
           // ignore malformed tool args
         }
+      }
+    } else if (event.type === 'tool/result') {
+      const message = event.data?.message as
+        | { toolCallId?: unknown; source?: { callId?: unknown }; isError?: unknown; content?: unknown }
+        | undefined;
+      if (!message) continue;
+      const callId =
+        typeof message.toolCallId === 'string'
+          ? message.toolCallId
+          : typeof message.source?.callId === 'string'
+            ? message.source.callId
+            : '';
+      const requestedName = pendingSkillCalls.get(callId);
+      pendingSkillCalls.delete(callId);
+      if (!requestedName || message.isError === true || event.data?.error !== undefined) continue;
+      const content = Array.isArray(message.content)
+        ? message.content
+            .filter((block): block is { type: string; text: string } =>
+              Boolean(
+                block && typeof block === 'object' &&
+                (block as { type?: unknown }).type === 'text' &&
+                typeof (block as { text?: unknown }).text === 'string'
+              )
+            )
+            .map((block) => block.text)
+            .join('\n')
+        : '';
+      if (!/^[a-z0-9-]+$/.test(requestedName)) continue;
+      const bodyStart = content.indexOf('<skill_instructions>');
+      const bodyEnd = content.indexOf('</skill_instructions>', bodyStart + 20);
+      if (
+        content.includes(`<skill_content name="${requestedName}">`) &&
+        bodyStart >= 0 && bodyEnd > bodyStart + 20
+      ) skills.add(requestedName);
+    } else if (event.type === 'user/message') {
+      const message = event.data?.message as
+        | { source?: { kind?: unknown; name?: unknown; form?: unknown }; content?: unknown }
+        | undefined;
+      if (!message) continue;
+      const source = message.source;
+      if (!source) continue;
+      const skillName = typeof source.name === 'string' ? source.name : '';
+      if (
+        source.kind === 'skill-invocation' &&
+        source.form === 'instructions' &&
+        /^[a-z0-9-]+$/.test(skillName) &&
+        Array.isArray(message.content) &&
+        message.content.some((block) =>
+          Boolean(
+            block && typeof block === 'object' &&
+            (block as { type?: unknown }).type === 'text' &&
+            typeof (block as { text?: unknown }).text === 'string' &&
+            String((block as { text: string }).text).includes(`<skill_content name="${skillName}">`)
+          )
+        )
+      ) {
+        skills.add(skillName);
       }
     }
   }

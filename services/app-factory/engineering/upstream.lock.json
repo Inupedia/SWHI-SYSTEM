@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09",
-  "scope": "SWHI App Factory Engineering Preset (AF-S2/AF-S3)",
-  "evidence": "docs/app-factory/upstream.md (research snapshot 2026-12-09)",
+  "updatedAt": "2026-12-10",
+  "scope": "SWHI App Factory Engineering Workflow (AF-S8)",
+  "evidence": "docs/app-factory/upstream.md and upstream/integration-map.md (fixed source paths reviewed 2026-12-10)",
   "policy": {
-    "mode": "concepts-only",
+    "mode": "adapted-workflow",
     "upstreamSourceFilesCopied": false,
     "downloadedDuringPresetAuthoring": false,
-    "note": "The SWHI skills under engineering/skills/ are original prose written for this repository. Only publicly documented ideas (workflow shape, review discipline, traceability, risk-based test design) were adapted. No upstream file, prompt, CLI, installer, script, or asset is vendored, copied, or executed. Git entries record the fixed upstream commit used only as an idea reference.",
+    "note": "The SWHI skills and Runner gates are original implementations that adapt verified workflows from the fixed upstream revisions into Job-bound SWHI contracts. No upstream file, prompt, CLI, installer, script, or asset is vendored, copied, or executed. Concrete source paths and local integration points are listed in upstream/integration-map.md.",
     "license": "MIT (root licenses verified in the upstream research snapshot)"
   },
   "upstreams": [
@@ -23,8 +23,13 @@
       "license": "MIT",
       "licensePath": "LICENSE",
       "licenseNotes": "Root LICENSE includes trademark statements; no trademark asset is copied.",
-      "usage": "concepts-only",
-      "referencedPaths": ["skills/method/"],
+      "usage": "adapted-workflow",
+      "referencedPaths": [
+        "skills/method/bmad-agent-analyst/SKILL.md",
+        "skills/method/bmad-agent-pm/SKILL.md",
+        "skills/method/bmad-agent-architect/SKILL.md",
+        "skills/method/bmad-agent-ux-designer/SKILL.md"
+      ],
       "vendoredPaths": [],
       "copiedFiles": [],
       "adaptedInto": [
@@ -38,17 +43,18 @@
         },
         {
           "skill": "swhi-design",
-          "ideas": ["UX designer state/focus/interaction inventory"]
-        },
-        {
-          "skill": "swhi-build",
-          "ideas": ["implementation planning and reviewable build increments"]
-        },
-        {
-          "skill": "swhi-review",
-          "ideas": ["code-review findings with severity and evidence"]
+          "ideas": [
+            "UX designer state/focus/interaction inventory"
+          ]
         }
-      ]
+      ],
+      "sourceFileSha256": {
+        "skills/method/bmad-agent-analyst/SKILL.md": "37c02fd93c755c71aa246358452e61ce6fb045bbaf8af95880d0cd07a0bd0671",
+        "skills/method/bmad-agent-pm/SKILL.md": "e227278a1d6cc4fd4422d5c0889ba806b34291057e22504c02cab3fa8d345e4d",
+        "skills/method/bmad-agent-architect/SKILL.md": "61e1f67606b708916d55fd74648cd9e92a12111b446958bfa3a31df527cea781",
+        "skills/method/bmad-agent-ux-designer/SKILL.md": "5ec694a458be766e58df45984aea2615f8cc0c29039c6b35cf310632135191da"
+      },
+      "licenseSha256": "0aa79baf6328b4a1e694ce10a12ffc36d7666554da128dff0e8fcda0fc536a66"
     },
     {
       "id": "superpowers",
@@ -62,33 +68,33 @@
       "license": "MIT",
       "licensePath": "LICENSE",
       "licenseNotes": "No installer, hook, or repeated workflow is imported.",
-      "usage": "concepts-only",
-      "referencedPaths": ["skills/"],
+      "usage": "adapted-workflow",
+      "referencedPaths": [
+        "skills/systematic-debugging/SKILL.md",
+        "skills/verification-before-completion/SKILL.md"
+      ],
       "vendoredPaths": [],
       "copiedFiles": [],
       "adaptedInto": [
         {
           "skill": "swhi-build",
           "ideas": [
-            "writing-plans risk ordering",
-            "test-driven-development",
             "systematic-debugging: reproduce before fixing",
             "verification-before-completion"
           ]
         },
         {
-          "skill": "swhi-review",
-          "ideas": [
-            "spec conformance review before quality review",
-            "independent reviewer subagent",
-            "fail-closed gates"
-          ]
-        },
-        {
           "skill": "swhi-ship",
-          "ideas": ["verification-before-completion checklist"]
+          "ideas": [
+            "verification-before-completion checklist"
+          ]
         }
-      ]
+      ],
+      "sourceFileSha256": {
+        "skills/systematic-debugging/SKILL.md": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202",
+        "skills/verification-before-completion/SKILL.md": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+      },
+      "licenseSha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
     },
     {
       "id": "gstack",
@@ -102,24 +108,44 @@
       "license": "MIT",
       "licensePath": "LICENSE",
       "licenseNotes": "The tree contains additional third-party licenses; no file is imported. Aside, cookie import, auto-commit, and installer behavior are excluded.",
-      "usage": "concepts-only",
-      "referencedPaths": ["design-review/", "browse/", "qa-only/"],
+      "usage": "adapted-workflow",
+      "referencedPaths": [
+        "design-review/SKILL.md.tmpl",
+        "design-review/sections/build-loop.md.tmpl",
+        "design-review/sections/craft-audit.md.tmpl",
+        "qa-only/SKILL.md.tmpl"
+      ],
       "vendoredPaths": [],
       "copiedFiles": [],
       "adaptedInto": [
         {
           "skill": "swhi-design",
-          "ideas": ["design-review evidence framing", "visual hierarchy critique before build"]
+          "ideas": [
+            "design-review evidence framing",
+            "visual hierarchy critique before build"
+          ]
         },
         {
           "skill": "swhi-qa",
-          "ideas": ["real browser observation protocol", "screenshot-backed QA evidence"]
+          "ideas": [
+            "real browser observation protocol",
+            "screenshot-backed QA evidence"
+          ]
         },
         {
           "skill": "swhi-review",
-          "ideas": ["independent visual/design reviewer separation"]
+          "ideas": [
+            "independent visual/design reviewer separation"
+          ]
         }
-      ]
+      ],
+      "sourceFileSha256": {
+        "design-review/SKILL.md.tmpl": "e000df0d9336664254956b9f9dd5f8f6095b875fc74c8a0ce7cb8e3bc2d51452",
+        "design-review/sections/build-loop.md.tmpl": "5aad4a1e40eb62ed9c498ff14c502d6c9ce593bbddcfa613dea66f39943d84de",
+        "design-review/sections/craft-audit.md.tmpl": "0672e7e5a90a6a0a11457ea464df1bba22077f59d1967c63ee507b0839b5e3be",
+        "qa-only/SKILL.md.tmpl": "093e812b8891baede3ce56938657c505be4086fc798f9c02128dc051e31e0d3a"
+      },
+      "licenseSha256": "e56fbb5b3d95756f3fa1cfefa24732ec79f18ece1ad08a4e79e00df57e8b198c"
     },
     {
       "id": "bmad-tea",
@@ -133,24 +159,40 @@
       "license": "MIT",
       "licensePath": "LICENSE",
       "licenseNotes": "Root LICENSE includes trademark statements; no module is loaded.",
-      "usage": "concepts-only",
-      "referencedPaths": ["skills/"],
+      "usage": "adapted-workflow",
+      "referencedPaths": [
+        "skills/bmad-tea-test-design/SKILL.md",
+        "skills/bmad-tea-test-design/steps-c/step-03-risk-and-testability.md",
+        "skills/bmad-tea-test-design/steps-c/step-04-coverage-plan.md"
+      ],
       "vendoredPaths": [],
       "copiedFiles": [],
       "adaptedInto": [
         {
+          "skill": "swhi-plan",
+          "ideas": [
+            "risk/testability review and coverage planning"
+          ]
+        },
+        {
           "skill": "swhi-qa",
           "ideas": [
-            "bmad-tea-test-design: risk-based coverage and priority",
-            "bmad-tea-test-review: test quality review",
-            "bmad-tea-trace: requirement-to-test traceability"
+            "risk-based browser coverage and REQ-to-test trace"
           ]
         },
         {
           "skill": "swhi-review",
-          "ideas": ["coverage and trace review before quality sign-off"]
+          "ideas": [
+            "coverage and trace review before sign-off"
+          ]
         }
-      ]
+      ],
+      "sourceFileSha256": {
+        "skills/bmad-tea-test-design/SKILL.md": "173bd4faad9e714df65da8173fc7a41b361e1475418bd33628146e51bb25595e",
+        "skills/bmad-tea-test-design/steps-c/step-03-risk-and-testability.md": "4c005881d67ea8c9ae6296d7ed57182afdfda355cad43698e1dbac192ab76759",
+        "skills/bmad-tea-test-design/steps-c/step-04-coverage-plan.md": "58a59cd3027cad1b78a1af2c6bb1ae3f597ead447c3f7ff5229c8c6aab28c6b8"
+      },
+      "licenseSha256": "d63b6198ba078d9494407eb94e2d86adf6350195301bb5ded4ba24e36bce8b55"
     },
     {
       "id": "github-spec-kit",
@@ -164,8 +206,10 @@
       "license": "MIT",
       "licensePath": "LICENSE",
       "licenseNotes": "No constitution, CLI, workflow, or template file is copied.",
-      "usage": "concepts-only",
-      "referencedPaths": ["templates/spec-template.md"],
+      "usage": "adapted-workflow",
+      "referencedPaths": [
+        "templates/spec-template.md"
+      ],
       "vendoredPaths": [],
       "copiedFiles": [],
       "adaptedInto": [
@@ -179,9 +223,15 @@
         },
         {
           "skill": "swhi-qa",
-          "ideas": ["acceptance trace identifiers"]
+          "ideas": [
+            "acceptance trace identifiers"
+          ]
         }
-      ]
+      ],
+      "sourceFileSha256": {
+        "templates/spec-template.md": "3945437fc35cd30a5b2bf7beea680337c3516826d3efa5a6b92c4a7eca1ba28e"
+      },
+      "licenseSha256": "2510b446bc1f0cf9702453075d20cd88631e20e5642658edb7325d9c1eb534f7"
     }
   ],
   "npmPackages": [
@@ -243,54 +293,147 @@
       "skill": "swhi-plan",
       "path": "engineering/skills/swhi-plan/SKILL.md",
       "derivations": [
-        { "upstream": "bmad-method", "ideas": ["requirement decomposition", "PRD and architecture artifacts"] },
-        { "upstream": "github-spec-kit", "ideas": ["requirement-to-acceptance traceability"] }
+        {
+          "upstream": "bmad-method",
+          "ideas": [
+            "requirement decomposition",
+            "PRD and architecture artifacts"
+          ]
+        },
+        {
+          "upstream": "github-spec-kit",
+          "ideas": [
+            "prioritized independent scenarios",
+            "requirement-to-acceptance traceability"
+          ]
+        },
+        {
+          "upstream": "bmad-tea",
+          "ideas": [
+            "risk/testability review",
+            "coverage planning"
+          ]
+        }
       ],
+      "localFiles": [
+        "services/app-factory/engineering/skills/swhi-plan/SKILL.md"
+      ],
+      "executionEvidence": "Successful DSH skill-tool results are captured by runner/src/dsh.ts; design gate AF-05 requires swhi-plan. Real capability-call result is recorded by AF-S8 validation.",
+      "actualCapabilityCall": "BLOCKED pending authorized real DSH run",
       "copiedFiles": []
     },
     {
       "skill": "swhi-design",
       "path": "engineering/skills/swhi-design/SKILL.md",
       "derivations": [
-        { "upstream": "bmad-method", "ideas": ["UX designer inventory"] },
-        { "upstream": "gstack", "ideas": ["design-review framing"] }
+        {
+          "upstream": "bmad-method",
+          "ideas": [
+            "UX designer inventory"
+          ]
+        },
+        {
+          "upstream": "gstack",
+          "ideas": [
+            "design-review framing"
+          ]
+        }
       ],
+      "localFiles": [
+        "services/app-factory/engineering/skills/swhi-design/SKILL.md",
+        "services/app-factory/runner/src/validate.ts"
+      ],
+      "executionEvidence": "Successful DSH skill-tool result is captured by runner/src/dsh.ts; design gate AF-05 requires swhi-design. Real capability-call result is recorded by AF-S8 validation.",
+      "actualCapabilityCall": "BLOCKED pending authorized real DSH run",
       "copiedFiles": []
     },
     {
       "skill": "swhi-build",
       "path": "engineering/skills/swhi-build/SKILL.md",
       "derivations": [
-        { "upstream": "superpowers", "ideas": ["TDD", "systematic debugging", "verification-before-completion"] },
-        { "upstream": "bmad-method", "ideas": ["implementation planning"] }
+        {
+          "upstream": "superpowers",
+          "ideas": [
+            "systematic debugging",
+            "verification-before-completion"
+          ]
+        }
       ],
+      "localFiles": [
+        "services/app-factory/engineering/skills/swhi-build/SKILL.md",
+        "services/app-factory/runner/src/build.ts"
+      ],
+      "executionEvidence": "Successful DSH skill-tool result is captured by runner/src/dsh.ts; build gate AF-15 requires swhi-build. Real capability-call result is recorded by AF-S8 validation.",
+      "actualCapabilityCall": "BLOCKED pending authorized real DSH run",
       "copiedFiles": []
     },
     {
       "skill": "swhi-review",
       "path": "engineering/skills/swhi-review/SKILL.md",
       "derivations": [
-        { "upstream": "superpowers", "ideas": ["spec/quality two-stage review"] },
-        { "upstream": "bmad-method", "ideas": ["code-review findings"] },
-        { "upstream": "bmad-tea", "ideas": ["trace and coverage review"] }
+        {
+          "upstream": "bmad-tea",
+          "ideas": [
+            "trace and coverage review"
+          ]
+        },
+        {
+          "upstream": "gstack",
+          "ideas": [
+            "screenshot evidence discipline"
+          ]
+        }
       ],
+      "localFiles": [
+        "services/app-factory/engineering/skills/swhi-review/SKILL.md",
+        "services/app-factory/runner/src/job.ts"
+      ],
+      "executionEvidence": "Successful DSH skill-tool result is captured by runner/src/dsh.ts; design/code review gates and VIS-01 require successful reviewer skill use. Real capability-call result is recorded by AF-S8 validation.",
+      "actualCapabilityCall": "BLOCKED pending authorized real DSH run",
       "copiedFiles": []
     },
     {
       "skill": "swhi-qa",
       "path": "engineering/skills/swhi-qa/SKILL.md",
       "derivations": [
-        { "upstream": "gstack", "ideas": ["browser evidence protocol"] },
-        { "upstream": "bmad-tea", "ideas": ["risk-based test design", "test review", "traceability"] }
+        {
+          "upstream": "gstack",
+          "ideas": [
+            "browser evidence protocol"
+          ]
+        },
+        {
+          "upstream": "bmad-tea",
+          "ideas": [
+            "risk-based coverage",
+            "traceability"
+          ]
+        }
       ],
+      "localFiles": [
+        "services/app-factory/engineering/skills/swhi-qa/SKILL.md",
+        "services/app-factory/runner/src/qa.ts"
+      ],
+      "executionEvidence": "Successful DSH skill-tool result is captured by runner/src/dsh.ts and required at SHIP-EVIDENCE; trusted QA execution is recorded in Chromium/WebKit reports.",
+      "actualCapabilityCall": "BLOCKED pending authorized real DSH run",
       "copiedFiles": []
     },
     {
       "skill": "swhi-ship",
       "path": "engineering/skills/swhi-ship/SKILL.md",
       "derivations": [
-        { "upstream": "superpowers", "ideas": ["verification-before-completion checklist"] }
+        {
+          "upstream": "superpowers",
+          "ideas": [
+            "verification-before-completion checklist"
+          ]
+        }
       ],
+      "localFiles": [
+        "services/app-factory/engineering/skills/swhi-ship/SKILL.md"
+      ],
+      "executionEvidence": "Successful DSH skill-tool result is captured by runner/src/dsh.ts and required at SHIP-EVIDENCE. Real capability-call result is recorded by AF-S8 validation.",
+      "actualCapabilityCall": "BLOCKED pending authorized real DSH run",
       "copiedFiles": []
     }
   ]

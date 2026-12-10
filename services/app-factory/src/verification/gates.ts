@@ -1,10 +1,12 @@
 import {
+  AcceptanceCriteriaSchema,
   BuildReportSchema,
   CodeReviewReportSchema,
   DesignReviewReportSchema,
   QaReportSchema,
   ReleaseReportSchema,
   VisualReportSchema,
+  type AcceptanceCriteria,
   type GateResult,
   type JobStage,
   type QaReport,
@@ -13,19 +15,17 @@ import {
 } from '@swhi/app-factory-contracts';
 import { AppManifestSchema, type AppManifest } from '@swhi/system-contracts';
 
-const CAL_IDS = Array.from({ length: 24 }, (_, index) => `CAL-${String(index + 1).padStart(2, '0')}`);
-const UI_IDS = Array.from({ length: 14 }, (_, index) => `UI-${String(index + 1).padStart(2, '0')}`);
-
 const REQUIRED_GATES: Record<JobStage, string[]> = {
-  design: ['AF-05', 'AF-07', 'AF-08', 'AC-01', 'UI-01', 'DESIGN-REVIEW'],
-  build: ['BUILD-01', 'BUILD-02', 'BUILD-03', 'BUILD-04', 'CODE-REVIEW'],
-  ship: ['VIS-01', 'CSP-01', 'SDK-01', 'AF-14'],
+  design: ['AF-05', 'AF-07', 'AF-08', 'AC-01', 'SYS-UI-01', 'DESIGN-REVIEW'],
+  build: ['AF-15', 'BUILD-01', 'BUILD-02', 'BUILD-03', 'BUILD-04', 'CODE-REVIEW'],
+  ship: ['VIS-01', 'CSP-01', 'SDK-01', 'AF-14', 'SHIP-STATIC', 'SHIP-EVIDENCE'],
 };
 
 export interface CompletionEvaluationInput {
   jobId: string;
   appId: string;
   version: string;
+  attempt: number;
   officialOrigin: string;
   requirementSha256: string;
   templateSha256: string;
@@ -33,6 +33,8 @@ export interface CompletionEvaluationInput {
   manifestSha256FromDisk: string;
   distSha256: string;
   artifacts: { kind: string; sha256: string }[];
+  acceptanceCriteria: AcceptanceCriteria | null;
+  acceptanceCriteriaSha256: string | null;
 }
 
 export interface CompletionEvaluation {
@@ -123,18 +125,49 @@ function collectQaReports(
   return reports;
 }
 
-function checkQaCoverage(reports: QaReport[], reasons: string[]): void {
+function checkQaCoverage(
+  reports: QaReport[],
+  criteria: AcceptanceCriteria | null,
+  input: CompletionEvaluationInput,
+  reasons: string[]
+): void {
+  if (!criteria) {
+    reasons.push('缺少服务端校验的冻结验收标准');
+    return;
+  }
   const engines = new Set(reports.map((report) => report.engine));
+  if (reports.length !== 2 || engines.size !== 2) {
+    reasons.push('QA 必须恰有一份 Chromium 和一份 WebKit 报告');
+  }
   for (const engine of ['chromium', 'webkit'] as const) {
     if (!engines.has(engine)) reasons.push(`缺少 ${engine} 浏览器验收报告`);
   }
   for (const report of reports) {
+    if (report.version !== input.version) reasons.push(`${report.engine} QA 报告版本与 Job 不一致`);
+    if (!input.distSha256 || report.artifactSha256 !== input.distSha256) {
+      reasons.push(`${report.engine} QA 报告未绑定可信 dist 摘要`);
+    }
+    try {
+      const origin = new URL(report.origin);
+      if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || origin.pathname !== '/') {
+        reasons.push(`${report.engine} QA origin 不是 Runner 本机隔离预览 origin`);
+      }
+    } catch {
+      reasons.push(`${report.engine} QA origin 非法`);
+    }
     if (report.failed > 0) reasons.push(`${report.engine} 有 ${report.failed} 项失败`);
     const statuses = new Map(report.results.map((result) => [result.id, result.status]));
-    for (const id of [...CAL_IDS, ...UI_IDS]) {
+    if (statuses.size !== report.results.length) reasons.push(`${report.engine} QA 报告含重复用例 ID`);
+    for (const id of criteria.criteria.map((criterion) => criterion.id)) {
       if (statuses.get(id) !== 'pass') {
         reasons.push(`${report.engine} 验收项 ${id} 未通过`);
       }
+    }
+    const passed = report.results.filter((result) => result.status === 'pass').length;
+    const failed = report.results.filter((result) => result.status === 'fail').length;
+    const skipped = report.results.filter((result) => result.status === 'skip').length;
+    if (passed !== report.passed || failed !== report.failed || skipped !== report.skipped) {
+      reasons.push(`${report.engine} QA 汇总计数与逐项结果不一致`);
     }
   }
 }
@@ -147,6 +180,29 @@ export function evaluateCompletion(
   const designStage = findStage(completion, 'design');
   const buildStage = findStage(completion, 'build');
   const shipStage = findStage(completion, 'ship');
+  if (completion.stages.filter((entry) => entry.stage === 'design').length !== 1) {
+    reasons.push('Design 阶段必须且只能有一份最终结果');
+  }
+  if (completion.stages.filter((entry) => entry.stage === 'build').length !== 1) {
+    reasons.push('Build 阶段必须且只能有一份最终结果');
+  }
+  if (completion.stages.filter((entry) => entry.stage === 'ship').length !== 1) {
+    reasons.push('Ship 阶段必须且只能有一份最终结果');
+  }
+
+  for (const stage of completion.stages) {
+    for (const evidence of stage.evidence) {
+      if (evidence.jobId !== input.jobId || evidence.stage !== stage.stage || evidence.attempt !== input.attempt) {
+        reasons.push(`${stage.stage} 阶段证据 Job/stage 绑定不一致`);
+      }
+      if (evidence.inputs.requirementSha256 !== input.requirementSha256) {
+        reasons.push(`${stage.stage} 阶段证据需求摘要与服务端不一致`);
+      }
+      if (evidence.inputs.templateSha256 !== input.templateSha256) {
+        reasons.push(`${stage.stage} 阶段证据模板摘要与服务端不一致`);
+      }
+    }
+  }
   if (!designStage) reasons.push('缺少 Design 阶段结果');
   if (!buildStage) reasons.push('缺少 Build 阶段结果');
   if (!shipStage) reasons.push('缺少 Ship 阶段结果');
@@ -166,8 +222,43 @@ export function evaluateCompletion(
       reasons.push('缺少独立设计审查报告');
     } else {
       reports.designReview = designReview.data;
+      if (designReview.data.jobId !== input.jobId || designReview.data.stage !== 'design' || designReview.data.attempt !== input.attempt) {
+        reasons.push('独立设计审查 Job/stage/attempt 绑定不一致');
+      }
+      if (
+        designReview.data.inputs.requirementSha256 !== input.requirementSha256 ||
+        designReview.data.inputs.templateSha256 !== input.templateSha256
+      ) {
+        reasons.push('独立设计审查需求或模板摘要与服务端不一致');
+      }
       if (designReview.data.decision !== 'pass') reasons.push('独立设计审查未通过');
       if (!designReview.data.reviewer.independent) reasons.push('设计审查不是独立会话');
+      if (designReview.data.gates.some((gate) => gate.status !== 'pass')) reasons.push('独立设计审查含未通过门禁');
+      if (designReview.data.findings.some((finding) => finding.severity === 'blocker' || finding.severity === 'major')) {
+        reasons.push('独立设计审查仍有 Major/Blocker 发现');
+      }
+      const criteriaArtifact = input.artifacts.find((artifact) => artifact.kind === 'acceptance_criteria');
+      if (!input.acceptanceCriteria || input.acceptanceCriteria.jobId !== input.jobId) {
+        reasons.push('冻结验收标准缺失或 Job ID 不匹配');
+      }
+      if (input.acceptanceCriteria?.requirementSha256 !== input.requirementSha256) {
+        reasons.push('冻结验收标准需求摘要与服务端不一致');
+      }
+      if (!criteriaArtifact || !input.acceptanceCriteriaSha256 || criteriaArtifact.sha256 !== input.acceptanceCriteriaSha256) {
+        reasons.push('冻结验收标准摘要未与 acceptance_criteria 产物绑定');
+      }
+      if (designStage.reports.frozenCriteriaSha256 !== input.acceptanceCriteriaSha256) {
+        reasons.push('Design 报告冻结摘要与服务端验收标准不一致');
+      }
+      for (const item of designReview.data.supplementalCriteria ?? []) {
+        const parsedCriterion = AcceptanceCriteriaSchema.shape.criteria.element.safeParse(item);
+        if (!parsedCriterion.success || !input.acceptanceCriteria?.criteria.some((criterion) =>
+          criterion.id === parsedCriterion.data.id && JSON.stringify(criterion) === JSON.stringify(parsedCriterion.data)
+        )) {
+          reasons.push('Reviewer 补充验收标准未被完整包含在冻结清单中');
+          break;
+        }
+      }
     }
   }
 
@@ -190,14 +281,27 @@ export function evaluateCompletion(
       reasons.push('缺少独立代码审查报告');
     } else {
       reports.codeReview = codeReview.data;
+      if (codeReview.data.jobId !== input.jobId || codeReview.data.stage !== 'build' || codeReview.data.attempt !== input.attempt) {
+        reasons.push('独立代码审查 Job/stage/attempt 绑定不一致');
+      }
+      if (
+        codeReview.data.inputs.requirementSha256 !== input.requirementSha256 ||
+        codeReview.data.inputs.templateSha256 !== input.templateSha256
+      ) {
+        reasons.push('独立代码审查需求或模板摘要与服务端不一致');
+      }
       if (codeReview.data.decision !== 'pass') reasons.push('独立代码审查未通过');
       if (!codeReview.data.reviewer.independent) reasons.push('代码审查不是独立会话');
+      if (codeReview.data.gates.some((gate) => gate.status !== 'pass')) reasons.push('独立代码审查含未通过门禁');
+      if (codeReview.data.findings.some((finding) => finding.severity === 'blocker' || finding.severity === 'major')) {
+        reasons.push('独立代码审查仍有 Major/Blocker 发现');
+      }
     }
   }
 
   if (shipStage) {
     qaReports = collectQaReports(shipStage, reasons);
-    checkQaCoverage(qaReports, reasons);
+    checkQaCoverage(qaReports, input.acceptanceCriteria, input, reasons);
     reports.qaReports = qaReports;
 
     const visual = VisualReportSchema.safeParse(shipStage.reports.visualReport);
@@ -206,7 +310,11 @@ export function evaluateCompletion(
     } else {
       reports.visualReport = visual.data;
       if (visual.data.verdict !== 'pass') reasons.push('视觉审查未通过');
-      if (visual.data.reviewer.viewedScreenshots.length < visual.data.screenshots.length) {
+      if (visual.data.findings.some((finding) => finding.severity === 'blocker' || finding.severity === 'major')) {
+        reasons.push('视觉审查仍有 Major/Blocker 发现');
+      }
+      const viewed = new Set(visual.data.reviewer.viewedScreenshots);
+      if (visual.data.screenshots.some((shot) => !viewed.has(shot.id))) {
         reasons.push('视觉审查未逐一查看全部截图');
       }
     }

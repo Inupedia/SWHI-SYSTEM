@@ -1,7 +1,7 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import type { GateResult, RunnerJobSpec } from './types.js';
+import { AcceptanceCriteriaSchema, type GateResult, type RunnerJobSpec } from './types.js';
 import { hashFile, writeJson } from './workspace.js';
 
 const FORBIDDEN_IMPORT =
@@ -96,6 +96,100 @@ async function listFiles(root: string, base = ''): Promise<string[]> {
   return result;
 }
 
+function hasSubstantiveDesignPolicy(markdown: string, titlePattern: RegExp): boolean {
+  const body = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '');
+  const headings = [...body.matchAll(/^##\s+(.+)$/gm)];
+  return headings.some((heading, index) => {
+    const title = heading[1] ?? '';
+    if (!titlePattern.test(title)) return false;
+    const start = heading.index ?? 0;
+    const end = headings[index + 1]?.index ?? body.length;
+    const section = body.slice(start, end);
+    return section.length >= 240 && /(?:^\|.*\|$|^[-*] |^\d+\. )/m.test(section) && /(?:\*\*|`)/.test(section);
+  });
+}
+
+async function sharedUiCompliance(
+  workspace: string,
+  referencesRoot: string
+): Promise<string[]> {
+  const issues: string[] = [];
+  const appPath = path.join(workspace, 'src/App.tsx');
+  const cssPath = path.join(workspace, 'src/index.css');
+  const app = await readFile(appPath, 'utf8').catch(() => '');
+  const sourceFiles = (await listFiles(workspace)).filter((file) => /^src\/.*\.(?:tsx|jsx)$/.test(file));
+  const sources = await Promise.all(sourceFiles.map(async (file) => [file, await readFile(path.join(workspace, file), 'utf8')] as const));
+  const css = await readFile(cssPath, 'utf8').catch(() => '');
+  const designRules = await readFile(path.join(referencesRoot, 'DESIGN.md'), 'utf8').catch(() => '');
+  const componentApi = await readFile(
+    path.join(workspace, 'vendor/@swhi/system-ui/src/index.ts'),
+    'utf8'
+  ).catch(() => '');
+  const hasSharedUiDeclaration = /^shared_package:\s*["']?@swhi\/system-ui["']?\s*$/m.test(designRules);
+  const designSections = [
+    /架构|architecture/i,
+    /排印|typography/i,
+    /控件|component/i,
+    /主题系统|theme system/i,
+    /新应用|integration/i,
+    /验证基线|validation/i,
+  ];
+  if (!hasSharedUiDeclaration || designSections.some((pattern) => !hasSubstantiveDesignPolicy(designRules, pattern))) {
+    issues.push('共享 DESIGN.md 缺少系统 UI、主题、排印、控件、应用接入或验证的实质规则章节');
+  }
+  if (app.length < 100 || app.includes('app-placeholder') || app.includes('等待生成')) {
+    issues.push('src/App.tsx 缺失或仍为模板占位内容');
+  }
+  const exported = new Set<string>();
+  for (const declaration of componentApi.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*['"]\.\/(?:ui|patterns)\/[^'"]+['"];?/g)) {
+    for (const specifier of declaration[1]!.split(',')) {
+      const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!match || specifier.trim().startsWith('type ')) continue;
+      exported.add(match[2] ?? match[1]!);
+    }
+  }
+  const usedComponents = new Set<string>();
+  for (const [sourcePath, source] of sources) {
+    for (const declaration of source.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
+    for (const specifier of declaration[1]!.split(',')) {
+      const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!match || specifier.trim().startsWith('type ')) continue;
+      const publicName = match[2] ?? match[1]!;
+      if (exported.has(match[1]!)) {
+        const localName = publicName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`<\\s*${localName}\\b|createElement\\(\\s*${localName}\\b`).test(source)) {
+          usedComponents.add(publicName);
+        }
+      }
+      else issues.push(`${sourcePath} 引入了 system-ui 未公开导出的 ${publicName}`);
+    }
+  }
+  }
+  if (usedComponents.size === 0) {
+    issues.push('App 源码没有渲染从真实 @swhi/system-ui 公共 barrel 导入的组件');
+  }
+  const appSources = sources.map(([, source]) => source).join('\n');
+  if (!/\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b/.test(appSources)) {
+    issues.push('App 未使用 DESIGN.md 定义的语义字阶');
+  }
+  if (!/@import\s+["']@swhi\/system-ui\/theme\.css["']\s*;/.test(css)) {
+    issues.push('src/index.css 未引入共享 system-ui theme.css');
+  }
+  if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(`${appSources}\n${css}`)) {
+    issues.push('App 源码含硬编码颜色，请使用 DESIGN.md 规定的语义 token');
+  }
+  if (/(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(css)) {
+    issues.push('src/index.css 重定义了平台全局主题 token');
+  }
+  if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
+    issues.push('App 未引用 DESIGN.md/system-ui 语义色或表面 token');
+  }
+  if (/(?:^|\/)@swhi\/system-ui\/(?!theme\.css)[^'"\s]+/.test(sources.map(([, source]) => source).join('\n'))) {
+    issues.push('App 只能从 @swhi/system-ui 公共 barrel 导入控件');
+  }
+  return issues;
+}
+
 export interface StaticValidation {
   gates: GateResult[];
   passed: boolean;
@@ -105,7 +199,8 @@ export interface StaticValidation {
 
 export async function validateDesign(
   workspace: string,
-  _spec: RunnerJobSpec
+  spec: RunnerJobSpec,
+  referencesRoot: string
 ): Promise<StaticValidation> {
   const issues: string[] = [];
   const gates: GateResult[] = [];
@@ -113,76 +208,53 @@ export async function validateDesign(
   const plan = await readFile(planPath, 'utf8').catch(() => '');
   const planOk =
     plan.length >= 500 &&
-    plan.includes('CAL-01') &&
-    plan.includes('UI-01') &&
-    plan.includes('验收') &&
+    /REQ-[A-Z0-9-]+/.test(plan) &&
+    /验收|acceptance/i.test(plan) &&
     !plan.includes('FACTORY:TODO');
   gates.push({
     id: 'AF-07',
     status: planOk ? 'pass' : 'fail',
-    detail: planOk ? 'plan.md 含需求追踪与验收映射' : 'plan.md 缺失或未关联验收 ID',
+    detail: planOk ? 'plan.md 含需求追踪与验收映射' : 'plan.md 缺失或未关联需求编号/验收标准',
     evidence: ['.factory/plan.md'],
   });
-  if (!planOk) issues.push('plan.md 缺失、过短或未关联 CAL/UI 验收 ID');
+  if (!planOk) issues.push('plan.md 缺失、过短或未关联 REQ-* 与动态验收标准');
 
   const criteriaPath = path.join(workspace, '.factory/acceptance-criteria.json');
-  let criteriaIds: string[] = [];
-  let criteriaComplete = false;
+  let criteriaParsed: ReturnType<typeof AcceptanceCriteriaSchema.safeParse> | null = null;
   try {
-    const raw = JSON.parse(await readFile(criteriaPath, 'utf8')) as { criteria?: unknown };
-    if (Array.isArray(raw.criteria)) {
-      const criteria = raw.criteria as Array<Record<string, unknown>>;
-      criteriaIds = criteria
-        .map((item) => item?.id)
-        .filter((id): id is string => typeof id === 'string');
-      criteriaComplete = criteria.every(
-        (item) =>
-          typeof item.statement === 'string' &&
-          !item.statement.includes('FACTORY:TODO') &&
-          typeof item.evidenceMethod === 'string' &&
-          !item.evidenceMethod.includes('FACTORY:TODO')
-      );
-    }
+    criteriaParsed = AcceptanceCriteriaSchema.safeParse(
+      JSON.parse(await readFile(criteriaPath, 'utf8'))
+    );
   } catch {
-    // handled below
+    criteriaParsed = null;
   }
-  const requiredIds = [
-    ...Array.from({ length: 24 }, (_, index) => `CAL-${String(index + 1).padStart(2, '0')}`),
-    ...Array.from({ length: 14 }, (_, index) => `UI-${String(index + 1).padStart(2, '0')}`),
-  ];
-  const missing = requiredIds.filter((id) => !criteriaIds.includes(id));
-  const criteriaOk = missing.length === 0 && criteriaComplete;
+  const criteria = criteriaParsed?.success ? criteriaParsed.data : null;
+  const criteriaRefs = criteria?.criteria.flatMap((criterion) => criterion.requirementRefs) ?? [];
+  const planReqs = new Set(plan.match(/REQ-[A-Z0-9-]+/g) ?? []);
+  const untracedRefs = [...new Set(criteriaRefs.filter((ref) => !planReqs.has(ref)))];
+  const criteriaOk = Boolean(
+    criteria &&
+      criteria.jobId === spec.jobId &&
+      criteria.requirementSha256 === spec.requirementSha256 &&
+      !criteria.criteria.some((criterion) => ['SYS-01', 'SYS-02', 'SYS-03', 'CSP-01', 'SDK-01', 'AF-14'].includes(criterion.id)) &&
+      untracedRefs.length === 0 &&
+      criteria.criteria.every((criterion) => !criterion.statement.includes('FACTORY:TODO'))
+  );
   gates.push({
     id: 'AC-01',
     status: criteriaOk ? 'pass' : 'fail',
     detail: criteriaOk
-      ? `验收标准覆盖 ${requiredIds.length} 个公开验收 ID`
-      : missing.length > 0
-        ? `验收标准缺少 ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? '…' : ''}`
-        : '验收标准仍含 FACTORY:TODO 占位内容',
+      ? `验收标准通过 schema 校验，含 ${criteria?.criteria.length ?? 0} 条需求追踪标准`
+      : !criteria
+        ? '验收标准 JSON 缺失或不符合 AcceptanceCriteriaSchema'
+        : criteria.jobId !== spec.jobId || criteria.requirementSha256 !== spec.requirementSha256
+          ? '验收标准未绑定当前 Job 与冻结需求摘要'
+          : untracedRefs.length > 0
+            ? `验收标准引用了计划中不存在的需求：${untracedRefs.slice(0, 6).join(', ')}`
+            : '验收标准仍含 FACTORY:TODO 占位内容',
     evidence: ['.factory/acceptance-criteria.json'],
   });
-  if (missing.length > 0) issues.push(`acceptance-criteria.json 缺少 ${missing.length} 个验收 ID`);
-  if (!criteriaComplete) issues.push('acceptance-criteria.json 仍有 FACTORY:TODO 占位内容');
-
-  const prototypePath = path.join(workspace, '.factory/prototype/index.html');
-  const prototypeInfo = await stat(prototypePath).catch(() => null);
-  const prototypeHtml = await readFile(prototypePath, 'utf8').catch(() => '');
-  const prototypeOk = Boolean(
-    prototypeInfo && prototypeInfo.size > 500 && !prototypeHtml.includes('FACTORY:TODO')
-  );
-  gates.push({
-    id: 'PROTOTYPE-01',
-    status: prototypeOk ? 'pass' : 'fail',
-    detail: prototypeOk
-      ? '原型 index.html 可独立打开'
-      : prototypeInfo
-        ? '原型仍是 FACTORY:TODO 骨架'
-        : '缺少可运行原型',
-    evidence: ['.factory/prototype/index.html'],
-  });
-  if (!prototypeInfo) issues.push('缺少 .factory/prototype/index.html');
-  else if (!prototypeOk) issues.push('原型仍是 FACTORY:TODO 骨架');
+  if (!criteriaOk) issues.push('acceptance-criteria.json 缺失、未绑定需求或与计划追踪不一致');
 
   const decisionsPath = path.join(workspace, '.factory/design-decisions.md');
   const decisions = await readFile(decisionsPath, 'utf8').catch(() => '');
@@ -195,21 +267,15 @@ export async function validateDesign(
   });
   if (!decisionsOk) issues.push('design-decisions.md 缺失或仍是 FACTORY:TODO 占位内容');
 
-  const sourceFiles = (await listFiles(workspace)).filter((file) =>
-    /\.(tsx?|jsx?|css|html)$/.test(file)
-  );
-  const skillsImported = (
-    await Promise.all(
-      sourceFiles.map(async (file) => (await readFile(path.join(workspace, file), 'utf8')).includes('@swhi/system-ui'))
-    )
-  ).some(Boolean);
+  const uiIssues = await sharedUiCompliance(workspace, referencesRoot);
+  const skillsImported = uiIssues.length === 0;
   gates.push({
-    id: 'UI-01',
+    id: 'SYS-UI-01',
     status: skillsImported ? 'pass' : 'fail',
-    detail: skillsImported ? '原型/源码复用 @swhi/system-ui' : '未引用 @swhi/system-ui',
-    evidence: ['.factory/prototype/index.html'],
+    detail: skillsImported ? 'React App 使用共享 system-ui 公共组件与语义 token' : uiIssues.slice(0, 4).join('；'),
+    evidence: ['src/App.tsx', 'src/index.css', 'vendor/@swhi/system-ui/src/index.ts', 'DESIGN.md'],
   });
-  if (!skillsImported) issues.push('没有引用 @swhi/system-ui');
+  issues.push(...uiIssues);
 
   return { gates, passed: gates.every((gate) => gate.status === 'pass'), issues, skillsImported };
 }
@@ -271,7 +337,8 @@ export async function prepareFormalManifest(
 
 export async function staticValidateBuild(
   workspace: string,
-  spec: RunnerJobSpec
+  spec: RunnerJobSpec,
+  referencesRoot: string
 ): Promise<StaticBuildValidation> {
   const issues: string[] = [];
   const gates: GateResult[] = [];
@@ -312,10 +379,9 @@ export async function staticValidateBuild(
     .filter((file) => !/^(vendor|dist|node_modules|\.factory)\//.test(file))
     .filter((file) => /\.(tsx?|jsx?|css|html)$/.test(file));
   if (files.length === 0) issues.push('没有可构建的源码');
-  let usesSystemUi = false;
+  const uiIssues = await sharedUiCompliance(workspace, referencesRoot);
   for (const file of files) {
     const content = await readFile(path.join(workspace, file), 'utf8');
-    if (content.includes('@swhi/system-ui')) usesSystemUi = true;
     if (FORBIDDEN_IMPORT.test(content)) issues.push(`${file} 引入了未经批准的 UI 库`);
     for (const rule of FORBIDDEN_CODE) {
       if (rule.pattern.test(content)) issues.push(`${file}: ${rule.reason}`);
@@ -324,20 +390,10 @@ export async function staticValidateBuild(
       if (secret.test(content)) issues.push(`${file} 含疑似凭据`);
     }
   }
-  if (!usesSystemUi) issues.push('业务源码没有复用 @swhi/system-ui');
+  issues.push(...uiIssues);
 
   const testFiles = files.filter((file) => file.startsWith('tests/') || file.includes('.test.'));
   if (testFiles.length === 0) issues.push('缺少 tests/ 单元测试');
-
-  let displayContract = false;
-  for (const file of files) {
-    const content = await readFile(path.join(workspace, file), 'utf8');
-    if (content.includes('calc-display')) {
-      displayContract = true;
-      break;
-    }
-  }
-  if (!displayContract) issues.push('结果区域缺少 data-testid="calc-display" 契约');
 
   const manifestOk = !issues.some((issue) => issue.includes('Manifest') || issue.includes('manifest'));
   gates.push({

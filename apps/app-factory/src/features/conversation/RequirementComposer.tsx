@@ -3,13 +3,6 @@ import { Button, Spinner, Textarea } from '@swhi/system-ui';
 import { Sparkles } from '@swhi/system-ui/icons';
 import { ErrorNotice } from '../../components/ErrorNotice';
 
-/**
- * Verbatim public acceptance requirement (docs/app-factory/acceptance.md §1).
- * Kept as a one-click prefill so the real scenario is reproducible.
- */
-export const CALCULATOR_REQUIREMENT =
-  '帮我创建一个系统原生的科学计算器 App。支持基本四则运算、括号、运算优先级、百分比、科学计算、角度与弧度切换、键盘输入、计算历史、结果复制和历史记录清理。界面简洁，符合当前 SWHI-SYSTEM 的整体设计语言，适应不同窗口大小，并自动跟随系统主题和字体设置。完成开发与测试后，交付可直接从系统 Launchpad 启动的独立应用。';
-
 export function RequirementComposer({
   value,
   onChange,
@@ -38,29 +31,11 @@ export function RequirementComposer({
     await onSubmit();
   };
 
-  const applyCalculatorRequirement = () => {
-    onChange(CALCULATOR_REQUIREMENT);
-    setLocalError(null);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  };
-
   return (
     <section aria-labelledby="factory-requirement-heading" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="factory-requirement-heading" className="text-section-title font-semibold">
-          创建应用
-        </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={applyCalculatorRequirement}
-          disabled={submitting}
-        >
-          <Sparkles aria-hidden="true" />
-          填入计算器需求
-        </Button>
-      </div>
+      <h2 id="factory-requirement-heading" className="text-section-title font-semibold">
+        创建应用
+      </h2>
 
       <form
         className="space-y-2"
@@ -88,7 +63,7 @@ export function RequirementComposer({
             onChange(event.target.value);
             if (localError) setLocalError(null);
           }}
-          placeholder="例如：创建一个系统原生的科学计算器，支持四则运算、科学函数、角度切换和计算历史…"
+          placeholder="描述应用目标、常见场景、主要操作和你希望如何验收…"
           maxLength={4000}
           disabled={submitting}
           aria-invalid={Boolean(localError) || Boolean(error)}

@@ -105,6 +105,7 @@ export const RunnerCompletionSchema = z.object({
       modelCalls: z.number().int().min(0),
       inputTokens: z.number().int().min(0),
       outputTokens: z.number().int().min(0),
+      totalTokens: z.number().int().min(0).optional(),
       subagents: z.number().int().min(0),
     })
     .default({ modelCalls: 0, inputTokens: 0, outputTokens: 0, subagents: 0 }),

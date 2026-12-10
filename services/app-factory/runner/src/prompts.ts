@@ -7,6 +7,7 @@ export interface PromptContext {
   artifactDir: string;
   phase: 'design' | 'build' | 'ship';
   reviewDir?: string;
+  reviewInputDir?: string;
   extra?: Record<string, string>;
 }
 
@@ -27,6 +28,7 @@ export async function renderPrompt(name: string, variables: Record<string, strin
 export function baseVariables(context: PromptContext): Record<string, string> {
   const { spec, artifactDir } = context;
   return {
+    JOB_ID: spec.jobId,
     REQUIREMENT: spec.requirement,
     FEEDBACK: spec.feedback ?? '无',
     WORKSPACE: spec.workspacePath,
@@ -37,7 +39,7 @@ export function baseVariables(context: PromptContext): Record<string, string> {
     PREVIEW_ORIGIN: spec.previewOrigin,
     OWNER: spec.owner.displayName,
     MODE: spec.mode,
-    TEST_IDS: 'CAL-01..CAL-24, UI-01..UI-14',
+    TEST_IDS: 'IDs from the frozen, job-specific acceptance-criteria.json',
     SKILLS_ROOT: spec.skillsRoot,
     TEMPLATE_ROOT: spec.templateRoot,
     ...context.extra,
@@ -71,7 +73,7 @@ export function designVariables(context: PromptContext): Record<string, string> 
     ...baseVariables(context),
     PLAN_PATH: path.join(context.spec.workspacePath, '.factory/plan.md'),
     CRITERIA_PATH: path.join(context.spec.workspacePath, '.factory/acceptance-criteria.json'),
-    PROTOTYPE_PATH: path.join(context.spec.workspacePath, '.factory/prototype/index.html'),
+    APP_SOURCE_PATH: path.join(context.spec.workspacePath, 'src/App.tsx'),
   };
 }
 
@@ -79,6 +81,7 @@ export function reviewVariables(context: PromptContext): Record<string, string> 
   return {
     ...baseVariables(context),
     WORKSPACE: context.reviewDir ?? context.spec.workspacePath,
+    REVIEW_INPUT: context.reviewInputDir ?? context.spec.workspacePath,
     REVIEW_DIR: context.reviewDir ?? '',
     REVIEW_OUTPUT: context.reviewDir
       ? path.join(context.reviewDir, '.factory/review.json')
@@ -92,28 +95,19 @@ export function buildVariables(context: PromptContext): Record<string, string> {
     MANIFEST_PATH: path.join(context.spec.workspacePath, 'app.manifest.json'),
     SOURCE_PATH: path.join(context.spec.workspacePath, 'src'),
     TESTS_PATH: path.join(context.spec.workspacePath, 'tests'),
+    FROZEN_CRITERIA_PATH: path.join(context.artifactDir, 'design/frozen-acceptance-criteria.json'),
   };
 }
 
 export function shipVariables(context: PromptContext): Record<string, string> {
   return {
     ...baseVariables(context),
+    RELEASE_SUMMARY_PATH: context.extra?.RELEASE_SUMMARY_PATH ?? path.join(context.artifactDir, 'ship/release-summary.md'),
     BUILD_CMD: './node_modules/.bin/vite build',
     TEST_CMD: './node_modules/.bin/vitest run',
   };
 }
 
-export function visualReviewPrompt(): string {
-  return [
-    'You are an independent visual reviewer for a SWHI-native application.',
-    'You will receive screenshots of the same application rendered in a system window across themes,',
-    'font scales, accent colours, materials and viewport sizes.',
-    'Judge visual quality and consistency with the SWHI design language: clear hierarchy, restrained',
-    'surfaces, no clutter, no oversized empty cards, no broken or overlapping layout, legible numbers',
-    'and controls, consistent spacing and radius. Be conservative: fail on any visible clipping,',
-    'overlap, unreadable text, or obviously non-native visual treatment.',
-    'Return ONLY valid JSON with this shape:',
-    '{"verdict":"pass"|"fail","notes":"...","viewed":["id1","id2"],"findings":[{"id":"V-1","severity":"blocker|major|minor|note","summary":"..."}]}',
-    'Every screenshot id you were given must appear in "viewed".',
-  ].join('\n');
+export async function visualReviewPrompt(): Promise<string> {
+  return readFile(path.join(PROMPTS_ROOT, 'visual-review.md'), 'utf8');
 }

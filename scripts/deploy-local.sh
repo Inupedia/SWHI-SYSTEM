@@ -271,7 +271,6 @@ FILES_HTTP_PORT=${FILES_PORT}
 SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
 TRUSTED_ORIGINS=http://${REMOTE_IP}:${SYSTEM_PORT},http://127.0.0.1:${SYSTEM_PORT},http://localhost:${SYSTEM_PORT}
 ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT},${S01_ORIGIN},${FILES_ORIGIN}
-CSP_FRAME_SRC_ORIGINS="http://${REMOTE_IP}:${SDK_PORT} ${S01_ORIGIN} ${FILES_ORIGIN}"
 EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random secrets."
@@ -422,9 +421,21 @@ for gateway_origin in ${GATEWAY_ORIGINS//,/ }; do
   add_allowed_origin "${gateway_origin}"
 done
 set_env_var "ALLOWED_APP_ORIGINS" "${ALLOWED_LINE}"
-# Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
+# Keep CSP frame sources strictly in sync with ALLOWED_APP_ORIGINS. Nginx parses
+# one configuration token at a time, so render eight short exact-origin chunks
+# and concatenate them as variables in the response header.
 CSP_VALUE="$(echo "$ALLOWED_LINE" | tr ',' ' ' | xargs || true)"
-set_env_var "CSP_FRAME_SRC_ORIGINS" "\"${CSP_VALUE}\""
+read -r -a CSP_ORIGIN_ARRAY <<< "$CSP_VALUE"
+if ((${#CSP_ORIGIN_ARRAY[@]} > 256)); then
+  echo "    ERROR: ${#CSP_ORIGIN_ARRAY[@]} frame origins exceed the 256-origin CSP capacity." >&2
+  exit 1
+fi
+for chunk_index in {1..8}; do
+  chunk_start=$(((chunk_index - 1) * 32))
+  chunk_value="${CSP_ORIGIN_ARRAY[*]:$chunk_start:32}"
+  set_env_var "CSP_FRAME_SRC_ORIGINS_${chunk_index}" "\"${chunk_value}\""
+done
+set_env_var "CSP_FRAME_SRC_ORIGINS" ""
 
 S01_SECRET_VAL="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 S01_TOKEN_VAL="$(grep '^S01_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
