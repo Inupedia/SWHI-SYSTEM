@@ -34,7 +34,8 @@
 - 系统 UI 创建记录：`8b3a7dd5-820e-4d4b-b123-2bc4ce0074f1`；Job：`40d8c19e-e632-4dc8-b2b7-1938f8335570`。真实 API 接受请求并启动隔离 Runner/DSH。
 - 数据库终态为 `blocked`，没有 release。Runner 旧版 usage snapshot 只暴露 input/output，未报告完整 provider Token 总量。
 - 从仓外持久卷中的压缩 DSH 会话重算：37 次模型请求；input `53,424`、output `50,244`、cache read `1,974,272`、provider 总量 `2,077,940`，超过 Job 的 `2,000,000` Token 上限 `77,940`。缓存 Token 纳入总量后解释了此前 snapshot 与 Provider 实际用量不一致。
-- 本轮修复了实时预算计数、cache-inclusive `totalTokens` 贯通到 completion/API snapshot、超限即停止，以及基于最近单次用量和并发子代理数的安全余量。单次模型请求的未知实际用量只能在 Provider 返回 usage 后确认，因此最新逻辑以安全余量提前停止后续请求；本轮没有声称真实 Provider 任务在新镜像下已证明绝不越界。
+- 本轮修复了实时预算计数、cache-inclusive `totalTokens` 贯通到 completion/API snapshot、超限即停止，以及基于最近单次用量和并发子代理数的安全余量。单次模型请求的未知实际用量只能在 Provider 返回 usage 后确认，因此 Runner 会在安全余量耗尽时提前停止后续调用。
+- 使用最新 API/Runner 镜像复跑同一任务清单请求。QA 临时上限为 4,000,000 tokens、80 次调用、60 分钟；创建记录 `26aca147-bfe2-4244-b1cf-5c194eb0eef7`，Job `7b8a92db-6689-4b94-8c1a-c56896a02626`。Job 在 Design 阶段因安全余量耗尽被阻断，终态 `blocked`，47 次调用、input `73,188`、output `75,100`、cache read `3,708,672`、total `3,856,960`，比临时硬上限低 `143,040`；没有 `acceptance_criteria` 产物或 release。数据库中的 usage 与 DSH 会话计量一致。QA API 已恢复为原配置 2,000,000 tokens / 40 次 / 60 分钟，并健康运行。
 - 早期 Job `d31344cd-fa2f-422a-a4b8-77c943810d33` 在模型调用前被 Landlock 拒绝读取 allowlist 文件；已调整文件访问规则并由 Node 24 容器隔离测试覆盖。历史 Job `c7743b55-8aa5-4b0e-88c4-3c9f51e372de` 暴露旧版阶段末预算检查无法及时限制并发请求；本轮实时预算代码已覆盖该路径的单测。
 
 ## 仓库门禁
