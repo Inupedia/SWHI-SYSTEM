@@ -1,5 +1,9 @@
 import type { WorkArea } from '@swhi/system-contracts';
 import { createApplicationCommands, type ApplicationCommands } from './applications/commands.js';
+import {
+  createTransientCommands,
+  type TransientAppCommands,
+} from './applications/transient.js';
 import { createContextCommands, type ContextCommands } from './context/commands.js';
 import type {
   CommandResult,
@@ -29,6 +33,7 @@ export interface CreateSystemOptions {
 
 export interface SystemCore
   extends ApplicationCommands,
+    TransientAppCommands,
     WindowCommands,
     OverlayCommands,
     ContextCommands {
@@ -76,6 +81,7 @@ export function createSystem(options: CreateSystemOptions = {}): SystemCore {
   };
 
   const applications = createApplicationCommands(ctx);
+  const transient = createTransientCommands(ctx);
   const windows = createWindowCommands(ctx, applications);
   const overlays = createOverlayCommands(ctx);
   const context = createContextCommands(ctx);
@@ -88,6 +94,7 @@ export function createSystem(options: CreateSystemOptions = {}): SystemCore {
       return store.getState();
     },
     ...applications,
+    ...transient,
     ...windows,
     ...overlays,
     ...context,

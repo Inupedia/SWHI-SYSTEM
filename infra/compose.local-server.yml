@@ -49,6 +49,16 @@ services:
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?required}
       ALLOWED_APP_ORIGINS: ${ALLOWED_APP_ORIGINS:-}
       BUSINESS_TIMEZONE: Asia/Shanghai
+      # App Factory trusted-publisher / preview access (internal-only entrypoints).
+      APP_FACTORY_INTERNAL_URL: http://factory-api:${FACTORY_API_PORT:-3004}
+      APP_FACTORY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:-}
+      FACTORY_GATEWAY_TICKET_SECRET: ${FACTORY_GATEWAY_TICKET_SECRET:-}
+      FACTORY_PUBLIC_HOST: ${FACTORY_PUBLIC_HOST:-}
+      FACTORY_ORIGIN_SCHEME: ${FACTORY_ORIGIN_SCHEME:-http}
+      FACTORY_OFFICIAL_PORT_BASE: ${FACTORY_OFFICIAL_PORT_BASE:-3110}
+      FACTORY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-100}
+      FACTORY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
+      FACTORY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-100}
     depends_on:
       postgres:
         condition: service_healthy
@@ -242,6 +252,278 @@ services:
     networks:
       - internal
 
+  # ---------------------------------------------------------------------------
+  # App Factory V1 (AF-S1..S5) — see infra/app-factory/README.md for the
+  # runtime contract. Browser-facing: factory-web (:3085) + factory-gateway
+  # (3110-3309). factory-api (:3004) and factory-runner (:3010) are internal.
+  # ---------------------------------------------------------------------------
+
+  # Engineering Service / BFF (@swhi/app-factory-service): control plane, job
+  # dispatch, Publisher role, artifact + workspace ownership.
+  factory-api:
+    build:
+      context: ..
+      dockerfile: services/app-factory/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      APP_FACTORY_HOST: 0.0.0.0
+      APP_FACTORY_PORT: ${FACTORY_API_PORT:-3004}
+      DATABASE_URL: postgresql://${POSTGRES_FACTORY_APP_USER:-swhi_factory_app}:${POSTGRES_FACTORY_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_FACTORY_DB:-swhi_factory}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: factory.workspace
+      SWHI_SERVICE_ID: factory.workspace
+      SWHI_SERVICE_SECRET: ${FACTORY_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${FACTORY_PUBLIC_ORIGIN:?required}
+      TRUSTED_ORIGINS: ${FACTORY_PUBLIC_ORIGIN:?required}
+      FACTORY_ENABLED: ${FACTORY_ENABLED:-true}
+      FACTORY_PUBLIC_ORIGIN: ${FACTORY_PUBLIC_ORIGIN:?required}
+      FACTORY_PUBLIC_HOST: ${FACTORY_PUBLIC_HOST:?required}
+      FACTORY_SYSTEM_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+      FACTORY_ORIGIN_SCHEME: ${FACTORY_ORIGIN_SCHEME:-http}
+      FACTORY_OFFICIAL_PORT_BASE: ${FACTORY_OFFICIAL_PORT_BASE:-3110}
+      FACTORY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-100}
+      FACTORY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
+      FACTORY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-100}
+      FACTORY_ARTIFACT_ROOT: /data/app-factory/artifacts
+      FACTORY_WORKSPACE_ROOT: /data/app-factory/workspaces
+      FACTORY_DSH_HOME_ROOT: /data/app-factory/dsh-home
+      FACTORY_TEMPLATE_ROOT: /opt/app-factory/template
+      FACTORY_DISTRIBUTION_ROOT: /opt/app-factory/distribution
+      FACTORY_SKILLS_ROOT: /opt/app-factory/skills
+      FACTORY_HIDDEN_TEST_ROOT: /opt/app-factory/hidden-tests
+      FACTORY_GATEWAY_REGISTRY_PATH: /data/app-factory/gateway/registry.json
+      FACTORY_GATEWAY_TICKET_SECRET: ${FACTORY_GATEWAY_TICKET_SECRET:?required}
+      FACTORY_RUNNER_URL: http://factory-runner:${FACTORY_RUNNER_PORT:-3010}
+      FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
+      FACTORY_CALLBACK_BASE_URL: http://factory-api:${FACTORY_API_PORT:-3004}
+      FACTORY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:?required}
+      FACTORY_PUBLISHER_SERVICE_ID: factory.publisher
+      FACTORY_PUBLISHER_SECRET: ${FACTORY_PUBLISHER_SECRET:?required}
+      SESSION_COOKIE_NAME: swhi_factory_session
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
+      # Server-side budget / deadline snapshot (see docs/app-factory/engineering.md §2).
+      FACTORY_MAX_CONCURRENT_JOBS: ${FACTORY_MAX_CONCURRENT_JOBS:-2}
+      FACTORY_MAX_ACTIVE_SUBAGENTS: ${FACTORY_MAX_ACTIVE_SUBAGENTS:-3}
+      FACTORY_MAX_MODEL_CALLS: ${FACTORY_MAX_MODEL_CALLS:-40}
+      FACTORY_MAX_TOKENS: ${FACTORY_MAX_TOKENS:-2000000}
+      FACTORY_DEADLINE_MINUTES: ${FACTORY_DEADLINE_MINUTES:-60}
+      FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
+      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-flash}
+      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-flash}
+      # DEEPSEEK_API_KEY is intentionally NOT injected into the BFF.
+    volumes:
+      - swhi_factory_data:/data/app-factory
+      - ./app-factory/template:/opt/app-factory/template:ro
+      - ./app-factory/skills:/opt/app-factory/skills:ro
+      - ./app-factory/hidden-tests:/opt/app-factory/hidden-tests:ro
+      - ./app-factory/distribution:/opt/app-factory/distribution:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:${FACTORY_API_PORT:-3004}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  # Isolated Node 24 + DSH SDK Runner. No published ports. Joins the internal
+  # network for BFF callbacks and a normal bridge for model/NPM egress (see the
+  # network tradeoff in infra/app-factory/README.md).
+  factory-runner:
+    build:
+      context: ..
+      dockerfile: services/app-factory/runner/Dockerfile
+      # Browser/Playwright downloads must use the host network. The BuildKit
+      # bridge on this host stalls on cdn.playwright.dev while the host itself
+      # reaches it; this only affects the trusted image build, not runtime egress.
+      network: host
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 4g
+    pids_limit: 512
+    # Chromium/WebKit QA needs more than Docker's default 64MB /dev/shm and
+    # more file descriptors than the 1024 default.
+    shm_size: '1gb'
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 8192
+    stop_grace_period: 90s
+    command:
+      ['sh', '-c', 'mkdir -p /data/app-factory/home/tmp && exec node dist/index.js']
+    environment:
+      NODE_ENV: production
+      FACTORY_RUNNER_HOST: 0.0.0.0
+      FACTORY_RUNNER_PORT: ${FACTORY_RUNNER_PORT:-3010}
+      FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
+      # Optional at compose-parse time so non-Factory deploy modes stay usable;
+      # `--factory` enforces a non-empty key on the deploy client and the Runner
+      # must fail closed (refuse jobs / unready) when it is empty.
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
+      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-flash}
+      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-flash}
+      FACTORY_ARTIFACT_ROOT: /data/app-factory/artifacts
+      FACTORY_WORKSPACE_ROOT: /data/app-factory/workspaces
+      FACTORY_DSH_HOME_ROOT: /data/app-factory/dsh-home
+      FACTORY_TEMPLATE_ROOT: /opt/app-factory/template
+      FACTORY_SKILLS_ROOT: /opt/app-factory/skills
+      FACTORY_HIDDEN_TEST_ROOT: /opt/app-factory/hidden-tests
+      FACTORY_PROMPTS_ROOT: /opt/app-factory/prompts
+      FACTORY_REFERENCES_ROOT: /opt/app-factory/references
+      # Runner -> BFF callbacks authenticate with FACTORY_RUNNER_TOKEN; no
+      # platform/internal/gateway secret is injected into this container.
+      FACTORY_CALLBACK_BASE_URL: http://factory-api:${FACTORY_API_PORT:-3004}
+      FACTORY_RUNNER_MAX_PARALLEL: ${FACTORY_RUNNER_MAX_PARALLEL:-1}
+      FACTORY_RUNNER_MAX_MINUTES: ${FACTORY_DEADLINE_MINUTES:-60}
+      FACTORY_RUNNER_HEADLESS: 'true'
+      HOME: /data/app-factory/home
+      # The native addon loader materialises .node files into $TMPDIR; the
+      # container /tmp tmpfs is mounted noexec, so keep it on the data volume.
+      TMPDIR: /data/app-factory/home/tmp
+    volumes:
+      - swhi_factory_data:/data/app-factory
+      - ./app-factory/template:/opt/app-factory/template:ro
+      - ./app-factory/skills:/opt/app-factory/skills:ro
+      - ./app-factory/hidden-tests:/opt/app-factory/hidden-tests:ro
+      # Playwright 1.52 browser revisions prepared by the deploy host; read-only
+      # so a generated task can never replace its own browser.
+      - ./app-factory/ms-playwright:/ms-playwright:ro
+    depends_on:
+      factory-api:
+        condition: service_healthy
+    networks:
+      - internal
+      - factory-runner-net
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:${FACTORY_RUNNER_PORT:-3010}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  # Static artifact gateway. One listener per pre-allocated official/preview
+  # Origin; serves the read-only registry + verified `dist` only.
+  factory-gateway:
+    build:
+      context: ..
+      dockerfile: services/app-factory/gateway/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # Must stay aligned with FACTORY_OFFICIAL_PORT_BASE/COUNT (100) and
+      # FACTORY_PREVIEW_PORT_BASE/COUNT (100). Official: 3110-3209, preview:
+      # 3210-3309. Do not publish factory-api/factory-runner ports.
+      - '3110-3309:3110-3309'
+    ulimits:
+      # 200 lazy listeners + preview/release traffic.
+      nofile:
+        soft: 8192
+        hard: 8192
+    environment:
+      NODE_ENV: production
+      GATEWAY_OFFICIAL_PORT_BASE: ${FACTORY_OFFICIAL_PORT_BASE:-3110}
+      GATEWAY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-100}
+      GATEWAY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
+      GATEWAY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-100}
+      GATEWAY_REGISTRY_PATH: /data/app-factory/gateway/registry.json
+      GATEWAY_SYSTEM_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+      GATEWAY_FACTORY_API_URL: http://factory-api:${FACTORY_API_PORT:-3004}
+      GATEWAY_TICKET_SECRET: ${FACTORY_GATEWAY_TICKET_SECRET:?required}
+      GATEWAY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:?required}
+      GATEWAY_ARTIFACT_ROOT: /data/app-factory/artifacts
+      # Internal-only control listener (never published). Artifact ports bind
+      # lazily from the registry, so readiness uses the control port.
+      GATEWAY_CONTROL_PORT: 3399
+      GATEWAY_PUBLIC_HOST: ${FACTORY_PUBLIC_HOST:?required}
+      GATEWAY_ORIGIN_SCHEME: ${FACTORY_ORIGIN_SCHEME:-http}
+    volumes:
+      - swhi_factory_data:/data/app-factory:ro
+    depends_on:
+      factory-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      # 3110 is only bound after the registry has an official artifact; the
+      # control port is always bound. Accept either liveness signal.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "const t=(u)=>fetch(u).then(r=>r.ok).catch(()=>false);Promise.all([t('http://127.0.0.1:${FACTORY_OFFICIAL_PORT_BASE:-3110}/health/live'),t('http://127.0.0.1:3399/health/live')]).then(([a,b])=>process.exit(a||b?0:1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # Independent-origin App Factory UI (nginx-unprivileged, SPA + same-origin
+  # `/api/` proxy to the BFF). Embedded by System => CSP frame-ancestors allows
+  # SYSTEM_PUBLIC_ORIGIN (never DENY).
+  factory-web:
+    build:
+      context: ..
+      dockerfile: apps/app-factory/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${FACTORY_HTTP_PORT:-3085}:8080'
+    environment:
+      NGINX_ENVSUBST_FILTER: 'FACTORY_API_UPSTREAM|SYSTEM_PUBLIC_ORIGIN'
+      FACTORY_API_UPSTREAM: http://factory-api:${FACTORY_API_PORT:-3004}
+      SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+    volumes:
+      - ./proxy/nginx.app-factory.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      factory-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/health/ready || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Independent-origin SDK verification app (opt-in via `--profile sdk-demo` / `pnpm deploy:local:sdk`)
   sdk-test-app:
     profiles: ['sdk-demo']
@@ -262,8 +544,18 @@ services:
 networks:
   internal:
     driver: bridge
+  # Egress network for the isolated DSH runner only. Docker marks user-defined
+  # bridges non-internal by default, so it can reach api.deepseek.com / npm while
+  # no ports are published. Do NOT attach the BFF or gateway here.
+  factory-runner-net:
+    driver: bridge
 
 volumes:
   swhi_pgdata_local:
   swhi_preview_socket:
   swhi_files_data_local:
+  # Dedicated App Factory job/artifact volume (outside Git and outside images).
+  # Seeded with UID/GID 10001 from the service images; shared read-write by
+  # factory-api/factory-runner and read-only by factory-gateway.
+  swhi_factory_data:
+    name: swhi_factory_data

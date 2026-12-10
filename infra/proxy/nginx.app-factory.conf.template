@@ -1,0 +1,65 @@
+# Rendered dynamically at Nginx container startup via envsubst
+# (NGINX_ENVSUBST_FILTER='FACTORY_API_UPSTREAM|SYSTEM_PUBLIC_ORIGIN').
+# Serves the App Factory SPA and proxies same-origin /api/ + /health/ to the BFF.
+# The Factory UI is embedded by the System Host, so CSP frame-ancestors must
+# allow exactly SYSTEM_PUBLIC_ORIGIN — do NOT use X-Frame-Options: DENY.
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Requirement text / launch-ticket exchange bodies only. Raise deliberately
+    # if a future BFF route accepts larger payloads.
+    client_max_body_size 8m;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; frame-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:;" always;
+
+    # Internal service-to-service routes must never be reachable from the
+    # browser, even if a future BFF route forgets its own guard.
+    location ^~ /api/v1/internal/ {
+        return 404;
+    }
+
+    # Runner/BFF internal callbacks are never browser routes.
+    location ^~ /internal/ {
+        return 404;
+    }
+
+    location /api/ {
+        proxy_pass ${FACTORY_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Requirement submissions, refinement feedback and release operations.
+        proxy_read_timeout 120s;
+    }
+
+    # Container-local readiness probe (used by the compose/Docker HEALTHCHECK).
+    location /health/ {
+        proxy_pass ${FACTORY_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 10s;
+    }
+
+    # Immutable hashed static assets.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # SPA fallback for /creations, /settings, ... (server-level CSP applies).
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

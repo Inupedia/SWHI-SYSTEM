@@ -21,6 +21,13 @@ export interface ActiveContextRecord {
 
 export interface SystemState {
   catalog: Record<AppId, GrantedApp>;
+  /**
+   * Transient (preview) apps live outside the durable catalog. They never enter
+   * Dock/Launchpad/Spotlight or window restore, and are cleared on session reset.
+   * Optional only so existing partial selector fixtures remain structurally compatible;
+   * the store always initializes it.
+   */
+  transientApps?: Record<AppId, GrantedApp>;
   instances: Record<InstanceId, AppInstance>;
   windows: Record<WindowId, WindowInstance>;
   focusedWindowId: WindowId | null;
@@ -43,6 +50,7 @@ export const DEFAULT_WORK_AREA: WorkArea = {
 export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA): SystemState {
   return {
     catalog: {},
+    transientApps: {},
     instances: {},
     windows: {},
     focusedWindowId: null,

@@ -25,7 +25,7 @@
 | **P3.2-T01~T07** | **Phase 3.2：平台级 Theme System 重构与外观设置升级** | **DONE** | [ADR-015](adr/ADR-015-platform-theme-system.md) | [DESIGN.md](../DESIGN.md) | 落地无头主题引擎 `@swhi/system-theme`（DTCG Token、WCAG AA 对比度推导、`status.*`/`domain.*` 水利语义保护、revision 缓存）与跨框架适配器 `@swhi/system-theme-adapters`（原生 HTML / shadcn / Vue Element Plus / Ant Design / GIS）；彻底解耦主题、壁纸、强调色、材质、字号与高对比度；迁移宿主与全部独立 Origin 应用并重构带实时业务组件预览的「外观与壁纸」设置界面；同步建立根目录 `PRODUCT.md` 并完成 Impeccable 审计打磨与 Local Server 全量部署验收 |
 | **P3.3-DS** | **平台设计系统收敛与视觉回归（UI/UX Refinement Phase 1–4）** | **IN PROGRESS** | [实施计划](sprints/design-refinement-plan.md) | [验收记录](sprints/design-refinement-validation.md) | 唯一组件入口与自动化约束、Theme Engine Token 覆盖与三材质、外观设置预设与三场景实时预览、Menubar/Dock/Launchpad/Window/Spotlight 收敛、Files 三层工具栏与 Production 统一表格、领域组件沉淀；新增 a11y/键盘/响应式/多窗口性能门禁与视觉回归基线 |
 | **Files 功能修正** | **Files 专项评审** | **IN PROGRESS** | [实施计划](sprints/files-manager-plan.md) | [验收记录](sprints/files-manager-validation.md) | Local Server 已验证文件续传、分页操作、共享、工程查看器、图片跨页和 110.6 MiB PDF 按需读取。原生本地挂载、实体 NAS 待验收 |
-| **AF-S1~S7** | **App Factory V1** | **PLANNED** | [总计划](app-factory/plan.md) | [验收矩阵](app-factory/acceptance.md) | 已完成仓库与上游调研、开发规格、拟议 ADR 和七个 Sprint 交接。实施和验收尚未运行。开工须明确 App Factory 新阶段并更新现行阶段边界 |
+| **AF-S1~S7** | **App Factory V1** | **PARTIAL / DEPLOYED** | [总计划](app-factory/plan.md) | [最终验收记录](sprints/AF-final-validation.md) | 已部署 Local Server：真实 DSH 生成科学计算器，Design/Build/Ship 通过，Chromium+WebKit 隐藏 QA 40/40，预览/安装/Launchpad 启动/卸载实测通过；精修/更新、回滚、NEG-01–12、稳定性/A-B 未跑；视觉最小窗口与卸载重装为已知缺陷 |
 
 ## Phase 1.1 交付摘要
 

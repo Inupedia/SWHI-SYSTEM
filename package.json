@@ -46,6 +46,10 @@
     "deploy:local:files": "bash scripts/deploy-local.sh --files",
     "deploy:local:api": "bash scripts/deploy-local.sh --api",
     "deploy:local:sdk": "bash scripts/deploy-local.sh --sdk-demo",
+    "deploy:local:factory": "bash scripts/deploy-local.sh --factory",
+    "app-factory:prepare-template": "node scripts/app-factory-prepare-template.mjs",
+    "app-factory:validate": "node scripts/app-factory-validate.mjs",
+    "app-factory:test": "node scripts/app-factory-test.mjs",
     "clean": "turbo run clean && rm -rf .turbo",
     "test:visual": "playwright test visual",
     "test:quality": "playwright test design-system"

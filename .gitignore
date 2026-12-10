@@ -10,3 +10,11 @@ test-results/
 *.tsbuildinfo
 .DS_Store
 *.log
+.factory-dev/
+.factory-runtime/
+.tools/
+services/app-factory/engineering/templates/app-template/node_modules/
+services/app-factory/engineering/templates/app-template/dist/
+services/app-factory/engineering/templates/app-template/vendor/
+infra/app-factory/ms-playwright/
+.pnpm-store/

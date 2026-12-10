@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildRequestInit,
+  describeFactoryError,
+  FactoryApiError,
+  newIdempotencyKey,
+} from '../api';
+import {
+  creationDisplayStatus,
+  gateStatusLabel,
+  isActiveJobStatus,
+  jobFailureAdvice,
+  jobStatusLabel,
+  previewStatusLabel,
+  versionStatusLabel,
+} from '../features/creations/status';
+import { parseFactoryRoute } from '../features/creations/routes';
+
+describe('buildRequestInit', () => {
+  it('sends credentials on reads and never attaches CSRF to GET', () => {
+    const init = buildRequestInit({ method: 'GET' }, 'csrf-token');
+    expect(init.credentials).toBe('include');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toEqual({});
+    expect(init.body).toBeUndefined();
+  });
+
+  it('attaches CSRF and JSON headers to mutations only', () => {
+    const init = buildRequestInit({ method: 'POST', body: { ticket: 'abc' } }, 'csrf-token');
+    expect(init.credentials).toBe('include');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({
+      'content-type': 'application/json',
+      'x-csrf-token': 'csrf-token',
+    });
+    expect(init.body).toBe('{"ticket":"abc"}');
+  });
+
+  it('omits the CSRF header when no token is available', () => {
+    const init = buildRequestInit({ method: 'POST', body: {} }, '');
+    expect(init.headers).toEqual({ 'content-type': 'application/json' });
+  });
+});
+
+describe('status label mapping', () => {
+  it('maps job, version, gate and preview labels', () => {
+    expect(jobStatusLabel('queued')).toBe('排队中');
+    expect(jobStatusLabel('cancelling')).toBe('取消中');
+    expect(jobStatusLabel('succeeded')).toBe('已完成');
+    expect(versionStatusLabel('approved')).toBe('验收通过');
+    expect(gateStatusLabel('not_run')).toBe('未运行');
+    expect(previewStatusLabel('expired')).toBe('已过期');
+    expect(previewStatusLabel(null)).toBe('暂无预览');
+  });
+
+  it('derives creation status from the live job before installed state', () => {
+    expect(
+      creationDisplayStatus({
+        state: 'active',
+        installedVersion: '1.0.0',
+        activeJob: { status: 'running' },
+        latestVersion: { status: 'approved' },
+      })
+    ).toEqual({ label: '运行中', tone: 'info' });
+    expect(
+      creationDisplayStatus({
+        state: 'active',
+        installedVersion: '1.0.0',
+        activeJob: null,
+        latestVersion: null,
+      })
+    ).toEqual({ label: '已安装', tone: 'success' });
+    expect(
+      creationDisplayStatus({
+        state: 'uninstalled',
+        installedVersion: null,
+        activeJob: null,
+        latestVersion: null,
+      })
+    ).toEqual({ label: '已卸载', tone: 'neutral' });
+  });
+
+  it('separates provider, budget and timeout failures', () => {
+    expect(
+      jobFailureAdvice({
+        status: 'failed',
+        error: { code: 'provider_auth_failed', message: 'provider rejected', retryable: false },
+      })
+    ).toMatchObject({ kind: 'provider', title: '模型服务认证失败' });
+    expect(
+      jobFailureAdvice({
+        status: 'blocked',
+        error: { code: 'budget_exhausted', message: 'budget', retryable: false },
+      })
+    ).toMatchObject({ kind: 'budget' });
+    expect(
+      jobFailureAdvice({
+        status: 'failed',
+        error: { code: 'deadline_exceeded', message: 'timeout', retryable: true },
+      })
+    ).toMatchObject({ kind: 'timeout' });
+    expect(
+      jobFailureAdvice({
+        status: 'running',
+        error: { code: 'provider_unavailable', message: 'not terminal', retryable: true },
+      })
+    ).toBeNull();
+  });
+
+  it('only treats queued/running/cancelling as active', () => {
+    expect(isActiveJobStatus('queued')).toBe(true);
+    expect(isActiveJobStatus('running')).toBe(true);
+    expect(isActiveJobStatus('cancelling')).toBe(true);
+    expect(isActiveJobStatus('succeeded')).toBe(false);
+    expect(isActiveJobStatus(null)).toBe(false);
+  });
+});
+
+describe('factory routing', () => {
+  it('parses create, apps and creation detail host routes', () => {
+    expect(parseFactoryRoute('/create')).toEqual({ view: 'create', creationId: null });
+    expect(parseFactoryRoute('/')).toEqual({ view: 'create', creationId: null });
+    expect(parseFactoryRoute('/apps?tab=releases')).toEqual({ view: 'apps', creationId: null });
+    expect(parseFactoryRoute('/creations/3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c')).toEqual({
+      view: 'apps',
+      creationId: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
+    });
+  });
+});
+
+describe('api helpers', () => {
+  it('produces an opaque idempotency key', () => {
+    const key = newIdempotencyKey();
+    expect(key).toMatch(/^[A-Za-z0-9._:-]+$/);
+    expect(key.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('maps limit and conflict responses to recoverable copy', () => {
+    expect(describeFactoryError(new FactoryApiError(429, 'RATE_LIMITED', 'too many'))).toContain(
+      '频繁'
+    );
+    expect(describeFactoryError(new FactoryApiError(409, 'REVISION_CONFLICT', 'conflict'))).toContain(
+      '刷新'
+    );
+    expect(describeFactoryError(new FactoryApiError(403, 'CSRF', 'csrf'))).toContain('CSRF');
+  });
+});

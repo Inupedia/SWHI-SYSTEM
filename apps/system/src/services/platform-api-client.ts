@@ -217,4 +217,22 @@ export class PlatformApiClient {
       `/apps/${encodeURIComponent(appId)}/launch-ticket`
     );
   }
+
+  /** Server-mediated preview descriptor (never built from browser input). */
+  async getFactoryPreviewDescriptor(previewId: string): Promise<unknown> {
+    return this.request<unknown>(
+      'POST',
+      `/me/app-factory/previews/${encodeURIComponent(previewId)}`,
+      { body: {} }
+    );
+  }
+
+  /** One-time gateway access entry minted by the Factory BFF for a generated app. */
+  async getAppAccessTicket(appId: string): Promise<{ ticket: string; entry: string }> {
+    return this.request<{ ticket: string; entry: string }>(
+      'POST',
+      `/me/apps/${encodeURIComponent(appId)}/access-ticket`,
+      { body: {} }
+    );
+  }
 }

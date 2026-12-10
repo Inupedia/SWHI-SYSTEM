@@ -1,0 +1,89 @@
+import {
+  RunnerHealthSchema,
+  RunnerStartResponseSchema,
+  type RunnerHealth,
+  type RunnerJobSpec,
+} from '@swhi/app-factory-contracts';
+import type { AppFactoryConfig } from '../config/env.js';
+
+export class RunnerUnavailableError extends Error {}
+
+export interface RunnerClient {
+  start(spec: RunnerJobSpec, jobToken: string, callbackBaseUrl: string): Promise<void>;
+  cancel(jobId: string): Promise<boolean>;
+  status(jobId: string): Promise<'running' | 'idle' | 'unknown'>;
+  health(): Promise<RunnerHealth | null>;
+}
+
+export function createRunnerClient(config: AppFactoryConfig): RunnerClient {
+  const headers = {
+    'content-type': 'application/json',
+    'x-factory-runner-token': config.runnerToken,
+  };
+
+  return {
+    async start(spec, jobToken, callbackBaseUrl) {
+      let res: Response;
+      try {
+        res = await fetch(`${config.runnerUrl}/internal/runner/jobs`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ spec, token: jobToken, callbackBaseUrl }),
+          signal: AbortSignal.timeout(20_000),
+        });
+      } catch (error) {
+        throw new RunnerUnavailableError(
+          `Runner is unreachable: ${error instanceof Error ? error.message : 'unknown'}`
+        );
+      }
+      if (!res.ok) {
+        throw new RunnerUnavailableError(`Runner rejected the job (${res.status})`);
+      }
+      const parsed = RunnerStartResponseSchema.safeParse(await res.json().catch(() => null));
+      if (!parsed.success || !parsed.data.accepted) {
+        throw new RunnerUnavailableError('Runner did not accept the job');
+      }
+    },
+
+    async cancel(jobId) {
+      try {
+        const res = await fetch(`${config.runnerUrl}/internal/runner/jobs/${jobId}/cancel`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ jobId }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    },
+
+    async status(jobId) {
+      try {
+        const res = await fetch(`${config.runnerUrl}/internal/runner/jobs/${jobId}`, {
+          headers,
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!res.ok) return 'unknown';
+        const body = (await res.json()) as { state?: string };
+        return body.state === 'running' || body.state === 'idle' ? body.state : 'unknown';
+      } catch {
+        return 'unknown';
+      }
+    },
+
+    async health() {
+      try {
+        const res = await fetch(`${config.runnerUrl}/health/ready`, {
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!res.ok) return null;
+        const parsed = RunnerHealthSchema.safeParse(await res.json().catch(() => null));
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+}

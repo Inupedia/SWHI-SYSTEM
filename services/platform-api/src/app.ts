@@ -3,6 +3,8 @@ import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { HealthResponseSchema, MAX_WIDGET_ID_LENGTH } from '@swhi/system-contracts';
+import { registerAppFactoryPublisherRoutes } from './app-factory/publisher-routes.js';
+import { registerAppFactoryUserRoutes } from './app-factory/user-routes.js';
 import { LocalAuthProvider, type AuthProvider } from './auth/auth-provider.js';
 import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -137,6 +139,8 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
 
   registerAuthRoutes(app, { pool, config, authProvider, authRateLimiter });
   registerLaunchTicketRoutes(app, pool, config);
+  registerAppFactoryPublisherRoutes(app, pool, config);
+  registerAppFactoryUserRoutes(app, pool, config);
   registerCatalogRoutes(app, pool, config);
   registerPreferencesRoutes(app, pool, config);
   registerNotificationRoutes(app, pool, config);

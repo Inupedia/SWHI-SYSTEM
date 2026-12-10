@@ -52,6 +52,11 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
 
   const [mountKey, setMountKey] = useState(0);
+  const [accessEntries, setAccessEntries] = useState<Record<string, { entry: string }>>({});
+  const [accessLoading, setAccessLoading] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const [accessRetry, setAccessRetry] = useState(0);
+  const accessKeyRef = useRef<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<HostRpcBridge | null>(null);
   const grantedAppRef = useRef(grantedApp);
@@ -72,6 +77,57 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const isUnloaded = win.runtimeState === 'unloaded';
   const prevRuntimeStateRef = useRef(win.runtimeState);
 
+  // Generated apps receive a short-lived gateway entry from the trusted backend.
+  // It is kept only in memory and never persisted; the iframe is not mounted until
+  // the exact-origin entry has been validated by the WorkspaceController.
+  const requiresAccessEntry = grantedApp.manifest.id.startsWith('factory.generated.');
+  const accessKey = `${grantedApp.manifest.id}@${grantedApp.revision}@${sessionEpoch}`;
+  const accessEntry =
+    requiresAccessEntry && accessKeyRef.current === accessKey
+      ? accessEntries[grantedApp.manifest.id]?.entry
+      : undefined;
+  const accessReady = !requiresAccessEntry || Boolean(accessEntry);
+
+  useEffect(() => {
+    if (!requiresAccessEntry || isUnloaded) return;
+    const appId = grantedApp.manifest.id;
+    let cancelled = false;
+
+    setAccessLoading(true);
+    setAccessError(null);
+    workspace
+      .getAppAccessEntry(appId)
+      .then(({ entry }) => {
+        if (cancelled || workspace.getSnapshot().sessionEpoch !== sessionEpoch) return;
+        accessKeyRef.current = accessKey;
+        setAccessEntries((prev) => ({ ...prev, [appId]: { entry } }));
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setAccessError(err instanceof Error ? err.message : '无法获取应用访问凭证');
+      })
+      .finally(() => {
+        if (!cancelled) setAccessLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    requiresAccessEntry,
+    isUnloaded,
+    accessKey,
+    accessRetry,
+    sessionEpoch,
+    workspace,
+    grantedApp.manifest.id,
+  ]);
+
+  // A suspended generated-app window must fetch a fresh gateway entry on resume.
+  useEffect(() => {
+    if (isUnloaded) accessKeyRef.current = null;
+  }, [isUnloaded]);
+
   // Re-mount BOTH iframe and bridge together ONLY when retryApp transitions failed -> loading,
   // when resuming from `unloaded` -> `active`, OR when manifest revision / granted capabilities change (P0-04, P0-03).
   // Benign catalog refreshes with identical revision & grants must NEVER drop live MessagePorts!
@@ -91,7 +147,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   // Create & tear down per-mount HostRpcBridge, supporting seamless iframe reload re-handshake via Window Generation (P0-04)
   useEffect(() => {
     const activeApp = grantedAppRef.current;
-    if (isUnloaded || activeApp.manifest.trustMode !== 'trusted_internal' || isSameOriginConflict) {
+    if (
+      isUnloaded ||
+      !accessReady ||
+      activeApp.manifest.trustMode !== 'trusted_internal' ||
+      isSameOriginConflict
+    ) {
       return;
     }
 
@@ -114,7 +175,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         windowId: win.id,
         generation: capturedGeneration,
         sessionEpoch: capturedEpoch,
-        handshakeTimeoutMs: 10_000,
+        handshakeTimeoutMs: 25_000,
         handlers: {
           getTheme: () => workspace.getThemePayloadForApp(currentApp.manifest),
           getUserSummary: () => {
@@ -190,6 +251,18 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (isStale()) return;
             core.setOverlay('spotlight');
           },
+          onFactoryRefreshCatalog: async () => {
+            if (isStale()) {
+              throw new Error('Stale window generation or session epoch');
+            }
+            await workspace.refreshCatalog();
+          },
+          onFactoryOpenPreview: async ({ previewId }) => {
+            if (isStale()) {
+              throw new Error('Stale window generation or session epoch');
+            }
+            await workspace.openPreview(previewId);
+          },
         },
       });
 
@@ -259,7 +332,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       bridgeRef.current?.dispose();
       bridgeRef.current = null;
     };
-  }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict, isUnloaded]);
+  }, [appConfigKey, win.instanceId, win.id, core, workspace, mountKey, sessionEpoch, isSameOriginConflict, isUnloaded, accessReady]);
 
   // Notify live iframe when runtime state shifts between active <-> idle.
   // Fix 4: Automatic 5-min unload is intentionally disabled until full app draft persistence / dirty-state
@@ -395,6 +468,48 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     );
   }
 
+  if (requiresAccessEntry && accessError) {
+    return (
+      <div
+        data-testid={`app-host-access-error-${grantedApp.manifest.id}`}
+        className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
+      >
+        <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
+        <div className="text-section-title font-semibold">无法打开「{grantedApp.manifest.name}」</div>
+        <p className="max-w-md text-supporting text-muted-foreground">{accessError}</p>
+        <div className="mt-1 flex gap-2">
+          <Button
+            size="sm"
+            data-testid={`app-host-access-retry-${grantedApp.manifest.id}`}
+            onClick={() => setAccessRetry((value) => value + 1)}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            重试获取访问凭证
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => core.closeWindow(win.id, { force: true })}
+          >
+            关闭窗口
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (requiresAccessEntry && (accessLoading || !accessEntry)) {
+    return (
+      <div
+        data-testid={`app-host-access-loading-${grantedApp.manifest.id}`}
+        className="flex h-full w-full flex-col items-center justify-center gap-2 bg-background p-6 text-center text-muted-foreground"
+      >
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        <span className="text-supporting">正在获取「{grantedApp.manifest.name}」的受信任访问凭证…</span>
+      </div>
+    );
+  }
+
   return (
     <div className="relative h-full w-full">
       {sessionStatus === 'locked' && (
@@ -422,8 +537,14 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         ref={iframeRef}
         title={grantedApp.manifest.name}
         data-testid={`app-host-iframe-${grantedApp.manifest.id}`}
-        src={buildIframeSrc(grantedApp.manifest.entry, initialRouteRef.current)}
+        src={buildIframeSrc(accessEntry ?? grantedApp.manifest.entry, initialRouteRef.current)}
         sandbox={buildSandboxAttribute(grantedApp)}
+        allow={
+          grantedApp.manifest.id.startsWith('factory.generated.') ||
+          grantedApp.manifest.id.startsWith('factory.preview.')
+            ? 'clipboard-write'
+            : undefined
+        }
         referrerPolicy="no-referrer"
         onLoad={handleIframeLoad}
         className="h-full w-full border-0 bg-transparent"

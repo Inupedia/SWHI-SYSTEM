@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="应用工厂">
+  <rect width="64" height="64" rx="16" fill="#0A5FD6"/>
+  <path d="M18 40V24h8v16h-8Zm10 0V18h8v22h-8Zm10 0V28h8v12h-8Z" fill="#FFFFFF" opacity="0.92"/>
+  <circle cx="22" cy="20" r="2.5" fill="#FFFFFF"/>
+  <circle cx="32" cy="14" r="2.5" fill="#FFFFFF"/>
+  <circle cx="42" cy="24" r="2.5" fill="#FFFFFF"/>
+  <path d="M18 46h28" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.92"/>
+</svg>

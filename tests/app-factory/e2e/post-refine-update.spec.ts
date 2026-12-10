@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+const LOGIN=process.env.FACTORY_TEST_LOGIN??''; const PASSWORD=process.env.FACTORY_TEST_PASSWORD??'';
+const APP_ID='factory.generated.bwqp1txtpr';
+async function openFactory(page: import('@playwright/test').Page){
+  await page.getByTestId('dock-launchpad').click(); await page.getByTestId('launchpad-app-factory.workspace').click();
+  const f=page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
+  await expect(f.getByTestId('app-factory-shell')).toBeVisible({timeout:60000});
+  await f.getByTestId('factory-nav-apps').click();
+  return f;
+}
+test('update/rollback/uninstall refined new app', async ({page}) => {
+  test.setTimeout(20*60_000);
+  await page.goto('/desktop'); await page.fill('#swhi-login-account',LOGIN); await page.fill('#swhi-login-password',PASSWORD); await page.click('button[type="submit"]');
+  await expect(page.getByTestId('desktop-shell')).toBeVisible({timeout:30000});
+  let f=await openFactory(page);
+  const items=f.locator('ul[aria-label="应用列表"] li button');
+  await expect(items.first()).toBeVisible({timeout:20000});
+  await items.first().click();
+  await expect(f.getByTestId('creation-status')).toBeVisible({timeout:20000});
+  await f.getByRole('tab',{name:'版本与发布'}).click();
+  const update=f.getByRole('button',{name:'更新到此版本'}).first();
+  await expect(update).toBeVisible({timeout:30000}); await update.click();
+  await expect(f.getByText(/更新 v|安装 v/).first()).toBeVisible({timeout:20000});
+  await expect(f.getByText('已完成',{exact:true}).first()).toBeVisible({timeout:60000});
+  await page.screenshot({path:'docs/sprints/af-screenshots/11-updated.png'});
+  await page.getByTestId('window-close-factory.workspace').click();
+  await page.getByTestId('dock-launchpad').click();
+  const launch=page.getByTestId(`launchpad-app-${APP_ID}`);
+  await expect(launch).toBeVisible({timeout:30000}); await launch.click(); await page.waitForTimeout(15000);
+  const app=page.frameLocator(`[data-testid="app-host-iframe-${APP_ID}"]`);
+  await expect(app.locator('[data-testid="calc-display"]')).toBeVisible({timeout:30000});
+  await page.locator(`[data-testid="window-close-${APP_ID}"]`).click();
+  f=await openFactory(page); await f.locator('ul[aria-label="应用列表"] li button').first().click();
+  await f.getByRole('tab',{name:'版本与发布'}).click();
+  const rollback=f.getByRole('button',{name:'回滚到此版本'}).first();
+  await expect(rollback).toBeVisible({timeout:30000}); await rollback.click(); const confirmRollback = f.getByRole('button',{name:'确认'});
+  if (await confirmRollback.count()) await confirmRollback.click();
+  await expect(f.getByText('已完成',{exact:true}).first()).toBeVisible({timeout:60000});
+  await f.getByRole('button',{name:'卸载'}).first().click(); const confirmUninstall = f.getByRole('button',{name:'确认'});
+  if (await confirmUninstall.count()) await confirmUninstall.click();
+  await expect(f.getByText('已完成',{exact:true}).first()).toBeVisible({timeout:60000});
+  await page.getByTestId('window-close-factory.workspace').click();
+  await page.getByTestId('dock-launchpad').click();
+  await expect(page.getByTestId(`launchpad-app-${APP_ID}`)).toHaveCount(0,{timeout:30000});
+});

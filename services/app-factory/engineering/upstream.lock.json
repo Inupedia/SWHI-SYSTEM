@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09",
+  "scope": "SWHI App Factory Engineering Preset (AF-S2/AF-S3)",
+  "evidence": "docs/app-factory/upstream.md (research snapshot 2026-12-09)",
+  "policy": {
+    "mode": "concepts-only",
+    "upstreamSourceFilesCopied": false,
+    "downloadedDuringPresetAuthoring": false,
+    "note": "The SWHI skills under engineering/skills/ are original prose written for this repository. Only publicly documented ideas (workflow shape, review discipline, traceability, risk-based test design) were adapted. No upstream file, prompt, CLI, installer, script, or asset is vendored, copied, or executed. Git entries record the fixed upstream commit used only as an idea reference.",
+    "license": "MIT (root licenses verified in the upstream research snapshot)"
+  },
+  "upstreams": [
+    {
+      "id": "bmad-method",
+      "name": "BMAD-METHOD",
+      "type": "git",
+      "version": "7.2.1",
+      "tag": "v7.2.1",
+      "commit": "5b9138e610fb5f9d16e302b4be3f5f031f440864",
+      "repository": "https://github.com/bmad-code-org/BMAD-METHOD",
+      "fixedTree": "https://github.com/bmad-code-org/BMAD-METHOD/tree/5b9138e610fb5f9d16e302b4be3f5f031f440864/skills/method",
+      "license": "MIT",
+      "licensePath": "LICENSE",
+      "licenseNotes": "Root LICENSE includes trademark statements; no trademark asset is copied.",
+      "usage": "concepts-only",
+      "referencedPaths": ["skills/method/"],
+      "vendoredPaths": [],
+      "copiedFiles": [],
+      "adaptedInto": [
+        {
+          "skill": "swhi-plan",
+          "ideas": [
+            "analyst/PM requirement decomposition and traceability",
+            "architect artifact structure and explicit non-goals",
+            "PRD-style product behavior before implementation"
+          ]
+        },
+        {
+          "skill": "swhi-design",
+          "ideas": ["UX designer state/focus/interaction inventory"]
+        },
+        {
+          "skill": "swhi-build",
+          "ideas": ["implementation planning and reviewable build increments"]
+        },
+        {
+          "skill": "swhi-review",
+          "ideas": ["code-review findings with severity and evidence"]
+        }
+      ]
+    },
+    {
+      "id": "superpowers",
+      "name": "Superpowers",
+      "type": "git",
+      "version": "7.0.2",
+      "tag": "v7.0.2",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "repository": "https://github.com/obra/superpowers",
+      "fixedTree": "https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills",
+      "license": "MIT",
+      "licensePath": "LICENSE",
+      "licenseNotes": "No installer, hook, or repeated workflow is imported.",
+      "usage": "concepts-only",
+      "referencedPaths": ["skills/"],
+      "vendoredPaths": [],
+      "copiedFiles": [],
+      "adaptedInto": [
+        {
+          "skill": "swhi-build",
+          "ideas": [
+            "writing-plans risk ordering",
+            "test-driven-development",
+            "systematic-debugging: reproduce before fixing",
+            "verification-before-completion"
+          ]
+        },
+        {
+          "skill": "swhi-review",
+          "ideas": [
+            "spec conformance review before quality review",
+            "independent reviewer subagent",
+            "fail-closed gates"
+          ]
+        },
+        {
+          "skill": "swhi-ship",
+          "ideas": ["verification-before-completion checklist"]
+        }
+      ]
+    },
+    {
+      "id": "gstack",
+      "name": "gstack",
+      "type": "git",
+      "version": "1.109.2.0",
+      "tag": "v1.109.2.0",
+      "commit": "746976e1d44a2f2c7ed774b7753bb05a03fc55d0",
+      "repository": "https://github.com/garrytan/gstack",
+      "fixedTree": "https://github.com/garrytan/gstack/tree/746976e1d44a2f2c7ed774b7753bb05a03fc55d0",
+      "license": "MIT",
+      "licensePath": "LICENSE",
+      "licenseNotes": "The tree contains additional third-party licenses; no file is imported. Aside, cookie import, auto-commit, and installer behavior are excluded.",
+      "usage": "concepts-only",
+      "referencedPaths": ["design-review/", "browse/", "qa-only/"],
+      "vendoredPaths": [],
+      "copiedFiles": [],
+      "adaptedInto": [
+        {
+          "skill": "swhi-design",
+          "ideas": ["design-review evidence framing", "visual hierarchy critique before build"]
+        },
+        {
+          "skill": "swhi-qa",
+          "ideas": ["real browser observation protocol", "screenshot-backed QA evidence"]
+        },
+        {
+          "skill": "swhi-review",
+          "ideas": ["independent visual/design reviewer separation"]
+        }
+      ]
+    },
+    {
+      "id": "bmad-tea",
+      "name": "BMad TEA (Test Architecture Enterprise)",
+      "type": "git",
+      "version": "4.10.3",
+      "tag": "v4.10.3",
+      "commit": "c54253c304c812c7e6ac8a313378a526b019c73d",
+      "repository": "https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise",
+      "fixedTree": "https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise/tree/c54253c304c812c7e6ac8a313378a526b019c73d/skills",
+      "license": "MIT",
+      "licensePath": "LICENSE",
+      "licenseNotes": "Root LICENSE includes trademark statements; no module is loaded.",
+      "usage": "concepts-only",
+      "referencedPaths": ["skills/"],
+      "vendoredPaths": [],
+      "copiedFiles": [],
+      "adaptedInto": [
+        {
+          "skill": "swhi-qa",
+          "ideas": [
+            "bmad-tea-test-design: risk-based coverage and priority",
+            "bmad-tea-test-review: test quality review",
+            "bmad-tea-trace: requirement-to-test traceability"
+          ]
+        },
+        {
+          "skill": "swhi-review",
+          "ideas": ["coverage and trace review before quality sign-off"]
+        }
+      ]
+    },
+    {
+      "id": "github-spec-kit",
+      "name": "GitHub Spec Kit",
+      "type": "git",
+      "version": "1.4.9",
+      "tag": "v1.4.9",
+      "commit": "37ab63b4bd3040d66dbdabfe212007500bf34b9d",
+      "repository": "https://github.com/github/spec-kit",
+      "fixedTree": "https://github.com/github/spec-kit/blob/37ab63b4bd3040d66dbdabfe212007500bf34b9d/templates/spec-template.md",
+      "license": "MIT",
+      "licensePath": "LICENSE",
+      "licenseNotes": "No constitution, CLI, workflow, or template file is copied.",
+      "usage": "concepts-only",
+      "referencedPaths": ["templates/spec-template.md"],
+      "vendoredPaths": [],
+      "copiedFiles": [],
+      "adaptedInto": [
+        {
+          "skill": "swhi-plan",
+          "ideas": [
+            "user-scenario specification",
+            "requirement-to-acceptance traceability",
+            "explicit out-of-scope and assumptions"
+          ]
+        },
+        {
+          "skill": "swhi-qa",
+          "ideas": ["acceptance trace identifiers"]
+        }
+      ]
+    }
+  ],
+  "npmPackages": [
+    {
+      "id": "@deepseek-ai/dsh",
+      "name": "@deepseek-ai/dsh",
+      "type": "npm",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "usage": "runtime-dependency",
+      "integrity": "sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==",
+      "source": "https://registry.npmjs.org/@deepseek-ai%2fdsh/0.2.2-rc.5",
+      "vendored": false,
+      "copiedFiles": [],
+      "runtime": "Isolated Node 24 SDK Runner only. Not a template dependency and not in generated app artifacts."
+    },
+    {
+      "id": "@deepseek-ai/dsh-sdk-client",
+      "name": "@deepseek-ai/dsh-sdk-client",
+      "type": "npm",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "usage": "runtime-dependency",
+      "integrity": "sha512-mVgnx31VhkZ23TiaNlRLxrCtSiAtRUs1zAlJMQlbST8FcTS/uKlG9dEtnvIAXY3+gEF/bAIdHFI1s5MRrZTY3w==",
+      "source": "https://registry.npmjs.org/@deepseek-ai%2fdsh-sdk-client/0.2.2-rc.5",
+      "vendored": false,
+      "copiedFiles": [],
+      "runtime": "Runner-side stdio JSON-RPC client; not bundled into apps."
+    },
+    {
+      "id": "@deepseek-ai/dsh-sdk-protocol",
+      "name": "@deepseek-ai/dsh-sdk-protocol",
+      "type": "npm",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "usage": "runtime-dependency",
+      "integrity": "sha512-cTpUbYEfKJJoPd31nQD6uP48j+JzlK/TbhtXuVa0y5zHKnXO7DjiP+zkf6tZYHwy6dAM1pIvI90fZXYCZMO9jQ==",
+      "source": "https://registry.npmjs.org/@deepseek-ai%2fdsh-sdk-protocol/0.2.2-rc.5",
+      "vendored": false,
+      "copiedFiles": [],
+      "runtime": "Runner-side protocol types/validation; not bundled into apps."
+    },
+    {
+      "id": "@deepseek-ai/dsh-sdk-app",
+      "name": "@deepseek-ai/dsh-sdk-app",
+      "type": "npm",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "usage": "runtime-dependency",
+      "integrity": "sha512-XgBY30DFVNWdLyAzN9Y3XvEh+xw/5KrRU23MNoCqaA+IzSo8jR1ZbgK/FNtAgsE8UDjIT8/1lhynYiwfd+7jQQ==",
+      "source": "https://registry.npmjs.org/@deepseek-ai%2fdsh-sdk-app/0.2.2-rc.5",
+      "vendored": false,
+      "copiedFiles": [],
+      "runtime": "Runner-side app host integration; not bundled into apps."
+    }
+  ],
+  "skillProvenance": [
+    {
+      "skill": "swhi-plan",
+      "path": "engineering/skills/swhi-plan/SKILL.md",
+      "derivations": [
+        { "upstream": "bmad-method", "ideas": ["requirement decomposition", "PRD and architecture artifacts"] },
+        { "upstream": "github-spec-kit", "ideas": ["requirement-to-acceptance traceability"] }
+      ],
+      "copiedFiles": []
+    },
+    {
+      "skill": "swhi-design",
+      "path": "engineering/skills/swhi-design/SKILL.md",
+      "derivations": [
+        { "upstream": "bmad-method", "ideas": ["UX designer inventory"] },
+        { "upstream": "gstack", "ideas": ["design-review framing"] }
+      ],
+      "copiedFiles": []
+    },
+    {
+      "skill": "swhi-build",
+      "path": "engineering/skills/swhi-build/SKILL.md",
+      "derivations": [
+        { "upstream": "superpowers", "ideas": ["TDD", "systematic debugging", "verification-before-completion"] },
+        { "upstream": "bmad-method", "ideas": ["implementation planning"] }
+      ],
+      "copiedFiles": []
+    },
+    {
+      "skill": "swhi-review",
+      "path": "engineering/skills/swhi-review/SKILL.md",
+      "derivations": [
+        { "upstream": "superpowers", "ideas": ["spec/quality two-stage review"] },
+        { "upstream": "bmad-method", "ideas": ["code-review findings"] },
+        { "upstream": "bmad-tea", "ideas": ["trace and coverage review"] }
+      ],
+      "copiedFiles": []
+    },
+    {
+      "skill": "swhi-qa",
+      "path": "engineering/skills/swhi-qa/SKILL.md",
+      "derivations": [
+        { "upstream": "gstack", "ideas": ["browser evidence protocol"] },
+        { "upstream": "bmad-tea", "ideas": ["risk-based test design", "test review", "traceability"] }
+      ],
+      "copiedFiles": []
+    },
+    {
+      "skill": "swhi-ship",
+      "path": "engineering/skills/swhi-ship/SKILL.md",
+      "derivations": [
+        { "upstream": "superpowers", "ideas": ["verification-before-completion checklist"] }
+      ],
+      "copiedFiles": []
+    }
+  ]
+}

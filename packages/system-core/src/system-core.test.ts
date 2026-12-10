@@ -526,3 +526,105 @@ describe('ServiceContainer — Topological boot, rollback, and reverse dispose',
     expect(restored.route).toBe('/projects/project-1/stages/stage-1/planning');
   });
 });
+
+describe('@swhi/system-core — Transient preview windows (AF-S4/AF-S5)', () => {
+  function makePreviewApp(): GrantedApp {
+    const app = makeApp('factory.preview.abc12345', {
+      name: '科学计算器预览',
+      category: 'utilities',
+    });
+    app.manifest.entry = 'https://factory-preview.example.internal/releases/pv-1/index.html';
+    app.manifest.allowedOrigins = ['https://factory-preview.example.internal'];
+    app.manifest.defaultRoute = '/';
+    app.manifest.sandbox = { allowSameOrigin: true, allowForms: true };
+    app.manifest.trustMode = 'trusted_internal';
+    return app;
+  }
+
+  it('opens a transient app outside the catalog, Dock, Spotlight, and window restore', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('alpha')]);
+    const preview = makePreviewApp();
+
+    const opened = sys.openTransientApp(preview);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+
+    const state = sys.getState();
+    expect(state.transientApps?.[preview.manifest.id]).toBeTruthy();
+    expect(state.windows[opened.value.window.id]?.appId).toBe(preview.manifest.id);
+    expect(state.focusedWindowId).toBe(opened.value.window.id);
+
+    // Catalog/Dock/Launchpad/Spotlight/restore surfaces must not expose previews.
+    expect(selectGrantedApps(state).map((app) => app.manifest.id)).toEqual(['alpha']);
+    expect(selectDockEntries(state, [preview.manifest.id])).toEqual([]);
+    expect(selectSerializableRestoreEntries(state)).toEqual([]);
+
+    sys.setWindowCommands(opened.value.window.id, [
+      { id: 'preview-1', title: '预览命令', route: '/preview' },
+    ]);
+    expect(selectActiveAppSpotlightCommands(sys.getState())).toEqual([]);
+
+    // A singleton re-open focuses the existing preview window instead of duplicating it.
+    const reopened = sys.openTransientApp(preview);
+    expect(reopened.ok && reopened.value.reused).toBe(true);
+    expect(Object.keys(sys.getState().windows)).toHaveLength(1);
+  });
+
+  it('survives catalog refreshes and closes cleanly without touching catalog windows', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('alpha')]);
+    const alpha = sys.launchApp('alpha');
+    if (!alpha.ok) throw new Error('launch failed');
+
+    const preview = makePreviewApp();
+    const opened = sys.openTransientApp(preview);
+    if (!opened.ok) throw new Error('preview launch failed');
+
+    // Catalog refresh must not revoke transient windows.
+    sys.registerCatalog([makeApp('alpha'), makeApp('beta')]);
+    expect(sys.getState().windows[opened.value.window.id]?.appId).toBe(preview.manifest.id);
+    expect(sys.getState().transientApps?.[preview.manifest.id]).toBeTruthy();
+    expect(sys.getState().catalog[preview.manifest.id]).toBeUndefined();
+
+    // Closing the preview window does not mutate the catalog or the catalog window.
+    expect(sys.closeWindow(opened.value.window.id).ok).toBe(true);
+    expect(sys.getState().transientApps?.[preview.manifest.id]).toBeUndefined();
+    expect(Object.keys(sys.getState().catalog)).toEqual(['alpha', 'beta']);
+    expect(sys.getState().windows[alpha.value.window.id]).toBeTruthy();
+
+    // Explicit closeTransientApp removes every preview window/instance.
+    const second = sys.openTransientApp(preview);
+    if (!second.ok) throw new Error('preview relaunch failed');
+    const closed = sys.closeTransientApp(preview.manifest.id);
+    expect(closed.ok && closed.value.closedWindows).toBe(1);
+    expect(sys.getState().transientApps?.[preview.manifest.id]).toBeUndefined();
+    expect(Object.keys(sys.getState().windows)).toEqual([alpha.value.window.id]);
+
+    // Session reset clears transient apps entirely.
+    const third = sys.openTransientApp(preview);
+    expect(third.ok).toBe(true);
+    sys.resetSession('logout');
+    expect(sys.getState().transientApps).toEqual({});
+    expect(Object.keys(sys.getState().windows)).toHaveLength(0);
+  });
+
+  it('rejects catalog/disabled apps as transient and requires trusted_internal', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('alpha')]);
+    expect(sys.openTransientApp(makeApp('alpha')).ok).toBe(false);
+    expect(sys.openTransientApp(makePreviewApp())).toBeDefined();
+
+    const disabled = makeApp('factory.preview.disabled1');
+    disabled.enabled = false;
+    const disabledRes = sys.openTransientApp(disabled);
+    expect(disabledRes.ok).toBe(false);
+    if (!disabledRes.ok) expect(disabledRes.code).toBe('APP_DISABLED');
+
+    const external = makeApp('factory.preview.external1', { trustMode: 'external_link' });
+    external.manifest.allowedOrigins = ['https://factory-preview.example.internal'];
+    const externalRes = sys.openTransientApp(external);
+    expect(externalRes.ok).toBe(false);
+    if (!externalRes.ok) expect(externalRes.code).toBe('ACTION_NOT_ALLOWED');
+  });
+});

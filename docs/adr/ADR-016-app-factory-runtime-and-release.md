@@ -1,6 +1,6 @@
 # ADR-016 · App Factory 独立运行时与可信发行
 
-- **状态**：拟议，2026-12-09。进入实施前完成 App Factory 阶段授权。
+- **状态**：已接受（阶段授权于 2026-12-09 由实施负责人下达；见 [开发总计划](../app-factory/plan.md) 与 `AGENTS.md` §1）。
 - **关联**：[ADR-004](ADR-004-application-host-and-trust-boundary.md)、[ADR-006](ADR-006-sdk-protocol-and-capabilities.md)、[ADR-011](ADR-011-cross-app-trusted-identity-and-s01-auth.md)、[ADR-015](ADR-015-platform-theme-system.md)、[App Factory 开发总计划](../app-factory/plan.md)。
 
 ## 背景

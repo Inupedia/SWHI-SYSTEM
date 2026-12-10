@@ -1,0 +1,511 @@
+import {
+  CancelJobResponseSchema,
+  CreateCreationResponseSchema,
+  CreationDetailSchema,
+  JobEventPageSchema,
+  JobSnapshotSchema,
+  ListCreationsResponseSchema,
+  OperationAcceptedResponseSchema,
+  PreviewResponseSchema,
+  ReleaseOperationSchema,
+  SessionResponseSchema,
+  type CancelJobResponse,
+  type CreateCreationResponse,
+  type CreationDetail,
+  type JobEventPage,
+  type JobSnapshot,
+  type ListCreationsResponse,
+  type OperationAcceptedResponse,
+  type PreviewResponse,
+  type ReleaseOperation,
+  type SessionResponse,
+} from '@swhi/app-factory-contracts';
+
+export interface FactoryCreationDetail extends CreationDetail {
+  /**
+   * Platform catalog revision used for install/rollback CAS. Derived from the
+   * trusted `catalogRevision` on CreationDetail; null means the UI falls back
+   * to 1 and surfaces 409 conflicts as a refreshable message.
+   */
+  expectedRevision: number | null;
+}
+
+export interface FactoryJobSnapshot extends JobSnapshot {
+  /** Optional snapshot field; PreviewPanel also reads the authoritative PreviewResponse. */
+  previewExpiresAt: string | null;
+}
+
+export interface FactoryRequestSpec {
+  method?: 'GET' | 'POST';
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+export class FactoryApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'FactoryApiError';
+    this.status = status;
+    this.code = code;
+  }
+
+  get recoverable(): boolean {
+    return (
+      this.status === 0 ||
+      this.status === 403 ||
+      this.status === 409 ||
+      this.status === 429 ||
+      this.status >= 500
+    );
+  }
+}
+
+let csrfToken = '';
+let reauthHandler: (() => Promise<boolean>) | null = null;
+let reauthPromise: Promise<boolean> | null = null;
+let authIssueHandler: ((issue: 'unauthorized' | 'locked') => void) | null = null;
+
+export function setFactoryCsrfToken(token: string | null | undefined): void {
+  csrfToken = token ?? '';
+}
+
+export function setFactoryReauthHandler(handler: (() => Promise<boolean>) | null): void {
+  reauthHandler = handler;
+}
+
+export function setFactoryAuthIssueHandler(
+  handler: ((issue: 'unauthorized' | 'locked') => void) | null
+): void {
+  authIssueHandler = handler;
+}
+
+function isMutation(method: string): boolean {
+  return method !== 'GET' && method !== 'HEAD';
+}
+
+/**
+ * Builds the fetch options used by every Factory Browser API call.
+ * CSRF is only attached to mutations and cookies are always included.
+ */
+export function buildRequestInit(spec: FactoryRequestSpec, token: string): RequestInit {
+  const method = spec.method ?? 'GET';
+  const headers: Record<string, string> = {};
+  let body: string | undefined;
+  if (spec.body !== undefined) {
+    headers['content-type'] = 'application/json';
+    body = JSON.stringify(spec.body);
+  }
+  if (isMutation(method) && token) {
+    headers['x-csrf-token'] = token;
+  }
+  return {
+    method,
+    credentials: 'include',
+    headers,
+    body,
+    signal: spec.signal,
+  };
+}
+
+export function newIdempotencyKey(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `factory-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  );
+}
+
+export function toFactoryError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  return new Error(typeof error === 'string' ? error : '操作失败，请稍后重试。');
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function readPositiveInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+function defaultMessage(status: number): string {
+  switch (status) {
+    case 400:
+      return '输入内容不符合要求，请检查后重试。';
+    case 401:
+      return '登录会话已失效。';
+    case 403:
+      return '写操作安全校验失败（CSRF/Origin）。';
+    case 404:
+      return '找不到对应的应用或任务。';
+    case 409:
+      return '应用目录版本或操作状态已变化。';
+    case 410:
+      return '预览已过期。';
+    case 423:
+      return '系统已锁定。';
+    case 429:
+      return '操作过于频繁。';
+    case 503:
+      return '应用工厂服务暂时不可用。';
+    default:
+      return `请求失败（HTTP ${status}）。`;
+  }
+}
+
+async function parseError(response: Response): Promise<FactoryApiError> {
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  const record = asRecord(body);
+  const errorRecord = asRecord(record?.error);
+  const code = typeof errorRecord?.code === 'string' ? errorRecord.code : `HTTP_${response.status}`;
+  const message =
+    typeof errorRecord?.message === 'string' && errorRecord.message.trim()
+      ? errorRecord.message
+      : defaultMessage(response.status);
+  return new FactoryApiError(response.status, code, message);
+}
+
+async function send(path: string, spec: FactoryRequestSpec): Promise<Response> {
+  try {
+    return await fetch(path, buildRequestInit(spec, csrfToken));
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    throw new FactoryApiError(
+      0,
+      'NETWORK_ERROR',
+      '无法连接应用工厂服务，请确认 Factory BFF 已启动后重试。'
+    );
+  }
+}
+
+async function recoverSession(): Promise<boolean> {
+  if (!reauthHandler) return false;
+  if (!reauthPromise) {
+    reauthPromise = reauthHandler().finally(() => {
+      reauthPromise = null;
+    });
+  }
+  return reauthPromise;
+}
+
+async function requestRaw(
+  path: string,
+  spec: FactoryRequestSpec,
+  allowReauth = true
+): Promise<Response> {
+  const response = await send(path, spec);
+
+  if (response.status === 423) {
+    authIssueHandler?.('locked');
+    throw await parseError(response);
+  }
+
+  if (response.status === 401) {
+    if (allowReauth && reauthHandler) {
+      const recovered = await recoverSession();
+      if (recovered) {
+        const retried = await send(path, spec);
+        if (retried.status === 423) {
+          authIssueHandler?.('locked');
+          throw await parseError(retried);
+        }
+        if (retried.status === 401) {
+          authIssueHandler?.('unauthorized');
+          throw await parseError(retried);
+        }
+        if (!retried.ok) throw await parseError(retried);
+        return retried;
+      }
+    }
+    authIssueHandler?.('unauthorized');
+    throw await parseError(response);
+  }
+
+  if (!response.ok) throw await parseError(response);
+  return response;
+}
+
+interface ParseSchema<T> {
+  parse(value: unknown): T;
+}
+
+async function parseResponse<T>(
+  response: Response,
+  schema: ParseSchema<T>
+): Promise<{ data: T; raw: unknown }> {
+  let raw: unknown = null;
+  try {
+    raw = await response.json();
+  } catch {
+    raw = null;
+  }
+  try {
+    return { data: schema.parse(raw), raw };
+  } catch {
+    throw new FactoryApiError(
+      response.status,
+      'INVALID_RESPONSE',
+      '应用工厂服务返回了无法识别的数据，请稍后重试。'
+    );
+  }
+}
+
+function rememberSession(session: SessionResponse): SessionResponse {
+  if (session.csrfToken) csrfToken = session.csrfToken;
+  return session;
+}
+
+function findExpectedRevision(record: Record<string, unknown> | null): number | null {
+  if (!record) return null;
+  const direct =
+    readPositiveInt(record.expectedRevision) ?? readPositiveInt(record.catalogRevision);
+  if (direct !== null) return direct;
+
+  const latestVersion = asRecord(record.latestVersion);
+  const fromLatest =
+    readPositiveInt(latestVersion?.catalogRevision) ?? readPositiveInt(latestVersion?.expectedRevision);
+  if (fromLatest !== null) return fromLatest;
+
+  const versions = Array.isArray(record.versions) ? record.versions : [];
+  for (const version of versions) {
+    const fromVersion = readPositiveInt(asRecord(version)?.catalogRevision);
+    if (fromVersion !== null) return fromVersion;
+  }
+  return null;
+}
+
+export async function fetchFactorySession(signal?: AbortSignal): Promise<SessionResponse | null> {
+  const response = await send('/api/v1/app-factory/session', { method: 'GET', signal });
+  if (response.status === 401) return null;
+  if (response.status === 423) {
+    authIssueHandler?.('locked');
+    throw await parseError(response);
+  }
+  if (!response.ok) throw await parseError(response);
+  const { data } = await parseResponse(response, SessionResponseSchema);
+  return rememberSession(data);
+}
+
+export async function exchangeFactoryTicket(ticket: string): Promise<SessionResponse> {
+  // A new launch ticket establishes a fresh session; do not leak a stale CSRF token.
+  csrfToken = '';
+  const response = await send('/api/v1/app-factory/auth/exchange', {
+    method: 'POST',
+    body: { ticket },
+  });
+  if (response.status === 423) authIssueHandler?.('locked');
+  if (!response.ok) throw await parseError(response);
+  const { data } = await parseResponse(response, SessionResponseSchema);
+  return rememberSession(data);
+}
+
+export interface FetchCreationsOptions {
+  cursor?: string | null;
+  limit?: number;
+  signal?: AbortSignal;
+}
+
+export async function fetchCreations(
+  options: FetchCreationsOptions = {}
+): Promise<ListCreationsResponse> {
+  const query = new URLSearchParams();
+  query.set('limit', String(options.limit ?? 30));
+  if (options.cursor) query.set('cursor', options.cursor);
+  const response = await requestRaw(`/api/v1/app-factory/creations?${query.toString()}`, {
+    method: 'GET',
+    signal: options.signal,
+  });
+  const { data } = await parseResponse(response, ListCreationsResponseSchema);
+  return data;
+}
+
+export async function createCreation(
+  requirement: string,
+  idempotencyKey: string
+): Promise<CreateCreationResponse> {
+  const response = await requestRaw('/api/v1/app-factory/creations', {
+    method: 'POST',
+    body: { requirement, idempotencyKey },
+  });
+  const { data } = await parseResponse(response, CreateCreationResponseSchema);
+  return data;
+}
+
+export async function createRefinement(
+  creationId: string,
+  feedback: string,
+  baseVersionId: string,
+  idempotencyKey: string
+): Promise<{ jobId: string }> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/refinements`,
+    {
+      method: 'POST',
+      body: { feedback, baseVersionId, idempotencyKey },
+    }
+  );
+  const raw = (await response.json().catch(() => null)) as { jobId?: unknown } | null;
+  if (!raw || typeof raw.jobId !== 'string' || raw.jobId.length < 8) {
+    throw new FactoryApiError(502, 'INVALID_RESPONSE', '应用工厂返回了无法识别的修改任务。');
+  }
+  return { jobId: raw.jobId };
+}
+
+export async function fetchCreation(
+  creationId: string,
+  signal?: AbortSignal
+): Promise<FactoryCreationDetail> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}`,
+    { method: 'GET', signal }
+  );
+  const { data, raw } = await parseResponse(response, CreationDetailSchema);
+  return {
+    ...data,
+    expectedRevision: findExpectedRevision(asRecord(raw)),
+  };
+}
+
+export async function fetchJob(jobId: string, signal?: AbortSignal): Promise<FactoryJobSnapshot> {
+  const response = await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'GET',
+    signal,
+  });
+  const { data, raw } = await parseResponse(response, JobSnapshotSchema);
+  const preview = asRecord(asRecord(raw)?.preview);
+  const previewExpiresAt =
+    typeof preview?.expiresAt === 'string' && preview.expiresAt ? preview.expiresAt : null;
+  return { ...data, previewExpiresAt };
+}
+
+export async function fetchJobEvents(
+  jobId: string,
+  after: number,
+  signal?: AbortSignal
+): Promise<JobEventPage> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/events?after=${after}`,
+    { method: 'GET', signal }
+  );
+  const { data } = await parseResponse(response, JobEventPageSchema);
+  return data;
+}
+
+export async function requestJobPreview(jobId: string): Promise<PreviewResponse> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/preview`,
+    { method: 'POST', body: {} }
+  );
+  const { data } = await parseResponse(response, PreviewResponseSchema);
+  return data;
+}
+
+export async function cancelJob(
+  jobId: string,
+  idempotencyKey: string
+): Promise<CancelJobResponse> {
+  const response = await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: 'POST',
+    body: { idempotencyKey },
+  });
+  const { data } = await parseResponse(response, CancelJobResponseSchema);
+  return data;
+}
+
+export async function installRelease(
+  creationId: string,
+  version: string,
+  expectedRevision: number,
+  idempotencyKey: string
+): Promise<OperationAcceptedResponse> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/releases/${encodeURIComponent(version)}/install`,
+    { method: 'POST', body: { expectedRevision, idempotencyKey } }
+  );
+  const { data } = await parseResponse(response, OperationAcceptedResponseSchema);
+  return data;
+}
+
+export async function rollbackRelease(
+  creationId: string,
+  versionId: string,
+  expectedRevision: number,
+  idempotencyKey: string
+): Promise<OperationAcceptedResponse> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/rollback`,
+    { method: 'POST', body: { versionId, expectedRevision, idempotencyKey } }
+  );
+  const { data } = await parseResponse(response, OperationAcceptedResponseSchema);
+  return data;
+}
+
+export async function uninstallCreation(
+  creationId: string,
+  expectedRevision: number,
+  idempotencyKey: string
+): Promise<OperationAcceptedResponse> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/uninstall`,
+    { method: 'POST', body: { expectedRevision, idempotencyKey } }
+  );
+  const { data } = await parseResponse(response, OperationAcceptedResponseSchema);
+  return data;
+}
+
+export async function fetchOperation(
+  operationId: string,
+  signal?: AbortSignal
+): Promise<ReleaseOperation> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/operations/${encodeURIComponent(operationId)}`,
+    { method: 'GET', signal }
+  );
+  const { data } = await parseResponse(response, ReleaseOperationSchema);
+  return data;
+}
+
+/** Maps Browser API/network failures to concise product copy for inline notices. */
+export function describeFactoryError(error: unknown): string {
+  if (error instanceof FactoryApiError) {
+    switch (error.status) {
+      case 0:
+        return '无法连接应用工厂服务，请稍后重试。';
+      case 400:
+        return error.message || '输入内容不符合要求，请检查后重试。';
+      case 401:
+        return '登录会话已失效，请从 InupediaOS 启动台重新打开应用工厂。';
+      case 403:
+        return '写操作安全校验失败（CSRF/Origin）。请从启动台重新打开应用工厂后再试。';
+      case 404:
+        return '找不到对应的应用或任务，请刷新后重试。';
+      case 409:
+        return '应用目录版本或操作状态已变化，请刷新后重试。';
+      case 410:
+        return '预览已过期，请重新生成预览。';
+      case 423:
+        return '系统已锁定，请先在 InupediaOS 中解锁。';
+      case 429:
+        return '操作过于频繁，请稍候再试。';
+      case 503:
+        return '应用工厂服务暂时不可用，请稍后重试。';
+      default:
+        return error.message || defaultMessage(error.status);
+    }
+  }
+  return error instanceof Error ? error.message : '操作失败，请稍后重试。';
+}

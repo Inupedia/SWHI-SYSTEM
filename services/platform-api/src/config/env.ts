@@ -18,6 +18,12 @@ const EnvSchema = z.object({
   SESSION_CSRF_SECRET: z.string().min(32).optional(),
   INTERNAL_SERVICE_CREDENTIALS: z.string().default('[]'),
   APP_PROVIDER_ENDPOINTS: z.string().default('[]'),
+  APP_FACTORY_PUBLISHER_SERVICE_ID: z
+    .string()
+    .regex(/^[a-z][a-z0-9._-]{1,63}$/, 'Publisher service id must be a valid app id')
+    .default('factory.publisher'),
+  APP_FACTORY_INTERNAL_URL: z.string().max(512).optional(),
+  APP_FACTORY_INTERNAL_TOKEN: z.string().min(16).max(256).optional(),
 });
 
 export interface PlatformApiConfig {
@@ -36,6 +42,21 @@ export interface PlatformApiConfig {
   businessTimezone: string;
   loginRateLimitMax: number;
   loginRateLimitWindowMs: number;
+  /** Service credential appId allowed to call the trusted publisher endpoints. */
+  appFactoryPublisherServiceId: string;
+  /** Private App Factory BFF base URL; null disables preview/access-ticket proxying (503). */
+  appFactoryInternalUrl: string | null;
+  /** Shared secret sent as `x-factory-internal-token`; never exposed to browsers. */
+  appFactoryInternalToken: string | null;
+}
+
+function parseFactoryInternalUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const parsed = new URL(raw);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('APP_FACTORY_INTERNAL_URL must be an http(s) URL');
+  }
+  return raw.replace(/\/+$/, '');
 }
 
 function parseOrigins(raw: string): string[] {
@@ -101,5 +122,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     businessTimezone: parsed.BUSINESS_TIMEZONE,
     loginRateLimitMax: parsed.LOGIN_RATE_LIMIT_MAX,
     loginRateLimitWindowMs: parsed.LOGIN_RATE_LIMIT_WINDOW_MS,
+    appFactoryPublisherServiceId: parsed.APP_FACTORY_PUBLISHER_SERVICE_ID,
+    appFactoryInternalUrl: parseFactoryInternalUrl(parsed.APP_FACTORY_INTERNAL_URL),
+    appFactoryInternalToken: parsed.APP_FACTORY_INTERNAL_TOKEN ?? null,
   };
 }

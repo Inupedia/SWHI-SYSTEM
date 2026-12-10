@@ -1,5 +1,6 @@
 import {
   BootInfoSchema,
+  FactoryPreviewOpenPayloadSchema,
   RPC_DEFAULT_TIMEOUT_MS,
   RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
@@ -59,7 +60,12 @@ export interface HostBridgeHandlers {
   onPublishContext(context: WorkspaceContextRef): void;
   onSetSpotlightCommands?(commands: SpotlightCommandItem[]): void;
   onOpenSpotlight?(): void;
+  /** Reserved for `factory.workspace`; re-gated in the dispatcher below. */
+  onFactoryRefreshCatalog?(): Promise<void>;
+  onFactoryOpenPreview?(input: { previewId: string }): Promise<void>;
 }
+
+const FACTORY_WORKSPACE_APP_ID = 'factory.workspace';
 
 export interface HostRpcBridgeOptions {
   grantedApp: GrantedApp;
@@ -136,6 +142,18 @@ export class HostRpcBridge {
 
   isFrozen(): boolean {
     return this.frozen;
+  }
+
+  /**
+   * Factory host actions are not capability-mapped: only the first-party
+   * `factory.workspace` app may invoke them, and never while locked/disposed.
+   */
+  private canInvokeFactoryHandler(): boolean {
+    return (
+      !this.disposed &&
+      !this.frozen &&
+      this.opts.grantedApp.manifest.id === FACTORY_WORKSPACE_APP_ID
+    );
   }
 
   /**
@@ -557,6 +575,60 @@ export class HostRpcBridge {
 
         case 'spotlight.open': {
           this.opts.handlers.onOpenSpotlight?.();
+          this.replyOk(requestId, { ok: true });
+          return;
+        }
+
+        case 'factory.refreshCatalog': {
+          if (!this.canInvokeFactoryHandler()) {
+            this.replyError(
+              requestId,
+              'UNAUTHORIZED',
+              'Catalog refresh is reserved for the App Factory workspace app'
+            );
+            return;
+          }
+          if (!this.opts.handlers.onFactoryRefreshCatalog) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Catalog refresh is not configured');
+            return;
+          }
+          try {
+            await this.opts.handlers.onFactoryRefreshCatalog();
+          } catch {
+            // Stale window generation / revoked session: never disclose internals.
+            this.replyError(requestId, 'UNAUTHORIZED', 'Catalog refresh is not available');
+            return;
+          }
+          if (this.disposed || this.frozen) return;
+          this.replyOk(requestId, { ok: true });
+          return;
+        }
+
+        case 'factory.openPreview': {
+          if (!this.canInvokeFactoryHandler()) {
+            this.replyError(
+              requestId,
+              'UNAUTHORIZED',
+              'Preview opening is reserved for the App Factory workspace app'
+            );
+            return;
+          }
+          if (!this.opts.handlers.onFactoryOpenPreview) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Preview opening is not configured');
+            return;
+          }
+          const parsed = FactoryPreviewOpenPayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid preview identifier');
+            return;
+          }
+          try {
+            await this.opts.handlers.onFactoryOpenPreview(parsed.data);
+          } catch {
+            this.replyError(requestId, 'UNAUTHORIZED', 'Preview is not available');
+            return;
+          }
+          if (this.disposed || this.frozen) return;
           this.replyOk(requestId, { ok: true });
           return;
         }

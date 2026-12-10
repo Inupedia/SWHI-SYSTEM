@@ -10,6 +10,11 @@ export {
 } from './create-system.js';
 
 export {
+  type OpenTransientAppOptions,
+  type TransientAppCommands,
+} from './applications/transient.js';
+
+export {
   SystemEventBus,
   type EventBusOptions,
   type OverlayKind,

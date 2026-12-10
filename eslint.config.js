@@ -15,6 +15,16 @@ export default tseslint.config(
       '**/test-results/**',
       // Independent-origin S01 app maintains its own oxlint + TypeScript 7 toolchain
       'apps/production-management/**',
+      // Repo-external App Factory runtime state, tool caches and generated apps
+      '.factory-dev/**',
+      '.factory-runtime/**',
+      '.tools/**',
+      // Vendored/read-only template & app distribution copies (not hand-written source)
+      'services/app-factory/engineering/templates/**',
+      'infra/app-factory/template/**',
+      'infra/app-factory/skills/**',
+      'infra/app-factory/hidden-tests/**',
+      'infra/app-factory/distribution/**',
     ],
   },
   js.configs.recommended,

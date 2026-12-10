@@ -309,9 +309,15 @@ export function createWindowCommands(
       const nextWindowCommands = { ...state.windowCommands };
       delete nextWindowCommands[windowId];
 
+      // Closing the last window of a transient preview also drops its transient definition.
+      const transientApps = { ...(state.transientApps ?? {}) };
+      const hasRemainingForApp = Object.values(nextWindows).some((w) => w.appId === win.appId);
+      if (!hasRemainingForApp) delete transientApps[win.appId];
+
       store.setState({
         windows: nextWindows,
         instances: nextInstances,
+        transientApps,
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
         windowCommands: nextWindowCommands,

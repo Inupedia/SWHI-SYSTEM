@@ -1,5 +1,6 @@
 import {
   BootInfoSchema,
+  FactoryPreviewOpenPayloadSchema,
   LifecycleStateChangedEventSchema,
   NavigationOpenRouteEventSchema,
   SdkLaunchTicketSchema,
@@ -59,6 +60,11 @@ export interface WorkspaceClient {
   readonly spotlight: {
     setCommands(commands: SpotlightCommandItem[]): Promise<void>;
     open(): Promise<void>;
+  };
+  /** Host-integration actions reserved for the trusted App Factory workspace app. */
+  readonly factory: {
+    refreshCatalog(): Promise<void>;
+    openPreview(input: { previewId: string }): Promise<void>;
   };
   isConnected(): boolean;
   dispose(): void;
@@ -200,6 +206,22 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
       },
       async open() {
         await transport.request('spotlight.open');
+      },
+    },
+
+    factory: {
+      async refreshCatalog() {
+        await transport.request('factory.refreshCatalog');
+      },
+      async openPreview(input: { previewId: string }) {
+        const parsed = FactoryPreviewOpenPayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid preview identifier'
+          );
+        }
+        await transport.request('factory.openPreview', parsed.data);
       },
     },
 

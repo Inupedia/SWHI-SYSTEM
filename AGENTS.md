@@ -3,8 +3,8 @@
 ## 1. 核心架构原则
 
 - **Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready**
-- 本阶段只建设 **System**、**SDK**、**Platform API** 与测试用独立 origin **SDK 验证应用**。不迁移 S01 业务页面、不接入 LLM/Agent、不引入 Tauri/Rust。
-- 生产构建与生产运行时严禁包含测试应用 fixture、默认演示账号、虚假设备仿真（假 Wi-Fi/蓝牙/电量）或未授权第三方商标素材。
+- 本阶段建设 **System**、**SDK**、**Platform API**、已交付业务 App，以及 **App Factory V1** 阶段。App Factory 的 DSH/模型调用只允许在 `services/app-factory` 与其隔离的 Node 24 SDK Runner 内运行；System 内置 AI 入口保持未开放，其他应用仍不得接入 LLM/Agent。不引入 Tauri/Rust、独立模型平台、RAG 或应用商城。
+- 生产构建与生产运行时严禁包含测试应用 fixture、默认演示账号、隐藏测试、虚假设备仿真（假 Wi-Fi/蓝牙/电量）或未授权第三方商标素材。App Factory 生成任务的工作区、会话、产物与报告只能位于仓外持久卷，不得进入 Git 或生产镜像。
 
 ## 2. 包依赖边界（强制自动化检查 `pnpm check:boundaries`）
 

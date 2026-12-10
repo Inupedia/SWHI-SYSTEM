@@ -9,16 +9,29 @@ set -euo pipefail
 #   pnpm deploy:local:s01            # Ultra-fast S01 app-only rebuild & hot swap
 #   pnpm deploy:local:files          # Files + Office preview and required System host / Platform updates
 #   pnpm deploy:local:api            # Ultra-fast API-only rebuild, migrate & hot swap
+#   pnpm deploy:local -- --factory   # App Factory V1 stack (DB, BFF, Runner, Gateway, UI, origins/CSP)
 #   pnpm deploy:local:sdk            # Deploy with optional independent-origin SDK test app
 #   pnpm deploy:local -- --status    # Show container status and health
 #   pnpm deploy:local -- --logs      # Tail recent container logs (optional service name)
 #   pnpm deploy:local -- --down      # Stop containers (preserves PostgreSQL data volume)
+#
+# `--factory` (and the full `all` mode) require DEEPSEEK_API_KEY in the local
+# shell environment or `.env.app-factory.local` (gitignored). The key is copied
+# to the remote `.env.local-server` over SSH stdin, never printed or committed.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -f "${ROOT_DIR}/.env.deploy.local" ]]; then
   set -a
   # shellcheck disable=SC1091
   source "${ROOT_DIR}/.env.deploy.local"
+  set +a
+fi
+# Client-side Factory model credential (gitignored). Only DEEPSEEK_API_KEY (and
+# optional FACTORY_* overrides) belong here; it is never echoed.
+if [[ -f "${ROOT_DIR}/.env.app-factory.local" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${ROOT_DIR}/.env.app-factory.local"
   set +a
 fi
 
@@ -28,6 +41,13 @@ SYSTEM_PORT="${SYSTEM_HTTP_PORT:-3080}"
 SDK_PORT="${SDK_TEST_HTTP_PORT:-3081}"
 S01_PORT="${S01_HTTP_PORT:-3082}"
 FILES_PORT="${FILES_HTTP_PORT:-3083}"
+FACTORY_PORT="${FACTORY_HTTP_PORT:-3085}"
+FACTORY_API_PORT="${FACTORY_API_PORT:-3004}"
+FACTORY_RUNNER_PORT="${FACTORY_RUNNER_PORT:-3010}"
+FACTORY_OFFICIAL_PORT_BASE="${FACTORY_OFFICIAL_PORT_BASE:-3110}"
+FACTORY_OFFICIAL_PORT_COUNT="${FACTORY_OFFICIAL_PORT_COUNT:-20}"
+FACTORY_PREVIEW_PORT_BASE="${FACTORY_PREVIEW_PORT_BASE:-3210}"
+FACTORY_PREVIEW_PORT_COUNT="${FACTORY_PREVIEW_PORT_COUNT:-20}"
 COMPOSE_FILE="infra/compose.local-server.yml"
 ENV_FILE=".env.local-server"
 
@@ -58,6 +78,10 @@ while [[ $# -gt 0 ]]; do
       MODE="files"
       shift
       ;;
+    --factory)
+      MODE="factory"
+      shift
+      ;;
     --api)
       MODE="api"
       shift
@@ -83,7 +107,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      sed -n '4,14p' "$0"
+      sed -n '/^# Usage:/,/^#$/p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -114,12 +138,54 @@ if [[ "$MODE" == "down" ]]; then
   exit 0
 fi
 
+# ---------------------------------------------------------------------------
+# App Factory model credential. Never printed, never baked into an image and
+# never passed as an ssh argv (which is visible in process listings): it is
+# written to a 0600 temp file and streamed over ssh stdin after the rsync step.
+# ---------------------------------------------------------------------------
+FACTORY_KEY_TMP_LOCAL=""
+FACTORY_KEY_TMP_REMOTE=""
+cleanup_factory_key() {
+  if [[ -n "$FACTORY_KEY_TMP_LOCAL" ]]; then
+    rm -f "$FACTORY_KEY_TMP_LOCAL"
+  fi
+  if [[ -n "$FACTORY_KEY_TMP_REMOTE" ]]; then
+    ssh "$SSH_HOST" "rm -f '$FACTORY_KEY_TMP_REMOTE'" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup_factory_key EXIT
+
+if [[ "$MODE" == "factory" || "$MODE" == "all" ]]; then
+  if [[ -z "${DEEPSEEK_API_KEY:-}" ]]; then
+    cat >&2 <<EOF
+ERROR: DEEPSEEK_API_KEY is required to deploy App Factory V1.
+
+Provide it in one of these client-side, gitignored locations:
+  1. the local shell:            export DEEPSEEK_API_KEY=...
+  2. ${ROOT_DIR}/.env.app-factory.local:
+       DEEPSEEK_API_KEY=sk-...
+
+The value is streamed to the remote .env.local-server over SSH stdin and is
+never echoed, logged, passed via argv, committed, or baked into an image.
+Non-Factory modes (--web/--s01/--files/--api/--status/--logs/--down) do not
+require it.
+EOF
+    exit 1
+  fi
+  FACTORY_KEY_TMP_LOCAL="$(mktemp "${TMPDIR:-/tmp}/swhi-factory-key.XXXXXX")"
+  chmod 600 "$FACTORY_KEY_TMP_LOCAL"
+  printf 'DEEPSEEK_API_KEY=%s\n' "${DEEPSEEK_API_KEY}" > "$FACTORY_KEY_TMP_LOCAL"
+fi
+
 echo "==> [1/4] Syncing source changes to ${SSH_HOST}:${REMOTE_DIR} ..."
 ssh "$SSH_HOST" "mkdir -p '$REMOTE_DIR'"
 rsync -az --delete \
   --exclude='.git' \
   --exclude='.github' \
   --exclude='.turbo' \
+  --exclude='.factory-dev' \
+  --exclude='.factory-runtime' \
+  --exclude='.tools' \
   --exclude='node_modules' \
   --exclude='**/node_modules' \
   --exclude='**/dist' \
@@ -129,6 +195,11 @@ rsync -az --delete \
   --exclude='docs/sprints/s7-screenshots' \
   --exclude='tests/e2e/__screenshots__' \
   --exclude='docs/upstream/screenshots' \
+  --exclude='infra/app-factory/template/*' \
+  --exclude='infra/app-factory/skills/*' \
+  --exclude='infra/app-factory/hidden-tests/*' \
+  --exclude='infra/app-factory/distribution/*' \
+  --exclude='infra/app-factory/ms-playwright/*' \
   --exclude='.env' \
   --exclude='.env.local' \
   --exclude='.env.deploy.local' \
@@ -136,8 +207,15 @@ rsync -az --delete \
   --exclude='.DS_Store' \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
 
+# Stream the model key after rsync (rsync --delete must not remove it) and keep
+# it out of argv/process listings. The remote env step shreds the file.
+if [[ -n "$FACTORY_KEY_TMP_LOCAL" ]]; then
+  FACTORY_KEY_TMP_REMOTE="${REMOTE_DIR}/.factory-deploy-env.tmp"
+  ssh "$SSH_HOST" "umask 077 && cat > '$FACTORY_KEY_TMP_REMOTE'" < "$FACTORY_KEY_TMP_LOCAL"
+fi
+
 echo "==> [2/4] Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
-ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" "$FILES_PORT" <<'REMOTE_ENV'
+ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" "$FACTORY_KEY_TMP_REMOTE" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -146,11 +224,33 @@ SYSTEM_PORT="$4"
 SDK_PORT="$5"
 S01_PORT="$6"
 FILES_PORT="$7"
+FACTORY_PORT="$8"
+FACTORY_API_PORT="$9"
+FACTORY_RUNNER_PORT="${10}"
+FACTORY_OFFICIAL_PORT_BASE="${11}"
+FACTORY_OFFICIAL_PORT_COUNT="${12}"
+FACTORY_PREVIEW_PORT_BASE="${13}"
+FACTORY_PREVIEW_PORT_COUNT="${14}"
+FACTORY_KEY_FILE="${15}"
 cd "$REMOTE_DIR"
+
+cleanup_factory_key() {
+  if [[ -n "${FACTORY_KEY_FILE:-}" && -f "$FACTORY_KEY_FILE" ]]; then
+    rm -f "$FACTORY_KEY_FILE"
+  fi
+}
+trap cleanup_factory_key EXIT
 
 chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || true
 S01_ORIGIN="http://${REMOTE_IP}:${S01_PORT}"
 FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
+FACTORY_ORIGIN="http://${REMOTE_IP}:${FACTORY_PORT}"
+FACTORY_ORIGIN_SCHEME="${FACTORY_ORIGIN%%://*}"
+GATEWAY_ORIGINS=""
+for port in $(seq "$FACTORY_OFFICIAL_PORT_BASE" $((FACTORY_OFFICIAL_PORT_BASE + FACTORY_OFFICIAL_PORT_COUNT - 1))) \
+            $(seq "$FACTORY_PREVIEW_PORT_BASE" $((FACTORY_PREVIEW_PORT_BASE + FACTORY_PREVIEW_PORT_COUNT - 1))); do
+  GATEWAY_ORIGINS="${GATEWAY_ORIGINS:+${GATEWAY_ORIGINS},}${FACTORY_ORIGIN_SCHEME}://${REMOTE_IP}:${port}"
+done
 
 if [[ ! -f "$ENV_FILE" ]]; then
   MIGRATOR_PASS="$(openssl rand -hex 20)"
@@ -186,22 +286,7 @@ else
   if ! grep -q '^FILES_HTTP_PORT=' "$ENV_FILE"; then
     echo "FILES_HTTP_PORT=${FILES_PORT}" >> "$ENV_FILE"
   fi
-  ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
-  if [[ ",${ALLOWED_LINE}," != *",${S01_ORIGIN},"* ]]; then
-    ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${S01_ORIGIN}"
-  fi
-  if [[ ",${ALLOWED_LINE}," != *",${FILES_ORIGIN},"* ]]; then
-    ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${FILES_ORIGIN}"
-  fi
-  grep -v '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
-  echo "ALLOWED_APP_ORIGINS=${ALLOWED_LINE}" >> "${ENV_FILE}.tmp"
-  mv "${ENV_FILE}.tmp" "$ENV_FILE"
-  # Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
-  CSP_VALUE="$(echo "$ALLOWED_LINE" | tr ',' ' ' | xargs || true)"
-  grep -v '^CSP_FRAME_SRC_ORIGINS=' "$ENV_FILE" > "${ENV_FILE}.tmp"
-  echo "CSP_FRAME_SRC_ORIGINS=\"${CSP_VALUE}\"" >> "${ENV_FILE}.tmp"
-  mv "${ENV_FILE}.tmp" "$ENV_FILE"
-  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; S01 & Files origins + dynamic CSP synced)."
+  echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; Factory origins + dynamic CSP synced below)."
 fi
 
 # Ensure S01 Production API isolated DB secrets, Launch Ticket service credentials, and Provider Gateway endpoints
@@ -211,6 +296,17 @@ set_env_var() {
   grep -v "^${key}=" "$ENV_FILE" > "${ENV_FILE}.tmp" || true
   printf '%s=%s\n' "$key" "$val" >> "${ENV_FILE}.tmp"
   mv "${ENV_FILE}.tmp" "$ENV_FILE"
+}
+
+# Only write a value when the key is absent or empty; never rotate an existing secret.
+ensure_env_var() {
+  local key="$1"
+  local val="$2"
+  local current
+  current="$(grep "^${key}=" "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+  if [[ -z "$current" ]]; then
+    set_env_var "$key" "$val"
+  fi
 }
 
 if ! grep -q '^POSTGRES_PROD_DB=' "$ENV_FILE"; then
@@ -250,6 +346,86 @@ if ! grep -q '^NAS_CREDENTIALS_SECRET=' "$ENV_FILE"; then
 fi
 set_env_var "FILES_PUBLIC_ORIGIN" "${FILES_ORIGIN}"
 
+# ---------------------------------------------------------------------------
+# App Factory V1: isolated DB role, service/publisher/runner/internal secrets,
+# stable Origin allocation and model routing. Existing values are preserved;
+# rotate deliberately, never silently.
+# ---------------------------------------------------------------------------
+ensure_env_var "POSTGRES_FACTORY_DB" "swhi_factory"
+ensure_env_var "POSTGRES_FACTORY_APP_USER" "swhi_factory_app"
+ensure_env_var "POSTGRES_FACTORY_APP_PASSWORD" "$(openssl rand -hex 20)"
+ensure_env_var "FACTORY_HTTP_PORT" "${FACTORY_PORT}"
+ensure_env_var "FACTORY_API_PORT" "${FACTORY_API_PORT}"
+ensure_env_var "FACTORY_RUNNER_PORT" "${FACTORY_RUNNER_PORT}"
+ensure_env_var "FACTORY_OFFICIAL_PORT_BASE" "${FACTORY_OFFICIAL_PORT_BASE}"
+ensure_env_var "FACTORY_OFFICIAL_PORT_COUNT" "${FACTORY_OFFICIAL_PORT_COUNT}"
+ensure_env_var "FACTORY_PREVIEW_PORT_BASE" "${FACTORY_PREVIEW_PORT_BASE}"
+ensure_env_var "FACTORY_PREVIEW_PORT_COUNT" "${FACTORY_PREVIEW_PORT_COUNT}"
+ensure_env_var "FACTORY_SERVICE_SECRET" "$(openssl rand -hex 32)"
+ensure_env_var "FACTORY_PUBLISHER_SECRET" "$(openssl rand -hex 32)"
+ensure_env_var "FACTORY_RUNNER_TOKEN" "$(openssl rand -hex 32)"
+ensure_env_var "FACTORY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+ensure_env_var "FACTORY_GATEWAY_TICKET_SECRET" "$(openssl rand -hex 32)"
+ensure_env_var "FACTORY_ENABLED" "true"
+ensure_env_var "FACTORY_MODEL_PROVIDER" "deepseek-official"
+ensure_env_var "FACTORY_MODEL" "deepseek-flash"
+ensure_env_var "FACTORY_VISUAL_MODEL" "deepseek-flash"
+ensure_env_var "FACTORY_MAX_CONCURRENT_JOBS" "2"
+ensure_env_var "FACTORY_MAX_ACTIVE_SUBAGENTS" "3"
+ensure_env_var "FACTORY_MAX_MODEL_CALLS" "220"
+ensure_env_var "FACTORY_MAX_TOKENS" "10000000"
+ensure_env_var "FACTORY_DEADLINE_MINUTES" "90"
+# Public origin follows the deploy target; scheme is operator-overridable.
+set_env_var "FACTORY_PUBLIC_ORIGIN" "${FACTORY_ORIGIN}"
+set_env_var "FACTORY_PUBLIC_HOST" "${REMOTE_IP}"
+ensure_env_var "FACTORY_ORIGIN_SCHEME" "${FACTORY_ORIGIN_SCHEME}"
+
+# Never echo the model key; report presence only. Remove the transfer file even
+# when it was malformed.
+if [[ -n "${FACTORY_KEY_FILE:-}" && -f "$FACTORY_KEY_FILE" ]]; then
+  KEY_LINE="$(grep -m1 '^DEEPSEEK_API_KEY=' "$FACTORY_KEY_FILE" || true)"
+  KEY_VAL="${KEY_LINE#DEEPSEEK_API_KEY=}"
+  if [[ -n "$KEY_VAL" ]]; then
+    set_env_var "DEEPSEEK_API_KEY" "$KEY_VAL"
+    echo "    DEEPSEEK_API_KEY written to ${ENV_FILE} (value not printed)."
+  else
+    echo "    WARNING: transferred Factory key file had no DEEPSEEK_API_KEY; keeping any existing value." >&2
+  fi
+  rm -f "$FACTORY_KEY_FILE"
+fi
+
+# ALLOWED_APP_ORIGINS / CSP_FRAME_SRC_ORIGINS must list every exact Origin the
+# browser may frame or open: Factory UI + all 200 pre-allocated gateway Origins.
+ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+# Drop stale pre-allocated gateway Origins (the range may shrink between
+# deploys). Keep S01/Files/SDK and any unrelated first-party origins.
+FILTERED=""
+IFS=',' read -r -a _EXISTING_ORIGINS <<< "$ALLOWED_LINE"
+for _origin in "${_EXISTING_ORIGINS[@]}"; do
+  [[ -z "$_origin" ]] && continue
+  if [[ "$_origin" =~ ^https?://${REMOTE_IP//./\\.}:3[1-3][0-9][0-9]$ ]]; then
+    continue
+  fi
+  FILTERED="${FILTERED:+${FILTERED},}${_origin}"
+done
+ALLOWED_LINE="$FILTERED"
+add_allowed_origin() {
+  local origin="$1"
+  if [[ -n "$origin" && ",${ALLOWED_LINE}," != *",${origin},"* ]]; then
+    ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${origin}"
+  fi
+}
+add_allowed_origin "${S01_ORIGIN}"
+add_allowed_origin "${FILES_ORIGIN}"
+add_allowed_origin "${FACTORY_ORIGIN}"
+for gateway_origin in ${GATEWAY_ORIGINS//,/ }; do
+  add_allowed_origin "${gateway_origin}"
+done
+set_env_var "ALLOWED_APP_ORIGINS" "${ALLOWED_LINE}"
+# Keep CSP_FRAME_SRC_ORIGINS strictly in sync with ALLOWED_APP_ORIGINS (comma -> space)
+CSP_VALUE="$(echo "$ALLOWED_LINE" | tr ',' ' ' | xargs || true)"
+set_env_var "CSP_FRAME_SRC_ORIGINS" "\"${CSP_VALUE}\""
+
 S01_SECRET_VAL="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 S01_TOKEN_VAL="$(grep '^S01_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 S01_SECRET_HASH="$(printf '%s' "$S01_SECRET_VAL" | sha256sum | awk '{print $1}')"
@@ -258,7 +434,12 @@ FILES_SECRET_VAL="$(grep '^FILES_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -
 FILES_TOKEN_VAL="$(grep '^FILES_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FILES_SECRET_HASH="$(printf '%s' "$FILES_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
-SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\"},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"}]"
+FACTORY_SECRET_VAL="$(grep '^FACTORY_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+FACTORY_SECRET_HASH="$(printf '%s' "$FACTORY_SECRET_VAL" | sha256sum | awk '{print $1}')"
+FACTORY_PUBLISHER_SECRET_VAL="$(grep '^FACTORY_PUBLISHER_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+FACTORY_PUBLISHER_SECRET_HASH="$(printf '%s' "$FACTORY_PUBLISHER_SECRET_VAL" | sha256sum | awk '{print $1}')"
+
+SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\"},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
 PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"s01.production\",\"id\":\"s01.production.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"s01.production\",\"id\":\"s01.production.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}]"
 
 set_env_var "INTERNAL_SERVICE_CREDENTIALS" "'${SERVICE_CREDS_JSON}'"
@@ -290,6 +471,103 @@ fi
 MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}"
 PROD_MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_PROD_DB}"
 FILES_MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_FILES_DB}"
+FACTORY_MIGRATION_URL="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_FACTORY_DB}"
+
+wait_for_postgres() {
+  for i in $(seq 1 30); do
+    if "${DC[@]}" exec -T postgres pg_isready -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "ERROR: PostgreSQL did not become ready within 30s." >&2
+  return 1
+}
+
+# The read-only bind mounts under infra/app-factory/{template,skills,hidden-tests,
+# distribution} are runtime slots, not a second source of truth. Copy the Sprint
+# deliverables into them on every factory deploy; the main rsync deliberately
+# excludes these slots so host-side dependency caches survive.
+sync_factory_asset() {
+  local src="$1" dst="$2" label="$3"
+  if [[ -d "$src" ]]; then
+    mkdir -p "$dst"
+    # node_modules/dist are runtime caches / build output, never source. Keep
+    # them across deploys so the template dependency cache survives.
+    if command -v rsync >/dev/null 2>&1; then
+      if rsync -a --delete --exclude 'node_modules' --exclude 'dist' "$src/" "$dst/"; then
+        echo "    Factory ${label} runtime assets synced from ${src}"
+      else
+        echo "    WARNING: failed to sync Factory ${label} assets from ${src} to ${dst}." >&2
+      fi
+    elif cp -a "$src/." "$dst/"; then
+      echo "    Factory ${label} runtime assets synced from ${src}"
+    else
+      echo "    WARNING: failed to copy Factory ${label} assets from ${src} to ${dst}." >&2
+    fi
+    chmod -R a+rX "$dst" || true
+  else
+    echo "    WARNING: Factory ${label} source missing at ${src}; mount ${dst} is empty." >&2
+  fi
+}
+
+# `file:vendor/@swhi/*` deps may be installed as symlinks. The Runner excludes
+# vendor/ from the job workspace, so materialise them as real directories.
+materialize_template_file_deps() {
+  local dst="$1"
+  local link target
+  [[ -d "$dst/node_modules/@swhi" ]] || return 0
+  for link in "$dst"/node_modules/@swhi/*; do
+    [[ -L "$link" ]] || continue
+    target="$(readlink -f "$link" 2>/dev/null || true)"
+    if [[ -n "$target" && -d "$target" ]]; then
+      rm -f "$link"
+      cp -a "$target" "$link"
+    fi
+  done
+}
+
+# The Runner hard-links/copies the template's dependency cache into each job
+# workspace, so it MUST exist on the host mount. The local macOS cache is not
+# portable; build a Linux cache once with the same Node major as the Runner.
+ensure_template_dependency_cache() {
+  local dst="$REMOTE_DIR/infra/app-factory/template"
+  local log="/tmp/swhi-factory-template-npm-ci.log"
+  if [[ ! -f "$dst/package-lock.json" ]]; then
+    echo "    WARNING: template package-lock.json missing; Runner jobs cannot prepare workspaces." >&2
+    return 0
+  fi
+  if [[ -d "$dst/node_modules" ]]; then
+    materialize_template_file_deps "$dst"
+    chmod -R a+rX "$dst" || true
+    echo "    Factory template dependency cache present."
+    return 0
+  fi
+  echo "    Preparing Factory template dependency cache (one-time npm ci; needs package-registry egress)..."
+  # --install-links packages the `file:vendor/@swhi/*` deps as real directories
+  # instead of symlinks, so the Runner can hardlink node_modules into a job
+  # workspace without copying vendor/ (prepareWorkspace excludes vendor).
+  if docker run --rm -v "$dst:/template" -w /template node:24-bookworm-slim \
+       npm ci --install-links --no-audit --no-fund >"$log" 2>&1; then
+    materialize_template_file_deps "$dst"
+    chmod -R a+rX "$dst" || true
+    echo "    Factory template dependency cache ready."
+  else
+    echo "    WARNING: template npm ci failed; see ${log}. Runner workspace preparation will fail." >&2
+    tail -n 20 "$log" >&2 || true
+  fi
+}
+
+sync_factory_runtime_assets() {
+  if [[ -d services/app-factory/engineering/templates/app-template ]]; then
+    sync_factory_asset services/app-factory/engineering/templates/app-template infra/app-factory/template "template"
+  else
+    sync_factory_asset services/app-factory/engineering/template infra/app-factory/template "template"
+  fi
+  sync_factory_asset services/app-factory/engineering/skills infra/app-factory/skills "skills"
+  sync_factory_asset tests/app-factory/hidden-tests infra/app-factory/hidden-tests "hidden-tests"
+  sync_factory_asset services/app-factory/engineering/distribution infra/app-factory/distribution "distribution"
+}
 
 ensure_production_db() {
   "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
@@ -359,6 +637,45 @@ migrate_file_api() {
   ensure_files_db
 }
 
+ensure_factory_db() {
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" \
+    -v factory_db="$POSTGRES_FACTORY_DB" \
+    -v factory_user="$POSTGRES_FACTORY_APP_USER" \
+    -v factory_pass="$POSTGRES_FACTORY_APP_PASSWORD" <<'EOSQL'
+SELECT format('CREATE DATABASE %I', :'factory_db')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'factory_db')\gexec
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', :'factory_user', :'factory_pass')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'factory_user')\gexec
+SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'factory_user', :'factory_pass')\gexec
+EOSQL
+  "${DC[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_FACTORY_DB" \
+    -v factory_db="$POSTGRES_FACTORY_DB" \
+    -v factory_user="$POSTGRES_FACTORY_APP_USER" \
+    -v migrator_user="$POSTGRES_MIGRATOR_USER" <<'EOSQL'
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'factory_db', :'factory_user')\gexec
+SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'factory_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'migrator_user', :'factory_user')\gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'migrator_user', :'factory_user')\gexec
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'factory_user')\gexec
+SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'factory_user')\gexec
+EOSQL
+}
+
+migrate_factory_api() {
+  ensure_factory_db
+  "${DC[@]}" stop factory-api || true
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${FACTORY_MIGRATION_URL}" factory-api node services/app-factory/dist/scripts/migrate.js </dev/null
+  ensure_factory_db
+}
+
+register_factory_app() {
+  "${DC[@]}" run -T --rm --no-deps \
+    -e "DATABASE_URL=${MIGRATION_URL}" \
+    -e "FACTORY_PUBLIC_ORIGIN=${FACTORY_PUBLIC_ORIGIN:?required}" \
+    -e "FACTORY_APP_GRANT_LOGINS=${FACTORY_APP_GRANT_LOGINS:-}" \
+    platform-api node services/platform-api/dist/scripts/register-app-factory.js </dev/null
+}
+
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
@@ -373,33 +690,64 @@ elif [[ "$MODE" == "files" ]]; then
   "${DC[@]}" up -d --no-deps --force-recreate platform-api system-web files-preview file-api files-web </dev/null
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
+  wait_for_postgres
   "${DC[@]}" build platform-api production-api file-api files-preview
   migrate_platform_api
   migrate_production_api
   migrate_file_api
   "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api file-api files-preview
+elif [[ "$MODE" == "factory" ]]; then
+  # Platform API + System shell are rebuilt because the exact-Origin allowlist,
+  # trusted service credentials and CSP frame-src changed with the Factory stack.
+  sync_factory_runtime_assets
+  ensure_template_dependency_cache
+  "${DC[@]}" up -d postgres
+  wait_for_postgres
+  ensure_factory_db
+  FACTORY_SERVICES=(platform-api system-web factory-api factory-runner factory-gateway factory-web)
+  if [[ "$WITH_SDK_DEMO" == "1" ]]; then
+    FACTORY_SERVICES+=(sdk-test-app)
+  fi
+  "${DC[@]}" build "${FACTORY_SERVICES[@]}"
+  migrate_platform_api
+  migrate_factory_api
+  register_factory_app
+  "${DC[@]}" up -d --remove-orphans "${FACTORY_SERVICES[@]}"
+  # Nginx resolves the BFF upstream at startup; recreate it after the API is up
+  # so a changed container address can never leave a stale 502.
+  "${DC[@]}" restart factory-web >/dev/null 2>&1 || true
 else
+  sync_factory_runtime_assets
+  ensure_template_dependency_cache
   "${DC[@]}" up -d postgres
   "${DC[@]}" build
-  for i in $(seq 1 30); do
-    if "${DC[@]}" exec -T postgres pg_isready -U "$POSTGRES_MIGRATOR_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
-      break
-    fi
-    sleep 1
-  done
+  wait_for_postgres
   migrate_platform_api
   migrate_production_api
   migrate_file_api
+  migrate_factory_api
+  register_factory_app
   "${DC[@]}" up -d --remove-orphans
 fi
 REMOTE_DEPLOY
 
-echo "==> [4/4] Verifying live health endpoint ..."
-ssh "$SSH_HOST" bash -s -- "$SYSTEM_PORT" "$FILES_PORT" "$MODE" <<'REMOTE_HEALTH'
+echo "==> [4/4] Verifying live health endpoints ..."
+ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$COMPOSE_FILE" "$SYSTEM_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" "$FACTORY_OFFICIAL_PORT_BASE" "$MODE" <<'REMOTE_HEALTH'
 set -euo pipefail
-SYSTEM_PORT="$1"
-FILES_PORT="$2"
-MODE="$3"
+REMOTE_DIR="$1"
+ENV_FILE="$2"
+COMPOSE_FILE="$3"
+SYSTEM_PORT="$4"
+FILES_PORT="$5"
+FACTORY_PORT="$6"
+FACTORY_API_PORT="$7"
+FACTORY_RUNNER_PORT="$8"
+FACTORY_GATEWAY_PORT="$9"
+MODE="${10}"
+cd "$REMOTE_DIR"
+DC=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+
+system_ok=0
 for i in $(seq 1 30); do
   if curl -fsS "http://127.0.0.1:${SYSTEM_PORT}/health/ready" >/dev/null 2>&1; then
     if [[ "$MODE" == "files" || "$MODE" == "all" || "$MODE" == "api" ]]; then
@@ -410,12 +758,50 @@ for i in $(seq 1 30); do
       echo "    Files health check PASSED: $(curl -fsS "http://127.0.0.1:${FILES_PORT}/health/ready")"
     fi
     echo "    Health check PASSED: $(curl -sS "http://127.0.0.1:${SYSTEM_PORT}/health/ready")"
-    exit 0
+    system_ok=1
+    break
   fi
   sleep 1
 done
-echo "ERROR: SWHI System failed to become healthy within 30s." >&2
-exit 1
+if [[ "$system_ok" -ne 1 ]]; then
+  echo "ERROR: SWHI System failed to become healthy within 30s." >&2
+  exit 1
+fi
+
+if [[ "$MODE" == "factory" || "$MODE" == "all" ]]; then
+  factory_ok=0
+  for i in $(seq 1 60); do
+    if ! curl -fsS "http://127.0.0.1:${FACTORY_PORT}/health/ready" >/dev/null 2>&1; then
+      sleep 2
+      continue
+    fi
+    # Artifact ports bind lazily from the registry; the always-bound control
+    # listener is the reliable readiness signal before the first install.
+    if ! "${DC[@]}" exec -T factory-gateway node -e "const t=(u)=>fetch(u).then(r=>r.ok).catch(()=>false);Promise.all([t('http://127.0.0.1:${FACTORY_GATEWAY_PORT}/health/live'),t('http://127.0.0.1:3399/health/live')]).then(([a,b])=>process.exit(a||b?0:1))" >/dev/null 2>&1; then
+      sleep 2
+      continue
+    fi
+    if ! "${DC[@]}" exec -T factory-api node -e "fetch('http://127.0.0.1:${FACTORY_API_PORT}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+      sleep 2
+      continue
+    fi
+    if ! "${DC[@]}" exec -T factory-runner node -e "fetch('http://127.0.0.1:${FACTORY_RUNNER_PORT}/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+      sleep 2
+      continue
+    fi
+    factory_ok=1
+    echo "    Factory BFF health PASSED: $( "${DC[@]}" exec -T factory-api node -e "fetch('http://127.0.0.1:${FACTORY_API_PORT}/health/ready').then(r=>r.text()).then(t=>{process.stdout.write(t);process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null || true )"
+    echo "    Factory Runner health PASSED: $( "${DC[@]}" exec -T factory-runner node -e "fetch('http://127.0.0.1:${FACTORY_RUNNER_PORT}/health/ready').then(r=>r.text()).then(t=>{process.stdout.write(t);process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null || true )"
+    echo "    Factory Gateway health PASSED (control listener; artifact ports bind on demand)"
+    echo "    Factory UI health PASSED"
+    break
+  done
+  if [[ "$factory_ok" -ne 1 ]]; then
+    echo "ERROR: App Factory stack failed to become healthy within 120s." >&2
+    "${DC[@]}" ps >&2 || true
+    exit 1
+  fi
+fi
 REMOTE_HEALTH
 
 echo ""
@@ -424,11 +810,18 @@ echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP})"
 echo " Web System URL : http://${REMOTE_IP}:${SYSTEM_PORT}"
 echo " S01 App URL    : http://${REMOTE_IP}:${S01_PORT}"
 echo " Files App URL  : http://${REMOTE_IP}:${FILES_PORT}"
+echo " Factory UI URL : http://${REMOTE_IP}:${FACTORY_PORT}"
+echo " Factory official gateway Origins : http://${REMOTE_IP}:${FACTORY_OFFICIAL_PORT_BASE}-$((FACTORY_OFFICIAL_PORT_BASE + FACTORY_OFFICIAL_PORT_COUNT - 1))"
+echo " Factory preview  gateway Origins : http://${REMOTE_IP}:${FACTORY_PREVIEW_PORT_BASE}-$((FACTORY_PREVIEW_PORT_BASE + FACTORY_PREVIEW_PORT_COUNT - 1))"
+echo " Factory BFF    : internal :${FACTORY_API_PORT} (not published)"
+echo " Factory Runner : internal :${FACTORY_RUNNER_PORT} (not published)"
 if [[ "$WITH_SDK_DEMO" -eq 1 ]]; then
   echo " SDK Test App   : http://${REMOTE_IP}:${SDK_PORT}"
 fi
-echo " Quick Updates  : pnpm deploy:local       (all)"
-echo "                  pnpm deploy:local:web   (system shell)"
-echo "                  pnpm deploy:local:s01   (S01 app only)"
-echo "                  pnpm deploy:local:api   (API + migrate)"
+echo " Quick Updates  : pnpm deploy:local              (all, includes Factory)"
+echo "                  pnpm deploy:local:web          (system shell)"
+echo "                  pnpm deploy:local:s01          (S01 app only)"
+echo "                  pnpm deploy:local:files        (Files)"
+echo "                  pnpm deploy:local:api          (API + migrate)"
+echo "                  pnpm deploy:local -- --factory (Factory stack)"
 echo "=========================================================="

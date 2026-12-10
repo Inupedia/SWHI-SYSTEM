@@ -1,0 +1,242 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import Fastify from 'fastify';
+import { RunnerStartRequestSchema, type RunnerCompletion, type RunnerEvent } from './types.js';
+import { loadRunnerConfig, type RunnerConfig } from './config.js';
+import { JobRuntime } from './job.js';
+
+const config = loadRunnerConfig();
+
+async function packageVersion(name: string): Promise<string | null> {
+  try {
+    const raw = await readFile(
+      path.join(process.cwd(), 'node_modules', name, 'package.json'),
+      'utf8'
+    );
+    return (JSON.parse(raw) as { version?: string }).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function assertInside(root: string, candidate: string, label: string): void {
+  const resolvedRoot = path.resolve(root);
+  const resolved = path.resolve(candidate);
+  if (resolved !== resolvedRoot && !resolved.startsWith(`${resolvedRoot}${path.sep}`)) {
+    throw new Error(`${label} escapes its configured root`);
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+class JobRegistry {
+  private readonly jobs = new Map<string, JobRuntime>();
+
+  constructor(private readonly runnerConfig: RunnerConfig) {}
+
+  activeCount(): number {
+    return this.jobs.size;
+  }
+
+  isActive(jobId: string): boolean {
+    return this.jobs.has(jobId);
+  }
+
+  async start(
+    body: { spec: import('./types.js').RunnerJobSpec; token: string; callbackBaseUrl: string }
+  ): Promise<void> {
+    const { spec, token, callbackBaseUrl } = body;
+    assertInside(this.runnerConfig.workspaceRoot, spec.workspacePath, 'workspacePath');
+    assertInside(this.runnerConfig.artifactRoot, spec.artifactRoot, 'artifactRoot');
+    assertInside(this.runnerConfig.dshHomeRoot, spec.dshHome, 'dshHome');
+    if (
+      this.runnerConfig.expectedCallbackBaseUrl &&
+      callbackBaseUrl.replace(/\/+$/, '') !== this.runnerConfig.expectedCallbackBaseUrl
+    ) {
+      throw new Error('Callback base URL is not the configured Factory API');
+    }
+
+    const callbacks = {
+      postEvents: async (events: RunnerEvent[]) => {
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const response = await fetch(`${callbackBaseUrl}/internal/runner/events`, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-factory-runner-token': this.runnerConfig.runnerToken,
+                'x-factory-job-token': token,
+              },
+              body: JSON.stringify({ jobId: spec.jobId, events }),
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (response.ok) return;
+          } catch {
+            // retry
+          }
+          await sleep(500 * (attempt + 1));
+        }
+        console.error('[runner] could not deliver events for job', spec.jobId);
+      },
+      postCompletion: async (completion: RunnerCompletion) => {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          try {
+            const response = await fetch(`${callbackBaseUrl}/internal/runner/complete`, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-factory-runner-token': this.runnerConfig.runnerToken,
+              },
+              body: JSON.stringify({ jobId: spec.jobId, token, completion }),
+              signal: AbortSignal.timeout(30_000),
+            });
+            if (response.ok) {
+              await writeFile(
+                path.join(spec.artifactRoot, 'jobs', spec.jobId, 'completion-delivered.json'),
+                JSON.stringify({ at: new Date().toISOString() })
+              ).catch(() => {});
+              return;
+            }
+            if (response.status === 409) {
+              console.error('[runner] completion rejected by Factory API');
+              return;
+            }
+            if (response.status === 400) {
+              const body = await response.text().catch(() => '');
+              console.error('[runner] completion invalid', body.slice(0, 2400));
+            }
+          } catch {
+            // retry
+          }
+          await sleep(1_000 * (attempt + 1));
+        }
+        console.error('[runner] could not deliver completion for job', spec.jobId);
+      },
+    };
+
+    const runtime = new JobRuntime({ spec, token, config: this.runnerConfig, callbacks });
+    this.jobs.set(spec.jobId, runtime);
+    void runtime
+      .run()
+      .catch((error) => {
+        console.error('[runner] job crashed', spec.jobId, error instanceof Error ? error.message : error);
+      })
+      .finally(() => {
+        this.jobs.delete(spec.jobId);
+      });
+  }
+
+  cancel(jobId: string): boolean {
+    const runtime = this.jobs.get(jobId);
+    if (!runtime) return false;
+    runtime.cancel();
+    return true;
+  }
+
+  state(jobId: string): 'running' | 'idle' | 'unknown' {
+    return this.jobs.has(jobId) ? 'running' : 'idle';
+  }
+
+  cancelAll(): void {
+    for (const runtime of this.jobs.values()) runtime.cancel();
+  }
+}
+
+async function main(): Promise<void> {
+  const registry = new JobRegistry(config);
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 1024 * 1024 });
+  const runnerToken = config.runnerToken;
+
+  const authorized = (token: unknown): boolean => typeof token === 'string' && token === runnerToken;
+
+  app.addHook('onRequest', async (request, reply) => {
+    if (!request.url.startsWith('/internal/')) return;
+    if (!authorized(request.headers['x-factory-runner-token'])) {
+      return reply.code(401).send({ error: { code: 'UNAUTHORIZED_RUNNER' } });
+    }
+  });
+
+  app.get('/health/live', async () => ({
+    status: 'ok',
+    service: '@swhi/app-factory-runner',
+    timestamp: new Date().toISOString(),
+  }));
+
+  app.get('/health/ready', async (_request, reply) => {
+    try {
+      await mkdir(path.join(config.workspaceRoot, '.health'), { recursive: true });
+      const probe = path.join(config.workspaceRoot, '.health', 'probe.txt');
+      await writeFile(probe, 'ok');
+      return {
+        status: 'ok',
+        service: '@swhi/app-factory-runner',
+        node: process.version,
+        dsh: await packageVersion('@deepseek-ai/dsh'),
+        sdk: await packageVersion('@deepseek-ai/dsh-sdk-client'),
+        activeJobs: registry.activeCount(),
+        sandboxReachable: true,
+        timestamp: new Date().toISOString(),
+      };
+    } catch {
+      return reply.code(503).send({
+        status: 'degraded',
+        service: '@swhi/app-factory-runner',
+        node: process.version,
+        dsh: null,
+        sdk: null,
+        activeJobs: registry.activeCount(),
+        sandboxReachable: false,
+        timestamp: new Date().toISOString(),
+      });
+    }
+  });
+
+  app.post('/internal/runner/jobs', async (request, reply) => {
+    const parsed = RunnerStartRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: { code: 'VALIDATION_ERROR' } });
+    }
+    if (registry.isActive(parsed.data.spec.jobId)) {
+      return reply.code(409).send({ error: { code: 'JOB_ALREADY_RUNNING' } });
+    }
+    if (registry.activeCount() >= config.maxParallelJobs) {
+      return reply.code(429).send({ error: { code: 'RUNNER_BUSY' } });
+    }
+    try {
+      await registry.start(parsed.data);
+      return reply.send({ accepted: true, runnerId: `runner-${process.pid}` });
+    } catch (error) {
+      request.log.error({ err: error }, 'runner start rejected');
+      return reply.code(400).send({ error: { code: 'INVALID_JOB_SPEC' } });
+    }
+  });
+
+  app.post('/internal/runner/jobs/:id/cancel', async (request, reply) => {
+    const jobId = (request.params as { id: string }).id;
+    const cancelled = registry.cancel(jobId);
+    return reply.send({ ok: cancelled, state: cancelled ? 'cancelling' : 'idle' });
+  });
+
+  app.get('/internal/runner/jobs/:id', async (request, reply) => {
+    const jobId = (request.params as { id: string }).id;
+    return reply.send({ state: registry.state(jobId) });
+  });
+
+  const shutdown = async () => {
+    registry.cancelAll();
+    await app.close();
+    setTimeout(() => process.exit(0), 2_000).unref();
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+
+  await app.listen({ host: config.host, port: config.port });
+  app.log.info({ port: config.port, node: process.version }, 'App Factory runner ready');
+}
+
+main().catch((error) => {
+  console.error('Failed to start @swhi/app-factory-runner:', error);
+  process.exit(1);
+});

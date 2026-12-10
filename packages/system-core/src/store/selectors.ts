@@ -8,6 +8,10 @@ import type {
 } from '@swhi/system-contracts';
 import type { SystemState } from './system-store.js';
 
+function isTransientApp(state: SystemState, appId: AppId): boolean {
+  return Boolean(state.transientApps?.[appId]);
+}
+
 export function selectGrantedApps(state: SystemState): GrantedApp[] {
   return Object.values(state.catalog).filter((entry) => entry.enabled);
 }
@@ -76,6 +80,7 @@ export function selectDockEntries(
   }
 
   for (const win of selectOrderedWindows(state)) {
+    if (isTransientApp(state, win.appId)) continue;
     const entry = state.catalog[win.appId];
     if (entry?.enabled && !seen.has(win.appId)) {
       seen.add(win.appId);
@@ -117,6 +122,7 @@ export function selectDockEntries(
 export function selectSerializableRestoreEntries(state: SystemState): WindowRestoreEntry[] {
   const result: WindowRestoreEntry[] = [];
   for (const win of selectOrderedWindows(state)) {
+    if (isTransientApp(state, win.appId)) continue;
     const entry = state.catalog[win.appId];
     if (!entry?.enabled) continue;
     const mode =
@@ -158,6 +164,7 @@ export function selectActiveAppSpotlightCommands(
 
   const result: ActiveAppSpotlightCommands[] = [];
   for (const win of sorted) {
+    if (isTransientApp(state, win.appId)) continue;
     const entry = state.catalog[win.appId];
     if (!entry?.enabled) continue;
     const cmds = state.windowCommands[win.id];

@@ -13,11 +13,8 @@ import {
   type CoreCommandContext,
   type LaunchAppOptions,
 } from '../core-context.js';
-import {
-  clampWindowBounds,
-  computeInitialWindowBounds,
-  getMaximizedBounds,
-} from '../windows/bounds.js';
+import { createStartingAppWindow } from './window-factory.js';
+import { clampWindowBounds, getMaximizedBounds } from '../windows/bounds.js';
 
 export interface ApplicationCommands {
   registerCatalog(apps: GrantedApp[]): CommandResult<{ revokedAppIds: AppId[] }>;
@@ -42,6 +39,8 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
       for (const app of apps) {
         nextCatalog[app.manifest.id] = app;
       }
+      // Transient preview windows are not backed by a catalog grant; keep them alive.
+      const transientIds = new Set(Object.keys(prev.transientApps ?? {}));
 
       const revokedAppIds: AppId[] = [];
       const nextInstances = { ...prev.instances };
@@ -51,6 +50,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
 
       // Close running windows & terminate instances whose grant was revoked or disabled
       for (const inst of Object.values(prev.instances)) {
+        if (transientIds.has(inst.appId)) continue;
         const entry = nextCatalog[inst.appId];
         if (!entry || !entry.enabled) {
           if (!revokedAppIds.includes(inst.appId)) revokedAppIds.push(inst.appId);
@@ -60,6 +60,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
       }
 
       for (const win of Object.values(prev.windows)) {
+        if (transientIds.has(win.appId)) continue;
         const entry = nextCatalog[win.appId];
         if (!entry || !entry.enabled) {
           if (!revokedAppIds.includes(win.appId)) revokedAppIds.push(win.appId);
@@ -87,6 +88,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
 
       store.setState({
         catalog: nextCatalog,
+        transientApps: prev.transientApps ?? {},
         instances: nextInstances,
         windows: nextWindows,
         focusedWindowId: nextFocused,
@@ -199,50 +201,20 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
       const instanceId = nextId('inst');
       const windowId = nextId('win');
       const zIndex = state.nextZIndex + 1;
-      const winCfg = entry.manifest.window;
-      const desiredMode = launchOpts?.mode ?? winCfg.defaultMode;
-
-      const normalBounds = launchOpts?.bounds
-        ? clampWindowBounds(launchOpts.bounds, state.workArea, {
-            minWidth: winCfg.minWidth,
-            minHeight: winCfg.minHeight,
-          })
-        : computeInitialWindowBounds(
-            {
-              width: winCfg.defaultWidth,
-              height: winCfg.defaultHeight,
-              minWidth: winCfg.minWidth,
-              minHeight: winCfg.minHeight,
-            },
-            state.workArea,
-            Object.keys(state.windows).length
-          );
-
-      const isMax = desiredMode === 'maximized' && winCfg.maximizable;
-      const newInstance: AppInstance = {
-        id: instanceId,
+      const { instance: newInstance, window: newWindow } = createStartingAppWindow({
         appId,
-        status: 'starting',
-        startedAt: now(),
-      };
-      const newWindow: WindowInstance = {
-        id: windowId,
         instanceId,
-        appId,
+        windowId,
         title: entry.manifest.name,
-        mode: isMax ? 'maximized' : 'normal',
-        bounds: isMax ? getMaximizedBounds(state.workArea) : normalBounds,
-        restoreBounds: isMax ? normalBounds : undefined,
-        minWidth: winCfg.minWidth,
-        minHeight: winCfg.minHeight,
-        resizable: winCfg.resizable,
-        maximizable: winCfg.maximizable,
-        zIndex,
-        status: 'loading',
-        runtimeState: 'active',
-        dirty: false,
         route: targetRoute,
-      };
+        windowConfig: entry.manifest.window,
+        workArea: state.workArea,
+        existingWindowCount: Object.keys(state.windows).length,
+        zIndex,
+        startedAt: now(),
+        requestedMode: launchOpts?.mode,
+        requestedBounds: launchOpts?.bounds,
+      });
 
       store.setState({
         instances: { ...state.instances, [instanceId]: newInstance },
@@ -380,11 +352,16 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
           ? state.activeContext
           : null;
 
+      const transientApps = { ...(state.transientApps ?? {}) };
+      const stillOpen = Object.values(nextWindows).some((w) => w.appId === inst.appId);
+      if (!stillOpen) delete transientApps[inst.appId];
+
       store.setState({
         instances: nextInstances,
         windows: nextWindows,
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
+        transientApps,
       });
 
       for (const win of closed) {

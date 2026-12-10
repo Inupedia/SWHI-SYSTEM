@@ -37,6 +37,16 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/production-management': ['@swhi/system-sdk', '@swhi/system-theme-adapters', '@swhi/system-ui'],
   '@swhi/file-api': ['@swhi/system-contracts'],
   '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk', '@swhi/system-theme-adapters', '@swhi/system-ui'],
+  '@swhi/app-factory-contracts': ['@swhi/system-contracts'],
+  '@swhi/app-factory-service': ['@swhi/system-contracts', '@swhi/app-factory-contracts'],
+  '@swhi/app-factory-gateway': [],
+  '@swhi/app-factory': [
+    '@swhi/system-contracts',
+    '@swhi/system-sdk',
+    '@swhi/system-theme-adapters',
+    '@swhi/system-ui',
+    '@swhi/app-factory-contracts',
+  ],
 };
 
 const FORBIDDEN_PACKAGES = [
@@ -52,7 +62,12 @@ const FORBIDDEN_PACKAGES = [
 ];
 
 /** First-party apps compose @swhi/system-ui. They do not own a second UI kit. */
-const FIRST_PARTY_UI_APPS = new Set(['@swhi/system', '@swhi/files', '@swhi/production-management']);
+const FIRST_PARTY_UI_APPS = new Set([
+  '@swhi/system',
+  '@swhi/files',
+  '@swhi/production-management',
+  '@swhi/app-factory',
+]);
 const FORBIDDEN_APP_UI_PACKAGES = ['lucide-react', 'sonner', 'motion', 'framer-motion'];
 const FORBIDDEN_APP_UI_PREFIXES = ['@radix-ui/', '@animate-ui/', '@base-ui/', '@mui/'];
 const APP_UI_IMPORT =

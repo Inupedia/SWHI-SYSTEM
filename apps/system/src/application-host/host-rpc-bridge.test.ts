@@ -293,6 +293,129 @@ describe('HostRpcBridge — Adversarial RPC & Port Revocation Tests (T14, T15)',
     }
   });
 
+  it('dispatches factory host actions only for factory.workspace without capability grants', async () => {
+    const handlers = {
+      ...makeHandlers(),
+      onFactoryRefreshCatalog: vi.fn(async () => {}),
+      onFactoryOpenPreview: vi.fn(async () => {}),
+    };
+    const workspaceApp = makeGrantedApp([]);
+    workspaceApp.manifest.id = 'factory.workspace';
+    workspaceApp.manifest.name = 'App Factory';
+
+    const bridge = new HostRpcBridge({
+      grantedApp: workspaceApp,
+      instanceId: 'inst-factory',
+      windowId: 'win-factory',
+      handlers,
+    });
+    const ch = new MessageChannel();
+    bridge.attachPortForTesting(ch.port1);
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: bridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    const refresh = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'factory-refresh-1',
+      method: 'factory.refreshCatalog',
+    });
+    expect(refresh.ok).toBe(true);
+    expect(handlers.onFactoryRefreshCatalog).toHaveBeenCalledTimes(1);
+
+    const preview = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'factory-preview-1',
+      method: 'factory.openPreview',
+      payload: { previewId: '44444444-4444-4444-8444-444444444444' },
+    });
+    expect(preview.ok).toBe(true);
+    expect(handlers.onFactoryOpenPreview).toHaveBeenCalledWith({
+      previewId: '44444444-4444-4444-8444-444444444444',
+    });
+
+    const invalidPreview = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'factory-preview-bad',
+      method: 'factory.openPreview',
+      payload: { previewId: 'not-a-uuid' },
+    });
+    expect(invalidPreview.ok).toBe(false);
+    expect((invalidPreview.error as { code: string }).code).toBe('INVALID_ARGUMENT');
+
+    // Locked/frozen bridges must deny factory actions even for factory.workspace.
+    bridge.setFrozen(true);
+    const frozen = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'factory-frozen',
+      method: 'factory.refreshCatalog',
+    });
+    expect(frozen.ok).toBe(false);
+    expect((frozen.error as { code: string }).code).toBe('UNAUTHORIZED');
+    expect(handlers.onFactoryRefreshCatalog).toHaveBeenCalledTimes(1);
+
+    bridge.dispose();
+    ch.port2.close();
+  });
+
+  it('denies factory host actions to non-factory app windows', async () => {
+    const handlers = {
+      ...makeHandlers(),
+      onFactoryRefreshCatalog: vi.fn(async () => {}),
+      onFactoryOpenPreview: vi.fn(async () => {}),
+    };
+    const bridge = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title', 'theme:read']),
+      instanceId: 'inst-other',
+      windowId: 'win-other',
+      handlers,
+    });
+    const ch = new MessageChannel();
+    bridge.attachPortForTesting(ch.port1);
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: bridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    for (const requestId of ['other-refresh', 'other-preview']) {
+      const response = await sendAndWait(ch.port2, {
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'request',
+        requestId,
+        method: requestId === 'other-refresh' ? 'factory.refreshCatalog' : 'factory.openPreview',
+        payload:
+          requestId === 'other-preview'
+            ? { previewId: '55555555-5555-4555-8555-555555555555' }
+            : undefined,
+      });
+      expect(response.ok).toBe(false);
+      expect((response.error as { code: string }).code).toBe('UNAUTHORIZED');
+    }
+    expect(handlers.onFactoryRefreshCatalog).not.toHaveBeenCalled();
+    expect(handlers.onFactoryOpenPreview).not.toHaveBeenCalled();
+
+    bridge.dispose();
+    ch.port2.close();
+  });
+
   it('freezes RPC while session is locked and resumes cleanly after unlock (P0-04)', async () => {
     const handlers = makeHandlers();
     const bridge = new HostRpcBridge({

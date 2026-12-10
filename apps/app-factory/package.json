@@ -1,0 +1,31 @@
+{
+  "name": "@swhi/app-factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5176 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@swhi/app-factory-contracts": "workspace:*",
+    "@swhi/system-contracts": "workspace:*",
+    "@swhi/system-sdk": "workspace:*",
+    "@swhi/system-theme-adapters": "workspace:*",
+    "@swhi/system-ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.7.2",
+    "vite": "^8.3.6",
+    "vitest": "^3.0.5"
+  }
+}

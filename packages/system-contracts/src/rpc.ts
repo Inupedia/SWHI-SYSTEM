@@ -52,6 +52,8 @@ export const RpcMethodSchema = z.enum([
   'session.getLaunchTicket',
   'spotlight.setCommands',
   'spotlight.open',
+  'factory.refreshCatalog',
+  'factory.openPreview',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -223,6 +225,17 @@ export const SetSpotlightCommandsPayloadSchema = z.object({
   commands: z.array(SpotlightCommandItemSchema).max(60),
 });
 export type SetSpotlightCommandsPayload = z.infer<typeof SetSpotlightCommandsPayloadSchema>;
+
+/**
+ * Host-only actions exposed to the first-party `factory.workspace` app. The Host
+ * re-checks the requesting app id and live grant before invoking any handler.
+ */
+export const FactoryPreviewOpenPayloadSchema = z
+  .object({
+    previewId: z.string().uuid(),
+  })
+  .strict();
+export type FactoryPreviewOpenPayload = z.infer<typeof FactoryPreviewOpenPayloadSchema>;
 
 export const SdkLaunchTicketSchema = z.object({
   ticket: z.string().min(32).max(128),

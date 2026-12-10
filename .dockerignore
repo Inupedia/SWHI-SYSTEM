@@ -14,3 +14,4 @@ docs/upstream/screenshots
 !.env.example
 *.log
 .DS_Store
+infra/app-factory/ms-playwright

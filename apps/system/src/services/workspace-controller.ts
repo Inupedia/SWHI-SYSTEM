@@ -26,6 +26,12 @@ import {
 } from '@swhi/system-theme';
 import { shadcnAdapter } from '@swhi/system-theme-adapters';
 import {
+  buildTransientPreviewApp,
+  parseAppAccessEntry,
+  parseFactoryPreviewDescriptor,
+  type FactoryPreviewDescriptor,
+} from './factory-preview';
+import {
   consumePendingDeepLink as readPendingDeepLink,
   savePendingDeepLink as persistPendingDeepLink,
   type PendingDeepLink,
@@ -653,6 +659,35 @@ export class WorkspaceController {
 
   async createLaunchTicket(appId: string) {
     return this.api.createLaunchTicket(appId);
+  }
+
+  /** Fetches and locally re-validates a trusted preview descriptor. */
+  async getPreviewDescriptor(previewId: string): Promise<FactoryPreviewDescriptor> {
+    const raw = await this.api.getFactoryPreviewDescriptor(previewId);
+    return parseFactoryPreviewDescriptor(raw);
+  }
+
+  /** Fetches a short-lived gateway access entry for an installed generated app. */
+  async getAppAccessEntry(appId: string): Promise<{ entry: string }> {
+    const state = this.core.getState();
+    const app = state.catalog[appId] ?? state.transientApps?.[appId];
+    if (!app) throw new Error('应用未安装或授权已失效');
+
+    const access = await this.api.getAppAccessTicket(appId);
+    return { entry: parseAppAccessEntry(access.entry, app.manifest.allowedOrigins) };
+  }
+
+  /** Opens one trusted preview candidate as a transient, non-catalog window. */
+  async openPreview(previewId: string): Promise<void> {
+    const epoch = this.state.sessionEpoch;
+    const descriptor = await this.getPreviewDescriptor(previewId);
+    if (this.state.sessionEpoch !== epoch) {
+      throw new Error('会话状态已变更，已取消打开预览');
+    }
+    const opened = this.core.openTransientApp(buildTransientPreviewApp(descriptor));
+    if (!opened.ok) {
+      throw new Error(opened.message);
+    }
   }
 
   async markNotificationRead(id: string, read: boolean): Promise<void> {

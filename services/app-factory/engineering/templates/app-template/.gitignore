@@ -1,0 +1,10 @@
+node_modules/
+dist/
+vendor/
+.npm-cache/
+.vendor-staging-*/
+coverage/
+*.tsbuildinfo
+package-lock.json
+npm-debug.log*
+.DS_Store

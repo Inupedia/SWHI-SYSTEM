@@ -89,6 +89,8 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
         'theme.get': { resolvedTheme: 'dark', reducedMotion: false },
         'notification.create': { id: '11111111-1111-4111-8111-111111111111' },
         'context.publish': { ok: true },
+        'factory.refreshCatalog': { ok: true },
+        'factory.openPreview': { ok: true },
       };
 
       channel.port1.postMessage({
@@ -124,6 +126,11 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
 
     await client.context.publish({ type: 'example.record', id: 'rec-99' });
 
+    await client.factory.refreshCatalog();
+    await client.factory.openPreview({ previewId: '33333333-3333-4333-8333-333333333333' });
+    expect(receivedMethods).toContain('factory.refreshCatalog');
+    expect(receivedMethods).toContain('factory.openPreview');
+
     // Host-returned capability error maps to WorkspaceSdkError
     await expect(client.session.getUserSummary()).rejects.toMatchObject({
       name: 'WorkspaceSdkError',
@@ -139,6 +146,9 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
     ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(
       client.context.publish({ type: 'INVALID TYPE', id: '1' })
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(
+      client.factory.openPreview({ previewId: 'not-a-uuid' })
     ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
 
     // Pre-subscription event buffering for navigation.openRoute

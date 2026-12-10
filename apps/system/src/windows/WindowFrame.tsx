@@ -30,7 +30,9 @@ export interface WindowFrameProps {
 export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZIndex }) => {
   const core = useSystemCore();
   const isFocused = useSystemSelector((s) => s.focusedWindowId === win.id);
-  const appEntry = useSystemSelector((s) => s.catalog[win.appId]);
+  const appEntry = useSystemSelector(
+    (s) => s.catalog[win.appId] ?? s.transientApps?.[win.appId]
+  );
   const isOfficial = appEntry?.manifest.trustMode === 'trusted_internal';
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 

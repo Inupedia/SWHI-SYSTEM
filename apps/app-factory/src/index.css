@@ -1,0 +1,19 @@
+@import "@swhi/system-ui/theme.css";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--canvas);
+}
+
+/* Long requirement text and event messages stay plain text and wrap anywhere. */
+.factory-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

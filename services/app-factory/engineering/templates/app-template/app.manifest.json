@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "factory.generated.template",
+  "version": "0.0.0",
+  "name": "待生成应用",
+  "description": "App Factory 空模板占位。Build 阶段必须替换所有占位值。",
+  "aliases": [],
+  "icon": "icon:analytics",
+  "category": "utilities",
+  "trustMode": "trusted_internal",
+  "entry": "https://template.invalid/__gw/app/",
+  "allowedOrigins": ["https://template.invalid"],
+  "defaultRoute": "/",
+  "window": {
+    "defaultMode": "normal",
+    "defaultWidth": 760,
+    "defaultHeight": 720,
+    "minWidth": 480,
+    "minHeight": 560,
+    "singleton": true,
+    "resizable": true,
+    "maximizable": true
+  },
+  "appearance": {
+    "support": "full",
+    "tokenVersion": 1,
+    "supportedModes": ["light", "dark"],
+    "supportsDensity": true
+  },
+  "capabilities": ["theme:read", "window:title"],
+  "widgets": [],
+  "sdkVersion": {
+    "min": 1,
+    "max": 1
+  },
+  "_TODO": [
+    "Replace id with the Runner-allocated factory.generated.<id>; never invent or keep this placeholder id.",
+    "Replace version with the Runner-allocated semver; 0.0.0 is a placeholder.",
+    "Replace entry with the official gateway entry: <official-origin>/__gw/app/ unless the Runner supplies an exact entry.",
+    "Replace allowedOrigins with exactly the official origin supplied by the Runner. Never add the preview origin.",
+    "Adjust window values to the approved design and AppWindowConfigSchema.",
+    "Remove this _TODO field before finishing."
+  ]
+}
