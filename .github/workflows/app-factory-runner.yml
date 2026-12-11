@@ -1,0 +1,37 @@
+name: App Factory Runner
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      # Reuse the real Node 24 Docker builder and its frozen npm lockfile.
+      # The root pnpm workspace uses Node 22 and excludes this nested package.
+      - name: Build isolated Runner and Landlock helper
+        run: docker build --target builder --file services/app-factory/runner/Dockerfile --tag swhi-factory-runner-ci .
+      - name: Run Runner regressions with real Landlock (no provider keys)
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD,target=/source,readonly" \
+            swhi-factory-runner-ci bash -euc '
+              install -m 755 /app/landlock-exec /usr/local/bin/landlock-exec
+              mkdir -p /ms-playwright /app/repo/services/app-factory/runner
+              cp /source/DESIGN.md /app/repo/DESIGN.md
+              cp -a /source/services/app-factory/engineering /app/repo/services/app-factory/
+              cp -a /source/services/app-factory/runner/test /app/repo/services/app-factory/runner/
+              cp /source/services/app-factory/runner/package.json /app/repo/services/app-factory/runner/
+              ln -s /app/dist /app/repo/services/app-factory/runner/dist
+              cd /app/repo/services/app-factory/runner
+              test -x /usr/local/bin/landlock-exec
+              node --version
+              npm test
+            '
