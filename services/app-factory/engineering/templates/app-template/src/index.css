@@ -26,6 +26,9 @@ body {
   width: 100%;
   min-height: 100%;
   padding: clamp(16px, 2.5vw, 28px);
+  /* Hosted iframe bodies are transparent; paint an opaque semantic surface. */
+  background-color: var(--swhi-color-surface-canvas, var(--background));
+  color: var(--swhi-color-text-primary, var(--foreground));
 }
 
 .app-placeholder {

@@ -141,7 +141,7 @@ async function sharedUiCompliance(
     issues.push('src/App.tsx 缺失或仍为模板占位内容');
   }
   const exported = new Set<string>();
-  for (const declaration of componentApi.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*['"]\.\/(?:ui|patterns)\/[^'"]+['"];?/g)) {
+  for (const declaration of componentApi.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*['"]\.[^'"]+['"];?/g)) {
     for (const specifier of declaration[1]!.split(',')) {
       const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
       if (!match || specifier.trim().startsWith('type ')) continue;
@@ -150,7 +150,7 @@ async function sharedUiCompliance(
   }
   const usedComponents = new Set<string>();
   for (const [sourcePath, source] of sources) {
-    for (const declaration of source.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
+    for (const declaration of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
     for (const specifier of declaration[1]!.split(',')) {
       const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
       if (!match || specifier.trim().startsWith('type ')) continue;
@@ -167,8 +167,31 @@ async function sharedUiCompliance(
   }
   if (usedComponents.size === 0) {
     issues.push('App 源码没有渲染从真实 @swhi/system-ui 公共 barrel 导入的组件');
+  } else if (usedComponents.size < 3) {
+    issues.push(`App 只渲染了 ${usedComponents.size} 个 system-ui 公共组件（${[...usedComponents].join(', ')}），至少需要 3 个不同组件`);
+  }
+  const PRIMARY_CONTROLS = new Set([
+    'Button', 'Input', 'Textarea', 'Checkbox', 'Select', 'Switch', 'RadioGroup',
+    'Slider', 'SegmentedControl', 'FileInput', 'SearchField', 'DatePicker', 'Calendar',
+  ]);
+  if (usedComponents.size > 0 && ![...usedComponents].some((name) => PRIMARY_CONTROLS.has(name))) {
+    issues.push('App 没有使用任何 system-ui 基础交互控件（Button/Input/Select/Checkbox/Switch 等）');
   }
   const appSources = sources.map(([, source]) => source).join('\n');
+  const nativeControl = /<(button|input|select|textarea|dialog|progress|table)\b/;
+  for (const [sourcePath, source] of sources) {
+    const match = source.match(nativeControl);
+    if (match) {
+      issues.push(`${sourcePath} 手写了原生 <${match[1]}>；基础控件必须来自 @swhi/system-ui`);
+      break;
+    }
+  }
+  if (!/useWorkspaceSession|bindWorkspaceTheme|bindStandaloneTheme/.test(appSources)) {
+    issues.push('App 未通过共享主题适配器绑定宿主主题（useWorkspaceSession / bindWorkspaceTheme）');
+  }
+  if (/TabsTrigger/.test(appSources) && !/TabsContent/.test(appSources)) {
+    issues.push('Tabs 使用了 TabsTrigger 但没有 TabsContent 面板；筛选切换应使用 SegmentedControl 或补齐 TabsContent');
+  }
   if (!/\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b/.test(appSources)) {
     issues.push('App 未使用 DESIGN.md 定义的语义字阶');
   }
@@ -236,7 +259,7 @@ export async function validateDesign(
     criteria &&
       criteria.jobId === spec.jobId &&
       criteria.requirementSha256 === spec.requirementSha256 &&
-      !criteria.criteria.some((criterion) => ['SYS-01', 'SYS-02', 'SYS-03', 'CSP-01', 'SDK-01', 'AF-14'].includes(criterion.id)) &&
+      !criteria.criteria.some((criterion) => ['SYS-01', 'SYS-02', 'SYS-03', 'SYS-04', 'SYS-05', 'SYS-06', 'CSP-01', 'SDK-01', 'AF-14', 'UI-MATRIX'].includes(criterion.id)) &&
       untracedRefs.length === 0 &&
       criteria.criteria.every((criterion) => !criterion.statement.includes('FACTORY:TODO'))
   );
@@ -255,6 +278,23 @@ export async function validateDesign(
     evidence: ['.factory/acceptance-criteria.json'],
   });
   if (!criteriaOk) issues.push('acceptance-criteria.json 缺失、未绑定需求或与计划追踪不一致');
+
+  const needsPersistence = /重新加载|刷新|关闭窗口|持久|保留/.test(spec.requirement);
+  const hasReload = Boolean(
+    criteria?.criteria.some((criterion) =>
+      criterion.verification.steps.some((step) => step.action === 'reload')
+    )
+  );
+  const persistenceIssue = needsPersistence && !hasReload;
+  gates.push({
+    id: 'AC-02',
+    status: persistenceIssue ? 'fail' : 'pass',
+    detail: persistenceIssue
+      ? '需求要求重新加载/持久化，但没有验收标准使用 reload 后断言'
+      : '验收标准包含需求要求的持久化 reload 场景（如适用）',
+    evidence: ['.factory/acceptance-criteria.json'],
+  });
+  if (persistenceIssue) issues.push('需求要求持久化，但验收标准没有 reload 后断言');
 
   const decisionsPath = path.join(workspace, '.factory/design-decisions.md');
   const decisions = await readFile(decisionsPath, 'utf8').catch(() => '');
@@ -311,12 +351,15 @@ export async function prepareFormalManifest(
     version: spec.version,
     icon,
     accentColor,
-    entry: `${spec.officialOrigin}/`,
+    entry: `${spec.officialOrigin}/__gw/app/`,
     allowedOrigins: [spec.officialOrigin],
     trustMode: 'trusted_internal',
     capabilities: ['theme:read', 'window:title'],
     defaultRoute: '/',
-    category: 'utilities',
+    category:
+      typeof raw.category === 'string' && raw.category.length > 0
+        ? raw.category
+        : 'utilities',
     window: {
       ...windowConfig,
       defaultWidth: Math.min(1280, Math.max(480, Number(windowConfig.defaultWidth ?? 960))),
@@ -325,7 +368,12 @@ export async function prepareFormalManifest(
       minHeight: Math.min(720, Math.max(300, Number(windowConfig.minHeight ?? 360))),
     },
     sandbox: { allowSameOrigin: true, allowForms: true },
-    appearance: { support: 'full' },
+    appearance: {
+      support: 'full',
+      tokenVersion: 1,
+      supportedModes: ['light', 'dark'],
+      supportsDensity: true,
+    },
     sdkVersion: { min: 1, max: 1 },
   });
   await writeJson(rawPath, manifest);

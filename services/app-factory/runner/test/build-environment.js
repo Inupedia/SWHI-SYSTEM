@@ -22,7 +22,9 @@ test('build and test commands get only the explicit non-secret environment', () 
     assert.equal(env.HOME, '/job/workspace/.factory/exec-home');
     assert.equal(env.PATH, '/usr/local/bin:/usr/bin:/bin');
     assert.match(env.FACTORY_LANDLOCK_RO, /\/job\/evidence/);
-    assert.equal(env.FACTORY_LANDLOCK_RO.includes('/proc'), false);
+    // Trusted build/test commands have a whitelisted environment; /proc is
+    // required for Vitest worker teardown. Agent DSH roots still exclude it.
+    assert.equal(env.FACTORY_LANDLOCK_RO.includes('/proc'), true);
     assert.equal(env.FACTORY_LANDLOCK_RW.includes('/job/logs'), true);
     assert.equal('DEEPSEEK_API_KEY' in env, false);
     assert.equal('FACTORY_RUNNER_TOKEN' in env, false);

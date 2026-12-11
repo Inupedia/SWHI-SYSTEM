@@ -50,10 +50,13 @@ the prepared template read-only and must not run installs during a job. `npm ins
 ## Local commands (inside a prepared copy)
 
 ```bash
-npm test          # vitest run
-npm run typecheck # tsc --noEmit (advisory; vendored TS source is included)
-npm run build     # vite build -> dist/index.html + dist/assets/*
+node .factory/verify.mjs            # acceptance + static + typecheck + tests + build (structured summary)
+node .factory/verify.mjs --quick    # skip the production build
+node .factory/verify.mjs --acceptance-only
 ```
+
+`.factory/ENGINEERING.md` is the single mandatory engineering entry for the generated app.
+`.factory/component-index.md` is generated from the vendored public barrel at job preparation.
 
 The trusted verifier owns the real build, hidden acceptance, and Manifest freeze; these local
 commands are development/self-check only.

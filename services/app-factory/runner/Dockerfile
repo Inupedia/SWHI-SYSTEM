@@ -22,13 +22,15 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 COPY services/app-factory/runner/package.json services/app-factory/runner/package-lock.json ./
 RUN --mount=type=cache,id=swhi-runner-npm-v3,target=/root/.npm \
     npm ci --no-audit --no-fund
-COPY services/app-factory/runner/tsconfig.json ./
-COPY services/app-factory/runner/src ./src
+# Keep the compiler toolchain in its own layer before source copies; otherwise
+# every source-only rebuild repeats apt and gcc for the Landlock helper.
 COPY services/app-factory/runner/landlock /tmp/landlock
 RUN apt-get update && \
     apt-get install -y --no-install-recommends gcc libc6-dev && \
     gcc -O2 -static -o /app/landlock-exec /tmp/landlock/landlock-exec.c && \
     rm -rf /var/lib/apt/lists/*
+COPY services/app-factory/runner/tsconfig.json ./
+COPY services/app-factory/runner/src ./src
 RUN npm run build
 
 FROM node:24-bookworm-slim AS runner

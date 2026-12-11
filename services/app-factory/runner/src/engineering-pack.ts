@@ -1,0 +1,179 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { RunnerJobSpec } from './types.js';
+
+interface ExportEntry {
+  name: string;
+  module: string;
+}
+
+function parseExports(indexSource: string): ExportEntry[] {
+  const entries: ExportEntry[] = [];
+  for (const block of indexSource.matchAll(/export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    const modulePath = block[2]!;
+    for (const raw of block[1]!.split(',')) {
+      const specifier = raw.trim();
+      if (!specifier || specifier.startsWith('type ')) continue;
+      const match = specifier.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!match) continue;
+      entries.push({ name: match[2] ?? match[1]!, module: modulePath });
+    }
+  }
+  return entries;
+}
+
+function groupFor(modulePath: string): string {
+  if (modulePath.startsWith('./ui/')) return '基础控件（ui/*）';
+  if (modulePath.startsWith('./patterns/')) return '页面范式（patterns/*）';
+  if (modulePath.startsWith('./app/')) return '应用骨架（app/*）';
+  if (modulePath.startsWith('./primitives/')) return '桌面基础件（primitives/*）';
+  if (modulePath.startsWith('./windows/')) return '窗口（windows/*）';
+  if (modulePath.startsWith('./components/')) return '平台组件（components/*）';
+  if (modulePath.startsWith('./lib/')) return '工具（lib/*）';
+  if (modulePath.startsWith('./magicui/')) return '视觉增强（magicui/*）';
+  return '其他';
+}
+
+const RECIPES = `
+## 高频用法（按需查看 vendor 源文件确认完整 props）
+
+\`\`\`tsx
+import {
+  Button, Input, Label, Textarea, Checkbox, Switch,
+  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+  Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
+  Tabs, TabsList, TabsTrigger, TabsContent,
+  Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  EmptyState, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent,
+  Badge, Progress, Separator, ScrollArea, Alert, AlertTitle, AlertDescription,
+  Field, FieldLabel, FieldDescription, FieldError, FieldGroup,
+  SegmentedControl, SearchField, DataTable, PageHeader, PageLayout,
+} from '@swhi/system-ui';
+\`\`\`
+
+- 表单：\`Field\` + \`FieldLabel\` + \`Input\`/\`Textarea\`/\`Select\`；错误用 \`FieldError\`，不要手写 \`<label>\`/\`<input>\`。
+- 列表：\`Card\` 或 \`Item\`；空态用 \`EmptyState\`；计数/状态用 \`Badge\`；进度用 \`Progress\`。
+- 数据表：\`DataTable\`/\`TableViewport\`（键盘已内置），不要写 \`<table>\`。
+- 模式切换：\`Tabs\` 或 \`SegmentedControl\`；搜索：\`SearchField\`；确认：\`AlertDialog\`；编辑弹窗：\`Dialog\`。
+- 页面骨架：\`PageLayout\` + \`PageHeader\`；工具栏：\`WorkspaceToolbar\`/\`AppToolbar\`；状态面板：\`StatePanel\`。
+- 所有交互控件必须有可访问名称；仅图标按钮用 \`aria-label\`。稳定测试点用 \`data-testid\`。
+
+## 读取源码的规则
+
+只读你实际要用的那一个模块文件（例如 \`vendor/@swhi/system-ui/src/ui/select.tsx\`），
+不要遍历整个 \`vendor/\` 或 \`node_modules/\`。公共 barrel 是唯一导入入口。
+`;
+
+export async function writeComponentIndex(workspace: string): Promise<void> {
+  const indexPath = path.join(workspace, 'vendor/@swhi/system-ui/src/index.ts');
+  const source = await readFile(indexPath, 'utf8').catch(() => '');
+  if (!source) return;
+  const entries = parseExports(source);
+  const groups = new Map<string, Map<string, Set<string>>>();
+  for (const entry of entries) {
+    const group = groupFor(entry.module);
+    if (!groups.has(group)) groups.set(group, new Map());
+    const modules = groups.get(group)!;
+    if (!modules.has(entry.module)) modules.set(entry.module, new Set());
+    modules.get(entry.module)!.add(entry.name);
+  }
+  const lines = [
+    '# Public component index (generated from vendor/@swhi/system-ui/src/index.ts)',
+    '',
+    'Import every symbol from the public barrel `@swhi/system-ui`. This index lists',
+    'the exported symbols and their source module; open only the module you need for',
+    'exact props. Never import from `@swhi/system-ui/ui/...` or any internal path.',
+    '',
+  ];
+  const order = [
+    '基础控件（ui/*）',
+    '页面范式（patterns/*）',
+    '应用骨架（app/*）',
+    '桌面基础件（primitives/*）',
+    '窗口（windows/*）',
+    '平台组件（components/*）',
+    '工具（lib/*）',
+    '视觉增强（magicui/*）',
+    '其他',
+  ];
+  for (const group of order) {
+    const modules = groups.get(group);
+    if (!modules) continue;
+    lines.push(`## ${group}`, '');
+    for (const [modulePath, names] of modules) {
+      lines.push(`- ${[...names].sort().join(', ')} — \`${modulePath}\``);
+    }
+    lines.push('');
+  }
+  lines.push(RECIPES.trim(), '');
+  await mkdir(path.join(workspace, '.factory'), { recursive: true });
+  await writeFile(path.join(workspace, '.factory/component-index.md'), lines.join('\n'), 'utf8');
+}
+
+export async function writeAcceptanceExample(
+  workspace: string,
+  spec: RunnerJobSpec
+): Promise<void> {
+  const criteria = {
+    schemaVersion: 2,
+    jobId: spec.jobId,
+    requirementSha256: spec.requirementSha256,
+    criteria: [
+      {
+        id: 'AC-EX-01',
+        statement: 'Creating a record shows the entered value in the list',
+        requirementRefs: ['REQ-01'],
+        severity: 'blocker',
+        verification: {
+          kind: 'browser',
+          steps: [
+            { action: 'fill', target: { by: 'testId', value: 'record-name' }, value: '示例记录' },
+            { action: 'click', target: { by: 'role', role: 'button', name: '添加' } },
+            { action: 'expectText', target: { by: 'testId', value: 'record-list' }, value: '示例记录', match: 'contains' },
+          ],
+        },
+      },
+      {
+        id: 'AC-EX-02',
+        statement: 'Toggling status changes the visible state and count',
+        requirementRefs: ['REQ-02'],
+        severity: 'major',
+        verification: {
+          kind: 'browser',
+          steps: [
+            { action: 'check', target: { by: 'role', role: 'checkbox', name: '完成 示例记录' }, checked: true },
+            { action: 'expectCount', target: { by: 'testId', value: 'completed-record' }, value: 1 },
+          ],
+        },
+      },
+      {
+        id: 'AC-EX-03',
+        statement: 'Records persist after a reload and can be removed',
+        requirementRefs: ['REQ-03'],
+        severity: 'blocker',
+        verification: {
+          kind: 'browser',
+          steps: [
+            { action: 'reload' },
+            { action: 'expectText', target: { by: 'testId', value: 'record-list' }, value: '示例记录', match: 'contains' },
+            { action: 'click', target: { by: 'role', role: 'button', name: '删除 示例记录' } },
+            { action: 'expectHidden', target: { by: 'text', value: '示例记录' } },
+          ],
+        },
+      },
+    ],
+  };
+  await writeFile(
+    path.join(workspace, '.factory/acceptance-example.json'),
+    `${JSON.stringify(criteria, null, 2)}\n`,
+    'utf8'
+  );
+}
+
+export async function writeEngineeringPack(
+  workspace: string,
+  spec: RunnerJobSpec
+): Promise<void> {
+  await writeComponentIndex(workspace);
+  await writeAcceptanceExample(workspace, spec);
+}

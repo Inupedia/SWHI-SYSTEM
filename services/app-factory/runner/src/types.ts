@@ -101,23 +101,74 @@ export const AcceptanceTargetSchema = z.discriminatedUnion('by', [
   z.object({ by: z.literal('testId'), value: z.string().min(1).max(80) }),
   z.object({ by: z.literal('placeholder'), value: z.string().min(1).max(120) }),
 ]);
+export type AcceptanceTarget = z.infer<typeof AcceptanceTargetSchema>;
 
+const TIMEOUT = z.number().int().min(100).max(5_000).optional();
+const TextMatchSchema = z.enum(['contains', 'exact', 'regex']).default('contains');
+const ValueFieldSchema = z.enum(['text', 'value']).default('text');
+
+/**
+ * Declarative browser verification DSL. Every criterion must contain at least
+ * one assertion step; actions alone never prove business correctness.
+ */
 const AcceptanceStepSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('click'), target: AcceptanceTargetSchema, timeoutMs: z.number().int().min(100).max(5_000).optional() }),
-  z.object({ action: z.literal('fill'), target: AcceptanceTargetSchema, value: z.string().max(2_000), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
-  z.object({ action: z.literal('press'), target: AcceptanceTargetSchema, value: z.string().min(1).max(40), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
-  z.object({ action: z.literal('expectVisible'), target: AcceptanceTargetSchema, timeoutMs: z.number().int().min(100).max(5_000).optional() }),
-  z.object({ action: z.literal('expectText'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
-  z.object({ action: z.literal('expectValue'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
-  z.object({ action: z.literal('expectCount'), target: AcceptanceTargetSchema, value: z.number().int().min(0).max(200), timeoutMs: z.number().int().min(100).max(5_000).optional() }),
+  z.object({ action: z.literal('click'), target: AcceptanceTargetSchema, timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('fill'), target: AcceptanceTargetSchema, value: z.string().max(2_000), timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('press'), target: AcceptanceTargetSchema, value: z.string().min(1).max(40), timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('select'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('check'), target: AcceptanceTargetSchema, checked: z.boolean().default(true), timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('reload'), timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('expectVisible'), target: AcceptanceTargetSchema, timeoutMs: TIMEOUT }),
+  z.object({ action: z.literal('expectHidden'), target: AcceptanceTargetSchema, timeoutMs: TIMEOUT }),
+  z.object({
+    action: z.literal('expectText'),
+    target: AcceptanceTargetSchema,
+    value: z.string().max(500),
+    match: TextMatchSchema,
+    timeoutMs: TIMEOUT,
+  }),
+  z.object({
+    action: z.literal('expectValue'),
+    target: AcceptanceTargetSchema,
+    value: z.string().max(500),
+    match: TextMatchSchema,
+    timeoutMs: TIMEOUT,
+  }),
+  z.object({ action: z.literal('expectCount'), target: AcceptanceTargetSchema, value: z.number().int().min(0).max(200), timeoutMs: TIMEOUT }),
+  z.object({
+    action: z.literal('expectEqual'),
+    target: AcceptanceTargetSchema,
+    value: z.string().max(500),
+    field: ValueFieldSchema,
+    timeoutMs: TIMEOUT,
+  }),
+  z.object({
+    action: z.literal('expectNumber'),
+    target: AcceptanceTargetSchema,
+    value: z.number().finite(),
+    tolerance: z.number().min(0).max(1_000_000_000).default(0),
+    field: ValueFieldSchema,
+    timeoutMs: TIMEOUT,
+  }),
 ]);
+export type AcceptanceStep = z.infer<typeof AcceptanceStepSchema>;
+
+export const ASSERTION_ACTIONS = [
+  'expectVisible',
+  'expectHidden',
+  'expectText',
+  'expectValue',
+  'expectCount',
+  'expectEqual',
+  'expectNumber',
+] as const;
 
 export const AcceptanceCriterionSchema = z.object({
   id: z.string().regex(/^[A-Z][A-Z0-9]{1,15}-\d{2,4}$/),
   statement: z.string().min(1).max(400),
   requirementRefs: z.array(z.string().regex(/^REQ-[A-Z0-9-]{1,32}$/)).min(1).max(12),
   severity: z.enum(['blocker', 'major', 'minor', 'note']),
-  verification: z.object({ kind: z.literal('browser'), steps: z.array(AcceptanceStepSchema).min(1).max(10) }),
+  verification: z.object({ kind: z.literal('browser'), steps: z.array(AcceptanceStepSchema).min(1).max(12) }),
   tolerance: z.string().max(80).optional(),
 });
 export type AcceptanceCriterion = z.infer<typeof AcceptanceCriterionSchema>;
@@ -134,6 +185,42 @@ export const AcceptanceCriteriaSchema = z.object({
       context.addIssue({ code: 'custom', path: ['criteria', index, 'id'], message: 'Acceptance criterion ids must be unique' });
     }
     ids.add(criterion.id);
+
+    const steps = criterion.verification.steps;
+    const assertionCount = steps.filter((step) =>
+      (ASSERTION_ACTIONS as readonly string[]).includes(step.action)
+    ).length;
+    if (assertionCount === 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['criteria', index, 'verification', 'steps'],
+        message:
+          'Acceptance criterion must contain at least one assertion step (expectVisible/expectHidden/expectText/expectValue/expectCount/expectEqual/expectNumber)',
+      });
+    }
+    steps.forEach((step, stepIndex) => {
+      if (
+        (step.action === 'expectText' || step.action === 'expectValue') &&
+        step.match === 'regex'
+      ) {
+        try {
+          new RegExp(step.value);
+        } catch {
+          context.addIssue({
+            code: 'custom',
+            path: ['criteria', index, 'verification', 'steps', stepIndex, 'value'],
+            message: 'Regex assertion value is not a valid regular expression',
+          });
+        }
+      }
+    });
+    if (steps.filter((step) => step.action === 'reload').length > 2) {
+      context.addIssue({
+        code: 'custom',
+        path: ['criteria', index, 'verification', 'steps'],
+        message: 'At most two reload steps are allowed per criterion',
+      });
+    }
   });
 });
 export type AcceptanceCriteria = z.infer<typeof AcceptanceCriteriaSchema>;

@@ -11,9 +11,9 @@
 | GEN-01 | Design 从本 Job 的用户需求生成 App Spec 与动态验收项；每项有唯一 ID、需求引用、可执行/可复核证据方法和阻断等级。没有预设计算器行为或固定业务目录。 |
 | GEN-02 | 独立 Design Reviewer 使用只读输入，可提供新增验收项和风险；可信宿主校验 schema、追踪覆盖、冲突与风险后冻结规格和摘要。Build/Ship 输入摘要必须匹配冻结摘要。 |
 | GEN-03 | Build 不能改写或删除冻结标准、隐藏测试、Trusted Verifier 结果。规格输入变化会使下游证据失效并要求重新验收。 |
-| GEN-04 | 通用 QA 只执行声明式、限能力的契约，不执行 Agent 提供的任意代码。所有冻结的阻断级验收项在 Chromium 与 WebKit 均有真实结果；缺失、跳过或解析失败不能通过。 |
+| GEN-04 | 通用 QA 只执行声明式、限能力的契约，不执行 Agent 提供的任意代码。每条验收标准必须至少包含一个有效断言（`expectVisible`/`expectHidden`/`expectText`/`expectValue`/`expectCount`/`expectEqual`/`expectNumber`）；纯 click/fill 标准 schema 直接拒绝。数值与精确结果使用 `expectEqual`/`expectNumber`，`expectText` 默认包含匹配并支持 exact/regex；持久化场景使用 `reload` 后断言。所有冻结的阻断级验收项在 Chromium 与 WebKit 均有真实结果；缺失、跳过或解析失败不能通过。 |
 | GEN-05 | Design 原型和 Build 使用同一个 React/Vite 项目、真实 `@swhi/system-ui` 与 SDK；原型继续作为产品源码演进，不存在独立 HTML/CSS/JS 重写链。 |
-| GEN-06 | UI 合规验证消费平台 `DESIGN.md`、组件、主题 token 和共享静态检查；不存在“引用过一个系统组件即整体合规”的判断或 App Factory 第二套全局主题规则。 |
+| GEN-06 | UI 合规验证消费平台 `DESIGN.md`、组件、主题 token 和共享静态检查；至少 3 类不同的 `@swhi/system-ui` 公共组件且包含基础交互控件，手写原生 button/input/select/textarea/dialog/progress/table 直接失败；不存在“引用过一个系统组件即整体合规”的判断或 App Factory 第二套全局主题规则。 |
 | GEN-07 | 构建产物与源代码摘要一致性可验证；平台不在构建后注入固定颜色、滚动条或布局 CSS。 |
 | GEN-08 | Reviewer 报告、QA 报告和可信发布决策分别保存。原始 verdict、finding、截图列表和 viewed 记录不得归一化或合成。Blocker、影响功能/安全/规范的 Major、缺少有效审查、双浏览器 QA 失败均阻断发布。 |
 | GEN-09 | Minor/Note 可按明确策略记为 advisory，但保留报告原始 verdict 和全部 findings；advisory 处理决策单独记录，不写回 Reviewer 报告。返工有界；预算/截止时间用尽后为 `BLOCKED` 或 `FAIL`。 |
@@ -23,6 +23,7 @@
 | GEN-13 | 同一生产引擎与 Design → Build → Ship 分别真实生成科学计算器、具优先级/状态/筛选/持久化的任务清单、具物品/数量/分类/搜索/CRUD 的库存 App。业务差异由需求和动态规格表达，不允许加专属生产分支。 |
 | GEN-14 | 三个候选在真实 SWHI System 安装、启动、主题适配、功能验收和独立审查；没有远端实测时必须如实标为 `BLOCKED` 或 `NOT RUN`。 |
 | GEN-15 | General DSH 与 Engineering Preset 使用相同模型、需求、模板、预算和环境完成至少三组独立 A/B；保留成本、耗时、返工、人工介入、质量和失败原始数据。 |
+| GEN-16 | 通用 QA 固定执行系统 UI 矩阵：明暗主题、字体缩放、强调色、材质、高对比度、最小窗口 400×320、键盘焦点和可访问名称；Chromium 与 WebKit 均通过，矩阵截图进入独立视觉审查。 |
 
 ## 1. 外部 Calculator Benchmark 运行场景
 

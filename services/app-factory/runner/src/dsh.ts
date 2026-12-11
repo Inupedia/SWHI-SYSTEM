@@ -20,7 +20,10 @@ export interface RunAgentOptions {
   input: string | SdkPromptContentBlock[];
   sessionId?: string;
   maxTokens?: number;
+  /** Overall phase bound; also used as the default request timeout. */
   timeoutMs: number;
+  /** Per-provider-request bound so one stalled model call cannot hang a phase. */
+  requestTimeoutMs?: number;
   signal: AbortSignal;
   onNotification?: (notification: HarnessNotification) => void;
   onHarness?: (harness: DeepSeekHarness | null) => void;
@@ -189,7 +192,12 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
     provider: options.provider,
     model: options.model,
     maxTokens: options.maxTokens ?? 16_384,
-    requestTimeoutMs: Math.max(60_000, options.timeoutMs),
+    // A single provider request must not consume the whole phase deadline.
+    // Six minutes is generous for these bounded phases; a stall fails fast.
+    requestTimeoutMs: Math.max(
+      60_000,
+      Math.min(options.timeoutMs, options.requestTimeoutMs ?? 360_000)
+    ),
     dshBin: options.dshBin ?? '/opt/app-factory/landlock-wrapper.cjs',
     env: childEnv(options.apiKey, options),
   });

@@ -61,6 +61,51 @@ function completion(stages: RunnerStageResult[]): RunnerCompletion {
   } as unknown as RunnerCompletion;
 }
 
+describe('Acceptance criteria v2 contract', () => {
+  it('rejects a criterion that performs actions without an assertion', () => {
+    expect(() => AcceptanceCriteriaSchema.parse({
+      schemaVersion: 2,
+      jobId,
+      requirementSha256,
+      criteria: [{
+        id: 'APP-01',
+        statement: 'The user can submit the form.',
+        requirementRefs: ['REQ-01'],
+        severity: 'blocker',
+        verification: {
+          kind: 'browser',
+          steps: [
+            { action: 'fill', target: { by: 'testId', value: 'name' }, value: 'Milk' },
+            { action: 'click', target: { by: 'role', role: 'button', name: 'Save' } },
+          ],
+        },
+      }],
+    })).toThrow(/at least one assertion/);
+  });
+
+  it('accepts exact and numeric assertions for business results', () => {
+    const parsed = AcceptanceCriteriaSchema.parse({
+      schemaVersion: 2,
+      jobId,
+      requirementSha256,
+      criteria: [{
+        id: 'APP-02',
+        statement: 'The total equals the sum of the items.',
+        requirementRefs: ['REQ-01'],
+        severity: 'blocker',
+        verification: {
+          kind: 'browser',
+          steps: [
+            { action: 'expectEqual', target: { by: 'testId', value: 'total' }, value: '14' },
+            { action: 'expectNumber', target: { by: 'testId', value: 'total' }, value: 14, tolerance: 0.01 },
+          ],
+        },
+      }],
+    });
+    expect(parsed.criteria[0]!.verification.steps).toHaveLength(2);
+  });
+});
+
 describe('App Factory completion evidence binding', () => {
   it('rejects a frozen criteria artifact bound to a different requirement hash', () => {
     const frozen = criteria('e'.repeat(64));

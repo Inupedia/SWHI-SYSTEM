@@ -17,6 +17,7 @@ const EnvSchema = z.object({
   FACTORY_ENABLED: z.string().default('true'),
   FACTORY_PUBLIC_ORIGIN: z.string().url(),
   FACTORY_PUBLIC_HOST: z.string().min(1),
+  FACTORY_GATEWAY_INTERNAL_HOST: z.string().min(1).optional(),
   FACTORY_SYSTEM_ORIGIN: z.string().url(),
   FACTORY_ORIGIN_SCHEME: z.enum(['http', 'https']).default('http'),
   FACTORY_OFFICIAL_PORT_BASE: z.coerce.number().int().min(1000).max(65000).default(3110),
@@ -70,6 +71,8 @@ export interface AppFactoryConfig {
   publicHost: string;
   systemOrigin: string;
   originScheme: 'http' | 'https';
+  /** Compose-internal gateway host used for release health checks. */
+  gatewayInternalHost: string | null;
   officialPortBase: number;
   officialPortCount: number;
   previewPortBase: number;
@@ -153,6 +156,7 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
     publicHost: parsed.FACTORY_PUBLIC_HOST,
     systemOrigin: normalizeOrigin(parsed.FACTORY_SYSTEM_ORIGIN),
     originScheme: parsed.FACTORY_ORIGIN_SCHEME,
+    gatewayInternalHost: parsed.FACTORY_GATEWAY_INTERNAL_HOST ?? null,
     officialPortBase: parsed.FACTORY_OFFICIAL_PORT_BASE,
     officialPortCount: parsed.FACTORY_OFFICIAL_PORT_COUNT,
     previewPortBase: parsed.FACTORY_PREVIEW_PORT_BASE,

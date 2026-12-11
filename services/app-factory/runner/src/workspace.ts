@@ -3,15 +3,20 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
   cp,
+  lstat,
   mkdir,
   readFile,
   readdir,
+  readlink,
   rm,
   stat,
+  symlink,
+  unlink,
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
 import type { RunnerJobSpec } from './types.js';
+import { writeEngineeringPack } from './engineering-pack.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -163,24 +168,56 @@ async function seedDesignSkeletons(workspace: string, spec: RunnerJobSpec): Prom
 
 const WORKSPACE_AGENTS = `# Generated App Workspace
 
-This workspace is owned by the SWHI App Factory. Follow these rules:
+This workspace is owned by the SWHI App Factory. Read
+\`.factory/ENGINEERING.md\` first; it is the single mandatory engineering entry.
 
 - Build a complete React 19 + TypeScript + Vite application in \`src/\`. Design and Build share this source tree; never create a parallel HTML/CSS/JS prototype.
-- Use ONLY \`@swhi/system-ui\` for controls, icons and layout primitives. Never add another UI library, CSS framework, or a second icon set.
-- Use only semantic SWHI theme tokens/classes. Never hardcode hex colours, gradients or a new global theme.
+- Use ONLY the public \`@swhi/system-ui\` barrel for controls, icons and layout primitives. Never hand-write native button/input/select/textarea/dialog/progress/table. The generated \`.factory/component-index.md\` lists every public symbol and its source module.
+- Use only semantic SWHI theme tokens/classes. Never hardcode hex/rgb/hsl colours or redefine global theme variables.
+- Keep the generated \`useWorkspaceSession\` theme/SDK binding.
 - Never use \`eval\`, \`new Function\`, \`dangerouslySetInnerHTML\`, \`document.write\`, \`innerHTML\` assignment or remote script loading.
 - Keep all user text plain text. Every interactive control must have an accessible name.
 - Persist only product data required by the frozen requirement. Never store credentials, session tokens, or platform identity in browser storage.
 - Network access at runtime is not available. Do not fetch remote resources.
-- Read \`.factory/frozen-acceptance-criteria.json\` as the immutable contract; do not edit it. Run \`./node_modules/.bin/vitest run\` and \`./node_modules/.bin/vite build\` while developing.
-- Do not touch \`node_modules\`, \`app.manifest.json\` fields prefixed by the Factory contract, or any file outside this workspace.
-- Do not invent a different application identity: the Factory allocates the App ID, version, entry origin and capabilities.
+- Read \`.factory/frozen-acceptance-criteria.json\` as the immutable contract; do not edit it. Each acceptance criterion needs at least one assertion step.
+- Run \`node .factory/verify.mjs\` for a structured verification summary. Do not crawl \`node_modules/\` or dump directories.
+- Do not change \`app.manifest.json\` identity fields or any file outside this workspace.
 `;
 
 export interface PreparedWorkspace {
   workspace: string;
   patchPath: string;
   designReferencePath: string;
+}
+
+
+/**
+ * `npm install` records some `.bin` links against the template path. After the
+ * template's node_modules is copied into the job workspace, repoint those links
+ * at the workspace copy so the trusted build/test sandbox and the agent both
+ * execute workspace-owned binaries.
+ */
+async function repointBinSymlinks(
+  binDir: string,
+  modulesDir: string,
+  templateModules: string
+): Promise<void> {
+  let entries: string[] = [];
+  try { entries = await readdir(binDir); } catch { return; }
+  const templatePrefix = `${templateModules}${path.sep}`;
+  for (const name of entries) {
+    const link = path.join(binDir, name);
+    const info = await lstat(link).catch(() => null);
+    if (!info?.isSymbolicLink()) continue;
+    const target = await readlink(link).catch(() => null);
+    if (!target) continue;
+    const absolute = path.isAbsolute(target) ? target : path.resolve(binDir, target);
+    if (!absolute.startsWith(templatePrefix)) continue;
+    const relative = path.relative(templateModules, absolute);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue;
+    await unlink(link).catch(() => {});
+    await symlink(path.join('..', relative), link).catch(() => {});
+  }
 }
 
 export async function prepareWorkspace(
@@ -229,6 +266,15 @@ export async function prepareWorkspace(
       force: true,
     });
   }
+  await repointBinSymlinks(
+    path.join(workspace, 'node_modules/.bin'),
+    path.join(workspace, 'node_modules'),
+    templateModules
+  );
+  // Unit tests are owned by the trusted Runner (direct Node invocation).
+  // Removing the agent-facing .bin entry prevents an unsandboxed worker pool
+  // from hanging the Build turn while the host runs the same tests with /proc.
+  await rm(path.join(workspace, 'node_modules/.bin/vitest'), { force: true }).catch(() => {});
 
   await mkdir(path.join(workspace, '.factory'), { recursive: true });
   await writeFile(path.join(workspace, 'AGENTS.md'), WORKSPACE_AGENTS, 'utf8');
@@ -285,6 +331,7 @@ export async function prepareWorkspace(
   );
 
   await seedDesignSkeletons(workspace, spec);
+  await writeEngineeringPack(workspace, spec);
 
   const designReferencePath = path.join(artifactDir, 'references');
   await mkdir(designReferencePath, { recursive: true });

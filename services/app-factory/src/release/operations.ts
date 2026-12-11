@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import type { Pool } from 'pg';
 import type { ReleaseOperation, OperationKind } from '@swhi/app-factory-contracts';
 import { AppManifestSchema, type AppManifest } from '@swhi/system-contracts';
@@ -56,15 +58,60 @@ async function healthCheck(
     ttlMs: 60_000,
   });
   try {
-    const response = await fetch(
-      `${version.official_origin}/__gw/health?__gw=${encodeURIComponent(ticket.token)}`,
-      { signal: AbortSignal.timeout(10_000) }
-    );
-    if (!response.ok) return { ok: false, detail: `网关返回 ${response.status}` };
-    const body = (await response.json().catch(() => null)) as {
-      ok?: boolean;
-      version?: string;
-    } | null;
+    const official = new URL(`${version.official_origin}/__gw/health`);
+    official.searchParams.set('__gw', ticket.token);
+    let healthUrl = official.toString();
+    const headers: Record<string, string> = {};
+    if (config.gatewayInternalHost) {
+      // The official origin is browser-facing (often host loopback). Inside the
+      // compose network the API reaches the same gateway port by service name
+      // and preserves the official Host for routing.
+      const internal = new URL(
+        `${official.pathname}${official.search}`,
+        `${official.protocol}//${config.gatewayInternalHost}:${official.port || (official.protocol === 'https:' ? 443 : 80)}/`
+      );
+      healthUrl = internal.toString();
+      headers.host = official.host;
+    }
+    let status = 0;
+    let body: { ok?: boolean; version?: string } | null = null;
+    if (config.gatewayInternalHost) {
+      // Node fetch drops the forbidden Host header; the gateway routes by Host.
+      const officialHost = official.host;
+      const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const request = (official.protocol === 'https:' ? https : http).request(
+          {
+            protocol: official.protocol,
+            hostname: config.gatewayInternalHost!,
+            port: official.port || (official.protocol === 'https:' ? 443 : 80),
+            path: `${official.pathname}${official.search}`,
+            method: 'GET',
+            headers: { host: officialHost },
+            timeout: 10_000,
+          },
+          (response) => {
+            const chunks: Buffer[] = [];
+            response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+            response.on('end', () =>
+              resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
+            );
+          }
+        );
+        request.on('timeout', () => request.destroy(new Error('timeout')));
+        request.on('error', reject);
+        request.end();
+      });
+      status = result.status;
+      try { body = JSON.parse(result.body) as { ok?: boolean; version?: string }; } catch { body = null; }
+    } else {
+      const response = await fetch(healthUrl, { signal: AbortSignal.timeout(10_000) });
+      status = response.status;
+      body = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        version?: string;
+      } | null;
+    }
+    if (status < 200 || status >= 300) return { ok: false, detail: `网关返回 ${status}` };
     if (!body?.ok || body.version !== version.version) {
       return { ok: false, detail: '网关健康响应与目标版本不一致' };
     }

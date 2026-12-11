@@ -1,0 +1,316 @@
+#!/usr/bin/env node
+/**
+ * Unified App Factory workspace verifier.
+ *
+ * Usage:
+ *   node .factory/verify.mjs                  # acceptance + static + typecheck + tests + build
+ *   node .factory/verify.mjs --acceptance-only
+ *   node .factory/verify.mjs --design         # acceptance + design static checks only
+ *   node .factory/verify.mjs --static         # acceptance + full static checks, no commands
+ *   node .factory/verify.mjs --quick          # skip the production build
+ *
+ * Prints a compact JSON summary. Full logs live in .factory/verify-logs/.
+ * No network, no model calls, no dependencies beyond the workspace toolchain.
+ */
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const root = process.cwd();
+const args = new Set(process.argv.slice(2));
+const acceptanceOnly = args.has('--acceptance-only');
+const designOnly = args.has('--design');
+const staticOnly = args.has('--static');
+const quick = args.has('--quick') || acceptanceOnly || designOnly || staticOnly;
+const logsDir = path.join(root, '.factory', 'verify-logs');
+const execHome = path.join(root, '.factory', 'exec-home');
+mkdirSync(logsDir, { recursive: true });
+mkdirSync(path.join(execHome, 'tmp'), { recursive: true });
+
+const issues = [];
+const summary = {};
+function fail(scope, message) {
+  issues.push(`${scope}: ${message}`);
+}
+function read(file) {
+  try { return readFileSync(path.join(root, file), 'utf8'); } catch { return ''; }
+}
+function readJson(file) {
+  try { return JSON.parse(read(file)); } catch { return null; }
+}
+function listFiles(dir, base = '') {
+  const result = [];
+  let entries = [];
+  try { entries = readdirSync(path.join(root, dir, base), { withFileTypes: true }); } catch { return result; }
+  for (const entry of entries) {
+    if (['node_modules', 'dist', '.git', '.factory', 'vendor'].includes(entry.name)) continue;
+    const rel = path.join(base, entry.name);
+    if (entry.isDirectory()) result.push(...listFiles(dir, rel));
+    else if (entry.isFile()) result.push(path.join(dir, rel));
+  }
+  return result;
+}
+function isFile(file) {
+  try { return statSync(path.join(root, file)).isFile(); } catch { return false; }
+}
+function lastLines(text, count = 25) {
+  return text.split(/\r?\n/).slice(-count).join('\n');
+}
+
+const job = readJson('.factory/job-context.json') || {};
+const plan = read('.factory/plan.md');
+const decisions = read('.factory/design-decisions.md');
+const planReqs = new Set(plan.match(/REQ-[A-Z0-9-]+/g) || []);
+
+const ACTIONS = new Set([
+  'click', 'fill', 'press', 'select', 'check', 'reload',
+  'expectVisible', 'expectHidden', 'expectText', 'expectValue', 'expectCount',
+  'expectEqual', 'expectNumber',
+]);
+const ASSERTIONS = new Set([
+  'expectVisible', 'expectHidden', 'expectText', 'expectValue', 'expectCount',
+  'expectEqual', 'expectNumber',
+]);
+const SEVERITIES = new Set(['blocker', 'major', 'minor', 'note']);
+const TARGETS = new Set(['role', 'label', 'text', 'testId', 'placeholder']);
+
+function validateAcceptance() {
+  const file = '.factory/acceptance-criteria.json';
+  const criteria = readJson(file);
+  const report = { ok: true, criteria: 0, assertions: 0, errors: [] };
+  const error = (message) => { report.ok = false; report.errors.push(message); fail('acceptance', message); };
+  if (!criteria) { error(`${file} is missing or not valid JSON`); return report; }
+  if (criteria.schemaVersion !== 2) error('schemaVersion must be 2');
+  if (criteria.jobId !== job.jobId) error('jobId must match .factory/job-context.json');
+  if (criteria.requirementSha256 !== job.requirementSha256) error('requirementSha256 must match .factory/job-context.json');
+  if (!Array.isArray(criteria.criteria) || criteria.criteria.length < 1 || criteria.criteria.length > 40) {
+    error('criteria must contain 1–40 entries');
+    return report;
+  }
+  report.criteria = criteria.criteria.length;
+  const ids = new Set();
+  criteria.criteria.forEach((criterion, index) => {
+    const at = `criteria[${index}]`;
+    if (!criterion || typeof criterion !== 'object') { error(`${at} is not an object`); return; }
+    if (!/^[A-Z][A-Z0-9]{1,15}-\d{2,4}$/.test(String(criterion.id || ''))) error(`${at}.id is invalid`);
+    if (ids.has(criterion.id)) error(`${at}.id is duplicated`);
+    ids.add(criterion.id);
+    if (typeof criterion.statement !== 'string' || criterion.statement.length < 1 || criterion.statement.includes('FACTORY:TODO')) {
+      error(`${at}.statement is empty or still a placeholder`);
+    }
+    if (!SEVERITIES.has(criterion.severity)) error(`${at}.severity is invalid`);
+    const refs = Array.isArray(criterion.requirementRefs) ? criterion.requirementRefs : [];
+    if (refs.length < 1 || refs.length > 12 || refs.some((ref) => !/^REQ-[A-Z0-9-]{1,32}$/.test(ref))) {
+      error(`${at}.requirementRefs is invalid`);
+    }
+    for (const ref of refs) {
+      if (planReqs.size > 0 && !planReqs.has(ref)) error(`${at}.requirementRefs references ${ref}, which is not in plan.md`);
+    }
+    const steps = criterion.verification && criterion.verification.kind === 'browser' ? criterion.verification.steps : null;
+    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) {
+      error(`${at}.verification.steps must contain 1–12 steps`);
+      return;
+    }
+    let assertions = 0;
+    steps.forEach((step, stepIndex) => {
+      const stepAt = `${at}.steps[${stepIndex}]`;
+      if (!step || !ACTIONS.has(step.action)) { error(`${stepAt}.action is invalid`); return; }
+      if (ASSERTIONS.has(step.action)) assertions += 1;
+      if (step.action !== 'reload') {
+        const target = step.target;
+        if (!target || !TARGETS.has(target.by)) error(`${stepAt}.target.by is invalid`);
+        if (target && target.by === 'role' && (typeof target.role !== 'string' || typeof target.name !== 'string')) {
+          error(`${stepAt}.target role needs role and name`);
+        }
+        if (target && target.by !== 'role' && typeof target.value !== 'string') error(`${stepAt}.target.value is required`);
+      }
+      if (['fill', 'press', 'select', 'expectText', 'expectValue', 'expectEqual'].includes(step.action) && typeof step.value !== 'string') {
+        error(`${stepAt}.value must be a string`);
+      }
+      if (step.action === 'expectText' || step.action === 'expectValue') {
+        if (step.match && !['contains', 'exact', 'regex'].includes(step.match)) error(`${stepAt}.match is invalid`);
+        if (step.match === 'regex') {
+          try { new RegExp(step.value); } catch { error(`${stepAt}.value is not a valid regular expression`); }
+        }
+      }
+      if (step.action === 'expectNumber') {
+        if (typeof step.value !== 'number' || !Number.isFinite(step.value)) error(`${stepAt}.value must be a finite number`);
+        if (step.tolerance !== undefined && (typeof step.tolerance !== 'number' || step.tolerance < 0)) error(`${stepAt}.tolerance must be >= 0`);
+      }
+      if (step.action === 'expectCount' && (!Number.isInteger(step.value) || step.value < 0 || step.value > 200)) {
+        error(`${stepAt}.value must be an integer 0–200`);
+      }
+      if (step.action === 'check' && step.checked !== undefined && typeof step.checked !== 'boolean') error(`${stepAt}.checked must be boolean`);
+      if (step.action === 'expectEqual' && step.field !== undefined && !['text', 'value'].includes(step.field)) error(`${stepAt}.field is invalid`);
+    });
+    if (steps.filter((step) => step.action === 'reload').length > 2) error(`${at} has more than two reload steps`);
+    if (assertions === 0) error(`${at} has no assertion step`);
+    report.assertions += assertions;
+  });
+  summary.acceptance = report;
+  return report;
+}
+
+const FORBIDDEN_IMPORT = /from\s+['"](?:antd|@mui\/[^'"]+|@chakra-ui\/[^'"]+|element-plus|@radix-ui\/[^'"]+|@base-ui\/[^'"]+|lucide-react|react-icons|@heroicons\/[^'"]+|framer-motion|motion|@animate-ui\/[^'"]+|tailwindcss|bootstrap|@mantine\/[^'"]+)['"]/;
+const FORBIDDEN_CODE = [
+  [/\beval\s*\(/, 'eval()'],
+  [/new\s+Function\s*\(/, 'new Function()'],
+  [/dangerouslySetInnerHTML/, 'dangerouslySetInnerHTML'],
+  [/\.innerHTML\s*=/, 'innerHTML assignment'],
+  [/document\.write\s*\(/, 'document.write()'],
+  [/\bsrcdoc\s*=/, 'srcdoc'],
+  [/XMLHttpRequest/, 'XMLHttpRequest'],
+  [/new\s+WebSocket\s*\(/, 'WebSocket'],
+  [/\bfetch\s*\(\s*['"]https?:/, 'remote fetch'],
+];
+const PRIMARY_CONTROLS = new Set([
+  'Button', 'Input', 'Textarea', 'Checkbox', 'Select', 'Switch', 'RadioGroup',
+  'Slider', 'SegmentedControl', 'FileInput', 'SearchField', 'DatePicker', 'Calendar',
+]);
+
+function collectExports() {
+  const index = read('vendor/@swhi/system-ui/src/index.ts');
+  const names = new Set();
+  for (const block of index.matchAll(/export\s*\{([^}]*)\}\s*from\s*['"][^'"]+['"]/g)) {
+    for (const raw of block[1].split(',')) {
+      const specifier = raw.trim();
+      if (!specifier || specifier.startsWith('type ')) continue;
+      const match = specifier.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (match) names.add(match[2] || match[1]);
+    }
+  }
+  return names;
+}
+
+function validateStatic(designOnly = false, staticOnly = false) {
+  const report = { ok: true, components: [], errors: [] };
+  const error = (message) => { report.ok = false; report.errors.push(message); fail('static', message); };
+  if (plan.length < 500 || !/REQ-[A-Z0-9-]+/.test(plan)) error('.factory/plan.md is missing, too short, or has no REQ-* traceability');
+  if (decisions.length < 200) error('.factory/design-decisions.md is missing or too short');
+  // The trusted Runner freezes manifest identity; self-check does not own it.
+  if (!designOnly && !staticOnly) {
+    const manifest = readJson('app.manifest.json');
+    if (!manifest) error('app.manifest.json is missing or invalid JSON');
+    else {
+      if (manifest.schemaVersion !== 1) error('manifest.schemaVersion must be 1');
+      if (manifest.id !== job.appId) error(`manifest.id must be ${job.appId}`);
+      if (manifest.version !== job.version) error(`manifest.version must be ${job.version}`);
+      if (manifest.trustMode !== 'trusted_internal') error('manifest.trustMode must be trusted_internal');
+      if (!Array.isArray(manifest.allowedOrigins) || manifest.allowedOrigins.length !== 1 || manifest.allowedOrigins[0] !== job.officialOrigin) {
+        error('manifest.allowedOrigins must be exactly [officialOrigin]');
+      }
+      try {
+        if (new URL(manifest.entry).origin !== job.officialOrigin) error('manifest.entry must use the official origin');
+      } catch { error('manifest.entry is not a URL'); }
+      const capabilities = Array.isArray(manifest.capabilities) ? [...manifest.capabilities].sort().join(',') : '';
+      if (capabilities !== 'theme:read,window:title') error('manifest.capabilities must be exactly theme:read and window:title');
+    }
+  }
+
+  const sourceFiles = listFiles('src').filter((file) => /\.(tsx?|jsx?)$/.test(file));
+  const styleFiles = listFiles('src').filter((file) => /\.css$/.test(file));
+  if (sourceFiles.length === 0) error('src/ has no TypeScript/JSX source');
+  const exports = collectExports();
+  const used = new Set();
+  let themeBound = false;
+  for (const file of [...sourceFiles, ...styleFiles]) {
+    const content = read(file);
+    if (FORBIDDEN_IMPORT.test(content)) error(`${file} imports an unapproved UI library`);
+    if (file.endsWith('.tsx') || file.endsWith('.ts')) {
+      for (const [pattern, label] of FORBIDDEN_CODE) if (pattern.test(content)) error(`${file} uses forbidden ${label}`);
+      const native = content.match(/<(button|input|select|textarea|dialog|progress|table)\b/);
+      if (native) error(`${file} hand-writes native <${native[1]}>; use @swhi/system-ui`);
+      if (/useWorkspaceSession|bindWorkspaceTheme|bindStandaloneTheme/.test(content)) themeBound = true;
+      for (const declaration of content.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
+        for (const raw of declaration[1].split(',')) {
+          const specifier = raw.trim();
+          if (!specifier || specifier.startsWith('type ')) continue;
+          const match = specifier.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+          if (!match) continue;
+          const local = match[2] || match[1];
+          if (new RegExp(`<\\s*${local}\\b`).test(content)) used.add(local);
+        }
+      }
+    }
+    if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(content)) error(`${file} contains a hardcoded colour; use semantic tokens`);
+  }
+  const css = read('src/index.css');
+  if (!/@import\s+["']@swhi\/system-ui\/theme\.css["']\s*;/.test(css)) error('src/index.css must import @swhi/system-ui/theme.css');
+  if (!themeBound) error('app does not bind the shared host theme (useWorkspaceSession)');
+  const appSources = sourceFiles.map((file) => read(file)).join('\n');
+  if (/TabsTrigger/.test(appSources) && !/TabsContent/.test(appSources)) {
+    error('TabsTrigger is used without TabsContent panels; use SegmentedControl or add TabsContent');
+  }
+  for (const name of used) {
+    if (exports.size > 0 && !exports.has(name)) error(`imported ${name} is not exported by the system-ui barrel`);
+  }
+  report.components = [...used].sort();
+  if (used.size < 3) error(`only ${used.size} distinct system-ui components are rendered; at least 3 are required`);
+  if (used.size > 0 && ![...used].some((name) => PRIMARY_CONTROLS.has(name))) {
+    error('no primary system-ui control (Button/Input/Select/Checkbox/Switch/...) is used');
+  }
+  if (!designOnly) {
+    const tests = listFiles('tests').filter((file) => /\.test\.(ts|tsx|js|mjs)$/.test(file));
+    if (tests.length === 0) error('tests/ has no *.test.ts(x) file');
+  }
+  summary.static = report;
+  return report;
+}
+
+function runCommand(label, command, commandArgs, timeout = 240000) {
+  const env = {
+    PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+    HOME: execHome,
+    TMPDIR: path.join(execHome, 'tmp'),
+    LANG: process.env.LANG || 'C.UTF-8',
+    NODE_ENV: 'production',
+    CI: '1',
+  };
+  const started = Date.now();
+  const result = spawnSync(command, commandArgs, {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+    timeout,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  const durationMs = Date.now() - started;
+  const ok = result.status === 0 && !result.error;
+  const logFile = path.join(logsDir, `${label}.log`);
+  const text = `$ ${command} ${commandArgs.join(' ')}\nexit=${result.status} signal=${result.signal ?? ''} error=${result.error?.message ?? ''}\n\n${result.stdout || ''}\n${result.stderr || ''}`;
+  writeFileSync(logFile, text, 'utf8');
+  if (!ok) {
+    const combined = `${result.stdout || ''}\n${result.stderr || ''}`.trim();
+    console.log(`--- ${label} failed (exit ${result.status}) ---`);
+    console.log(lastLines(combined, 25));
+  }
+  summary[label] = { ok, exitCode: result.status, durationMs, log: path.relative(root, logFile) };
+  if (!ok) fail(label, `command failed with exit ${result.status}${result.error ? ` (${result.error.message})` : ''}`);
+  return ok;
+}
+
+const startedAt = new Date().toISOString();
+validateAcceptance();
+if (!acceptanceOnly) {
+  validateStatic(designOnly, staticOnly);
+}
+if (!acceptanceOnly && !designOnly && !staticOnly) {
+  if (isFile('node_modules/.bin/tsc')) runCommand('typecheck', './node_modules/.bin/tsc', ['--noEmit'], 180000);
+  else fail('typecheck', 'node_modules/.bin/tsc is missing');
+  if (isFile('node_modules/.bin/vitest')) runCommand('tests', './node_modules/.bin/vitest', ['run'], 180000);
+  else fail('tests', 'node_modules/.bin/vitest is missing');
+  if (!quick) {
+    if (isFile('node_modules/.bin/vite')) runCommand('build', './node_modules/.bin/vite', ['build', '--logLevel', 'warn'], 240000);
+    else fail('build', 'node_modules/.bin/vite is missing');
+  }
+}
+
+const ok = issues.length === 0;
+summary.ok = ok;
+summary.mode = acceptanceOnly ? 'acceptance' : designOnly ? 'design' : staticOnly ? 'static' : quick ? 'quick' : 'full';
+summary.issues = issues;
+summary.startedAt = startedAt;
+summary.finishedAt = new Date().toISOString();
+console.log('=== VERIFY SUMMARY ===');
+console.log(JSON.stringify(summary, null, 2));
+process.exit(ok ? 0 : 1);

@@ -1,7 +1,7 @@
 # SWHI System 实施进度（docs/progress.md）
 
 > **基准计划**：`plan.md` v1.0 + Phase 1.1 架构审阅整改（基于提交 `829572c`）  
-> **最后更新**：2026-12-09  
+> **最后更新**：2026-12-11  
 > **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）与 Phase 3.2（平台级 Theme System 重构 T01–T07）已交付并同步上线 Local Server。
 
 ## 阶段总览
@@ -27,6 +27,7 @@
 | **Files 功能修正** | **Files 专项评审** | **IN PROGRESS** | [实施计划](sprints/files-manager-plan.md) | [验收记录](sprints/files-manager-validation.md) | Local Server 已验证文件续传、分页操作、共享、工程查看器、图片跨页和 110.6 MiB PDF 按需读取。原生本地挂载、实体 NAS 待验收 |
 | **AF-S1~S7** | **App Factory V1 基础设施** | **PARTIAL / DEPLOYED** | [总计划](app-factory/plan.md) | [最终验收记录](sprints/AF-final-validation.md) | 保留已有真实 DSH 计算器生成、双浏览器 40/40、预览/安装/启动/卸载证据；该结果不能证明通用生成、Reviewer 否决权或跨 Job 安全 |
 | **AF-S8** | **App Factory 通用化、质量门禁与隔离整改** | **PARTIAL / BLOCKED** | [计划](sprints/AF-S8-plan.md) | [验收记录](sprints/AF-S8-validation.md) | 通用生产路径、动态验收、可信 gate、预算统计、NEG-06 跨 Job/只读隔离与子进程取消/超时已落地并通过；全部仓库门禁与系统 E2E 全绿，真机 QA 已验证独立 Reviewer 否决权。三类 App 完整生成/安装与 Preset A/B 待后续闭环 |
+| **AF-S9** | **Harness Engineering 优化与 L1 真实交付** | **PASS（L1）/ PARTIAL** | [计划](sprints/AF-S9-plan.md) | [验收记录](sprints/AF-S9-validation.md) | P0：Ship→Build 自动返工、Visual/全调用实时预算、验收契约强制断言；P1：Engineering Pack、系统 UI 矩阵、确定性控件/主题门禁。真实 Job `f10d33b6` 生成任务清单 App `factory.generated.nkjw8l5dlm`，双浏览器 21/21、视觉审查 pass、工厂安装并在 Local Server Launchpad 启动，实机验证新增/优先级/完成/筛选/重载持久化；L2/L3 与上游 A/B 未执行 |
 
 ## Phase 1.1 交付摘要
 

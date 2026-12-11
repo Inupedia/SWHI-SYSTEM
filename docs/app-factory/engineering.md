@@ -19,11 +19,19 @@ DSH Skills 是六个公开入口，内部引用短的 References、Scripts 或 T
 | --- | --- | --- | --- |
 | Design | `swhi-plan` 生成 `plan.md`/schema v2 动态标准；`swhi-design` 在 `src/App.tsx`、`src/index.css` 实现第一版真实 UI；独立只读会话写 `design-review.json` | Job ID、需求摘要、REQ 追踪、用户场景、UI 合规和独立审查通过后，由宿主校验 Reviewer 补项并冻结唯一验收清单和摘要 | 需求/界面可修复时回 Design。缺少输入或基础设施则阻塞并保留证据 |
 | Build | Agent 更新同一 `src/`、`tests/` 与声明式 Manifest；可信 Runner 写构建/测试报告，独立只读审查写 `code-review.json` | 冻结清单不可变；静态规则、依赖、Manifest、单元测试、生产构建和独立代码审查均通过 | 功能/代码问题回 Build；规格错误回 Design 并使下游证据过期 |
-| Ship | 可信 Runner 对最终构建在 Chromium/WebKit 执行每条冻结标准并截图；独立会话审图；Ship 只读候选并写 evidence summary；服务生成 release report | 动态标准完整覆盖、两浏览器无失败、视觉审查确实查看每张截图、静态和所有必需证据通过 | 业务或主题失败只保留证据并回 Build，必须重新跑完整构建/QA/审查；规格错误回 Design。Ship 会话无源代码写权限 |
+| Ship | 可信 Runner 对最终构建在 Chromium/WebKit 执行每条冻结标准、固定 UI 矩阵并截图；独立会话审图；Ship 只读候选并写 evidence summary；服务生成 release report | 动态标准完整覆盖、两浏览器无失败、UI 矩阵通过、视觉审查确实查看每张截图、静态和所有必需证据通过 | Ship 验收失败时保留 QA/视觉证据，自动回到同一 Build 会话只修复受影响部分，并重新执行独立代码审查、可信构建与双浏览器 QA（最多 2 轮）；规格错误才回 Design。Ship 会话无源代码写权限 |
 
 可信工作流只接受有版本的证据结构。报告至少记录 `schemaVersion`、`jobId`、`stage`、`attempt`、开始/结束时间、生产者、规格/源码/制品摘要、关联测试 ID、判定、脱敏证据位置及失败原因。Design Reviewer 可补充与现有 REQ 关联的 bounded 标准，宿主验证并冻结后交给 Build；Builder 不可写冻结文件。可信验证器从独立执行结果重算 gate 决策。Review FAIL、blocker/major、机器门禁失败、标准缺测和截图未查看均不能激活。隐藏测试与可信判定没有 Worker 写权限。上游来源和本地实现映射见 [integration map](../../services/app-factory/engineering/upstream/integration-map.md)。
 
 优先在 AF-S2 验证宿主持有的 DSH 原生 Workflow 定义。验证项涵盖固定三阶段、独立后代、结构化判定、跨阶段失败回退、kill 后恢复以及模型无法写晋级。原生工具由模型提交的脚本不具授权。原生 Workflow 若不能覆盖生命周期，Engineering Service 只补三个阶段的持久状态、租约与 gate 转移，以官方 SDK 驱动 Agent，继续复用 Subagents 等原生能力。两种设计均使用同一证据契约和验收。AF-S2 记录实测结果及选定路径。
+
+### 2.1 Engineering Pack 与上下文成本
+
+每个 Job 工作区在 Design 前预生成 `.factory/ENGINEERING.md`（唯一强制工程入口）、`.factory/component-index.md`（从 vendored `@swhi/system-ui` 公共 barrel 生成的符号索引）、`.factory/acceptance-example.json`（与 Job 绑定、schema 有效的契约示例）和 `.factory/verify.mjs`（统一验证命令）。Agent 不再遍历 `node_modules/`、反复阅读长规范或手工拼接构建命令；`node .factory/verify.mjs` 一次返回验收契约、静态规则、typecheck、单测和生产构建的结构化摘要，完整日志落盘按需查看。`.factory` 不进入源码快照或安装产物。
+
+### 2.2 实时预算
+
+Visual Reviewer 与 Designer、Builder、Reviewer、子代理共用同一个 `LiveUsageBudget`；每次 provider 请求都通过同一 `onNotification` 入口计数，视觉会话的 `onHarness` 进入 Job 取消句柄。预算耗尽时 Runner 中止根会话与视觉会话，并把 `budget_exhausted` 写入 completion，不能继续悄悄产生未计费调用。
 
 预算在服务端按 Job 管理。启动时固定模型及预算快照，初始并发 Jobs 2、每 Job 活跃 Subagents 上限 3，配置可向下收敛。AF-S1/2 记录绝对截止时间、总 token/调用数、阶段重试上限与取消时限的部署值，未配置可执行预算则不可开启生产任务。重试共享剩余预算。SDK `maxTokens` 只限制单次根请求输出，整体预算由可信计量及模型出站边界约束。仅在可验证剩余预算内返工。功能性失败保留复现与诊断。凭据失效、无视觉 Provider 或隔离不满足时置 `blocked`，防止空转与误报。
 
@@ -34,6 +42,15 @@ DSH Skills 是六个公开入口，内部引用短的 References、Scripts 或 T
 V1 默认由可信构建器从固定 SWHI 提交生成受控的 `pnpm pack` 包及只读分发目录，转换 workspace 依赖为精确发行输入，记录完整 SWHI 依赖 DAG、包摘要和外部工程锁文件。现有 `system-ui` 是 private 包，公开入口指向 TS/TSX/CSS，`build` 只做类型检查。不得假设有可复制的 `dist`。包输入须包含公开 TS 源码/声明、样式、Token 与许可，并在仓外验证真实模块解析、CSS/Tailwind 扫描范围及产物加载。禁止依赖主仓 `workspace:*`、指向生产路径的软链接、隐式全局 pnpm store、未经许可的下载以及任意安装生命周期脚本。应用无需扩展公共组件即可生成。缺新的共享组件走独立平台贡献流程。模板不放任何计算器业务、示例计算引擎、其他预制业务、生产密钥或测试 fixture。以空模板基线和实际生成 diff 证明来源。[现有 UI 包配置](../../packages/system-ui/package.json)
 
 ## 4. 通用可信验证器
+
+### 4.1 验收 DSL v2
+
+每条标准至少包含一个断言。操作为 `click`/`fill`/`press`/`select`/`check`/`reload`；断言为 `expectVisible`/`expectHidden`/`expectText`/`expectValue`/`expectCount`/`expectEqual`/`expectNumber`。`expectText`/`expectValue` 支持 `contains`（默认）、`exact`、`regex`；`expectEqual` 精确比较文本或输入值；`expectNumber` 带容差并解析货币/千分位/科学计数法。schema 拒绝无断言标准、非法正则和超过两次的 `reload`。
+
+### 4.2 固定系统 UI 矩阵
+
+可信 QA 在 Chromium 与 WebKit 固定执行 `SYS-02` 最小窗口/溢出、`SYS-03` 明暗主题、`SYS-04` 字体缩放/强调色/材质/高对比度、`SYS-05` 键盘焦点、`SYS-06` 可访问名称，并生成对应矩阵截图。`UI-MATRIX` 是 Ship 必需门禁；设计与代码审查负责审美和产品判断，确定性控件边界、原生控件、token 与主题响应由静态门禁负责，避免消耗模型 Token 查基础规则。
+
 
 下列是 AF-S3 新增的根目录命令，统一由受信任 System 侧包装调用。命令应能校验任意独立工程，接受受控的 `--app <app-path>` 参数，拒绝不在批准工作空间内的路径。
 

@@ -16,9 +16,9 @@ import {
 import { AppManifestSchema, type AppManifest } from '@swhi/system-contracts';
 
 const REQUIRED_GATES: Record<JobStage, string[]> = {
-  design: ['AF-05', 'AF-07', 'AF-08', 'AC-01', 'SYS-UI-01', 'DESIGN-REVIEW'],
+  design: ['AF-05', 'AF-07', 'AF-08', 'AC-01', 'AC-02', 'SYS-UI-01', 'DESIGN-REVIEW'],
   build: ['AF-15', 'BUILD-01', 'BUILD-02', 'BUILD-03', 'BUILD-04', 'CODE-REVIEW'],
-  ship: ['VIS-01', 'CSP-01', 'SDK-01', 'AF-14', 'SHIP-STATIC', 'SHIP-EVIDENCE'],
+  ship: ['VIS-01', 'CSP-01', 'SDK-01', 'AF-14', 'UI-MATRIX', 'SHIP-STATIC', 'SHIP-EVIDENCE'],
 };
 
 export interface CompletionEvaluationInput {

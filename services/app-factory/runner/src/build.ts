@@ -20,7 +20,10 @@ export interface IsolatedCommandOptions {
   readOnlyPaths?: string[];
 }
 
-const LANDLOCK_READ_ROOTS = ['/app', '/usr', '/lib', '/bin', '/sbin', '/etc', '/dev', '/sys', '/ms-playwright'];
+// Trusted build/test processes have a whitelisted environment (no provider key).
+// Vitest 3 worker teardown reads procfs; without /proc it runs every test but
+// never exits. The agent's DSH Landlock policy intentionally keeps /proc blocked.
+const LANDLOCK_READ_ROOTS = ['/app', '/usr', '/lib', '/bin', '/sbin', '/etc', '/dev', '/sys', '/ms-playwright', '/proc'];
 
 export function isolatedCommandEnvironment(
   cwd: string,
@@ -253,9 +256,12 @@ export async function runUnitTests(
   await rm(outputFile, { force: true });
   await rm(trustedOutputFile, { force: true });
   await mkdir(path.join(workspace, '.factory', 'exec-home', 'tmp'), { recursive: true });
+  // Invoke Node directly: Landlock execute checks are more reliable for the
+  // allowlisted Node binary than for an npm `.bin` shebang symlink. The agent
+  // has no `.bin/vitest` entry; the trusted Runner owns unit-test execution.
   const result = await runCommand(
-    './node_modules/.bin/vitest',
-    ['run', '--reporter=json', `--outputFile=${outputFile}`],
+    process.execPath,
+    ['./node_modules/vitest/vitest.mjs', 'run', '--reporter=json', `--outputFile=${outputFile}`],
     workspace,
     180_000,
     { signal }
@@ -278,6 +284,23 @@ export async function runUnitTests(
       : typeof parsed?.numFailed === 'number'
         ? parsed.numFailed
         : null;
+  const failures: Array<{ title: string; message: string }> = [];
+  const testResults = Array.isArray(parsed?.testResults) ? parsed.testResults : [];
+  for (const file of testResults as Array<Record<string, unknown>>) {
+    const assertions = Array.isArray(file.assertionResults) ? file.assertionResults : [];
+    for (const assertion of assertions as Array<Record<string, unknown>>) {
+      if (assertion.status !== 'failed') continue;
+      const messages = Array.isArray(assertion.failureMessages)
+        ? assertion.failureMessages.filter((item): item is string => typeof item === 'string')
+        : [];
+      failures.push({
+        title: String(assertion.fullName ?? assertion.title ?? 'unknown test').slice(0, 200),
+        message: messages.join('\n').slice(0, 800),
+      });
+      if (failures.length >= 12) break;
+    }
+    if (failures.length >= 12) break;
+  }
   const success = result.exitCode === 0 && (numFailed === null || numFailed === 0);
   await writeFile(trustedOutputFile, `${JSON.stringify({
     schemaVersion: 1,
@@ -288,6 +311,7 @@ export async function runUnitTests(
     durationMs: result.durationMs,
     numPassedTests: parsed?.numPassedTests ?? null,
     numFailedTests: numFailed,
+    failures,
   }, null, 2)}\n`, 'utf8');
   return {
     success,
@@ -298,6 +322,7 @@ export async function runUnitTests(
       durationMs: result.durationMs,
       numPassedTests: parsed?.numPassedTests ?? null,
       numFailedTests: numFailed,
+      failures,
       outputFile: 'unit-tests.json',
     },
     reportPath: outputFile,
