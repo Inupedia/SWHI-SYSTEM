@@ -5,6 +5,7 @@ import {
   JobEventPageSchema,
   JobSnapshotSchema,
   ListCreationsResponseSchema,
+  ModelSettingsResponseSchema,
   OperationAcceptedResponseSchema,
   PreviewResponseSchema,
   ReleaseOperationSchema,
@@ -16,6 +17,8 @@ import {
   type JobEventPage,
   type JobSnapshot,
   type ListCreationsResponse,
+  type ModelSettingsResponse,
+  type SaveModelSettings,
   type OperationAcceptedResponse,
   type PreviewResponse,
   type ReleaseOperation,
@@ -300,6 +303,16 @@ export async function fetchFactorySession(signal?: AbortSignal): Promise<Session
   if (!response.ok) throw await parseError(response);
   const { data } = await parseResponse(response, SessionResponseSchema);
   return rememberSession(data);
+}
+
+export async function fetchModelSettings(signal?: AbortSignal): Promise<ModelSettingsResponse> {
+  const response = await requestRaw('/api/v1/app-factory/model-settings', { signal });
+  return (await parseResponse(response, ModelSettingsResponseSchema)).data;
+}
+
+export async function saveModelSettings(body: SaveModelSettings): Promise<ModelSettingsResponse> {
+  const response = await requestRaw('/api/v1/app-factory/model-settings', { method: 'POST', body });
+  return (await parseResponse(response, ModelSettingsResponseSchema)).data;
 }
 
 export async function exchangeFactoryTicket(ticket: string): Promise<SessionResponse> {

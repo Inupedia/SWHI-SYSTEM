@@ -30,6 +30,7 @@
 | **AF-S9** | **Harness Engineering 优化与 L1 真实交付** | **PASS（L1）/ PARTIAL** | [计划](sprints/AF-S9-plan.md) | [验收记录](sprints/AF-S9-validation.md) | P0：Ship→Build 自动返工、Visual/全调用实时预算、验收契约强制断言；P1：Engineering Pack、系统 UI 矩阵、确定性控件/主题门禁。真实 Job `f10d33b6` 生成任务清单 App `factory.generated.nkjw8l5dlm`，双浏览器 21/21、视觉审查 pass、工厂安装并在 Local Server Launchpad 启动，实机验证新增/优先级/完成/筛选/重载持久化；L2/L3 与上游 A/B 未执行 |
 | **AF-S10** | **App Factory 工作台与 Harness 效率** | **PARTIAL** | [计划](sprints/AF-S10-plan.md) | [验收记录](sprints/AF-S10-validation.md) | 单侧栏工作台、统一 Composer、集中试用和安装、Visual Reviewer 隔离、UI 门禁调整、Job 19 原始会话拆解 |
 | **AF-S11** | **App Factory 创建与交付** | **PARTIAL / DEPLOYED** | [计划](sprints/AF-S11-plan.md) | [验收记录](sprints/AF-S11-validation.md) | 简短需求、System 窗口试用、发布状态恢复、修改记录、版本验收证据与 Runner 组件 AST 校验已部署。Factory 登录后真实生成与 P1/P2 剩余项待验收。 |
+| **AF-S12** | **App Factory 模型 API 配置** | **PARTIAL / LOCAL** | [计划](sprints/AF-S12-plan.md) | [验收记录](sprints/AF-S12-validation.md) | 管理员从工厂设置测试并保存 DeepSeek、阿里云百炼、Kimi 和智谱的开发及视觉模型配置。就地配置保留任务草稿和焦点，返回应用列表保留筛选。已部署到本地，真实密钥生成待验收。 |
 
 ## Phase 1.1 交付摘要
 

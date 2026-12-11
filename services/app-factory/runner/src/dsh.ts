@@ -1,6 +1,9 @@
 import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type { SdkPromptContentBlock } from '@deepseek-ai/dsh-sdk-client';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { UsageSummary } from './types.js';
 import { readModelUsageDelta } from './usage-budget.js';
 
@@ -16,6 +19,8 @@ export interface RunAgentOptions {
   patchPath: string;
   provider: string;
   model: string;
+  modelBaseUrl?: string;
+  imageInput?: boolean;
   apiKey: string;
   input: string | SdkPromptContentBlock[];
   sessionId?: string;
@@ -61,7 +66,7 @@ function childEnv(apiKey: string, options: RunAgentOptions): NodeJS.ProcessEnv {
     TMPDIR: options.jobHome ? `${options.jobHome}/tmp` : process.env.TMPDIR ?? '/tmp',
     LANG: process.env.LANG ?? 'C.UTF-8',
     NODE_ENV: process.env.NODE_ENV ?? 'production',
-    DEEPSEEK_API_KEY: apiKey,
+    ...(options.modelBaseUrl ? { FACTORY_PROVIDER_API_KEY: apiKey } : { DEEPSEEK_API_KEY: apiKey }),
     DSH_PERMISSION_MODE: 'danger-full-access',
     NO_COLOR: '1',
     FACTORY_REAL_DSH_BIN:
@@ -180,13 +185,52 @@ function extractUsage(notifications: HarnessNotification[]): AgentUsage {
 }
 
 export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult> {
+  if (!options.modelBaseUrl) return runWithPatches(options, [options.patchPath]);
+  const temp = await mkdtemp(path.join(tmpdir(), 'factory-model-'));
+  try {
+    const modelPatch = path.join(temp, 'provider.yml');
+    await writeFile(modelPatch, JSON.stringify([
+      {
+        id: 'llm-pi-ai',
+        config: {
+          providers: {
+            [options.provider]: {
+              api: 'openai-completions',
+              baseURL: options.modelBaseUrl,
+              apiKeyEnv: 'FACTORY_PROVIDER_API_KEY',
+              compat: {
+                supportsDeveloperRole: false,
+                supportsReasoningEffort: false,
+                supportsStore: false,
+                maxTokensField: 'max_tokens',
+              },
+              models: [{
+                id: options.model,
+                input: options.imageInput ? ['text', 'image'] : ['text'],
+              }],
+            },
+          },
+        },
+      },
+      { id: 'agent-default-model', config: { provider: options.provider, model: options.model } },
+    ]), { mode: 0o644 });
+    return await runWithPatches(
+      { ...options, roPaths: [...(options.roPaths ?? []), modelPatch] },
+      [options.patchPath, modelPatch]
+    );
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+async function runWithPatches(options: RunAgentOptions, patches: string[]): Promise<AgentRunResult> {
   if (options.signal.aborted) {
     throw new AgentAbortedError(String(options.signal.reason ?? 'cancelled'));
   }
   const harness = new DeepSeekHarness({
     profile: 'sdk',
     dshHome: options.dshHome,
-    patches: [options.patchPath],
+    patches,
     cwd: options.workspace,
     processCwd: options.workspace,
     provider: options.provider,

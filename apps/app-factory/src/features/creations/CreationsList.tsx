@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { CreationSummary } from '@swhi/app-factory-contracts';
 import { Button, EmptyState, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, SegmentedControl, Skeleton } from '@swhi/system-ui';
 import { Package, PackageOpen } from '@swhi/system-ui/icons';
@@ -12,7 +11,12 @@ const FILTERS = [
   { value: 'building', label: '开发中' },
   { value: 'ready', label: '待安装' },
 ] as const;
-type Filter = (typeof FILTERS)[number]['value'];
+export type CreationFilter = (typeof FILTERS)[number]['value'];
+
+function hasUninstalledVersion(creation: CreationSummary): boolean {
+  return creation.latestVersion?.status === 'approved' &&
+    creation.latestVersion.version !== creation.installedVersion;
+}
 
 export function CreationsList({
   creations,
@@ -20,18 +24,21 @@ export function CreationsList({
   error,
   onSelect,
   onRefresh,
+  filter,
+  onFilterChange,
 }: {
   creations: CreationSummary[];
   loading: boolean;
   error: unknown | null;
   onSelect: (creationId: string) => void;
   onRefresh: () => void;
+  filter: CreationFilter;
+  onFilterChange: (filter: CreationFilter) => void;
 }) {
-  const [filter, setFilter] = useState<Filter>('all');
   const rows = creations.filter((creation) => {
     if (filter === 'installed') return Boolean(creation.installedVersion);
     if (filter === 'building') return isActiveJobStatus(creation.activeJob?.status);
-    if (filter === 'ready') return creation.latestVersion?.status === 'approved';
+    if (filter === 'ready') return hasUninstalledVersion(creation);
     return true;
   });
 
@@ -43,7 +50,7 @@ export function CreationsList({
         <SegmentedControl
           value={filter}
           options={FILTERS}
-          onValueChange={setFilter}
+          onValueChange={onFilterChange}
           ariaLabel="筛选我的应用"
           className="max-w-full"
         />
@@ -73,7 +80,7 @@ export function CreationsList({
             const status = creationDisplayStatus(creation);
             const action = isActiveJobStatus(creation.activeJob?.status)
               ? '查看进度'
-              : creation.latestVersion?.status === 'approved'
+              : hasUninstalledVersion(creation)
                 ? '查看待安装版本'
                 : '查看应用';
             return (

@@ -5,11 +5,12 @@ import {
   type RunnerJobSpec,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
+import type { RunnerModelConnection } from '../models/settings.js';
 
 export class RunnerUnavailableError extends Error {}
 
 export interface RunnerClient {
-  start(spec: RunnerJobSpec, jobToken: string, callbackBaseUrl: string): Promise<void>;
+  start(spec: RunnerJobSpec, jobToken: string, callbackBaseUrl: string, modelConnection?: RunnerModelConnection): Promise<void>;
   cancel(jobId: string): Promise<boolean>;
   status(jobId: string): Promise<'running' | 'idle' | 'unknown'>;
   health(): Promise<RunnerHealth | null>;
@@ -22,13 +23,13 @@ export function createRunnerClient(config: AppFactoryConfig): RunnerClient {
   };
 
   return {
-    async start(spec, jobToken, callbackBaseUrl) {
+    async start(spec, jobToken, callbackBaseUrl, modelConnection) {
       let res: Response;
       try {
         res = await fetch(`${config.runnerUrl}/internal/runner/jobs`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ spec, token: jobToken, callbackBaseUrl }),
+          body: JSON.stringify({ spec, token: jobToken, callbackBaseUrl, modelConnection }),
           signal: AbortSignal.timeout(20_000),
         });
       } catch (error) {

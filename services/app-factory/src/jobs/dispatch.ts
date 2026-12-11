@@ -6,6 +6,7 @@ import type { AppFactoryConfig } from '../config/env.js';
 import type { RunnerClient } from '../runner/client.js';
 import type { Pool } from 'pg';
 import { hashTemplateDirectory, sha256Text } from '../domain/hashes.js';
+import { readRunnerModelConnection } from '../models/settings.js';
 
 export interface JobForDispatch {
   id: string;
@@ -196,7 +197,10 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
 
   try {
     const spec = await buildRunnerSpec(pool, config, job, owner, origin.official, origin.preview);
-    await runner.start(spec, token, config.callbackBaseUrl);
+    const modelConnection = await readRunnerModelConnection(
+      pool, config.modelSettingsSecret ?? config.internalToken
+    );
+    await runner.start(spec, token, config.callbackBaseUrl, modelConnection);
     return job.id;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Runner unavailable';

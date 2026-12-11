@@ -128,6 +128,7 @@ returned by APIs.
 | `FACTORY_GATEWAY_TICKET_SECRET` | BFF ↔ gateway HMAC access tickets | generated 64-hex |
 | `SESSION_CSRF_SECRET` | Factory session CSRF (shared platform secret) | existing platform secret |
 | `DEEPSEEK_API_KEY` | Runner only | **client-side** `DEEPSEEK_API_KEY` env or `.env.app-factory.local`; streamed over SSH stdin, never argv/echo, never in the BFF |
+| `FACTORY_MODEL_SETTINGS_SECRET` | BFF only | Stable secret for encrypting model keys saved by a platform administrator |
 
 Rotation: generate new values, update both sides in one window, restart the
 affected services, then revoke the old ones. `deploy-local.sh` only fills
@@ -136,10 +137,11 @@ To rotate a generated secret, remove its line from `.env.local-server` and
 re-run `--factory` (or set the new value explicitly). The platform credential
 hash is recomputed from the current plaintext on every deploy.
 
-The model key is required for `--factory` and the full `all` mode. It is copied
-to a `0600` temp file, streamed via `ssh ... cat >` (not `ssh argv`), appended to
-`.env.local-server`, and the temp file is removed locally and remotely. Missing
-key = hard failure before any build. Non-Factory modes do not require it.
+After deployment, a platform administrator can open **应用工厂 → 工厂设置** to
+test and save the development and vision models for a supported provider. Back
+up the BFF encryption secret together with the Factory database. The optional
+legacy DeepSeek key still travels through a temporary `0600` file and SSH stdin
+when supplied to the deployment script.
 
 ## 4. Exact environment contract
 
@@ -298,7 +300,8 @@ docker compose --env-file .env.local-server -f infra/compose.local-server.yml \
 3. **Runner:** Node 24, own lockfile, `dist/index.js` (or `src/index.ts` + a
    committed `tsx`), `GET /health/ready` on 3010, authenticated internal routes,
    fault-tolerant DSH home/workspace paths. It must fail closed when
-   `DEEPSEEK_API_KEY` is empty. No gateway/DB credentials. The image installs
+   a job has neither a saved model connection nor a legacy `DEEPSEEK_API_KEY`.
+   No gateway/DB credentials. The image installs
    Playwright chromium + webkit and their OS deps; the package must pin
    `playwright` in its lockfile.
 4. **Gateway:** Node 22, `dist/index.js` (or `src/index.ts` + `tsx`); one

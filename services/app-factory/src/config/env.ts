@@ -37,6 +37,7 @@ const EnvSchema = z.object({
   FACTORY_RUNNER_TOKEN: z.string().min(32),
   FACTORY_CALLBACK_BASE_URL: z.string().url(),
   FACTORY_INTERNAL_TOKEN: z.string().min(32),
+  FACTORY_MODEL_SETTINGS_SECRET: z.union([z.literal(''), z.string().min(32)]).optional(),
   FACTORY_PUBLISHER_SERVICE_ID: z.string().min(3),
   FACTORY_PUBLISHER_SECRET: z.string().min(32),
   FACTORY_MAX_CONCURRENT_JOBS: z.coerce.number().int().min(1).max(8).default(2),
@@ -90,6 +91,7 @@ export interface AppFactoryConfig {
   runnerToken: string;
   callbackBaseUrl: string;
   internalToken: string;
+  modelSettingsSecret?: string;
   publisherServiceId: string;
   publisherSecret: string;
   maxConcurrentJobs: number;
@@ -174,6 +176,7 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
     runnerToken: parsed.FACTORY_RUNNER_TOKEN,
     callbackBaseUrl: parsed.FACTORY_CALLBACK_BASE_URL.replace(/\/+$/, ''),
     internalToken: parsed.FACTORY_INTERNAL_TOKEN,
+    modelSettingsSecret: parsed.FACTORY_MODEL_SETTINGS_SECRET || undefined,
     publisherServiceId: parsed.FACTORY_PUBLISHER_SERVICE_ID,
     publisherSecret: parsed.FACTORY_PUBLISHER_SECRET,
     maxConcurrentJobs: parsed.FACTORY_MAX_CONCURRENT_JOBS,

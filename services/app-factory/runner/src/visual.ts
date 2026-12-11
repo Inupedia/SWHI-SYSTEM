@@ -28,6 +28,7 @@ export interface VisualReviewOptions {
   sandboxRoot: string;
   skillsRoot: string;
   model: string;
+  modelBaseUrl?: string;
   apiKey: string;
   provider: string;
   requirement: string;
@@ -188,6 +189,8 @@ export async function runVisualReview(
     patchPath,
     provider: options.provider,
     model: options.model,
+    modelBaseUrl: options.modelBaseUrl,
+    imageInput: true,
     apiKey: options.apiKey,
     input: [{ type: 'text', text: prompt }, ...images],
     maxTokens: 8_192,
@@ -206,6 +209,8 @@ export async function runVisualReview(
       patchPath,
       provider: options.provider,
       model: options.model,
+      modelBaseUrl: options.modelBaseUrl,
+      imageInput: true,
       apiKey: options.apiKey,
       input:
         'Return ONLY the JSON visual review object requested earlier. No markdown, no commentary.',

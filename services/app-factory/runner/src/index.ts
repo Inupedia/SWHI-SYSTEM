@@ -45,9 +45,9 @@ class JobRegistry {
   }
 
   async start(
-    body: { spec: import('./types.js').RunnerJobSpec; token: string; callbackBaseUrl: string }
+    body: import('zod').z.infer<typeof RunnerStartRequestSchema>
   ): Promise<void> {
-    const { spec, token, callbackBaseUrl } = body;
+    const { spec, token, callbackBaseUrl, modelConnection } = body;
     assertInside(this.runnerConfig.workspaceRoot, spec.workspacePath, 'workspacePath');
     assertInside(this.runnerConfig.artifactRoot, spec.artifactRoot, 'artifactRoot');
     assertInside(this.runnerConfig.dshHomeRoot, spec.dshHome, 'dshHome');
@@ -116,7 +116,15 @@ class JobRegistry {
       },
     };
 
-    const runtime = new JobRuntime({ spec, token, config: this.runnerConfig, callbacks });
+    const jobConfig = modelConnection ? {
+      ...this.runnerConfig,
+      modelProvider: 'factory-provider',
+      model: modelConnection.model,
+      visualModel: modelConnection.visualModel,
+      modelBaseUrl: modelConnection.baseUrl,
+      apiKey: modelConnection.apiKey,
+    } : this.runnerConfig;
+    const runtime = new JobRuntime({ spec, token, config: jobConfig, callbacks });
     this.jobs.set(spec.jobId, runtime);
     void runtime
       .run()
@@ -197,6 +205,9 @@ async function main(): Promise<void> {
     const parsed = RunnerStartRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: { code: 'VALIDATION_ERROR' } });
+    }
+    if (!parsed.data.modelConnection && !config.apiKey) {
+      return reply.code(503).send({ error: { code: 'MODEL_NOT_CONFIGURED' } });
     }
     if (registry.isActive(parsed.data.spec.jobId)) {
       return reply.code(409).send({ error: { code: 'JOB_ALREADY_RUNNING' } });

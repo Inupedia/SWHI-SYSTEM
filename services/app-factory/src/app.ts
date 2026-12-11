@@ -9,6 +9,7 @@ import { registerFactoryRoutes } from './routes/factory-routes.js';
 import { registerInternalRoutes } from './routes/internal-routes.js';
 import { createRunnerClient, type RunnerClient } from './runner/client.js';
 import { sendError } from './auth/session.js';
+import { registerModelSettingsRoutes } from './models/routes.js';
 
 export interface BuildFactoryAppOptions {
   pool: Pool;
@@ -65,6 +66,7 @@ export async function buildFactoryApp(options: BuildFactoryAppOptions): Promise<
 
   registerAuthRoutes(app, pool, config, platform);
   registerFactoryRoutes(app, { pool, config, platform, runner });
+  registerModelSettingsRoutes(app, { pool, config, platform, runner });
   registerInternalRoutes(app, pool, config);
 
   app.setErrorHandler((error, request, reply) => {

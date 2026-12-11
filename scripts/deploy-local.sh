@@ -15,9 +15,8 @@ set -euo pipefail
 #   pnpm deploy:local -- --logs      # Tail recent container logs (optional service name)
 #   pnpm deploy:local -- --down      # Stop containers (preserves PostgreSQL data volume)
 #
-# `--factory` (and the full `all` mode) require DEEPSEEK_API_KEY in the local
-# shell environment or `.env.app-factory.local` (gitignored). The key is copied
-# to the remote `.env.local-server` over SSH stdin, never printed or committed.
+# Configure the provider in the Factory workspace after deploy. An optional
+# DEEPSEEK_API_KEY preserves the existing Runner environment fallback.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -f "${ROOT_DIR}/.env.deploy.local" ]]; then
@@ -155,23 +154,7 @@ cleanup_factory_key() {
 }
 trap cleanup_factory_key EXIT
 
-if [[ "$MODE" == "factory" || "$MODE" == "all" ]]; then
-  if [[ -z "${DEEPSEEK_API_KEY:-}" ]]; then
-    cat >&2 <<EOF
-ERROR: DEEPSEEK_API_KEY is required to deploy App Factory V1.
-
-Provide it in one of these client-side, gitignored locations:
-  1. the local shell:            export DEEPSEEK_API_KEY=...
-  2. ${ROOT_DIR}/.env.app-factory.local:
-       DEEPSEEK_API_KEY=sk-...
-
-The value is streamed to the remote .env.local-server over SSH stdin and is
-never echoed, logged, passed via argv, committed, or baked into an image.
-Non-Factory modes (--web/--s01/--files/--api/--status/--logs/--down) do not
-require it.
-EOF
-    exit 1
-  fi
+if [[ ( "$MODE" == "factory" || "$MODE" == "all" ) && -n "${DEEPSEEK_API_KEY:-}" ]]; then
   FACTORY_KEY_TMP_LOCAL="$(mktemp "${TMPDIR:-/tmp}/swhi-factory-key.XXXXXX")"
   chmod 600 "$FACTORY_KEY_TMP_LOCAL"
   printf 'DEEPSEEK_API_KEY=%s\n' "${DEEPSEEK_API_KEY}" > "$FACTORY_KEY_TMP_LOCAL"
@@ -364,6 +347,7 @@ ensure_env_var "FACTORY_SERVICE_SECRET" "$(openssl rand -hex 32)"
 ensure_env_var "FACTORY_PUBLISHER_SECRET" "$(openssl rand -hex 32)"
 ensure_env_var "FACTORY_RUNNER_TOKEN" "$(openssl rand -hex 32)"
 ensure_env_var "FACTORY_INTERNAL_TOKEN" "$(openssl rand -hex 32)"
+ensure_env_var "FACTORY_MODEL_SETTINGS_SECRET" "$(openssl rand -hex 32)"
 ensure_env_var "FACTORY_GATEWAY_TICKET_SECRET" "$(openssl rand -hex 32)"
 ensure_env_var "FACTORY_ENABLED" "true"
 ensure_env_var "FACTORY_MODEL_PROVIDER" "deepseek-official"

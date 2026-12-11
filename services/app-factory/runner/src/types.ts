@@ -266,6 +266,18 @@ export interface RunnerStartRequest {
   callbackBaseUrl: string;
 }
 
+export const RunnerModelConnectionSchema = z.object({
+  baseUrl: z.enum([
+    'https://api.deepseek.com',
+    'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    'https://api.moonshot.cn/v1',
+    'https://open.bigmodel.cn/api/paas/v4',
+  ]),
+  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/),
+  visualModel: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/),
+  apiKey: z.string().min(8).max(512).regex(/^[!-~]+$/),
+}).strict();
+
 export const RunnerStartRequestSchema = z.object({
   spec: z.object({
     schemaVersion: z.literal(1),
@@ -304,6 +316,7 @@ export const RunnerStartRequestSchema = z.object({
   }),
   token: z.string().min(24).max(256),
   callbackBaseUrl: z.string().url(),
+  modelConnection: RunnerModelConnectionSchema.optional(),
 });
 
 export const RunnerCompleteRequestSchema = z.object({

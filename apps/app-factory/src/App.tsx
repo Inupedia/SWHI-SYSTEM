@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { JobStatus } from '@swhi/app-factory-contracts';
+import type { JobStatus, ModelSettingsResponse } from '@swhi/app-factory-contracts';
 import {
   AppShell,
   AppShellNavGroup,
@@ -7,43 +7,85 @@ import {
   Button,
   Spinner,
 } from '@swhi/system-ui';
-import { Blocks, Layers, Package, Sparkles } from '@swhi/system-ui/icons';
-import { createCreation, createRefinement, newIdempotencyKey } from './api';
+import { Blocks, Layers, Package, Settings, Sparkles } from '@swhi/system-ui/icons';
+import { createCreation, createRefinement, fetchModelSettings, newIdempotencyKey } from './api';
 import { ErrorNotice } from './components/ErrorNotice';
 import { FactoryGate } from './features/auth/FactoryGate';
 import { useFactorySession } from './features/auth/useFactorySession';
 import { RequirementComposer } from './features/conversation/RequirementComposer';
 import { CreationDetail } from './features/creations/CreationDetail';
-import { CreationsList } from './features/creations/CreationsList';
+import { CreationsList, type CreationFilter } from './features/creations/CreationsList';
 import { type FactoryRoute, type FactoryView } from './features/creations/routes';
 import { isActiveJobStatus } from './features/creations/status';
 import { useCreationDetail } from './features/creations/useCreationDetail';
 import { useCreations } from './features/creations/useCreations';
+import { ModelSettingsDialog } from './features/settings/ModelSettings';
+
+const VIEW_LABELS: Record<FactoryView, string> = {
+  create: '创建应用',
+  apps: '我的应用',
+};
 
 export function App() {
   const [view, setView] = useState<FactoryView>('create');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creationFilter, setCreationFilter] = useState<CreationFilter>('all');
   const [draft, setDraft] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<unknown | null>(null);
   const [refining, setRefining] = useState(false);
   const [refineError, setRefineError] = useState<unknown | null>(null);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [connections, setConnections] = useState<ModelSettingsResponse | null>(null);
+  const [connectionsError, setConnectionsError] = useState<unknown>(null);
+  const [connectionsRequest, setConnectionsRequest] = useState(0);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsTrigger = useRef<HTMLButtonElement | null>(null);
   const creatingRef = useRef(false);
   const refiningRef = useRef(false);
   const refineKeyRef = useRef<{ request: string; key: string } | null>(null);
   const createKeyRef = useRef<{ requirement: string; key: string } | null>(null);
 
   const handleRoute = useCallback((route: FactoryRoute) => {
+    if (route.openModelSettings) {
+      setConnectionsOpen(true);
+      return;
+    }
     setView(route.view);
     setSelectedId(route.creationId ?? null);
   }, []);
 
   const auth = useFactorySession({ onRoute: handleRoute });
   const authenticated = auth.status === 'authenticated';
+  const canConfigureModels = authenticated && (auth.session?.user?.roles.includes('platform_admin') ?? false);
   const list = useCreations(authenticated);
   const detail = useCreationDetail(selectedId, authenticated);
   const selectedCreation = detail.creation?.id === selectedId ? detail.creation : null;
   const previousJobStatusRef = useRef<JobStatus | null>(null);
+
+  useEffect(() => {
+    if (!canConfigureModels) return;
+    const controller = new AbortController();
+    void fetchModelSettings(controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setConnections(result);
+      setConnectionsError(null);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setConnectionsError(error);
+    });
+    return () => controller.abort();
+  }, [canConfigureModels, connectionsRequest]);
+
+  const refreshConnections = () => {
+    setConnectionsError(null);
+    setConnectionsRequest((value) => value + 1);
+  };
+
+  const openConnections = (trigger: HTMLButtonElement) => {
+    settingsTrigger.current = trigger;
+    setConnectionsOpen(true);
+    refreshConnections();
+  };
 
   const refreshDetailAndList = useCallback(() => {
     detail.refresh();
@@ -61,7 +103,7 @@ export function App() {
 
   useEffect(() => {
     if (!authenticated) return;
-    const base = selectedCreation?.title ?? (view === 'create' ? '创建应用' : '我的应用');
+    const base = selectedCreation?.title ?? VIEW_LABELS[view];
     const title = `${base} · 应用工厂`;
     document.title = `${title} · InupediaOS`;
     void auth.client?.window.setTitle(title).catch(() => {});
@@ -196,17 +238,43 @@ export function App() {
       )}
       breadcrumb={
         <div className="flex min-w-0 items-center gap-2 text-control">
-          <span className="text-muted-foreground">应用工厂</span>
+          {selectedId ? (
+            <Button type="button" variant="link" aria-label="返回我的应用"
+              className="h-auto shrink-0 p-0 text-control text-muted-foreground" onClick={() => changeView('apps')}>
+              我的应用
+            </Button>
+          ) : (
+            <span className="shrink-0 text-muted-foreground">应用工厂</span>
+          )}
           <span className="text-muted-foreground" aria-hidden="true">
             /
           </span>
           <span className="truncate font-medium text-foreground">
-            {selectedCreation?.title ?? (view === 'create' ? '创建应用' : '我的应用')}
+            {selectedId ? selectedCreation?.title ?? '应用详情' : VIEW_LABELS[view]}
           </span>
         </div>
       }
+      headerRight={canConfigureModels && (
+        <Button ref={settingsButton} type="button" variant="ghost" size="icon-sm"
+          aria-label="工厂设置" aria-haspopup="dialog" title="工厂设置"
+          onClick={(event) => openConnections(event.currentTarget)}>
+          <Settings aria-hidden="true" />
+        </Button>
+      )}
       testId="app-factory-shell"
     >
+      {canConfigureModels && (
+        <ModelSettingsDialog open={connectionsOpen} onOpenChange={setConnectionsOpen}
+          status={connections} loadError={connectionsError} onReload={refreshConnections}
+          onSaved={(status) => {
+            setConnections(status);
+            refreshConnections();
+          }} restoreFocus={() => {
+            const trigger = settingsTrigger.current;
+            (trigger?.isConnected ? trigger : settingsButton.current)?.focus();
+            settingsTrigger.current = null;
+          }} />
+      )}
       <div key={selectedId ?? view} className="min-w-0">
         {selectedId ? (
           !selectedCreation && (detail.loading || !detail.error) ? (
@@ -250,13 +318,24 @@ export function App() {
             </div>
           )
         ) : view === 'create' ? (
-          <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-12 sm:px-8 sm:py-20">
+          <section className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-8 sm:py-12">
             <header className="space-y-2">
-              <h1 className="text-page-title font-semibold">今天想创建什么应用？</h1>
+              <h1 className="text-page-title font-semibold">创建应用</h1>
               <p className="text-body text-muted-foreground">
-                描述你想解决的问题，应用工厂将自动设计、开发和验收。验收通过后即可试用并安装。
+                描述使用场景和需要完成的操作。生成后，可以先试用再安装。
               </p>
             </header>
+            {canConfigureModels && connections && (!connections.settings || !connections.runnerReady) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
+                <p className="text-control text-muted-foreground">
+                  {!connections.settings ? '工作台尚未配置模型连接' : '生成服务暂未连接'}
+                </p>
+                <Button type="button" variant="outline" size="sm" aria-haspopup="dialog"
+                  onClick={(event) => openConnections(event.currentTarget)}>
+                  {connections.settings ? '查看连接' : '配置模型连接'}
+                </Button>
+              </div>
+            )}
             <RequirementComposer
               value={draft}
               onChange={(value) => {
@@ -269,13 +348,17 @@ export function App() {
             />
             {!draft.trim() && !creating && (
               <div className="flex flex-wrap items-center gap-2" aria-label="需求示例">
-                <span className="text-supporting text-muted-foreground">试试这些需求</span>
+                <span className="text-supporting text-muted-foreground">从示例开始</span>
                 {([
                   ['计算器', '创建一个支持四则运算、键盘输入和计算历史的计算器。'],
                   ['物资清单', '创建一个物资清单工具，支持新增、编辑、搜索和统计数量。'],
                   ['单位换算', '创建一个长度、面积、体积和流量单位换算工具。'],
                 ] as const).map(([label, requirement]) => (
-                  <Button key={label} type="button" variant="outline" size="sm" onClick={() => { setDraft(requirement); setCreateError(null); }}>
+                  <Button key={label} type="button" variant="secondary" size="sm" onClick={() => {
+                    setDraft(requirement);
+                    setCreateError(null);
+                    document.getElementById('factory-requirement')?.focus();
+                  }}>
                     {label}
                   </Button>
                 ))}
@@ -297,6 +380,8 @@ export function App() {
               error={list.error}
               onSelect={selectCreation}
               onRefresh={() => void list.refresh()}
+              filter={creationFilter}
+              onFilterChange={setCreationFilter}
             />
           </section>
         )}

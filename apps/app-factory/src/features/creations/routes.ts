@@ -3,6 +3,7 @@ export type FactoryView = 'create' | 'apps';
 export interface FactoryRoute {
   view: FactoryView;
   creationId: string | null;
+  openModelSettings?: boolean;
 }
 
 const CREATION_ROUTE =
@@ -21,6 +22,7 @@ export function parseFactoryRoute(rawRoute: string): FactoryRoute {
   if (path === '/apps' || path === '/creations') {
     return { view: 'apps', creationId: null };
   }
+  if (path === '/model-settings') return { view: 'create', creationId: null, openModelSettings: true };
 
   const match = CREATION_ROUTE.exec(path);
   const creationId = match?.[1] ?? null;

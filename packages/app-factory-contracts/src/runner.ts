@@ -127,6 +127,12 @@ export const RunnerStartRequestSchema = z
     spec: RunnerJobSpecSchema,
     token: z.string().min(24).max(256),
     callbackBaseUrl: z.string().url(),
+    modelConnection: z.object({
+      baseUrl: z.url({ protocol: /^https$/ }),
+      model: z.string().min(1).max(120),
+      visualModel: z.string().min(1).max(120),
+      apiKey: z.string().min(8).max(512),
+    }).strict().optional(),
   })
   .strict();
 export type RunnerStartRequest = z.infer<typeof RunnerStartRequestSchema>;

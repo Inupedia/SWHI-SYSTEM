@@ -313,6 +313,7 @@ services:
       FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
       FACTORY_CALLBACK_BASE_URL: http://factory-api:${FACTORY_API_PORT:-3004}
       FACTORY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:?required}
+      FACTORY_MODEL_SETTINGS_SECRET: ${FACTORY_MODEL_SETTINGS_SECRET:-}
       FACTORY_PUBLISHER_SERVICE_ID: factory.publisher
       FACTORY_PUBLISHER_SECRET: ${FACTORY_PUBLISHER_SECRET:?required}
       SESSION_COOKIE_NAME: swhi_factory_session
@@ -391,9 +392,7 @@ services:
       FACTORY_RUNNER_HOST: 0.0.0.0
       FACTORY_RUNNER_PORT: ${FACTORY_RUNNER_PORT:-3010}
       FACTORY_RUNNER_TOKEN: ${FACTORY_RUNNER_TOKEN:?required}
-      # Optional at compose-parse time so non-Factory deploy modes stay usable;
-      # `--factory` enforces a non-empty key on the deploy client and the Runner
-      # must fail closed (refuse jobs / unready) when it is empty.
+      # Fallback for installations which configure DeepSeek through the environment.
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
       FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-flash}

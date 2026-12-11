@@ -8,6 +8,7 @@ export interface RunnerConfig {
   modelProvider: string;
   model: string;
   visualModel: string;
+  modelBaseUrl?: string;
   artifactRoot: string;
   templateRoot: string;
   skillsRoot: string;
@@ -32,7 +33,7 @@ export function loadRunnerConfig(): RunnerConfig {
     port: Number(process.env.FACTORY_RUNNER_PORT ?? 3010),
     host: process.env.FACTORY_RUNNER_HOST ?? '0.0.0.0',
     runnerToken: required('FACTORY_RUNNER_TOKEN'),
-    apiKey: required('DEEPSEEK_API_KEY'),
+    apiKey: process.env.DEEPSEEK_API_KEY?.trim() ?? '',
     modelProvider: process.env.FACTORY_MODEL_PROVIDER?.trim() || 'deepseek-official',
     model: process.env.FACTORY_MODEL?.trim() || 'deepseek-flash',
     visualModel: process.env.FACTORY_VISUAL_MODEL?.trim() || 'deepseek-flash',
