@@ -13,6 +13,7 @@ test-results/
 .factory-dev/
 .factory-runtime/
 .tools/
+/scripts/dev-local.ps1
 services/app-factory/engineering/templates/app-template/node_modules/
 services/app-factory/engineering/templates/app-template/dist/
 services/app-factory/engineering/templates/app-template/vendor/
