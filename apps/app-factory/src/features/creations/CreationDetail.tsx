@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@swhi/system-ui';
 import type { JobEvent } from '@swhi/app-factory-contracts';
 import type { WorkspaceClient } from '@swhi/system-sdk';
 import type { FactoryCreationDetail, FactoryJobSnapshot } from '../../api';
@@ -25,6 +26,7 @@ export function CreationDetail({
   refining,
   refineError,
   onRefineChange,
+  onRecreate,
 }: {
   creation: FactoryCreationDetail;
   job: FactoryJobSnapshot | null;
@@ -40,15 +42,22 @@ export function CreationDetail({
   refining: boolean;
   refineError: unknown | null;
   onRefineChange: () => void;
+  onRecreate: (requirement: string) => void;
 }) {
   const status = creationDisplayStatus(creation);
+  const [selectedBaseId, setSelectedBaseId] = useState<string | null>(null);
   const refinableVersions = creation.versions.filter(
     (version) => ['approved', 'installed', 'superseded'].includes(version.status) && version.artifactSha256
   );
   const baseVersion =
+    refinableVersions.find((version) => version.id === selectedBaseId) ??
+    refinableVersions.find((version) => version.status === 'approved') ??
     refinableVersions.find((version) => version.version === creation.installedVersion) ??
     refinableVersions[0];
-  const active = isActiveJobStatus(job?.status ?? creation.activeJob?.status);
+  const active = isActiveJobStatus(creation.activeJob?.status ?? job?.status);
+  const latestTask = job ?? creation.latestJob;
+  const unsuccessful = latestTask && ['failed', 'blocked', 'cancelled'].includes(latestTask.status);
+  const previewVersion = creation.versions.find((version) => version.version === (job?.preview.version ?? job?.candidateVersion)) ?? null;
   const [feedback, setFeedback] = useState('');
 
   const submitRefinement = async () => {
@@ -62,7 +71,7 @@ export function CreationDetail({
   };
 
   return (
-    <article className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-8">
+    <article className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="min-w-0 break-words text-page-title font-semibold">{creation.title}</h1>
@@ -84,13 +93,8 @@ export function CreationDetail({
         {error && <ErrorNotice title="无法刷新应用详情" error={error} onRetry={onRefresh} />}
       </header>
 
-      <ReleasesPanel
-        creation={creation}
-        client={client}
-        onRefresh={onRefresh}
-        preview={<PreviewPanel job={job} latestVersion={creation.latestVersion} client={client} />}
-      />
-
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="min-w-0 space-y-6">
       {job && (
         <JobTimeline
           job={job}
@@ -106,6 +110,28 @@ export function CreationDetail({
         <p className="factory-text max-w-prose rounded-lg bg-surface-secondary px-3 py-2 text-body leading-relaxed">
           {creation.requirement}
         </p>
+        {unsuccessful && !active && !baseVersion && (
+          <Button type="button" variant="outline" onClick={() => onRecreate(latestTask.requirement)}>
+            调整需求并重新创建
+          </Button>
+        )}
+        {baseVersion && (
+          <div className="space-y-1.5">
+            <p className="text-control font-medium">修改基于版本</p>
+            <Select value={baseVersion.id} onValueChange={setSelectedBaseId} disabled={active || refining}>
+              <SelectTrigger aria-label="修改基于版本" className="max-w-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {refinableVersions.map((version) => (
+                  <SelectItem key={version.id} value={version.id}>
+                    v{version.version}{version.version === creation.installedVersion ? ' · 当前安装' : version.status === 'approved' ? ' · 验收通过' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         {baseVersion && active && (
           <p className="text-supporting text-muted-foreground">可先填写修改需求，当前任务结束后提交。</p>
         )}
@@ -124,6 +150,18 @@ export function CreationDetail({
           />
         )}
       </section>
+
+        </div>
+        <aside className="min-w-0 space-y-3 lg:border-l lg:border-border lg:pl-6" aria-labelledby="factory-delivery-heading">
+          <h2 id="factory-delivery-heading" className="text-section-title font-semibold">应用交付</h2>
+          <ReleasesPanel
+            creation={creation}
+            client={client}
+            onRefresh={onRefresh}
+            preview={<PreviewPanel key={job?.id ?? 'no-job'} job={job} version={previewVersion} client={client} />}
+          />
+        </aside>
+      </div>
 
       <details className="border-t border-border pt-3">
         <summary className="cursor-pointer text-control font-medium">应用信息</summary>

@@ -405,10 +405,10 @@ export async function fetchJobEvents(
   return data;
 }
 
-export async function requestJobPreview(jobId: string): Promise<PreviewResponse> {
+export async function requestJobPreview(jobId: string, versionId?: string): Promise<PreviewResponse> {
   const response = await requestRaw(
     `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/preview`,
-    { method: 'POST', body: {} }
+    { method: 'POST', body: versionId ? { versionId } : {} }
   );
   const { data } = await parseResponse(response, PreviewResponseSchema);
   return data;

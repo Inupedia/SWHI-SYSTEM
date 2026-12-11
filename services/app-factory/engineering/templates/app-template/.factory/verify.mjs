@@ -174,11 +174,6 @@ const FORBIDDEN_CODE = [
   [/new\s+WebSocket\s*\(/, 'WebSocket'],
   [/\bfetch\s*\(\s*['"]https?:/, 'remote fetch'],
 ];
-const PRIMARY_CONTROLS = new Set([
-  'Button', 'Input', 'Textarea', 'Checkbox', 'Select', 'Switch', 'RadioGroup',
-  'Slider', 'SegmentedControl', 'FileInput', 'SearchField', 'DatePicker', 'Calendar',
-]);
-
 function collectExports() {
   const index = read('vendor/@swhi/system-ui/src/index.ts');
   const names = new Set();
@@ -248,6 +243,9 @@ function validateStatic(designOnly = false, staticOnly = false) {
       }
     }
     if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(content)) error(`${file} contains a hardcoded colour; use semantic tokens`);
+    if (styleFiles.includes(file) && /(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(content)) {
+      error(`${file} redefines platform theme tokens`);
+    }
   }
   const css = read('src/index.css');
   if (!/@import\s+["']@swhi\/system-ui\/theme\.css["']\s*;/.test(css)) error('src/index.css must import @swhi/system-ui/theme.css');
@@ -257,10 +255,7 @@ function validateStatic(designOnly = false, staticOnly = false) {
     error('TabsTrigger is used without TabsContent panels; use SegmentedControl or add TabsContent');
   }
   report.components = [...used].sort();
-  if (used.size < 3) error(`only ${used.size} distinct system-ui components are rendered; at least 3 are required`);
-  if (used.size > 0 && ![...used].some((name) => PRIMARY_CONTROLS.has(name))) {
-    error('no primary system-ui control (Button/Input/Select/Checkbox/Switch/...) is used');
-  }
+  if (used.size === 0) error('no public system-ui component is rendered');
   if (!designOnly) {
     const tests = listFiles('tests').filter((file) => /\.test\.(ts|tsx|js|mjs)$/.test(file));
     if (tests.length === 0) error('tests/ has no *.test.ts(x) file');

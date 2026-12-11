@@ -234,6 +234,11 @@ export function App() {
               refining={refining}
               refineError={refineError}
               onRefineChange={() => setRefineError(null)}
+              onRecreate={(requirement) => {
+                setDraft(requirement);
+                setCreateError(null);
+                changeView('create');
+              }}
             />
           ) : (
             <div className="p-4">
@@ -249,7 +254,7 @@ export function App() {
             <header className="space-y-2">
               <h1 className="text-page-title font-semibold">今天想创建什么应用？</h1>
               <p className="text-body text-muted-foreground">
-                描述你想解决的问题，应用工厂会把想法做成可试用的应用。
+                描述你想解决的问题，应用工厂将自动设计、开发和验收。验收通过后即可试用并安装。
               </p>
             </header>
             <RequirementComposer
@@ -262,6 +267,20 @@ export function App() {
               submitting={creating}
               error={createError}
             />
+            {!draft.trim() && !creating && (
+              <div className="flex flex-wrap items-center gap-2" aria-label="需求示例">
+                <span className="text-supporting text-muted-foreground">试试这些需求</span>
+                {[
+                  ['计算器', '创建一个支持四则运算、键盘输入和计算历史的计算器。'],
+                  ['物资清单', '创建一个物资清单工具，支持新增、编辑、搜索和统计数量。'],
+                  ['单位换算', '创建一个长度、面积、体积和流量单位换算工具。'],
+                ].map(([label, requirement]) => (
+                  <Button key={label} type="button" variant="outline" size="sm" onClick={() => { setDraft(requirement); setCreateError(null); }}>
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
           </section>
         ) : (
           <section aria-labelledby="factory-my-apps-heading" className="mx-auto max-w-5xl space-y-5 p-4 sm:p-8">

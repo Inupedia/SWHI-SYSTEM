@@ -273,3 +273,40 @@ test('workspace verifier enforces persistence and plan coverage using host job c
     }
   }
 });
+
+
+test('shared UI rejects hardcoded colors and token overrides in secondary CSS files', async () => {
+  for (const [content, expected] of [
+    ['.custom { color: #ff0000; }', /硬编码颜色/],
+    [':root { --primary: var(--foreground); }', /重定义了平台全局主题 token/],
+  ]) {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(path.join(workspace, 'src/extra.css'), content, 'utf8');
+      const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+      const gate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
+      assert.equal(gate?.status, 'fail');
+      assert.match(gate?.detail ?? '', expected);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  }
+});
+
+test('workspace verifier accepts a read-only app using one shared component', async () => {
+  const workspace = await makeWorkspace({ appSource: [
+    "import { EmptyState } from '@swhi/system-ui';",
+    "export function App() {",
+    "  useWorkspaceSession({ appTitle: 'Read-only report' });",
+    '  return <main className="bg-background text-foreground text-body"><EmptyState>No entries</EmptyState></main>;',
+    "}",
+  ].join('\n') });
+  try {
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const result = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
