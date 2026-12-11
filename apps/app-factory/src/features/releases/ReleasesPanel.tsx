@@ -45,6 +45,7 @@ import {
   type GateKey,
 } from '../creations/status';
 import { useReleaseOperation } from './useReleaseOperation';
+import { AcceptanceReport } from './AcceptanceReport';
 
 type ConfirmAction =
   | { kind: 'rollback'; version: VersionSummary }
@@ -128,7 +129,7 @@ export function ReleasesPanel({
     error: operationError,
     start,
     refresh: refreshOperation,
-  } = useReleaseOperation(handleSettled);
+  } = useReleaseOperation(creation.latestOperation, handleSettled);
 
   const runInstall = async (version: VersionSummary) => {
     const key = `install:${version.id}`;
@@ -202,6 +203,8 @@ export function ReleasesPanel({
   const candidate = orderedVersions.find(
     (version) => version.status === 'approved' && version.version !== creation.installedVersion
   );
+  const reportVersion = candidate ?? orderedVersions.find((version) => version.version === creation.installedVersion)
+    ?? orderedVersions[0];
   const disabled = operationActive || busyKey !== null;
   const confirmTitle =
     confirmAction?.kind === 'uninstall' ? '卸载这个应用？' : '回滚到此版本？';
@@ -233,6 +236,9 @@ export function ReleasesPanel({
           <p className="text-supporting text-muted-foreground">
             当前使用 v{creation.installedVersion}
           </p>
+        )}
+        {reportVersion && (
+          <AcceptanceReport key={reportVersion.id} creationId={creation.id} versionId={reportVersion.id} />
         )}
       </div>
 

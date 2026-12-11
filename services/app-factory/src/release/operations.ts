@@ -184,6 +184,21 @@ export async function loadOperation(
   return mapOperation(row);
 }
 
+export async function loadLatestOperation(
+  pool: Pool,
+  creationId: string,
+  ownerUserId: string
+): Promise<ReleaseOperation | null> {
+  const result = await pool.query(
+    `SELECT * FROM factory_operations
+     WHERE creation_id = $1 AND owner_user_id = $2
+     ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [creationId, ownerUserId]
+  );
+  const row = result.rows[0];
+  return row ? mapOperation(row) : null;
+}
+
 interface CreateOperationInput {
   creationId: string;
   kind: OperationKind;

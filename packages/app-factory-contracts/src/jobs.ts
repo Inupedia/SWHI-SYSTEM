@@ -167,7 +167,7 @@ export type JobEventPage = z.infer<typeof JobEventPageSchema>;
 
 export const CreateCreationRequestSchema = z
   .object({
-    requirement: z.string().trim().min(10, '请描述要创建的应用').max(4000),
+    requirement: z.string().trim().min(1, '请描述要创建的应用').max(4000),
     idempotencyKey: z.string().min(8).max(128),
   })
   .strict();

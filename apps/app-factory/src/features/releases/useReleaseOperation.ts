@@ -3,27 +3,33 @@ import type { ReleaseOperation } from '@swhi/app-factory-contracts';
 import { fetchOperation, isAbortError, toFactoryError } from '../../api';
 import { isActiveOperationStatus } from '../creations/status';
 
-export function useReleaseOperation(onSettled: (operation: ReleaseOperation) => void): {
+export function useReleaseOperation(
+  latestOperation: ReleaseOperation | null,
+  onSettled: (operation: ReleaseOperation) => void
+): {
   operation: ReleaseOperation | null;
   active: boolean;
   error: Error | null;
   start: (operationId: string) => void;
   refresh: () => void;
 } {
-  const [operationId, setOperationId] = useState<string | null>(null);
-  const [operation, setOperation] = useState<ReleaseOperation | null>(null);
+  const [startedId, setStartedId] = useState<string | null>(null);
+  const [polledOperation, setPolledOperation] = useState<ReleaseOperation | null>(null);
+  const [pollAttempt, setPollAttempt] = useState(0);
   const [error, setError] = useState<Error | null>(null);
-  const settledRef = useRef(false);
+  const settledRef = useRef<string | null>(null);
   const onSettledRef = useRef(onSettled);
+  const operationId = startedId ?? latestOperation?.id ?? null;
+  const operation = polledOperation?.id === operationId
+    ? polledOperation
+    : latestOperation?.id === operationId ? latestOperation : null;
 
   useEffect(() => {
     onSettledRef.current = onSettled;
   }, [onSettled]);
 
   const start = useCallback((nextOperationId: string) => {
-    settledRef.current = false;
-    setOperationId(nextOperationId);
-    setOperation(null);
+    setStartedId(nextOperationId);
     setError(null);
   }, []);
 
@@ -48,11 +54,11 @@ export function useReleaseOperation(onSettled: (operation: ReleaseOperation) => 
       try {
         const next = await fetchOperation(operationId, controller.signal);
         if (stopped) return;
-        setOperation(next);
+        setPolledOperation(next);
         setError(null);
         if (!isActiveOperationStatus(next.status)) {
-          if (!settledRef.current) {
-            settledRef.current = true;
+          if (settledRef.current !== operationId) {
+            settledRef.current = operationId;
             onSettledRef.current(next);
           }
           return;
@@ -75,19 +81,11 @@ export function useReleaseOperation(onSettled: (operation: ReleaseOperation) => 
       controller.abort();
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [operationId]);
+  }, [operationId, pollAttempt]);
 
   const refresh = useCallback(() => {
-    if (!operationId) return;
-    void fetchOperation(operationId)
-      .then((next) => {
-        setOperation(next);
-        setError(null);
-      })
-      .catch((caught) => {
-        setError(toFactoryError(caught));
-      });
-  }, [operationId]);
+    setPollAttempt((attempt) => attempt + 1);
+  }, []);
 
   return {
     operation,

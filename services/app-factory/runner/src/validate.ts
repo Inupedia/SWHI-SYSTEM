@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import ts from 'typescript';
 import { AcceptanceCriteriaSchema, ASSERTION_ACTIONS, type GateResult, type RunnerJobSpec } from './types.js';
 import { hashFile, writeJson } from './workspace.js';
 
@@ -143,41 +144,73 @@ async function sharedUiCompliance(
     issues.push('src/App.tsx 缺失或仍为模板占位内容');
   }
   const exported = new Set<string>();
-  for (const declaration of componentApi.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*['"]\.[^'"]+['"];?/g)) {
-    for (const specifier of declaration[1]!.split(',')) {
-      const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
-      if (!match || specifier.trim().startsWith('type ')) continue;
-      exported.add(match[2] ?? match[1]!);
+  const componentIndex = ts.createSourceFile('index.ts', componentApi, ts.ScriptTarget.Latest);
+  for (const declaration of componentIndex.statements) {
+    if (!ts.isExportDeclaration(declaration) || declaration.isTypeOnly ||
+        !declaration.exportClause || !ts.isNamedExports(declaration.exportClause) ||
+        !declaration.moduleSpecifier || !ts.isStringLiteral(declaration.moduleSpecifier) ||
+        !declaration.moduleSpecifier.text.startsWith('.')) continue;
+    for (const element of declaration.exportClause.elements) {
+      if (!element.isTypeOnly) exported.add(element.name.text);
     }
   }
-  const usedComponents = new Set<string>();
+
+  const nativeControls = new Set(['button', 'input', 'select', 'textarea', 'dialog', 'progress', 'table']);
+  let usesPublicComponent = false;
   for (const [sourcePath, source] of sources) {
-    for (const declaration of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
-    for (const specifier of declaration[1]!.split(',')) {
-      const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
-      if (!match || specifier.trim().startsWith('type ')) continue;
-      const publicName = match[1]!;
-      if (exported.has(publicName)) {
-        const localName = (match[2] ?? publicName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (new RegExp(`<\\s*${localName}\\b|createElement\\(\\s*${localName}\\b`).test(source)) {
-          usedComponents.add(publicName);
+    const ast = ts.createSourceFile(sourcePath, source, ts.ScriptTarget.Latest);
+    const importedComponents = new Set<string>();
+    for (const declaration of ast.statements) {
+      if (!ts.isImportDeclaration(declaration) || !ts.isStringLiteral(declaration.moduleSpecifier)) continue;
+      const moduleName = declaration.moduleSpecifier.text;
+      if (moduleName.startsWith('@swhi/system-ui/') && moduleName !== '@swhi/system-ui/theme.css') {
+        issues.push(sourcePath + ' 只能从 @swhi/system-ui 公共 barrel 导入控件');
+      }
+      const clause = declaration.importClause;
+      if (moduleName !== '@swhi/system-ui' || !clause || clause.isTypeOnly) continue;
+      if (clause.name || (clause.namedBindings && !ts.isNamedImports(clause.namedBindings))) {
+        issues.push(sourcePath + ' 必须使用 system-ui 公共组件的具名导入');
+      }
+      if (!clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) continue;
+      for (const element of clause.namedBindings.elements) {
+        if (element.isTypeOnly) continue;
+        const publicName = (element.propertyName ?? element.name).text;
+        if (exported.has(publicName)) importedComponents.add(element.name.text);
+        else issues.push(sourcePath + ' 引入了 system-ui 未公开导出的 ' + publicName);
+      }
+    }
+
+    const reportedControls = new Set<string>();
+    const checkNative = (name: string) => {
+      if (!nativeControls.has(name) || reportedControls.has(name)) return;
+      reportedControls.add(name);
+      issues.push(sourcePath + ' 手写了原生 <' + name + '>；基础控件必须来自 @swhi/system-ui');
+    };
+    const visit = (node: ts.Node) => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
+        checkNative(node.tagName.text);
+        if (importedComponents.has(node.tagName.text)) usesPublicComponent = true;
+      }
+      if (ts.isCallExpression(node) && node.arguments[0]) {
+        const callee = node.expression;
+        const isCreateElement = (ts.isIdentifier(callee) && callee.text === 'createElement') ||
+          (ts.isPropertyAccessExpression(callee) && callee.name.text === 'createElement');
+        if (isCreateElement) {
+          const element = node.arguments[0];
+          if (ts.isStringLiteral(element)) checkNative(element.text);
+          if (ts.isIdentifier(element) && importedComponents.has(element.text)) usesPublicComponent = true;
         }
       }
-      else issues.push(`${sourcePath} 引入了 system-ui 未公开导出的 ${publicName}`);
-    }
+      ts.forEachChild(node, visit);
+    };
+    visit(ast);
   }
-  }
-  if (usedComponents.size === 0) {
+  if (!usesPublicComponent) {
     issues.push('App 源码没有渲染从真实 @swhi/system-ui 公共 barrel 导入的组件');
   }
   const appSources = sources.map(([, source]) => source).join('\n');
-  const nativeControl = /<(button|input|select|textarea|dialog|progress|table)\b/;
-  for (const [sourcePath, source] of sources) {
-    const match = source.match(nativeControl);
-    if (match) {
-      issues.push(`${sourcePath} 手写了原生 <${match[1]}>；基础控件必须来自 @swhi/system-ui`);
-      break;
-    }
+  if (/['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(appSources)) {
+    issues.push('App 只能从 @swhi/system-ui 公共 barrel 导入控件');
   }
   if (!/useWorkspaceSession|bindWorkspaceTheme|bindStandaloneTheme/.test(appSources)) {
     issues.push('App 未通过共享主题适配器绑定宿主主题（useWorkspaceSession / bindWorkspaceTheme）');

@@ -8,6 +8,7 @@ import {
 } from './ids.js';
 import { JobSnapshotSchema } from './jobs.js';
 import { GateStatusSchema } from './evidence.js';
+import { ReleaseOperationSchema } from './releases.js';
 
 export const VERSION_STATUSES = [
   'candidate',
@@ -65,6 +66,10 @@ export type CreationSummary = z.infer<typeof CreationSummarySchema>;
 export const CreationDetailSchema = CreationSummarySchema.extend({
   requirement: z.string().min(1).max(4000),
   latestJob: JobSnapshotSchema.nullable().default(null),
+  latestOperation: ReleaseOperationSchema.nullable().default(null),
+  refinementHistory: z.array(JobSnapshotSchema.pick({
+    id: true, feedback: true, status: true, baseVersionId: true, createdAt: true,
+  })).max(20).default([]),
   versions: z.array(VersionSummarySchema).max(100),
 });
 export type CreationDetail = z.infer<typeof CreationDetailSchema>;

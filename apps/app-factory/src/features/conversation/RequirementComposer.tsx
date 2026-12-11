@@ -10,7 +10,7 @@ const COPY = {
     placeholder: '例如，帮我创建一个工程物资管理工具，记录库存和出入库。',
     action: '创建应用',
     error: '创建请求未完成',
-    min: 10,
+    min: 1,
     max: 4000,
   },
   refine: {
@@ -99,7 +99,7 @@ export function RequirementComposer({
 
       {invalid && (
         <p id={localErrorId} role="alert" className="text-control text-danger">
-          请至少输入 {copy.min} 个字。
+          {mode === 'create' ? '请描述要创建的应用。' : `请至少输入 ${copy.min} 个字。`}
         </p>
       )}
       {error != null && (

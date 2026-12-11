@@ -9,7 +9,7 @@ import { JobTimeline } from '../conversation/JobTimeline';
 import { RequirementComposer } from '../conversation/RequirementComposer';
 import { PreviewPanel } from '../preview/PreviewPanel';
 import { ReleasesPanel } from '../releases/ReleasesPanel';
-import { creationDisplayStatus, formatDateTime, isActiveJobStatus } from './status';
+import { creationDisplayStatus, formatDateTime, isActiveJobStatus, jobStatusLabel } from './status';
 
 export function CreationDetail({
   creation,
@@ -110,6 +110,21 @@ export function CreationDetail({
         <p className="factory-text max-w-prose rounded-lg bg-surface-secondary px-3 py-2 text-body leading-relaxed">
           {creation.requirement}
         </p>
+        {creation.refinementHistory.length > 0 && (
+          <ol aria-label="修改记录" className="space-y-3">
+            {[...creation.refinementHistory].reverse().map((entry) => {
+              const version = creation.versions.find((item) => item.id === entry.baseVersionId);
+              return (
+                <li key={entry.id} className="max-w-prose space-y-1 rounded-lg bg-surface-secondary px-3 py-2">
+                  <p className="text-supporting text-muted-foreground">
+                    {formatDateTime(entry.createdAt)} · {jobStatusLabel(entry.status)}{version ? ` · 基于 v${version.version}` : ''}
+                  </p>
+                  <p className="factory-text text-body leading-relaxed">{entry.feedback}</p>
+                </li>
+              );
+            })}
+          </ol>
+        )}
         {unsuccessful && !active && !baseVersion && (
           <Button type="button" variant="outline" onClick={() => onRecreate(latestTask.requirement)}>
             调整需求并重新创建

@@ -41,6 +41,24 @@ observable outcome. When state, persistence, permissions, failure recovery, or n
 risk is present, cover those risks explicitly. The workflow and trusted QA gates apply to
 every app.
 
+Judge the request by the intended outcome and the decisions needed to deliver it. Treat
+short requests such as “我需要一个计算器” as valid when the outcome is clear. Use conservative
+defaults for reversible choices and record them in the design decisions.
+
+Choose one layout pattern for the primary workflow and record the reason in the design decisions.
+Use the public System UI building blocks that fit the pattern:
+
+| Pattern | Use when | Prefer |
+| --- | --- | --- |
+| Utility | A focused input and result, such as a calculator or converter | Compact surface, accessible controls, clear result and reset |
+| Workspace | A collection with search, selection, or CRUD | AppLayout, AppToolbar, Table, StatePanel |
+| Studio | A canvas or document and supporting panels | StudioLayout, Navigator, Inspector, ActionBar |
+| Dashboard | Metrics and analytical views | AppLayout, AppToolbar, Card, StatePanel |
+
+Keep the main action and content visible at minimum window size, and use QuickLook when a
+preview supports the selected workflow. Use an existing public component where applicable.
+If a reusable component is missing, document the gap for platform review before relying on it.
+
 3. **Write all five required artifacts before any further tool call.** Do not explore after the four
    reads:
    - `.factory/plan.md`: `REQ-01`, `REQ-02`, … covering every distinct user need, flows, state,

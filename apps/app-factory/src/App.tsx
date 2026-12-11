@@ -107,7 +107,7 @@ export function App() {
   const handleCreate = async () => {
     if (creatingRef.current) return;
     const requirement = draft.trim();
-    if (requirement.length < 10) return;
+    if (!requirement) return;
 
     creatingRef.current = true;
     setCreating(true);
@@ -270,11 +270,11 @@ export function App() {
             {!draft.trim() && !creating && (
               <div className="flex flex-wrap items-center gap-2" aria-label="需求示例">
                 <span className="text-supporting text-muted-foreground">试试这些需求</span>
-                {[
+                {([
                   ['计算器', '创建一个支持四则运算、键盘输入和计算历史的计算器。'],
                   ['物资清单', '创建一个物资清单工具，支持新增、编辑、搜索和统计数量。'],
                   ['单位换算', '创建一个长度、面积、体积和流量单位换算工具。'],
-                ].map(([label, requirement]) => (
+                ] as const).map(([label, requirement]) => (
                   <Button key={label} type="button" variant="outline" size="sm" onClick={() => { setDraft(requirement); setCreateError(null); }}>
                     {label}
                   </Button>

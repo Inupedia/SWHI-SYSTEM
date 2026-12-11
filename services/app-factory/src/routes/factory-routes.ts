@@ -11,12 +11,13 @@ import type { AppFactoryConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireFactorySession, sendError } from '../auth/session.js';
 import { FactoryDomainError, createCreation, createRefinement } from '../domain/creations.js';
-import { listCreationSummaries, decodeCursor, loadCreationDetail, loadJobEvents, loadJobSnapshot } from '../jobs/snapshot.js';
+import { listCreationSummaries, decodeCursor, loadCreationDetail, loadJobEvents, loadJobSnapshot, loadRefinementHistory } from '../jobs/snapshot.js';
 import { cancelJob } from '../jobs/cancel.js';
 import type { RunnerClient } from '../runner/client.js';
 import { requestPreviewForJob } from '../preview/service.js';
 import { recordFactoryAudit } from '../audit/audit.js';
 import {
+  loadLatestOperation,
   loadOperation,
   installVersion,
   rollbackVersion,
@@ -27,6 +28,10 @@ import {
   RollbackRequestSchema,
   UninstallRequestSchema,
   OperationAcceptedResponseSchema,
+  VersionAcceptanceSchema,
+  QaReportSchema,
+  CreationIdSchema,
+  VersionIdSchema,
 } from '@swhi/app-factory-contracts';
 
 export interface RouteDeps {
@@ -108,7 +113,11 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     if (ownerCheck.rows[0]?.owner_user_id !== session.user.id) {
       return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
     }
-    return reply.send(detail);
+    const [latestOperation, refinementHistory] = await Promise.all([
+      loadLatestOperation(pool, creationId, session.user.id),
+      loadRefinementHistory(pool, creationId, session.user.id),
+    ]);
+    return reply.send({ ...detail, latestOperation, refinementHistory });
   });
 
   app.post('/api/v1/app-factory/creations/:id/refinements', async (request, reply) => {
@@ -203,6 +212,33 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
       if (handleDomainError(error, reply, request.id)) return;
       throw error;
     }
+  });
+
+  app.get('/api/v1/app-factory/creations/:id/versions/:versionId/acceptance', async (request, reply) => {
+    const session = await auth(request, reply);
+    if (!session) return;
+    const { id, versionId } = request.params as { id: string; versionId: string };
+    if (!CreationIdSchema.safeParse(id).success || !VersionIdSchema.safeParse(versionId).success) {
+      return sendError(reply, 404, 'VERSION_NOT_FOUND', '未找到该版本', request.id);
+    }
+    const result = await pool.query<{ reports: Record<string, unknown> }>(
+      `SELECT v.reports FROM factory_versions v JOIN factory_creations c ON c.id = v.creation_id
+       WHERE c.id = $1 AND v.id = $2 AND c.owner_user_id = $3`,
+      [id, versionId, session.user.id]
+    );
+    const reports = result.rows[0]?.reports;
+    if (!reports) return sendError(reply, 404, 'VERSION_NOT_FOUND', '未找到该版本', request.id);
+    const release = VersionAcceptanceSchema.shape.release.safeParse(reports.release);
+    const visual = VersionAcceptanceSchema.shape.visualReport.safeParse(reports.visualReport);
+    const qaReports = (Array.isArray(reports.qaReports) ? reports.qaReports : []).flatMap((report) => {
+      const parsed = QaReportSchema.safeParse(report);
+      return parsed.success ? [parsed.data] : [];
+    });
+    return reply.send(VersionAcceptanceSchema.parse({
+      release: release.success ? release.data : null,
+      qaReports,
+      visualReport: visual.success ? visual.data : null,
+    }));
   });
 
   app.post('/api/v1/app-factory/creations/:id/releases/:version/install', async (request, reply) => {

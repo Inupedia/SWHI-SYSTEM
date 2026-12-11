@@ -22,13 +22,13 @@ describe('app factory contracts', () => {
   it('requires a bounded requirement and idempotency key', () => {
     expect(
       CreateCreationRequestSchema.safeParse({
-        requirement: '创建一个科学计算器',
+        requirement: '   ',
         idempotencyKey: 'idem-key-123',
       }).success
     ).toBe(false);
     expect(
       CreateCreationRequestSchema.safeParse({
-        requirement: '帮我创建一个系统原生的科学计算器 App',
+        requirement: '我需要一个计算器',
         idempotencyKey: 'idem-key-123',
       }).success
     ).toBe(true);

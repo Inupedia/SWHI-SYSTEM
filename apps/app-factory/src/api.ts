@@ -9,6 +9,7 @@ import {
   PreviewResponseSchema,
   ReleaseOperationSchema,
   SessionResponseSchema,
+  VersionAcceptanceSchema,
   type CancelJobResponse,
   type CreateCreationResponse,
   type CreationDetail,
@@ -19,6 +20,7 @@ import {
   type PreviewResponse,
   type ReleaseOperation,
   type SessionResponse,
+  type VersionAcceptance,
 } from '@swhi/app-factory-contracts';
 
 export interface FactoryCreationDetail extends CreationDetail {
@@ -390,6 +392,18 @@ export async function fetchJob(jobId: string, signal?: AbortSignal): Promise<Fac
   const previewExpiresAt =
     typeof preview?.expiresAt === 'string' && preview.expiresAt ? preview.expiresAt : null;
   return { ...data, previewExpiresAt };
+}
+
+export async function fetchVersionAcceptance(
+  creationId: string,
+  versionId: string,
+  signal?: AbortSignal
+): Promise<VersionAcceptance> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/versions/${encodeURIComponent(versionId)}/acceptance`,
+    { signal }
+  );
+  return (await parseResponse(response, VersionAcceptanceSchema)).data;
 }
 
 export async function fetchJobEvents(

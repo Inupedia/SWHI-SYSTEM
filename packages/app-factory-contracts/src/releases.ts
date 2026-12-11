@@ -7,7 +7,7 @@ import {
   SemverSchema,
   VersionIdSchema,
 } from './ids.js';
-import { ReleaseReportSchema } from './evidence.js';
+import { QaReportSchema, ReleaseReportSchema, VisualReportSchema } from './evidence.js';
 
 export const OPERATION_KINDS = ['install', 'update', 'rollback', 'uninstall'] as const;
 export const OperationKindSchema = z.enum(OPERATION_KINDS);
@@ -104,3 +104,10 @@ export const VersionReportResponseSchema = z
   })
   .strict();
 export type VersionReportResponse = z.infer<typeof VersionReportResponseSchema>;
+
+export const VersionAcceptanceSchema = z.object({
+  release: ReleaseReportSchema.pick({ gates: true }).nullable(),
+  qaReports: z.array(QaReportSchema.pick({ engine: true, passed: true, failed: true, skipped: true })),
+  visualReport: VisualReportSchema.pick({ verdict: true, notes: true, findings: true }).nullable(),
+});
+export type VersionAcceptance = z.infer<typeof VersionAcceptanceSchema>;

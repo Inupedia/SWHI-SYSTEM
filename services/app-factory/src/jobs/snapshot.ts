@@ -278,7 +278,7 @@ function mapVersion(row: VersionRow, installedVersionId: string | null): Version
 export async function loadCreationDetail(
   pool: Pool,
   creationId: string
-): Promise<CreationDetail | null> {
+): Promise<Omit<CreationDetail, 'latestOperation' | 'refinementHistory'> | null> {
   const creationResult = await pool.query<CreationRow>(
     'SELECT * FROM factory_creations WHERE id = $1',
     [creationId]
@@ -338,6 +338,26 @@ export async function loadCreationDetail(
     latestJob,
     versions,
   };
+}
+
+export async function loadRefinementHistory(
+  pool: Pool,
+  creationId: string,
+  ownerUserId: string
+): Promise<CreationDetail['refinementHistory']> {
+  const { rows } = await pool.query<Pick<JobRow, 'id' | 'feedback' | 'status' | 'base_version_id' | 'created_at'>>(
+    `SELECT id, feedback, status, base_version_id, created_at FROM factory_jobs
+     WHERE creation_id = $1 AND owner_user_id = $2 AND kind = 'refine'
+     ORDER BY created_at DESC, id DESC LIMIT 20`,
+    [creationId, ownerUserId]
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    feedback: row.feedback,
+    status: row.status,
+    baseVersionId: row.base_version_id,
+    createdAt: row.created_at.toISOString(),
+  }));
 }
 
 export function encodeCursor(createdAt: Date, id: string): string {
