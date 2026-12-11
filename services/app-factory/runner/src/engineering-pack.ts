@@ -120,7 +120,7 @@ export async function writeAcceptanceExample(
     requirementSha256: spec.requirementSha256,
     criteria: [
       {
-        id: 'AC-EX-01',
+        id: 'EX-01',
         statement: 'Creating a record shows the entered value in the list',
         requirementRefs: ['REQ-01'],
         severity: 'blocker',
@@ -134,7 +134,7 @@ export async function writeAcceptanceExample(
         },
       },
       {
-        id: 'AC-EX-02',
+        id: 'EX-02',
         statement: 'Toggling status changes the visible state and count',
         requirementRefs: ['REQ-02'],
         severity: 'major',
@@ -147,7 +147,7 @@ export async function writeAcceptanceExample(
         },
       },
       {
-        id: 'AC-EX-03',
+        id: 'EX-03',
         statement: 'Records persist after a reload and can be removed',
         requirementRefs: ['REQ-03'],
         severity: 'blocker',

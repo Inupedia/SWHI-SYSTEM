@@ -89,6 +89,8 @@ function validateAcceptance() {
   }
   report.criteria = criteria.criteria.length;
   const ids = new Set();
+  const coveredReqs = new Set();
+  let hasPostReloadAssertion = false;
   criteria.criteria.forEach((criterion, index) => {
     const at = `criteria[${index}]`;
     if (!criterion || typeof criterion !== 'object') { error(`${at} is not an object`); return; }
@@ -104,7 +106,8 @@ function validateAcceptance() {
       error(`${at}.requirementRefs is invalid`);
     }
     for (const ref of refs) {
-      if (planReqs.size > 0 && !planReqs.has(ref)) error(`${at}.requirementRefs references ${ref}, which is not in plan.md`);
+      coveredReqs.add(ref);
+      if (!planReqs.has(ref)) error(`${at}.requirementRefs references ${ref}, which is not in plan.md`);
     }
     const steps = criterion.verification && criterion.verification.kind === 'browser' ? criterion.verification.steps : null;
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) {
@@ -144,9 +147,17 @@ function validateAcceptance() {
       if (step.action === 'expectEqual' && step.field !== undefined && !['text', 'value'].includes(step.field)) error(`${stepAt}.field is invalid`);
     });
     if (steps.filter((step) => step.action === 'reload').length > 2) error(`${at} has more than two reload steps`);
+    const lastReload = steps.map((step) => step?.action).lastIndexOf('reload');
+    if (lastReload >= 0 && steps.slice(lastReload + 1).some((step) => ASSERTIONS.has(step?.action))) hasPostReloadAssertion = true;
     if (assertions === 0) error(`${at} has no assertion step`);
     report.assertions += assertions;
   });
+  for (const ref of planReqs) {
+    if (!coveredReqs.has(ref)) error(`plan requirement ${ref} has no acceptance criterion`);
+  }
+  if (typeof job.requirement === 'string' && /重新加载|刷新|关闭窗口|持久|保留/.test(job.requirement) && !hasPostReloadAssertion) {
+    error('persistence requires an assertion after reload');
+  }
   summary.acceptance = report;
   return report;
 }
@@ -216,7 +227,10 @@ function validateStatic(designOnly = false, staticOnly = false) {
   for (const file of [...sourceFiles, ...styleFiles]) {
     const content = read(file);
     if (FORBIDDEN_IMPORT.test(content)) error(`${file} imports an unapproved UI library`);
-    if (file.endsWith('.tsx') || file.endsWith('.ts')) {
+    if (sourceFiles.includes(file) && /['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(content)) {
+      error(`${file} imports a private system-ui subpath`);
+    }
+    if (sourceFiles.includes(file)) {
       for (const [pattern, label] of FORBIDDEN_CODE) if (pattern.test(content)) error(`${file} uses forbidden ${label}`);
       const native = content.match(/<(button|input|select|textarea|dialog|progress|table)\b/);
       if (native) error(`${file} hand-writes native <${native[1]}>; use @swhi/system-ui`);
@@ -228,7 +242,8 @@ function validateStatic(designOnly = false, staticOnly = false) {
           const match = specifier.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
           if (!match) continue;
           const local = match[2] || match[1];
-          if (new RegExp(`<\\s*${local}\\b`).test(content)) used.add(local);
+          if (!exports.has(match[1])) error(`${file} imports ${match[1]}, which is not exported by the system-ui barrel`);
+          else if (new RegExp(`<\\s*${local}\\b|createElement\\(\\s*${local}\\b`).test(content)) used.add(match[1]);
         }
       }
     }
@@ -240,9 +255,6 @@ function validateStatic(designOnly = false, staticOnly = false) {
   const appSources = sourceFiles.map((file) => read(file)).join('\n');
   if (/TabsTrigger/.test(appSources) && !/TabsContent/.test(appSources)) {
     error('TabsTrigger is used without TabsContent panels; use SegmentedControl or add TabsContent');
-  }
-  for (const name of used) {
-    if (exports.size > 0 && !exports.has(name)) error(`imported ${name} is not exported by the system-ui barrel`);
   }
   report.components = [...used].sort();
   if (used.size < 3) error(`only ${used.size} distinct system-ui components are rendered; at least 3 are required`);

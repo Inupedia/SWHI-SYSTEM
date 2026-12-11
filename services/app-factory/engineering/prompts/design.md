@@ -107,11 +107,11 @@ The workspace already contains `.factory/ENGINEERING.md` (the single mandatory e
   buttons and checkboxes so the QA executes the same control a user would. For a system-ui `Select`, the
   declarative `select` step matches the option's accessible name: use the visible label, and have the app
   set `aria-label` equal to the option value on each `SelectItem`.
-- If the requirement mentions persistence, include `reload` plus an assertion on the restored data.
+- If the requirement mentions persistence, assert the restored data **after the last** `reload` in the criterion; an assertion before reload does not prove persistence.
 - Platform presentation dimensions (light/dark theme, font scale, material, high contrast, 400×320
   minimum window, keyboard focus, accessible names) are verified by the fixed system QA matrix. Do not
   invent dynamic criteria that try to switch theme or viewport; focus criteria on product behavior.
-- Max 12 steps per criterion, unique IDs, only `REQ-*` refs that appear in `plan.md`.
+- Max 12 steps per criterion, unique IDs, only `REQ-*` refs that appear in `plan.md`; every product `REQ-*` must have a mapped criterion. Document platform-only presentation requirements separately without assigning product `REQ-*` IDs.
 
 ## Coverage rules the reviewer will enforce
 

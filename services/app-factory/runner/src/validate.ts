@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { AcceptanceCriteriaSchema, type GateResult, type RunnerJobSpec } from './types.js';
+import { AcceptanceCriteriaSchema, ASSERTION_ACTIONS, type GateResult, type RunnerJobSpec } from './types.js';
 import { hashFile, writeJson } from './workspace.js';
 
 const FORBIDDEN_IMPORT =
@@ -88,7 +88,7 @@ async function listFiles(root: string, base = ''): Promise<string[]> {
   const result: string[] = [];
   const entries = await readdir(path.join(root, base), { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
-    if (['node_modules', 'dist', '.git', '.factory'].includes(entry.name)) continue;
+    if (['node_modules', 'dist', '.git', '.factory', 'vendor'].includes(entry.name)) continue;
     const next = path.join(base, entry.name);
     if (entry.isDirectory()) result.push(...(await listFiles(root, next)));
     else if (entry.isFile()) result.push(next);
@@ -154,9 +154,9 @@ async function sharedUiCompliance(
     for (const specifier of declaration[1]!.split(',')) {
       const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
       if (!match || specifier.trim().startsWith('type ')) continue;
-      const publicName = match[2] ?? match[1]!;
-      if (exported.has(match[1]!)) {
-        const localName = publicName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const publicName = match[1]!;
+      if (exported.has(publicName)) {
+        const localName = (match[2] ?? publicName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         if (new RegExp(`<\\s*${localName}\\b|createElement\\(\\s*${localName}\\b`).test(source)) {
           usedComponents.add(publicName);
         }
@@ -207,7 +207,7 @@ async function sharedUiCompliance(
   if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
     issues.push('App 未引用 DESIGN.md/system-ui 语义色或表面 token');
   }
-  if (/(?:^|\/)@swhi\/system-ui\/(?!theme\.css)[^'"\s]+/.test(sources.map(([, source]) => source).join('\n'))) {
+  if (/['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(appSources)) {
     issues.push('App 只能从 @swhi/system-ui 公共 barrel 导入控件');
   }
   return issues;
@@ -255,12 +255,15 @@ export async function validateDesign(
   const criteriaRefs = criteria?.criteria.flatMap((criterion) => criterion.requirementRefs) ?? [];
   const planReqs = new Set(plan.match(/REQ-[A-Z0-9-]+/g) ?? []);
   const untracedRefs = [...new Set(criteriaRefs.filter((ref) => !planReqs.has(ref)))];
+  const coveredReqs = new Set(criteriaRefs);
+  const uncoveredReqs = [...planReqs].filter((ref) => !coveredReqs.has(ref));
   const criteriaOk = Boolean(
     criteria &&
       criteria.jobId === spec.jobId &&
       criteria.requirementSha256 === spec.requirementSha256 &&
       !criteria.criteria.some((criterion) => ['SYS-01', 'SYS-02', 'SYS-03', 'SYS-04', 'SYS-05', 'SYS-06', 'CSP-01', 'SDK-01', 'AF-14', 'UI-MATRIX'].includes(criterion.id)) &&
       untracedRefs.length === 0 &&
+      uncoveredReqs.length === 0 &&
       criteria.criteria.every((criterion) => !criterion.statement.includes('FACTORY:TODO'))
   );
   gates.push({
@@ -274,18 +277,24 @@ export async function validateDesign(
           ? '验收标准未绑定当前 Job 与冻结需求摘要'
           : untracedRefs.length > 0
             ? `验收标准引用了计划中不存在的需求：${untracedRefs.slice(0, 6).join(', ')}`
-            : '验收标准仍含 FACTORY:TODO 占位内容',
+            : uncoveredReqs.length > 0
+              ? `计划需求缺少验收标准：${uncoveredReqs.slice(0, 6).join(', ')}`
+              : '验收标准含保留 ID 或 FACTORY:TODO 占位内容',
     evidence: ['.factory/acceptance-criteria.json'],
   });
   if (!criteriaOk) issues.push('acceptance-criteria.json 缺失、未绑定需求或与计划追踪不一致');
 
   const needsPersistence = /重新加载|刷新|关闭窗口|持久|保留/.test(spec.requirement);
-  const hasReload = Boolean(
-    criteria?.criteria.some((criterion) =>
-      criterion.verification.steps.some((step) => step.action === 'reload')
-    )
+  const hasPostReloadAssertion = Boolean(
+    criteria?.criteria.some((criterion) => {
+      const steps = criterion.verification.steps;
+      const lastReload = steps.map((step) => step.action).lastIndexOf('reload');
+      return lastReload >= 0 && steps.slice(lastReload + 1).some((step) =>
+        (ASSERTION_ACTIONS as readonly string[]).includes(step.action)
+      );
+    })
   );
-  const persistenceIssue = needsPersistence && !hasReload;
+  const persistenceIssue = needsPersistence && !hasPostReloadAssertion;
   gates.push({
     id: 'AC-02',
     status: persistenceIssue ? 'fail' : 'pass',
