@@ -15,6 +15,8 @@ import {
 } from '@swhi/app-factory-contracts';
 import { AppManifestSchema, type AppManifest } from '@swhi/system-contracts';
 
+const REQUIRED_QA_CASES = ['SYS-01', 'SYS-02', 'SYS-03', 'SYS-04', 'SYS-05', 'SYS-06', 'CSP-01', 'SDK-01'] as const;
+
 const REQUIRED_GATES: Record<JobStage, string[]> = {
   design: ['AF-05', 'AF-07', 'AF-08', 'AC-01', 'AC-02', 'SYS-UI-01', 'DESIGN-REVIEW'],
   build: ['AF-15', 'BUILD-01', 'BUILD-02', 'BUILD-03', 'BUILD-04', 'CODE-REVIEW'],
@@ -57,6 +59,10 @@ function checkRequiredGates(
 ): GateResult[] {
   const gates = [...result.gates];
   const byId = new Map(gates.map((gate) => [gate.id, gate]));
+  if (byId.size !== gates.length) reasons.push(`${stage} 阶段含重复门禁 ID`);
+  for (const gate of gates) {
+    if (gate.status !== 'pass') reasons.push(`${stage} 阶段存在未通过门禁 ${gate.id}: ${gate.status}`);
+  }
   for (const id of REQUIRED_GATES[stage]) {
     const gate = byId.get(id);
     if (!gate) {
@@ -158,7 +164,7 @@ function checkQaCoverage(
     if (report.failed > 0) reasons.push(`${report.engine} 有 ${report.failed} 项失败`);
     const statuses = new Map(report.results.map((result) => [result.id, result.status]));
     if (statuses.size !== report.results.length) reasons.push(`${report.engine} QA 报告含重复用例 ID`);
-    for (const id of criteria.criteria.map((criterion) => criterion.id)) {
+    for (const id of [...REQUIRED_QA_CASES, ...criteria.criteria.map((criterion) => criterion.id)]) {
       if (statuses.get(id) !== 'pass') {
         reasons.push(`${report.engine} 验收项 ${id} 未通过`);
       }
@@ -177,6 +183,8 @@ export function evaluateCompletion(
   input: CompletionEvaluationInput
 ): CompletionEvaluation {
   const reasons: string[] = [];
+  if (completion.status !== 'succeeded') reasons.push(`Runner 最终状态不是 succeeded：${completion.status}`);
+  if (completion.jobId !== input.jobId) reasons.push('Runner completion Job ID 不匹配');
   const designStage = findStage(completion, 'design');
   const buildStage = findStage(completion, 'build');
   const shipStage = findStage(completion, 'ship');
@@ -269,10 +277,10 @@ export function evaluateCompletion(
     } else {
       reports.buildReport = buildReport.data;
       if (!buildReport.data.success) reasons.push('可信构建失败');
-      if (buildReport.data.distSha256 && buildReport.data.distSha256 !== input.distSha256) {
+      if (!input.distSha256 || buildReport.data.distSha256 !== input.distSha256) {
         reasons.push('构建报告中的 dist 摘要与磁盘不符');
       }
-      if (buildReport.data.manifestSha256 && buildReport.data.manifestSha256 !== input.manifestSha256FromDisk) {
+      if (!input.manifestSha256FromDisk || buildReport.data.manifestSha256 !== input.manifestSha256FromDisk) {
         reasons.push('构建报告中的 Manifest 摘要与磁盘不符');
       }
     }
@@ -320,7 +328,11 @@ export function evaluateCompletion(
     }
   }
 
-  const manifest = checkManifest(input, completion.manifest, reasons);
+  const manifest = checkManifest(input, input.manifestFromDisk, reasons);
+  const callbackManifest = AppManifestSchema.safeParse(completion.manifest);
+  if (!manifest || !callbackManifest.success || JSON.stringify(manifest) !== JSON.stringify(callbackManifest.data)) {
+    reasons.push('Runner Manifest 与可信磁盘 Manifest 不一致');
+  }
 
   if (completion.release) {
     const release = ReleaseReportSchema.safeParse(completion.release);
@@ -328,6 +340,9 @@ export function evaluateCompletion(
     else {
       reports.release = release.data;
       if (release.data.decision !== 'approved') reasons.push('发布报告未批准');
+      if (release.data.appId !== input.appId || release.data.version !== input.version || release.data.origin !== input.officialOrigin) {
+        reasons.push('发布报告 App ID、版本或 Origin 与 Job 不一致');
+      }
       if (release.data.artifactSha256 !== input.distSha256) reasons.push('发布报告 dist 摘要与磁盘不符');
       if (release.data.manifestSha256 !== input.manifestSha256FromDisk) {
         reasons.push('发布报告 Manifest 摘要与磁盘不符');

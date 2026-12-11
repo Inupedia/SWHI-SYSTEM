@@ -157,14 +157,14 @@ function textMatches(actual: string, expected: string, match: 'contains' | 'exac
   return actual.includes(expected);
 }
 
-function parseNumber(raw: string): number {
-  const normalized = raw
-    .replace(/[\u2212\u2013\u2014]/g, '-')
-    .replace(/,/g, '')
-    .replace(/\s/g, '');
-  const match = normalized.match(/[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/);
-  if (!match) throw new Error(`No numeric value in ${JSON.stringify(raw.slice(0, 120))}`);
-  const value = Number(match[0]);
+export function parseNumber(raw: string): number {
+  const normalized = raw.trim().replace(/\u2212/g, '-');
+  // A numeric assertion targets a scalar, not the first number in arbitrary text.
+  // Accept ordinary decimals, scientific notation and correctly grouped thousands.
+  if (!/^[-+]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(normalized)) {
+    throw new Error(`Expected a single numeric value in ${JSON.stringify(raw.slice(0, 120))}`);
+  }
+  const value = Number(normalized.replace(/,/g, ''));
   if (!Number.isFinite(value)) throw new Error(`Non-finite numeric value in ${JSON.stringify(raw.slice(0, 120))}`);
   return value;
 }
@@ -201,10 +201,10 @@ async function runStep(page: Page, step: AcceptanceCriterion['verification']['st
         const escaped = step.value.replace(/["\\]/g, '\\$&');
         const byValue = frame.locator(`[role="option"][data-value="${escaped}"]`);
         if ((await byValue.count()) > 0) {
-          await byValue.first().click({ timeout });
+          await byValue.click({ timeout });
         } else {
           const byName = frame.getByRole('option', { name: step.value, exact: true });
-          await byName.first().click({ timeout });
+          await byName.click({ timeout });
         }
       }
       return `selected ${JSON.stringify(step.value)}`;
@@ -221,16 +221,16 @@ async function runStep(page: Page, step: AcceptanceCriterion['verification']['st
     case 'expectVisible': await locator.waitFor({ state: 'visible', timeout }); return 'target visible';
     case 'expectHidden': await locator.waitFor({ state: 'hidden', timeout }); return 'target hidden';
     case 'expectText': {
-      await locator.first().waitFor({ state: 'visible', timeout });
-      const text = await readField(locator.first(), 'text');
+      await locator.waitFor({ state: 'visible', timeout });
+      const text = await readField(locator, 'text');
       if (!textMatches(text, step.value, step.match)) {
         throw new Error(`Expected text ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(text.slice(0, 300))}`);
       }
       return `text ${step.match} ${JSON.stringify(step.value)}`;
     }
     case 'expectValue': {
-      await locator.first().waitFor({ state: 'visible', timeout });
-      const value = await readField(locator.first(), 'value');
+      await locator.waitFor({ state: 'visible', timeout });
+      const value = await readField(locator, 'value');
       if (!textMatches(value, step.value, step.match)) {
         throw new Error(`Expected value ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(value.slice(0, 300))}`);
       }
@@ -242,16 +242,16 @@ async function runStep(page: Page, step: AcceptanceCriterion['verification']['st
       return `count matched ${count}`;
     }
     case 'expectEqual': {
-      await locator.first().waitFor({ state: 'visible', timeout });
-      const actual = await readField(locator.first(), step.field);
+      await locator.waitFor({ state: 'visible', timeout });
+      const actual = await readField(locator, step.field);
       if (actual.trim() !== step.value.trim()) {
         throw new Error(`Expected exact ${step.field} ${JSON.stringify(step.value)}; received ${JSON.stringify(actual.slice(0, 300))}`);
       }
       return `exact ${step.field} matched`;
     }
     case 'expectNumber': {
-      await locator.first().waitFor({ state: 'visible', timeout });
-      const actual = parseNumber(await readField(locator.first(), step.field));
+      await locator.waitFor({ state: 'visible', timeout });
+      const actual = parseNumber(await readField(locator, step.field));
       if (Math.abs(actual - step.value) > step.tolerance) {
         throw new Error(`Expected number ${step.value} ± ${step.tolerance}; received ${actual}`);
       }
@@ -366,10 +366,12 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
         const frame = page.frameLocator('#app');
 
         const readyResult: TestResult = { id: 'SYS-01', title: 'SDK host handshake', status: 'fail', durationMs: 0, detail: '' };
-        await check(page, readyResult, async () =>
-          (await page.evaluate(() => (window as unknown as { __swhiTest: { isReady(): boolean } }).__swhiTest.isReady()))
-            ? 'Host completed SDK ready handshake'
-            : 'Host did not receive SDK ready');
+        await check(page, readyResult, async () => {
+          if (!(await page.evaluate(() => (window as unknown as { __swhiTest: { isReady(): boolean } }).__swhiTest.isReady()))) {
+            throw new Error('Host did not receive SDK ready');
+          }
+          return 'Host completed SDK ready handshake';
+        });
         results.push(readyResult);
 
         const themeResult: TestResult = { id: 'SYS-03', title: 'Light and dark appearance', status: 'fail', durationMs: 0, detail: '' };
@@ -551,7 +553,7 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
         let populatedCaptured = false;
         for (const criterion of criteria.criteria) {
           if (options.signal?.aborted) throw new Error('QA cancelled');
-          const result: TestResult = { id: criterion.id, title: criterion.statement, status: 'fail', durationMs: 0, detail: '' };
+          const result: TestResult = { id: criterion.id, title: criterion.statement.slice(0, 160), status: 'fail', durationMs: 0, detail: '' };
           await check(page, result, async () => {
             // Every criterion is an independent scenario. Generated apps persist
             // product data, so start from a clean app origin instead of inheriting
@@ -606,10 +608,12 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
         results.push(cspResult);
 
         const sdkResult: TestResult = { id: 'SDK-01', title: 'SDK handshake remains active', status: 'fail', durationMs: 0, detail: '' };
-        await check(page, sdkResult, async () =>
-          (await page.evaluate(() => (window as unknown as { __swhiTest: { isReady(): boolean } }).__swhiTest.isReady()))
-            ? 'Host is connected and app.ready remains active'
-            : 'SDK ready state was lost');
+        await check(page, sdkResult, async () => {
+          if (!(await page.evaluate(() => (window as unknown as { __swhiTest: { isReady(): boolean } }).__swhiTest.isReady()))) {
+            throw new Error('SDK ready state was lost');
+          }
+          return 'Host is connected and app.ready remains active';
+        });
         results.push(sdkResult);
 
         const report: QaReportLike = {
