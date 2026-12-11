@@ -117,7 +117,7 @@ async function sharedUiCompliance(
   const appPath = path.join(workspace, 'src/App.tsx');
   const cssPath = path.join(workspace, 'src/index.css');
   const app = await readFile(appPath, 'utf8').catch(() => '');
-  const sourceFiles = (await listFiles(workspace)).filter((file) => /^src\/.*\.(?:tsx|jsx)$/.test(file));
+  const sourceFiles = (await listFiles(workspace)).filter((file) => /^src\/.*\.(?:tsx?|jsx?)$/.test(file));
   const sources = await Promise.all(sourceFiles.map(async (file) => [file, await readFile(path.join(workspace, file), 'utf8')] as const));
   const css = await readFile(cssPath, 'utf8').catch(() => '');
   const designRules = await readFile(path.join(referencesRoot, 'DESIGN.md'), 'utf8').catch(() => '');

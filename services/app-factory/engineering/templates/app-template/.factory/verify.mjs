@@ -155,7 +155,7 @@ function validateAcceptance() {
   for (const ref of planReqs) {
     if (!coveredReqs.has(ref)) error(`plan requirement ${ref} has no acceptance criterion`);
   }
-  if (typeof job.requirement === 'string' && /重新加载|刷新|关闭窗口|持久|保留/.test(job.requirement) && !hasPostReloadAssertion) {
+  if (job.requiresPersistence === true && !hasPostReloadAssertion) {
     error('persistence requires an assertion after reload');
   }
   summary.acceptance = report;

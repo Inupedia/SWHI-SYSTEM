@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { validateDesign } from '../dist/validate.js';
 import { writeAcceptanceExample } from '../dist/engineering-pack.js';
 import { AcceptanceCriteriaSchema } from '../dist/types.js';
@@ -249,5 +250,28 @@ test('generated acceptance example satisfies the real runner schema', async () =
     assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
   } finally {
     await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('workspace verifier enforces persistence and plan coverage using host job context', async () => {
+  const assertion = { action: 'expectText', target: { by: 'testId', value: 'total' }, value: '1' };
+  const reload = { action: 'reload' };
+  const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+  for (const scenario of [
+    { steps: [assertion, reload], expected: 'persistence requires an assertion after reload' },
+    { steps: [reload, assertion], extraPlan: '\nREQ-02: Remove an item.', expected: 'plan requirement REQ-02 has no acceptance criterion' },
+    { steps: [reload, assertion], expected: null },
+  ]) {
+    const workspace = await makeWorkspace(scenario);
+    try {
+      await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({
+        jobId, requirementSha256, requiresPersistence: true,
+      }));
+      const result = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+      assert.equal(result.status, scenario.expected ? 1 : 0, result.stdout + result.stderr);
+      if (scenario.expected) assert.ok(result.stdout.includes(scenario.expected), result.stdout);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
   }
 });
