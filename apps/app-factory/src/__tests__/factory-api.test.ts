@@ -114,6 +114,15 @@ describe('status label mapping', () => {
     expect(isActiveJobStatus('succeeded')).toBe(false);
     expect(isActiveJobStatus(null)).toBe(false);
   });
+
+  it('shows recorded gate reasons for a historical generic Runner failure', () => {
+    const detail = 'ship 阶段存在未通过门禁 SHIP-EVIDENCE: fail';
+    const generic = 'Runner 最终状态不是 succeeded：failed';
+    expect(jobFailureAdvice(
+      { status: 'failed', error: { code: 'test_gate_failed', message: generic, retryable: false } },
+      [{ type: 'job.failed', payload: { reasons: [generic, detail] } }]
+    )).toMatchObject({ kind: 'gate', detail });
+  });
 });
 
 describe('factory routing', () => {

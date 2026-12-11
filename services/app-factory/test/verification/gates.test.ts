@@ -206,7 +206,20 @@ describe('App Factory fail-closed release verification', () => {
     } as unknown as RunnerStageResult;
     const result = evaluateCompletion(completion([stage]), input(criteria()));
     expect(result.reasons).toContain('design 阶段含重复门禁 ID');
-    expect(result.reasons).toContain('design 阶段存在未通过门禁 EXTRA: blocked');
+    expect(result.reasons).toContain('design 阶段门禁 EXTRA 未通过（blocked）');
+  });
+
+  it('reports the failing Ship gate before the generic Runner status', () => {
+    const ship = {
+      stage: 'ship', decision: 'fail',
+      gates: [{ id: 'SHIP-EVIDENCE', status: 'fail', detail: 'Ship 未加载全部必需技能' }],
+      evidence: [], artifacts: [], reports: {}, attempts: 1, reworkReasons: [],
+    } as unknown as RunnerStageResult;
+    const result = evaluateCompletion({ ...completion([ship]), status: 'failed' }, input(criteria()));
+    expect(result.decision).toBe('rejected');
+    expect(result.reasons.indexOf('ship 阶段门禁 SHIP-EVIDENCE 未通过（fail）：Ship 未加载全部必需技能'))
+      .toBeLessThan(result.reasons.indexOf('Runner 最终状态不是 succeeded：failed'));
+    expect(result.reasons).toContain('ship 阶段门禁 SHIP-EVIDENCE 未通过（fail）：Ship 未加载全部必需技能');
   });
 
   it('requires the fixed system matrix in each browser report in addition to dynamic cases', () => {

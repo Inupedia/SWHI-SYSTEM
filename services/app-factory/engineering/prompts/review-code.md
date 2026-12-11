@@ -15,7 +15,7 @@ Load and follow `swhi-review` (1 `skill` call). Then do ONE bounded read pass us
 ## Decision rules
 
 - Preserve your actual `decision`: `pass`, `fail`, `blocked`, or `not_run`.
-- Provide evidence-backed gates and findings. Any blocker or major finding, failed gate, missing input, or inability to load and follow `swhi-review` forbids `pass`.
+- Provide 1–24 evidence-backed gates as an array of `{id,status,detail,evidence}` objects with unique IDs of 3–64 characters. Omit inapplicable checks. At least one gate must have a decision from the review. Any blocker or major finding, failed gate, missing input, or inability to load and follow `swhi-review` forbids `pass`.
 - Do not mark a failure advisory or alter its severity to obtain a pass. Record minor issues too.
 - Do not claim trusted QA, release, or installation.
 

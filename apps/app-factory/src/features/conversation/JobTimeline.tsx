@@ -54,7 +54,7 @@ export function JobTimeline({
   onCancel: () => void;
 }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const failure = jobFailureAdvice(job);
+  const failure = jobFailureAdvice(job, events);
   const percent = job.progress?.percent ?? 0;
   const stage = job.progress?.stage ?? job.stage;
   const stageIndex = JOB_STAGES.indexOf(stage);

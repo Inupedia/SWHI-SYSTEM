@@ -61,15 +61,15 @@ function checkRequiredGates(
   const byId = new Map(gates.map((gate) => [gate.id, gate]));
   if (byId.size !== gates.length) reasons.push(`${stage} 阶段含重复门禁 ID`);
   for (const gate of gates) {
-    if (gate.status !== 'pass') reasons.push(`${stage} 阶段存在未通过门禁 ${gate.id}: ${gate.status}`);
+    if (gate.status !== 'pass') {
+      reasons.push(`${stage} 阶段门禁 ${gate.id} 未通过（${gate.status}）${gate.detail ? `：${gate.detail}` : ''}`);
+    }
   }
   for (const id of REQUIRED_GATES[stage]) {
     const gate = byId.get(id);
     if (!gate) {
       reasons.push(`${stage} 阶段缺少门禁 ${id}`);
       gates.push({ id, status: 'not_run', detail: '门禁未产生证据', evidence: [] });
-    } else if (gate.status !== 'pass') {
-      reasons.push(`${stage} 阶段门禁 ${id} 状态为 ${gate.status}`);
     }
   }
   if (result.decision !== 'pass') {
@@ -183,7 +183,6 @@ export function evaluateCompletion(
   input: CompletionEvaluationInput
 ): CompletionEvaluation {
   const reasons: string[] = [];
-  if (completion.status !== 'succeeded') reasons.push(`Runner 最终状态不是 succeeded：${completion.status}`);
   if (completion.jobId !== input.jobId) reasons.push('Runner completion Job ID 不匹配');
   const designStage = findStage(completion, 'design');
   const buildStage = findStage(completion, 'build');
@@ -362,6 +361,7 @@ export function evaluateCompletion(
     // Informational only; budget enforcement happens in the runner.
   }
 
+  if (completion.status !== 'succeeded') reasons.push(`Runner 最终状态不是 succeeded：${completion.status}`);
   const decision: CompletionEvaluation['decision'] = reasons.length === 0 ? 'approved' : 'rejected';
   return { decision, reasons, gates, reports, manifest, qaReports };
 }

@@ -93,7 +93,6 @@ Recommended job flow (host-controlled; the model never edits this):
 | `{{ARTIFACT_DIR}}` | Host artifact root for this job (read-only to the agent). |
 | `{{TEST_IDS}}` | The IDs from this Job's frozen schema v2 criteria; there is no fixed business-ID list. |
 | `{{JOB_ID}}` | UUID assigned by the trusted service. |
-| `{{RELEASE_SUMMARY_PATH}}` | Isolated Ship output path; candidate and Runner evidence remain read-only. |
 
 Prompt outputs (all relative to `{{WORKSPACE}}`):
 
@@ -109,7 +108,7 @@ Prompt outputs (all relative to `{{WORKSPACE}}`):
 | `.factory/code-review.json` | Independent code reviewer (`swhi-review`) |
 | `qa-report-chromium.json`, `qa-report-webkit.json` + screenshots | Trusted Playwright Runner executing frozen criteria |
 | `visual-report.json` | Separate read-only visual reviewer (`swhi-review`) |
-| `ship/release-summary.md` | Ship agent writes in isolated DSH home; Runner copies the summary as evidence |
+| `ship/release-summary.md` | Runner renders this summary from the recorded gates, QA results, digests, and Ship skill execution |
 
 `.factory/hidden` and the hidden test root are outside the workspace and must never be mounted into
 an agent session. Do not substitute `{{ARTIFACT_DIR}}` for an agent-writable path.

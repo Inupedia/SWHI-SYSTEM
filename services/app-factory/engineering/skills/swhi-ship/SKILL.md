@@ -1,16 +1,14 @@
 ---
 name: swhi-ship
-description: Cross-check immutable App Factory release evidence and write a factual candidate summary without changing source or deciding publication.
+description: Review immutable App Factory release evidence and report missing or failed checks without modifying files or deciding publication.
 ---
 
 # swhi-ship — report the candidate, do not change it
 
-Ship is read-only. Runner already built the candidate and produced deterministic unit, static, browser, and visual evidence. The service owns approval and publication.
+Ship is read-only. The Runner has already recorded the build, unit tests, static checks, browser QA, and visual review. The trusted service owns approval and publication.
 
-Read only the assigned candidate/evidence and write only the requested Markdown summary to the isolated Ship output path. Never modify source, tests, manifest, criteria, screenshots, reports, dependencies, or artifacts. Never inspect hidden tests, deploy, publish, install, or claim approval.
+Read the build, two browser QA, and visual review reports listed in the Ship prompt. Report missing reports, mismatched artifact digests, and failed checks in a brief final message. Use the exact failing criterion IDs when available.
 
-Cross-check Job/app/version/origin/hash bindings; plan and frozen criteria trace; design/code reviews; build report; per-engine QA counts and digest; visual findings and viewed screenshot IDs; screenshot files; manifest identity/origins; dependencies and shared UI rules. Mark missing evidence NOT RUN, BLOCKED, or FAIL. Report exact commands and exit statuses only when present in Runner logs; do not rebuild or mutate the candidate.
-
-Summary includes candidate identity, source/manifest/dist/report hashes and provenance, real command results, evidence producer/schema/status/blockers, exact return route, and a statement that the trusted service owns the release decision. Never say approved, installed, live, or published.
+The Runner renders the release summary from recorded evidence. Do not write files, rerun commands, inspect hidden tests, deploy, install, or claim a release decision.
 
 Lineage: adapts Superpowers verification-before-completion; gate remains services/app-factory/src/verification/gates.ts. See engineering/upstream/integration-map.md.

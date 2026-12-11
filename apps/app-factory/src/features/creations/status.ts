@@ -1,6 +1,7 @@
 import type {
   GateStatus,
   JobError,
+  JobEvent,
   JobPreviewState,
   JobSnapshot,
   JobStage,
@@ -179,7 +180,8 @@ export interface JobFailureAdvice {
 
 /** Classifies failed/blocked jobs so provider, budget, timeout and gate causes are distinct. */
 export function jobFailureAdvice(
-  job: Pick<JobSnapshot, 'status' | 'error'> | null | undefined
+  job: Pick<JobSnapshot, 'status' | 'error'> | null | undefined,
+  events: readonly Pick<JobEvent, 'type' | 'payload'>[] = []
 ): JobFailureAdvice | null {
   if (!job) return null;
   const error: JobError | null = job.error;
@@ -236,11 +238,17 @@ export function jobFailureAdvice(
     code === 'test_gate_failed' ||
     code === 'visual_gate_failed'
   ) {
+    const reasons = [...events].reverse().find((event) => event.type === 'job.failed')?.payload.reasons;
+    const recordedDetail = Array.isArray(reasons)
+      ? reasons.filter((reason): reason is string =>
+          typeof reason === 'string' && !reason.startsWith('Runner 最终状态不是 succeeded：'))
+          .slice(0, 3).join('。')
+      : '';
     return {
       kind: 'gate',
       title: '验收未通过',
-      detail,
-      nextStep: '请根据失败阶段调整需求或补充说明后重新创建；已安装版本不受影响。',
+      detail: detail.startsWith('Runner 最终状态不是 succeeded：') && recordedDetail ? recordedDetail : detail,
+      nextStep: '请先查看失败门禁与验收报告，再按具体原因处理。已安装版本可继续使用。',
       retryable,
     };
   }

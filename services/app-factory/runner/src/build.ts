@@ -142,7 +142,11 @@ async function countFiles(root: string): Promise<number> {
 
 export interface BuildOutcome {
   success: boolean;
-  report: Record<string, unknown>;
+  report: Record<string, unknown> & {
+    sourceSha256: string;
+    manifestSha256: string | null;
+    distSha256: string | null;
+  };
   distPath: string | null;
   logs: string;
 }

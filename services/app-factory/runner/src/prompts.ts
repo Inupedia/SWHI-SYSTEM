@@ -8,7 +8,6 @@ export interface PromptContext {
   phase: 'design' | 'build' | 'ship';
   reviewDir?: string;
   reviewInputDir?: string;
-  extra?: Record<string, string>;
 }
 
 const PROMPTS_ROOT = process.env.FACTORY_PROMPTS_ROOT?.trim()
@@ -42,7 +41,6 @@ export function baseVariables(context: PromptContext): Record<string, string> {
     TEST_IDS: 'IDs from the frozen, job-specific acceptance-criteria.json',
     SKILLS_ROOT: spec.skillsRoot,
     TEMPLATE_ROOT: spec.templateRoot,
-    ...context.extra,
   };
 }
 
@@ -96,15 +94,6 @@ export function buildVariables(context: PromptContext): Record<string, string> {
     SOURCE_PATH: path.join(context.spec.workspacePath, 'src'),
     TESTS_PATH: path.join(context.spec.workspacePath, 'tests'),
     FROZEN_CRITERIA_PATH: path.join(context.artifactDir, 'design/frozen-acceptance-criteria.json'),
-  };
-}
-
-export function shipVariables(context: PromptContext): Record<string, string> {
-  return {
-    ...baseVariables(context),
-    RELEASE_SUMMARY_PATH: context.extra?.RELEASE_SUMMARY_PATH ?? path.join(context.artifactDir, 'ship/release-summary.md'),
-    BUILD_CMD: './node_modules/.bin/vite build',
-    TEST_CMD: './node_modules/.bin/vitest run',
   };
 }
 

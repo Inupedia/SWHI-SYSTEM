@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type {
@@ -16,12 +16,12 @@ import type { RunnerConfig } from './config.js';
 import { AgentAbortedError, runAgent, type AgentUsage } from './dsh.js';
 import { LiveUsageBudget } from './usage-budget.js';
 import {
+  baseVariables,
   buildVariables,
   designVariables,
   executionContext,
   renderPrompt,
   reviewVariables,
-  shipVariables,
   type PromptContext,
 } from './prompts.js';
 import {
@@ -43,6 +43,7 @@ import {
 import { buildApp, runUnitTests } from './build.js';
 import { runHiddenQa, type QaReportLike } from './qa.js';
 import { runVisualReview, type VisualScreenshotInput } from './visual.js';
+import { normalizeReviewGates, renderShipSummary } from './release-evidence.js';
 
 export interface JobCallbacks {
   postEvents(events: RunnerEvent[]): Promise<void>;
@@ -135,7 +136,6 @@ export class JobRuntime {
   private readonly skillsUsed = new Set<string>();
   private designSessionId: string | null = null;
   private buildSessionId: string | null = null;
-  private shipSessionId: string | null = null;
   private lastActivityAt = 0;
   private stages: StageResult[] = [];
   private allArtifacts = new Map<string, ArtifactRef>();
@@ -425,32 +425,7 @@ export class JobRuntime {
         report: null,
       };
     }
-    const gates = Array.isArray(parsed.gates)
-      ? (parsed.gates as Array<Record<string, unknown>>)
-          .filter((gate) => gate && typeof gate.id === 'string')
-          .slice(0, 12)
-          .map((gate) => {
-            const rawId = String(gate.id ?? '').trim();
-            const id =
-              rawId.length >= 3
-                ? rawId.slice(0, 64)
-                : `${stage.toUpperCase()}-${rawId || 'GATE'}`.slice(0, 64);
-            const detail =
-              typeof gate.detail === 'string' && gate.detail.trim().length > 0
-                ? gate.detail.slice(0, 600)
-                : 'reviewer gate';
-            return {
-              id,
-              status: ['pass', 'fail', 'blocked', 'not_run'].includes(String(gate.status))
-                ? (String(gate.status) as 'pass' | 'fail' | 'blocked' | 'not_run')
-                : 'not_run',
-              detail,
-              evidence: Array.isArray(gate.evidence)
-                ? gate.evidence.filter((item): item is string => typeof item === 'string').slice(0, 12)
-                : [],
-            };
-          })
-      : [];
+    const gates = normalizeReviewGates(parsed.gates);
     const findings = Array.isArray(parsed.findings)
       ? (parsed.findings as Array<Record<string, unknown>>)
           .filter((entry) => entry && typeof entry.summary === 'string')
@@ -479,7 +454,7 @@ export class JobRuntime {
     // in the raw report but do not decide this review; the trusted Runner owns them.
     const deferredGates = gates.filter((gate) => gate.status === 'not_run');
     const decisiveGates = gates.filter((gate) => gate.status !== 'not_run');
-    const failedReviewerGate = decisiveGates.some((gate) => gate.status !== 'pass');
+    const failedReviewerGate = decisiveGates.length === 0 || decisiveGates.some((gate) => gate.status !== 'pass');
     const reviewSkillLoaded =
       result.usage.skillsUsed.includes('swhi-review') ||
       Boolean(retryUsage?.skillsUsed.includes('swhi-review'));
@@ -496,6 +471,7 @@ export class JobRuntime {
       findings,
       supplementalCriteria,
       notes:
+        (decisiveGates.length === 0 ? '独立审查未提供可校验的决定性门禁' : '') ||
         (typeof parsed.notes === 'string' ? parsed.notes : '') ||
         `独立审查 ${verdict === 'pass' ? '通过' : '未通过'}：${gates
           .map((gate) => `${gate.id}=${gate.status}`)
@@ -1146,7 +1122,7 @@ export class JobRuntime {
   ): GateResult[] {
     const distSha256 = (build.report as { distSha256?: string }).distSha256 ?? null;
     return [
-      ...staticCheck.gates,
+      ...staticCheck.gates.filter((gate) => gate.id !== 'BUILD-04'),
       {
         id: 'AF-15',
         status: this.skillsUsed.has('swhi-build') ? 'pass' : 'fail',
@@ -1181,10 +1157,7 @@ export class JobRuntime {
         detail:
           review.verdict === 'pass'
             ? review.notes || '独立代码审查通过'
-            : `独立代码审查未通过，保留 ${review.findings.length} 项发现：${review.findings
-                .slice(0, 3)
-                .map((finding) => `[${finding.severity}] ${finding.summary}`)
-                .join(' | ')}`,
+            : review.notes || '独立代码审查未通过，请查看审查报告',
         evidence: ['code-review.json'],
       },
     ];
@@ -1306,10 +1279,6 @@ export class JobRuntime {
     let reviewAttempt = 0;
     while (review.verdict !== 'pass' && reviewAttempt < 1) {
       reviewAttempt += 1;
-      const findings = review.findings
-        .filter((finding) => finding.severity === 'blocker' || finding.severity === 'major')
-        .map((finding) => `[${finding.severity}] ${finding.summary}`);
-      blocking.push(...findings.map((finding) => `返工后代码审查 ${finding}`));
       await this.runAgentPhase(
         `An independent code review rejected the Ship repair. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n` +
           review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
@@ -1343,6 +1312,8 @@ export class JobRuntime {
     const buildStage = this.stages.find((stage) => stage.stage === 'build');
     if (buildStage) {
       buildStage.gates = gates;
+      buildStage.decision = gates.every((gate) => gate.status === 'pass') ? 'pass' : 'fail';
+      buildStage.evidence = [buildReport, reviewReport];
       buildStage.reports = {
         ...buildStage.reports,
         buildReport,
@@ -1523,16 +1494,13 @@ export class JobRuntime {
     const distSha256 = String((build.report as { distSha256?: string }).distSha256 ?? '');
 
     const shipHome = path.join(this.spec.dshHome, 'ship');
-    const shipOutput = path.join(shipHome, 'output');
     await rm(shipHome, { recursive: true, force: true });
-    await mkdir(shipOutput, { recursive: true });
     const context: PromptContext = {
       spec: this.spec,
       artifactDir: this.artifactDir,
       phase: 'ship',
-      extra: { RELEASE_SUMMARY_PATH: path.join(shipOutput, 'release-summary.md') },
     };
-    const prompt = (await renderPrompt('ship.md', shipVariables(context))) + executionContext(context);
+    const prompt = (await renderPrompt('ship.md', baseVariables(context))) + executionContext(context);
     const shipRun = await this.runAgentPhase(prompt, {
       sessionId: null,
       phase: 'ship',
@@ -1541,15 +1509,8 @@ export class JobRuntime {
       rwPaths: [shipHome],
       roPaths: [this.spec.workspacePath, this.artifactDir],
     });
-    this.shipSessionId = shipRun.sessionId;
     const shipSkillsLoaded = ['swhi-ship', 'swhi-qa'].every((skill) => shipRun.usage.skillsUsed.includes(skill));
-    const shipSummaryPath = path.join(shipOutput, 'release-summary.md');
-    const shipSummaryExists = (await readFile(shipSummaryPath, 'utf8').catch(() => '')).trim().length > 100;
     const shipEvidencePath = path.join(this.artifactDir, 'ship/release-summary.md');
-    if (shipSummaryExists) {
-      await mkdir(path.dirname(shipEvidencePath), { recursive: true });
-      await copyFile(shipSummaryPath, shipEvidencePath);
-    }
 
     const gates: GateResult[] = [
       ...qa.gates,
@@ -1561,9 +1522,9 @@ export class JobRuntime {
       },
       {
         id: 'SHIP-EVIDENCE',
-        status: shipSkillsLoaded && shipSummaryExists ? 'pass' : 'fail',
-        detail: `Ship skills loaded=${shipSkillsLoaded}; release summary=${shipSummaryExists ? 'present' : 'missing'}`,
-        evidence: shipSummaryExists ? ['ship/release-summary.md'] : [],
+        status: shipSkillsLoaded ? 'pass' : 'fail',
+        detail: shipSkillsLoaded ? 'Ship 技能已加载，Runner 已生成发布摘要' : 'Ship 未加载全部必需技能',
+        evidence: ['ship/release-summary.md'],
       },
       {
         id: 'VIS-01',
@@ -1574,6 +1535,25 @@ export class JobRuntime {
         evidence: ['visual-report.json'],
       },
     ];
+    await mkdir(path.dirname(shipEvidencePath), { recursive: true });
+    await writeFile(shipEvidencePath, renderShipSummary({
+      jobId: this.spec.jobId,
+      appId: this.spec.appId,
+      version: this.spec.version,
+      officialOrigin: this.spec.officialOrigin,
+      previewOrigin: this.spec.previewOrigin,
+      requirementSha256: this.spec.requirementSha256,
+      sourceSha256: build.report.sourceSha256,
+      manifestSha256: build.report.manifestSha256,
+      distSha256: build.report.distSha256,
+      shipSessionId: shipRun.sessionId,
+      loadedSkills: shipRun.usage.skillsUsed,
+      gates: [...this.stages.flatMap((stage) => stage.gates), ...gates],
+      qaReports: validQa,
+      failures: [...failures, ...gates.filter((gate) => gate.status !== 'pass').map((gate) => gate.detail)],
+      generatedAt: nowIso(),
+    }), 'utf8');
+
     const artifactList = [
       this.remember(await this.artifact('dist', path.join(this.artifactDir, 'dist'), 'inode/directory')),
       this.remember(
@@ -1610,9 +1590,7 @@ export class JobRuntime {
             ),
           ]
         : []),
-      ...(shipSummaryExists
-        ? [this.remember(await this.artifact('job_log', shipEvidencePath, 'text/markdown'))]
-        : []),
+      this.remember(await this.artifact('job_log', shipEvidencePath, 'text/markdown')),
     ];
     for (const artifact of artifactList) {
       if (artifact.kind === 'qa_report') {
@@ -1637,6 +1615,7 @@ export class JobRuntime {
         ship: gates,
       },
       decision:
+        failures.length === 0 &&
         gates.every((gate) => gate.status === 'pass') &&
         this.stages.every((stage) => stage.gates.every((gate) => gate.status === 'pass'))
           ? 'approved'
@@ -1730,7 +1709,7 @@ export class JobRuntime {
       return value ? { ...ref, ...value } : ref;
     };
     const trimGates = (gates: GateResult[]): GateResult[] =>
-      gates.slice(0, 12).map((gate) => ({
+      gates.map((gate) => ({
         ...gate,
         detail: gate.detail.slice(0, 600),
         evidence: gate.evidence.slice(0, 12).map((item) => item.slice(0, 200)),
@@ -1758,6 +1737,8 @@ export class JobRuntime {
           gates: trimGates((designReview.gates as GateResult[]) ?? []),
           findings: trimFindings((designReview.findings as Array<{ summary: string }>) ?? []),
         };
+        delete (reports.designReview as Record<string, unknown>).rawReviewerReport;
+        delete (reports.designReview as Record<string, unknown>).rawReviewerResponse;
       }
       const codeReview = reports.codeReview as Record<string, unknown> | undefined;
       if (codeReview) {
@@ -1766,6 +1747,8 @@ export class JobRuntime {
           gates: trimGates((codeReview.gates as GateResult[]) ?? []),
           findings: trimFindings((codeReview.findings as Array<{ summary: string }>) ?? []),
         };
+        delete (reports.codeReview as Record<string, unknown>).rawReviewerReport;
+        delete (reports.codeReview as Record<string, unknown>).rawReviewerResponse;
       }
       if (Array.isArray(reports.qaReports)) {
         reports.qaReports = trimQa(reports.qaReports);
