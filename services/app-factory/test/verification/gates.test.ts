@@ -190,3 +190,41 @@ describe('App Factory completion evidence binding', () => {
     expect(evaluation.reasons).toContain('webkit QA 报告未绑定可信 dist 摘要');
   });
 });
+
+describe('App Factory fail-closed release verification', () => {
+  it.each(['failed', 'blocked', 'cancelled'] as const)('rejects a %s completion even when its reports claim success', (status) => {
+    const result = evaluateCompletion({ ...completion([]), status }, input(criteria()));
+    expect(result.decision).toBe('rejected');
+    expect(result.reasons).toContain(`Runner 最终状态不是 succeeded：${status}`);
+  });
+
+  it('rejects contradictory duplicate gate IDs and unpassed extra gates', () => {
+    const stage = {
+      stage: 'design', decision: 'pass',
+      gates: [{ id: 'AF-05', status: 'fail' }, { id: 'AF-05', status: 'pass' }, { id: 'EXTRA', status: 'blocked' }],
+      evidence: [], artifacts: [], reports: {}, attempts: 1, reworkReasons: [],
+    } as unknown as RunnerStageResult;
+    const result = evaluateCompletion(completion([stage]), input(criteria()));
+    expect(result.reasons).toContain('design 阶段含重复门禁 ID');
+    expect(result.reasons).toContain('design 阶段存在未通过门禁 EXTRA: blocked');
+  });
+
+  it('requires the fixed system matrix in each browser report in addition to dynamic cases', () => {
+    const makeReport = (engine: 'chromium' | 'webkit') => ({
+      schemaVersion: 1, engine, browserVersion: 'test',
+      viewport: { width: 960, height: 680, deviceScaleFactor: 1 },
+      origin: 'http://127.0.0.1:43121/', version: '1.0.0', artifactSha256: distSha256,
+      startedAt: timestamp, finishedAt: timestamp,
+      results: [{ id: 'APP-01', title: 'Requested action', status: 'pass', durationMs: 1, detail: '' }],
+      passed: 1, failed: 0, skipped: 0, screenshots: [],
+    });
+    const stage = {
+      stage: 'ship', decision: 'pass', gates: [], evidence: [], artifacts: [],
+      reports: { qaReports: [makeReport('chromium'), makeReport('webkit')] }, attempts: 1, reworkReasons: [],
+    } as unknown as RunnerStageResult;
+    const result = evaluateCompletion(completion([stage]), input(criteria()));
+    expect(result.reasons).toContain('chromium 验收项 SYS-01 未通过');
+    expect(result.reasons).toContain('webkit 验收项 SYS-06 未通过');
+    expect(result.reasons).toContain('webkit 验收项 SDK-01 未通过');
+  });
+});

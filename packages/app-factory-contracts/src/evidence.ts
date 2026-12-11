@@ -294,7 +294,8 @@ export const QaReportSchema = z.object({
   artifactSha256: Sha256Schema,
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime(),
-  results: z.array(TestCaseResultSchema).min(1).max(45),
+  // Up to 40 dynamic criteria plus 8 fixed system/CSP/SDK cases.
+  results: z.array(TestCaseResultSchema).min(1).max(48),
   passed: z.number().int().min(0),
   failed: z.number().int().min(0),
   skipped: z.number().int().min(0),
