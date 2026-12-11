@@ -3,7 +3,10 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { validateDesign } from '../dist/validate.js';
+import { writeAcceptanceExample } from '../dist/engineering-pack.js';
+import { AcceptanceCriteriaSchema } from '../dist/types.js';
 
 const jobId = '11111111-1111-4111-8111-111111111111';
 const requirementSha256 = 'a'.repeat(64);
@@ -51,7 +54,7 @@ async function makeWorkspace(options = {}) {
   await mkdir(path.join(workspace, 'vendor/@swhi/system-ui/src'), { recursive: true });
   await writeFile(
     path.join(workspace, '.factory/plan.md'),
-    `# Plan\nREQ-01 covers the requested save behavior and maps to APP-01 acceptance. ${'The scenario is independently observable and has a bounded verification outcome. '.repeat(8)}`,
+    `# Plan\nREQ-01 covers the requested save behavior and maps to APP-01 acceptance. ${'The scenario is independently observable and has a bounded verification outcome. '.repeat(8)}${options.extraPlan ?? ''}`,
     'utf8'
   );
   await writeFile(
@@ -111,11 +114,11 @@ test('shared UI gate rejects a single-component EmptyState-only app (F-01)', asy
   const referencesRoot = path.resolve('../../..');
   const workspace = await makeWorkspace({
     appSource: [
-      "import { EmptyDescription, EmptyHeader, EmptyState, EmptyTitle } from '@swhi/system-ui';",
+      "import { EmptyState } from '@swhi/system-ui';",
       "export function App() {",
       "  useWorkspaceSession({ appTitle: 'Empty' });",
       "  return <main className=\"bg-background text-foreground text-body\"><EmptyState>",
-      "    <EmptyHeader><EmptyTitle>Nothing</EmptyTitle><EmptyDescription>No data</EmptyDescription></EmptyHeader>",
+      "    Nothing to display yet.",
       "  </EmptyState></main>;",
       "}",
     ].join('\n'),
@@ -153,5 +156,122 @@ test('shared UI gate rejects hand-written native controls', async () => {
     assert.match(uiGate?.detail ?? '', /手写了原生 <input>/);
   } finally {
     await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI counts public exports, not local aliases', async () => {
+  const referencesRoot = path.resolve('../../..');
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { Button, Button as Save, Button as Cancel } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      '  return <main className="bg-background text-foreground text-body"><Button>Go</Button><Save>Save</Save><Cancel>Cancel</Cancel></main>;',
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, referencesRoot);
+    const gate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /至少需要 3 个不同组件/);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('a legitimate aliased primary control counts as its public export', async () => {
+  const referencesRoot = path.resolve('../../..');
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { Button as Save, Card, CardTitle } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      '  return <main className="bg-background text-foreground text-body"><Card><CardTitle>Items</CardTitle><Save>Save</Save></Card></main>;',
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, referencesRoot);
+    const gate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'pass', gate?.detail);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI rejects a direct system-ui subpath import', async () => {
+  const workspace = await makeWorkspace();
+  try {
+    const file = path.join(workspace, 'src/App.tsx');
+    await writeFile(file, "import { Dialog } from '@swhi/system-ui/ui/dialog';\n" + await readFile(file, 'utf8'));
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /公共 barrel/);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('acceptance rejects a plan requirement with no mapped criterion', async () => {
+  const workspace = await makeWorkspace({ extraPlan: '\nREQ-02: Remove an item.' });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create and remove items' }, path.resolve('../../..'));
+    const gate = result.gates.find((gate) => gate.id === 'AC-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /REQ-02/);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('persistence requires an assertion after the last reload', async () => {
+  for (const afterReload of [false, true]) {
+    const assertion = { action: 'expectText', target: { by: 'testId', value: 'total' }, value: '1' };
+    const reload = { action: 'reload' };
+    const workspace = await makeWorkspace({ steps: afterReload ? [reload, assertion] : [assertion, reload] });
+    try {
+      const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: '刷新后保留数据' }, path.resolve('../../..'));
+      const gate = result.gates.find((gate) => gate.id === 'AC-02');
+      assert.equal(gate?.status, afterReload ? 'pass' : 'fail', gate?.detail);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  }
+});
+
+test('generated acceptance example satisfies the real runner schema', async () => {
+  const workspace = await makeWorkspace();
+  try {
+    await writeAcceptanceExample(workspace, { jobId, requirementSha256 });
+    const example = JSON.parse(await readFile(path.join(workspace, '.factory/acceptance-example.json'), 'utf8'));
+    const parsed = AcceptanceCriteriaSchema.safeParse(example);
+    assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('workspace verifier enforces persistence and plan coverage using host job context', async () => {
+  const assertion = { action: 'expectText', target: { by: 'testId', value: 'total' }, value: '1' };
+  const reload = { action: 'reload' };
+  const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+  for (const scenario of [
+    { steps: [assertion, reload], expected: 'persistence requires an assertion after reload' },
+    { steps: [reload, assertion], extraPlan: '\nREQ-02: Remove an item.', expected: 'plan requirement REQ-02 has no acceptance criterion' },
+    { steps: [reload, assertion], expected: null },
+  ]) {
+    const workspace = await makeWorkspace(scenario);
+    try {
+      await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({
+        jobId, requirementSha256, requiresPersistence: true,
+      }));
+      const result = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+      assert.equal(result.status, scenario.expected ? 1 : 0, result.stdout + result.stderr);
+      if (scenario.expected) assert.ok(result.stdout.includes(scenario.expected), result.stdout);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
   }
 });

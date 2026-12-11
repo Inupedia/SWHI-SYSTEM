@@ -315,6 +315,7 @@ export async function prepareWorkspace(
         officialOrigin: spec.officialOrigin,
         previewOrigin: spec.previewOrigin,
         requirementSha256: spec.requirementSha256,
+        requiresPersistence: /重新加载|刷新|关闭窗口|持久|保留/.test(spec.requirement),
         templateSha256: spec.templateSha256,
         inputs: {
           requirementSha256: spec.requirementSha256,
