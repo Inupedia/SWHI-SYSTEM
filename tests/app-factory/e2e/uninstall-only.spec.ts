@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openReleaseDetails } from './workspace-actions';
 const LOGIN=process.env.FACTORY_TEST_LOGIN??''; const PASSWORD=process.env.FACTORY_TEST_PASSWORD??'';
 test('uninstall calculator and revoke launchpad grant', async ({page}) => {
   await page.goto('/desktop'); await page.fill('#swhi-login-account',LOGIN); await page.fill('#swhi-login-password',PASSWORD); await page.click('button[type="submit"]');
@@ -7,7 +8,8 @@ test('uninstall calculator and revoke launchpad grant', async ({page}) => {
   const factory=page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
   await expect(factory.getByTestId('app-factory-shell')).toBeVisible({timeout:60000});
   await factory.getByTestId('factory-nav-apps').click();
-  await factory.getByRole('tab',{name:'版本与发布'}).click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
+  await openReleaseDetails(factory);
   await factory.getByRole('button',{name:'卸载'}).first().click();
   await factory.getByRole('button',{name:'确认'}).click();
   await expect(factory.getByText('已完成',{exact:true}).first()).toBeVisible({timeout:60000});

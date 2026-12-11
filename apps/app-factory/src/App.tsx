@@ -4,33 +4,21 @@ import {
   AppShell,
   AppShellNavGroup,
   AppShellNavItem,
-  AuthStatusBadge,
   Button,
-  EmptyState,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  SegmentedControl,
   Spinner,
 } from '@swhi/system-ui';
-import { Blocks, Layers, RefreshCw, Sparkles } from '@swhi/system-ui/icons';
+import { Blocks, Layers, Package, Sparkles } from '@swhi/system-ui/icons';
 import { createCreation, createRefinement, newIdempotencyKey } from './api';
 import { ErrorNotice } from './components/ErrorNotice';
 import { FactoryGate } from './features/auth/FactoryGate';
 import { useFactorySession } from './features/auth/useFactorySession';
 import { RequirementComposer } from './features/conversation/RequirementComposer';
-import { CreationDetail, type DetailTab } from './features/creations/CreationDetail';
+import { CreationDetail } from './features/creations/CreationDetail';
 import { CreationsList } from './features/creations/CreationsList';
 import { type FactoryRoute, type FactoryView } from './features/creations/routes';
 import { isActiveJobStatus } from './features/creations/status';
 import { useCreationDetail } from './features/creations/useCreationDetail';
 import { useCreations } from './features/creations/useCreations';
-
-const VIEW_OPTIONS = [
-  { value: 'create', label: '创建' },
-  { value: 'apps', label: '我的应用' },
-] as const;
 
 export function App() {
   const [view, setView] = useState<FactoryView>('create');
@@ -40,37 +28,27 @@ export function App() {
   const [createError, setCreateError] = useState<unknown | null>(null);
   const [refining, setRefining] = useState(false);
   const [refineError, setRefineError] = useState<unknown | null>(null);
-  const [detailTab, setDetailTab] = useState<DetailTab>('overview');
   const creatingRef = useRef(false);
+  const refiningRef = useRef(false);
+  const refineKeyRef = useRef<{ request: string; key: string } | null>(null);
   const createKeyRef = useRef<{ requirement: string; key: string } | null>(null);
-  const detailRef = useRef<HTMLElement | null>(null);
 
   const handleRoute = useCallback((route: FactoryRoute) => {
     setView(route.view);
-    if (route.creationId) {
-      setSelectedId(route.creationId);
-      setDetailTab('overview');
-    } else if (route.view === 'create') {
-      setSelectedId(null);
-    }
+    setSelectedId(route.creationId ?? null);
   }, []);
 
   const auth = useFactorySession({ onRoute: handleRoute });
   const authenticated = auth.status === 'authenticated';
   const list = useCreations(authenticated);
   const detail = useCreationDetail(selectedId, authenticated);
+  const selectedCreation = detail.creation?.id === selectedId ? detail.creation : null;
   const previousJobStatusRef = useRef<JobStatus | null>(null);
 
   const refreshDetailAndList = useCallback(() => {
     detail.refresh();
     void list.refresh();
   }, [detail.refresh, list.refresh]);
-
-  useEffect(() => {
-    if (!authenticated || view !== 'apps' || selectedId || list.loading) return;
-    const first = list.creations.at(0);
-    if (first) setSelectedId(first.id);
-  }, [authenticated, view, selectedId, list.loading, list.creations]);
 
   useEffect(() => {
     const current = detail.job?.status ?? null;
@@ -82,53 +60,46 @@ export function App() {
   }, [detail.job?.status, list.refresh]);
 
   useEffect(() => {
-    if (!selectedId || typeof window === 'undefined') return;
-    if (window.matchMedia('(max-width: 719px)').matches) {
-      detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [selectedId]);
-
-  useEffect(() => {
     if (!authenticated) return;
-    const base = detail.creation?.title ?? (view === 'create' ? '创建应用' : '我的应用');
+    const base = selectedCreation?.title ?? (view === 'create' ? '创建应用' : '我的应用');
     const title = `${base} · 应用工厂`;
     document.title = `${title} · InupediaOS`;
     void auth.client?.window.setTitle(title).catch(() => {});
-  }, [authenticated, auth.client, view, detail.creation?.title, detail.job?.status]);
+  }, [authenticated, auth.client, view, selectedCreation?.title, detail.job?.status]);
 
   const changeView = (next: FactoryView) => {
     setView(next);
-    if (next === 'create') setSelectedId(null);
+    setSelectedId(null);
+    if (next === 'apps') void list.refresh();
   };
 
   const selectCreation = (creationId: string) => {
+    setRefineError(null);
     setSelectedId(creationId);
     setView('apps');
-    setDetailTab('overview');
   };
 
   const handleRefine = async (
     feedback: string,
     baseVersionId: string
-  ): Promise<{ jobId: string }> => {
-    if (!selectedId || refining) throw new Error('当前没有可修改的应用');
+  ): Promise<void> => {
+    if (!selectedId || refiningRef.current) throw new Error('当前没有可修改的应用');
+    refiningRef.current = true;
+    const request = JSON.stringify([selectedId, baseVersionId, feedback]);
+    const key = refineKeyRef.current?.request === request ? refineKeyRef.current.key : newIdempotencyKey();
+    refineKeyRef.current = { request, key };
     setRefining(true);
     setRefineError(null);
     try {
-      const result = await createRefinement(
-        selectedId,
-        feedback,
-        baseVersionId,
-        newIdempotencyKey()
-      );
+      await createRefinement(selectedId, feedback, baseVersionId, key);
+      refineKeyRef.current = null;
       await list.refresh();
       detail.refresh();
-      setDetailTab('overview');
-      return result;
     } catch (caught) {
       setRefineError(caught);
       throw caught;
     } finally {
+      refiningRef.current = false;
       setRefining(false);
     }
   };
@@ -152,7 +123,6 @@ export function App() {
       setDraft('');
       setSelectedId(created.creationId);
       setView('apps');
-      setDetailTab('overview');
       await list.refresh();
     } catch (caught) {
       setCreateError(caught);
@@ -165,22 +135,6 @@ export function App() {
   if (auth.status !== 'authenticated') {
     return <FactoryGate status={auth.status} message={auth.message} onRetry={auth.retry} />;
   }
-
-  const emptyCopy =
-    view === 'create'
-      ? {
-          title: '从一个需求开始',
-          description: '在左侧描述应用目标、核心功能与验收方式，然后点击「创建应用」。',
-        }
-      : list.creations.length === 0
-        ? {
-            title: '还没有应用',
-            description: '先在「创建」中提交一个需求；任务开始后会在这里显示进度与版本。',
-          }
-        : {
-            title: '选择一个应用',
-            description: '从左侧列表选择应用，查看任务进度、试用与版本发布。',
-          };
 
   return (
     <AppShell
@@ -197,31 +151,48 @@ export function App() {
           : null
       }
       renderNavigation={(collapsed, closeMobile) => (
-        <AppShellNavGroup label="工作台" first collapsed={collapsed}>
-          <AppShellNavItem
-            icon={<Sparkles size={18} aria-hidden="true" />}
-            label="创建应用"
-            active={view === 'create'}
-            collapsed={collapsed}
-            onClick={() => {
-              changeView('create');
-              closeMobile?.();
-            }}
-            testId="factory-nav-create"
-          />
-          <AppShellNavItem
-            icon={<Layers size={18} aria-hidden="true" />}
-            label="我的应用"
-            active={view === 'apps'}
-            collapsed={collapsed}
-            count={list.creations.length}
-            onClick={() => {
-              changeView('apps');
-              closeMobile?.();
-            }}
-            testId="factory-nav-apps"
-          />
-        </AppShellNavGroup>
+        <>
+          <AppShellNavGroup label="工作台" first collapsed={collapsed}>
+            <AppShellNavItem
+              icon={<Sparkles size={18} aria-hidden="true" />}
+              label="创建应用"
+              active={view === 'create'}
+              collapsed={collapsed}
+              onClick={() => {
+                changeView('create');
+                closeMobile?.();
+              }}
+              testId="factory-nav-create"
+            />
+            <AppShellNavItem
+              icon={<Layers size={18} aria-hidden="true" />}
+              label="我的应用"
+              active={view === 'apps' && !selectedId}
+              collapsed={collapsed}
+              onClick={() => {
+                changeView('apps');
+                closeMobile?.();
+              }}
+              testId="factory-nav-apps"
+            />
+          </AppShellNavGroup>
+          {!collapsed && list.creations.length > 0 && (
+            <AppShellNavGroup label="最近创建">
+              {list.creations.slice(0, 6).map((creation) => (
+                <AppShellNavItem
+                  key={creation.id}
+                  icon={<Package size={16} aria-hidden="true" />}
+                  label={creation.title}
+                  active={selectedId === creation.id}
+                  onClick={() => {
+                    selectCreation(creation.id);
+                    closeMobile?.();
+                  }}
+                />
+              ))}
+            </AppShellNavGroup>
+          )}
+        </>
       )}
       breadcrumb={
         <div className="flex min-w-0 items-center gap-2 text-control">
@@ -230,175 +201,86 @@ export function App() {
             /
           </span>
           <span className="truncate font-medium text-foreground">
-            {detail.creation?.title ?? (view === 'create' ? '创建应用' : '我的应用')}
+            {selectedCreation?.title ?? (view === 'create' ? '创建应用' : '我的应用')}
           </span>
         </div>
       }
-      headerRight={
-        <>
-          <AuthStatusBadge label="SWHI 统一认证" tone="success" className="hidden sm:inline-flex" />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="刷新应用与详情"
-            onClick={refreshDetailAndList}
-            disabled={list.loading || detail.loading}
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={list.loading || detail.loading ? 'animate-spin' : undefined}
-            />
-          </Button>
-        </>
-      }
-      scrollStage={false}
       testId="app-factory-shell"
     >
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[720px]:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] min-[720px]:overflow-hidden">
-          <aside
-            aria-label="创建与我的应用"
-            className="border-b border-border bg-surface min-[720px]:min-h-0 min-[720px]:border-b-0 min-[720px]:border-r"
-          >
-            <div className="space-y-4 p-4 min-[720px]:h-full min-[720px]:overflow-y-auto">
-              <SegmentedControl<FactoryView>
-                value={view}
-                onValueChange={changeView}
-                options={VIEW_OPTIONS}
-                ariaLabel="切换应用工厂视图"
-                className="w-full"
-              />
-
-              {view === 'create' ? (
-                <>
-                  <RequirementComposer
-                    value={draft}
-                    onChange={(value) => {
-                      setDraft(value);
-                      if (createError) setCreateError(null);
-                    }}
-                    onSubmit={handleCreate}
-                    submitting={creating}
-                    error={createError}
-                  />
-                  <section aria-labelledby="factory-recent-heading" className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 id="factory-recent-heading" className="text-section-title font-semibold">
-                        最近创建
-                      </h2>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => void list.refresh()}
-                        disabled={list.loading}
-                      >
-                        <RefreshCw
-                          aria-hidden="true"
-                          className={list.loading ? 'animate-spin' : undefined}
-                        />
-                        刷新
-                      </Button>
-                    </div>
-                    <CreationsList
-                      creations={list.creations.slice(0, 6)}
-                      loading={list.loading}
-                      error={list.error}
-                      selectedId={selectedId}
-                      onSelect={selectCreation}
-                      onRefresh={() => void list.refresh()}
-                      emptyTitle="还没有创建记录"
-                      emptyDescription="提交一个需求后，应用工厂会开始设计、开发和验收。"
-                    />
-                  </section>
-                </>
-              ) : (
-                <section aria-labelledby="factory-my-apps-heading" className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 id="factory-my-apps-heading" className="text-section-title font-semibold">
-                      我的应用
-                    </h2>
-                    <span className="text-supporting text-muted-foreground">
-                      {list.creations.length} 个
-                    </span>
-                  </div>
-                  <CreationsList
-                    creations={list.creations}
-                    loading={list.loading}
-                    error={list.error}
-                    selectedId={selectedId}
-                    onSelect={selectCreation}
-                    onRefresh={() => void list.refresh()}
-                  />
-                </section>
-              )}
+      <div key={selectedId ?? view} className="min-w-0">
+        {selectedId ? (
+          !selectedCreation && (detail.loading || !detail.error) ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 p-6 text-control text-muted-foreground"
+            >
+              <Spinner aria-hidden="true" />
+              正在加载应用详情…
             </div>
-          </aside>
-
-          <section
-            ref={detailRef}
-            id="factory-detail"
-            aria-label="应用详情"
-            className="min-w-0 scroll-mt-14 min-[720px]:min-h-0 min-[720px]:overflow-y-auto"
-          >
-            {selectedId ? (
-              detail.loading && !detail.creation ? (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="flex items-center gap-2 p-6 text-control text-muted-foreground"
-                >
-                  <Spinner aria-hidden="true" />
-                  正在加载应用详情…
-                </div>
-              ) : detail.creation ? (
-                <CreationDetail
-                  creation={detail.creation}
-                  job={detail.job}
-                  events={detail.events}
-                  loading={detail.loading}
-                  error={detail.error}
-                  pollError={detail.pollError}
-                  cancelling={detail.cancelling}
-                  cancelError={detail.cancelError}
-                  tab={detailTab}
-                  onTabChange={setDetailTab}
-                  onRefresh={refreshDetailAndList}
-                  onCancel={detail.cancel}
-                  client={auth.client}
-                  onRefine={handleRefine}
-                  refining={refining}
-                  refineError={refineError}
-                />
-              ) : (
-                <div className="p-4">
-                  <ErrorNotice
-                    title="无法加载应用详情"
-                    error={detail.error ?? new Error('应用详情暂不可用，请刷新后重试。')}
-                    onRetry={refreshDetailAndList}
-                  />
-                </div>
-              )
-            ) : (
-              <div className="flex items-center justify-center p-6 min-[720px]:h-full">
-                <EmptyState className="max-w-md border border-dashed border-border bg-surface-secondary/40">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      {view === 'create' ? (
-                        <Sparkles aria-hidden="true" />
-                      ) : (
-                        <Layers aria-hidden="true" />
-                      )}
-                    </EmptyMedia>
-                    <EmptyTitle>{emptyCopy.title}</EmptyTitle>
-                    <EmptyDescription>{emptyCopy.description}</EmptyDescription>
-                  </EmptyHeader>
-                </EmptyState>
-              </div>
-            )}
+          ) : selectedCreation ? (
+            <CreationDetail
+              creation={selectedCreation}
+              job={detail.job}
+              events={detail.events}
+              error={detail.error}
+              pollError={detail.pollError}
+              cancelling={detail.cancelling}
+              cancelError={detail.cancelError}
+              onRefresh={refreshDetailAndList}
+              onCancel={detail.cancel}
+              client={auth.client}
+              onRefine={handleRefine}
+              refining={refining}
+              refineError={refineError}
+              onRefineChange={() => setRefineError(null)}
+            />
+          ) : (
+            <div className="p-4">
+              <ErrorNotice
+                title="无法加载应用详情"
+                error={detail.error ?? new Error('应用详情暂不可用，请刷新后重试。')}
+                onRetry={refreshDetailAndList}
+              />
+            </div>
+          )
+        ) : view === 'create' ? (
+          <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-12 sm:px-8 sm:py-20">
+            <header className="space-y-2">
+              <h1 className="text-page-title font-semibold">今天想创建什么应用？</h1>
+              <p className="text-body text-muted-foreground">
+                描述你想解决的问题，应用工厂会把想法做成可试用的应用。
+              </p>
+            </header>
+            <RequirementComposer
+              value={draft}
+              onChange={(value) => {
+                setDraft(value);
+                setCreateError(null);
+              }}
+              onSubmit={handleCreate}
+              submitting={creating}
+              error={createError}
+            />
           </section>
-        </div>
+        ) : (
+          <section aria-labelledby="factory-my-apps-heading" className="mx-auto max-w-5xl space-y-5 p-4 sm:p-8">
+            <header className="flex flex-wrap items-center justify-between gap-3">
+              <h1 id="factory-my-apps-heading" className="text-page-title font-semibold">我的应用</h1>
+              <Button type="button" variant="outline" onClick={() => changeView('create')}>
+                <Sparkles aria-hidden="true" />
+                创建应用
+              </Button>
+            </header>
+            <CreationsList
+              creations={list.creations}
+              loading={list.loading}
+              error={list.error}
+              onSelect={selectCreation}
+              onRefresh={() => void list.refresh()}
+            />
+          </section>
+        )}
       </div>
     </AppShell>
   );

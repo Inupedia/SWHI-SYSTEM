@@ -1,5 +1,16 @@
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  DEFAULT_MAX_IMAGE_BYTES,
+  DEFAULT_MAX_IMAGES_PER_MESSAGE,
+  DEFAULT_MAX_MESSAGE_IMAGE_BYTES,
+  DEFAULT_MAX_IMAGE_PIXELS,
+  DEFAULT_MAX_IMAGE_DIMENSION,
+  DEFAULT_NORMALIZED_IMAGE_MAX_PIXELS,
+  DEFAULT_NORMALIZED_IMAGE_MAX_DIMENSION,
+  DEFAULT_NORMALIZED_IMAGE_MAX_BYTES,
+  saveImageFile,
+} from '@deepseek-ai/dsh-attachment-local';
 import { runAgent, type AgentUsage, type RunAgentOptions } from './dsh.js';
 import { hashFile, writeJson } from './workspace.js';
 import { visualReviewPrompt } from './prompts.js';
@@ -14,9 +25,8 @@ export interface VisualScreenshotInput {
 }
 
 export interface VisualReviewOptions {
-  dshHome: string;
-  patchPath: string;
-  workspace: string;
+  sandboxRoot: string;
+  skillsRoot: string;
   model: string;
   apiKey: string;
   provider: string;
@@ -25,8 +35,6 @@ export interface VisualReviewOptions {
   artifactDir: string;
   screenshots: VisualScreenshotInput[];
   signal: AbortSignal;
-  /** Optional isolated Landlock write roots for this review session. */
-  rwPaths?: string[];
   /** The host records every provider request in the same live Job budget. */
   onNotification?: RunAgentOptions['onNotification'];
   onHarness?: RunAgentOptions['onHarness'];
@@ -121,53 +129,81 @@ export async function runVisualReview(
     options.screenshots
       .map((shot) => `- id=${shot.id} theme=${shot.theme} viewport=${shot.viewport} scale=${shot.scale}`)
       .join('\n');
-  const blocks: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' }> = [
-    {
-      type: 'text',
-      text: visualPrompt,
-    },
-  ];
-  for (const shot of options.screenshots.slice(0, 12)) {
-    const bytes = await readFile(path.join(options.artifactDir, shot.relativePath));
-    blocks.push({
-      type: 'image',
-      data: bytes.toString('base64'),
-      mimeType: 'image/png',
-    });
-  }
-
-  const reviewHome = options.dshHome;
-  await rm(reviewHome, { recursive: true, force: true });
+  const { sandboxRoot } = options;
+  const reviewHome = path.join(sandboxRoot, 'session');
+  const workspace = path.join(sandboxRoot, 'workspace');
+  await rm(sandboxRoot, { recursive: true, force: true });
   await mkdir(path.join(reviewHome, 'tmp'), { recursive: true });
-  const prompt = `Load the swhi-review skill through the skill tool and apply its independent, read-only evidence rules to this screenshot-only visual review. Do not inspect or change application files; assess only the real screenshots supplied below.\n\n${visualPrompt}`;
+  await mkdir(workspace);
+  const patchPath = path.join(sandboxRoot, 'review.patch.yml');
+  await writeFile(patchPath, [
+    '- id: skill-filesystem',
+    '  config:',
+    '    customSkillDirs:',
+    `      - ${JSON.stringify(options.skillsRoot)}`,
+    '    watch: false',
+    ...[
+      'tool-bash', 'tool-pwsh', 'tool-fs', 'tool-fs-search', 'tool-jobs',
+      'tool-working-directory', 'tool-web', 'tool-workflow', 'tool-agent-team',
+      'tool-subagent', 'tool-subagent-fork', 'tool-subagent-control',
+      'schedule', 'tool-schedule', 'tool-ask-user',
+    ].flatMap((id) => [`- id: ${id}`, '  disabled: true']),
+    '',
+  ].join('\n'), 'utf8');
+  const isolation = {
+    workspace,
+    jobHome: reviewHome,
+    rwPaths: [reviewHome, workspace],
+    roPaths: [patchPath, options.skillsRoot],
+  };
+  // Inline SDK uploads fsync every ancestor of DSH_HOME. Admit the trusted QA
+  // screenshots in the host and pass durable references across the boundary.
+  const images: Exclude<RunAgentOptions['input'], string> = [];
+  for (const shot of options.screenshots) {
+    options.signal.throwIfAborted();
+    const data = await readFile(path.join(options.artifactDir, shot.relativePath));
+    const attachment = await saveImageFile(
+      path.join(reviewHome, 'attachments', 'v1'),
+      { data, mediaType: 'image/png', name: shot.id },
+      {
+        maxImageBytes: DEFAULT_MAX_IMAGE_BYTES,
+        maxImagesPerMessage: DEFAULT_MAX_IMAGES_PER_MESSAGE,
+        maxMessageImageBytes: DEFAULT_MAX_MESSAGE_IMAGE_BYTES,
+        maxImagePixels: DEFAULT_MAX_IMAGE_PIXELS,
+        maxImageDimension: DEFAULT_MAX_IMAGE_DIMENSION,
+        mediaTypes: ['image/png'],
+      },
+      {
+        maxPixels: DEFAULT_NORMALIZED_IMAGE_MAX_PIXELS,
+        maxDimension: DEFAULT_NORMALIZED_IMAGE_MAX_DIMENSION,
+        maxBytes: DEFAULT_NORMALIZED_IMAGE_MAX_BYTES,
+      },
+    );
+    images.push({ type: 'image', attachment });
+  }
+  const prompt = `Load the swhi-review skill through the skill tool and apply its independent, read-only evidence rules to this screenshot-only visual review. Call the skill once. Review the attached images directly and return the requested JSON after reviewing them. The image order follows the screenshot IDs below.\n\n${visualPrompt}`;
   const usage = EMPTY_USAGE();
   const run = await runAgent({
-    dshHome: options.dshHome,
-    workspace: options.workspace,
-    patchPath: options.patchPath,
+    dshHome: reviewHome,
+    patchPath,
     provider: options.provider,
     model: options.model,
     apiKey: options.apiKey,
-    input: [{ type: 'text', text: prompt }, ...blocks.slice(1)],
+    input: [{ type: 'text', text: prompt }, ...images],
     maxTokens: 8_192,
     timeoutMs: 300_000,
     signal: options.signal,
     onNotification: options.onNotification,
     onHarness: options.onHarness,
-    jobHome: reviewHome,
-    rwPaths: options.rwPaths ?? [reviewHome],
-    // The SDK profile boot walks to the filesystem root; the visual reviewer is
-    // screenshot-only and has no product/source write intent.
-    roPaths: ['/', options.workspace, options.artifactDir],
+    ...isolation,
   });
   mergeUsage(usage, run.usage);
   let parsed = parseReviewJson(run.finalResponse);
   const skills = new Set(run.usage.skillsUsed);
   if (!parsed) {
     const retry = await runAgent({
-      dshHome: options.dshHome,
-      workspace: options.workspace,
-      patchPath: options.patchPath,
+      dshHome: reviewHome,
+      patchPath,
       provider: options.provider,
       model: options.model,
       apiKey: options.apiKey,
@@ -179,9 +215,7 @@ export async function runVisualReview(
       signal: options.signal,
       onNotification: options.onNotification,
       onHarness: options.onHarness,
-      jobHome: reviewHome,
-      rwPaths: options.rwPaths ?? [reviewHome],
-      roPaths: ['/', options.workspace, options.artifactDir],
+      ...isolation,
     });
     mergeUsage(usage, retry.usage);
     retry.usage.skillsUsed.forEach((skill) => skills.add(skill));

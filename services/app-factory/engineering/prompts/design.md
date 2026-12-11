@@ -35,22 +35,27 @@ The workspace already contains `.factory/ENGINEERING.md` (the single mandatory e
    `vendor/`, `docs/`, `theme.css`, or directory listings, and do NOT run `bash`/`sed`/`grep` to
    inspect them. If a prop is still unclear, use the standard shadcn API from the cheatsheet and let
    typecheck catch it.
+Choose the smallest engineering depth that still covers the frozen request. For a small
+stateless utility, keep the plan and rationale brief and write one criterion per distinct
+observable outcome. When state, persistence, permissions, failure recovery, or numerical
+risk is present, cover those risks explicitly. The workflow and trusted QA gates apply to
+every app.
+
 3. **Write all five required artifacts before any further tool call.** Do not explore after the four
    reads:
    - `.factory/plan.md`: `REQ-01`, `REQ-02`, … covering every distinct user need, flows, state,
      persistence/recovery, architecture, window/accessibility, and an acceptance mapping.
    - `.factory/acceptance-criteria.json`: strict schema v2 JSON bound to `jobId` and
-     `requirementSha256` from `.factory/job-context.json`. 6–15 unique criteria (max 20), every
+     `requirementSha256` from `.factory/job-context.json`. Use up to 20 unique criteria with every
      `REQ-*` covered, and **every criterion has at least one assertion step**.
    - `.factory/design-decisions.md`: real layout, keyboard/focus, accessible names, tokens, theme
      dimensions, persistence decision, and Build risks.
    - `src/App.tsx` and `src/index.css`: a runnable React UI using the `useWorkspaceSession` binding and
-     at least 3 distinct public `@swhi/system-ui` components, including a primary control
-     (`Button`/`Input`/`Select`/`Checkbox`/`Switch`/…). Never hand-write native
+     public `@swhi/system-ui` components for applicable controls and surfaces. Never hand-write native
      `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>`.
      Build continues in these exact files; do not create another prototype.
 4. Run `node .factory/verify.mjs --design` once. It validates the contract and the deterministic UI rules
-   (3+ public components, no hand-written native controls, semantic tokens, theme binding). Fix only the
+   (public component reuse, no hand-written native controls, semantic tokens, theme binding). Fix only the
    issues it reports, rerun once, then STOP. Do not run builds or tests in Design. A Design phase that
    spends more than 10 tool calls before writing the artifacts is failing the context budget.
 

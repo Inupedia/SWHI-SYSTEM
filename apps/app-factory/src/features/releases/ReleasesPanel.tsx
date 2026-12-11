@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type {
   OperationError,
   ReleaseOperation,
@@ -12,18 +12,12 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  EmptyState,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
   Spinner,
 } from '@swhi/system-ui';
 import { AlertTriangle, Download, Info, RotateCcw, Trash2 } from '@swhi/system-ui/icons';
@@ -96,10 +90,12 @@ export function ReleasesPanel({
   creation,
   client,
   onRefresh,
+  preview,
 }: {
   creation: FactoryCreationDetail;
   client: WorkspaceClient | null;
   onRefresh: () => void;
+  preview: ReactNode;
 }) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown | null>(null);
@@ -203,6 +199,9 @@ export function ReleasesPanel({
   const orderedVersions = [...creation.versions].sort(
     (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
   );
+  const candidate = orderedVersions.find(
+    (version) => version.status === 'approved' && version.version !== creation.installedVersion
+  );
   const disabled = operationActive || busyKey !== null;
   const confirmTitle =
     confirmAction?.kind === 'uninstall' ? '卸载这个应用？' : '回滚到此版本？';
@@ -212,167 +211,122 @@ export function ReleasesPanel({
       : '回滚会让应用引用旧的已验收版本，并产生新的目录 revision；当前数据需保持兼容。';
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="p-4 pb-0">
-          <CardTitle className="text-section-title">版本与发布</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 p-4">
-          <dl className="grid grid-cols-1 gap-2 text-control sm:grid-cols-3">
-            <div>
-              <dt className="text-supporting text-muted-foreground">应用状态</dt>
-              <dd className="font-medium">{creation.state === 'active' ? '正常' : '已卸载'}</dd>
-            </div>
-            <div>
-              <dt className="text-supporting text-muted-foreground">已安装版本</dt>
-              <dd className="font-medium">{creation.installedVersion ?? '未安装'}</dd>
-            </div>
-            <div>
-              <dt className="text-supporting text-muted-foreground">目录版本</dt>
-              <dd className="font-medium">{expectedRevision}</dd>
-            </div>
-          </dl>
-          {fallbackRevision && (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-start gap-3">
+        {preview}
+        {candidate && (
+          <Button type="button" disabled={disabled} onClick={() => void runInstall(candidate)}>
+            {busyKey === `install:${candidate.id}` ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
+            {creation.installedVersion ? '更新到此版本' : '安装此版本'}
+            <span className="text-supporting opacity-85">v{candidate.version}</span>
+          </Button>
+        )}
+        {creation.installedVersion && (
+          <span className="self-center text-supporting text-muted-foreground">
+            已安装 v{creation.installedVersion}
+          </span>
+        )}
+      </div>
+
+      {actionError ? (
+        <ErrorNotice
+          title="发布操作未提交"
+          error={actionError}
+          onRetry={onRefresh}
+          retryLabel="刷新应用详情"
+        />
+      ) : null}
+
+      {catalogNotice && (
+        <Alert variant="info">
+          <Info aria-hidden="true" />
+          <AlertDescription>{catalogNotice}</AlertDescription>
+        </Alert>
+      )}
+      {operationActive && !operation && (
+        <p role="status" aria-live="polite" className="flex items-center gap-2 text-control text-muted-foreground">
+          <Spinner aria-hidden="true" />
+          正在启动发布操作…
+        </p>
+      )}
+
+      {operation && (
+        <div className="space-y-2" aria-live="polite">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-control font-medium">
+              {operationKindLabel(operation.kind)}
+              {operation.version ? ` v${operation.version}` : ''}
+            </span>
+            <StatusPill tone={operationStatusTone(operation.status)}>
+              {operationStatusLabel(operation.status)}
+            </StatusPill>
+            {operationActive && <Spinner aria-label="发布操作进行中" className="size-3.5" />}
+          </div>
+          {operation.message && (
+            <p className="factory-text text-control text-muted-foreground">{operation.message}</p>
+          )}
+          <p className="text-supporting text-muted-foreground">
+            更新于 {formatDateTime(operation.updatedAt)}
+          </p>
+          {operationActive && (
             <p className="text-supporting text-muted-foreground">
-              应用目录 revision 尚未返回；首次安装按 0 提交，如提示冲突请刷新应用详情后重试。
+              可关闭页面稍后回来查看；操作完成前请勿重复提交。
             </p>
           )}
-
-          {creation.state === 'active' && creation.installedVersion ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
-              <div>
-                <p className="text-control font-medium">卸载应用</p>
-                <p className="text-supporting text-muted-foreground">
-                  从 Launchpad 移除并撤销启动授权，保留版本记录。
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={disabled}
-                onClick={() => setConfirmAction({ kind: 'uninstall' })}
-              >
-                {busyKey === 'uninstall' ? <Spinner aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
-                卸载
-              </Button>
-            </div>
-          ) : (
-            <p className="text-supporting text-muted-foreground">
-              安装后可从 Launchpad 独立启动；卸载会撤销授权并保留版本证据。
-            </p>
-          )}
-
-          {actionError ? (
-            <ErrorNotice
-              title="发布操作未提交"
-              error={actionError}
-              onRetry={onRefresh}
-              retryLabel="刷新应用详情"
-            />
-          ) : null}
-
-          {catalogNotice && (
-            <Alert variant="info">
-              <Info aria-hidden="true" />
-              <AlertDescription>{catalogNotice}</AlertDescription>
+          {operation.error && (
+            <Alert variant={operation.status === 'blocked' ? 'warning' : 'destructive'}>
+              <AlertTriangle aria-hidden="true" />
+              <AlertTitle>{operation.error.message}</AlertTitle>
+              <AlertDescription>
+                <p>{operationAdvice(operation.error)}</p>
+                <p className="mt-1 font-mono text-supporting">错误码：{operation.error.code}</p>
+                {operation.error.retryable && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="mt-2"
+                    onClick={onRefresh}
+                  >
+                    刷新应用详情
+                  </Button>
+                )}
+              </AlertDescription>
             </Alert>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      )}
 
-      <Card>
-        <CardHeader className="p-4 pb-0">
-          <CardTitle className="text-section-title">最近操作</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 p-4">
-          {!operation && !operationActive && (
-            <p className="text-control text-muted-foreground">
-              尚无发布操作。安装、回滚和卸载会在此显示实时状态；本视图只保留最近一次操作。
-            </p>
+      {operationError && (
+        <ErrorNotice
+          title="无法更新发布操作状态"
+          error={operationError}
+          onRetry={refreshOperation}
+          retryLabel="重新检查"
+        />
+      )}
+      {orderedVersions.length > 0 && (
+        <details className="space-y-3">
+          <summary className="cursor-pointer text-control font-medium">版本与发布</summary>
+          <p className="text-supporting text-muted-foreground">
+            {fallbackRevision ? '目录版本暂不可用' : `目录版本 ${expectedRevision}`}
+          </p>
+          {creation.state === 'active' && creation.installedVersion && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              onClick={() => setConfirmAction({ kind: 'uninstall' })}
+            >
+              {busyKey === 'uninstall' ? <Spinner aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+              卸载
+            </Button>
           )}
-
-          {operationActive && !operation && (
-            <p role="status" aria-live="polite" className="flex items-center gap-2 text-control text-muted-foreground">
-              <Spinner aria-hidden="true" />
-              正在启动发布操作…
-            </p>
-          )}
-
-          {operation && (
-            <div className="space-y-2" aria-live="polite">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-control font-medium">
-                  {operationKindLabel(operation.kind)}
-                  {operation.version ? ` v${operation.version}` : ''}
-                </span>
-                <StatusPill tone={operationStatusTone(operation.status)}>
-                  {operationStatusLabel(operation.status)}
-                </StatusPill>
-                {operationActive && <Spinner aria-label="发布操作进行中" className="size-3.5" />}
-              </div>
-              {operation.message && (
-                <p className="factory-text text-control text-muted-foreground">{operation.message}</p>
-              )}
-              <p className="text-supporting text-muted-foreground">
-                更新于 {formatDateTime(operation.updatedAt)}
-              </p>
-              {operationActive && (
-                <p className="text-supporting text-muted-foreground">
-                  可关闭页面稍后回来查看；操作完成前请勿重复提交。
-                </p>
-              )}
-              {operation.error && (
-                <Alert variant={operation.status === 'blocked' ? 'warning' : 'destructive'}>
-                  <AlertTriangle aria-hidden="true" />
-                  <AlertTitle>{operation.error.message}</AlertTitle>
-                  <AlertDescription>
-                    <p>{operationAdvice(operation.error)}</p>
-                    <p className="mt-1 font-mono text-supporting">错误码：{operation.error.code}</p>
-                    {operation.error.retryable && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="mt-2"
-                        onClick={onRefresh}
-                      >
-                        刷新应用详情
-                      </Button>
-                    )}
-                  </AlertDescription>
-                </Alert>
-              )}
-            </div>
-          )}
-
-          {operationError && (
-            <ErrorNotice
-              title="无法更新发布操作状态"
-              error={operationError}
-              onRetry={refreshOperation}
-              retryLabel="重新检查"
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      <section aria-labelledby="factory-versions-heading" className="space-y-2">
-        <h3 id="factory-versions-heading" className="text-section-title font-semibold">
-          版本
-        </h3>
-        {orderedVersions.length === 0 ? (
-          <EmptyState className="border border-dashed border-border bg-surface-secondary/50 p-6">
-            <EmptyHeader>
-              <EmptyTitle>还没有版本</EmptyTitle>
-              <EmptyDescription>任务完成 Ship 验收后会生成可安装的候选版本。</EmptyDescription>
-            </EmptyHeader>
-          </EmptyState>
-        ) : (
           <ul className="space-y-2">
             {orderedVersions.map((version) => {
               const isInstalled = version.version === creation.installedVersion;
-              const canInstall = version.status === 'approved' && !isInstalled;
+              const canInstall = version.status === 'approved' && !isInstalled && version.id !== candidate?.id;
               const canRollback =
                 version.rollbackEligible &&
                 !isInstalled &&
@@ -439,8 +393,8 @@ export function ReleasesPanel({
               );
             })}
           </ul>
-        )}
-      </section>
+        </details>
+      )}
 
       <Dialog
         open={confirmAction !== null}

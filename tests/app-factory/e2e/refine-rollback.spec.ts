@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { openReleaseDetails } from './workspace-actions';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -44,6 +45,7 @@ test.describe('App Factory refine/update/rollback', () => {
     await login(page);
     let factory = await openFactory(page);
     await factory.getByTestId('factory-nav-apps').click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
     await waitSucceeded(factory);
 
     const previousJobId = await factory.getByTestId('creation-status').getAttribute('data-job-id');
@@ -59,7 +61,7 @@ test.describe('App Factory refine/update/rollback', () => {
     await page.screenshot({ path: path.join(SHOTS, '10-refined-candidate.png') });
 
     // Install the refined version through the Publisher.
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await openReleaseDetails(factory);
     const update = factory.getByRole('button', { name: '更新到此版本' }).first();
     await expect(update).toBeVisible({ timeout: 30_000 });
     await update.click();
@@ -84,7 +86,8 @@ test.describe('App Factory refine/update/rollback', () => {
     // Roll back to the first installed version.
     factory = await openFactory(page);
     await factory.getByTestId('factory-nav-apps').click();
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
+    await openReleaseDetails(factory);
     const rollback = factory.getByRole('button', { name: '回滚到此版本' }).first();
     await expect(rollback).toBeVisible({ timeout: 30_000 });
     await rollback.click();
@@ -97,7 +100,8 @@ test.describe('App Factory refine/update/rollback', () => {
     // Uninstall and verify revocation.
     factory = await openFactory(page);
     await factory.getByTestId('factory-nav-apps').click();
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
+    await openReleaseDetails(factory);
     await factory.getByRole('button', { name: '卸载' }).first().click();
     const confirmUninstall = factory.getByRole('button', { name: '确认' });
     if (await confirmUninstall.count()) await confirmUninstall.click();

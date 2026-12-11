@@ -11,7 +11,8 @@ test('preview debug', async ({page}) => {
   const factory=page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
   await expect(factory.getByTestId('app-factory-shell')).toBeVisible({timeout:60000});
   await factory.getByTestId('factory-nav-apps').click();
-  await factory.getByRole('tab',{name:'试用'}).click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
+
   await factory.getByRole('button',{name:'在系统窗口中试用'}).click();
   await page.waitForTimeout(14000);
   for (const f of page.frames()) console.log('FRAMEURL',f.url());

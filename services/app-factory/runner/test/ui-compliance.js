@@ -110,24 +110,23 @@ test('shared UI gate rejects a keyword-only design document', async () => {
   }
 });
 
-test('shared UI gate rejects a single-component EmptyState-only app (F-01)', async () => {
-  const referencesRoot = path.resolve('../../..');
+test('shared UI accepts a read-only screen with one public component', async () => {
   const workspace = await makeWorkspace({
     appSource: [
       "import { EmptyState } from '@swhi/system-ui';",
       "export function App() {",
-      "  useWorkspaceSession({ appTitle: 'Empty' });",
-      "  return <main className=\"bg-background text-foreground text-body\"><EmptyState>",
-      "    Nothing to display yet.",
-      "  </EmptyState></main>;",
+      "  useWorkspaceSession({ appTitle: 'Read-only report' });",
+      '  return <main className="bg-background text-foreground text-body">',
+      '    <h1 className="text-page-title">Read-only report</h1>',
+      '    <EmptyState>No entries</EmptyState></main>;',
       "}",
     ].join('\n'),
+    steps: [{ action: 'expectText', target: { by: 'role', role: 'heading', name: 'Read-only report' }, value: 'Read-only report' }],
   });
   try {
-    const result = await validateDesign(workspace, { jobId, requirementSha256 }, referencesRoot);
-    const uiGate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
-    assert.equal(uiGate?.status, 'fail');
-    assert.match(uiGate?.detail ?? '', /至少需要 3 个不同组件/);
+    const result = await validateDesign(workspace, { jobId, requirementSha256 }, path.resolve('../../..'));
+    const gate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'pass', gate?.detail);
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
@@ -159,7 +158,7 @@ test('shared UI gate rejects hand-written native controls', async () => {
   }
 });
 
-test('shared UI counts public exports, not local aliases', async () => {
+test('shared UI accepts repeated legitimate aliases without a component quota', async () => {
   const referencesRoot = path.resolve('../../..');
   const workspace = await makeWorkspace({
     appSource: [
@@ -173,8 +172,7 @@ test('shared UI counts public exports, not local aliases', async () => {
   try {
     const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, referencesRoot);
     const gate = result.gates.find((gate) => gate.id === 'SYS-UI-01');
-    assert.equal(gate?.status, 'fail');
-    assert.match(gate?.detail ?? '', /至少需要 3 个不同组件/);
+    assert.equal(gate?.status, 'pass', gate?.detail);
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }

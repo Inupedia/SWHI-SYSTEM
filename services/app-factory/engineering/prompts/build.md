@@ -35,7 +35,7 @@ request, stop and report the problem without changing acceptance criteria.
   security policy, and capabilities in `app.manifest.json`. The formal manifest entry is
   `<official-origin>/__gw/app/`; appearance uses `support: "full"`, `tokenVersion: 1`,
   `supportedModes: ["light", "dark"]`, and `supportsDensity: true` (there is no `themes` field).
-- Use at least 3 distinct public `@swhi/system-ui` components including a primary control. Never
+- Use public `@swhi/system-ui` components wherever an equivalent exists. Never
   hand-write `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>`.
 - Use only approved dependencies and semantic SWHI tokens/classes; never hardcode colours or redefine
   global theme variables.

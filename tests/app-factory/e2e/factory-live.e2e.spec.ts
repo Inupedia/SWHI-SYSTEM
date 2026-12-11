@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { openReleaseDetails } from './workspace-actions';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -110,7 +111,7 @@ test.describe('App Factory live acceptance', () => {
     await page.screenshot({ path: path.join(SHOTS, '04-job-succeeded.png') });
 
     // 3. Trial the real candidate in an independent System window.
-    await factory.getByRole('tab', { name: '试用' }).click();
+
     const openPreview = factory.getByRole('button', { name: '在系统窗口中试用' });
     await expect(openPreview).toBeVisible({ timeout: 30_000 });
     await openPreview.click();
@@ -132,7 +133,7 @@ test.describe('App Factory live acceptance', () => {
     await expect(page.locator(previewIframeSelector)).toHaveCount(0, { timeout: 15_000 });
 
     // 4. Install through the trusted Publisher, then close Factory.
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await openReleaseDetails(factory);
     const install = factory.getByRole('button', { name: /安装此版本|更新到此版本/ }).first();
     await expect(install).toBeVisible({ timeout: 20_000 });
     await install.click();
@@ -175,6 +176,7 @@ test.describe('App Factory live acceptance', () => {
     await page.getByTestId('launchpad-app-factory.workspace').click();
     await expect(factory.getByTestId('app-factory-shell')).toBeVisible({ timeout: 30_000 });
     await factory.getByTestId('factory-nav-apps').click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
     const feedback = factory.getByLabel('修改需求');
     await expect(feedback).toBeVisible({ timeout: 20_000 });
     await feedback.fill('请增加阶乘功能（5! = 120），并保留现有计算、历史与主题行为；通过你们自己的测试。');
@@ -182,7 +184,7 @@ test.describe('App Factory live acceptance', () => {
     await waitForJobTerminal(factory);
     await page.screenshot({ path: path.join(SHOTS, '10-refined-candidate.png') });
 
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await openReleaseDetails(factory);
     const update = factory.getByRole('button', { name: '更新到此版本' }).first();
     await expect(update).toBeVisible({ timeout: 30_000 });
     await update.click();
@@ -195,7 +197,8 @@ test.describe('App Factory live acceptance', () => {
     await page.getByTestId('launchpad-app-factory.workspace').click();
     await expect(factory.getByTestId('app-factory-shell')).toBeVisible({ timeout: 30_000 });
     await factory.getByTestId('factory-nav-apps').click();
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
+    await openReleaseDetails(factory);
     const rollback = factory.getByRole('button', { name: '回滚到此版本' }).first();
     await expect(rollback).toBeVisible({ timeout: 30_000 });
     await rollback.click();

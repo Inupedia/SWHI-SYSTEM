@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { openReleaseDetails } from './workspace-actions';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -38,13 +39,14 @@ test.describe('App Factory post-generation acceptance', () => {
     const factory = page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
     await expect(factory.getByTestId('app-factory-shell')).toBeVisible({ timeout: 60_000 });
     await factory.getByTestId('factory-nav-apps').click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
     await expect(factory.getByTestId('creation-status')).toBeVisible({ timeout: 20_000 });
     await expect(factory.getByTestId('creation-status')).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
     await page.screenshot({ path: path.join(SHOTS, '04-job-succeeded.png') });
 
     // Preview was validated separately (05-preview-debug.png); proceed to install.
     // Install through the trusted Publisher.
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await openReleaseDetails(factory);
     // Make the test idempotent when the candidate is already installed.
     const alreadyInstalled = factory.getByRole('button', { name: '卸载' }).first();
     if (await alreadyInstalled.count()) {
@@ -53,7 +55,7 @@ test.describe('App Factory post-generation acceptance', () => {
         const confirm = factory.getByRole('button', { name: '确认' });
         if (await confirm.count()) await confirm.click();
         await expect(factory.getByText('已完成', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
-        await factory.getByRole('tab', { name: '版本与发布' }).click();
+        await openReleaseDetails(factory);
       }
     }
     const install = factory.getByRole('button', { name: /安装此版本|更新到此版本/ }).first();
@@ -84,7 +86,8 @@ test.describe('App Factory post-generation acceptance', () => {
     await page.getByTestId('launchpad-app-factory.workspace').click();
     await expect(factory.getByTestId('app-factory-shell')).toBeVisible({ timeout: 30_000 });
     await factory.getByTestId('factory-nav-apps').click();
-    await factory.getByRole('tab', { name: '版本与发布' }).click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
+    await openReleaseDetails(factory);
     await factory.getByRole('button', { name: '卸载' }).first().click();
     await factory.getByRole('button', { name: '确认' }).click();
     await expect(factory.getByText('已完成', { exact: true }).first()).toBeVisible({ timeout: 60_000 });

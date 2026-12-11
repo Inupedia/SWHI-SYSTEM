@@ -1,107 +1,105 @@
+import { useState } from 'react';
 import type { CreationSummary } from '@swhi/app-factory-contracts';
-import {
-  cn,
-  EmptyState,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Skeleton,
-} from '@swhi/system-ui';
-import { PackageOpen } from '@swhi/system-ui/icons';
+import { Button, EmptyState, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, SegmentedControl, Skeleton } from '@swhi/system-ui';
+import { Package, PackageOpen } from '@swhi/system-ui/icons';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusPill } from '../../components/StatusPill';
-import { creationDisplayStatus, formatRelativeTime } from './status';
+import { creationDisplayStatus, formatRelativeTime, isActiveJobStatus } from './status';
+
+const FILTERS = [
+  { value: 'all', label: '全部' },
+  { value: 'installed', label: '已安装' },
+  { value: 'building', label: '开发中' },
+  { value: 'ready', label: '待安装' },
+] as const;
+type Filter = (typeof FILTERS)[number]['value'];
 
 export function CreationsList({
   creations,
   loading,
   error,
-  selectedId,
   onSelect,
   onRefresh,
-  emptyTitle = '还没有应用',
-  emptyDescription = '在左侧描述一个需求，创建后会在这里显示任务与版本。',
 }: {
   creations: CreationSummary[];
   loading: boolean;
   error: unknown | null;
-  selectedId: string | null;
   onSelect: (creationId: string) => void;
   onRefresh: () => void;
-  emptyTitle?: string;
-  emptyDescription?: string;
 }) {
+  const [filter, setFilter] = useState<Filter>('all');
+  const rows = creations.filter((creation) => {
+    if (filter === 'installed') return Boolean(creation.installedVersion);
+    if (filter === 'building') return isActiveJobStatus(creation.activeJob?.status);
+    if (filter === 'ready') return creation.latestVersion?.status === 'approved';
+    return true;
+  });
+
   return (
-    <div className="space-y-2">
-      {error ? <ErrorNotice title="无法加载应用列表" error={error} onRetry={onRefresh} /> : null}
+    <div className="space-y-4">
+      {error != null && <ErrorNotice title="无法加载应用列表" error={error} onRetry={onRefresh} />}
+
+      {creations.length > 0 && (
+        <SegmentedControl
+          value={filter}
+          options={FILTERS}
+          onValueChange={setFilter}
+          ariaLabel="筛选我的应用"
+          className="max-w-full"
+        />
+      )}
 
       {loading && creations.length === 0 && (
-        <div className="space-y-2" aria-label="正在加载应用列表">
+        <div className="space-y-2" role="status" aria-label="正在加载应用列表">
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-14 w-full" />
         </div>
       )}
 
-      {!loading && creations.length === 0 && !error && (
-        <EmptyState className="border border-dashed border-border bg-surface-secondary/50 p-6 md:p-8">
+      {!loading && rows.length === 0 && !error && (
+        <EmptyState className="py-12">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <PackageOpen aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle>{emptyTitle}</EmptyTitle>
-            <EmptyDescription>{emptyDescription}</EmptyDescription>
+            <EmptyMedia variant="icon"><PackageOpen aria-hidden="true" /></EmptyMedia>
+            <EmptyTitle>{creations.length === 0 ? '还没有应用' : '这个分类暂无应用'}</EmptyTitle>
+            {creations.length === 0 && <EmptyDescription>提交需求后，可在这里查看应用进度。</EmptyDescription>}
           </EmptyHeader>
         </EmptyState>
       )}
 
-      {creations.length > 0 && (
-        <ul className="space-y-1" aria-label="应用列表">
-          {creations.map((creation) => {
+      {rows.length > 0 && (
+        <ul className="divide-y divide-border border-y border-border" aria-label="应用列表">
+          {rows.map((creation) => {
             const status = creationDisplayStatus(creation);
-            const selected = creation.id === selectedId;
+            const action = isActiveJobStatus(creation.activeJob?.status)
+              ? '查看进度'
+              : creation.latestVersion?.status === 'approved'
+                ? '查看待安装版本'
+                : '查看应用';
             return (
-              <li key={creation.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(creation.id)}
-                  aria-current={selected ? 'page' : undefined}
-                  className={cn(
-                    'w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    selected
-                      ? 'border-primary/30 bg-accent'
-                      : 'border-transparent hover:bg-muted/70'
-                  )}
-                >
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 truncate text-control font-medium text-foreground">
-                      {creation.title}
-                    </span>
-                    <StatusPill tone={status.tone}>{status.label}</StatusPill>
-                  </span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-supporting text-muted-foreground">
-                    <span>
-                      {creation.installedVersion
-                        ? `已安装 ${creation.installedVersion}`
-                        : creation.latestVersion
-                          ? `候选 ${creation.latestVersion.version}`
-                          : '暂无版本'}
-                    </span>
-                    <span aria-hidden="true">·</span>
+              <li key={creation.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                <Package className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <div className="min-w-0 flex-1 basis-32">
+                  <h2 className="break-words text-control font-medium">{creation.title}</h2>
+                  <p className="text-supporting text-muted-foreground">
+                    {creation.installedVersion && `v${creation.installedVersion} · `}
                     <time dateTime={creation.updatedAt}>{formatRelativeTime(creation.updatedAt)}</time>
-                  </span>
-                </button>
+                  </p>
+                </div>
+                <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`${action}：${creation.title}`}
+                  onClick={() => onSelect(creation.id)}
+                >
+                  {action}
+                </Button>
               </li>
             );
           })}
         </ul>
-      )}
-
-      {loading && creations.length > 0 && (
-        <p role="status" aria-live="polite" className="text-supporting text-muted-foreground">
-          正在刷新应用列表…
-        </p>
       )}
     </div>
   );

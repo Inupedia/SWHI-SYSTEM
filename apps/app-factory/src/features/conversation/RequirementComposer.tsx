@@ -1,7 +1,28 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button, Spinner, Textarea } from '@swhi/system-ui';
-import { Sparkles } from '@swhi/system-ui/icons';
+import { ArrowUp } from '@swhi/system-ui/icons';
 import { ErrorNotice } from '../../components/ErrorNotice';
+
+const COPY = {
+  create: {
+    id: 'factory-requirement',
+    label: '需求描述',
+    placeholder: '例如，帮我创建一个工程物资管理工具，记录库存和出入库。',
+    action: '创建应用',
+    error: '创建请求未完成',
+    min: 10,
+    max: 4000,
+  },
+  refine: {
+    id: 'factory-feedback',
+    label: '修改需求',
+    placeholder: '描述要补充或调整的功能…',
+    action: '提交修改',
+    error: '修改请求未完成',
+    min: 5,
+    max: 2000,
+  },
+} as const;
 
 export function RequirementComposer({
   value,
@@ -9,96 +30,86 @@ export function RequirementComposer({
   onSubmit,
   submitting,
   error,
+  mode = 'create',
+  submitDisabled = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void | Promise<void>;
   submitting: boolean;
   error: unknown | null;
+  mode?: keyof typeof COPY;
+  submitDisabled?: boolean;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const localErrorId = useId();
+  const [invalid, setInvalid] = useState(false);
+  const copy = COPY[mode];
 
   const submit = async () => {
-    if (submitting) return;
-    const requirement = value.trim();
-    if (requirement.length < 10) {
-      setLocalError('请至少输入 10 个字，说明要创建的应用。');
+    if (submitting || submitDisabled) return;
+    if (value.trim().length < copy.min) {
+      setInvalid(true);
       textareaRef.current?.focus();
       return;
     }
-    setLocalError(null);
+    setInvalid(false);
     await onSubmit();
   };
 
   return (
-    <section aria-labelledby="factory-requirement-heading" className="space-y-3">
-      <h2 id="factory-requirement-heading" className="text-section-title font-semibold">
-        创建应用
-      </h2>
-
+    <div className="space-y-2">
       <form
-        className="space-y-2"
+        className="space-y-3 rounded-xl border border-border bg-card p-3 focus-within:border-ring"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <div className="space-y-1">
-          <label htmlFor="factory-requirement" className="text-control font-medium text-foreground">
-            需求描述
-          </label>
-          <p id="factory-requirement-hint" className="text-supporting text-muted-foreground">
-            说明应用目标、核心功能与验收方式；提交后由应用工厂完成设计、开发和验收。
-          </p>
-        </div>
-
+        <label htmlFor={copy.id} className="sr-only">{copy.label}</label>
         <Textarea
           ref={textareaRef}
-          id="factory-requirement"
-          name="requirement"
-          rows={9}
+          id={copy.id}
+          name={mode === 'create' ? 'requirement' : 'feedback'}
+          rows={3}
           value={value}
           onChange={(event) => {
             onChange(event.target.value);
-            if (localError) setLocalError(null);
+            setInvalid(false);
           }}
-          placeholder="描述应用目标、常见场景、主要操作和你希望如何验收…"
-          maxLength={4000}
+          placeholder={copy.placeholder}
+          maxLength={copy.max}
           disabled={submitting}
-          aria-invalid={Boolean(localError) || Boolean(error)}
-          aria-describedby={
-            localError
-              ? 'factory-requirement-hint factory-requirement-error'
-              : 'factory-requirement-hint'
-          }
-          className="min-h-44 resize-y"
+          aria-invalid={invalid || Boolean(error)}
+          aria-describedby={invalid ? localErrorId : undefined}
+          className="max-h-48"
         />
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-supporting tabular-nums text-muted-foreground" aria-hidden="true">
-            {value.length} / 4000
-          </span>
-          <Button type="submit" disabled={submitting || !value.trim()}>
-            {submitting ? <Spinner aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-            {submitting ? '正在提交…' : '创建应用'}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {value.length >= copy.max * 0.9 && (
+            <span className="text-supporting tabular-nums text-muted-foreground">
+              {value.length} / {copy.max}
+            </span>
+          )}
+          <Button type="submit" disabled={submitting || submitDisabled || !value.trim()}>
+            {submitting ? <Spinner aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
+            {submitting ? '正在提交…' : copy.action}
           </Button>
         </div>
       </form>
 
-      {localError && (
-        <p id="factory-requirement-error" role="alert" className="text-control text-danger">
-          {localError}
+      {invalid && (
+        <p id={localErrorId} role="alert" className="text-control text-danger">
+          请至少输入 {copy.min} 个字。
         </p>
       )}
-      {error ? (
+      {error != null && (
         <ErrorNotice
-          title="创建请求未完成"
+          title={copy.error}
           error={error}
-          onRetry={submitting ? undefined : () => void submit()}
+          onRetry={submitting || submitDisabled ? undefined : () => void submit()}
           retryLabel="重试提交"
         />
-      ) : null}
-    </section>
+      )}
+    </div>
   );
 }

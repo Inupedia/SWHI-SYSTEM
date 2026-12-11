@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openReleaseDetails } from './workspace-actions';
 const LOGIN=process.env.FACTORY_TEST_LOGIN??''; const PASSWORD=process.env.FACTORY_TEST_PASSWORD??'';
 const APP='factory.generated.03xhw1dpb4';
 test('preview install launch approved candidate', async ({page}) => {
@@ -9,9 +10,10 @@ test('preview install launch approved candidate', async ({page}) => {
   const f=page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
   await expect(f.getByTestId('app-factory-shell')).toBeVisible({timeout:60000});
   await f.getByTestId('factory-nav-apps').click();
+    await f.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
   await f.locator('ul[aria-label="应用列表"] li button').first().click();
   await expect(f.getByTestId('creation-status')).toHaveAttribute('data-status','succeeded',{timeout:30000});
-  await f.getByRole('tab',{name:'试用'}).click();
+
   await f.getByRole('button',{name:'在系统窗口中试用'}).click();
   const pv=page.locator('[data-testid^="app-host-iframe-factory.preview."]').first();
   await expect(pv).toBeVisible({timeout:60000});
@@ -21,7 +23,7 @@ test('preview install launch approved candidate', async ({page}) => {
   await expect(p.locator('[data-testid="calc-display"]')).toContainText('5');
   await page.screenshot({path:'docs/sprints/af-screenshots/05-preview.png'});
   await page.locator('[data-testid^="window-close-factory.preview."]').first().click();
-  await f.getByRole('tab',{name:'版本与发布'}).click();
+  await openReleaseDetails(f);
   const install=f.getByRole('button',{name:/安装此版本|更新到此版本/}).first();
   await expect(install).toBeVisible({timeout:30000}); await install.click();
   await expect(f.getByText(/安装 v|更新 v/).first()).toBeVisible({timeout:30000});

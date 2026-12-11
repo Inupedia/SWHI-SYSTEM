@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openReleaseDetails } from './workspace-actions';
 const LOGIN=process.env.FACTORY_TEST_LOGIN??''; const PASSWORD=process.env.FACTORY_TEST_PASSWORD??'';
 test('install calculator for demo', async ({page}) => {
   await page.goto('/desktop'); await page.fill('#swhi-login-account',LOGIN); await page.fill('#swhi-login-password',PASSWORD); await page.click('button[type="submit"]');
@@ -6,7 +7,8 @@ test('install calculator for demo', async ({page}) => {
   await page.getByTestId('dock-launchpad').click(); await page.getByTestId('launchpad-app-factory.workspace').click();
   const factory=page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
   await expect(factory.getByTestId('app-factory-shell')).toBeVisible({timeout:60000});
-  await factory.getByTestId('factory-nav-apps').click(); await factory.getByRole('tab',{name:'版本与发布'}).click();
+  await factory.getByTestId('factory-nav-apps').click();
+    await factory.getByRole('list', { name: '应用列表' }).getByRole('button').first().click(); await openReleaseDetails(factory);
   const install=factory.getByRole('button',{name:/安装此版本|更新到此版本/}).first();
   await expect(install).toBeVisible({timeout:20000}); await install.click();
   await expect(factory.getByText(/安装 v|更新 v/).first()).toBeVisible({timeout:20000});

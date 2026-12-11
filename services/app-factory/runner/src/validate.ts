@@ -167,15 +167,6 @@ async function sharedUiCompliance(
   }
   if (usedComponents.size === 0) {
     issues.push('App 源码没有渲染从真实 @swhi/system-ui 公共 barrel 导入的组件');
-  } else if (usedComponents.size < 3) {
-    issues.push(`App 只渲染了 ${usedComponents.size} 个 system-ui 公共组件（${[...usedComponents].join(', ')}），至少需要 3 个不同组件`);
-  }
-  const PRIMARY_CONTROLS = new Set([
-    'Button', 'Input', 'Textarea', 'Checkbox', 'Select', 'Switch', 'RadioGroup',
-    'Slider', 'SegmentedControl', 'FileInput', 'SearchField', 'DatePicker', 'Calendar',
-  ]);
-  if (usedComponents.size > 0 && ![...usedComponents].some((name) => PRIMARY_CONTROLS.has(name))) {
-    issues.push('App 没有使用任何 system-ui 基础交互控件（Button/Input/Select/Checkbox/Switch 等）');
   }
   const appSources = sources.map(([, source]) => source).join('\n');
   const nativeControl = /<(button|input|select|textarea|dialog|progress|table)\b/;

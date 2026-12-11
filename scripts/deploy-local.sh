@@ -202,7 +202,7 @@ rsync -az --delete \
   --exclude='infra/app-factory/ms-playwright/*' \
   --exclude='.env' \
   --exclude='.env.local' \
-  --exclude='.env.deploy.local' \
+  --exclude='.env.*.local' \
   --exclude='.env.local-server' \
   --exclude='.DS_Store' \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"

@@ -450,11 +450,10 @@ export class JobRuntime {
     const blockingFinding = findings.some(
       (finding) => finding.severity === 'blocker' || finding.severity === 'major'
     );
-    // A read-only review cannot run build/QA/install checks. Those gates remain
-    // in the raw report but do not decide this review; the trusted Runner owns them.
+    // The review prompts assign runtime checks to the trusted Runner. Only
+    // checks within the Reviewer's remit belong in its evidence-backed report.
     const deferredGates = gates.filter((gate) => gate.status === 'not_run');
-    const decisiveGates = gates.filter((gate) => gate.status !== 'not_run');
-    const failedReviewerGate = decisiveGates.length === 0 || decisiveGates.some((gate) => gate.status !== 'pass');
+    const failedReviewerGate = gates.length === 0 || gates.some((gate) => gate.status !== 'pass');
     const reviewSkillLoaded =
       result.usage.skillsUsed.includes('swhi-review') ||
       Boolean(retryUsage?.skillsUsed.includes('swhi-review'));
@@ -471,7 +470,8 @@ export class JobRuntime {
       findings,
       supplementalCriteria,
       notes:
-        (decisiveGates.length === 0 ? '独立审查未提供可校验的决定性门禁' : '') ||
+        (gates.length === 0 ? '独立审查未提供可校验的门禁' : '') ||
+        (deferredGates.length > 0 ? `独立审查未执行：${deferredGates.map((gate) => gate.id).join(', ')}` : '') ||
         (typeof parsed.notes === 'string' ? parsed.notes : '') ||
         `独立审查 ${verdict === 'pass' ? '通过' : '未通过'}：${gates
           .map((gate) => `${gate.id}=${gate.status}`)
@@ -479,7 +479,7 @@ export class JobRuntime {
       sessionId: effectiveSessionId,
       raw: rawText,
       usage: retryUsage ?? result.usage,
-      gates: decisiveGates,
+      gates,
       deferredGates,
       report: parsed,
     };
@@ -606,7 +606,7 @@ export class JobRuntime {
         `- plan.md: trace the actual requirement into REQ-01..n, flows, architecture, dynamic acceptance mapping, implementation and risks.\n` +
         `- acceptance-criteria.json: strict schemaVersion 2 JSON with jobId=${this.spec.jobId}, requirementSha256=${this.spec.requirementSha256}, and one or more unique criteria. Each criterion has id, statement, requirementRefs, severity, and verification.kind="browser" with bounded declarative steps. EVERY criterion must contain at least one expect* assertion; use expectEqual/expectNumber for exact or numeric business results and reload for persistence.\n` +
         `- design-decisions.md: record actual window, interaction, accessibility, system-ui and theme decisions.\n` +
-        `- src/App.tsx and src/index.css: implement the runnable React/system-ui app here using at least 3 distinct public components including a primary control, no native controls, and the useWorkspaceSession theme binding; Build will continue in these same files. Do not create a parallel HTML/CSS/JS app.\n` +
+        `- src/App.tsx and src/index.css: implement the runnable React/system-ui app here using public shared components for each applicable control and surface, no native controls, and the useWorkspaceSession theme binding; Build will continue in these same files. Do not create a parallel HTML/CSS/JS app.\n` +
         `Read .factory/ENGINEERING.md first and use node .factory/verify.mjs --acceptance-only. Do not include business requirements unrelated to the frozen request. Do not hardcode acceptance IDs for another app. Remove all FACTORY:TODO markers.`;
       await this.runAgentPhase(prompt, {
         sessionId: this.designSessionId,
@@ -946,7 +946,7 @@ export class JobRuntime {
         `Read the frozen criteria at ${this.frozenCriteriaPath()} (read only), then complete the requested product in the existing source under ${this.spec.workspacePath}.\n` +
         `Implement every accepted requirement in src/App.tsx/src/ and add meaningful Vitest tests under tests/. Do not add another prototype or change either acceptance-criteria file.\n` +
         `app.manifest.json must keep id=${this.spec.appId}, version=${this.spec.version}, and allowedOrigins=["${this.spec.officialOrigin}"]. Remove all template placeholders.\n` +
-        `Read .factory/ENGINEERING.md, use at least 3 distinct public system-ui components including a primary control, never hand-write native controls, and keep the shared theme binding. Do not add dependencies. Write the files, run node .factory/verify.mjs --static once (do not run vitest/vite yourself; the trusted Runner owns them), then reply briefly.`;
+        `Read .factory/ENGINEERING.md, use public system-ui components for applicable controls and surfaces, never hand-write native controls, and keep the shared theme binding. Do not add dependencies. Write the files, run node .factory/verify.mjs --static once (do not run vitest/vite yourself; the trusted Runner owns them), then reply briefly.`;
       await this.runAgentPhase(prompt, {
         sessionId: this.buildSessionId,
         phase: 'build',
@@ -1368,17 +1368,9 @@ export class JobRuntime {
       },
     ]);
     this.ensureActive();
-    const visualHome = path.join(this.spec.dshHome, 'visual-review', 'session');
-    const visualAncestors: string[] = [];
-    let visualCursor = path.dirname(this.spec.dshHome);
-    while (visualCursor !== '/' && visualCursor !== path.dirname(visualCursor)) {
-      visualAncestors.push(visualCursor);
-      visualCursor = path.dirname(visualCursor);
-    }
     const visual = await runVisualReview({
-      dshHome: visualHome,
-      patchPath: path.join(this.artifactDir, 'factory.patch.yml'),
-      workspace: this.spec.workspacePath,
+      sandboxRoot: path.join(this.spec.dshHome, 'visual-review'),
+      skillsRoot: this.spec.skillsRoot,
       provider: this.config.modelProvider,
       model: this.config.visualModel,
       apiKey: this.config.apiKey,
@@ -1387,7 +1379,6 @@ export class JobRuntime {
       requirement: this.spec.requirement,
       acceptanceCriteria: criteria.criteria.map((criterion) => `${criterion.id}: ${criterion.statement}`),
       signal: this.abort.signal,
-      rwPaths: [...visualAncestors, this.spec.dshHome, path.dirname(visualHome), visualHome],
       onHarness: (harness) => { this.currentHarness = harness; },
       onNotification: (notification) => {
         if (this.usageBudget.record(notification)) this.stopForBudget();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openReleaseDetails } from './workspace-actions';
 const LOGIN=process.env.FACTORY_TEST_LOGIN??''; const PASSWORD=process.env.FACTORY_TEST_PASSWORD??'';
 const APP_ID='factory.generated.bwqp1txtpr';
 async function openFactory(page: import('@playwright/test').Page){
@@ -6,6 +7,7 @@ async function openFactory(page: import('@playwright/test').Page){
   const f=page.frameLocator('[data-testid="app-host-iframe-factory.workspace"]');
   await expect(f.getByTestId('app-factory-shell')).toBeVisible({timeout:60000});
   await f.getByTestId('factory-nav-apps').click();
+    await f.getByRole('list', { name: '应用列表' }).getByRole('button').first().click();
   return f;
 }
 test('update/rollback/uninstall refined new app', async ({page}) => {
@@ -17,7 +19,7 @@ test('update/rollback/uninstall refined new app', async ({page}) => {
   await expect(items.first()).toBeVisible({timeout:20000});
   await items.first().click();
   await expect(f.getByTestId('creation-status')).toBeVisible({timeout:20000});
-  await f.getByRole('tab',{name:'版本与发布'}).click();
+  await openReleaseDetails(f);
   const update=f.getByRole('button',{name:'更新到此版本'}).first();
   await expect(update).toBeVisible({timeout:30000}); await update.click();
   await expect(f.getByText(/更新 v|安装 v/).first()).toBeVisible({timeout:20000});
@@ -31,7 +33,7 @@ test('update/rollback/uninstall refined new app', async ({page}) => {
   await expect(app.locator('[data-testid="calc-display"]')).toBeVisible({timeout:30000});
   await page.locator(`[data-testid="window-close-${APP_ID}"]`).click();
   f=await openFactory(page); await f.locator('ul[aria-label="应用列表"] li button').first().click();
-  await f.getByRole('tab',{name:'版本与发布'}).click();
+  await openReleaseDetails(f);
   const rollback=f.getByRole('button',{name:'回滚到此版本'}).first();
   await expect(rollback).toBeVisible({timeout:30000}); await rollback.click(); const confirmRollback = f.getByRole('button',{name:'确认'});
   if (await confirmRollback.count()) await confirmRollback.click();

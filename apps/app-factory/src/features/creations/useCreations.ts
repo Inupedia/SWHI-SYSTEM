@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CreationSummary } from '@swhi/app-factory-contracts';
 import { fetchCreations, isAbortError, toFactoryError } from '../../api';
 
+import { isActiveJobStatus } from './status';
+
 export function useCreations(enabled: boolean): {
   creations: CreationSummary[];
   loading: boolean;
@@ -43,6 +45,13 @@ export function useCreations(enabled: boolean): {
     void refresh();
     return () => abortRef.current?.abort();
   }, [enabled, refresh]);
+
+  const hasActiveCreations = creations.some((creation) => isActiveJobStatus(creation.activeJob?.status));
+  useEffect(() => {
+    if (!enabled || !hasActiveCreations || loading) return;
+    const timer = window.setTimeout(() => void refresh(), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [enabled, hasActiveCreations, loading, refresh]);
 
   return { creations, loading, error, refresh };
 }

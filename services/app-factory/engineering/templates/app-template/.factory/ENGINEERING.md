@@ -38,9 +38,8 @@ Run this instead of repeating `tsc`, `vitest`, and `vite` by hand.
 - Import every control, icon, layout primitive, and feedback surface from the
   public `@swhi/system-ui` barrel. Never hand-write `<button>`, `<input>`,
   `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>` in JSX.
-- Render at least **3 distinct** `@swhi/system-ui` components, including at least
-  one primary control (`Button`, `Input`, `Select`, `Checkbox`, `Switch`, …).
-  A lone `EmptyState` is not compliance.
+- Reuse public shared components wherever an equivalent exists. Include interactive
+  controls when required by the product flows and verify those flows in acceptance.
 - Use semantic tokens/classes only (`bg-background`, `text-foreground`,
   `text-section-title`, `border-border`, …). Never hardcode hex/rgb/hsl colours
   or redefine global theme variables.
