@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { isolatedCommandEnvironment } from '../dist/build.js';
+import { DSH_LANDLOCK_READ_ROOTS } from '../dist/dsh.js';
 
 test('Landlock blocks a child process from reading its own procfs environment', {
   skip: process.platform !== 'linux' || !existsSync('/usr/local/bin/landlock-exec'),
@@ -16,6 +17,9 @@ test('Landlock blocks a child process from reading its own procfs environment', 
     const evidenceFile = path.join(cwd, 'acceptance-criteria.json');
     writeFileSync(evidenceFile, '{"probe":"read-only file access"}', 'utf8');
     const env = isolatedCommandEnvironment(cwd, { readOnlyPaths: [evidenceFile] });
+    // Exercise the actual agent read policy, not the trusted build policy which
+    // intentionally allows /proc for Vitest worker teardown.
+    env.FACTORY_LANDLOCK_RO = [...DSH_LANDLOCK_READ_ROOTS, evidenceFile].join(':');
     env.LANDLOCK_PROBE_SECRET = 'must-not-be-readable-from-procfs';
     env.LANDLOCK_PROBE_FILE = evidenceFile;
     const script = `
