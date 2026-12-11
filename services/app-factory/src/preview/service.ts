@@ -66,12 +66,17 @@ export async function requestPreviewForJob(
     throw Object.assign(new Error('未找到该任务'), { statusCode: 404, code: 'JOB_NOT_FOUND' });
   }
 
+  const targetVersionId = versionId ?? jobRow.candidate_version_id;
+  if (!targetVersionId) {
+    throw Object.assign(new Error('该任务尚无可试用的候选版本'), { statusCode: 409, code: 'NO_CANDIDATE' });
+  }
+
   if (jobRow.preview_id) {
     const existing = await loadPreview(pool, jobRow.preview_id);
     if (existing) {
       if (existing.expires_at.getTime() <= Date.now() && existing.status === 'ready') {
         await pool.query(`UPDATE factory_previews SET status = 'expired' WHERE id = $1`, [existing.id]);
-      } else if (existing.status === 'ready') {
+      } else if (existing.status === 'ready' && existing.version_id === targetVersionId) {
         return {
           previewId: existing.id,
           versionId: existing.version_id,
@@ -82,10 +87,6 @@ export async function requestPreviewForJob(
     }
   }
 
-  const targetVersionId = versionId ?? jobRow.candidate_version_id;
-  if (!targetVersionId) {
-    throw Object.assign(new Error('该任务尚无可试用的候选版本'), { statusCode: 409, code: 'NO_CANDIDATE' });
-  }
   const version = await pool.query<{
     id: string;
     creation_id: string;

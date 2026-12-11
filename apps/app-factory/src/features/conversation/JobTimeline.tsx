@@ -89,6 +89,9 @@ export function JobTimeline({
         <Progress value={percent} aria-label={`任务进度 ${percent}%`} />
       </div>
 
+      {active && job.progress?.message && (
+        <p className="factory-text text-control text-muted-foreground">{job.progress.message}</p>
+      )}
       <ol className="grid grid-cols-3 gap-2" aria-label="任务阶段">
         {JOB_STAGES.map((stageKey, index) => {
           const completed = job.status === 'succeeded' || index < stageIndex;
@@ -123,7 +126,7 @@ export function JobTimeline({
                 )}
                 <span className="truncate">{STAGE_LABELS[stageKey]}</span>
                 <span className="sr-only">
-                  {completed ? '已完成' : failedHere ? '失败' : current ? '进行中' : '未开始'}
+                  {completed ? '已完成' : failedHere ? '失败' : current && active ? '进行中' : current && job.status === 'cancelled' ? '已取消' : '未开始'}
                 </span>
               </div>
             </li>

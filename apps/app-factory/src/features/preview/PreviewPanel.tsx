@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { PreviewResponse, VersionSummary } from '@swhi/app-factory-contracts';
+import { useState } from 'react';
+import type { VersionSummary } from '@swhi/app-factory-contracts';
 import { WorkspaceSdkError, type WorkspaceClient } from '@swhi/system-sdk';
 import {
   Alert,
@@ -15,44 +15,20 @@ import { openPreviewInHost } from '../../factory-sdk';
 
 export function PreviewPanel({
   job,
-  latestVersion,
+  version,
   client,
 }: {
   job: FactoryJobSnapshot | null;
-  latestVersion: VersionSummary | null;
+  version: VersionSummary | null;
   client: WorkspaceClient | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [error, setError] = useState<unknown | null>(null);
-  const [serverPreview, setServerPreview] = useState<PreviewResponse | null>(null);
-
-  const snapshotPreview = job?.preview ?? null;
-  const previewId = serverPreview?.previewId ?? snapshotPreview?.previewId ?? null;
-  const previewStatus = serverPreview?.status ?? snapshotPreview?.status ?? null;
-  const hasVersionReport = Boolean(latestVersion?.gates) || latestVersion?.status === 'approved';
   const canAttemptPreview = Boolean(
-    job?.id && (snapshotPreview?.available || (hasVersionReport && previewStatus !== 'revoked'))
+    job?.id && version?.artifactSha256 && job.preview.status !== 'revoked' && version.status !== 'revoked'
   );
-
-  // Read the authoritative expiry for an already-ready preview without minting a
-  // second one. The BFF returns the existing ready record for this job.
-  useEffect(() => {
-    setServerPreview(null);
-    if (!job?.id || !job.preview.available) return;
-    let cancelled = false;
-    void requestJobPreview(job.id)
-      .then((next) => {
-        if (!cancelled) setServerPreview(next);
-      })
-      .catch(() => {
-        // The snapshot still drives the primary preview state.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [job?.id, job?.preview.available]);
 
   const handleOpen = async () => {
     setBusy(true);
@@ -60,16 +36,13 @@ export function PreviewPanel({
     setUnsupported(false);
     setNotice(null);
     try {
-      let targetPreviewId = previewId;
-      if (!targetPreviewId) {
-        if (!job?.id) {
-          throw new Error('当前没有可试用的任务。');
-        }
-        const requested = await requestJobPreview(job.id);
-        setServerPreview(requested);
-        targetPreviewId = requested.previewId;
+      if (!job?.id || !version) throw new Error('当前没有可试用的版本。');
+      // Resolve on every explicit action so expired previews can be renewed by the server.
+      const requested = await requestJobPreview(job.id, version.id);
+      if (requested.versionId !== version.id || requested.status !== 'ready') {
+        throw new Error('预览版本与选择的版本不一致或尚未就绪，请刷新后重试。');
       }
-      const result = await openPreviewInHost(client, targetPreviewId);
+      const result = await openPreviewInHost(client, requested.previewId);
       if (result === 'unsupported') {
         setUnsupported(true);
         return;
@@ -86,15 +59,20 @@ export function PreviewPanel({
     }
   };
 
-  if (!canAttemptPreview && !busy && !error) return null;
+  if (!canAttemptPreview && !busy && !error) return (
+    <p className="text-supporting text-muted-foreground">当前任务暂无可试用版本。</p>
+  );
 
   return (
     <div className="space-y-2">
       {canAttemptPreview && (
+        <div className="space-y-1.5">
+        <p className="text-supporting text-muted-foreground">试用版本 v{version?.version}</p>
         <Button type="button" onClick={() => void handleOpen()} disabled={busy}>
           {busy ? <Spinner aria-hidden="true" /> : <ExternalLink aria-hidden="true" />}
           {busy ? '正在打开…' : '在系统窗口中试用'}
         </Button>
+        </div>
       )}
 
       {unsupported && (

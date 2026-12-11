@@ -117,7 +117,9 @@ async function sharedUiCompliance(
   const appPath = path.join(workspace, 'src/App.tsx');
   const cssPath = path.join(workspace, 'src/index.css');
   const app = await readFile(appPath, 'utf8').catch(() => '');
-  const sourceFiles = (await listFiles(workspace)).filter((file) => /^src\/.*\.(?:tsx?|jsx?)$/.test(file));
+  const workspaceFiles = await listFiles(workspace);
+  const sourceFiles = workspaceFiles.filter((file) => /^src\/.*\.(?:tsx?|jsx?)$/.test(file));
+  const styles = await Promise.all(workspaceFiles.filter((file) => /^src\/.*\.css$/.test(file)).map(async (file) => [file, await readFile(path.join(workspace, file), 'utf8')] as const));
   const sources = await Promise.all(sourceFiles.map(async (file) => [file, await readFile(path.join(workspace, file), 'utf8')] as const));
   const css = await readFile(cssPath, 'utf8').catch(() => '');
   const designRules = await readFile(path.join(referencesRoot, 'DESIGN.md'), 'utf8').catch(() => '');
@@ -189,11 +191,12 @@ async function sharedUiCompliance(
   if (!/@import\s+["']@swhi\/system-ui\/theme\.css["']\s*;/.test(css)) {
     issues.push('src/index.css 未引入共享 system-ui theme.css');
   }
-  if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(`${appSources}\n${css}`)) {
+  const allStyles = styles.map(([, content]) => content).join('\n');
+  if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(`${appSources}\n${allStyles}`)) {
     issues.push('App 源码含硬编码颜色，请使用 DESIGN.md 规定的语义 token');
   }
-  if (/(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(css)) {
-    issues.push('src/index.css 重定义了平台全局主题 token');
+  if (/(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(allStyles)) {
+    issues.push('App 样式重定义了平台全局主题 token');
   }
   if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
     issues.push('App 未引用 DESIGN.md/system-ui 语义色或表面 token');

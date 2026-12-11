@@ -212,8 +212,16 @@ export function ReleasesPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="space-y-3">
         {preview}
+        {candidate && (
+          <div className="space-y-1.5">
+            <p className="text-control font-medium">可安装版本 v{candidate.version}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {GATE_KEYS.map((key) => gatePill(candidate, key))}
+            </div>
+          </div>
+        )}
         {candidate && (
           <Button type="button" disabled={disabled} onClick={() => void runInstall(candidate)}>
             {busyKey === `install:${candidate.id}` ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
@@ -222,9 +230,9 @@ export function ReleasesPanel({
           </Button>
         )}
         {creation.installedVersion && (
-          <span className="self-center text-supporting text-muted-foreground">
-            已安装 v{creation.installedVersion}
-          </span>
+          <p className="text-supporting text-muted-foreground">
+            当前使用 v{creation.installedVersion}
+          </p>
         )}
       </div>
 
