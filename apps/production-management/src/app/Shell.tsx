@@ -482,9 +482,10 @@ export function Shell() {
               >
                 {!collapsedMode && (
                   <CollapsibleTrigger asChild>
-                    <button
+                    <Button
                       type="button"
-                      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-body font-normal text-sidebar-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 lg:min-h-10"
+                      variant="ghost"
+                      className="h-auto min-h-11 w-full justify-between gap-2 rounded-lg px-3 py-2 text-left text-body font-normal text-sidebar-foreground hover:bg-muted lg:min-h-10"
                     >
                       <span>{group.label}</span>
                       <ChevronDown
@@ -492,7 +493,7 @@ export function Shell() {
                         size={16}
                         aria-hidden="true"
                       />
-                    </button>
+                    </Button>
                   </CollapsibleTrigger>
                 )}
                 <CollapsibleContent asChild>
@@ -556,10 +557,11 @@ export function Shell() {
 
     return (
       <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5" data-print-hide>
-        <button
+        <Button
           type="button"
+          variant="ghost"
           className={cn(
-            'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted',
+            'h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-muted',
             collapsedMode && 'justify-center px-0',
           )}
           aria-label={`演示场景设置，当前身份：${person?.name ?? '陈文远'}`}
@@ -591,7 +593,7 @@ export function Shell() {
               aria-hidden="true"
             />
           )}
-        </button>
+        </Button>
       </div>
     )
   }
