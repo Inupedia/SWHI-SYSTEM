@@ -79,6 +79,10 @@ export function FilesSidebar({
 }: FilesSidebarProps) {
   const indicatorGroup = `files-nav-${closeMobile ? 'mobile' : 'desktop'}`;
   const writableLocationIds = new Set(enterpriseSpaces.filter((loc) => loc.canCreate).map((loc) => loc.id));
+  const activeShortcutLocationId =
+    section.kind === 'location' && parentId
+      ? shortcuts.find((shortcut) => shortcut.id === parentId && shortcut.locationId === section.locationId)?.locationId
+      : undefined;
 
   return (
     <>
@@ -113,12 +117,12 @@ export function FilesSidebar({
             <div
               key={shortcut.id}
               {...(writableLocationIds.has(shortcut.locationId)
-                ? dropHandlers({ locationId: shortcut.locationId, parentId: shortcut.id })
+                ? dropHandlers({ locationId: shortcut.locationId, parentId: shortcut.id }, shortcut.virtualPath)
                 : {})}
             >
               <AppShellNavItem
                 testId={`sidebar-shortcut-${shortcut.id}`}
-                active={parentId === shortcut.id}
+                active={section.kind === 'location' && section.locationId === shortcut.locationId && parentId === shortcut.id}
                 collapsed={collapsed}
                 indicatorGroup={indicatorGroup}
                 icon={<FolderOpen className="size-4" />}
@@ -138,7 +142,7 @@ export function FilesSidebar({
           <div key={loc.id} {...(loc.canCreate ? dropHandlers({ locationId: loc.id, parentId: null }) : {})}>
             <AppShellNavItem
               testId={`sidebar-loc-${loc.id}`}
-              active={section.kind === 'location' && section.locationId === loc.id}
+              active={section.kind === 'location' && section.locationId === loc.id && activeShortcutLocationId !== loc.id}
               collapsed={collapsed}
               indicatorGroup={indicatorGroup}
               icon={<SpaceGlyph category={loc.category} />}

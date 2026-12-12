@@ -206,7 +206,9 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           },
           onRequestClose: () => {
             if (isStale()) return;
-            core.closeWindow(win.id);
+            window.dispatchEvent(
+              new CustomEvent('swhi-window-action', { detail: { id: win.id, action: 'close' } })
+            );
           },
           onMinimize: () => {
             if (isStale()) return;
@@ -373,6 +375,18 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     }
   }, [user, sessionStatus]);
 
+  // Focus this window automatically if browser focus moves from host chrome straight into its iframe
+  useEffect(() => {
+    if (isUnloaded || win.mode === 'minimized') return;
+    const onWindowBlur = () => {
+      if (iframeRef.current && document.activeElement === iframeRef.current) {
+        core.focusWindow(win.id);
+      }
+    };
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, [core, win.id, win.mode, isUnloaded]);
+
   const handleIframeLoad = () => {
     const bridge = bridgeRef.current;
     if (!bridge || bridge.isDisposed()) return;
@@ -461,9 +475,15 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     return (
       <div
         data-testid={`app-host-unloaded-${grantedApp.manifest.id}`}
-        className="flex h-full w-full flex-col items-center justify-center gap-2 bg-background p-6 text-center text-muted-foreground"
+        className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-muted-foreground"
       >
-        <span className="text-supporting">「{grantedApp.manifest.name}」已挂起释放内存，点击窗口或程序坞图标即可按原路径恢复</span>
+        <span className="max-w-md text-supporting">
+          「{grantedApp.manifest.name}」已挂起释放内存，恢复后将按当前路径重新加载
+        </span>
+        <Button size="sm" onClick={() => core.restoreWindow(win.id)}>
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          立即恢复
+        </Button>
       </div>
     );
   }

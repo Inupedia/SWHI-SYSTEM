@@ -752,9 +752,10 @@ function GanttView({
   const allEvents = useGanttSelector<unknown, GanttEvent[]>(
     (state) => state.events
   )
+  const getSummaryProgress = viewConfig.getSummaryProgress
   const subtreeProgress = useMemo(() => {
     // consumer-owned rollup math: hand each group its descendant events
-    if (viewConfig.getSummaryProgress) {
+    if (getSummaryProgress) {
       const byResource = new Map<string, GanttEvent[]>()
       for (const ev of allEvents) {
         if (!ev.resourceId) continue
@@ -772,7 +773,7 @@ function GanttView({
         }
         map.set(
           row.resource.id,
-          viewConfig.getSummaryProgress({ resource: row.resource, events })
+          getSummaryProgress({ resource: row.resource, events })
         )
       }
       return map
@@ -820,7 +821,7 @@ function GanttView({
       )
     }
     return map
-  }, [rows, allEvents, descendantIds, viewConfig.getSummaryProgress])
+  }, [rows, allEvents, descendantIds, getSummaryProgress])
 
   // Lane memory across layout passes, keyed by getLaneKey (event identity,
   // NOT the time-stamped occurrence key). It stores the TIMES alongside the
@@ -1370,9 +1371,18 @@ function GanttView({
     return () => observer.disconnect()
   }, [])
 
+  const activeGestureCleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    return () => {
+      activeGestureCleanupRef.current?.()
+      activeGestureCleanupRef.current = null
+    }
+  }, [])
+
   const beginSplit = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     e.preventDefault()
+    activeGestureCleanupRef.current?.()
     const pointerId = e.pointerId
     const startX = e.clientX
     const startWidth = clampedTreeWidth
@@ -1387,6 +1397,7 @@ function GanttView({
     // The container clamp applies live too - the timeline must not collapse
     // below its minimum mid-drag only to snap back on release.
     let liveWidth = startWidth
+    let cleaned = false
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
       liveWidth = clampContainer(
@@ -1398,23 +1409,34 @@ function GanttView({
         treePaneRef.current.style.width = `${liveWidth}px`
       }
     }
-    const finish = (ev?: PointerEvent) => {
-      if (ev && ev.pointerId !== pointerId) return
+    const teardown = (commit: boolean) => {
+      if (cleaned) return
+      cleaned = true
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", finish)
       window.removeEventListener("pointercancel", finish)
+      window.removeEventListener("blur", onBlur)
+      if (activeGestureCleanupRef.current === cancel) activeGestureCleanupRef.current = null
       splitter.removeAttribute("data-resizing")
       document.body.style.cursor = ""
       document.body.style.userSelect = ""
       liveTreeWidthRef.current = null
-      if (liveWidth !== startWidth) {
+      if (commit && liveWidth !== startWidth) {
         setTreeWidth(liveWidth)
         viewConfigRef.current.treePanel?.onWidthChange?.(liveWidth)
       }
     }
+    const cancel = () => teardown(false)
+    const onBlur = () => teardown(true)
+    const finish = (ev?: PointerEvent) => {
+      if (ev && ev.pointerId !== pointerId) return
+      teardown(true)
+    }
+    activeGestureCleanupRef.current = cancel
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", finish)
     window.addEventListener("pointercancel", finish)
+    window.addEventListener("blur", onBlur)
   }
 
   // Both panes scroll vertically; whichever moves drives the other.
@@ -1451,7 +1473,11 @@ function GanttView({
         if (e.ctrlKey || e.metaKey) return
         if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
         const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
-        timelineViewport.scrollTop += dy
+        const max = timelineViewport.scrollHeight - timelineViewport.clientHeight
+        const prev = timelineViewport.scrollTop
+        const next = Math.max(0, Math.min(max, prev + dy))
+        if (next === prev) return
+        timelineViewport.scrollTop = next
         e.preventDefault()
       }
       treeViewport.addEventListener("wheel", onWheel, { passive: false })
@@ -1481,10 +1507,12 @@ function GanttView({
             : e.deltaMode === 2
               ? timelineViewport.clientHeight
               : 1
+        const prev = timelineViewport.scrollTop
         const next = Math.max(
           0,
-          Math.min(max, timelineViewport.scrollTop + e.deltaY * unit)
+          Math.min(max, prev + e.deltaY * unit)
         )
+        if (next === prev) return
         e.preventDefault()
         timelineViewport.scrollTop = next
         treeViewport.scrollTop = next
@@ -1959,10 +1987,12 @@ function GanttView({
     if (e.button !== 0) return
     const viewport = getPaneViewport(timelinePaneRef.current)
     if (!viewport) return
+    activeGestureCleanupRef.current?.()
     const pointerId = e.pointerId
     const startX = e.clientX
     const startLeft = viewport.scrollLeft
     let active = false
+    let cleaned = false
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
       const dx = ev.clientX - startX
@@ -1978,18 +2008,27 @@ function GanttView({
       document.body.style.userSelect = "none"
       viewport.scrollLeft = startLeft - dx
     }
-    const finish = (ev?: PointerEvent) => {
-      if (ev && ev.pointerId !== pointerId) return
+    const teardown = () => {
+      if (cleaned) return
+      cleaned = true
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", finish)
       window.removeEventListener("pointercancel", finish)
+      window.removeEventListener("blur", teardown)
+      if (activeGestureCleanupRef.current === teardown) activeGestureCleanupRef.current = null
       document.body.style.cursor = ""
       document.body.style.userSelect = ""
       if (active) setIsPanning(false)
     }
+    const finish = (ev?: PointerEvent) => {
+      if (ev && ev.pointerId !== pointerId) return
+      teardown()
+    }
+    activeGestureCleanupRef.current = teardown
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", finish)
     window.addEventListener("pointercancel", finish)
+    window.addEventListener("blur", teardown)
   }
 
   // Panning suppresses the placement hints (scroll intent, not create intent)
@@ -2032,7 +2071,7 @@ function GanttView({
       overlay.setAttribute("data-slot", "gantt-drag-overlay")
       overlay.className =
         "bg-background pointer-events-none fixed overflow-hidden opacity-95"
-      overlay.style.zIndex = "100"
+      overlay.style.zIndex = "910"
       // body-appended, so it is outside the gantt root that owns the type
       // scale: without adopting the root's resolved metrics the carried row
       // renders at the document default and reads bigger than the row it left
@@ -2140,11 +2179,16 @@ function GanttView({
           : "not-allowed"
         setReorder(nextState)
       }
+      let cleaned = false
       const finish = (commit: boolean) => {
+        if (cleaned) return
+        cleaned = true
         window.removeEventListener("pointermove", onMove)
         window.removeEventListener("pointerup", onUp)
         window.removeEventListener("pointercancel", onCancelEvent)
-        window.removeEventListener("keydown", onKey)
+        window.removeEventListener("keydown", onKey, true)
+        window.removeEventListener("blur", onBlur)
+        if (activeGestureCleanupRef.current === cancel) activeGestureCleanupRef.current = null
         overlay.remove()
         document.body.style.cursor = ""
         document.body.style.userSelect = ""
@@ -2163,6 +2207,8 @@ function GanttView({
         }
         setReorder(null)
       }
+      const cancel = () => finish(false)
+      const onBlur = () => finish(false)
       const onUp = (ev: PointerEvent) => {
         if (ev.pointerId !== pointerId) return
         finish(true)
@@ -2172,12 +2218,19 @@ function GanttView({
         finish(false)
       }
       const onKey = (ev: KeyboardEvent) => {
-        if (ev.key === "Escape") finish(false)
+        if (ev.key === "Escape") {
+          ev.preventDefault()
+          ev.stopPropagation()
+          finish(false)
+        }
       }
+      activeGestureCleanupRef.current?.()
+      activeGestureCleanupRef.current = cancel
       window.addEventListener("pointermove", onMove)
       window.addEventListener("pointerup", onUp)
       window.addEventListener("pointercancel", onCancelEvent)
-      window.addEventListener("keydown", onKey)
+      window.addEventListener("keydown", onKey, true)
+      window.addEventListener("blur", onBlur)
     },
     []
   )
@@ -2611,6 +2664,15 @@ function GanttView({
           className="relative h-full shrink-0"
           style={{ width: liveTreeWidthRef.current ?? clampedTreeWidth }}
         >
+          {/* Reserved horizontal-scrollbar rail rendered BEFORE ScrollArea so
+              ScrollArea's isolation context paints its real scrollbar over the rail. */}
+          {customScrollbars && (
+            <div
+              aria-hidden
+              data-slot="gantt-tree-scrollbar-rail"
+              className="bg-background border-t-border pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
+            />
+          )}
           {customScrollbars ? (
             // keyed by scale: Base UI measures overflow once per mount, and a
             // scale switch changes content without resizing the viewport
@@ -2633,19 +2695,6 @@ function GanttView({
             >
               {treeContent}
             </ScrollArea>
-          )}
-          {/* Reserved horizontal-scrollbar rail: the tree usually has no
-              horizontal overflow, so its real scrollbar never mounts and its
-              bottom edge would sit higher than the timeline's pinned strip.
-              This static rail fills that gutter (same 1rem height + top border)
-              so the bottom strip reads as one continuous band across both
-              panes; a real tree scrollbar (with columns) draws over it. */}
-          {customScrollbars && (
-            <div
-              aria-hidden
-              data-slot="gantt-tree-scrollbar-rail"
-              className="bg-background border-t-border pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
-            />
           )}
           {/* Reorder insertion indicator, pinned to the visible pane */}
           {reorder && (
@@ -2808,6 +2857,15 @@ function GanttView({
               </TooltipProvider>
             </div>
           )}
+          {/* Reserved scrollbar rail rendered BEFORE ScrollArea so the real
+              horizontal scrollbar inside ScrollArea paints above it. */}
+          {customScrollbars && (
+            <div
+              aria-hidden
+              data-slot="gantt-timeline-scrollbar-rail"
+              className="bg-background border-t-border pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
+            />
+          )}
           {customScrollbars ? (
             <ScrollArea
               key={scale}
@@ -2826,18 +2884,6 @@ function GanttView({
             >
               {timelineContent}
             </ScrollArea>
-          )}
-          {/* Reserved scrollbar rail - the twin of the tree rail. Keeps the
-              bottom gutter present even when the real horizontal scrollbar is
-              hidden (e.g. hover-reveal scrollbars at rest), so the strip reads
-              as one continuous reserved band across both panes; the real
-              scrollbar (z-40) draws over it when active. */}
-          {customScrollbars && (
-            <div
-              aria-hidden
-              data-slot="gantt-timeline-scrollbar-rail"
-              className="bg-background border-t-border pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
-            />
           )}
           {viewConfig.offscreenIndicators && (
             <GanttOffscreenChips
@@ -3751,7 +3797,7 @@ const GanttTimelineRow = memo(function GanttTimelineRow({
         // activates past its movement threshold - so a click that never moved
         // committed nothing and the row felt dead. Treat it as a create at the
         // hovered slot, using the same validation the hint tile uses.
-        if (!viewConfig.dragCreate || e.target !== e.currentTarget) return
+        if ((!viewConfig.dragCreate && !viewConfig.displayScheduleHint) || e.target !== e.currentTarget) return
         if (!schedulable || !canSchedule) return
         if (wasRecentDrag()) return
         if (!settings.onSlotClick && !settings.onSelectSlot) return

@@ -46,6 +46,7 @@ import { Textarea } from '@swhi/system-ui/ui/textarea'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
+import { isLeafTask } from '@/app/utils'
 import type { HandoffBatch } from '@/types/domain'
 import type { NewWorkflowFile } from '@/services/task-workflow'
 import type { HandoffDraftInput } from '@/services/collaboration'
@@ -55,7 +56,12 @@ const bytes = (size: number) => size < 1024 * 1024 ? `${Math.max(1, Math.round(s
 export function Collaboration() {
   const { projectId = '', stageId = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const [tab, setTab] = useState<'requests' | 'handoffs'>(params.get('tab') === 'handoffs' ? 'handoffs' : 'requests')
+  const handoffParam = params.get('handoff')
+  const requestedTab = params.get('tab')
+  const tab: 'requests' | 'handoffs' =
+    requestedTab === 'handoffs' || (requestedTab !== 'requests' && Boolean(handoffParam))
+      ? 'handoffs'
+      : 'requests'
   const search = params.get('q') ?? ''
   const setSearch = (value: string) => setParams((current) => {
     const next = new URLSearchParams(current)
@@ -87,10 +93,11 @@ export function Collaboration() {
   const [recipientRows, setRecipientRows] = useState<Array<{ disciplineId: string; personId: string }>>([{ disciplineId: '', personId: '' }])
   const requests = (workflow?.coordinationRequests ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId)
   const batches = (workflow?.handoffBatches ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const tasks = (workflow?.tasks ?? []).filter((task) => task.projectId === projectId && task.stageId === stageId && task.dispatchState === '已派工' && !task.parentTaskId)
+  const allWorkflowTasks = workflow?.tasks ?? []
+  const tasks = allWorkflowTasks.filter((task) => task.projectId === projectId && task.stageId === stageId && task.dispatchState === '已派工' && isLeafTask(task, allWorkflowTasks))
   const requestId = params.get('request')
   const selectedRequest = requests.find((item) => item.id === requestId) ?? requests[0]
-  const batchId = params.get('batch')
+  const batchId = params.get('batch') ?? handoffParam
   const selectedBatch = batches.find((item) => item.id === batchId) ?? batches[0]
   const selectedTask = tasks.find((item) => item.id === selectedRequest?.sourceTaskId)
   const assignments = workflow?.assignments ?? []
@@ -110,7 +117,6 @@ export function Collaboration() {
     }
   }
   const chooseTab = (next: 'requests' | 'handoffs') => {
-    setTab(next)
     setCreating(false)
     setParams((current) => { const copy = new URLSearchParams(current); copy.set('tab', next); return copy }, { replace: true })
   }
@@ -160,7 +166,7 @@ export function Collaboration() {
     }, '提资批次已保存为草稿，检查齐套后再发送。')
   }
   const startNewHandoff = (parent?: HandoffBatch) => {
-    setTab('handoffs')
+    setParams((current) => { const copy = new URLSearchParams(current); copy.set('tab', 'handoffs'); return copy }, { replace: true })
     setCreating(true)
     setHandoffDraft(parent ? {
       sourceTaskId: parent.sourceTaskId, title: parent.title, contentDepth: parent.contentDepth,
@@ -614,7 +620,7 @@ export function Collaboration() {
                       title={handoffDraft.basedOnBatchId ? '换版补发' : '编制提资单'}
                       actions={
                         <ToneBadge tone="brand">
-                          {handoffDraft.basedOnBatchId ? `基于 ${(batches.find((item) => item.id === handoffDraft.basedOnBatchId)?.versionNo ?? '')}` : '表021 Mock'}
+                          {handoffDraft.basedOnBatchId ? `基于 ${(batches.find((item) => item.id === handoffDraft.basedOnBatchId)?.versionNo ?? '')}` : '提资草稿'}
                         </ToneBadge>
                       }
                     />
@@ -697,7 +703,7 @@ export function Collaboration() {
                           key={index}
                           className="grid gap-2 rounded-lg border border-border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
                         >
-                          <FormField label="接收专业 {index + 1}">
+                          <FormField label={`接收专业 ${index + 1}`}>
                             <SelectControl
                               label={`接收专业 ${index + 1}`}
                               value={recipient.disciplineId}
@@ -710,7 +716,7 @@ export function Collaboration() {
                               ]}
                             />
                           </FormField>
-                          <FormField label="接收主办 {index + 1}">
+                          <FormField label={`接收主办 ${index + 1}`}>
                             <SelectControl
                               label={`接收主办 ${index + 1}`}
                               value={recipient.personId}

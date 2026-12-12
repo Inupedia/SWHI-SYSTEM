@@ -35,8 +35,11 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     scrollContentClassName?: string
     footer?: React.ReactNode
+    /** Set false when children manage their own full-height flex layout (e.g. DocumentViewer). */
+    scrollable?: boolean
+    hideCloseButton?: boolean
   }
->(({ className, children, scrollContentClassName, footer, ...props }, ref) => (
+>(({ className, children, scrollContentClassName, footer, scrollable = true, hideCloseButton = false, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -48,14 +51,20 @@ const DialogContent = React.forwardRef<
       )}
       {...props}
     >
-      <ScrollArea className="-m-1" contentClassName={cn("grid gap-4 p-1", scrollContentClassName)}>
-        {children}
-      </ScrollArea>
+      {scrollable ? (
+        <ScrollArea className="-m-1 min-h-0 flex-1" contentClassName={cn("grid gap-4 p-1", scrollContentClassName)}>
+          {children}
+        </ScrollArea>
+      ) : (
+        children
+      )}
       {footer}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
-        <X className="h-4 w-4" />
-        <span className="sr-only">关闭</span>
-      </DialogPrimitive.Close>
+      {!hideCloseButton && (
+        <DialogPrimitive.Close className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full text-muted-foreground opacity-80 ring-offset-background transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+          <X className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">关闭</span>
+        </DialogPrimitive.Close>
+      )}
     </DialogPrimitive.Content>
   </DialogPortal>
 ))
@@ -67,7 +76,7 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col gap-2 pr-6 text-left",
+      "flex flex-col gap-2 pr-8 text-left",
       className
     )}
     {...props}

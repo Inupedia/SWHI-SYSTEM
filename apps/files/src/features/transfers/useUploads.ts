@@ -139,6 +139,11 @@ export function useUploads(owner: string | null, onChange: () => void) {
       status: 'queued', uploadedBytes: task.uploadId ? task.uploadedBytes : 0,
       conflict: keepBoth ? 'keepBoth' : task.conflict, error: undefined,
     }),
+    remove: (task: UploadTask) => {
+      const controller = running.current.get(task.id);
+      if (controller) controller.abort();
+      setTasks((current) => current.filter((item) => item.id !== task.id));
+    },
     clearFinished: () => setTasks((current) => current.filter((item) => item.status !== 'complete' && item.status !== 'canceled')),
   };
 }

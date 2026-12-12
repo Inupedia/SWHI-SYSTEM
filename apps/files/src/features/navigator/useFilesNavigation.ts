@@ -11,7 +11,7 @@ export const smartViewLabels = {
 export type SmartView = keyof typeof smartViewLabels;
 
 export type Directory =
-  | { kind: 'smart'; view: SmartView; label: string; focusId?: string; filters?: FileSearchFilters }
+  | { kind: 'smart'; view: SmartView; label: string; focusId?: string; filters?: FileSearchFilters; query?: string }
   | { kind: 'location'; locationId: string; parentId?: string | null; focusId?: string }
   | { kind: 'local'; mountId?: string; path?: string };
 
@@ -22,11 +22,44 @@ export interface NavigationHistoryState {
   index: number;
 }
 
+function canonicalDirectoryKey(directory: Directory): string {
+  if (directory.kind === 'location') {
+    return JSON.stringify({
+      kind: 'location',
+      locationId: directory.locationId,
+      parentId: directory.parentId ?? null,
+      focusId: directory.focusId ?? null,
+    });
+  }
+  if (directory.kind === 'local') {
+    return JSON.stringify({
+      kind: 'local',
+      mountId: directory.mountId ?? null,
+      path: directory.path ?? '',
+    });
+  }
+  const sortedFilters = directory.filters
+    ? Object.fromEntries(
+        Object.entries(directory.filters)
+          .filter(([, value]) => value !== undefined && value !== '')
+          .sort(([a], [b]) => a.localeCompare(b))
+      )
+    : null;
+  return JSON.stringify({
+    kind: 'smart',
+    view: directory.view,
+    focusId: directory.focusId ?? null,
+    query: directory.query ?? '',
+    filters: sortedFilters,
+  });
+}
+
 export function pushNavigationHistory(
   previous: NavigationHistoryState,
   directory: Directory
 ): NavigationHistoryState {
-  if (JSON.stringify(previous.history[previous.index]) === JSON.stringify(directory)) return previous;
+  const current = previous.history[previous.index];
+  if (current && canonicalDirectoryKey(current) === canonicalDirectoryKey(directory)) return previous;
   const history = [...previous.history.slice(0, previous.index + 1), directory].slice(-100);
   return { history, index: history.length - 1 };
 }

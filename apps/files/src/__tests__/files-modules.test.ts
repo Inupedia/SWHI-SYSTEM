@@ -14,6 +14,8 @@ import {
   type NavigationHistoryState,
 } from '../features/navigator/useFilesNavigation';
 import { canDropItemsAt, filterDropCandidates } from '../features/browser/useFileDrag';
+import { isFolderBlockedForMove } from '../features/file-operations/DestinationDialog';
+import { validateFileName } from '../features/file-operations/useFileOperations';
 import { filesToUpload, readDroppedUploads } from '../features/transfers/directoryUploads';
 import { scanInProgress } from '../features/mounts/StorageLocationsDialog';
 import {
@@ -315,5 +317,53 @@ describe('file-handlers & mount scan helpers', () => {
     expect(scanInProgress({ ...base, scan: { phase: 'complete', scanned: 10, indexed: 10, missing: 0, errorCode: null } })).toBe(false);
     expect(scanInProgress({ ...base, scan: { phase: 'failed', scanned: 10, indexed: 0, missing: 0, errorCode: 'ERR' } })).toBe(false);
     expect(scanInProgress(base)).toBe(false);
+  });
+});
+
+describe('file operation validation & canonical history regressions', () => {
+  it('validates folder and file names against empty, overlong, and path-separator inputs', () => {
+    expect(validateFileName('')).toBeTruthy();
+    expect(validateFileName('   ')).toBeTruthy();
+    expect(validateFileName('.')).toBeTruthy();
+    expect(validateFileName('..')).toBeTruthy();
+    expect(validateFileName('a/b')).toBeTruthy();
+    expect(validateFileName('a\\b')).toBeTruthy();
+    expect(validateFileName('x'.repeat(201))).toBeTruthy();
+    expect(validateFileName('设计图纸 v2.dwg')).toBeNull();
+  });
+
+  it('blocks moving a folder into itself or any of its descendants in the same location', () => {
+    const src = makeNode({
+      id: 'dir-root',
+      kind: 'folder',
+      locationId: 'space.personal',
+      virtualPath: '/Projects',
+    });
+    expect(
+      isFolderBlockedForMove({ id: 'dir-root', locationId: 'space.personal', virtualPath: '/Projects' }, [src])
+    ).toBe(true);
+    expect(
+      isFolderBlockedForMove({ id: 'dir-sub', locationId: 'space.personal', virtualPath: '/Projects/Sub' }, [src])
+    ).toBe(true);
+    expect(
+      isFolderBlockedForMove({ id: 'dir-sib', locationId: 'space.personal', virtualPath: '/ProjectsArchive' }, [src])
+    ).toBe(false);
+    expect(
+      isFolderBlockedForMove({ id: 'dir-other-loc', locationId: 'space.project', virtualPath: '/Projects/Sub' }, [src])
+    ).toBe(false);
+  });
+
+  it('deduplicates canonical root locations and preserves search queries in history', () => {
+    let state: NavigationHistoryState = {
+      history: [{ kind: 'location', locationId: 'space.personal', parentId: undefined }],
+      index: 0,
+    };
+    state = pushNavigationHistory(state, { kind: 'location', locationId: 'space.personal', parentId: null });
+    expect(state.history).toHaveLength(1);
+
+    state = pushNavigationHistory(state, { kind: 'smart', view: 'search', label: '搜索结果', query: '水库' });
+    state = pushNavigationHistory(state, { kind: 'smart', view: 'search', label: '搜索结果', query: '水库' });
+    expect(state.history).toHaveLength(2);
+    expect(state.history[1]).toEqual({ kind: 'smart', view: 'search', label: '搜索结果', query: '水库' });
   });
 });

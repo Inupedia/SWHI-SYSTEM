@@ -81,6 +81,7 @@ export function useLocalLocations(activeId: string | undefined, path: string, no
 
   return {
     mounts, mount, permissions, addMount, removeMount,
+    loading: Boolean(mount) && listing?.key !== key,
     listing: listing?.key === key ? listing : undefined,
     refresh: () => setRefreshCount((current) => current + 1),
   };

@@ -28,6 +28,7 @@ import {
 } from '@swhi/system-ui/patterns/patterns'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
+import { isLeafTask } from '@/app/utils'
 import type { DesignChangeRecord, FieldIssue } from '@/types/domain'
 import type { NewWorkflowFile } from '@/services/task-workflow'
 import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
@@ -43,7 +44,8 @@ import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 export function FieldService() {
   const { projectId = '', stageId = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const [tab, setTab] = useState<'issues' | 'logs'>(() => params.get('tab') === 'logs' ? 'logs' : 'issues')
+  const requestedTab = params.get('tab')
+  const tab: 'issues' | 'logs' = requestedTab === 'logs' ? 'logs' : 'issues'
   const search = params.get('q') ?? ''
   const setSearch = (value: string) => setParams((current) => {
     const next = new URLSearchParams(current)
@@ -72,7 +74,8 @@ export function FieldService() {
   const changes = (workflow?.designChanges ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId)
   const logs = (workflow?.fieldServiceLogs ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId).sort((a, b) => b.date.localeCompare(a.date))
   const memos = (workflow?.designMemos ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const tasks = (workflow?.tasks ?? []).filter((item) => item.projectId === projectId && item.stageId === stageId && !item.parentTaskId)
+  const allWorkflowTasks = workflow?.tasks ?? []
+  const tasks = allWorkflowTasks.filter((item) => item.projectId === projectId && item.stageId === stageId && isLeafTask(item, allWorkflowTasks))
   const peopleById = new Map(people.map((person) => [person.id, person.name]))
   const visibleIssues = issues.filter((item) => matchesWorkspaceSearch(search, item.title, item.issueNo, item.location))
   const visibleLogs = logs.filter((item) => matchesWorkspaceSearch(search, item.date, item.content))
@@ -92,7 +95,8 @@ export function FieldService() {
   const isRepresentative = issue?.representativeId === actorId
   const changeReady = Boolean(issue?.needsDesignChange && issue?.response && !issueChange)
   const approvedClosedTasks = tasks.filter((task) => task.state === '已完成' && task.disciplineId === issue?.disciplineId)
-  const [issueForm, setIssueForm] = useState({ title: '', category: '现场问题' as FieldIssue['category'], disciplineId: 'hydro', sourceTaskId: '', representativeId: '', location: '', description: '', dueDate: '' })
+  const defaultDisciplineId = disciplines[0]?.id ?? ''
+  const [issueForm, setIssueForm] = useState({ title: '', category: '现场问题' as FieldIssue['category'], disciplineId: defaultDisciplineId, sourceTaskId: '', representativeId: '', location: '', description: '', dueDate: '' })
   const [issueFiles, setIssueFiles] = useState<NewWorkflowFile[]>([])
   const [answerForm, setAnswerForm] = useState({ response: '', needsChange: false })
   const [changeForm, setChangeForm] = useState({ type: '一般设计修改' as DesignChangeRecord['type'], reason: '', scope: '', approvalReference: '', approvedBy: '', approvedAt: '' })
@@ -119,9 +123,10 @@ export function FieldService() {
   const submitIssue = (event: FormEvent) => {
     event.preventDefault()
     withError(() => {
-      const created = actions.createFieldIssue(actorId, { ...issueForm, projectId, stageId, files: issueFiles })
+      const created = actions.createFieldIssue(actorId, { ...issueForm, disciplineId: issueForm.disciplineId || defaultDisciplineId, projectId, stageId, files: issueFiles })
       selectIssue(created.id)
       setCreating(false)
+      setIssueForm({ title: '', category: '现场问题', disciplineId: defaultDisciplineId, sourceTaskId: '', representativeId: '', location: '', description: '', dueDate: '' })
       setIssueFiles([])
     }, '现场问题已登记')
   }
@@ -140,7 +145,6 @@ export function FieldService() {
     }, '设计服务备忘录已保存；签字效力由后续正式流程确认')
   }
   const chooseTab = (next: 'issues' | 'logs') => {
-    setTab(next)
     setCreating(false)
     setParams((current) => {
       const copy = new URLSearchParams(current)
@@ -181,7 +185,7 @@ export function FieldService() {
         <MetricCard compact
           label="涉及成果变更"
           value={issues.filter((item) => item.needsDesignChange).length}
-          hint="变更须完成 P13 校审后反馈"
+          hint="变更须完成两级校审后反馈"
           icon={FileText}
           tone="warning"
         />
@@ -373,7 +377,7 @@ export function FieldService() {
                             Array.from(event.target.files ?? []).map((file) => ({
                               filename: file.name,
                               size: file.size,
-                              changeNote: '现场影像（Mock 元数据）',
+                              changeNote: '现场影像',
                             })),
                           )
                         }
@@ -489,7 +493,7 @@ export function FieldService() {
                             checked={answerForm.needsChange}
                             onCheckedChange={(value) => setAnswerForm((current) => ({ ...current, needsChange: value === true }))}
                           />
-                          <span>处理需要改变已批准成果，必须引用变更批准结果并完成 P13 校审</span>
+                          <span>处理需要改变已批准成果，必须引用变更批准结果并完成两级校审</span>
                         </label>
                         <Button
                           type="button"
@@ -582,7 +586,7 @@ export function FieldService() {
                       <div className="space-y-3 border-b border-border p-4">
                         <SectionHeading level={3} title="关联已完成成果并启动校审" />
                         <p className="text-supporting leading-relaxed text-muted-foreground">
-                          系统只允许重开已完成质量审查的任务；新的成果提交将带上该变更编号，经 P13 两级校审。
+                          系统只允许重开已完成质量审查的任务；新的成果提交将带上该变更编号，经两级校审。
                         </p>
                         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                           <Select
@@ -601,7 +605,7 @@ export function FieldService() {
                             onClick={() =>
                               withError(
                                 () => actions.linkChangeToTask(issueChange.id, actorId, changeTaskId),
-                                '任务已受控重开；需完成 P13 校审后才能现场反馈。',
+                                '任务已受控重开；需完成两级校审后才能现场反馈。',
                               )
                             }
                           >
@@ -677,7 +681,7 @@ export function FieldService() {
 
                     {issue.status === '待变更校审' ? (
                       <Notice tone="warning" className="rounded-none border-x-0 border-t-0 p-4">
-                        现场反馈和关闭被阻断，直到关联批准变更任务在 P13 完成校审。
+                        现场反馈和关闭被阻断，直到关联批准变更任务完成两级校审。
                       </Notice>
                     ) : null}
                   </div>
@@ -709,7 +713,7 @@ export function FieldService() {
 
           <TabsContent value="logs" aria-label="日志与备忘录" className="m-0 min-h-0 flex-1 overflow-hidden">
             <ScrollArea className="h-full min-h-0 xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden!" }}>
-              <ScrollArea as="main" className="min-h-0 min-w-0" contentClassName="space-y-4">
+              <ScrollArea as="section" className="min-h-0 min-w-0" contentClassName="space-y-4" viewportProps={{ 'aria-label': '工程设代日志' }}>
                 <SectionHeading
                   title="工程设代日志"
                   actions={<ToneBadge tone="brand">{logs.length} 条</ToneBadge>}

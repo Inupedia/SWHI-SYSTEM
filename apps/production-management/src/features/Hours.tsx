@@ -51,7 +51,7 @@ import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useOperations } from '@/stores/operations'
 import type { ActualHourBatch, ActualHourEntry, WorkCategory } from '@/types/domain'
-import { today } from '@/app/utils'
+import { exportCsvFile, isLeafTask, today } from '@/app/utils'
 
 const categories: WorkCategory[] = ['设计', '校核', '审查', '外业', '协调', '其他']
 const stageName = (stages: Array<{ id: string; name: string }>, id: string) => stages.find((stage) => stage.id === id)?.name ?? '未知阶段'
@@ -60,6 +60,8 @@ const batchStatus = (entry: ActualHourEntry, batches: ActualHourBatch[]) => batc
 export function PersonalHours() {
   const production = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
+  const [searchParams] = useSearchParams()
+  const focusedBatchId = searchParams.get('batch') ?? ''
   const confirm = useConfirm()
   const operations = useOperations((state) => state.data)
   const actions = useOperations(useShallow((state) => ({
@@ -67,8 +69,19 @@ export function PersonalHours() {
     editReturnedHour: state.editReturnedHour, resubmitHours: state.resubmitHours,
     requestHourCorrection: state.requestHourCorrection, submitHourCorrection: state.submitHourCorrection,
   })))
-  const [projectId, setProjectId] = useState('project-1')
-  const [stageId, setStageId] = useState('project-1-preliminary')
+  const accessibleProjects = production?.projects.filter((project) => project.accessible) ?? []
+  const [selectedProjectId, setProjectId] = useState(() => accessibleProjects[0]?.id ?? '')
+  const [selectedStageId, setStageId] = useState(() => {
+    const firstProj = accessibleProjects[0]
+    return firstProj ? (production?.stages.find((stage) => stage.projectId === firstProj.id)?.id ?? '') : ''
+  })
+  const projectId = accessibleProjects.some((item) => item.id === selectedProjectId)
+    ? selectedProjectId
+    : (accessibleProjects[0]?.id ?? '')
+  const stages = production?.stages.filter((stage) => stage.projectId === projectId) ?? []
+  const stageId = stages.some((stage) => stage.id === selectedStageId)
+    ? selectedStageId
+    : (stages[0]?.id ?? '')
   const [taskId, setTaskId] = useState('')
   const [workDate, setWorkDate] = useState(today())
   const [workCategory, setWorkCategory] = useState<WorkCategory>('设计')
@@ -86,9 +99,8 @@ export function PersonalHours() {
   const editTrigger = useRef<HTMLElement | null>(null)
   const [correctionReasonByBatch, setCorrectionReasonByBatch] = useState<Record<string, string>>({})
 
-  const accessibleProjects = production?.projects.filter((project) => project.accessible) ?? []
-  const stages = production?.stages.filter((stage) => stage.projectId === projectId) ?? []
-  const assignedTasks = production?.tasks.filter((task) => task.projectId === projectId && task.stageId === stageId && !task.parentTaskId && task.state !== '已终止' && production.assignments.some((item) => item.taskId === task.id && item.personId === actorId)) ?? []
+  const allProductionTasks = production?.tasks ?? []
+  const assignedTasks = allProductionTasks.filter((task) => task.projectId === projectId && task.stageId === stageId && isLeafTask(task, allProductionTasks) && task.state !== '已终止' && production?.assignments.some((item) => item.taskId === task.id && item.personId === actorId))
   const entries = (operations?.entries ?? []).filter((entry) => entry.personId === actorId)
   const batches = (operations?.batches ?? []).filter((batch) => batch.submitterId === actorId)
   const selectedEditBatch = batches.find((batch) => batch.id === returnedEdit.batchId)
@@ -99,6 +111,18 @@ export function PersonalHours() {
     setStageId(nextStage?.id ?? '')
     setTaskId('')
   }
+  const focusedBatchFirstEntryId = focusedBatchId
+    ? batches.find((batch) => batch.id === focusedBatchId)?.lineIds[0] ?? ''
+    : ''
+  const highlightedEntryId = savedEntry?.id ?? (focusedBatchFirstEntryId || null)
+  useEffect(() => {
+    if (!focusedBatchFirstEntryId) return
+    const node = document.getElementById(`hour-entry-${focusedBatchFirstEntryId}`)
+    if (node) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      node.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+    }
+  }, [focusedBatchFirstEntryId])
   useEffect(() => {
     if (!savedEntry) return
     const node = document.getElementById(`hour-entry-${savedEntry.id}`)
@@ -162,6 +186,8 @@ export function PersonalHours() {
     )
   }
   const draftIds = entries.filter((entry) => !entry.batchId || batches.some((batch) => batch.id === entry.batchId && batch.status === '已撤回')).map((entry) => entry.id)
+  const validDraftIdSet = new Set(draftIds)
+  const activeSelectedDrafts = selectedDrafts.filter((id) => validDraftIdSet.has(id))
   const approvedHours = entries.reduce((sum, entry) => sum + (entry.batchId && batches.some((batch) => batch.id === entry.batchId && batch.status === '已审批' && !batch.supersededByBatchId) ? entry.hours : 0), 0)
   const projectName = (id: string) => accessibleProjects.find((item) => item.id === id)?.name ?? '未知项目'
   const showEdit = (batch: ActualHourBatch, entry: ActualHourEntry) => {
@@ -402,10 +428,26 @@ export function PersonalHours() {
               <span className="text-supporting leading-relaxed text-muted-foreground max-lg:hidden">
                 当日跨项目合计不得超过 24 小时；未来日期和 0 小时会被拦截。
               </span>
-              <Button type="submit" className="max-lg:ml-auto">
-                <Plus size={14} aria-hidden="true" />
-                {draftEditId ? '保存草稿修改' : '保存工时草稿'}
-              </Button>
+              <div className="flex items-center gap-2 max-lg:ml-auto">
+                {draftEditId ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setDraftEditId('')
+                      setHours('2')
+                      setContent('')
+                      setEntryError(null)
+                    }}
+                  >
+                    取消编辑
+                  </Button>
+                ) : null}
+                <Button type="submit">
+                  <Plus size={14} aria-hidden="true" />
+                  {draftEditId ? '保存草稿修改' : '保存工时草稿'}
+                </Button>
+              </div>
             </div>
           </form>
         </Panel>
@@ -418,11 +460,11 @@ export function PersonalHours() {
             />
             <Button
               type="button"
-              disabled={!selectedDrafts.length}
-              onClick={() => { if (run(() => actions.submitHours(actorId, selectedDrafts), '工时已按阶段及专业拆分成核对批次。')) setSelectedDrafts([]) }}
+              disabled={!activeSelectedDrafts.length}
+              onClick={() => { if (run(() => actions.submitHours(actorId, activeSelectedDrafts), '工时已按阶段及专业拆分成核对批次。')) setSelectedDrafts([]) }}
             >
               <Send size={14} aria-hidden="true" />
-              提交所选 {selectedDrafts.length || ''}
+              提交所选 {activeSelectedDrafts.length || ''}
             </Button>
           </div>
           <ScrollArea className="min-h-0 flex-1" contentClassName="relative divide-y divide-border/80" viewportProps={{ role: 'list', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '我的工时明细' }}>
@@ -434,13 +476,13 @@ export function PersonalHours() {
             const firstBatchEntry = !batch || batch.lineIds[0] === entry.id
             return (
               <RecordMotionItem key={entry.id} role="listitem" id={`hour-entry-${entry.id}`} animateLayout={entries.length <= 60}>
-                <Item className={cn('items-start gap-3 rounded-none px-4 py-3.5 transition-colors hover:bg-surface-secondary/60', savedEntry?.id === entry.id && 'app-highlight')}>
+                <Item className={cn('items-start gap-3 rounded-none px-4 py-3.5 transition-colors hover:bg-surface-secondary/60', highlightedEntryId === entry.id && 'app-highlight')}>
                   <div className="mt-0.5 flex w-4 shrink-0 justify-center">
                     {isDraft ? (
                       <Checkbox
                         aria-label={`选择${entry.workDate}工时明细`}
-                        checked={selectedDrafts.includes(entry.id)}
-                        onCheckedChange={(checked) => setSelectedDrafts((current) => checked === true ? [...current, entry.id] : current.filter((id) => id !== entry.id))}
+                        checked={activeSelectedDrafts.includes(entry.id)}
+                        onCheckedChange={(checked) => setSelectedDrafts((current) => checked === true ? [...new Set([...current.filter((id) => validDraftIdSet.has(id)), entry.id])] : current.filter((id) => id !== entry.id))}
                       />
                     ) : (
                       <span className="mt-2 size-1.5 rounded-full bg-muted-foreground/40" aria-hidden="true" />
@@ -743,10 +785,18 @@ export function HoursReview() {
   }
   const exportCsv = () => {
     if (!selected) return
-    const rows = [['填报人', '项目', '专业', '日期', '任务', '类别', '小时', '工作内容'], ...lines.map((line) => [byId.get(selected.submitterId) ?? '', projectById.get(selected.projectId) ?? '', production?.disciplines.find((item) => item.id === selected.disciplineId)?.name ?? '', line.workDate, production?.tasks.find((task) => task.id === line.taskId)?.title ?? '', line.workCategory, String(line.hours), line.content])]
-    const csv = `\uFEFF${rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `工时批次-${selected.id}.csv`; anchor.click(); URL.revokeObjectURL(url)
+    const rows = lines.map((line) => [
+      byId.get(selected.submitterId) ?? '',
+      projectById.get(selected.projectId) ?? '',
+      production?.disciplines.find((item) => item.id === selected.disciplineId)?.name ?? '',
+      line.workDate,
+      production?.tasks.find((task) => task.id === line.taskId)?.title ?? '',
+      line.workCategory,
+      String(line.hours),
+      line.content,
+    ])
+    exportCsvFile(`工时批次-${selected.id}.csv`, ['填报人', '项目', '专业', '日期', '任务', '类别', '小时', '工作内容'], rows)
+    notify.info('已导出当前工时批次明细 CSV。')
   }
   if (!production || !operations) return null
 
@@ -760,6 +810,7 @@ export function HoursReview() {
     ['history', '我参与', batches.filter((item) => item.verifierId === actorId || item.approverId === actorId || item.submitterId === actorId).length],
   ] as const
 
+  const hasActiveFilters = Boolean(search.trim() || departmentFilter || personFilter || stageFilter || periodFilter)
   const reviewContent = (
     <WorkspaceSplit className="lg:h-full">
       <SelectionList
@@ -770,8 +821,21 @@ export function HoursReview() {
         empty={
           filtered.length ? undefined : (
             <SelectionListEmpty
-              title="当前没有待办批次"
-              detail="当前身份没有分配到此环节的批次。"
+              title={hasActiveFilters ? '没有符合筛选条件的批次' : '当前没有待办批次'}
+              detail={hasActiveFilters ? '请调整或清除筛选条件后再查看。' : '当前身份没有分配到此环节的批次。'}
+              action={hasActiveFilters ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('')
+                    clearFilters()
+                  }}
+                >
+                  清除筛选
+                </Button>
+              ) : undefined}
             />
           )
         }

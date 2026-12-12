@@ -113,6 +113,7 @@ function NavRow({
   sectionCurrent,
   indicatorGroup,
   pending = false,
+  suppressIndicator = false,
   onNavigateStart,
 }: {
   to: string
@@ -125,11 +126,12 @@ function NavRow({
   sectionCurrent?: boolean
   indicatorGroup?: string
   pending?: boolean
+  suppressIndicator?: boolean
   onNavigateStart?: (to: string) => void
 }) {
   const match = useMatch({ path: to.split('?')[0], end: end ?? false })
   const current = match ? 'page' : sectionCurrent ? 'location' : undefined
-  const active = Boolean(current) || pending
+  const active = pending || (Boolean(current) && !suppressIndicator)
   return (
     <Link
       to={to}
@@ -338,7 +340,7 @@ export function Shell() {
   const currentProjectGroupKey =
     projectNavGroups.find((group) => group.items.some(([key]) => key === currentProjectNav?.[0]))?.key ??
     projectNavGroups[0].key
-  const [expandedProjectGroups, setExpandedProjectGroups] = useState<Record<string, boolean>>({})
+  const [projectGroupPrefs, setProjectGroupPrefs] = useState<Record<string, { open: boolean; atPath: string }>>({})
   const todoCount = data?.todos.filter((t) => t.assigneeId === actorId).length ?? 0
   const pageLabel = project
     ? `${currentProjectNav?.[1] ?? currentStage?.name ?? '项目空间'} · ${project.name}`
@@ -413,6 +415,7 @@ export function Shell() {
                 onNavigateStart={startNavigation}
                 end={path === '/projects'}
                 pending={pendingPath === path}
+                suppressIndicator={Boolean(pendingPath)}
                 indicatorGroup={`global-nav-${onNavigate ? 'mobile' : 'desktop'}`}
               />
             ))}
@@ -467,12 +470,20 @@ export function Shell() {
         <div className="mt-2 space-y-1" aria-label="项目导航" role="group">
           {projectNavGroups.map((group) => {
             const isCurrentGroup = group.key === currentProjectGroupKey
-            const expanded = expandedProjectGroups[group.key] ?? isCurrentGroup
+            const pref = projectGroupPrefs[group.key]
+            const expanded = pref
+              ? pref.open || (isCurrentGroup && pref.atPath !== location.pathname)
+              : isCurrentGroup
             return (
               <Collapsible
                 key={group.key}
                 open={collapsedMode || expanded}
-                onOpenChange={(next) => setExpandedProjectGroups((current) => ({ ...current, [group.key]: next }))}
+                onOpenChange={(next) =>
+                  setProjectGroupPrefs((current) => ({
+                    ...current,
+                    [group.key]: { open: next, atPath: location.pathname },
+                  }))
+                }
               >
                 {!collapsedMode && (
                   <CollapsibleTrigger asChild>
@@ -516,6 +527,7 @@ export function Shell() {
                         pending={pendingPath === (key === 'overview'
                           ? stagePath(project.id, currentStage.id)
                           : `/projects/${project.id}/stages/${currentStage.id}/${key}`)}
+                        suppressIndicator={Boolean(pendingPath)}
                         indicatorGroup={`project-nav-${onNavigate ? 'mobile' : 'desktop'}`}
                       />
                     ))}

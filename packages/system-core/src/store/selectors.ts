@@ -31,6 +31,21 @@ export function selectFocusedWindow(state: SystemState): WindowInstance | null {
   return win;
 }
 
+/** True when Settings is visible and sits in front of all visible app windows. */
+export function selectIsSettingsFrontmost(state: SystemState): boolean {
+  if (!state.settingsOpen || state.settingsMinimized) return false;
+  if (state.focusedWindowId && state.windows[state.focusedWindowId]?.mode !== 'minimized') {
+    return false;
+  }
+  const settingsZ = state.settingsZIndex ?? 0;
+  for (const win of Object.values(state.windows)) {
+    if (win.mode !== 'minimized' && win.zIndex > settingsZ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function selectRunningAppIds(state: SystemState): Set<AppId> {
   const set = new Set<AppId>();
   for (const inst of Object.values(state.instances)) {

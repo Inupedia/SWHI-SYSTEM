@@ -25,6 +25,11 @@
   }
 }
 
+/* Global pointer shield: prevents any cross-origin iframe from stealing pointer events during window drag/resize */
+html[data-swhi-window-dragging='true'] iframe {
+  pointer-events: none !important;
+}
+
 /* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 7px;

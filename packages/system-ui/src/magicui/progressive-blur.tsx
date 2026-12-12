@@ -20,8 +20,25 @@ export function ProgressiveBlur({
   blurLevels = [0.5, 1, 2, 4, 8, 16, 32, 64],
   style,
 }: ProgressiveBlurProps) {
-  // Create array with length equal to blurLevels.length - 2 (for before/after pseudo elements)
-  const divElements = Array(blurLevels.length - 2).fill(null)
+  if (blurLevels.length < 2) return null
+
+  const count = blurLevels.length
+  const step = 100 / count
+  const divElements = Array(count - 2).fill(null)
+
+  const buildMask = (start: number, mid: number, end: number, fadeEnd?: number) => {
+    if (position === "both") {
+      return `linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)`
+    }
+    const dir = position === "bottom" ? "to bottom" : "to top"
+    if (fadeEnd === undefined) {
+      return `linear-gradient(${dir}, rgba(0,0,0,0) ${start}%, rgba(0,0,0,1) ${end}%)`
+    }
+    return `linear-gradient(${dir}, rgba(0,0,0,0) ${start}%, rgba(0,0,0,1) ${mid}%, rgba(0,0,0,1) ${end}%, rgba(0,0,0,0) ${fadeEnd}%)`
+  }
+
+  const firstMask = buildMask(0, step, step * 2, Math.min(100, step * 3))
+  const lastMask = buildMask(Math.max(0, 100 - step), 100, 100)
 
   return (
     <div
@@ -41,41 +58,26 @@ export function ProgressiveBlur({
         ...style,
       }}
     >
-      {/* First blur layer (pseudo element) */}
+      {/* First blur layer */}
       <div
         className="absolute inset-0"
         style={{
           zIndex: 1,
           WebkitBackdropFilter: `blur(${blurLevels[0]}px)`,
           backdropFilter: `blur(${blurLevels[0]}px)`,
-          maskImage:
-            position === "bottom"
-              ? `linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 37.5%)`
-              : position === "top"
-                ? `linear-gradient(to top, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 37.5%)`
-                : `linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)`,
-          WebkitMaskImage:
-            position === "bottom"
-              ? `linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 37.5%)`
-              : position === "top"
-                ? `linear-gradient(to top, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 37.5%)`
-                : `linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)`,
+          maskImage: firstMask,
+          WebkitMaskImage: firstMask,
         }}
       />
 
       {/* Middle blur layers */}
       {divElements.map((_, index) => {
         const blurIndex = index + 1
-        const startPercent = blurIndex * 12.5
-        const midPercent = (blurIndex + 1) * 12.5
-        const endPercent = (blurIndex + 2) * 12.5
-
-        const maskGradient =
-          position === "bottom"
-            ? `linear-gradient(to bottom, rgba(0,0,0,0) ${startPercent}%, rgba(0,0,0,1) ${midPercent}%, rgba(0,0,0,1) ${endPercent}%, rgba(0,0,0,0) ${endPercent + 12.5}%)`
-            : position === "top"
-              ? `linear-gradient(to top, rgba(0,0,0,0) ${startPercent}%, rgba(0,0,0,1) ${midPercent}%, rgba(0,0,0,1) ${endPercent}%, rgba(0,0,0,0) ${endPercent + 12.5}%)`
-              : `linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)`
+        const startPercent = blurIndex * step
+        const midPercent = (blurIndex + 1) * step
+        const endPercent = Math.min(100, (blurIndex + 2) * step)
+        const fadeEnd = Math.min(100, (blurIndex + 3) * step)
+        const maskGradient = buildMask(startPercent, midPercent, endPercent, fadeEnd)
 
         return (
           <div
@@ -92,25 +94,15 @@ export function ProgressiveBlur({
         )
       })}
 
-      {/* Last blur layer (pseudo element) */}
+      {/* Last blur layer */}
       <div
         className="absolute inset-0"
         style={{
-          zIndex: blurLevels.length,
-          WebkitBackdropFilter: `blur(${blurLevels[blurLevels.length - 1]}px)`,
-          backdropFilter: `blur(${blurLevels[blurLevels.length - 1]}px)`,
-          maskImage:
-            position === "bottom"
-              ? `linear-gradient(to bottom, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 100%)`
-              : position === "top"
-                ? `linear-gradient(to top, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 100%)`
-                : `linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)`,
-          WebkitMaskImage:
-            position === "bottom"
-              ? `linear-gradient(to bottom, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 100%)`
-              : position === "top"
-                ? `linear-gradient(to top, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 100%)`
-                : `linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)`,
+          zIndex: count,
+          WebkitBackdropFilter: `blur(${blurLevels[count - 1]}px)`,
+          backdropFilter: `blur(${blurLevels[count - 1]}px)`,
+          maskImage: lastMask,
+          WebkitMaskImage: lastMask,
         }}
       />
     </div>

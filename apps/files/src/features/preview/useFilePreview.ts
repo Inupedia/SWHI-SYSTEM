@@ -152,6 +152,41 @@ export function useFilePreview({
     return true;
   }, [findAdjacentImage, localVisibleEntries, openLocalPreview, openRemotePreview, previewTarget, setSelectedId]);
 
+  const stepQuickLook = useCallback(
+    (direction: -1 | 1) => {
+      if (!previewTarget) return false;
+      if (previewTarget.isLocalFile) {
+        const previewable = localVisibleEntries.filter((entry) => entry.kind === 'file' && Boolean(entry.file));
+        const index = previewable.findIndex((entry) => entry.id === previewTarget.id);
+        const adjacent = index < 0 ? undefined : previewable[index + direction];
+        if (!adjacent) return false;
+        setSelectedId(adjacent.id);
+        openLocalPreview(adjacent, 'quick');
+        return true;
+      }
+      const previewable = nodes.filter((node) => node.kind === 'file' && node.capabilities.includes('preview'));
+      const index = previewable.findIndex((node) => node.id === previewTarget.id);
+      const adjacent = index < 0 ? undefined : previewable[index + direction];
+      if (!adjacent) return false;
+      setSelectedId(adjacent.id);
+      openRemotePreview(adjacent, 'quick');
+      return true;
+    },
+    [localVisibleEntries, nodes, openLocalPreview, openRemotePreview, previewTarget, setSelectedId]
+  );
+
+  const quickLookAdjacent = (() => {
+    if (!previewTarget) return { prev: false, next: false };
+    if (previewTarget.isLocalFile) {
+      const previewable = localVisibleEntries.filter((entry) => entry.kind === 'file' && Boolean(entry.file));
+      const index = previewable.findIndex((entry) => entry.id === previewTarget.id);
+      return { prev: index > 0, next: index >= 0 && index + 1 < previewable.length };
+    }
+    const previewable = nodes.filter((node) => node.kind === 'file' && node.capabilities.includes('preview'));
+    const index = previewable.findIndex((node) => node.id === previewTarget.id);
+    return { prev: index > 0, next: index >= 0 && index + 1 < previewable.length };
+  })();
+
   const closePreview = useCallback(() => {
     if (previewTarget && !previewTarget.isLocalFile && selectedId === previewTarget.id &&
         !nodes.some((item) => item.id === selectedId)) {
@@ -172,6 +207,9 @@ export function useFilePreview({
     openRemotePreview,
     openLocalPreview,
     stepImage,
+    stepQuickLook,
+    canStepQuickLookPrev: quickLookAdjacent.prev,
+    canStepQuickLookNext: quickLookAdjacent.next,
     closePreview,
     clearPreview,
     rememberPreviewFrame,

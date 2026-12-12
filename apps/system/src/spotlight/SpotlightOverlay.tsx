@@ -17,6 +17,7 @@ import {
   Search,
   Settings,
   Sun,
+  X,
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -58,6 +59,9 @@ export const SpotlightOverlay: React.FC = () => {
   const windowCommands = useSystemSelector((s) => s.windowCommands);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const reduceTransparency = useWorkspaceSnapshot(
+    (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
+  );
 
   const [query, setQuery] = useState('');
   const [recentQueries, setRecentQueries] = useState<string[]>([]);
@@ -72,6 +76,8 @@ export const SpotlightOverlay: React.FC = () => {
   const rootRef = useRef<HTMLDivElement>(null);
   useModalFocusTrap(open, rootRef);
   const prevFocusedRef = useRef<HTMLElement | null>(null);
+  const executedActionRef = useRef(false);
+  const keyboardNavRef = useRef(false);
 
   const activeAppBundles = useMemo(
     () =>
@@ -302,6 +308,7 @@ export const SpotlightOverlay: React.FC = () => {
 
   useEffect(() => {
     if (open) {
+      executedActionRef.current = false;
       prevFocusedRef.current = resolveSurfaceOpener(
         rootRef.current,
         '[aria-controls="spotlight-overlay"]'
@@ -317,7 +324,9 @@ export const SpotlightOverlay: React.FC = () => {
       return () => window.clearTimeout(focusTimer);
     }
     if (prevFocusedRef.current) {
-      if (prevFocusedRef.current.isConnected) prevFocusedRef.current.focus?.();
+      if (!executedActionRef.current && prevFocusedRef.current.isConnected) {
+        prevFocusedRef.current.focus?.({ preventScroll: true });
+      }
       prevFocusedRef.current = null;
     }
     return undefined;
@@ -327,27 +336,47 @@ export const SpotlightOverlay: React.FC = () => {
     setActiveIndex(0);
   }, [query]);
 
+  // Clamp activeIndex if dynamic results shrink while Spotlight is open
+  useEffect(() => {
+    if (results.length === 0) {
+      if (activeIndex !== 0) setActiveIndex(0);
+    } else if (activeIndex >= results.length) {
+      setActiveIndex(results.length - 1);
+    }
+  }, [results.length, activeIndex]);
+
+  const executeItem = useCallback(
+    (item: SpotlightResultItem) => {
+      executedActionRef.current = true;
+      rememberQuery(query);
+      item.execute();
+    },
+    [query, rememberQuery]
+  );
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         core.setOverlay('none');
-      } else if (e.key === 'ArrowDown') {
+      } else if (e.key === 'ArrowDown' && results.length > 0) {
         e.preventDefault();
-        setActiveIndex((i) => Math.min(Math.max(0, results.length - 1), i + 1));
-      } else if (e.key === 'ArrowUp') {
+        keyboardNavRef.current = true;
+        setActiveIndex((i) => (i + 1) % results.length);
+      } else if (e.key === 'ArrowUp' && results.length > 0) {
         e.preventDefault();
-        setActiveIndex((i) => Math.max(0, i - 1));
+        keyboardNavRef.current = true;
+        setActiveIndex((i) => (i - 1 + results.length) % results.length);
       } else if (e.key === 'Enter' && results[activeIndex]) {
         e.preventDefault();
-        rememberQuery(query);
-        results[activeIndex]!.execute();
+        executeItem(results[activeIndex]!);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, results, activeIndex, core, query, rememberQuery]);
+  }, [open, results, activeIndex, core, query, executeItem]);
 
   useEffect(() => {
     if (!open || !listRef.current) return;
@@ -385,9 +414,9 @@ export const SpotlightOverlay: React.FC = () => {
             onClick={() => core.setOverlay('none')}
             className="absolute inset-0"
             style={{
-              background: 'rgba(6, 10, 18, 0.26)',
-              backdropFilter: 'blur(14px) saturate(140%)',
-              WebkitBackdropFilter: 'blur(14px) saturate(140%)',
+              background: reduceTransparency ? 'rgba(6, 10, 18, 0.56)' : 'rgba(6, 10, 18, 0.26)',
+              WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(14px) saturate(140%)',
+              backdropFilter: reduceTransparency ? 'none' : 'blur(14px) saturate(140%)',
               willChange: 'opacity',
             }}
           />
@@ -425,6 +454,19 @@ export const SpotlightOverlay: React.FC = () => {
                 data-testid="spotlight-input"
                 className="flex-1 bg-transparent text-body text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="清空搜索内容"
+                  onClick={() => {
+                    setQuery('');
+                    inputRef.current?.focus();
+                  }}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
               {focusedAppName && (
                 <span className="hidden shrink-0 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-caption font-medium text-muted-foreground sm:inline-block">
                   已载入 {focusedAppName}
@@ -446,7 +488,10 @@ export const SpotlightOverlay: React.FC = () => {
                       type="button"
                       variant="secondary"
                       size="xs"
-                      onClick={() => setQuery(item)}
+                      onClick={() => {
+                        setQuery(item);
+                        inputRef.current?.focus();
+                      }}
                       className="h-6 rounded-full px-2 py-0.5 text-caption"
                     >
                       {item}
@@ -480,11 +525,13 @@ export const SpotlightOverlay: React.FC = () => {
                           <button
                             type="button"
                             data-testid={`spotlight-item-${item.id}`}
-                            onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={() => {
-                              rememberQuery(query);
-                              item.execute();
+                            onMouseMove={() => {
+                              if (keyboardNavRef.current) {
+                                keyboardNavRef.current = false;
+                              }
+                              if (activeIndex !== idx) setActiveIndex(idx);
                             }}
+                            onClick={() => executeItem(item)}
                             className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
                               active
                                 ? 'bg-primary text-primary-foreground'

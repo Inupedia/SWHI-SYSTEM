@@ -95,7 +95,7 @@ const SelectContent = React.forwardRef<
         ref={ref}
         exitTransition={motionTransitions.exit}
         className={cn(
-          "macos-popover-glass relative z-[var(--z-popover)] flex max-h-[var(--radix-select-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 text-popover-foreground shadow-float origin-[--radix-select-content-transform-origin]",
+          "macos-popover-glass relative z-[var(--z-popover)] flex max-h-[var(--radix-select-content-available-height)] min-w-[8rem] flex-col overflow-hidden rounded-xl border border-border/80 text-popover-foreground shadow-float origin-(--radix-select-content-transform-origin)",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className

@@ -117,7 +117,7 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           <ul className="flex flex-wrap gap-1">
             {node.tags.map((tag) => (
               <li key={tag.name} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-caption">
-                <span style={{ backgroundColor: TAG_COLORS[tag.color].swatch }} className="size-2 rounded-full" />{tag.name}
+                <span style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }} className="size-2 rounded-full" />{tag.name}
                 {canTag && (
                   <Button
                     type="button"
@@ -134,16 +134,19 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
               </li>
             ))}
           </ul>
-          {canTag && <form onSubmit={addTag} className="flex flex-wrap gap-1">
-            <Input aria-label="新标签" maxLength={40} value={newTag} className="min-w-20 flex-1" onChange={(event) => setNewTag(event.target.value)} />
-            <SelectControl
-              label="标签颜色"
-              size="compact"
-              value={color}
-              onChange={(value) => setColor(value as FileTag['color'])}
-              options={Object.entries(TAG_COLORS).map(([id, definition]) => ({ value: id, label: definition.label }))}
-            />
-            <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>添加</Button>
+          {canTag && <form onSubmit={addTag} className="space-y-2">
+            <Input aria-label="新标签" placeholder="输入标签名称" maxLength={40} value={newTag} onChange={(event) => setNewTag(event.target.value)} />
+            <div className="flex items-center gap-2">
+              <SelectControl
+                label="标签颜色"
+                size="compact"
+                className="min-w-0 flex-1"
+                value={color}
+                onChange={(value) => setColor(value as FileTag['color'])}
+                options={Object.entries(TAG_COLORS).map(([id, definition]) => ({ value: id, label: definition.label }))}
+              />
+              <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>添加</Button>
+            </div>
           </form>}
         </section>
       )}

@@ -55,10 +55,35 @@ export function SavedViews({
     views: readViews(storageKey),
   }))
   const views = viewState.key === storageKey ? viewState.views : readViews(storageKey)
-  const [editing, setEditing] = useState(false)
-  const [name, setName] = useState('')
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [draftState, setDraftState] = useState<{
+    key: string
+    editing: boolean
+    name: string
+    message: string
+    error: string
+  }>({ key: storageKey, editing: false, name: '', message: '', error: '' })
+  const activeDraft =
+    draftState.key === storageKey
+      ? draftState
+      : { key: storageKey, editing: false, name: '', message: '', error: '' }
+  const { editing, name, message, error } = activeDraft
+  const updateDraftState = (
+    patch: Partial<Omit<typeof activeDraft, 'key'>> | ((current: typeof activeDraft) => Partial<Omit<typeof activeDraft, 'key'>>),
+  ) => {
+    setDraftState((current) => {
+      const base =
+        current.key === storageKey
+          ? current
+          : { key: storageKey, editing: false, name: '', message: '', error: '' }
+      const next = typeof patch === 'function' ? patch(base) : patch
+      return { ...base, ...next, key: storageKey }
+    })
+  }
+  const setEditing = (next: boolean | ((open: boolean) => boolean)) =>
+    updateDraftState((base) => ({ editing: typeof next === 'function' ? next(base.editing) : next }))
+  const setName = (next: string) => updateDraftState({ name: next })
+  const setMessage = (next: string) => updateDraftState({ message: next })
+  const setError = (next: string) => updateDraftState({ error: next })
 
   useEffect(() => {
     if (viewState.key !== storageKey) return

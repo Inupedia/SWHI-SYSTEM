@@ -454,6 +454,10 @@ export class WorkspaceController {
     this.patchState({ session: info });
     this.runtime.lifecycle.broadcastSignal({ type: 'session.unlocked', timestamp: Date.now() });
     await this.refreshCatalog();
+    const pending = this.consumePendingDeepLink();
+    if (pending) {
+      this.openDeepLink(pending.appId, pending.route);
+    }
   }
 
   async logout(): Promise<void> {

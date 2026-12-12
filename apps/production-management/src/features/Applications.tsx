@@ -59,9 +59,9 @@ const requiredMark = (
   </b>
 )
 
-function blankDraft(actorId: string): ApplicationDraftInput {
+function blankDraft(actorId: string, defaultContractId = ''): ApplicationDraftInput {
   return {
-    contractId: 'contract-1',
+    contractId: defaultContractId,
     projectName: '',
     projectType: '水库工程',
     stageName: '可行性研究',
@@ -257,7 +257,9 @@ export function Applications() {
         </PageCanvas>
       </PageLayout>
     )
-  const applications = (appData?.applications ?? [])
+  const allApplications = appData?.applications ?? []
+  const hasFilters = Boolean(applicationStatusFilter || search.trim())
+  const applications = allApplications
     .filter((application) => !projectFilter || application.projectId === projectFilter)
     .filter((application) => !applicationStatusFilter || application.status === applicationStatusFilter)
     .filter((application) => !search.trim() || `${application.applicationNo} ${application.projectName} ${application.contractSnapshot} ${people.find((person) => person.id === application.applicantId)?.name ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
@@ -339,9 +341,24 @@ export function Applications() {
         ) : (
           <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
             <Empty
-              title="没有符合条件的申请"
-              detail="可以新建申请，或调整状态筛选。"
-              action={applicationStatusFilter ? <Button variant="outline" size="sm" onClick={() => setApplicationStatusFilter('')}>清除筛选</Button> : undefined}
+              title={hasFilters ? '没有符合条件的申请' : '暂无立项申请'}
+              detail={hasFilters ? '可以清除搜索与状态筛选后再试。' : '点击右上角“新建申请”发起立项流程。'}
+              action={hasFilters ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setParams((current) => {
+                      const next = new URLSearchParams(current)
+                      next.delete('q')
+                      next.delete('status')
+                      return next
+                    }, { replace: true })
+                  }}
+                >
+                  清除筛选
+                </Button>
+              ) : undefined}
             />
           </ScrollArea>
         )}
@@ -430,7 +447,15 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
   const actorId = useProduction((state) => state.actorId)
   const globalData = useProduction((state) => state.data)
   const { data, saveApplication, submitApplication, withdrawApplication, decideApplication, archiveApplication, listApplicationMaterialReferences } = useProjectSetup()
-  const [form, setForm] = useState<ApplicationDraftInput>(() => application ? toDraftInput(application) : blankDraft(actorId))
+  const defaultContractId = data?.contracts[0]?.id ?? ''
+  const [form, setForm] = useState<ApplicationDraftInput>(() => application ? toDraftInput(application) : blankDraft(actorId, defaultContractId))
+  /* oxlint-disable react/set-state-in-effect -- Populate default contract when project-setup data finishes loading for a new draft. */
+  useEffect(() => {
+    if (isNew && !form.contractId && defaultContractId) {
+      setForm((current) => current.contractId ? current : { ...current, contractId: defaultContractId })
+    }
+  }, [defaultContractId, form.contractId, isNew])
+  /* oxlint-enable react/set-state-in-effect */
   const [materialReferenceResult, setMaterialReferenceResult] = useState<{
     key: string
     items: ApplicationMaterialReference[]
@@ -573,7 +598,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   label="合同引用（已核对）"
                   value={form.contractId}
                   disabled={!editable}
-                  onChange={(contractId) => setForm((current) => ({ ...current, contractId }))}
+                  onChange={(contractId) => setForm((current) => ({ ...current, contractId, relatedMaterialIds: [] }))}
                   options={contractOptions}
                 />
               </FormField>
@@ -622,7 +647,11 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   label="是否适用重大事项报批（按演示配置）"
                   value={form.majorDecisionApplicable === null ? '' : String(form.majorDecisionApplicable)}
                   disabled={!editable}
-                  onChange={(value) => setForm((current) => ({ ...current, majorDecisionApplicable: value === '' ? null : value === 'true' }))}
+                  onChange={(value) => setForm((current) => ({
+                    ...current,
+                    majorDecisionApplicable: value === '' ? null : value === 'true',
+                    ...(value !== 'true' ? { majorDecisionReference: '' } : {}),
+                  }))}
                   options={[{ value: '', label: '请选择' }, { value: 'false', label: '不适用' }, { value: 'true', label: '适用' }]}
                 />
               </FormField>

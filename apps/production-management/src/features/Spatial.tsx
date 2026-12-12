@@ -151,6 +151,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
     return () => media.removeEventListener('change', update)
   }, [closePreview])
   const [loadingFile, setLoadingFile] = useState(false)
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, string>>({})
   const [layerProjectId, setLayerProjectId] = useState(onlyProjectId ?? '')
   const indexView: 'objects' | 'layers' = params.get('view') === 'layers' ? 'layers' : 'objects'
   const setIndexView = (value: 'objects' | 'layers') => setParams((current) => {
@@ -613,9 +614,27 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                                 type="number"
                                 min="1"
                                 step="1"
-                                value={order}
+                                value={orderDrafts[layer.id] ?? String(order)}
                                 aria-label={`图层顺序：${layer.name}`}
-                                onChange={(event) => updatePreference(layer.id, 'order', Number(event.target.value))}
+                                onChange={(event) => setOrderDrafts((current) => ({ ...current, [layer.id]: event.target.value }))}
+                                onBlur={() => {
+                                  const raw = orderDrafts[layer.id]
+                                  if (raw === undefined) return
+                                  const parsed = Math.floor(Number(raw))
+                                  setOrderDrafts((current) => {
+                                    const next = { ...current }
+                                    delete next[layer.id]
+                                    return next
+                                  })
+                                  if (Number.isFinite(parsed) && parsed >= 1 && parsed !== order) {
+                                    updatePreference(layer.id, 'order', parsed)
+                                  }
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') {
+                                    event.currentTarget.blur()
+                                  }
+                                }}
                                 className="h-10 text-control tabular"
                               />
                             </FormField>

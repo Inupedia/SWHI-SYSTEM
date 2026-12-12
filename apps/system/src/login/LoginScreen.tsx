@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from '@swhi/system-ui/motion';
 import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
-import { Lock, LogIn } from '@swhi/system-ui/icons';
+import { Eye, EyeOff, Lock, LogIn } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
 
@@ -13,9 +13,11 @@ export const LoginScreen: React.FC = () => {
 
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const passwordInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000);
@@ -38,6 +40,10 @@ export const LoginScreen: React.FC = () => {
       } else {
         setError('无法连接认证服务，请稍后重试');
       }
+      window.requestAnimationFrame(() => {
+        passwordInputRef.current?.focus();
+        passwordInputRef.current?.select();
+      });
     } finally {
       setSubmitting(false);
     }
@@ -118,7 +124,10 @@ export const LoginScreen: React.FC = () => {
                 autoFocus
                 placeholder="输入员工登录账号"
                 value={login}
-                onChange={(e) => setLogin(e.target.value)}
+                onChange={(e) => {
+                  setLogin(e.target.value);
+                  if (error) setError(null);
+                }}
                 disabled={submitting}
                 className="border-white/20 bg-black/30 text-white placeholder:text-white/45"
               />
@@ -128,17 +137,33 @@ export const LoginScreen: React.FC = () => {
               <label htmlFor="swhi-login-password" className="block text-supporting font-medium text-white/80">
                 密码
               </label>
-              <Input
-                id="swhi-login-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="输入密码"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={submitting}
-                className="border-white/20 bg-black/30 text-white placeholder:text-white/45"
-              />
+              <div className="relative">
+                <Input
+                  ref={passwordInputRef}
+                  id="swhi-login-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="输入密码"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                  className="border-white/20 bg-black/30 pr-10 text-white placeholder:text-white/45"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((v) => !v)}
+                  disabled={submitting}
+                  className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-white/65 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                >
+                  {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             {error && (

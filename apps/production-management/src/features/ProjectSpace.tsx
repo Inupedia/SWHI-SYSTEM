@@ -102,14 +102,13 @@ export function ProjectOverview() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [editingBasics, setEditingBasics] = useState(false)
-  const [overviewView, setOverviewView] = useState<OverviewView>(() => {
-    const requested = searchParams.get('view')
-    return (['overview', 'basics', 'team', 'nodes', 'tasks'] as const).includes(requested as OverviewView)
-      ? requested as OverviewView
-      : 'overview'
-  })
+  const requestedViewParam = searchParams.get('view')
+  const overviewView: OverviewView = (['overview', 'basics', 'team', 'nodes', 'tasks'] as const).includes(
+    requestedViewParam as OverviewView,
+  )
+    ? (requestedViewParam as OverviewView)
+    : 'overview'
   function chooseOverviewView(next: OverviewView) {
-    setOverviewView(next)
     setSearchParams((current) => {
       const params = new URLSearchParams(current)
       if (next === 'overview') params.delete('view')

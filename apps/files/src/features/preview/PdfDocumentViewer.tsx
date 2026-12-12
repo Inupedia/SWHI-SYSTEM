@@ -59,6 +59,7 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
   const state = usePdfDocument(target);
   const pdf = state?.pdf;
   const [page, setPage] = useState(1);
+  const [pageDraft, setPageDraft] = useState('1');
   const [zoom, setZoom] = useState(1);
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<{ page: number; text: string }[]>([]);
@@ -75,9 +76,44 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
     cleanupPrint.current?.();
   }, []);
 
+  useEffect(() => {
+    setPageDraft(String(page));
+  }, [page]);
+
   const changePage = (next: number) => {
-    if (pdf && Number.isFinite(next)) setPage(Math.max(1, Math.min(pdf.numPages, Math.floor(next))));
+    if (pdf && Number.isFinite(next)) {
+      const clamped = Math.max(1, Math.min(pdf.numPages, Math.floor(next)));
+      setPage(clamped);
+      setPageDraft(String(clamped));
+    }
   };
+
+  const commitPageDraft = () => {
+    const parsed = Number.parseInt(pageDraft.trim(), 10);
+    if (pdf && Number.isFinite(parsed) && parsed >= 1) {
+      changePage(parsed);
+    } else {
+      setPageDraft(String(page));
+    }
+  };
+
+  useEffect(() => {
+    if (!pdf) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      const el = event.target as HTMLElement | null;
+      if (el?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setPage((current) => Math.max(1, current - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setPage((current) => Math.min(pdf.numPages, current + 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pdf]);
 
   const find = async (event: FormEvent) => {
     event.preventDefault();
@@ -144,10 +180,25 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b border-border p-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border p-2">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="上一页" disabled={page === 1} onClick={() => changePage(page - 1)}><ChevronLeft className="size-4" /></Button>
-        <Input type="number" aria-label="当前页" min={1} max={pdf.numPages} value={page}
-          className="w-16" onChange={(event) => changePage(Number(event.target.value))} />
+        <Input
+          type="text"
+          inputMode="numeric"
+          aria-label="当前页"
+          value={pageDraft}
+          className="tabular w-16 text-center"
+          onChange={(event) => setPageDraft(event.target.value)}
+          onBlur={commitPageDraft}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commitPageDraft();
+            } else if (event.key === 'Escape') {
+              setPageDraft(String(page));
+            }
+          }}
+        />
         <span className="px-1 text-control">/ {pdf.numPages}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="下一页" disabled={page === pdf.numPages} onClick={() => changePage(page + 1)}><ChevronRight className="size-4" /></Button>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => setZoom((old) => Math.max(0.5, old / 1.2))}><ZoomOut className="size-4" /></Button>
@@ -161,7 +212,7 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
           <Button type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search className="size-4" /></Button>
         </form>
       </div>
-      {status && <div role="status" className="border-b border-border px-3 py-1 text-control text-muted-foreground">{status}</div>}
+      {status && <div role="status" className="shrink-0 border-b border-border px-3 py-1 text-control text-muted-foreground">{status}</div>}
       <div className="flex min-h-0 flex-1">
         {thumbs && (
           <aside aria-label="页面缩略图" className="w-28 shrink-0 overflow-auto border-e border-border p-2">
@@ -175,11 +226,11 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
             ))}
           </aside>
         )}
-        <main className="min-w-0 flex-1 overflow-auto bg-secondary/35 p-4">
+        <div role="region" aria-label="PDF 页面视口" className="min-w-0 flex-1 overflow-auto bg-secondary/35 p-4">
           <div className="mx-auto w-fit">
             <PdfPageCanvas pdf={pdf} pageNumber={page} scale={zoom} testId="document-pdf-canvas" />
           </div>
-        </main>
+        </div>
         {!!matches.length && (
           <aside aria-label="搜索结果" className="w-48 shrink-0 overflow-auto border-s border-border p-2">
             {matches.map((match) => (

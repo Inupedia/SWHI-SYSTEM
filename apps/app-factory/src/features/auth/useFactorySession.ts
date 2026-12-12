@@ -76,6 +76,7 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
   const [attempt, setAttempt] = useState(0);
 
   const onRouteRef = useRef(onRoute);
+  const initialRouteAppliedRef = useRef(false);
   useEffect(() => {
     onRouteRef.current = onRoute;
   }, [onRoute]);
@@ -188,7 +189,10 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
         setUser(userFromSession(activeSession));
         setStatus('authenticated');
         setMessage('');
-        onRouteRef.current(parseFactoryRoute(bootInfo.initialRoute));
+        if (!initialRouteAppliedRef.current) {
+          initialRouteAppliedRef.current = true;
+          onRouteRef.current(parseFactoryRoute(bootInfo.initialRoute));
+        }
       } catch (error) {
         if (disposed || abort.signal.aborted) return;
         if (error instanceof FactoryApiError && error.status === 423) {

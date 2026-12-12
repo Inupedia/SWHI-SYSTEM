@@ -164,6 +164,7 @@ export function creationDisplayStatus(creation: CreationStatusInput): {
 export type JobFailureKind =
   | 'provider'
   | 'budget'
+  | 'migration'
   | 'timeout'
   | 'gate'
   | 'runtime'
@@ -219,8 +220,26 @@ export function jobFailureAdvice(
       kind: 'budget',
       title: '任务已暂停（达到当前配额上限）',
       detail,
-      nextStep: '工作区与检查点已保留，点击「继续任务」将按当前配置从断点继续，无需重新提交需求。',
+      nextStep: '工作区与检查点已保留。管理员可在下方批准额外配额后继续任务，无需重新提交需求。',
       retryable: true,
+    };
+  }
+  if (code === 'model_migration_required') {
+    return {
+      kind: 'migration',
+      title: '任务已暂停（模型配置已变更）',
+      detail,
+      nextStep: '工作区与检查点已保留。确认允许切换至当前已配置的模型服务商后，可继续从断点执行。',
+      retryable: true,
+    };
+  }
+  if (code === 'corrupted_checkpoint') {
+    return {
+      kind: 'runtime',
+      title: '任务检查点损坏',
+      detail,
+      nextStep: '历史检查点无法恢复，建议调整需求后重新创建应用。',
+      retryable: false,
     };
   }
   if (code === 'no_progress') {

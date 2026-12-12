@@ -368,7 +368,7 @@ export function Failure({ error, retry, action }: { error: ServiceError; retry: 
   return (
     <Alert
       variant={forbidden ? 'default' : 'destructive'}
-      className="items-start gap-3 rounded-xl border-border bg-card p-4 shadow-soft"
+      className="flex items-start gap-3 rounded-xl border-border bg-card p-4 shadow-soft"
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-danger-soft text-danger">
         {forbidden ? <Shield size={18} /> : <AlertCircle size={18} />}
@@ -383,7 +383,7 @@ export function Failure({ error, retry, action }: { error: ServiceError; retry: 
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {action}
-        <Button variant="outline" size="sm" onClick={retry}>
+        <Button type="button" variant="outline" size="sm" onClick={retry}>
           <RotateCcw size={14} />
           重试
         </Button>
@@ -482,13 +482,16 @@ export function SelectControl({
   size?: SelectSize
 }) {
   // Radix Select reserves the empty string for "no selection", so map the
-  // application-level empty option to a private sentinel value.
+  // application-level empty option to a private sentinel value only when such
+  // an option actually exists; otherwise pass `undefined` so placeholder shows.
   const EMPTY = '__empty__'
+  const hasEmptyOption = options.some((option) => option.value === '')
   const toRadix = (raw: string) => (raw === '' ? EMPTY : raw)
   const fromRadix = (raw: string) => (raw === EMPTY ? '' : raw)
+  const radixValue = value === '' ? (hasEmptyOption ? EMPTY : undefined) : value
 
   return (
-    <SelectPrimitive value={toRadix(value)} onValueChange={(next) => onChange(fromRadix(next))} disabled={disabled}>
+    <SelectPrimitive value={radixValue} onValueChange={(next) => onChange(fromRadix(next))} disabled={disabled}>
       <SelectTrigger
         aria-label={label}
         className={cn(
@@ -598,6 +601,7 @@ export function Pager({
           <PaginationContent className="gap-2">
             <PaginationItem>
               <Button
+                type="button"
                 variant="outline"
                 size="icon"
                 aria-label="上一页"
@@ -614,6 +618,7 @@ export function Pager({
             </PaginationItem>
             <PaginationItem>
               <Button
+                type="button"
                 variant="outline"
                 size="icon"
                 aria-label="下一页"

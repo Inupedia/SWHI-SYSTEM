@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   OperationError,
   ReleaseOperation,
@@ -9,9 +9,6 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Button,
-  Card,
-  CardContent,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -20,9 +17,15 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Button,
+  Card,
+  CardContent,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Spinner,
 } from '@swhi/system-ui';
-import { AlertTriangle, Download, Info, RotateCcw, Trash2 } from '@swhi/system-ui/icons';
+import { AlertTriangle, ChevronDown, Download, Info, RotateCcw, Trash2 } from '@swhi/system-ui/icons';
 import {
   installRelease,
   newIdempotencyKey,
@@ -51,8 +54,7 @@ import { AcceptanceReport } from './AcceptanceReport';
 
 type ConfirmAction =
   | { kind: 'rollback'; version: VersionSummary }
-  | { kind: 'uninstall' }
-  | null;
+  | { kind: 'uninstall' };
 
 function gatePill(version: VersionSummary, key: GateKey) {
   const status = version.gates ? version.gates[key] : 'not_run';
@@ -102,10 +104,25 @@ export function ReleasesPanel({
 }) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown | null>(null);
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
+  const intentKeyRef = useRef<{ intent: string; key: string } | null>(null);
   const expectedRevision = creation.expectedRevision ?? 0;
   const fallbackRevision = creation.expectedRevision === null;
+
+  useEffect(() => {
+    setActionError(null);
+    intentKeyRef.current = null;
+  }, [creation.id, creation.expectedRevision]);
+
+  const keyForIntent = (intent: string): string => {
+    if (intentKeyRef.current?.intent === intent) return intentKeyRef.current.key;
+    const key = newIdempotencyKey();
+    intentKeyRef.current = { intent, key };
+    return key;
+  };
 
   const handleSettled = useCallback(
     (operation: ReleaseOperation) => {
@@ -133,8 +150,14 @@ export function ReleasesPanel({
     refresh: refreshOperation,
   } = useReleaseOperation(creation.latestOperation, handleSettled);
 
+  const handleRefresh = () => {
+    setActionError(null);
+    onRefresh();
+  };
+
   const runInstall = async (version: VersionSummary) => {
     const key = `install:${version.id}`;
+    const intent = `${key}:${expectedRevision}`;
     setBusyKey(key);
     setActionError(null);
     setCatalogNotice(null);
@@ -143,8 +166,9 @@ export function ReleasesPanel({
         creation.id,
         version.version,
         expectedRevision,
-        newIdempotencyKey()
+        keyForIntent(intent)
       );
+      intentKeyRef.current = null;
       start(accepted.operationId);
     } catch (caught) {
       setActionError(caught);
@@ -155,6 +179,7 @@ export function ReleasesPanel({
 
   const runRollback = async (version: VersionSummary) => {
     const key = `rollback:${version.id}`;
+    const intent = `${key}:${expectedRevision}`;
     setBusyKey(key);
     setActionError(null);
     setCatalogNotice(null);
@@ -163,8 +188,9 @@ export function ReleasesPanel({
         creation.id,
         version.id,
         expectedRevision,
-        newIdempotencyKey()
+        keyForIntent(intent)
       );
+      intentKeyRef.current = null;
       start(accepted.operationId);
     } catch (caught) {
       setActionError(caught);
@@ -174,6 +200,7 @@ export function ReleasesPanel({
   };
 
   const runUninstall = async () => {
+    const intent = `uninstall:${creation.id}:${expectedRevision}`;
     setBusyKey('uninstall');
     setActionError(null);
     setCatalogNotice(null);
@@ -181,8 +208,9 @@ export function ReleasesPanel({
       const accepted = await uninstallCreation(
         creation.id,
         expectedRevision,
-        newIdempotencyKey()
+        keyForIntent(intent)
       );
+      intentKeyRef.current = null;
       start(accepted.operationId);
     } catch (caught) {
       setActionError(caught);
@@ -191,9 +219,14 @@ export function ReleasesPanel({
     }
   };
 
+  const openConfirm = (action: ConfirmAction) => {
+    setConfirmAction(action);
+    setConfirmOpen(true);
+  };
+
   const confirm = () => {
     const current = confirmAction;
-    setConfirmAction(null);
+    setConfirmOpen(false);
     if (!current) return;
     if (current.kind === 'uninstall') void runUninstall();
     else void runRollback(current.version);
@@ -205,11 +238,18 @@ export function ReleasesPanel({
   const candidate = orderedVersions.find(
     (version) => version.status === 'approved' && version.version !== creation.installedVersion
   );
-  const reportVersion = candidate ?? orderedVersions.find((version) => version.version === creation.installedVersion)
-    ?? orderedVersions[0];
+  const reportVersion =
+    candidate ??
+    orderedVersions.find((version) => version.version === creation.installedVersion) ??
+    orderedVersions[0];
   const disabled = operationActive || busyKey !== null;
+  const candidateBusy = Boolean(candidate && busyKey === `install:${candidate.id}`);
   const confirmTitle =
-    confirmAction?.kind === 'uninstall' ? '卸载这个应用？' : '回滚到此版本？';
+    confirmAction?.kind === 'uninstall'
+      ? '卸载这个应用？'
+      : confirmAction?.kind === 'rollback'
+        ? `回滚到 v${confirmAction.version.version}？`
+        : '确认操作';
   const confirmDescription =
     confirmAction?.kind === 'uninstall'
       ? '卸载会从 Launchpad 移除该应用并撤销启动授权。版本记录与证据会保留，之后可重新安装。'
@@ -229,15 +269,34 @@ export function ReleasesPanel({
         )}
         {candidate && (
           <Button type="button" disabled={disabled} onClick={() => void runInstall(candidate)}>
-            {busyKey === `install:${candidate.id}` ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
-            {creation.installedVersion ? '更新到此版本' : '安装此版本'}
-            <span className="text-supporting opacity-85">v{candidate.version}</span>
+            {candidateBusy ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
+            {candidateBusy
+              ? '正在提交…'
+              : creation.installedVersion
+                ? '更新到此版本'
+                : '安装此版本'}
+            {!candidateBusy && <span className="text-supporting opacity-85">v{candidate.version}</span>}
           </Button>
         )}
         {creation.installedVersion && (
-          <p className="text-supporting text-muted-foreground">
-            当前使用 v{creation.installedVersion}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-supporting text-muted-foreground">
+              当前使用 v{creation.installedVersion}
+            </p>
+            {creation.state === 'active' && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground hover:text-destructive"
+                disabled={disabled}
+                onClick={() => openConfirm({ kind: 'uninstall' })}
+              >
+                {busyKey === 'uninstall' ? <Spinner aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+                {busyKey === 'uninstall' ? '正在卸载…' : '卸载应用'}
+              </Button>
+            )}
+          </div>
         )}
         {reportVersion && (
           <AcceptanceReport key={reportVersion.id} creationId={creation.id} versionId={reportVersion.id} />
@@ -248,14 +307,14 @@ export function ReleasesPanel({
         <ErrorNotice
           title="发布操作未提交"
           error={actionError}
-          onRetry={onRefresh}
+          onRetry={handleRefresh}
           retryLabel="刷新应用详情"
         />
       ) : null}
 
       {catalogNotice && (
         <Alert variant="info">
-          <Info aria-hidden="true" />
+          <Info className="size-4" aria-hidden="true" />
           <AlertDescription>{catalogNotice}</AlertDescription>
         </Alert>
       )}
@@ -291,7 +350,7 @@ export function ReleasesPanel({
           )}
           {operation.error && (
             <Alert variant={operation.status === 'blocked' ? 'warning' : 'destructive'}>
-              <AlertTriangle aria-hidden="true" />
+              <AlertTriangle className="size-4" aria-hidden="true" />
               <AlertTitle>{operation.error.message}</AlertTitle>
               <AlertDescription>
                 <p>{operationAdvice(operation.error)}</p>
@@ -302,7 +361,7 @@ export function ReleasesPanel({
                     variant="outline"
                     size="xs"
                     className="mt-2"
-                    onClick={onRefresh}
+                    onClick={handleRefresh}
                   >
                     刷新应用详情
                   </Button>
@@ -321,115 +380,119 @@ export function ReleasesPanel({
           retryLabel="重新检查"
         />
       )}
+
       {orderedVersions.length > 0 && (
-        <details className="space-y-3">
-          <summary className="cursor-pointer text-control font-medium">版本与发布</summary>
-          <p className="text-supporting text-muted-foreground">
-            {fallbackRevision ? '目录版本暂不可用' : `目录版本 ${expectedRevision}`}
-          </p>
-          {creation.state === 'active' && creation.installedVersion && (
+        <Collapsible open={versionsOpen} onOpenChange={setVersionsOpen} className="space-y-3">
+          <CollapsibleTrigger asChild>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              disabled={disabled}
-              onClick={() => setConfirmAction({ kind: 'uninstall' })}
+              className="group h-8 px-2 text-control font-medium text-foreground"
             >
-              {busyKey === 'uninstall' ? <Spinner aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
-              卸载
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 transition-transform group-data-[state=open]:rotate-180"
+              />
+              版本与发布
+              <span className="tabular-nums text-supporting font-normal text-muted-foreground">
+                （{orderedVersions.length} 个版本）
+              </span>
             </Button>
-          )}
-          <ul className="space-y-2">
-            {orderedVersions.map((version) => {
-              const isInstalled = version.version === creation.installedVersion;
-              const canInstall = version.status === 'approved' && !isInstalled && version.id !== candidate?.id;
-              const canRollback =
-                version.rollbackEligible &&
-                !isInstalled &&
-                creation.state === 'active' &&
-                Boolean(creation.installedVersion);
-              const installBusy = busyKey === `install:${version.id}`;
-              const rollbackBusy = busyKey === `rollback:${version.id}`;
-              return (
-                <li key={version.id}>
-                  <Card>
-                    <CardContent className="space-y-3 p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-detail-title font-semibold">v{version.version}</span>
-                          <StatusPill tone={versionStatusTone(version.status)}>
-                            {versionStatusLabel(version.status)}
-                          </StatusPill>
-                          {isInstalled && <StatusPill tone="success">当前安装</StatusPill>}
-                          {version.rollbackEligible && <StatusPill tone="info">可回滚</StatusPill>}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-3 pl-1">
+            <p className="text-supporting text-muted-foreground">
+              {fallbackRevision ? '目录版本暂不可用' : `目录版本 ${expectedRevision}`}
+            </p>
+            <ul className="space-y-2">
+              {orderedVersions.map((version) => {
+                const isInstalled = version.version === creation.installedVersion;
+                const canInstall =
+                  version.status === 'approved' && !isInstalled && version.id !== candidate?.id;
+                const canRollback =
+                  version.rollbackEligible &&
+                  version.status === 'superseded' &&
+                  !isInstalled &&
+                  creation.state === 'active' &&
+                  Boolean(creation.installedVersion);
+                const installBusy = busyKey === `install:${version.id}`;
+                const rollbackBusy = busyKey === `rollback:${version.id}`;
+                return (
+                  <li key={version.id}>
+                    <Card>
+                      <CardContent className="space-y-3 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-detail-title font-semibold">v{version.version}</span>
+                            <StatusPill tone={versionStatusTone(version.status)}>
+                              {versionStatusLabel(version.status)}
+                            </StatusPill>
+                            {isInstalled && <StatusPill tone="success">当前安装</StatusPill>}
+                            {canRollback && <StatusPill tone="info">可回滚</StatusPill>}
+                          </div>
+                          <span className="text-supporting text-muted-foreground">
+                            {formatDateTime(version.approvedAt ?? version.createdAt)}
+                          </span>
                         </div>
-                        <span className="text-supporting text-muted-foreground">
-                          {formatDateTime(version.approvedAt ?? version.createdAt)}
-                        </span>
-                      </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        {GATE_KEYS.map((key) => gatePill(version, key))}
-                      </div>
-
-                      {(canInstall || canRollback) && (
-                        <div className="flex flex-wrap gap-2">
-                          {canInstall && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={disabled}
-                              onClick={() => void runInstall(version)}
-                            >
-                              {installBusy ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
-                              {installBusy
-                                ? '正在提交…'
-                                : creation.installedVersion
-                                  ? '更新到此版本'
-                                  : '安装此版本'}
-                            </Button>
-                          )}
-                          {canRollback && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={disabled}
-                              onClick={() => setConfirmAction({ kind: 'rollback', version })}
-                            >
-                              {rollbackBusy ? <Spinner aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-                              回滚到此版本
-                            </Button>
-                          )}
+                        <div className="flex flex-wrap gap-1.5">
+                          {GATE_KEYS.map((key) => gatePill(version, key))}
                         </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+
+                        {(canInstall || canRollback) && (
+                          <div className="flex flex-wrap gap-2">
+                            {canInstall && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={disabled}
+                                onClick={() => void runInstall(version)}
+                              >
+                                {installBusy ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
+                                {installBusy
+                                  ? '正在提交…'
+                                  : creation.installedVersion
+                                    ? '更新到此版本'
+                                    : '安装此版本'}
+                              </Button>
+                            )}
+                            {canRollback && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={disabled}
+                                onClick={() => openConfirm({ kind: 'rollback', version })}
+                              >
+                                {rollbackBusy ? <Spinner aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+                                {rollbackBusy ? '正在回滚…' : '回滚到此版本'}
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          </CollapsibleContent>
+        </Collapsible>
       )}
 
-      <AlertDialog
-        open={confirmAction !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirmAction(null);
-        }}
-      >
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>{confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>{confirmDescription}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmAction(null)}>取消</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setConfirmOpen(false)}>取消</AlertDialogCancel>
             <AlertDialogAction
               variant={confirmAction?.kind === 'uninstall' ? 'destructive' : 'default'}
               onClick={confirm}
             >
-              确认
+              {confirmAction?.kind === 'uninstall' ? '确认卸载' : '确认回滚'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,5 +1,15 @@
 import type { CreationSummary } from '@swhi/app-factory-contracts';
-import { Button, EmptyState, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, SegmentedControl, Skeleton } from '@swhi/system-ui';
+import {
+  Button,
+  EmptyState,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  SegmentedControl,
+  Skeleton,
+  Spinner,
+} from '@swhi/system-ui';
 import { Package, PackageOpen } from '@swhi/system-ui/icons';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusPill } from '../../components/StatusPill';
@@ -14,24 +24,33 @@ const FILTERS = [
 export type CreationFilter = (typeof FILTERS)[number]['value'];
 
 function hasUninstalledVersion(creation: CreationSummary): boolean {
-  return creation.latestVersion?.status === 'approved' &&
-    creation.latestVersion.version !== creation.installedVersion;
+  return (
+    creation.state !== 'uninstalled' &&
+    creation.latestVersion?.status === 'approved' &&
+    creation.latestVersion.version !== creation.installedVersion
+  );
 }
 
 export function CreationsList({
   creations,
   loading,
+  loadingMore = false,
+  hasMore = false,
   error,
   onSelect,
   onRefresh,
+  onLoadMore,
   filter,
   onFilterChange,
 }: {
   creations: CreationSummary[];
   loading: boolean;
+  loadingMore?: boolean;
+  hasMore?: boolean;
   error: unknown | null;
   onSelect: (creationId: string) => void;
   onRefresh: () => void;
+  onLoadMore?: () => void;
   filter: CreationFilter;
   onFilterChange: (filter: CreationFilter) => void;
 }) {
@@ -69,8 +88,17 @@ export function CreationsList({
           <EmptyHeader>
             <EmptyMedia variant="icon"><PackageOpen aria-hidden="true" /></EmptyMedia>
             <EmptyTitle>{creations.length === 0 ? '还没有应用' : '这个分类暂无应用'}</EmptyTitle>
-            {creations.length === 0 && <EmptyDescription>提交需求后，可在这里查看应用进度。</EmptyDescription>}
+            <EmptyDescription>
+              {creations.length === 0
+                ? '提交需求后，可在这里查看应用进度。'
+                : '可切换至「全部」查看已创建的应用。'}
+            </EmptyDescription>
           </EmptyHeader>
+          {creations.length > 0 && filter !== 'all' && (
+            <Button type="button" variant="outline" size="sm" onClick={() => onFilterChange('all')}>
+              查看全部
+            </Button>
+          )}
         </EmptyState>
       )}
 
@@ -107,6 +135,15 @@ export function CreationsList({
             );
           })}
         </ul>
+      )}
+
+      {hasMore && onLoadMore && (
+        <div className="flex justify-center pt-1">
+          <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={onLoadMore}>
+            {loadingMore && <Spinner aria-hidden="true" />}
+            {loadingMore ? '正在加载…' : '加载更多'}
+          </Button>
+        </div>
       )}
     </div>
   );

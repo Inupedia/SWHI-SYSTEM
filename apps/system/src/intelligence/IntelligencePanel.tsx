@@ -24,6 +24,8 @@ export const IntelligencePanel: React.FC = () => {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('[data-overlay-trigger]')) return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         core.setOverlay('none');
       }

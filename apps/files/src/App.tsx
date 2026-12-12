@@ -108,6 +108,7 @@ export const App: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOrder>('view-default');
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const [gridColumns, setGridColumns] = useState(2);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [mountsOpen, setMountsOpen] = useState(false);
@@ -137,14 +138,18 @@ export const App: React.FC = () => {
     notify.info(msg);
   }, []);
 
-  const clearNavigationState = useCallback(() => {
+  const clearSelection = useCallback(() => {
     setSelectedId(null);
     setAllSelectedNodes([]);
+  }, [setSelectedId]);
+
+  const clearNavigationState = useCallback(() => {
+    clearSelection();
     clearPreviewRef.current();
     setSearchInput('');
     setSearchQuery('');
     setSortBy((sort) => (sort === 'relevance' ? 'view-default' : sort));
-  }, [setSelectedId]);
+  }, [clearSelection]);
 
   const navigate = useCallback(
     (directory: Directory) => {
@@ -173,6 +178,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (section.kind !== 'local' && section.focusId) setSelectedId(section.focusId);
+    if (section.kind === 'smart' && section.view === 'search') {
+      const nextQuery = section.query ?? '';
+      setSearchInput(nextQuery);
+      setSearchQuery(nextQuery);
+      setSortBy('relevance');
+    }
   }, [section, setSelectedId]);
 
   const localLocations = useLocalLocations(
@@ -322,9 +333,16 @@ export const App: React.FC = () => {
 
   const locationScanPhase = currentLocation?.scan?.phase;
   const locationIndexTime = currentLocation?.lastIndexedAt;
+  const lastIndexedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (locationScanPhase === 'complete' && locationIndexTime) void refreshNodes();
-  }, [locationScanPhase, locationIndexTime, refreshNodes]);
+    if (locationScanPhase === 'complete' && locationIndexTime && currentLocation) {
+      const token = `${currentLocation.id}:${locationIndexTime}`;
+      if (lastIndexedRef.current && lastIndexedRef.current.startsWith(`${currentLocation.id}:`) && lastIndexedRef.current !== token) {
+        void refreshNodes();
+      }
+      lastIndexedRef.current = token;
+    }
+  }, [currentLocation, locationScanPhase, locationIndexTime, refreshNodes]);
 
   const handleUploadFiles = (files: FileList | File[], directory = false) => {
     if (!canWriteHere || section.kind !== 'location') {
@@ -405,6 +423,8 @@ export const App: React.FC = () => {
       preview.previewTarget || ops.hasOpenOperationDialog || transfersOpen || mountsOpen || Boolean(connectNasTarget) || searchDialogOpen
     ),
     section,
+    viewMode,
+    gridColumns,
     nodes,
     localVisibleEntries,
     selectedId,
@@ -416,12 +436,14 @@ export const App: React.FC = () => {
     canGoForward,
     onStepNavigation: stepNavigation,
     onSelectAll: selectCurrentDirectory,
+    onClearSelection: clearSelection,
     onCopyOrCut: ops.rememberFiles,
     onPaste: (clipboard, destination) => ops.transferFiles(clipboard, destination),
     onToggleSelection: toggleSelection,
     onOpenLocal: preview.openLocalPreview,
     onOpenRemote: preview.openRemotePreview,
     onTrash: (items) => ops.removeFiles(items, false),
+    onPurge: ops.setPurgeTarget,
   });
 
   const enterpriseSpaces = locations.filter((l) => l.category !== 'location');
@@ -513,6 +535,7 @@ export const App: React.FC = () => {
 
       <AppShell
         testId="files-app-root"
+        scrollStage={false}
         appTitle="文件资源"
         appSubtitle="统一资源与存储"
         appIcon={<FolderOpen size={18} strokeWidth={2} aria-hidden="true" />}
@@ -544,7 +567,10 @@ export const App: React.FC = () => {
           e.preventDefault();
           setDragOver(true);
         }}
-        onDragLeave={() => setDragOver(false)}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setDragOver(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
@@ -574,8 +600,8 @@ export const App: React.FC = () => {
           />
         )}
       >
-        <div className="flex flex-1 flex-col gap-5 p-5 lg:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 lg:p-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <h1 className="text-page-title font-semibold tracking-tight text-foreground">
                 {currentPageTitle}
@@ -655,19 +681,18 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {dragOver && (
-            <div className="flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-accent/65 py-6 text-control font-medium text-accent-foreground">
-              松开鼠标即可将文件流式上传到当前目录
-            </div>
-          )}
-
           {errorMsg && (
-            <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-control text-danger">
+            <div role="alert" className="shrink-0 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-control text-danger">
               {errorMsg}
             </div>
           )}
 
-          <div className="surface-frame flex flex-1 flex-col overflow-hidden">
+          <div className="surface-frame relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            {dragOver && (
+              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-accent/85 p-6 text-center text-section-title font-medium text-accent-foreground backdrop-blur-xs">
+                松开鼠标即可将文件流式上传到当前目录
+              </div>
+            )}
             <div role="group" aria-label="浏览工具" className="@container flex shrink-0 flex-wrap items-center gap-2.5 border-b border-border/80 px-4 py-3">
               <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 @min-[40rem]:basis-auto @min-[40rem]:flex-1">
                 <InputGroup className="min-w-0 basis-full @min-[40rem]:max-w-72 @min-[40rem]:flex-1 @min-[40rem]:basis-52">
@@ -712,22 +737,24 @@ export const App: React.FC = () => {
               </div>
 
               <div className="flex min-w-0 flex-wrap items-center gap-2 @min-[40rem]:ml-auto">
-                <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-                  <TabsList aria-label="切换文件视图">
-                    <TabsTrigger value="list" aria-label="列表" className="gap-1.5">
-                      <List size={15} aria-hidden="true" />
-                      <span className="@max-[24rem]:sr-only">列表</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="grid" aria-label="图标" className="gap-1.5">
-                      <LayoutGrid size={15} aria-hidden="true" />
-                      <span className="@max-[24rem]:sr-only">图标</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="split" aria-label="分栏" className="gap-1.5">
-                      <Columns size={15} aria-hidden="true" />
-                      <span className="@max-[24rem]:sr-only">分栏</span>
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                {section.kind !== 'local' && (
+                  <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+                    <TabsList aria-label="切换文件视图">
+                      <TabsTrigger value="list" aria-label="列表" className="gap-1.5">
+                        <List size={15} aria-hidden="true" />
+                        <span className="@max-[24rem]:sr-only">列表</span>
+                      </TabsTrigger>
+                      <TabsTrigger value="grid" aria-label="图标" className="gap-1.5">
+                        <LayoutGrid size={15} aria-hidden="true" />
+                        <span className="@max-[24rem]:sr-only">图标</span>
+                      </TabsTrigger>
+                      <TabsTrigger value="split" aria-label="分栏" className="gap-1.5">
+                        <Columns size={15} aria-hidden="true" />
+                        <span className="@max-[24rem]:sr-only">分栏</span>
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                )}
                 {section.kind === 'local' && localVisibleEntries.length > 0 && (
                   <Button type="button" variant="outline" onClick={() => void selectCurrentDirectory()}>全选</Button>
                 )}
@@ -739,8 +766,213 @@ export const App: React.FC = () => {
               </div>
             </div>
 
+            <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {section.kind === 'local' ? (
+                  <LocalLocationsView
+                    directoryMode={directoryMode}
+                    showDirectoryFallback={showDirectoryFallback}
+                    mounts={localLocations.mounts}
+                    mount={localMount}
+                    permissions={localLocations.permissions}
+                    entries={localVisibleEntries}
+                    loading={localLocations.loading}
+                    listingError={localLocations.listing?.error}
+                    requiresPermission={localLocations.listing?.requiresPermission}
+                    selectedIds={selectionIds}
+                    activeId={selectedId}
+                    onSelectMount={(mountId) => navigate({ kind: 'local', mountId })}
+                    onConnectDirectory={() => void handleConnectLocalDirectory()}
+                    onPickFallback={() => localFallbackInputRef.current?.click()}
+                    onRefresh={localLocations.refresh}
+                    onRemoveMount={(target) => {
+                      void localLocations.removeMount(target).then(() => {
+                        if (localMount?.id === target.id) navigate({ kind: 'local' });
+                      });
+                    }}
+                    onSelectEntry={(entry, event) =>
+                      toggleSelection(
+                        entry.id,
+                        localVisibleEntries.map((item) => item.id),
+                        event.shiftKey,
+                        event.metaKey || event.ctrlKey
+                      )
+                    }
+                    onClearSelection={clearSelection}
+                    onOpenEntry={(entry) => preview.openLocalPreview(entry, 'document')}
+                    onNotify={showToast}
+                  />
+                ) : needsRemoteAuth && currentLocation ? (
+                  <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
+                    <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
+                      <HardDrive className="size-6" />
+                    </div>
+                    <h2 className="text-detail-title font-semibold text-foreground">
+                      {currentLocation.connectionStatus === 'auth_failed'
+                        ? `${currentLocation.name} 账号认证已失效`
+                        : `连接 ${currentLocation.name}`}
+                    </h2>
+                    <p className="mt-2 text-body leading-relaxed text-muted-foreground">
+                      每位员工使用各自的 NAS 账号只读访问本人权限范围内的共享文件夹与图纸。
+                      凭据经服务端 AES-256-GCM 加密存储，也可选择仅本次会话记住或随时解绑。
+                    </p>
+                    <Button
+                      type="button"
+                      data-testid="btn-connect-nas"
+                      className="mt-5"
+                      onClick={() => setConnectNasTarget(currentLocation)}
+                    >
+                      {currentLocation.connectionStatus === 'auth_failed' ? '重新输入 NAS 账号' : '输入个人 NAS 账号'}
+                    </Button>
+                  </div>
+                ) : loading && nodes.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center py-20 text-control text-muted-foreground">
+                    正在加载文件列表…
+                  </div>
+                ) : nodes.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center p-8">
+                    <Empty
+                      title={searchQuery.trim() ? '没有匹配的文件' : '当前目录为空'}
+                      detail={
+                        searchQuery.trim()
+                          ? '请尝试调整或清除搜索关键词'
+                          : canWriteHere
+                            ? '点击右上角「新建文件夹」或拖拽文件到此处上传'
+                            : '暂无匹配的文件资源'
+                      }
+                      action={
+                        searchQuery.trim() ? (
+                          <Button type="button" variant="outline" size="sm" onClick={() => setSearchInput('')}>
+                            清除搜索
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </div>
+                ) : (
+                  <NodesBrowser
+                    nodes={nodes}
+                    mode={viewMode === 'grid' ? 'grid' : 'list'}
+                    selected={selectionIds}
+                    activeId={selectedId}
+                    total={total}
+                    onSelect={rowSelection}
+                    onClearSelection={clearSelection}
+                    onColumnsChange={setGridColumns}
+                    onOpen={(node) => preview.openRemotePreview(node, 'document')}
+                    onContextSelect={(node) => {
+                      if (!selectionIds.includes(node.id)) setSelectedId(node.id);
+                    }}
+                    onDragStart={dragStart}
+                    onDragEnd={fileDrag.end}
+                    dropHandlers={(node) =>
+                      fileDrag.dropHandlers({ locationId: node.locationId, parentId: node.id }, node.virtualPath)
+                    }
+                    renderMenu={(node) => (
+                      <FileContextMenu
+                        node={node}
+                        selection={selectionFor(node)}
+                        shortcuts={shortcuts}
+                        clipboard={ops.clipboard}
+                        currentDestination={currentDestination}
+                        canWriteHere={canWriteHere}
+                        onQuickLook={(target) => preview.openRemotePreview(target, 'quick')}
+                        onOpen={(target) => preview.openRemotePreview(target, 'document')}
+                        onInspect={(target) => {
+                          setSelectedId(target.id);
+                          setInspectorOpen(true);
+                        }}
+                        onToggleFavorite={(target) => void ops.handleToggleFavorite(target)}
+                        onToggleShortcut={(target, enabled) => {
+                          void updateFolderShortcut(target.id, enabled)
+                            .then(refreshLocations)
+                            .catch((error: unknown) =>
+                              showToast(error instanceof Error ? error.message : '无法更新快捷方式')
+                            );
+                        }}
+                        onCopyOrCut={ops.rememberFiles}
+                        onMoveDialog={ops.setMoveTarget}
+                        onPasteInto={(destination, destinationPath) => {
+                          if (ops.clipboard) void ops.transferFiles(ops.clipboard, destination, 'fail', destinationPath);
+                        }}
+                        onDuplicate={(items) => {
+                          if (currentDestination) void ops.transferFiles({ mode: 'copy', items }, currentDestination, 'keepBoth');
+                        }}
+                        onCopyResourceRef={(target) => {
+                          void navigator.clipboard
+                            ?.writeText(JSON.stringify(target.resourceRef, null, 2))
+                            .then(() => showToast('已复制标准 ResourceRef'))
+                            .catch(() => {});
+                        }}
+                        onShare={ops.setShareTarget}
+                        onDownload={ops.downloadFiles}
+                        onCompress={ops.compressFiles}
+                        onExtract={ops.extractFile}
+                        onRename={ops.startRename}
+                        onTrash={(items) => void ops.removeFiles(items, false)}
+                        onRestore={(target) => void ops.handleRestore(target)}
+                        onPurge={ops.setPurgeTarget}
+                      />
+                    )}
+                    thumbnail={preview.getThumbnail}
+                    onPreview={preview.openRemotePreview}
+                    onFavorite={(node) => void ops.handleToggleFavorite(node)}
+                    onTrash={(node) => void ops.removeFiles([node], false)}
+                    onPurge={(node) => ops.setPurgeTarget([node])}
+                    onRestore={(node) => void ops.handleRestore(node)}
+                  />
+                )}
+              </div>
+
+              {showInspector && selectedNode ? (
+                <FileInspector
+                  key={selectedNode.id}
+                  node={selectedNode}
+                  location={locations.find((location) => location.id === selectedNode.locationId)?.name ?? selectedNode.locationId}
+                  onPreview={() => preview.openRemotePreview(selectedNode)}
+                  onChange={refreshNodes}
+                  onClose={
+                    viewMode === 'split'
+                      ? undefined
+                      : () => setInspectorOpen(false)
+                  }
+                  onVersionDownload={(version) => {
+                    downloads.enqueue({ kind: 'file', id: selectedNode.id, version }, selectedNode.name);
+                    showToast('已加入下载队列');
+                  }}
+                  onVersionUpload={(file) => {
+                    uploads.enqueue([file], { locationId: selectedNode.locationId, parentId: selectedNode.parentId }, false, selectedNode.id);
+                    setTransfersOpen(true);
+                  }}
+                />
+              ) : viewMode === 'split' && section.kind !== 'local' && !needsRemoteAuth ? (
+                <aside
+                  aria-label="文件属性预览"
+                  className="hidden w-72 shrink-0 flex-col items-center justify-center border-s border-border bg-card/50 p-6 text-center text-supporting text-muted-foreground lg:flex"
+                >
+                  <Info className="mb-2 size-6 opacity-50" />
+                  <p>选择一个文件或文件夹以查看属性、标签与历史版本</p>
+                </aside>
+              ) : null}
+            </div>
+
+            {(loadPrevious || loadNext) && (
+              <div className="flex shrink-0 justify-center gap-2 border-t border-border px-4 py-2">
+                {loadPrevious && (
+                  <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadPrevious()}>
+                    加载上一页
+                  </Button>
+                )}
+                {loadNext && (
+                  <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadNext()}>
+                    {loading ? '正在加载…' : '加载更多'}
+                  </Button>
+                )}
+              </div>
+            )}
+
             {(selectionIds.length > 0 || selectedNodes.length > 0) && (
-              <div role="group" aria-label="选中项操作" className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border/80 bg-accent/35 px-4 py-2">
+              <div role="group" aria-label="选中项操作" className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-t border-border/80 bg-accent/35 px-4 py-2">
                 <span className="shrink-0 text-caption font-medium text-accent-foreground">
                   已选 {Math.max(selectionIds.length, selectedNodes.length)} 项
                 </span>
@@ -768,11 +1000,17 @@ export const App: React.FC = () => {
                     批量重命名…
                   </Button>
                 )}
-                {selectedNodes.length > 1 && (
+                {selectedNodes.length > 1 &&
+                  selectedNodes.some((node) => node.capabilities.includes('download') || (node.kind === 'folder' && node.capabilities.includes('open'))) && (
                   <Button type="button" variant="outline" onClick={() => ops.downloadFiles(selectedNodes)}>下载所选项目</Button>
                 )}
                 {selectedNodes.length > 1 && canWriteHere && currentDestination && (
                   <Button type="button" variant="outline" onClick={() => ops.compressFiles(selectedNodes)}>压缩为 ZIP…</Button>
+                )}
+                {selectedNodes.some((node) => node.capabilities.includes('restore')) && (
+                  <Button type="button" variant="outline" onClick={() => void ops.handleRestoreMany(selectedNodes)}>
+                    {selectedNodes.length > 1 ? '批量恢复' : '恢复'}
+                  </Button>
                 )}
                 {selectedNodes.length > 1 && selectedNodes.some((node) => node.capabilities.includes('trash')) && (
                   <Button type="button" variant="outline" onClick={() => void ops.removeFiles(selectedNodes, false)}>移至回收站</Button>
@@ -810,188 +1048,15 @@ export const App: React.FC = () => {
                     简介与版本
                   </Button>
                 )}
-              </div>
-            )}
-
-            <div className="flex min-h-[380px] flex-1 flex-col lg:flex-row">
-              <div className="flex min-w-0 flex-1 flex-col">
-                {section.kind === 'local' ? (
-                  <LocalLocationsView
-                    directoryMode={directoryMode}
-                    showDirectoryFallback={showDirectoryFallback}
-                    mounts={localLocations.mounts}
-                    mount={localMount}
-                    permissions={localLocations.permissions}
-                    entries={localVisibleEntries}
-                    listingError={localLocations.listing?.error}
-                    requiresPermission={localLocations.listing?.requiresPermission}
-                    selectedIds={selectionIds}
-                    onSelectMount={(mountId) => navigate({ kind: 'local', mountId })}
-                    onConnectDirectory={() => void handleConnectLocalDirectory()}
-                    onPickFallback={() => localFallbackInputRef.current?.click()}
-                    onRefresh={localLocations.refresh}
-                    onRemoveMount={(target) => {
-                      void localLocations.removeMount(target);
-                      if (localMount?.id === target.id) navigate({ kind: 'local' });
-                    }}
-                    onSelectEntry={(entry, event) =>
-                      toggleSelection(
-                        entry.id,
-                        localVisibleEntries.map((item) => item.id),
-                        event.shiftKey,
-                        event.metaKey || event.ctrlKey
-                      )
-                    }
-                    onOpenEntry={(entry) => preview.openLocalPreview(entry, 'document')}
-                    onNotify={showToast}
-                  />
-                ) : needsRemoteAuth && currentLocation ? (
-                  <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
-                    <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
-                      <HardDrive className="size-6" />
-                    </div>
-                    <h2 className="text-detail-title font-semibold text-foreground">
-                      {currentLocation.connectionStatus === 'auth_failed'
-                        ? `${currentLocation.name} 账号认证已失效`
-                        : `连接 ${currentLocation.name}`}
-                    </h2>
-                    <p className="mt-2 text-body leading-relaxed text-muted-foreground">
-                      每位员工使用各自的 NAS 账号只读访问本人权限范围内的共享文件夹与图纸。
-                      凭据经服务端 AES-256-GCM 加密存储，也可选择仅本次会话记住或随时解绑。
-                    </p>
-                    <Button
-                      type="button"
-                      data-testid="btn-connect-nas"
-                      className="mt-5"
-                      onClick={() => setConnectNasTarget(currentLocation)}
-                    >
-                      {currentLocation.connectionStatus === 'auth_failed' ? '重新输入 NAS 账号' : '输入个人 NAS 账号'}
-                    </Button>
-                  </div>
-                ) : loading && nodes.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center py-20 text-control text-muted-foreground">
-                    正在加载文件列表…
-                  </div>
-                ) : nodes.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center p-8">
-                    <Empty
-                      title="当前目录为空"
-                      detail={
-                        canWriteHere
-                          ? '点击右上角「新建文件夹」或拖拽文件到此处上传'
-                          : '暂无匹配的文件资源'
-                      }
-                    />
-                  </div>
-                ) : (
-                  <NodesBrowser
-                    nodes={nodes}
-                    mode={viewMode === 'grid' ? 'grid' : 'list'}
-                    selected={selectionIds}
-                    activeId={selectedId}
-                    total={total}
-                    onSelect={rowSelection}
-                    onOpen={(node) => preview.openRemotePreview(node, 'document')}
-                    onContextSelect={(node) => {
-                      if (!selectionIds.includes(node.id)) setSelectedId(node.id);
-                    }}
-                    onDragStart={dragStart}
-                    onDragEnd={fileDrag.end}
-                    dropHandlers={(node) =>
-                      fileDrag.dropHandlers({ locationId: node.locationId, parentId: node.id }, node.virtualPath)
-                    }
-                    renderMenu={(node) => (
-                      <FileContextMenu
-                        node={node}
-                        selection={selectionFor(node)}
-                        shortcuts={shortcuts}
-                        clipboard={ops.clipboard}
-                        currentDestination={currentDestination}
-                        canWriteHere={canWriteHere}
-                        onQuickLook={(target) => preview.openRemotePreview(target, 'quick')}
-                        onOpen={(target) => preview.openRemotePreview(target, 'document')}
-                        onInspect={(target) => {
-                          setSelectedId(target.id);
-                          setInspectorOpen(true);
-                        }}
-                        onToggleFavorite={(target) => void ops.handleToggleFavorite(target)}
-                        onToggleShortcut={(target, enabled) => {
-                          void updateFolderShortcut(target.id, enabled)
-                            .then(refreshLocations)
-                            .catch((error: unknown) =>
-                              showToast(error instanceof Error ? error.message : '无法更新快捷方式')
-                            );
-                        }}
-                        onCopyOrCut={ops.rememberFiles}
-                        onMoveDialog={ops.setMoveTarget}
-                        onPasteInto={(destination) => {
-                          if (ops.clipboard) void ops.transferFiles(ops.clipboard, destination);
-                        }}
-                        onDuplicate={(items) => {
-                          if (currentDestination) void ops.transferFiles({ mode: 'copy', items }, currentDestination, 'keepBoth');
-                        }}
-                        onCopyResourceRef={(target) => {
-                          void navigator.clipboard
-                            ?.writeText(JSON.stringify(target.resourceRef, null, 2))
-                            .then(() => showToast('已复制标准 ResourceRef'))
-                            .catch(() => {});
-                        }}
-                        onShare={ops.setShareTarget}
-                        onDownload={ops.downloadFiles}
-                        onCompress={ops.compressFiles}
-                        onExtract={ops.extractFile}
-                        onRename={ops.startRename}
-                        onTrash={(items) => void ops.removeFiles(items, false)}
-                        onRestore={(target) => void ops.handleRestore(target)}
-                        onPurge={ops.setPurgeTarget}
-                      />
-                    )}
-                    thumbnail={preview.getThumbnail}
-                    onPreview={preview.openRemotePreview}
-                    onFavorite={(node) => void ops.handleToggleFavorite(node)}
-                    onTrash={(node) => void ops.removeFiles([node], false)}
-                    onPurge={(node) => ops.setPurgeTarget([node])}
-                    onRestore={(node) => void ops.handleRestore(node)}
-                  />
-                )}
-              </div>
-
-              {showInspector && selectedNode && (
-                <FileInspector
-                  key={selectedNode.id}
-                  node={selectedNode}
-                  location={locations.find((location) => location.id === selectedNode.locationId)?.name ?? selectedNode.locationId}
-                  onPreview={() => preview.openRemotePreview(selectedNode)}
-                  onChange={refreshNodes}
-                  onClose={
-                    viewMode === 'split'
-                      ? undefined
-                      : () => setInspectorOpen(false)
-                  }
-                  onVersionDownload={(version) => {
-                    downloads.enqueue({ kind: 'file', id: selectedNode.id, version }, selectedNode.name);
-                    showToast('已加入下载队列');
-                  }}
-                  onVersionUpload={(file) => {
-                    uploads.enqueue([file], { locationId: selectedNode.locationId, parentId: selectedNode.parentId }, false, selectedNode.id);
-                    setTransfersOpen(true);
-                  }}
-                />
-              )}
-            </div>
-
-            {(loadPrevious || loadNext) && (
-              <div className="flex justify-center gap-2 border-t border-border px-4 py-2">
-                {loadPrevious && (
-                  <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadPrevious()}>
-                    加载上一页
-                  </Button>
-                )}
-                {loadNext && (
-                  <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadNext()}>
-                    {loading ? '正在加载…' : '加载更多'}
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ms-auto"
+                  onClick={clearSelection}
+                >
+                  取消选择
+                </Button>
               </div>
             )}
 
@@ -1042,11 +1107,15 @@ export const App: React.FC = () => {
         onFolderDialogOpenChange={ops.setFolderDialogOpen}
         newFolderName={ops.newFolderName}
         onNewFolderNameChange={ops.setNewFolderName}
+        folderBusy={ops.folderBusy}
+        folderError={ops.folderError}
         onCreateFolderSubmit={(e) => void ops.handleCreateFolderSubmit(e)}
         renameTarget={ops.renameTarget}
         onCloseRename={() => ops.setRenameTarget(null)}
         renameValue={ops.renameValue}
         onRenameValueChange={ops.setRenameValue}
+        renameBusy={ops.renameBusy}
+        renameError={ops.renameError}
         onRenameSubmit={(e) => void ops.handleRenameSubmit(e)}
         shareTarget={ops.shareTarget}
         onCloseShare={() => ops.setShareTarget(null)}
@@ -1069,15 +1138,16 @@ export const App: React.FC = () => {
         }}
         moveTarget={ops.moveTarget}
         onCloseMove={() => ops.setMoveTarget([])}
-        onMoveFiles={(items, destination) => ops.transferFiles({ mode: 'move', items }, destination)}
+        onMoveFiles={(items, destination, destinationPath) => ops.transferFiles({ mode: 'move', items }, destination, 'fail', destinationPath)}
         conflicts={ops.conflicts}
         onCloseConflicts={() => ops.setConflicts(null)}
         onResolveConflictsKeepBoth={(clipboard, destination) => {
           void ops.transferFiles(clipboard, destination, 'keepBoth');
         }}
         purgeTarget={ops.purgeTarget}
+        purgeBusy={ops.purgeBusy}
         onClosePurge={() => ops.setPurgeTarget([])}
-        onConfirmPurge={(items) => void ops.removeFiles(items, true)}
+        onConfirmPurge={(items) => ops.removeFiles(items, true)}
       />
 
       {searchDialogOpen && (
@@ -1087,7 +1157,7 @@ export const App: React.FC = () => {
           initialFilters={section.kind === 'smart' && section.view === 'search' ? section.filters : undefined}
           onClose={() => setSearchDialogOpen(false)}
           onApply={(text, filters) => {
-            navigate({ kind: 'smart', view: 'search', label: smartViewLabels.search, filters });
+            navigate({ kind: 'smart', view: 'search', label: smartViewLabels.search, filters, query: text });
             setSearchInput(text);
             setSearchQuery(text);
             setSortBy('relevance');
@@ -1147,7 +1217,18 @@ export const App: React.FC = () => {
       />
 
       {preview.previewMode === 'document' && preview.previewTarget ? (
-        <Suspense fallback={<p role="status" className="fixed bottom-4 end-4">正在打开文件…</p>}>
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35"
+            >
+              <div className="rounded-xl border border-border bg-card px-5 py-3 text-control text-foreground shadow-modal">
+                正在打开文件查看器…
+              </div>
+            </div>
+          }
+        >
           <DocumentViewer
             target={preview.previewTarget}
             onDownload={downloadPreview}
@@ -1162,6 +1243,9 @@ export const App: React.FC = () => {
           onDownload={downloadPreview}
           onFrame={preview.rememberPreviewFrame}
           onOpenViewer={() => preview.setPreviewMode('document')}
+          onStepItem={preview.stepQuickLook}
+          canStepPrev={preview.canStepQuickLookPrev}
+          canStepNext={preview.canStepQuickLookNext}
           onClose={preview.closePreview}
         />
       )}

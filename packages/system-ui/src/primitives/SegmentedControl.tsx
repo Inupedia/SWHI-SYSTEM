@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { nextRadioIndex } from '../ui/radio-group.js';
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -24,6 +25,12 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   className,
 }: SegmentedControlProps<T>) {
+  const buttonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((opt) => opt.value === value)
+  );
+
   return (
     <div
       role="radiogroup"
@@ -33,18 +40,33 @@ export function SegmentedControl<T extends string>({
         className
       )}
     >
-      {options.map((opt) => {
+      {options.map((opt, index) => {
         const active = opt.value === value;
+        const tabStop = index === activeIndex;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              buttonRefs.current[index] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={active}
             aria-label={opt.label}
             title={opt.label}
+            tabIndex={tabStop ? 0 : -1}
             data-testid={opt.testId}
             onClick={() => onValueChange(opt.value)}
+            onKeyDown={(event) => {
+              const nextIdx = nextRadioIndex(index, options.length, event.key);
+              if (nextIdx === null) return;
+              event.preventDefault();
+              const target = options[nextIdx];
+              if (target) {
+                onValueChange(target.value);
+                buttonRefs.current[nextIdx]?.focus();
+              }
+            }}
             className={cn(
               'app-press inline-flex h-full items-center justify-center gap-1.5 rounded-[8px] text-control font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               opt.iconOnly ? 'w-7 px-0' : 'px-2.5',

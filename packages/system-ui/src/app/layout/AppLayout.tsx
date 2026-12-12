@@ -37,7 +37,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   return (
     <div
       className={cn(
-        'flex h-screen w-screen flex-col overflow-hidden bg-background text-control text-foreground antialiased',
+        'flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-control text-foreground antialiased',
         className
       )}
     >

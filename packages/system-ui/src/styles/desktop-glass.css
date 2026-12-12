@@ -176,6 +176,7 @@ html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass
 }
 
 html[data-material="solid"] .swhi-menubar-glass,
+html[data-reduce-transparency="true"] .swhi-menubar-glass,
 .swhi-reduce-transparency .swhi-menubar-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -185,6 +186,9 @@ html[data-material="solid"] .swhi-menubar-glass,
 html[data-material="solid"] .swhi-glass,
 html[data-material="solid"] .swhi-widget-glass,
 html[data-material="solid"] .swhi-glass-strong,
+html[data-reduce-transparency="true"] .swhi-glass,
+html[data-reduce-transparency="true"] .swhi-widget-glass,
+html[data-reduce-transparency="true"] .swhi-glass-strong,
 .swhi-reduce-transparency .swhi-glass,
 .swhi-reduce-transparency .swhi-widget-glass,
 .swhi-reduce-transparency .swhi-glass-strong {
@@ -195,6 +199,7 @@ html[data-material="solid"] .swhi-glass-strong,
 }
 
 html[data-material="solid"] .swhi-dock-glass,
+html[data-reduce-transparency="true"] .swhi-dock-glass,
 .swhi-reduce-transparency .swhi-dock-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -203,6 +208,7 @@ html[data-material="solid"] .swhi-dock-glass,
 }
 
 html[data-material="solid"] .swhi-window-glass,
+html[data-reduce-transparency="true"] .swhi-window-glass,
 .swhi-reduce-transparency .swhi-window-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

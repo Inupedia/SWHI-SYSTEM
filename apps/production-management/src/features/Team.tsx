@@ -461,6 +461,7 @@ export function Team() {
                 onOpenChange={(open) => {
                   setFormOpen(open)
                   setFormError('')
+                  if (!open) setCandidateRows([emptyCandidate()])
                 }}
               >
                 <DialogTrigger asChild>

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildRequestInit,
   describeFactoryError,
   FactoryApiError,
+  fetchCreation,
   newIdempotencyKey,
 } from '../api';
 import {
@@ -144,7 +145,7 @@ describe('api helpers', () => {
     expect(key.length).toBeGreaterThanOrEqual(8);
   });
 
-  it('maps limit and conflict responses to recoverable copy', () => {
+  it('maps limit and conflict responses to recoverable copy and preserves domain errors', () => {
     expect(describeFactoryError(new FactoryApiError(429, 'RATE_LIMITED', 'too many'))).toContain(
       '频繁'
     );
@@ -152,5 +153,64 @@ describe('api helpers', () => {
       '刷新'
     );
     expect(describeFactoryError(new FactoryApiError(403, 'CSRF', 'csrf'))).toContain('CSRF');
+    expect(
+      describeFactoryError(new FactoryApiError(403, 'BUDGET_APPROVAL_REQUIRED', '仅平台管理员可批准额外配额'))
+    ).toBe('仅平台管理员可批准额外配额');
+    expect(
+      describeFactoryError(new FactoryApiError(409, 'ACTIVE_JOB_EXISTS', '该应用已有正在运行的任务'))
+    ).toBe('该应用已有正在运行的任务');
+    expect(
+      describeFactoryError(new FactoryApiError(503, 'RUNNER_OFFLINE', '隔离执行服务离线，请检查 Runner'))
+    ).toBe('隔离执行服务离线，请检查 Runner');
+  });
+
+  it('distinguishes model_migration_required and corrupted_checkpoint failures', () => {
+    expect(
+      jobFailureAdvice({
+        status: 'blocked',
+        error: { code: 'model_migration_required', message: 'provider switched', retryable: true },
+      })
+    ).toMatchObject({ kind: 'migration', retryable: true });
+    expect(
+      jobFailureAdvice({
+        status: 'failed',
+        error: { code: 'corrupted_checkpoint', message: 'corrupt', retryable: false },
+      })
+    ).toMatchObject({ kind: 'runtime', retryable: false });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('preserves catalogRevision 0 as expectedRevision 0 instead of null', async () => {
+    const now = '2026-12-10T10:00:00.000Z';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
+          appId: 'factory.demo.app',
+          title: '演示应用',
+          requirement: '创建一个计算器',
+          state: 'active',
+          installedVersion: null,
+          versionCount: 0,
+          catalogRevision: 0,
+          activeJob: null,
+          latestJob: null,
+          latestVersion: null,
+          latestOperation: null,
+          versions: [],
+          refinementHistory: [],
+          createdAt: now,
+          updatedAt: now,
+        }),
+      })
+    );
+    const detail = await fetchCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c');
+    expect(detail.expectedRevision).toBe(0);
   });
 });

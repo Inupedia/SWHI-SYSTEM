@@ -54,6 +54,8 @@ interface Props {
   selectedId: string
   onSelect: (id: string) => void
   editable: boolean
+  canEditNode?: (node: PlanNode) => boolean
+  canAddRoot?: boolean
   expandedIds: Set<string>
   expandedInitialized: boolean
   onExpandedChange: (ids: Set<string>) => void
@@ -133,6 +135,8 @@ function TreeView({
   selectedId,
   onSelect,
   editable,
+  canEditNode,
+  canAddRoot,
   expandedIds,
   expandedInitialized,
   onExpandedChange,
@@ -153,6 +157,14 @@ function TreeView({
   const [renamingId, setRenamingId] = useState('')
   const [renamingValue, setRenamingValue] = useState('')
   const ctx = useMemo(() => wbsContext(nodes), [nodes])
+  const nodeEditable = (node: PlanNode) => editable && (canEditNode ? canEditNode(node) : true)
+  const effectiveExpanded = useMemo(
+    () =>
+      expandedInitialized
+        ? [...expandedIds]
+        : nodes.filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0).map((node) => node.id),
+    [ctx.children, expandedIds, expandedInitialized, nodes],
+  )
 
   const tree = useTree<WbsTreeItem>({
     rootItemId: ROOT_ID,
@@ -169,13 +181,13 @@ function TreeView({
         ? (ctx.children.get(null) ?? []).map((node) => node.id)
         : (ctx.children.get(id) ?? []).map((node) => node.id),
     },
-    initialState: {
-      // First mount opens the whole WBS; once the user collapses a row the
-      // parent-owned set is non-empty (or stays empty to mean all collapsed).
-      expandedItems: expandedInitialized
-        ? [...expandedIds]
-        : nodes.filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0).map((node) => node.id),
+    state: {
+      expandedItems: effectiveExpanded,
       selectedItems: selectedId ? [selectedId] : [],
+    },
+    setExpandedItems: (updater) => {
+      const next = typeof updater === 'function' ? updater(effectiveExpanded) : updater
+      onExpandedChange(new Set(next))
     },
     features: [
       syncDataLoaderFeature,
@@ -184,14 +196,17 @@ function TreeView({
       dragAndDropFeature,
       keyboardDragAndDropFeature,
     ],
-    canDrag: () => editable,
+    canDrag: (items) => editable && items.every((item) => {
+      const node = ctx.byId.get(item.getId())
+      return Boolean(node && nodeEditable(node))
+    }),
     canReorder: true,
     canDrop: (items, target) => {
       if (!editable) return false
       const targetId = target.item.getId()
-      if (targetId === ROOT_ID) return true
+      if (targetId === ROOT_ID) return canAddRoot ?? editable
       const targetNode = ctx.byId.get(targetId)
-      if (!targetNode || targetNode.isMilestone) return false
+      if (!targetNode || targetNode.isMilestone || !nodeEditable(targetNode)) return false
       return !items.some((item) => {
         const id = item.getId()
         if (id === targetId) return true
@@ -227,12 +242,13 @@ function TreeView({
   ).map((node) => node.id)), [nodes, query])
 
   const startRename = (node: PlanNode) => {
+    if (!nodeEditable(node)) return
     setRenamingId(node.id)
     setRenamingValue(node.name)
   }
   const commitRename = (node: PlanNode) => {
     const next = renamingValue.trim()
-    if (next && next !== node.name) onRename(node.id, next)
+    if (next && next !== node.name && nodeEditable(node)) onRename(node.id, next)
     setRenamingId('')
   }
 
@@ -256,7 +272,7 @@ function TreeView({
             size="sm"
             className="h-7 gap-1 px-2 text-control"
             onClick={() => onAdd(null)}
-            disabled={!editable}
+            disabled={!(canAddRoot ?? editable)}
           >
             <Plus size={13} aria-hidden="true" />一级目录
           </Button>
@@ -322,6 +338,7 @@ function TreeView({
               const progress = aggregateProgress(ctx, node)
               const selected = node.id === selectedId
               const matched = !query || matchIds.has(node.id)
+              const rowEditable = nodeEditable(node)
               return (
                 <TreeItem
                   key={item.getId()}
@@ -350,6 +367,7 @@ function TreeView({
                     {editable ? <Checkbox
                       aria-label={`选择 ${node.name}`}
                       checked={checkedIds.has(node.id)}
+                      disabled={!rowEditable}
                       className="size-3.5 shrink-0"
                       onClick={(event) => event.stopPropagation()}
                       onCheckedChange={(checked) => onToggleChecked(node.id, checked === true)}
@@ -357,10 +375,10 @@ function TreeView({
 
                     <button
                       type="button"
-                      className="grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/50 hover:bg-muted hover:text-foreground active:cursor-grabbing"
+                      className="grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/50 hover:bg-muted hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-35"
                       aria-label={`拖动 ${node.name}`}
-                      title="拖动调整层级或顺序"
-                      disabled={!editable}
+                      title={rowEditable ? '拖动调整层级或顺序' : '无权调整此目录'}
+                      disabled={!rowEditable}
                       {...item.getDragHandleProps()}
                       onClick={(event) => event.stopPropagation()}
                     >
@@ -374,17 +392,10 @@ function TreeView({
                         aria-label={item.isExpanded() ? `折叠 ${node.name}` : `展开 ${node.name}`}
                         onClick={(event) => {
                           event.stopPropagation()
-                          if (item.isExpanded()) {
-                            item.collapse()
-                            const next = new Set(expandedIds)
-                            next.delete(node.id)
-                            onExpandedChange(next)
-                          } else {
-                            item.expand()
-                            const next = new Set(expandedIds)
-                            next.add(node.id)
-                            onExpandedChange(next)
-                          }
+                          const next = new Set(effectiveExpanded)
+                          if (item.isExpanded()) next.delete(node.id)
+                          else next.add(node.id)
+                          onExpandedChange(next)
                         }}
                       >
                         <ChevronRight
@@ -465,7 +476,7 @@ function TreeView({
                       <span className="w-7 text-right text-supporting tabular text-muted-foreground">{progress}%</span>
                     </div>
 
-                    {editable ? (
+                    {rowEditable ? (
                       <TreeNodeAction
                         node={node}
                         onAdd={() => onAdd(node.id)}

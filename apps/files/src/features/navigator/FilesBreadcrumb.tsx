@@ -69,9 +69,11 @@ export function FilesBreadcrumb({
               </Button>
             </BreadcrumbLink>
           </BreadcrumbItem>
-          <BreadcrumbSeparator className="hidden text-muted-foreground/50 sm:block">
-            <ChevronRight size={13} />
-          </BreadcrumbSeparator>
+          {(section.kind === 'local' || breadcrumbs.length > 0) && (
+            <BreadcrumbSeparator className="hidden text-muted-foreground/50 sm:block">
+              <ChevronRight size={13} />
+            </BreadcrumbSeparator>
+          )}
           {section.kind === 'local' ? (
             <>
               <BreadcrumbItem className="min-w-0">
@@ -82,9 +84,9 @@ export function FilesBreadcrumb({
                       variant="ghost"
                       size="xs"
                       onClick={() => onNavigateLocal()}
-                      className="h-auto max-w-full truncate px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
+                      className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                     >
-                      本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
+                      <span className="truncate">本地电脑{localMount ? ` · ${localMount.rootName}` : ''}</span>
                     </Button>
                   </BreadcrumbLink>
                 ) : (
@@ -116,9 +118,9 @@ export function FilesBreadcrumb({
                               variant="ghost"
                               size="xs"
                               onClick={() => onNavigateLocal(targetPath)}
-                              className="h-auto max-w-full truncate px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
+                              className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                             >
-                              {seg}
+                              <span className="truncate">{seg}</span>
                             </Button>
                           </BreadcrumbLink>
                         )}
@@ -155,9 +157,9 @@ export function FilesBreadcrumb({
                               onNavigate({ kind: 'location', locationId: section.locationId, parentId: crumb.id });
                             }
                           }}
-                          className="h-auto max-w-full truncate px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
+                          className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                         >
-                          {crumb.name}
+                          <span className="truncate">{crumb.name}</span>
                         </Button>
                       </BreadcrumbLink>
                     )}

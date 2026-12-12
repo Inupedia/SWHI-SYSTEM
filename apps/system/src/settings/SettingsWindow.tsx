@@ -1,7 +1,15 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
-import { clampWindowBounds } from '@swhi/system-core';
+import { clampWindowBounds, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AppShellNavItem,
   BrandLogo,
   Button,
@@ -99,6 +107,8 @@ export const SettingsWindow: React.FC = () => {
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.settingsOpen);
   const minimized = useSystemSelector((s) => s.settingsMinimized);
+  const activeOverlay = useSystemSelector((s) => s.activeOverlay);
+  const isFrontmost = useSystemSelector(selectIsSettingsFrontmost);
   const workArea = useSystemSelector((s) => s.workArea);
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
@@ -113,6 +123,7 @@ export const SettingsWindow: React.FC = () => {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities | null>(null);
   const [maximized, setMaximized] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [modeTransitioning, setModeTransitioning] = useState(false);
   const [normalBounds, setNormalBounds] = useState<WindowBounds>(() =>
     computeDefaultSettingsBounds(workArea)
@@ -123,12 +134,13 @@ export const SettingsWindow: React.FC = () => {
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
   const dragMetaRef = useRef<{
-    kind: 'drag' | 'resize';
+    kind: 'drag' | 'resize' | 'pending-unmax-drag';
     dir?: ResizeDir;
     startX: number;
     startY: number;
     orig: WindowBounds;
   } | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const latestBoundsRef = useRef<WindowBounds>(normalBounds);
   const rafRef = useRef<number | null>(null);
   const prevOpenRef = useRef(open);
@@ -167,6 +179,36 @@ export const SettingsWindow: React.FC = () => {
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   }, [open]);
 
+  // Re-clamp settings bounds whenever viewport or Dock changes
+  useEffect(() => {
+    if (!open || interaction !== 'idle') return;
+    setNormalBounds((prev) => {
+      const clamped = clampWindowBounds(prev, workArea, {
+        minWidth: Math.min(SETTINGS_MIN_WIDTH, workArea.width),
+        minHeight: Math.min(SETTINGS_MIN_HEIGHT, workArea.height),
+      });
+      if (
+        clamped.x === prev.x &&
+        clamped.y === prev.y &&
+        clamped.width === prev.width &&
+        clamped.height === prev.height
+      ) {
+        return prev;
+      }
+      latestBoundsRef.current = clamped;
+      return clamped;
+    });
+  }, [open, workArea, interaction]);
+
+  // Release focus inside Settings when minimized (aria-hidden="true")
+  useEffect(() => {
+    if (!minimized) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && sectionRef.current?.contains(active)) {
+      active.blur();
+    }
+  }, [minimized]);
+
   // Smooth maximize/restore geometry transition
   useLayoutEffect(() => {
     const prev = prevMaximizedRef.current;
@@ -191,14 +233,26 @@ export const SettingsWindow: React.FC = () => {
     if (!open || minimized) return;
     void workspace.runtime.getCapabilities().then(setCapabilities);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') core.setSettingsOpen(false);
+      if (e.key !== 'Escape') return;
+      // Never close Settings when a shell overlay or nested modal/menu is active above it
+      if (activeOverlay !== 'none' || !isFrontmost || resetConfirmOpen) return;
+      if (
+        document.querySelector(
+          '[role="alertdialog"][data-state="open"], [data-slot="dialog-content"][data-state="open"], [role="listbox"][data-state="open"], [role="menu"][data-state="open"]'
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      core.setSettingsOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, minimized, workspace, core]);
+  }, [open, minimized, activeOverlay, isFrontmost, resetConfirmOpen, workspace, core]);
 
   useEffect(() => {
     if (interaction === 'idle') return;
+    document.documentElement.dataset.swhiWindowDragging = 'true';
 
     const handlePointerMove = (e: PointerEvent) => {
       const meta = dragMetaRef.current;
@@ -206,6 +260,36 @@ export const SettingsWindow: React.FC = () => {
       const dx = e.clientX - meta.startX;
       const dy = e.clientY - meta.startY;
       const currentWorkArea = core.getState().workArea;
+      const minW = Math.min(SETTINGS_MIN_WIDTH, currentWorkArea.width);
+      const minH = Math.min(SETTINGS_MIN_HEIGHT, currentWorkArea.height);
+
+      if (meta.kind === 'pending-unmax-drag') {
+        if (Math.hypot(dx, dy) < 6) return;
+        const ratio =
+          meta.orig.width > 0
+            ? Math.min(0.85, Math.max(0.15, (meta.startX - meta.orig.x) / meta.orig.width))
+            : 0.5;
+        const nextBounds = clampWindowBounds(
+          {
+            x: Math.round(e.clientX - normalBounds.width * ratio),
+            y: Math.round(Math.max(currentWorkArea.y, e.clientY - 20)),
+            width: normalBounds.width,
+            height: normalBounds.height,
+          },
+          currentWorkArea,
+          { minWidth: minW, minHeight: minH }
+        );
+        setMaximized(false);
+        setNormalBounds(nextBounds);
+        meta.kind = 'drag';
+        meta.startX = e.clientX;
+        meta.startY = e.clientY;
+        meta.orig = nextBounds;
+        latestBoundsRef.current = nextBounds;
+        dragX.set(0);
+        dragY.set(0);
+        return;
+      }
 
       if (meta.kind === 'drag') {
         const clamped = clampWindowBounds(
@@ -215,7 +299,7 @@ export const SettingsWindow: React.FC = () => {
             y: meta.orig.y + dy,
           },
           currentWorkArea,
-          { minWidth: SETTINGS_MIN_WIDTH, minHeight: SETTINGS_MIN_HEIGHT }
+          { minWidth: minW, minHeight: minH }
         );
         latestBoundsRef.current = clamped;
         dragX.set(clamped.x - meta.orig.x);
@@ -225,19 +309,33 @@ export const SettingsWindow: React.FC = () => {
 
       const dir = meta.dir!;
       let { x, y, width, height } = meta.orig;
-      if (dir.includes('e')) width = Math.max(SETTINGS_MIN_WIDTH, meta.orig.width + dx);
-      if (dir.includes('s')) height = Math.max(SETTINGS_MIN_HEIGHT, meta.orig.height + dy);
+      if (dir.includes('e')) {
+        const maxW = Math.max(minW, currentWorkArea.x + currentWorkArea.width - meta.orig.x);
+        width = Math.min(maxW, Math.max(minW, meta.orig.width + dx));
+      }
+      if (dir.includes('s')) {
+        const maxH = Math.max(minH, currentWorkArea.y + currentWorkArea.height - meta.orig.y);
+        height = Math.min(maxH, Math.max(minH, meta.orig.height + dy));
+      }
       if (dir.includes('w')) {
-        const proposedW = Math.max(SETTINGS_MIN_WIDTH, meta.orig.width - dx);
-        x = meta.orig.x + (meta.orig.width - proposedW);
+        const rightEdge = meta.orig.x + meta.orig.width;
+        const maxW = Math.min(currentWorkArea.width, Math.max(minW, rightEdge - currentWorkArea.x));
+        const proposedW = Math.min(maxW, Math.max(minW, meta.orig.width - dx));
+        x = rightEdge - proposedW;
         width = proposedW;
       }
       if (dir.includes('n')) {
-        const proposedH = Math.max(SETTINGS_MIN_HEIGHT, meta.orig.height - dy);
-        y = Math.max(currentWorkArea.y, meta.orig.y + (meta.orig.height - proposedH));
-        height = meta.orig.y + meta.orig.height - y;
+        const bottomEdge = meta.orig.y + meta.orig.height;
+        const maxH = Math.min(currentWorkArea.height, Math.max(minH, bottomEdge - currentWorkArea.y));
+        const proposedH = Math.min(maxH, Math.max(minH, meta.orig.height - dy));
+        y = Math.max(currentWorkArea.y, bottomEdge - proposedH);
+        height = bottomEdge - y;
       }
-      latestBoundsRef.current = { x, y, width, height };
+      const clampedResize = clampWindowBounds({ x, y, width, height }, currentWorkArea, {
+        minWidth: minW,
+        minHeight: minH,
+      });
+      latestBoundsRef.current = clampedResize;
       if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(() => {
           rafRef.current = null;
@@ -251,8 +349,14 @@ export const SettingsWindow: React.FC = () => {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      if (dragMetaRef.current) {
-        setNormalBounds({ ...latestBoundsRef.current });
+      if (dragMetaRef.current && dragMetaRef.current.kind !== 'pending-unmax-drag') {
+        const currentWorkArea = core.getState().workArea;
+        setNormalBounds(
+          clampWindowBounds(latestBoundsRef.current, currentWorkArea, {
+            minWidth: Math.min(SETTINGS_MIN_WIDTH, currentWorkArea.width),
+            minHeight: Math.min(SETTINGS_MIN_HEIGHT, currentWorkArea.height),
+          })
+        );
       }
       dragMetaRef.current = null;
       setDraftBounds(null);
@@ -263,11 +367,12 @@ export const SettingsWindow: React.FC = () => {
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
     return () => {
+      delete document.documentElement.dataset.swhiWindowDragging;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [interaction, core, dragX, dragY]);
+  }, [interaction, core, dragX, dragY, normalBounds.width, normalBounds.height]);
 
   const activeBounds: WindowBounds = maximized
     ? {
@@ -279,14 +384,15 @@ export const SettingsWindow: React.FC = () => {
     : (draftBounds ?? normalBounds);
 
   const startDrag = (e: React.PointerEvent) => {
-    if (e.button !== 0 || maximized) return;
+    if (e.button !== 0) return;
     e.preventDefault();
-    latestBoundsRef.current = normalBounds;
+    core.focusSettings();
+    latestBoundsRef.current = activeBounds;
     dragMetaRef.current = {
-      kind: 'drag',
+      kind: maximized ? 'pending-unmax-drag' : 'drag',
       startX: e.clientX,
       startY: e.clientY,
-      orig: { ...normalBounds },
+      orig: { ...activeBounds },
     };
     setInteraction('drag');
   };
@@ -295,6 +401,7 @@ export const SettingsWindow: React.FC = () => {
     if (e.button !== 0 || maximized) return;
     e.stopPropagation();
     e.preventDefault();
+    core.focusSettings();
     latestBoundsRef.current = normalBounds;
     dragMetaRef.current = {
       kind: 'resize',
@@ -365,7 +472,7 @@ export const SettingsWindow: React.FC = () => {
             top: activeBounds.y,
             width: activeBounds.width,
             height: activeBounds.height,
-            zIndex: 560,
+            zIndex: isFrontmost ? 490 : 95,
             x: dragX,
             y: dragY,
             transition: geometryTransition,
@@ -374,12 +481,18 @@ export const SettingsWindow: React.FC = () => {
           }}
         >
           <motion.section
+            ref={sectionRef}
+            id="settings-window"
             role="dialog"
             aria-modal="false"
             aria-label="系统设置"
             aria-hidden={minimized ? 'true' : undefined}
             data-testid="settings-window"
             data-window-mode={minimized ? 'minimized' : maximized ? 'maximized' : 'normal'}
+            data-focused={String(isFrontmost)}
+            onMouseDown={() => {
+              if (!minimized && !isFrontmost) core.focusSettings();
+            }}
             initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 20 }}
             animate={
               minimized
@@ -406,7 +519,7 @@ export const SettingsWindow: React.FC = () => {
           >
             <WindowTitlebar
               title="系统设置"
-              focused
+              focused={isFrontmost}
               maximized={maximized}
               titlebarTestId="settings-window-titlebar"
               closeLabel="关闭系统设置"
@@ -1156,9 +1269,10 @@ export const SettingsWindow: React.FC = () => {
                             label="恢复默认偏好"
                             control={
                               <Button
+                                type="button"
                                 size="sm"
                                 variant="outline"
-                                onClick={() => void workspace.resetPreferencesToDefault()}
+                                onClick={() => setResetConfirmOpen(true)}
                               >
                                 <RotateCcw size={15} />
                                 恢复默认
@@ -1296,6 +1410,29 @@ export const SettingsWindow: React.FC = () => {
               <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
             )}
           </motion.section>
+
+          <AlertDialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>恢复全部默认偏好？</AlertDialogTitle>
+                <AlertDialogDescription>
+                  这将重置当前账号的外观主题、壁纸、强调色、程序坞固定项与桌面小组件布局，并同步至服务器。
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>取消</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={() => {
+                    setResetConfirmOpen(false);
+                    void workspace.resetPreferencesToDefault();
+                  }}
+                >
+                  确认恢复默认
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </motion.div>
       )}
     </AnimatePresence>

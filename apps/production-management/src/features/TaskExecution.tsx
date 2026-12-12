@@ -50,9 +50,10 @@ import { SavedViews } from '@/components/SavedViews'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import type { Role, Task, TaskReviewOpinion } from '@/types/domain'
-import { dateText, isOverdue, overdueText } from '@/app/utils'
+import { dateText, exportCsvFile, isLeafTask, isOverdue, overdueText } from '@/app/utils'
 import { cn } from '@swhi/system-ui/lib/cn'
 import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useScrollRestoration } from '@swhi/system-ui/lib/use-scroll-restoration'
 import { Button } from '@swhi/system-ui/ui/button'
 import { Checkbox } from '@swhi/system-ui/ui/checkbox'
@@ -168,7 +169,10 @@ export function TaskExecution() {
     startDesign: state.startDesign,
   })))
   const navigate = useNavigate()
-  const tasks = useMemo(() => (workflow?.tasks ?? []).filter((task) => task.projectId === projectId && task.stageId === stageId && task.dispatchState === '已派工' && !task.parentTaskId), [workflow?.tasks, projectId, stageId])
+  const tasks = useMemo(() => {
+    const allTasks = workflow?.tasks ?? []
+    return allTasks.filter((task) => task.projectId === projectId && task.stageId === stageId && task.dispatchState === '已派工' && isLeafTask(task, allTasks))
+  }, [workflow?.tasks, projectId, stageId])
   const filtered = useMemo(() => tasks.filter((task) => {
     const assigned = workflowAssignments.some((item) => item.taskId === task.id && item.personId === actorId)
     const searchMatch = !deferredSearch || `${task.title} ${task.deliverable}`.toLocaleLowerCase().includes(deferredSearch.toLocaleLowerCase())
@@ -227,23 +231,19 @@ export function TaskExecution() {
   function exportSelectedTasks() {
     const selection = visibleTasks.filter((task) => selectedIds.includes(task.id))
     if (!selection.length) return
-    const escapeCell = (value: unknown) => {
-      const safe = String(value ?? '').replace(/[\r\n]+/g, ' ')
-      const guarded = /^[=+@-]/.test(safe) ? `'${safe}` : safe
-      return `"${guarded.replace(/"/g, '""')}"`
-    }
     const rows = selection.map((task) => {
       const discipline = disciplines.find((item) => item.id === task.disciplineId)?.name ?? task.disciplineId
       const participants = taskParticipants(task, workflowAssignments, people).map((item) => `${roleTitle[item.role]}：${item.name}`).join('；')
-      return [task.title, task.deliverable, discipline, task.state, task.deadline, participants]
+      return [
+        task.title.replace(/[\r\n]+/g, ' '),
+        task.deliverable.replace(/[\r\n]+/g, ' '),
+        discipline,
+        task.state,
+        task.deadline,
+        participants,
+      ]
     })
-    const content = `\uFEFF${[['任务名称', '成果要求', '专业', '当前环节', '截止日期', '岗位责任'], ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `任务清单-已选-${dateStamp()}.csv`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    exportCsvFile(`任务清单-已选-${dateStamp()}.csv`, ['任务名称', '成果要求', '专业', '当前环节', '截止日期', '岗位责任'], rows)
     notify.success(`已生成 ${selection.length} 项任务的 CSV 清单。`)
   }
 
@@ -677,7 +677,10 @@ export function TaskExecution() {
 
 function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (taskId: string, trigger: HTMLButtonElement) => void }) {
   if (!tasks.length) return <Empty title="当前没有任务" detail="已派工任务会在这里按同一任务数据展示计划日期。" />
-  const dates = tasks.flatMap((task) => [task.plannedStart, task.plannedEnd]).filter((value): value is string => Boolean(value)).sort()
+  const dates = tasks
+    .flatMap((task) => [task.plannedStart, task.plannedEnd, task.deadline ? task.deadline.slice(0, 10) : undefined])
+    .filter((value): value is string => Boolean(value))
+    .sort()
   const min = dates[0] ?? timelineFallbackDate
   const max = dates[dates.length - 1] ?? min
   const rangeStart = new Date(`${min}T00:00:00Z`).getTime()
@@ -734,15 +737,19 @@ function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (taskId: strin
 }
 
 export function TaskWorkflowDetail() {
+  const { taskId = '' } = useParams()
+  return <TaskWorkflowDetailInner key={taskId} />
+}
+
+function TaskWorkflowDetailInner() {
   const { projectId, stageId, task, project, stage, people, disciplines, actorId, workflow } = useExecutionContext()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [tab, setTab] = useState<'overview' | 'files' | 'history'>(() => {
-    const requested = searchParams.get('tab')
-    return requested === 'files' || requested === 'history' ? requested : 'overview'
-  })
+  const confirm = useConfirm()
+  const requestedTabParam = searchParams.get('tab')
+  const tab: 'overview' | 'files' | 'history' =
+    requestedTabParam === 'files' || requestedTabParam === 'history' ? requestedTabParam : 'overview'
   function changeTab(next: 'overview' | 'files' | 'history') {
-    setTab(next)
     setSearchParams((current) => {
       const params = new URLSearchParams(current)
       if (next === 'overview') params.delete('tab')
@@ -1202,7 +1209,18 @@ export function TaskWorkflowDetail() {
                           <Button variant="outline" type="button" onClick={() => onAction('审查意见已退回设计；修改后仍回本审查岗复审。', () => actions.finishReview(task.id, actorId, '退回'))}>
                             退回设计修改
                           </Button>
-                          <Button type="button" onClick={() => onAction('审查通过；签署和交付待独立办理。', () => actions.finishReview(task.id, actorId, '通过'))}>
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              void confirm({
+                                title: '确认审查通过？',
+                                description: `任务「${task.title}」审查通过后将标记为质量已完成并进入交付可用状态。`,
+                                confirmLabel: '确认通过',
+                              }).then((ok) => {
+                                if (ok) onAction('审查通过；签署和交付待独立办理。', () => actions.finishReview(task.id, actorId, '通过'))
+                              })
+                            }}
+                          >
                             <Check size={14} />
                             审查通过
                           </Button>
@@ -1317,7 +1335,7 @@ export function TaskWorkflowDetail() {
                       )}
                       {item.verifiedBy && (
                         <p className="text-supporting text-muted-foreground">
-                          审查核验：{peopleById.get(item.verifiedBy) ?? '审查主办'} · {dateText(item.verifiedAt ?? '')}
+                          审查核验：{peopleById.get(item.verifiedBy) ?? '审查主办'}{item.verifiedAt ? ` · ${dateText(item.verifiedAt)}` : ''}
                         </p>
                       )}
                     </article>

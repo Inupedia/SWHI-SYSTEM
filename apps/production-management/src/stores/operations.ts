@@ -81,6 +81,7 @@ function combineSnapshot(): OperationsData {
 function syncProduction(data = combineSnapshot(), todos = mockDatabase.todos) {
   useProduction.setState((state) => state.data ? ({ data: {
     ...state.data,
+    stages: structuredClone(mockDatabase.stages),
     actualHourEntries: structuredClone(data.entries), actualHourBatches: structuredClone(data.batches),
     hourWorkflowEvents: structuredClone(data.hourEvents), revenueBases: structuredClone(data.bases),
     revenueResults: structuredClone(data.results), revenueAllocations: structuredClone(data.allocations),

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import { motion } from '@swhi/system-ui/motion';
 import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
-import { Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
+import { Eye, EyeOff, Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
 
@@ -13,10 +13,12 @@ export const LockScreenOverlay: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const rootRef = useRef<HTMLDivElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   useModalFocusTrap(true, rootRef);
 
   useEffect(() => {
@@ -41,6 +43,10 @@ export const LockScreenOverlay: React.FC = () => {
       } else {
         setError('解锁失败，请稍后重试');
       }
+      window.requestAnimationFrame(() => {
+        passwordInputRef.current?.focus();
+        passwordInputRef.current?.select();
+      });
     } finally {
       setSubmitting(false);
     }
@@ -91,17 +97,34 @@ export const LockScreenOverlay: React.FC = () => {
         </div>
 
         <form onSubmit={handleUnlock} className="space-y-3">
-          <Input
-            id="swhi-unlock-password"
-            type="password"
-            autoFocus
-            autoComplete="current-password"
-            placeholder="输入密码重新验证身份"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={submitting}
-            className="border-white/20 bg-black/35 text-white placeholder:text-white/45"
-          />
+          <div className="relative">
+            <Input
+              ref={passwordInputRef}
+              id="swhi-unlock-password"
+              type={showPassword ? 'text' : 'password'}
+              autoFocus
+              autoComplete="current-password"
+              placeholder="输入密码重新验证身份"
+              aria-label="解锁密码"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
+              disabled={submitting}
+              className="border-white/20 bg-black/35 pr-10 text-white placeholder:text-white/45"
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? '隐藏密码' : '显示密码'}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((v) => !v)}
+              disabled={submitting}
+              className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-white/65 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+            >
+              {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+            </button>
+          </div>
           {error && (
             <div
               role="alert"

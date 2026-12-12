@@ -57,7 +57,7 @@ export const notify = {
     return present('warning', message, options)
   },
   /** 异步操作统一反馈：进行中 → 成功 / 失败。 */
-  async promise<T>(
+  promise<T>(
     promise: Promise<T> | (() => Promise<T>),
     messages: {
       loading: string
@@ -65,13 +65,15 @@ export const notify = {
       error: string | ((error: unknown) => string)
       description?: string
     },
-  ) {
-    return toast.promise(promise, {
-      loading: messages.loading,
-      success: messages.success,
-      error: messages.error,
-      description: messages.description,
-    })
+  ): Promise<T> {
+    return toast
+      .promise(promise, {
+        loading: messages.loading,
+        success: messages.success,
+        error: messages.error,
+        description: messages.description,
+      })
+      .unwrap()
   },
   dismiss(id?: string | number) {
     toast.dismiss(id)

@@ -19,9 +19,9 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
       void fetchFileSharing(node.id, query, controller.signal).then((data) => {
         if (controller.signal.aborted) return;
         setSharing(data);
+        setError('');
       }).catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setSharing(undefined);
         setError(err instanceof Error ? err.message : '读取共享权限失败');
       }).finally(() => {
         if (!controller.signal.aborted) setLoading(false);

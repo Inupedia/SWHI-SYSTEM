@@ -69,7 +69,7 @@ import { useOperations } from '@/stores/operations'
 import { useProduction } from '@/stores/production'
 import type { OutsourcingRecord, RevenueAllocation, RevenueBasis } from '@/types/domain'
 import type { OutsourcingDraftInput } from '@/services/outsourcing'
-import { today } from '@/app/utils'
+import { exportCsvFile, isLeafTask, today } from '@/app/utils'
 
 const currentMonth = () => today().slice(0, 7)
 const money = (amount: number) => `¥${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(amount)}`
@@ -162,7 +162,7 @@ export function Commercial() {
   const leadDisciplines = appointments.filter((item) => item.personId === actorId && item.role === '专业负责人').map((item) => item.disciplineId)
   const basisDisciplineOptions = disciplines.filter((item) => leadDisciplines.includes(item.id))
   const resolvedBasisDiscipline = basisDisciplineId || basisDisciplineOptions[0]?.id || ''
-  const basisTasks = production?.tasks.filter((item) => item.projectId === projectId && item.stageId === stageId && item.disciplineId === resolvedBasisDiscipline && !item.parentTaskId) ?? []
+  const basisTasks = production?.tasks.filter((item) => item.projectId === projectId && item.stageId === stageId && item.disciplineId === resolvedBasisDiscipline && isLeafTask(item, production.tasks)) ?? []
   const confirmedRevenue = results.reduce((sum, item) => sum + item.amountYuan, 0)
   const approvedHours = useMemo(() => (operations?.batches ?? []).filter((batch) => batch.projectId === projectId && batch.stageId === stageId && batch.status === '已审批' && !batch.supersededByBatchId).reduce((sum, batch) => sum + batch.totalHours, 0), [operations?.batches, projectId, stageId])
   const confirmedCostPeriods = new Set(costs.filter((item) => item.status === '已确认').map((item) => item.period))
@@ -244,12 +244,14 @@ export function Commercial() {
   }, [deepLink, operations, production, projectId, stageId, actorId, project?.leadId])
   /* oxlint-enable react/set-state-in-effect */
 
-  const setActionResult = (command: () => unknown, success: string) => {
+  const setActionResult = (command: () => unknown, success: string): boolean => {
     try {
       command()
       notify.success(success)
+      return true
     } catch (cause) {
       notify.error(messageOf(cause, '操作失败，请检查后重试。'))
+      return false
     }
   }
   const saveBasis = (event: FormEvent) => {
@@ -298,9 +300,10 @@ export function Commercial() {
     correctionReason: correctionBasisId === basis.id ? correctionReason : undefined,
   }), correctionBasisId === basis.id ? '外部更正结果已登记；旧来源版本保留并退出正式汇总。' : '外部财务结果已登记，现计入正式产值汇总。')
   const exportReport = () => {
-    const rows = [['周期', '类别', '专业', '生产依据', '确认金额(CNY)', '来源编号', '状态'], ...bases.map((basis) => [basis.period, basis.kind, disciplines.find((item) => item.id === basis.disciplineId)?.name ?? '', basis.basisNote, String(results.find((result) => result.basisId === basis.id)?.amountYuan ?? ''), results.find((result) => result.basisId === basis.id)?.sourceResultId ?? '', basis.status])]
-    const csv = `\uFEFF${rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = '产值成本分析-Mock.csv'; anchor.click(); URL.revokeObjectURL(url)
+    const headers = ['周期', '类别', '专业', '生产依据', '确认金额(CNY)', '来源编号', '状态']
+    const rows = bases.map((basis) => [basis.period, basis.kind, disciplines.find((item) => item.id === basis.disciplineId)?.name ?? '', basis.basisNote, String(results.find((result) => result.basisId === basis.id)?.amountYuan ?? ''), results.find((result) => result.basisId === basis.id)?.sourceResultId ?? '', basis.status])
+    exportCsvFile('产值成本分析.csv', headers, rows)
+    notify.info('已导出产值成本分析 CSV')
   }
   if (!production || !operations || !project || !stage)
     return (
@@ -986,11 +989,17 @@ export function Commercial() {
                     className="space-y-3 rounded-xl bg-surface-secondary/75 p-3.5 sm:p-4"
                     onSubmit={(event) => {
                       event.preventDefault()
-                      setActionResult(() => costEditId
+                      const ok = setActionResult(() => costEditId
                         ? actions.reviseCostReview(costEditId, actorId, { costItems: [{ sourceResultId: costSourceId, name: costName, amountYuan: Number(costAmount), source: costSource }], ownershipNote: costNote })
                         : actions.createCostReview(actorId, { projectId, stageId, period: costPeriod, costItems: [{ sourceResultId: costSourceId, name: costName, amountYuan: Number(costAmount), source: costSource }], ownershipNote: costNote }),
                       costEditId ? '成本引用已修订并重新提交设总核对。' : '外部成本已登记为待设总归属核对，不会提前进入正式成本。')
-                      setCostEditId('')
+                      if (ok) {
+                        setCostEditId('')
+                        setCostSourceId('')
+                        setCostName('')
+                        setCostAmount('')
+                        setCostNote('')
+                      }
                     }}
                   >
                     <div className={formGridClass}>
@@ -1048,9 +1057,27 @@ export function Commercial() {
                         />
                       </FormField>
                     </div>
-                    <Button type="submit" variant="outline" className="h-10">
-                      {costEditId ? '修订并重提成本引用' : '登记外部成本引用'}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="submit" variant="outline" className="h-10">
+                        {costEditId ? '修订并重提成本引用' : '登记外部成本引用'}
+                      </Button>
+                      {costEditId && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-10 text-muted-foreground"
+                          onClick={() => {
+                            setCostEditId('')
+                            setCostSourceId('')
+                            setCostName('')
+                            setCostAmount('')
+                            setCostNote('')
+                          }}
+                        >
+                          取消编辑
+                        </Button>
+                      )}
+                    </div>
                   </form>
                 )}
 
@@ -1357,7 +1384,7 @@ export function Outsourcing() {
   }, { replace: true })
   const firstLeadDiscipline = appointments.find((item) => item.personId === actorId && item.role === '专业负责人')?.disciplineId ?? disciplines[0]?.id ?? ''
   const [draft, setDraft] = useState<OutsourcingDraftInput>(() => initialOutsourcingDraft(projectId, stageId, firstLeadDiscipline, people.find((item) => item.id !== actorId)?.id ?? ''))
-  const [procurement, setProcurement] = useState({ supplierRef: '', contractRef: '', procurementRef: '', source: '采购归口登记（Mock）', note: '' })
+  const [procurement, setProcurement] = useState({ supplierRef: '', contractRef: '', procurementRef: '', source: '采购归口登记', note: '' })
   const [briefing, setBriefing] = useState('')
   const [startConditions, setStartConditions] = useState('')
   const [progress, setProgress] = useState('')
@@ -1368,18 +1395,37 @@ export function Outsourcing() {
   const [submissionFile, setSubmissionFile] = useState('')
   const [acceptanceNote, setAcceptanceNote] = useState('')
   const [settlementRef, setSettlementRef] = useState('')
-  const [settlementQuantity, setSettlementQuantity] = useState('')
+  const [settlementQuantity, setSettlementQuantity] = useState<string | null>(null)
   const [performance, setPerformance] = useState<NonNullable<OutsourcingRecord['performance']>>('合格')
   const [performanceEvidence, setPerformanceEvidence] = useState('')
   const filteredRecords = records.filter((item) => (!outsourcingSearch || `${item.name} ${item.supplierRef} ${item.contractRef} ${item.procurementRef}`.toLowerCase().includes(outsourcingSearch.toLowerCase())) && (!outsourcingStatus || item.status === outsourcingStatus) && (!outsourcingDiscipline || item.disciplineId === outsourcingDiscipline) && (!outsourcingDueDate || item.dueDate === outsourcingDueDate))
   const selected = filteredRecords.find((item) => item.id === params.get('record')) ?? filteredRecords[0]
+  const selectedRecordId = selected?.id ?? ''
+  /* oxlint-disable react/set-state-in-effect -- Reset record-scoped inline forms when switching outsourcing records. */
+  useEffect(() => {
+    setProcurement({ supplierRef: '', contractRef: '', procurementRef: '', source: '采购归口登记', note: '' })
+    setBriefing('')
+    setStartConditions('')
+    setProgress('')
+    setProgressNote('')
+    setActualQuantity('')
+    setActualUnit('项')
+    setSubmissionNote('')
+    setSubmissionFile('')
+    setAcceptanceNote('')
+    setSettlementRef('')
+    setSettlementQuantity(null)
+    setPerformance('合格')
+    setPerformanceEvidence('')
+  }, [selectedRecordId])
+  /* oxlint-enable react/set-state-in-effect */
   const isLead = Boolean(selected && appointments.some((item) => item.personId === actorId && item.role === '专业负责人' && item.disciplineId === selected.disciplineId))
   const department = people.find((person) => person.id === actorId)?.department
   const canReviewProcurement = department === '经营合同部' || department === '生产管理部'
   const isAcceptanceOwner = selected?.acceptanceOwnerId === actorId
   const canCreate = appointments.some((item) => item.personId === actorId && item.role === '专业负责人')
-  const taskOptions = production?.tasks.filter((task) => task.projectId === projectId && task.stageId === stageId && task.disciplineId === draft.disciplineId && !task.parentTaskId) ?? []
-  const run = (command: () => unknown, success: string) => { try { command(); notify.success(success) } catch (cause) { notify.error(messageOf(cause, '外协操作失败，请检查后重试。')) } }
+  const taskOptions = production?.tasks.filter((task) => task.projectId === projectId && task.stageId === stageId && task.disciplineId === draft.disciplineId && isLeafTask(task, production.tasks)) ?? []
+  const run = (command: () => unknown, success: string): boolean => { try { command(); notify.success(success); return true } catch (cause) { notify.error(messageOf(cause, '外协操作失败，请检查后重试。')); return false } }
   const startEdit = (record: OutsourcingRecord) => {
     setEditingDraftId(record.id); setDraft({ projectId: record.projectId, stageId: record.stageId, disciplineId: record.disciplineId, qualityTaskId: record.qualityTaskId, acceptanceOwnerId: record.acceptanceOwnerId, name: record.name, scope: record.scope, reason: record.reason, budgetYuan: record.budgetYuan, contact: record.contact, method: record.method, customerConsent: record.customerConsent, customerConsentEvidence: record.customerConsentEvidence, dueDate: record.dueDate }); setCreating(true)
   }
@@ -1398,12 +1444,17 @@ export function Outsourcing() {
   const submitOutput = (event: FormEvent) => {
     event.preventDefault()
     if (!selected) return
-    run(() => actions.submitOutsourcingAcceptance(selected.id, actorId, { actualQuantity: Number(actualQuantity), unit: actualUnit, note: submissionNote, filename: submissionFile }), '外协成果已生成新版本并提交指定验收人。')
+    if (run(() => actions.submitOutsourcingAcceptance(selected.id, actorId, { actualQuantity: Number(actualQuantity), unit: actualUnit, note: submissionNote, filename: submissionFile }), '外协成果已生成新版本并提交指定验收人。')) {
+      setActualQuantity('')
+      setSubmissionNote('')
+      setSubmissionFile('')
+    }
   }
   const exportRecords = () => {
-    const rows = [['外协名称', '专业', '供方引用', '采购结果', '合同引用', '期限', '预算(CNY)', '进度', '验收状态', '外部结算引用'], ...filteredRecords.map((item) => [item.name, disciplines.find((discipline) => discipline.id === item.disciplineId)?.name ?? '', item.supplierRef, item.procurementRef, item.contractRef, item.dueDate, String(item.budgetYuan), `${item.progress}%`, item.status, item.settlementRef ?? ''])]
-    const csv = `\uFEFF${rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = '项目外协清单-Mock.csv'; anchor.click(); URL.revokeObjectURL(url)
+    const headers = ['外协名称', '专业', '供方引用', '采购结果', '合同引用', '期限', '预算(CNY)', '进度', '验收状态', '外部结算引用']
+    const rows = filteredRecords.map((item) => [item.name, disciplines.find((discipline) => discipline.id === item.disciplineId)?.name ?? '', item.supplierRef, item.procurementRef, item.contractRef, item.dueDate, String(item.budgetYuan), `${item.progress}%`, item.status, item.settlementRef ?? ''])
+    exportCsvFile('项目外协清单.csv', headers, rows)
+    notify.info('已导出项目外协清单 CSV')
   }
   if (!production || !operations || !project || !stage)
     return (
@@ -1544,7 +1595,7 @@ export function Outsourcing() {
         >
           <DialogHeader>
             <DialogTitle className="text-detail-title">{editingDraftId ? '修订外协需求' : '新建外协需求'}</DialogTitle>
-            <DialogDescription>生产需求 · Mock</DialogDescription>
+            <DialogDescription>填写生产外协范围、预算与验收责任人。</DialogDescription>
           </DialogHeader>
           <form id="outsourcing-request-form" className="space-y-4" onSubmit={saveRequest}>
             <div className={formGridClass}>
@@ -1624,7 +1675,7 @@ export function Outsourcing() {
                   label="关联质量任务"
                   value={draft.qualityTaskId ?? ''}
                   onChange={(value) => setDraft((current) => ({ ...current, qualityTaskId: value || undefined }))}
-                  options={[{ value: '', label: '不关联 P13 任务' }, ...taskOptions.map((task) => ({ value: task.id, label: task.title }))]}
+                  options={[{ value: '', label: '不关联质量任务' }, ...taskOptions.map((task) => ({ value: task.id, label: task.title }))]}
                 />
               </FormField>
               <FormField label="顾客同意依据" htmlFor="outsourcing-consent-evidence">
@@ -1671,8 +1722,23 @@ export function Outsourcing() {
             empty={
               filteredRecords.length ? undefined : (
                 <SelectionListEmpty
-                  title="没有符合条件的外协记录"
-                  detail="可清除筛选或由专业负责人按需提出申请。"
+                  title={records.length ? '没有符合条件的外协记录' : '暂无外协记录'}
+                  detail={records.length ? '可清除筛选后重试。' : '由专业负责人按需新增外协需求。'}
+                  action={records.length ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9"
+                      onClick={() => setParams((current) => {
+                        const next = new URLSearchParams(current)
+                        for (const key of ['q', 'status', 'discipline', 'due']) next.delete(key)
+                        return next
+                      }, { replace: true })}
+                    >
+                      清除筛选
+                    </Button>
+                  ) : undefined}
                 />
               )
             }
@@ -1680,7 +1746,7 @@ export function Outsourcing() {
             {filteredRecords.map((record) => (
               <SelectionRow
                 key={record.id}
-                to={`?record=${encodeURIComponent(record.id)}`}
+                onClick={() => selectOutsourcingRecord(record.id)}
                 selected={selected?.id === record.id}
                 title={record.name}
                 status={<Status value={record.status} />}
@@ -1737,11 +1803,9 @@ export function Outsourcing() {
                     <h3 className="text-control font-semibold text-foreground">需求申请</h3>
                     <p className="text-supporting leading-relaxed text-muted-foreground">采购、合同及供方结果由归口岗位确认后回填引用。</p>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {selected.status === '需求退回' && (
-                        <Button type="button" variant="outline" className="h-10" onClick={() => startEdit(selected)}>
-                          编辑退回需求
-                        </Button>
-                      )}
+                      <Button type="button" variant="outline" className="h-10" onClick={() => startEdit(selected)}>
+                        {selected.status === '需求草稿' ? '编辑草稿' : '编辑退回需求'}
+                      </Button>
                       <Button type="button" className="h-10" onClick={submitRequest}>
                         提交归口核对
                       </Button>
@@ -1800,14 +1864,22 @@ export function Outsourcing() {
                         type="button"
                         variant="outline"
                         className="h-10"
-                        onClick={() => run(() => actions.reviewOutsourcingProcurement(selected.id, actorId, '退回', procurement), '需求已退回专业负责人补充。')}
+                        onClick={() => {
+                          if (run(() => actions.reviewOutsourcingProcurement(selected.id, actorId, '退回', procurement), '需求已退回专业负责人补充。')) {
+                            setProcurement({ supplierRef: '', contractRef: '', procurementRef: '', source: '采购归口登记', note: '' })
+                          }
+                        }}
                       >
                         退回补充
                       </Button>
                       <Button
                         type="button"
                         className="h-10"
-                        onClick={() => run(() => actions.reviewOutsourcingProcurement(selected.id, actorId, '通过', procurement), '归口采购结果已核对；现在可记录交底并下达执行。')}
+                        onClick={() => {
+                          if (run(() => actions.reviewOutsourcingProcurement(selected.id, actorId, '通过', procurement), '归口采购结果已核对；现在可记录交底并下达执行。')) {
+                            setProcurement({ supplierRef: '', contractRef: '', procurementRef: '', source: '采购归口登记', note: '' })
+                          }
+                        }}
                       >
                         <Check size={14} />
                         核对通过
@@ -1845,7 +1917,12 @@ export function Outsourcing() {
                       <Button
                         type="button"
                         className="h-10"
-                        onClick={() => run(() => actions.startOutsourcing(selected.id, actorId, { technicalBriefing: briefing, startConditions }), '外协已下达执行，进入履约跟踪。')}
+                        onClick={() => {
+                          if (run(() => actions.startOutsourcing(selected.id, actorId, { technicalBriefing: briefing, startConditions }), '外协已下达执行，进入履约跟踪。')) {
+                            setBriefing('')
+                            setStartConditions('')
+                          }
+                        }}
                       >
                         记录交底并下达执行
                       </Button>
@@ -1883,7 +1960,12 @@ export function Outsourcing() {
                         type="button"
                         variant="outline"
                         className="h-10"
-                        onClick={() => run(() => actions.updateOutsourcingProgress(selected.id, actorId, Number(progress), progressNote), '外协进度及说明已留痕。')}
+                        onClick={() => {
+                          if (run(() => actions.updateOutsourcingProgress(selected.id, actorId, Number(progress), progressNote), '外协进度及说明已留痕。')) {
+                            setProgress('')
+                            setProgressNote('')
+                          }
+                        }}
                       >
                         更新执行进度
                       </Button>
@@ -1932,7 +2014,7 @@ export function Outsourcing() {
                         </FormField>
                       </div>
                       <small className="block text-supporting leading-relaxed text-muted-foreground">
-                        文件保存为 Mock 元数据；每次提交都会生成新版本，验收通过后才可记录外部结算引用。
+                        每次提交都会生成新版本记录，验收通过后才可登记外部结算引用。
                       </small>
                       <div className="flex justify-end">
                         <Button type="submit" className="h-10">提交验收</Button>
@@ -2023,7 +2105,11 @@ export function Outsourcing() {
                         variant="outline"
                         className="h-10"
                         disabled={!acceptanceNote.trim()}
-                        onClick={() => run(() => actions.decideOutsourcingAcceptance(selected.id, actorId, '整改', acceptanceNote), '成果已退回整改；重新提交会生成下一个版本。')}
+                        onClick={() => {
+                          if (run(() => actions.decideOutsourcingAcceptance(selected.id, actorId, '整改', acceptanceNote), '成果已退回整改；重新提交会生成下一个版本。')) {
+                            setAcceptanceNote('')
+                          }
+                        }}
                       >
                         退回整改
                       </Button>
@@ -2031,7 +2117,11 @@ export function Outsourcing() {
                         type="button"
                         className="h-10"
                         disabled={!acceptanceNote.trim()}
-                        onClick={() => run(() => actions.decideOutsourcingAcceptance(selected.id, actorId, '通过', acceptanceNote), '验收已通过；结算与付款仍需从外部财务系统确认。')}
+                        onClick={() => {
+                          if (run(() => actions.decideOutsourcingAcceptance(selected.id, actorId, '通过', acceptanceNote), '验收已通过；结算与付款仍需从外部财务系统确认。')) {
+                            setAcceptanceNote('')
+                          }
+                        }}
                       >
                         验收通过
                       </Button>
@@ -2058,7 +2148,7 @@ export function Outsourcing() {
                           type="number"
                           min="0.01"
                           step="0.01"
-                          value={settlementQuantity || String(selected.measuredQuantity ?? '')}
+                          value={settlementQuantity ?? String(selected.measuredQuantity ?? '')}
                           onChange={(event) => setSettlementQuantity(event.target.value)}
                           className={controlClass}
                         />
@@ -2069,7 +2159,13 @@ export function Outsourcing() {
                         type="button"
                         variant="outline"
                         className="h-10"
-                        onClick={() => run(() => actions.addSettlementReference(selected.id, actorId, settlementRef, Number(settlementQuantity || selected.measuredQuantity)), '外部结算凭据已登记；系统未改变付款状态。')}
+                        onClick={() => {
+                          const qty = settlementQuantity !== null ? Number(settlementQuantity) : Number(selected.measuredQuantity ?? 0)
+                          if (run(() => actions.addSettlementReference(selected.id, actorId, settlementRef, qty), '外部结算凭据已登记；系统未改变付款状态。')) {
+                            setSettlementRef('')
+                            setSettlementQuantity(null)
+                          }
+                        }}
                       >
                         登记结算引用
                       </Button>
@@ -2108,7 +2204,11 @@ export function Outsourcing() {
                         type="button"
                         variant="outline"
                         className="h-10"
-                        onClick={() => run(() => actions.evaluateOutsourcing(selected.id, actorId, performance, performanceEvidence), '履约评价及证据已留存；供方信用仍以采购归口为准。')}
+                        onClick={() => {
+                          if (run(() => actions.evaluateOutsourcing(selected.id, actorId, performance, performanceEvidence), '履约评价及证据已留存；供方信用仍以采购归口为准。')) {
+                            setPerformanceEvidence('')
+                          }
+                        }}
                       >
                         保存履约评价
                       </Button>

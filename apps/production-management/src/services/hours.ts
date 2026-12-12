@@ -1,5 +1,6 @@
 import { assertScopeOpen, mockDatabase, ServiceError, simulate } from './production'
 import { recordPermissionDenial } from './audit'
+import { isLeafTask } from '../app/utils'
 import type { ActualHourBatch, ActualHourEntry, HourBatchRevision, Scenario, WorkCategory } from '../types/domain'
 
 const APPROVER_ID = 'person-lin'
@@ -35,7 +36,7 @@ function requireBatch(batchId: string) {
 function requireEntryTask(actorId: string, input: HourEntryInput) {
   assertScopeOpen(input.projectId, input.stageId)
   const { project, stage } = requireProjectStage(input.projectId, input.stageId)
-  const task = mockDatabase.tasks.find((item) => item.id === input.taskId && item.projectId === project.id && item.stageId === stage.id && !item.parentTaskId)
+  const task = mockDatabase.tasks.find((item) => item.id === input.taskId && item.projectId === project.id && item.stageId === stage.id && isLeafTask(item, mockDatabase.tasks))
   if (!task || task.state === '已终止') throw new ServiceError('VALIDATION', '请选择当前项目阶段内可报工的叶任务。')
   if (!mockDatabase.assignments.some((item) => item.taskId === task.id && item.personId === actorId && item.confirmed)) throw new ServiceError('FORBIDDEN', '只能填报本人已确认有效任务任命下的实际投入。')
   const professional = mockDatabase.teamAppointments.find((item) => item.projectId === project.id && item.stageId === stage.id && item.disciplineId === task.disciplineId && item.role === '专业负责人' && item.active)
@@ -282,6 +283,10 @@ export const hoursService = {
     }
     batch.status = '已审批'
     batch.approvedAt = now()
+    const stage = mockDatabase.stages.find((item) => item.id === batch.stageId && item.projectId === batch.projectId)
+    if (stage) {
+      stage.approvedHours = Math.max(0, stage.approvedHours + batch.totalHours - (correctionSource?.totalHours ?? 0))
+    }
     if (correctionSource) {
       correctionSource.status = '已更正'
       correctionSource.supersededByBatchId = batch.id

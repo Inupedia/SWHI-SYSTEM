@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import { CloseButton, WallpaperLayer } from '@swhi/system-ui';
 import { AlertCircle, Monitor } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
@@ -27,6 +28,8 @@ export const DesktopShell: React.FC = () => {
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const windows = useSystemSelector((s) => s.windows);
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
+  const settingsFrontmost = useSystemSelector(selectIsSettingsFrontmost);
+  const locked = session?.status === 'locked';
 
   const [narrowWarning, setNarrowWarning] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 900
@@ -38,15 +41,38 @@ export const DesktopShell: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Global keyboard shortcuts (Ctrl/Meta+K Spotlight, Escape overlay close)
+  // Dismiss non-modal shell panels when user clicks into a cross-origin app iframe (window blur)
+  useEffect(() => {
+    if (
+      activeOverlay !== 'control-center' &&
+      activeOverlay !== 'notifications' &&
+      activeOverlay !== 'intelligence'
+    ) {
+      return;
+    }
+    const onBlur = () => {
+      if (document.activeElement instanceof HTMLIFrameElement) {
+        core.setOverlay('none');
+      }
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [activeOverlay, core]);
+
+  // Global keyboard shortcuts (Ctrl/Meta+K Spotlight, Escape overlay close, window shortcuts)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Security & UX invariant: never trigger desktop shortcuts while session is locked
+      if (locked) return;
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         core.toggleOverlay('spotlight');
         return;
       }
       if (e.key === 'Escape' && activeOverlay !== 'none') {
+        // Let Launchpad/Spotlight handle their own Escape (e.g. clearing search first)
+        if (activeOverlay === 'launchpad' || activeOverlay === 'spotlight') return;
         e.preventDefault();
         core.setOverlay('none');
         return;
@@ -60,8 +86,15 @@ export const DesktopShell: React.FC = () => {
             target.tagName === 'SELECT' ||
             target.isContentEditable)
       );
-      if (typing || !(e.metaKey || e.ctrlKey) || !focusedWindowId) return;
+      if (typing || !(e.metaKey || e.ctrlKey)) return;
       const key = e.key.toLowerCase();
+      if (settingsFrontmost && (key === 'w' || key === 'm')) {
+        e.preventDefault();
+        if (key === 'w') core.setSettingsOpen(false);
+        else core.setSettingsMinimized(true);
+        return;
+      }
+      if (!focusedWindowId) return;
       if (key === 'w' || key === 'm' || (e.altKey && key === 'f')) {
         e.preventDefault();
         const action = key === 'w' ? 'close' : key === 'm' ? 'minimize' : 'maximize';
@@ -82,9 +115,7 @@ export const DesktopShell: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [core, activeOverlay, focusedWindowId, windows]);
-
-  const locked = session?.status === 'locked';
+  }, [core, activeOverlay, focusedWindowId, windows, settingsFrontmost, locked]);
 
   return (
     <>

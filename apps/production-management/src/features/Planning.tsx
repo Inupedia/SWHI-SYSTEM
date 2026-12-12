@@ -6,7 +6,7 @@ import {
   WorkspaceTabs,
   WorkspaceToolbar,
 } from '@swhi/system-ui/patterns/workspace'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
@@ -50,7 +50,7 @@ import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { aggregateProgress, wbsContext, deleteSubtree, descendantIds, duplicateSubtree, flattenWbs, isNodeDescendant, indentNode as indentNodeOp, moveNode, outdentNode as outdentNodeOp } from './planning/wbs'
 import { WbsTree } from './planning/WbsTree'
 import { WbsGantt } from './planning/WbsGantt'
-import { dateText } from '@/app/utils'
+import { dateText, exportCsvFile } from '@/app/utils'
 import { hasProjectScopePermission } from '@/services/production'
 import type { PlanNode, PlanReview, PlanVersion, Project, Stage, TeamAppointment } from '@/types/domain'
 import { cn } from '@swhi/system-ui/lib/cn'
@@ -122,8 +122,11 @@ function normalizeOrders(nodes: PlanNode[], parentId: string | null) {
   })
 }
 
-function quoteCsv(value: string) {
-  return `"${value.replaceAll('"', '""')}"`
+function isValidIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  const parsed = new Date(Date.UTC(y, m - 1, d))
+  return parsed.getUTCFullYear() === y && parsed.getUTCMonth() + 1 === m && parsed.getUTCDate() === d
 }
 
 function todayDate() {
@@ -163,12 +166,16 @@ function PlanPasteDialog({
       const [name = '', scope = '', disciplineName = '', ownerName = '', startDate = '', endDate = '', inputRefs = '', outputRequirement = ''] = cells
       const discipline = disciplines.find((item) => item.name.trim() === disciplineName.trim())
       const owner = people.find((item) => item.name.trim() === ownerName.trim())
+      const trimmedStart = startDate.trim()
+      const trimmedEnd = endDate.trim()
       const errors: string[] = []
       if (cells.length > 8) errors.push('列数超过 8 列')
       if (selectedNode?.isMilestone) errors.push('里程碑目录不能作为其他工作的上级目录')
       if (!name.trim()) errors.push('目录名称为空')
-      if (startDate && endDate && startDate > endDate) errors.push('结束日期早于开始日期')
-      if (startDate && startDate < stageStart || endDate && endDate > stageEnd) errors.push('日期超出阶段工期')
+      if (trimmedStart && !isValidIsoDate(trimmedStart)) errors.push('开始日期格式须为 YYYY-MM-DD')
+      if (trimmedEnd && !isValidIsoDate(trimmedEnd)) errors.push('结束日期格式须为 YYYY-MM-DD')
+      if (trimmedStart && trimmedEnd && isValidIsoDate(trimmedStart) && isValidIsoDate(trimmedEnd) && trimmedStart > trimmedEnd) errors.push('结束日期早于开始日期')
+      if ((trimmedStart && isValidIsoDate(trimmedStart) && trimmedStart < stageStart) || (trimmedEnd && isValidIsoDate(trimmedEnd) && trimmedEnd > stageEnd)) errors.push('日期超出阶段工期')
       if (disciplineName.trim() && !discipline) errors.push(`未找到专业“${disciplineName.trim()}”`)
       if (ownerName.trim() && !owner) errors.push(`未找到人员“${ownerName.trim()}”`)
       if (discipline && !owner) errors.push('专业目录需要填写负责人')
@@ -421,7 +428,12 @@ function PlanInspector({
                 className="h-8 w-20 text-control tabular"
                 value={computedProgress}
                 disabled={!editable || hasChildren}
-                onChange={(event) => onChange({ progress: Math.max(0, Math.min(100, Number(event.target.value))) })}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value)
+                  if (Number.isFinite(parsed)) {
+                    onChange({ progress: Math.max(0, Math.min(100, Math.round(parsed))) })
+                  }
+                }}
               />
               <span className="text-supporting text-muted-foreground">%</span>
             </div>
@@ -552,7 +564,13 @@ export function ProjectPlanning() {
   const decideApproval = usePlanning((state) => state.decideApproval)
   const publish = usePlanning((state) => state.publish)
   const attachSignInFile = usePlanning((state) => state.attachSignInFile)
-  const [versionId, setVersionId] = useState('')
+  const requestedPlanId = searchParams.get('plan') ?? ''
+  const [versionSelection, setVersionSelection] = useState<{ requested: string; id: string }>({
+    requested: requestedPlanId,
+    id: requestedPlanId,
+  })
+  const versionId = versionSelection.requested === requestedPlanId ? versionSelection.id : requestedPlanId
+  const setVersionId = (nextId: string) => setVersionSelection({ requested: requestedPlanId, id: nextId })
   const versionFilter = searchParams.get('versionStatus') ?? '全部版本'
   const setVersionFilter = (value: string) => setSearchParams((current) => {
     const next = new URLSearchParams(current)
@@ -560,12 +578,10 @@ export function ProjectPlanning() {
     else next.set('versionStatus', value)
     return next
   }, { replace: true })
-  const [mode, setMode] = useState<ViewMode>(() => {
-    const requested = searchParams.get('view')
-    return requested === 'gantt' ? '甘特视图' : requested === 'publish' ? '编审发布' : '目录编制'
-  })
+  const requestedViewParam = searchParams.get('view')
+  const mode: ViewMode =
+    requestedViewParam === 'gantt' ? '甘特视图' : requestedViewParam === 'publish' ? '编审发布' : '目录编制'
   function chooseMode(next: ViewMode) {
-    setMode(next)
     setSearchParams((current) => {
       const params = new URLSearchParams(current)
       if (next === '目录编制') params.delete('view')
@@ -593,9 +609,16 @@ export function ProjectPlanning() {
   const [handoffDrafts, setHandoffDrafts] = useState<Record<string, string>>({})
   const [approvalOpinion, setApprovalOpinion] = useState('')
   const [showDiff, setShowDiff] = useState(false)
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
-  const [expandedInitialized, setExpandedInitialized] = useState(false)
-  const [checkedNodeIds, setCheckedNodeIds] = useState<Set<string>>(new Set())
+  const [expandedState, setExpandedState] = useState<{ planId: string; searchKey: string; ids: Set<string>; initialized: boolean }>({
+    planId: '',
+    searchKey: '',
+    ids: new Set(),
+    initialized: false,
+  })
+  const [checkedState, setCheckedState] = useState<{ planId: string; ids: Set<string> }>({
+    planId: '',
+    ids: new Set(),
+  })
 
   const project = production.projects.find((item) => item.id === projectId && item.accessible)
   const stage = production.stages.find((item) => item.id === stageId && item.projectId === projectId)
@@ -642,44 +665,42 @@ export function ProjectPlanning() {
   const disciplineName = (id: string | null) => disciplines.find((item) => item.id === id)?.name ?? ''
   const personName = (id: string | null) => projectPeople.find((item) => item.id === id)?.name ?? ''
 
-  useEffect(() => {
-    // A version starts with the full WBS visible. Re-run when the plan first
-    // loads; saving with the same node count must not reset the user's folds.
-    if (!planNodes.length) return
-    const ctx = wbsContext(planNodes)
-    setExpandedIds(new Set(ctx.nodes
-      .filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0)
-      .map((node) => node.id)))
-    setExpandedInitialized(true)
-    setCheckedNodeIds(new Set())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan?.id, planNodes.length])
-
-  useEffect(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) return
-    const ctx = wbsContext(draftNodes)
-    const matches = ctx.nodes.filter((node) =>
-      `${node.name} ${node.scope} ${node.outputRequirement}`.toLowerCase().includes(query),
-    )
-    if (!matches.length) return
-    const next = new Set(expandedIds)
-    let changed = false
-    for (const match of matches) {
-      let parentId = match.parentId
-      while (parentId && !next.has(parentId)) {
-        next.add(parentId)
-        changed = true
-        parentId = ctx.byId.get(parentId)?.parentId ?? null
+  const activePlanId = plan?.id ?? ''
+  const normalizedSearch = search.trim().toLowerCase()
+  const expandedInitialized = expandedState.planId === activePlanId && expandedState.initialized
+  const expandedIds = (() => {
+    const base = expandedState.planId === activePlanId && expandedState.initialized
+      ? new Set(expandedState.ids)
+      : (() => {
+          if (!planNodes.length) return new Set<string>()
+          const ctx = wbsContext(planNodes)
+          return new Set(ctx.nodes
+            .filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0)
+            .map((node) => node.id))
+        })()
+    if (normalizedSearch && expandedState.searchKey !== normalizedSearch) {
+      const ctx = wbsContext(draftNodes)
+      const matches = ctx.nodes.filter((node) =>
+        `${node.name} ${node.scope} ${node.outputRequirement}`.toLowerCase().includes(normalizedSearch),
+      )
+      for (const match of matches) {
+        let parentId = match.parentId
+        while (parentId && !base.has(parentId)) {
+          base.add(parentId)
+          parentId = ctx.byId.get(parentId)?.parentId ?? null
+        }
       }
     }
-    if (changed) {
-      setExpandedIds(next)
-      setExpandedInitialized(true)
-    }
-    // Expand only when the query changes; folding rows afterwards must stay put.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search])
+    return base
+  })()
+  const setExpandedIds = (next: Set<string>) =>
+    setExpandedState({ planId: activePlanId, searchKey: normalizedSearch, ids: next, initialized: true })
+  const checkedNodeIds = checkedState.planId === activePlanId ? checkedState.ids : new Set<string>()
+  const setCheckedNodeIds = (next: Set<string> | ((current: Set<string>) => Set<string>)) =>
+    setCheckedState((current) => {
+      const base = current.planId === activePlanId ? current.ids : new Set<string>()
+      return { planId: activePlanId, ids: typeof next === 'function' ? next(base) : next }
+    })
 
   if (!project || !stage) {
     return (
@@ -757,6 +778,14 @@ export function ProjectPlanning() {
   const addWbsNode = (parentId: string | null) => {
     if (!latestPlan || !isEditable) return
     const parent = parentId ? draftNodes.find((node) => node.id === parentId) : null
+    if (parent && !canEditNode(parent)) {
+      notify.warning('当前身份仅可在本专业目录范围内新增子目录。')
+      return
+    }
+    if (!parent && !canEditProjectPlan && actorDisciplines.length !== 1) {
+      notify.warning('仅设总或具备策划编辑授权人员可新增顶层目录。')
+      return
+    }
     if (parent?.isMilestone) {
       notify.warning('里程碑是末级节点，不能包含子目录。')
       return
@@ -777,6 +806,11 @@ export function ProjectPlanning() {
   }
 
   const moveWbsNode = (id: string, parentId: string | null, index: number) => {
+    const targetNode = draftNodes.find((node) => node.id === id)
+    if (!canEditNode(targetNode)) {
+      notify.warning('当前身份无权调整该目录的层级。')
+      return
+    }
     const result = moveNode(draftNodes, id, parentId, index)
     applyWbsMutation(result, '目录层级与顺序已更新，保存后生效。')
     if (!result.error) {
@@ -788,6 +822,10 @@ export function ProjectPlanning() {
   }
 
   const indentWbsNode = (id: string) => {
+    if (!canEditNode(draftNodes.find((node) => node.id === id))) {
+      notify.warning('当前身份无权调整该目录。')
+      return
+    }
     const result = indentNodeOp(draftNodes, id)
     applyWbsMutation(result, '目录已缩进为上一项的子级，保存后生效。')
     if (!result.error) {
@@ -802,6 +840,10 @@ export function ProjectPlanning() {
   }
 
   const outdentWbsNode = (id: string) => {
+    if (!canEditNode(draftNodes.find((node) => node.id === id))) {
+      notify.warning('当前身份无权调整该目录。')
+      return
+    }
     const result = outdentNodeOp(draftNodes, id)
     applyWbsMutation(result, '目录已提升一级，保存后生效。')
     if (!result.error) setSelectedNodeId(id)
@@ -809,6 +851,10 @@ export function ProjectPlanning() {
 
   const duplicateWbsNode = (id: string) => {
     if (!latestPlan) return
+    if (!canEditNode(draftNodes.find((node) => node.id === id))) {
+      notify.warning('当前身份无权复制该目录。')
+      return
+    }
     const result = duplicateSubtree(draftNodes, id, latestPlan.id)
     if (result.error) {
       notify.warning(result.error)
@@ -830,6 +876,10 @@ export function ProjectPlanning() {
   }
 
   const requestDeleteWbsNode = (id: string) => {
+    if (!canEditNode(draftNodes.find((node) => node.id === id))) {
+      notify.warning('当前身份无权删除该目录。')
+      return
+    }
     void requestDeleteWbsNodes([id])
   }
 
@@ -890,6 +940,10 @@ export function ProjectPlanning() {
   }
 
   const applyGanttTree = (next: PlanNode[]) => {
+    if (!canEditProjectPlan) {
+      notify.warning('当前身份仅可编辑本专业节点，无法在甘特图中调整整体目录树。')
+      return
+    }
     setDraftNodes(next)
   }
 
@@ -898,8 +952,27 @@ export function ProjectPlanning() {
   }
 
   const editNode = (nodeId: string, patch: Partial<PlanNode>) => {
+    const target = draftNodes.find((node) => node.id === nodeId)
+    if (!canEditNode(target)) {
+      notify.warning('当前身份无权编辑此目录。')
+      return
+    }
     setDraftNodes((current) => current.map((node) => node.id === nodeId ? { ...node, ...patch } : node))
     setSelectedNodeId(nodeId)
+  }
+
+  const guardUnsavedSwitch = async (onConfirm: () => void) => {
+    if (!unsaved) {
+      onConfirm()
+      return
+    }
+    const ok = await confirm({
+      title: '放弃未保存的策划草稿修改？',
+      description: '当前版本存在尚未保存的目录或编审说明更改，切换后将丢失这些修改。',
+      confirmLabel: '放弃并切换',
+      tone: 'danger',
+    })
+    if (ok) onConfirm()
   }
 
   const runAction = async (action: () => Promise<unknown>, success: string) => {
@@ -942,17 +1015,11 @@ export function ProjectPlanning() {
 
   const openCsv = () => {
     const headings = ['WBS', '目录名称', '层级', '专业', '负责人', '开始日期', '结束日期', '所需输入', '成果要求']
-    const lines = [headings, ...flattenWbs(wbsContext(draftNodes)).map((row) => [
+    const rows = flattenWbs(wbsContext(draftNodes)).map((row) => [
       row.wbs, row.node.name, String(row.depth), disciplineName(row.node.disciplineId), personName(row.node.ownerId),
       row.node.startDate, row.node.endDate, row.node.inputRefs, row.node.outputRequirement,
-    ])]
-    const csv = `\uFEFF${lines.map((line) => line.map((value) => quoteCsv(String(value))).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `${project.code}-${stage.name}-${latestPlan?.versionNo ?? '计划'}.csv`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    ])
+    exportCsvFile(`${project.code}-${stage.name}-${latestPlan?.versionNo ?? '计划'}.csv`, headings, rows)
     notify.info('已导出当前选择版本的目录 CSV。')
   }
 
@@ -986,7 +1053,7 @@ export function ProjectPlanning() {
         )}
       </PageHeader>
 
-      <div className="shrink-0 [@media(max-height:840px)]:hidden">
+      <div className={cn('shrink-0', !latestPlanStale && '[@media(max-height:840px)]:hidden')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-0.5 text-supporting text-muted-foreground">
           <span className="inline-flex shrink-0 items-center gap-1.5 text-foreground">
             <ShieldCheck size={14} className="text-primary" aria-hidden="true" />
@@ -1067,7 +1134,7 @@ export function ProjectPlanning() {
                     label="版本状态"
                     size="compact"
                     value={versionFilter}
-                    onChange={setVersionFilter}
+                    onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
                     options={statusChoices.map((status) => ({ value: status, label: status }))}
                   />
                   {!!filteredVersions.length && (
@@ -1075,7 +1142,7 @@ export function ProjectPlanning() {
                       label="查看版本"
                       size="wide"
                       value={plan?.id ?? ''}
-                      onChange={setVersionId}
+                      onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
                       options={versionChoices}
                       className="max-w-full"
                     />
@@ -1181,9 +1248,11 @@ export function ProjectPlanning() {
                           selectedId={activeNodeId}
                           onSelect={(id) => { setSelectedNodeId(id); revealWbsNode(id) }}
                           editable={isEditable}
+                          canEditNode={canEditNode}
+                          canAddRoot={canEditProjectPlan || actorDisciplines.length === 1}
                           expandedIds={expandedIds}
                           expandedInitialized={expandedInitialized}
-                          onExpandedChange={(ids) => { setExpandedIds(ids); setExpandedInitialized(true) }}
+                          onExpandedChange={(ids) => { setExpandedIds(ids) }}
                           checkedIds={checkedNodeIds}
                           onToggleChecked={(id, checked) => setCheckedNodeIds((current) => {
                             const next = new Set(current)
@@ -1269,7 +1338,7 @@ export function ProjectPlanning() {
                     isStale={latestPlanStale}
                     currentPublishedVersionNo={currentPublished?.versionNo ?? '无'}
                     versionHistory={stageVersions}
-                    onSelectVersion={(id) => { setVersionFilter('全部版本'); setVersionId(id) }}
+                    onSelectVersion={(id) => void guardUnsavedSwitch(() => { setVersionFilter('全部版本'); setVersionId(id) })}
                     diff={changedNodes}
                     unsaved={unsaved}
                     showDiff={showDiff}

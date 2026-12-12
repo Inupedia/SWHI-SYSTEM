@@ -10,7 +10,7 @@ import { Input } from './input'
  */
 
 const fileInputClass =
-  'cursor-pointer py-2 text-control file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-control file:font-medium file:text-foreground hover:file:bg-accent disabled:cursor-not-allowed'
+  'h-auto min-h-(--control-height) cursor-pointer py-1.5 text-control file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-control file:font-medium file:text-foreground hover:file:bg-accent disabled:cursor-not-allowed'
 
 export const FileInput = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
   ({ className, ...props }, ref) => (

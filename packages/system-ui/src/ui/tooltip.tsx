@@ -18,9 +18,10 @@ const TooltipContent = React.forwardRef<
   <TooltipPrimitive.Portal>
     <TooltipPrimitive.Content
       ref={ref}
+      data-slot="tooltip-content"
       sideOffset={sideOffset}
       className={cn(
-        "z-[var(--z-tooltip)] overflow-hidden rounded-lg border border-border bg-popover px-2.5 py-1 text-caption font-medium text-popover-foreground shadow-md origin-[--radix-tooltip-content-transform-origin]",
+        "z-[var(--z-tooltip)] overflow-hidden rounded-lg border border-border bg-popover px-2.5 py-1 text-caption font-medium text-popover-foreground shadow-md origin-(--radix-tooltip-content-transform-origin)",
         className
       )}
       {...props}

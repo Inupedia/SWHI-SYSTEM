@@ -8,6 +8,8 @@ import type { Directory } from '../features/navigator/useFilesNavigation';
 export interface UseFilesShortcutsOptions {
   disabled: boolean;
   section: Directory;
+  viewMode: 'list' | 'grid' | 'split';
+  gridColumns: number;
   nodes: FileNode[];
   localVisibleEntries: LocalEntry[];
   selectedId: string | null;
@@ -19,12 +21,14 @@ export interface UseFilesShortcutsOptions {
   canGoForward: boolean;
   onStepNavigation: (direction: -1 | 1) => void;
   onSelectAll: () => void | Promise<void>;
+  onClearSelection: () => void;
   onCopyOrCut: (items: FileNode[], mode: FileClipboard['mode']) => void;
-  onPaste: (clipboard: FileClipboard, destination: FileDestination) => void | Promise<void>;
+  onPaste: (clipboard: FileClipboard, destination: FileDestination) => void | Promise<unknown>;
   onToggleSelection: (id: string, ordered: string[], extend: boolean, additive: boolean) => void;
   onOpenLocal: (entry: LocalEntry, mode: 'quick' | 'document') => void;
   onOpenRemote: (node: FileNode, mode: 'quick' | 'document') => void;
   onTrash: (items: FileNode[]) => void | Promise<void>;
+  onPurge: (items: FileNode[]) => void;
 }
 
 export function useFilesShortcuts(options: UseFilesShortcutsOptions) {
@@ -34,8 +38,16 @@ export function useFilesShortcuts(options: UseFilesShortcutsOptions) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const state = latest.current;
-      if (event.defaultPrevented || event.isComposing || state.disabled) return;
-      if ((event.target as HTMLElement | null)?.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || state.disabled) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (
+        document.querySelector(
+          '[role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+        )
+      ) {
+        return;
+      }
 
       if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         const back = event.key === 'ArrowLeft';
@@ -52,6 +64,8 @@ export function useFilesShortcuts(options: UseFilesShortcutsOptions) {
           event.preventDefault();
           void state.onSelectAll();
         } else if (key === 'c' || key === 'x') {
+          const textSelection = window.getSelection()?.toString();
+          if (textSelection && textSelection.trim().length > 0) return;
           if (state.selectedNodes.length) {
             event.preventDefault();
             state.onCopyOrCut(state.selectedNodes, key === 'c' ? 'copy' : 'move');
@@ -63,23 +77,64 @@ export function useFilesShortcuts(options: UseFilesShortcutsOptions) {
         return;
       }
 
+      if (event.key === 'Escape') {
+        if (state.selectedId || state.selectedNodes.length) {
+          event.preventDefault();
+          state.onClearSelection();
+        }
+        return;
+      }
+
       const local = state.section.kind === 'local';
       const shown = local ? state.localVisibleEntries : state.nodes;
       const index = shown.findIndex((item) => item.id === state.selectedId);
-      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && shown.length) {
+      const isGrid = !local && state.viewMode === 'grid';
+      const cols = Math.max(1, state.gridColumns);
+
+      if (
+        shown.length &&
+        (event.key === 'ArrowDown' ||
+          event.key === 'ArrowUp' ||
+          (isGrid && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')))
+      ) {
         event.preventDefault();
-        const next = shown[Math.min(shown.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)))]!;
+        let nextIndex: number;
+        if (index < 0) {
+          nextIndex = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? shown.length - 1 : 0;
+        } else if (event.key === 'ArrowDown') {
+          nextIndex = Math.min(shown.length - 1, index + (isGrid ? cols : 1));
+        } else if (event.key === 'ArrowUp') {
+          nextIndex = Math.max(0, index - (isGrid ? cols : 1));
+        } else if (event.key === 'ArrowRight') {
+          nextIndex = Math.min(shown.length - 1, index + 1);
+        } else {
+          nextIndex = Math.max(0, index - 1);
+        }
+        const next = shown[nextIndex]!;
         state.onToggleSelection(next.id, shown.map((item) => item.id), event.shiftKey, false);
-      } else if ((event.key === ' ' || event.key === 'Enter') && index >= 0) {
+        return;
+      }
+
+      if ((event.key === ' ' || event.key === 'Enter') && !event.shiftKey && !event.altKey && index >= 0) {
+        if (target?.closest('button, a, [role="button"], [role="tab"]')) return;
         const item = shown[index]!;
-        if (event.key === ' ' && item.kind === 'folder') return;
         event.preventDefault();
+        if (event.key === ' ' && item.kind === 'folder') return;
         const mode = event.key === 'Enter' ? 'document' : 'quick';
         if (local) state.onOpenLocal(item as LocalEntry, mode);
         else state.onOpenRemote(item as FileNode, mode);
-      } else if (event.key === 'Delete' && state.selectedNodes.length) {
+        return;
+      }
+
+      if (event.key === 'Delete' && state.selectedNodes.length) {
         event.preventDefault();
-        void state.onTrash(state.selectedNodes);
+        if (state.section.kind === 'smart' && state.section.view === 'trash') {
+          const purgeable = state.selectedNodes.filter((n) => n.capabilities.includes('purge'));
+          if (purgeable.length) state.onPurge(purgeable);
+        } else {
+          const trashable = state.selectedNodes.filter((n) => n.capabilities.includes('trash'));
+          if (trashable.length) void state.onTrash(trashable);
+        }
       }
     };
 

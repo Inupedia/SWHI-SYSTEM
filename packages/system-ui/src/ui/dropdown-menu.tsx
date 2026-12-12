@@ -45,14 +45,16 @@ const DropdownMenuSubContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
 >(({ className, ...props }, ref) => (
-  <DropdownMenuPrimitive.SubContent
-    ref={ref}
-    className={cn(
-      "macos-popover-glass z-[var(--z-popover)] min-w-[8rem] overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-[--radix-dropdown-menu-content-transform-origin]",
-      className
-    )}
-    {...props}
-  />
+  <DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.SubContent
+      ref={ref}
+      className={cn(
+        "macos-popover-glass z-[var(--z-popover)] min-w-[8rem] overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-dropdown-menu-content-transform-origin)",
+        className
+      )}
+      {...props}
+    />
+  </DropdownMenuPrimitive.Portal>
 ))
 DropdownMenuSubContent.displayName =
   DropdownMenuPrimitive.SubContent.displayName
@@ -68,7 +70,7 @@ const DropdownMenuContent = React.forwardRef<
         sideOffset={sideOffset}
         className={cn(
           "macos-popover-glass relative z-[var(--z-popover)] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] flex flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float",
-          "origin-[--radix-dropdown-menu-content-transform-origin]",
+          "origin-(--radix-dropdown-menu-content-transform-origin)",
           className
         )}
         {...props}

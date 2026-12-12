@@ -44,14 +44,16 @@ const ContextMenuSubContent = React.forwardRef<
   React.ElementRef<typeof ContextMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.SubContent>
 >(({ className, ...props }, ref) => (
-  <ContextMenuPrimitive.SubContent
-    ref={ref}
-    className={cn(
-      "macos-popover-glass z-[var(--z-popover)] min-w-[8rem] overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-[--radix-context-menu-content-transform-origin]",
-      className
-    )}
-    {...props}
-  />
+  <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.SubContent
+      ref={ref}
+      className={cn(
+        "macos-popover-glass z-[var(--z-popover)] min-w-[8rem] overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-context-menu-content-transform-origin)",
+        className
+      )}
+      {...props}
+    />
+  </ContextMenuPrimitive.Portal>
 ))
 ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName
 
@@ -63,12 +65,12 @@ const ContextMenuContent = React.forwardRef<
     <ContextMenuPrimitive.Content
       ref={ref}
       className={cn(
-        "macos-popover-glass z-[var(--z-popover)] max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-[--radix-context-menu-content-transform-origin]",
+        "macos-popover-glass z-[var(--z-popover)] max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] flex flex-col overflow-hidden rounded-xl border border-border/80 p-1 text-popover-foreground shadow-float origin-(--radix-context-menu-content-transform-origin)",
         className
       )}
       {...props}
     >
-      <ScrollArea>{children}</ScrollArea>
+      <ScrollArea className="flex-1 [--scroll-fade-color:var(--popover)]">{children}</ScrollArea>
     </ContextMenuPrimitive.Content>
   </ContextMenuPrimitive.Portal>
 ))

@@ -3,6 +3,7 @@ import { dispatchService, type TaskDraftInput, type WorkloadReviewDetail } from 
 import { mockDatabase, ServiceError } from '../services/production'
 import type { Assignment, Scenario, Task, WorkloadPersonEvidence, WorkloadReview } from '../types/domain'
 import { useProduction } from './production'
+import { useWorkflow } from './workflow'
 
 export interface DispatchData {
   tasks: Task[]
@@ -38,6 +39,14 @@ function syncProduction(data: DispatchData) {
       assignments: structuredClone(data.assignments),
       workloadReviews: structuredClone(data.reviews),
       resourceRevision: data.resourceRevision,
+      todos: structuredClone(mockDatabase.todos),
+    },
+  }) : {})
+  useWorkflow.setState((state) => state.data ? ({
+    data: {
+      ...state.data,
+      tasks: structuredClone(data.tasks),
+      assignments: structuredClone(data.assignments),
       todos: structuredClone(mockDatabase.todos),
     },
   }) : {})

@@ -176,15 +176,37 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
     actorId: string
     materialId: string
   } | null>(null)
+  const materialParam = params.get('material') ?? ''
   const listKey = `${projectId}:${stageId}:${actorId}`
   const directory = directoryState?.key === listKey ? directoryState.items : noMaterials
-  const selectedMaterialId = selectedId || directory[0]?.id || ''
+  const selectedMaterialId =
+    (materialParam && directory.some((entry) => entry.id === materialParam) ? materialParam : '') ||
+    (selectedId && directory.some((entry) => entry.id === selectedId) ? selectedId : '') ||
+    directory[0]?.id ||
+    ''
+  const selectMaterial = (id: string) => {
+    setSelectedId(id)
+    updateMaterialParam('material', id)
+  }
   const detail = detailState?.id === selectedMaterialId ? detailState.value : null
   const visibleDetail = detail?.material ? detail : null
   const visibleEntry =
     visibleDetail && readable(visibleDetail.directory) ? visibleDetail.directory : null
   const actorIsOwner = visibleDetail?.material?.ownerId === actorId
   const canUpload = visibleEntry?.rights.includes('上传版本') ?? false
+
+  /* oxlint-disable react/set-state-in-effect -- Reset detail-scoped form state when switching selected material. */
+  useEffect(() => {
+    setUploadFile(null)
+    setUploadTargetId('')
+    setChangeNote('')
+    setVerificationContent('')
+    setRequestReason('')
+    setDecisionNote('')
+    setRevokeReason('')
+    setPreview(null)
+  }, [selectedMaterialId])
+  /* oxlint-enable react/set-state-in-effect */
 
   useEffect(() => {
     if (!setupData) void load()
@@ -311,10 +333,11 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
       tone: 'danger',
     })
     if (!confirmed) return
-    await runAction(
+    const ok = await runAction(
       () => revokeMaterialGrant(id, revokeReason),
       '授权已撤销，历史记录保留。',
     )
+    if (ok) setRevokeReason('')
   }
 
   async function createDraft(event: FormEvent) {
@@ -331,7 +354,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
       } else {
         notify.info('材料草稿已保存', { description: '完成登记前仍需选择至少一个实际文件。' })
       }
-      setSelectedId(material.id)
+      selectMaterial(material.id)
       setDraft(initialDraft(projectId, stageId, actorId))
       setRegistrationFile(null)
       setShowRegistration(false)
@@ -712,7 +735,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                 <SelectionRow
                   key={entry.id}
                   selected={selected}
-                  onClick={() => setSelectedId(entry.id)}
+                  onClick={() => selectMaterial(entry.id)}
                   leading={
                     <span
                       className={cn(
@@ -796,7 +819,9 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                         () =>
                           requestMaterialAccess(selectedMaterialId, requestRights, requestReason),
                         '权限申请已提交给材料负责人。',
-                      )
+                      ).then((ok) => {
+                        if (ok) setRequestReason('')
+                      })
                     }
                     onWithdraw={(id) =>
                       void runAction(
@@ -1077,7 +1102,9 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                                 peopleIds: verificationPeople,
                               }),
                             '验证记录已追加；新的文件版本须重新核对。',
-                          )
+                          ).then((ok) => {
+                            if (ok) setVerificationContent('')
+                          })
                         }
                       />
                     )}
@@ -1095,7 +1122,9 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                         void runAction(
                           () => decideMaterialAccess(id, decision, decisionNote),
                           decision === '同意' ? '授权已生效。' : '申请已驳回，历史记录保留。',
-                        )
+                        ).then((ok) => {
+                          if (ok) setDecisionNote('')
+                        })
                       }
                       onWithdraw={(id) =>
                         void runAction(() => withdrawMaterialAccess(id), '申请已撤回。')

@@ -47,6 +47,7 @@ export {
   selectDockEntries,
   selectFocusedWindow,
   selectGrantedApps,
+  selectIsSettingsFrontmost,
   selectMinimizedAppIds,
   selectOrderedWindows,
   selectRunningAppIds,

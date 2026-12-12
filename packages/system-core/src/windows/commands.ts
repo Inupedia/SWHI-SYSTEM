@@ -23,7 +23,7 @@ export interface WindowCommands {
   minimizeWindow(windowId: WindowId): CommandResult;
   unloadWindow(windowId: WindowId): CommandResult;
   maximizeWindow(windowId: WindowId): CommandResult;
-  restoreWindow(windowId: WindowId): CommandResult;
+  restoreWindow(windowId: WindowId, options?: { bounds?: WindowBounds }): CommandResult;
   closeWindow(windowId: WindowId, options?: { force?: boolean }): CommandResult;
   minimizeAllWindows(): CommandResult;
   setWindowTitle(windowId: WindowId, title: string): CommandResult;
@@ -49,7 +49,12 @@ export function createWindowCommands(
         return commands.restoreWindow(windowId);
       }
 
+      const overlayChanged = state.activeOverlay !== 'none';
       if (state.focusedWindowId === windowId) {
+        if (overlayChanged) {
+          store.setState({ activeOverlay: 'none' });
+          events.emit('overlay.changed', { overlay: 'none' });
+        }
         return ok(undefined);
       }
 
@@ -58,7 +63,11 @@ export function createWindowCommands(
         windows: { ...state.windows, [windowId]: { ...win, zIndex } },
         focusedWindowId: windowId,
         nextZIndex: zIndex,
+        activeOverlay: 'none',
       });
+      if (overlayChanged) {
+        events.emit('overlay.changed', { overlay: 'none' });
+      }
       events.emit('window.focused', { windowId });
       return ok(undefined);
     },
@@ -204,12 +213,17 @@ export function createWindowCommands(
         status: wasUnloaded ? 'loading' : win.status,
       };
 
+      const overlayChanged = state.activeOverlay !== 'none';
       store.setState({
         windows: { ...state.windows, [windowId]: updated },
         focusedWindowId: windowId,
         nextZIndex: zIndex,
+        activeOverlay: 'none',
       });
 
+      if (overlayChanged) {
+        events.emit('overlay.changed', { overlay: 'none' });
+      }
       events.emit('window.maximized', { windowId });
       if (win.runtimeState !== 'active') {
         events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'active' });
@@ -218,7 +232,7 @@ export function createWindowCommands(
       return ok(undefined);
     },
 
-    restoreWindow(windowId) {
+    restoreWindow(windowId, restoreOpts) {
       const state = store.getState();
       const win = state.windows[windowId];
       if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
@@ -229,30 +243,31 @@ export function createWindowCommands(
       let nextRestoreBounds = win.restoreBounds;
 
       if (win.mode === 'minimized') {
-        targetMode = win.restoreMode ?? 'normal';
+        targetMode = restoreOpts?.bounds ? 'normal' : (win.restoreMode ?? 'normal');
         targetBounds =
           targetMode === 'maximized'
             ? getMaximizedBounds(state.workArea)
-            : clampWindowBounds(win.bounds, state.workArea, {
+            : clampWindowBounds(restoreOpts?.bounds ?? win.bounds, state.workArea, {
                 minWidth: win.minWidth,
                 minHeight: win.minHeight,
               });
       } else if (win.mode === 'maximized') {
         targetMode = 'normal';
-        const prevBounds = win.restoreBounds ?? win.bounds;
+        const prevBounds = restoreOpts?.bounds ?? win.restoreBounds ?? win.bounds;
         targetBounds = clampWindowBounds(prevBounds, state.workArea, {
           minWidth: win.minWidth,
           minHeight: win.minHeight,
         });
         nextRestoreBounds = undefined;
       } else {
-        targetBounds = clampWindowBounds(win.bounds, state.workArea, {
+        targetBounds = clampWindowBounds(restoreOpts?.bounds ?? win.bounds, state.workArea, {
           minWidth: win.minWidth,
           minHeight: win.minHeight,
         });
       }
 
       const wasUnloaded = win.runtimeState === 'unloaded';
+      const overlayChanged = state.activeOverlay !== 'none';
       const updated: WindowInstance = {
         ...win,
         mode: targetMode,
@@ -268,8 +283,12 @@ export function createWindowCommands(
         windows: { ...state.windows, [windowId]: updated },
         focusedWindowId: windowId,
         nextZIndex: zIndex,
+        activeOverlay: 'none',
       });
 
+      if (overlayChanged) {
+        events.emit('overlay.changed', { overlay: 'none' });
+      }
       events.emit('window.restored', { windowId });
       if (win.runtimeState !== 'active') {
         events.emit('window.runtimeStateChanged', { windowId, runtimeState: 'active' });
@@ -341,16 +360,21 @@ export function createWindowCommands(
       const state = store.getState();
       const nextWindows: Record<WindowId, WindowInstance> = {};
       const minimizedIds: WindowId[] = [];
+      const idledIds: WindowId[] = [];
 
       for (const [id, win] of Object.entries(state.windows)) {
         if (win.mode !== 'minimized') {
+          const nextRuntimeState = win.runtimeState === 'unloaded' ? 'unloaded' : 'idle';
           nextWindows[id] = {
             ...win,
             mode: 'minimized',
             restoreMode: win.mode,
-            runtimeState: win.runtimeState === 'unloaded' ? 'unloaded' : 'idle',
+            runtimeState: nextRuntimeState,
           };
           minimizedIds.push(id);
+          if (nextRuntimeState !== win.runtimeState) {
+            idledIds.push(id);
+          }
         } else {
           nextWindows[id] = win;
         }
@@ -359,10 +383,14 @@ export function createWindowCommands(
       store.setState({
         windows: nextWindows,
         focusedWindowId: null,
+        settingsMinimized: state.settingsOpen ? true : state.settingsMinimized,
       });
 
       for (const id of minimizedIds) {
         events.emit('window.minimized', { windowId: id });
+      }
+      for (const id of idledIds) {
+        events.emit('window.runtimeStateChanged', { windowId: id, runtimeState: 'idle' });
       }
       if (state.focusedWindowId !== null) {
         events.emit('window.focused', { windowId: null });
@@ -453,6 +481,12 @@ export function createWindowCommands(
               minWidth: win.minWidth,
               minHeight: win.minHeight,
             }),
+            restoreBounds: win.restoreBounds
+              ? clampWindowBounds(win.restoreBounds, workArea, {
+                  minWidth: win.minWidth,
+                  minHeight: win.minHeight,
+                })
+              : undefined,
           };
         }
       }

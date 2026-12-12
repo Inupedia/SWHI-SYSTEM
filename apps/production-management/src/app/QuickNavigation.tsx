@@ -26,7 +26,8 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const results = items.filter((item) => matchesWorkspaceSearch(query, item.label, item.group))
-  const active = results[activeIndex]
+  const safeActiveIndex = results.length ? Math.min(activeIndex, results.length - 1) : -1
+  const active = safeActiveIndex >= 0 ? results[safeActiveIndex] : undefined
   const activeTo = active?.to
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 
@@ -71,7 +72,8 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const direction = event.key === 'ArrowDown' ? 1 : -1
-      const next = (activeIndex + direction + results.length) % results.length
+      const base = safeActiveIndex >= 0 ? safeActiveIndex : 0
+      const next = (base + direction + results.length) % results.length
       setActiveIndex(next)
       document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: 'nearest' })
     }
@@ -159,7 +161,17 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
                 {query.trim() ? '换一个关键词，或清除搜索查看全部入口。' : '当前身份可访问的页面会显示在这里。'}
               </p>
               {query.trim() ? (
-                <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setQuery('')}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1"
+                  onClick={() => {
+                    setQuery('')
+                    setActiveIndex(0)
+                    inputRef.current?.focus()
+                  }}
+                >
                   清除搜索
                 </Button>
               ) : null}

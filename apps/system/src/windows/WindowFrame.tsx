@@ -48,12 +48,13 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   const dragY = useMotionValue(0);
 
   const dragMetaRef = useRef<{
-    kind: 'drag' | 'resize';
+    kind: 'drag' | 'resize' | 'pending-unmax-drag';
     dir?: ResizeDir;
     startX: number;
     startY: number;
     orig: WindowBounds;
   } | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const latestBoundsRef = useRef<WindowBounds>(win.bounds);
   const rafRef = useRef<number | null>(null);
 
@@ -93,14 +94,58 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     }
   }, [win.bounds.x, win.bounds.y, interaction, dragX, dragY]);
 
+  // Release focus inside a minimized (aria-hidden) window so keyboard focus never hides inside aria-hidden
+  useEffect(() => {
+    if (win.mode !== 'minimized') return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && sectionRef.current?.contains(active)) {
+      active.blur();
+    }
+  }, [win.mode]);
+
   useEffect(() => {
     if (interaction === 'idle') return;
+    document.documentElement.dataset.swhiWindowDragging = 'true';
 
     const handlePointerMove = (e: PointerEvent) => {
       const meta = dragMetaRef.current;
       if (!meta) return;
       const dx = e.clientX - meta.startX;
       const dy = e.clientY - meta.startY;
+      const workArea = core.getState().workArea;
+
+      if (meta.kind === 'pending-unmax-drag') {
+        if (Math.hypot(dx, dy) < 6) return;
+        const restoredSize = win.restoreBounds ?? {
+          x: workArea.x + 40,
+          y: workArea.y + 32,
+          width: Math.min(840, workArea.width - 48),
+          height: Math.min(560, workArea.height - 48),
+        };
+        const ratio =
+          meta.orig.width > 0
+            ? Math.min(0.85, Math.max(0.15, (meta.startX - meta.orig.x) / meta.orig.width))
+            : 0.5;
+        const nextBounds = clampWindowBounds(
+          {
+            x: Math.round(e.clientX - restoredSize.width * ratio),
+            y: Math.round(Math.max(workArea.y, e.clientY - 20)),
+            width: restoredSize.width,
+            height: restoredSize.height,
+          },
+          workArea,
+          { minWidth: win.minWidth, minHeight: win.minHeight }
+        );
+        core.restoreWindow(win.id, { bounds: nextBounds });
+        meta.kind = 'drag';
+        meta.startX = e.clientX;
+        meta.startY = e.clientY;
+        meta.orig = nextBounds;
+        latestBoundsRef.current = nextBounds;
+        dragX.set(0);
+        dragY.set(0);
+        return;
+      }
 
       if (meta.kind === 'drag') {
         const clamped = clampWindowBounds(
@@ -109,7 +154,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
             x: meta.orig.x + dx,
             y: meta.orig.y + dy,
           },
-          core.getState().workArea,
+          workArea,
           { minWidth: win.minWidth, minHeight: win.minHeight }
         );
         latestBoundsRef.current = clamped;
@@ -120,20 +165,36 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
       }
 
       const dir = meta.dir!;
+      const effectiveMinW = Math.min(win.minWidth, workArea.width);
+      const effectiveMinH = Math.min(win.minHeight, workArea.height);
       let { x, y, width, height } = meta.orig;
-      if (dir.includes('e')) width = Math.max(win.minWidth, meta.orig.width + dx);
-      if (dir.includes('s')) height = Math.max(win.minHeight, meta.orig.height + dy);
+      if (dir.includes('e')) {
+        const maxW = Math.max(effectiveMinW, workArea.x + workArea.width - meta.orig.x);
+        width = Math.min(maxW, Math.max(effectiveMinW, meta.orig.width + dx));
+      }
+      if (dir.includes('s')) {
+        const maxH = Math.max(effectiveMinH, workArea.y + workArea.height - meta.orig.y);
+        height = Math.min(maxH, Math.max(effectiveMinH, meta.orig.height + dy));
+      }
       if (dir.includes('w')) {
-        const proposedW = Math.max(win.minWidth, meta.orig.width - dx);
-        x = meta.orig.x + (meta.orig.width - proposedW);
+        const rightEdge = meta.orig.x + meta.orig.width;
+        const maxW = Math.min(workArea.width, Math.max(effectiveMinW, rightEdge - workArea.x));
+        const proposedW = Math.min(maxW, Math.max(effectiveMinW, meta.orig.width - dx));
+        x = rightEdge - proposedW;
         width = proposedW;
       }
       if (dir.includes('n')) {
-        const proposedH = Math.max(win.minHeight, meta.orig.height - dy);
-        y = Math.max(28, meta.orig.y + (meta.orig.height - proposedH));
-        height = meta.orig.y + meta.orig.height - y;
+        const bottomEdge = meta.orig.y + meta.orig.height;
+        const maxH = Math.min(workArea.height, Math.max(effectiveMinH, bottomEdge - workArea.y));
+        const proposedH = Math.min(maxH, Math.max(effectiveMinH, meta.orig.height - dy));
+        y = Math.max(workArea.y, bottomEdge - proposedH);
+        height = bottomEdge - y;
       }
-      latestBoundsRef.current = { x, y, width, height };
+      const clampedResize = clampWindowBounds({ x, y, width, height }, workArea, {
+        minWidth: win.minWidth,
+        minHeight: win.minHeight,
+      });
+      latestBoundsRef.current = clampedResize;
       if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(() => {
           rafRef.current = null;
@@ -148,7 +209,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      if (meta) {
+      if (meta && meta.kind !== 'pending-unmax-drag') {
         const finalBounds = latestBoundsRef.current;
         if (meta.kind === 'drag') {
           core.moveWindow(win.id, { x: finalBounds.x, y: finalBounds.y });
@@ -165,22 +226,23 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
     return () => {
+      delete document.documentElement.dataset.swhiWindowDragging;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [interaction, core, win.id, win.minWidth, win.minHeight, dragX, dragY]);
+  }, [interaction, core, win.id, win.minWidth, win.minHeight, win.restoreBounds, dragX, dragY]);
 
   const isMinimized = win.mode === 'minimized';
   const bounds = draftBounds ?? win.bounds;
 
   const startDrag = (e: React.PointerEvent) => {
-    if (e.button !== 0 || win.mode !== 'normal') return;
+    if (e.button !== 0 || (win.mode !== 'normal' && win.mode !== 'maximized')) return;
     e.preventDefault();
     core.focusWindow(win.id);
     latestBoundsRef.current = win.bounds;
     dragMetaRef.current = {
-      kind: 'drag',
+      kind: win.mode === 'maximized' ? 'pending-unmax-drag' : 'drag',
       startX: e.clientX,
       startY: e.clientY,
       orig: { ...win.bounds },
@@ -254,6 +316,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
         }}
       >
         <motion.section
+          ref={sectionRef}
           role="region"
           aria-label={win.title}
           aria-hidden={isMinimized ? 'true' : undefined}
@@ -314,9 +377,17 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
             onMaximize={() => core.maximizeWindow(win.id)}
           />
 
-          {/* Content Slot with Pointer Shield during drag/resize so iframes never steal pointer events */}
+          {/* Content Slot with Pointer Shield during drag/resize + click-to-focus catcher for unfocused background iframes */}
           <div className="relative flex-1 overflow-hidden bg-transparent">
             <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
+            {!isFocused && !isMinimized && interaction === 'idle' && win.status === 'ready' && (
+              <div
+                aria-hidden="true"
+                data-testid={`window-focus-catcher-${win.appId}`}
+                onPointerDown={() => core.focusWindow(win.id)}
+                className="absolute inset-0 z-20 cursor-default bg-transparent"
+              />
+            )}
             {interaction !== 'idle' && (
               <div
                 aria-hidden="true"

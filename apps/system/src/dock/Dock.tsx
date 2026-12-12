@@ -7,7 +7,7 @@ import {
   useTransform,
   type MotionValue,
 } from '@swhi/system-ui/motion';
-import { selectDockEntries } from '@swhi/system-core';
+import { selectDockEntries, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   AppIcon,
   ContextMenu,
@@ -54,12 +54,15 @@ export const Dock: React.FC = () => {
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const settingsOpen = useSystemSelector((s) => s.settingsOpen);
   const settingsMinimized = useSystemSelector((s) => s.settingsMinimized);
+  const settingsFrontmost = useSystemSelector(selectIsSettingsFrontmost);
+  const transientApps = useSystemSelector((s) => s.transientApps);
 
   const dockEntries = useMemo(
     () =>
       selectDockEntries(
         {
           catalog,
+          transientApps,
           windows,
           focusedWindowId,
           instances: {},
@@ -73,7 +76,17 @@ export const Dock: React.FC = () => {
         },
         dockPrefs.pinnedAppIds
       ),
-    [catalog, windows, focusedWindowId, dockPrefs.pinnedAppIds, core, activeOverlay, settingsOpen, settingsMinimized]
+    [
+      catalog,
+      transientApps,
+      windows,
+      focusedWindowId,
+      dockPrefs.pinnedAppIds,
+      core,
+      activeOverlay,
+      settingsOpen,
+      settingsMinimized,
+    ]
   );
 
   const [hovered, setHovered] = useState(false);
@@ -81,7 +94,8 @@ export const Dock: React.FC = () => {
     typeof window === 'undefined' ? 1280 : window.innerWidth
   );
   const [dockMenuAppId, setDockMenuAppId] = useState<string | null>(null);
-  const [bounceTokens, setBounceTokens] = useState<Record<string, number>>({});
+  const [bouncingId, setBouncingId] = useState<string | null>(null);
+  const bounceTimerRef = useRef<number | null>(null);
   const dockRef = useRef<HTMLElement>(null);
 
   // Normalized cursor coordinate in unscaled resting space (Infinity when pointer leaves Dock)
@@ -138,6 +152,12 @@ export const Dock: React.FC = () => {
     return () => window.removeEventListener('resize', measure);
   }, [isVertical]);
 
+  useEffect(() => {
+    return () => {
+      if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
+    };
+  }, []);
+
   const fitScale = Math.min(
     1,
     Math.max(0.72, (viewportSpan - 32) / (layoutGeometry.totalSpan + DOCK_PAD * 2))
@@ -145,7 +165,12 @@ export const Dock: React.FC = () => {
 
   const triggerBounce = (id: string) => {
     if (reduceMotion) return;
-    setBounceTokens((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
+    setBouncingId(id);
+    bounceTimerRef.current = window.setTimeout(() => {
+      bounceTimerRef.current = null;
+      setBouncingId((current) => (current === id ? null : current));
+    }, 340);
   };
 
   const handleDockAppClick = (appId: string, windowId: string | null, minimized: boolean) => {
@@ -156,7 +181,13 @@ export const Dock: React.FC = () => {
       core.restoreWindow(windowId);
       return;
     }
-    if (windowId && focusedWindowId === windowId) {
+    // Only toggle minimize if the app is truly frontmost with no overlay or Settings covering it
+    if (
+      windowId &&
+      focusedWindowId === windowId &&
+      activeOverlay === 'none' &&
+      !settingsFrontmost
+    ) {
       core.minimizeWindow(windowId);
       return;
     }
@@ -181,10 +212,10 @@ export const Dock: React.FC = () => {
           onMouseEnter={() => setHovered(true)}
           className={
             dockPrefs.position === 'left'
-              ? 'fixed bottom-0 left-0 top-7 z-[610] w-2'
+              ? 'fixed bottom-0 left-0 top-7 z-[610] w-4'
               : dockPrefs.position === 'right'
-                ? 'fixed bottom-0 right-0 top-7 z-[610] w-2'
-                : 'fixed bottom-0 left-0 right-0 z-[610] h-2'
+                ? 'fixed bottom-0 right-0 top-7 z-[610] w-4'
+                : 'fixed bottom-0 left-0 right-0 z-[610] h-4'
           }
         />
       )}
@@ -235,7 +266,7 @@ export const Dock: React.FC = () => {
           dockPosition={dockPrefs.position}
           reduceMotion={reduceMotion}
           running={activeOverlay === 'launchpad'}
-          bounceToken={bounceTokens.__launchpad ?? 0}
+          bouncing={bouncingId === '__launchpad'}
           testId="dock-launchpad"
           expanded={activeOverlay === 'launchpad'}
           controls="launchpad-overlay"
@@ -253,7 +284,7 @@ export const Dock: React.FC = () => {
           dockPosition={dockPrefs.position}
           reduceMotion={reduceMotion}
           running={activeOverlay === 'spotlight'}
-          bounceToken={bounceTokens.__spotlight ?? 0}
+          bouncing={bouncingId === '__spotlight'}
           testId="dock-spotlight"
           expanded={activeOverlay === 'spotlight'}
           controls="spotlight-overlay"
@@ -291,7 +322,7 @@ export const Dock: React.FC = () => {
               running={entry.running}
               minimized={entry.minimized}
               suspended={appWindow?.runtimeState === 'unloaded'}
-              bounceToken={bounceTokens[entry.app.manifest.id] ?? 0}
+              bouncing={bouncingId === entry.app.manifest.id}
               testId={`dock-app-${entry.app.manifest.id}`}
               onClick={() => handleDockAppClick(entry.app.manifest.id, windowId, entry.minimized)}
               onMenuOpenChange={(open) =>
@@ -354,19 +385,52 @@ export const Dock: React.FC = () => {
           dockPosition={dockPrefs.position}
           reduceMotion={reduceMotion}
           running={settingsOpen}
-          bounceToken={bounceTokens.__settings ?? 0}
+          minimized={settingsMinimized}
+          bouncing={bouncingId === '__settings'}
           testId="dock-settings"
-          expanded={settingsOpen}
+          expanded={settingsOpen && !settingsMinimized}
           controls="settings-window"
           onClick={() => {
             if (!settingsOpen) {
+              triggerBounce('__settings');
               core.setSettingsOpen(true);
-            } else if (settingsMinimized) {
-              core.setSettingsMinimized(false);
+            } else if (settingsMinimized || !settingsFrontmost || activeOverlay !== 'none') {
+              core.focusSettings();
             } else {
               core.setSettingsMinimized(true);
             }
           }}
+          onMenuOpenChange={(open) =>
+            setDockMenuAppId((current) => (open ? '__settings' : current === '__settings' ? null : current))
+          }
+          menu={
+            <ContextMenuContent className="w-44">
+              {!settingsOpen ? (
+                <ContextMenuItem onSelect={() => core.setSettingsOpen(true)}>
+                  <span>打开系统设置</span>
+                </ContextMenuItem>
+              ) : (
+                <>
+                  <ContextMenuItem
+                    onSelect={() =>
+                      settingsMinimized || !settingsFrontmost
+                        ? core.focusSettings()
+                        : core.setSettingsMinimized(true)
+                    }
+                  >
+                    <span>{settingsMinimized || !settingsFrontmost ? '显示系统设置' : '最小化系统设置'}</span>
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    className="gap-2 text-destructive focus:bg-destructive focus:text-destructive-foreground"
+                    onSelect={() => core.setSettingsOpen(false)}
+                  >
+                    <X className="size-3.5" />
+                    <span>关闭系统设置</span>
+                  </ContextMenuItem>
+                </>
+              )}
+            </ContextMenuContent>
+          }
         />
       </nav>
     </>
@@ -387,7 +451,7 @@ interface DockTileProps {
   running?: boolean;
   minimized?: boolean;
   suspended?: boolean;
-  bounceToken: number;
+  bouncing?: boolean;
   testId?: string;
   expanded?: boolean;
   controls?: string;
@@ -409,7 +473,7 @@ const DockTile: React.FC<DockTileProps> = ({
   running,
   minimized,
   suspended,
-  bounceToken,
+  bouncing,
   testId,
   expanded,
   controls,
@@ -450,7 +514,6 @@ const DockTile: React.FC<DockTileProps> = ({
       <Tooltip>
         <TooltipTrigger asChild>
           <motion.button
-            key={bounceToken}
             type="button"
             data-testid={testId}
             aria-label={label}
@@ -459,9 +522,9 @@ const DockTile: React.FC<DockTileProps> = ({
             onClick={onClick}
             initial={false}
             animate={
-              bounceToken > 0 && !reduceMotion
+              bouncing && !reduceMotion
                 ? { y: isVertical ? 0 : [0, -10, 0] }
-                : undefined
+                : { y: 0 }
             }
             whileTap={reduceMotion ? undefined : { scale: 0.92 }}
             transition={{ duration: 0.3, ease: EASE_APPLE }}

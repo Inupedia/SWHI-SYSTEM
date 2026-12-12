@@ -60,7 +60,7 @@ export function FactoryGate({
 
           {canRetry && (
             <Button type="button" onClick={onRetry}>
-              重新连接
+              {status === 'locked' ? '我已解锁，重新连接' : '重新连接'}
             </Button>
           )}
 

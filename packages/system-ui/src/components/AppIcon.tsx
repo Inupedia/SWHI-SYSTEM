@@ -93,7 +93,8 @@ export const AppIcon: React.FC<AppIconProps> = ({
   accentColor,
   className,
 }) => {
-  const [imgError, setImgError] = React.useState(false);
+  const [failedIcon, setFailedIcon] = React.useState<string | null>(null);
+  const imgError = failedIcon === icon;
   const preset = ICON_PRESETS[icon];
   const isBrandIcon = icon === 'icon:brand';
   const isImageUrl = !preset && !isBrandIcon && (icon.startsWith('/') || icon.startsWith('http://') || icon.startsWith('https://'));
@@ -160,7 +161,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
           alt={name}
           className="h-full w-full object-cover"
           loading="eager"
-          onError={() => setImgError(true)}
+          onError={() => setFailedIcon(icon)}
         />
       ) : preset ? (
         <preset.Icon className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]" style={glyphStyle} />

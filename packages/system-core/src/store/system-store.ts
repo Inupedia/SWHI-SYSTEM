@@ -36,6 +36,8 @@ export interface SystemState {
   activeOverlay: OverlayKind;
   settingsOpen: boolean;
   settingsMinimized: boolean;
+  /** Shared z-order slot so Settings interleaves naturally with app windows. */
+  settingsZIndex?: number;
   activeContext: ActiveContextRecord | null;
   windowCommands: Record<WindowId, SpotlightCommandItem[]>;
 }
@@ -59,6 +61,7 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
     activeOverlay: 'none',
     settingsOpen: false,
     settingsMinimized: false,
+    settingsZIndex: 0,
     activeContext: null,
     windowCommands: {},
   };

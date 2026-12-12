@@ -22,14 +22,14 @@ export interface WindowControlsProps {
 }
 
 const RESIZE_HANDLES: Array<{ dir: WindowResizeDirection; className: string }> = [
-  { dir: 'n', className: 'absolute left-2 right-2 top-0 h-1.5 cursor-ns-resize' },
-  { dir: 's', className: 'absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize' },
-  { dir: 'w', className: 'absolute bottom-2 left-0 top-2 w-1.5 cursor-ew-resize' },
-  { dir: 'e', className: 'absolute bottom-2 right-0 top-2 w-1.5 cursor-ew-resize' },
-  { dir: 'nw', className: 'absolute left-0 top-0 h-3 w-3 cursor-nwse-resize' },
-  { dir: 'ne', className: 'absolute right-0 top-0 h-3 w-3 cursor-nesw-resize' },
-  { dir: 'sw', className: 'absolute bottom-0 left-0 h-3 w-3 cursor-nesw-resize' },
-  { dir: 'se', className: 'absolute bottom-0 right-0 h-3 w-3 cursor-nwse-resize' },
+  { dir: 'n', className: 'absolute left-2 right-2 top-0 z-30 h-1.5 cursor-ns-resize' },
+  { dir: 's', className: 'absolute bottom-0 left-2 right-2 z-30 h-1.5 cursor-ns-resize' },
+  { dir: 'w', className: 'absolute bottom-2 left-0 top-2 z-30 w-1.5 cursor-ew-resize' },
+  { dir: 'e', className: 'absolute bottom-2 right-0 top-2 z-30 w-1.5 cursor-ew-resize' },
+  { dir: 'nw', className: 'absolute left-0 top-0 z-40 h-3 w-3 cursor-nwse-resize' },
+  { dir: 'ne', className: 'absolute right-0 top-0 z-40 h-3 w-3 cursor-nesw-resize' },
+  { dir: 'sw', className: 'absolute bottom-0 left-0 z-40 h-3 w-3 cursor-nesw-resize' },
+  { dir: 'se', className: 'absolute bottom-0 right-0 z-40 h-3 w-3 cursor-nwse-resize' },
 ];
 
 function TrafficButton({
@@ -87,7 +87,11 @@ export function WindowControls({
 }: WindowControlsProps) {
   const inactive = 'var(--swhi-traffic-inactive)';
   return (
-    <div className="group/lights z-10 flex shrink-0 items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
+    <div
+      className="group/lights z-10 flex shrink-0 items-center gap-1"
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
       <TrafficButton
         label={closeLabel ?? `关闭 ${title}`}
         testId={closeTestId}
@@ -154,20 +158,28 @@ export function WindowTitlebar({
         {dirty ? '● ' : ''}
         {title}
       </div>
-      {trailing ??
-        (official ? (
-          <span
-            data-testid={officialTestId}
-            title="InupediaOS · SWHI 官方应用"
-            onPointerDown={(event) => event.stopPropagation()}
-            className="z-10 inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-caption font-medium leading-none text-primary"
-          >
-            <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
-            <span>官方</span>
-          </span>
-        ) : (
-          <div className="w-[5.75rem]" aria-hidden="true" />
-        ))}
+      {trailing ? (
+        <div
+          className="z-10 flex shrink-0 items-center"
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {trailing}
+        </div>
+      ) : official ? (
+        <span
+          data-testid={officialTestId}
+          title="InupediaOS · SWHI 官方应用"
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          className="z-10 inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 text-caption font-medium leading-none text-primary"
+        >
+          <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
+          <span>官方</span>
+        </span>
+      ) : (
+        <div className="w-[5.75rem]" aria-hidden="true" />
+      )}
     </div>
   );
 }

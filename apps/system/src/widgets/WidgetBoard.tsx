@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
 import type { WidgetDefinition, WidgetLayoutItem } from '@swhi/system-contracts';
 import { CloseButton } from '@swhi/system-ui';
 import { Plus } from '@swhi/system-ui/icons';
+import { useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
@@ -68,6 +69,7 @@ export const WidgetBoard: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
+  const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerDrag, setDrawerDrag] = useState<DrawerWidgetDragState | null>(null);
   const [activeDrag, setActiveDrag] = useState<ActiveWidgetDrag | null>(null);
@@ -76,6 +78,21 @@ export const WidgetBoard: React.FC = () => {
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const previewOrderRef = useRef<WidgetLayoutItem[] | null>(null);
   const lastSwapAtRef = useRef(0);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
+  // Mutual exclusion: close Widget Gallery Drawer if a shell overlay opens
+  useEffect(() => {
+    if (activeOverlay !== 'none' && drawerOpen) {
+      setDrawerOpen(false);
+    }
+  }, [activeOverlay, drawerOpen]);
 
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
@@ -226,6 +243,7 @@ export const WidgetBoard: React.FC = () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
 
     const onPointerUp = () => {
@@ -264,6 +282,8 @@ export const WidgetBoard: React.FC = () => {
       setPreviewOrder(null);
     };
 
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);

@@ -73,13 +73,18 @@ export function DataGate({ children }: { children: ReactNode }) {
     />
   )
 
-  if (error) return failure(error, () => void load())
-  if (planError) return failure(planError, () => void loadPlans(scenario))
-  if (progressError) return failure(progressError, () => void loadProgress(scenario))
-  if (dispatchError) return failure(dispatchError, () => void loadDispatch(scenario))
-  if (workflowError) return failure(workflowError, () => void loadWorkflow(scenario))
-  if (operationsError) return failure(operationsError, () => void loadOperations(scenario))
-  if (s8Error) return failure(s8Error, () => void loadS8(actorId, scenario))
+  const retryAll = () => {
+    if (error) void load()
+    if (planError) void loadPlans(scenario)
+    if (progressError) void loadProgress(scenario)
+    if (dispatchError) void loadDispatch(scenario)
+    if (workflowError) void loadWorkflow(scenario)
+    if (operationsError) void loadOperations(scenario)
+    if (s8Error) void loadS8(actorId, scenario)
+  }
+
+  const firstError = error ?? planError ?? progressError ?? dispatchError ?? workflowError ?? operationsError ?? s8Error
+  if (firstError) return failure(firstError, retryAll)
   if (
     loading || !data || planLoading || !planData || progressLoading || !progressData ||
     dispatchLoading || !dispatchData || workflowLoading || !workflowData ||

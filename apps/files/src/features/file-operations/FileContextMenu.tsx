@@ -19,6 +19,7 @@ import {
   Trash2,
 } from '@swhi/system-ui/icons';
 import type { FolderShortcut } from '../../api';
+import { canDropItemsAt } from '../browser/useFileDrag';
 import type { FileDestination } from './DestinationDialog';
 import type { FileClipboard } from './useFileOperations';
 
@@ -36,7 +37,7 @@ export interface FileContextMenuProps {
   onToggleShortcut: (node: FileNode, enabled: boolean) => void;
   onCopyOrCut: (items: FileNode[], mode: FileClipboard['mode']) => void;
   onMoveDialog: (items: FileNode[]) => void;
-  onPasteInto: (destination: FileDestination) => void;
+  onPasteInto: (destination: FileDestination, destinationPath?: string) => void;
   onDuplicate: (items: FileNode[]) => void;
   onCopyResourceRef: (node: FileNode) => void;
   onShare: (node: FileNode) => void;
@@ -124,8 +125,11 @@ export function FileContextMenu({
           </ContextMenuItem>
         </>
       )}
-      {clipboard && node.capabilities.includes('createChild') && (
-        <ContextMenuItem onSelect={() => onPasteInto({ locationId: node.locationId, parentId: node.id })}>
+      {clipboard &&
+        node.capabilities.includes('createChild') &&
+        (clipboard.mode === 'copy' ||
+          canDropItemsAt(clipboard.items, { locationId: node.locationId, parentId: node.id }, node.virtualPath)) && (
+        <ContextMenuItem onSelect={() => onPasteInto({ locationId: node.locationId, parentId: node.id }, node.virtualPath)}>
           粘贴到此目录
         </ContextMenuItem>
       )}

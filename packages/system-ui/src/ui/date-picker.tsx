@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentProps } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import { format, isValid, parseISO } from 'date-fns'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { today } from '../lib/date-utils'
@@ -44,13 +44,22 @@ export function DatePicker({
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const errorId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const raw = value ?? uncontrolledValue
+  const prevRawRef = useRef(raw)
   const selected = parsePickerDate(raw)
   const earliest = parsePickerDate(min)
   const latest = parsePickerDate(max)
   const isMonth = type === 'month'
   const placeholder = isMonth ? '选择月份' : '选择日期'
   const caption = selected && format(selected, isMonth ? 'yyyy-MM' : 'yyyy-MM-dd')
+
+  useEffect(() => {
+    if (prevRawRef.current !== raw) {
+      prevRawRef.current = raw
+      setError('')
+    }
+  }, [raw])
 
   function select(next: string) {
     if (value === undefined) setUncontrolledValue(next)
@@ -84,11 +93,17 @@ export function DatePicker({
           const input = event.currentTarget
           const outOfRange = input.validity.rangeUnderflow || input.validity.rangeOverflow
           setError(outOfRange ? `请选择有效范围内的${isMonth ? '月份' : '日期'}` : placeholder)
+          const form = input.form
+          const firstInvalid = form?.querySelector(':invalid')
+          if (!firstInvalid || firstInvalid === input) {
+            triggerRef.current?.focus({ preventScroll: false })
+          }
         }}
       />
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            ref={triggerRef}
             type="button"
             id={id}
             variant="outline"
@@ -120,7 +135,7 @@ export function DatePicker({
           )}
         </PopoverContent>
       </Popover>
-      {error && <p id={errorId} className="app-view mt-1.5 text-supporting text-danger">{error}</p>}
+      {error && <p id={errorId} role="alert" className="app-view mt-1.5 text-supporting text-danger">{error}</p>}
     </div>
   )
 }

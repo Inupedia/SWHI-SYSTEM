@@ -139,8 +139,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
 }
 
-function readPositiveInt(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
+function readNonNegativeInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
 function defaultMessage(status: number): string {
@@ -278,17 +278,17 @@ function rememberSession(session: SessionResponse): SessionResponse {
 function findExpectedRevision(record: Record<string, unknown> | null): number | null {
   if (!record) return null;
   const direct =
-    readPositiveInt(record.expectedRevision) ?? readPositiveInt(record.catalogRevision);
+    readNonNegativeInt(record.expectedRevision) ?? readNonNegativeInt(record.catalogRevision);
   if (direct !== null) return direct;
 
   const latestVersion = asRecord(record.latestVersion);
   const fromLatest =
-    readPositiveInt(latestVersion?.catalogRevision) ?? readPositiveInt(latestVersion?.expectedRevision);
+    readNonNegativeInt(latestVersion?.catalogRevision) ?? readNonNegativeInt(latestVersion?.expectedRevision);
   if (fromLatest !== null) return fromLatest;
 
   const versions = Array.isArray(record.versions) ? record.versions : [];
   for (const version of versions) {
-    const fromVersion = readPositiveInt(asRecord(version)?.catalogRevision);
+    const fromVersion = readNonNegativeInt(asRecord(version)?.catalogRevision);
     if (fromVersion !== null) return fromVersion;
   }
   return null;
@@ -311,8 +311,15 @@ export async function fetchModelSettings(signal?: AbortSignal): Promise<ModelSet
   return (await parseResponse(response, ModelSettingsResponseSchema)).data;
 }
 
-export async function saveModelSettings(body: SaveModelSettings): Promise<ModelSettingsResponse> {
-  const response = await requestRaw('/api/v1/app-factory/model-settings', { method: 'POST', body });
+export async function saveModelSettings(
+  body: SaveModelSettings,
+  signal?: AbortSignal
+): Promise<ModelSettingsResponse> {
+  const response = await requestRaw('/api/v1/app-factory/model-settings', {
+    method: 'POST',
+    body,
+    signal,
+  });
   return (await parseResponse(response, ModelSettingsResponseSchema)).data;
 }
 
@@ -420,23 +427,60 @@ export async function fetchVersionAcceptance(
   return (await parseResponse(response, VersionAcceptanceSchema)).data;
 }
 
+export const DEFAULT_JOB_EVENT_PAGE_LIMIT = 200;
+
 export async function fetchJobEvents(
   jobId: string,
   after: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  limit: number = DEFAULT_JOB_EVENT_PAGE_LIMIT
 ): Promise<JobEventPage> {
+  const query = new URLSearchParams({ after: String(after), limit: String(limit) });
   const response = await requestRaw(
-    `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/events?after=${after}`,
+    `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/events?${query.toString()}`,
     { method: 'GET', signal }
   );
   const { data } = await parseResponse(response, JobEventPageSchema);
   return data;
 }
 
-export async function requestJobPreview(jobId: string, versionId?: string): Promise<PreviewResponse> {
+export async function fetchJobEventsToTail(
+  jobId: string,
+  after: number,
+  signal?: AbortSignal,
+  maxPages = 20
+): Promise<{ events: JobEventPage['events']; nextAfter: number; resyncRequired: boolean }> {
+  let cursor = after;
+  let resyncRequired = false;
+  const collected: JobEventPage['events'] = [];
+
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+    const page = await fetchJobEvents(jobId, cursor, signal, DEFAULT_JOB_EVENT_PAGE_LIMIT);
+    if (page.resyncRequired && pageIndex === 0) {
+      resyncRequired = true;
+      return { events: page.events, nextAfter: page.nextAfter, resyncRequired };
+    }
+    if (page.events.length > 0) {
+      collected.push(...page.events);
+    }
+    if (page.nextAfter <= cursor || page.events.length < DEFAULT_JOB_EVENT_PAGE_LIMIT) {
+      cursor = Math.max(cursor, page.nextAfter);
+      break;
+    }
+    cursor = page.nextAfter;
+  }
+
+  return { events: collected, nextAfter: cursor, resyncRequired };
+}
+
+export async function requestJobPreview(
+  jobId: string,
+  versionId?: string,
+  signal?: AbortSignal
+): Promise<PreviewResponse> {
   const response = await requestRaw(
     `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/preview`,
-    { method: 'POST', body: versionId ? { versionId } : {} }
+    { method: 'POST', body: versionId ? { versionId } : {}, signal }
   );
   const { data } = await parseResponse(response, PreviewResponseSchema);
   return data;
@@ -514,9 +558,15 @@ export async function fetchOperation(
   return data;
 }
 
+function hasCustomDomainMessage(error: FactoryApiError): boolean {
+  const trimmed = error.message.trim();
+  return Boolean(trimmed) && trimmed !== defaultMessage(error.status);
+}
+
 /** Maps Browser API/network failures to concise product copy for inline notices. */
 export function describeFactoryError(error: unknown): string {
   if (error instanceof FactoryApiError) {
+    const code = error.code.toUpperCase();
     switch (error.status) {
       case 0:
         return '无法连接应用工厂服务，请稍后重试。';
@@ -525,19 +575,36 @@ export function describeFactoryError(error: unknown): string {
       case 401:
         return '登录会话已失效，请从 InupediaOS 启动台重新打开应用工厂。';
       case 403:
-        return '写操作安全校验失败（CSRF/Origin）。请从启动台重新打开应用工厂后再试。';
+        if (code.includes('CSRF') || code.includes('ORIGIN')) {
+          return '写操作安全校验失败（CSRF/Origin）。请从启动台重新打开应用工厂后再试。';
+        }
+        return hasCustomDomainMessage(error)
+          ? error.message
+          : '当前账号无权执行此操作，请联系系统管理员。';
       case 404:
-        return '找不到对应的应用或任务，请刷新后重试。';
+        return hasCustomDomainMessage(error) && code !== 'HTTP_404'
+          ? error.message
+          : '找不到对应的应用或任务，请刷新后重试。';
       case 409:
-        return '应用目录版本或操作状态已变化，请刷新后重试。';
+        if (code === 'REVISION_CONFLICT') {
+          return '应用目录版本或操作状态已变化，请刷新后重试。';
+        }
+        return hasCustomDomainMessage(error)
+          ? error.message
+          : '应用目录版本或操作状态已变化，请刷新后重试。';
       case 410:
         return '预览已过期，请重新生成预览。';
       case 423:
         return '系统已锁定，请先在 InupediaOS 中解锁。';
       case 429:
-        return '操作过于频繁，请稍候再试。';
+        if (code === 'RATE_LIMITED') {
+          return '操作过于频繁，请稍候再试。';
+        }
+        return hasCustomDomainMessage(error) ? error.message : '操作过于频繁，请稍候再试。';
       case 503:
-        return '应用工厂服务暂时不可用，请稍后重试。';
+        return hasCustomDomainMessage(error)
+          ? error.message
+          : '应用工厂服务暂时不可用，请稍后重试。';
       default:
         return error.message || defaultMessage(error.status);
     }

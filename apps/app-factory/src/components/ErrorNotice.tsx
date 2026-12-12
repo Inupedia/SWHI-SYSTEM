@@ -17,9 +17,9 @@ export function ErrorNotice({
 }) {
   return (
     <Alert variant="destructive" className={className}>
-      <AlertCircle aria-hidden="true" />
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+      <AlertCircle className="size-4" aria-hidden="true" />
+      <div className="flex flex-1 flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <AlertTitle>{title}</AlertTitle>
           <AlertDescription className="factory-text">{describeFactoryError(error)}</AlertDescription>
         </div>

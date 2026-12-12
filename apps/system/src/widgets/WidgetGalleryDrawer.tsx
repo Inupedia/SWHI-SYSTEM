@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
 import type { WidgetDefinition } from '@swhi/system-contracts';
 import {
@@ -70,8 +70,16 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
   const [activeDrag, setActiveDrag] = useState<ActiveDrawerDrag | null>(null);
 
   const drawerContentRef = useRef<HTMLDivElement>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   const filteredWidgets = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -146,6 +154,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
 
     const onPointerUp = (upEvent: PointerEvent) => {
@@ -162,6 +171,8 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
       onDragStateChange?.(null);
     };
 
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);

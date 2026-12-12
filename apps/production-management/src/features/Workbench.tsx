@@ -542,23 +542,38 @@ export function Workbench() {
               ))}
             </ScrollArea>
           ) : null}
-            {filtered.length === 0 ? (
-              <div className="p-4">
-                <Empty
-                  title={view === 'handled' ? '暂无已办记录' : '当前筛选下没有待办'}
-                  detail={
-                    view === 'handled'
-                      ? '任务流转与立项审批记录会在办理后出现在这里。'
-                      : '换一个项目、岗位或期限查看。'
-                  }
-                  action={
-                    <Button variant="outline" size="sm" onClick={() => setParams(view === 'handled' ? { view } : {}, { replace: true })}>
-                      重置筛选
-                    </Button>
-                  }
-                />
-              </div>
-            ) : null}
+            {filtered.length === 0 ? (() => {
+              const hasActiveFilters = Boolean(search.trim() || projectId || role || (view === 'pending' && period))
+              return (
+                <div className="p-4">
+                  <Empty
+                    title={
+                      hasActiveFilters
+                        ? view === 'handled'
+                          ? '当前筛选下没有已办记录'
+                          : '当前筛选下没有待办'
+                        : view === 'handled'
+                          ? '暂无已办记录'
+                          : '暂无待办事项'
+                    }
+                    detail={
+                      hasActiveFilters
+                        ? '换一个关键词、项目、岗位或期限查看。'
+                        : view === 'handled'
+                          ? '任务流转与立项审批记录会在办理后出现在这里。'
+                          : '当前没有待处理事项，可前往全部项目开始工作。'
+                    }
+                    action={
+                      hasActiveFilters ? (
+                        <Button variant="outline" size="sm" onClick={() => setParams(view === 'handled' ? { view } : {}, { replace: true })}>
+                          重置筛选
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </div>
+              )
+            })() : null}
         </Panel>
 
         <aside className="col-span-1 row-span-4 flex h-[32rem] min-h-0 min-w-0 flex-col gap-3 md:col-span-3 xl:h-auto xl:col-span-4" aria-label="项目动态">

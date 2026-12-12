@@ -213,11 +213,14 @@ export function WorkspaceSearch({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(value)
-  const focused = useRef(false)
+  const prevPropValueRef = useRef(value)
   const inputValue = onSubmit ? value : draft
 
   useEffect(() => {
-    if (!focused.current) setDraft(value)
+    if (prevPropValueRef.current !== value) {
+      prevPropValueRef.current = value
+      setDraft(value)
+    }
   }, [value])
 
   const commit = (next: string) => {
@@ -238,8 +241,6 @@ export function WorkspaceSearch({
         aria-keyshortcuts="/"
         value={inputValue}
         placeholder={placeholder}
-        onFocus={() => { focused.current = true }}
-        onBlur={() => { focused.current = false; setDraft(value) }}
         onChange={(event) => commit(event.target.value)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return

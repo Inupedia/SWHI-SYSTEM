@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { selectFocusedWindow } from '@swhi/system-core';
+import { selectFocusedWindow, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   BrandLogo,
   DropdownMenu,
@@ -30,6 +30,7 @@ export const MenuBar: React.FC = () => {
   const workspace = useWorkspace();
 
   const focusedWin = useSystemSelector(selectFocusedWindow);
+  const settingsFrontmost = useSystemSelector(selectIsSettingsFrontmost);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const catalog = useSystemSelector((s) => s.catalog);
 
@@ -52,7 +53,9 @@ export const MenuBar: React.FC = () => {
 
   const activeAppName = focusedWin
     ? (catalog[focusedWin.appId]?.manifest.name ?? focusedWin.title)
-    : '桌面';
+    : settingsFrontmost
+      ? '系统设置'
+      : '桌面';
 
   const timeString = now.toLocaleString('zh-CN', {
     timeZone: timezone,
@@ -79,6 +82,7 @@ export const MenuBar: React.FC = () => {
     <header
       ref={barRef}
       role="banner"
+      inert={hideForLaunchpad || undefined}
       className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between px-2.5 text-caption leading-none select-none"
       style={{
         color: 'var(--swhi-menubar-fg)',
@@ -96,7 +100,10 @@ export const MenuBar: React.FC = () => {
           open={systemMenuOpen}
           onOpenChange={(open) => {
             setSystemMenuOpen(open);
-            if (open) setUserMenuOpen(false);
+            if (open) {
+              setUserMenuOpen(false);
+              if (activeOverlay !== 'none') core.setOverlay('none');
+            }
           }}
         >
           <DropdownMenuTrigger asChild>
@@ -171,11 +178,14 @@ export const MenuBar: React.FC = () => {
           {activeAppName}
         </span>
 
-        {focusedWin && (
+        {(focusedWin || settingsFrontmost) && (
           <button
             type="button"
             aria-label="最小化窗口"
-            onClick={() => core.minimizeWindow(focusedWin.id)}
+            onClick={() => {
+              if (focusedWin) core.minimizeWindow(focusedWin.id);
+              else core.setSettingsMinimized(true);
+            }}
             className={`${btnClass} shrink-0 opacity-80`}
           >
             <Minimize2 className="size-3.5 md:hidden" aria-hidden="true" />
@@ -220,6 +230,7 @@ export const MenuBar: React.FC = () => {
           aria-label="全局搜索"
           aria-expanded={activeOverlay === 'spotlight'}
           aria-controls="spotlight-overlay"
+          data-overlay-trigger="spotlight"
           title="全局搜索"
           onClick={() => core.toggleOverlay('spotlight')}
           className={`${btnClass} ${activeOverlay === 'spotlight' ? 'bg-foreground/15' : ''}`}
@@ -232,6 +243,7 @@ export const MenuBar: React.FC = () => {
           aria-label="系统智能助手（尚未开放）"
           aria-expanded={activeOverlay === 'intelligence'}
           aria-controls="intelligence-panel"
+          data-overlay-trigger="intelligence"
           title="尚未开放"
           data-testid="menubar-ai-entry"
           onClick={() => core.toggleOverlay('intelligence')}
@@ -246,6 +258,7 @@ export const MenuBar: React.FC = () => {
           aria-label="控制中心"
           aria-expanded={activeOverlay === 'control-center'}
           aria-controls="control-center-panel"
+          data-overlay-trigger="control-center"
           title="控制中心"
           data-testid="menubar-control-center"
           onClick={() => core.toggleOverlay('control-center')}
@@ -259,6 +272,7 @@ export const MenuBar: React.FC = () => {
           aria-label="通知中心"
           aria-expanded={activeOverlay === 'notifications'}
           aria-controls="notification-center-panel"
+          data-overlay-trigger="notifications"
           title="通知中心"
           data-testid="menubar-notifications"
           onClick={() => core.toggleOverlay('notifications')}
@@ -280,9 +294,10 @@ export const MenuBar: React.FC = () => {
           aria-label="日期与时间"
           aria-expanded={activeOverlay === 'control-center'}
           aria-controls="control-center-panel"
+          data-overlay-trigger="control-center"
           data-testid="menubar-clock"
           onClick={() => core.toggleOverlay('control-center')}
-          className={`${btnClass} tabular`}
+          className={`${btnClass} tabular ${activeOverlay === 'control-center' ? 'bg-foreground/15' : ''}`}
         >
           <span className="sm:hidden">{clockTime}</span>
           <span className="hidden sm:inline">{timeString}</span>
@@ -292,7 +307,10 @@ export const MenuBar: React.FC = () => {
           open={userMenuOpen}
           onOpenChange={(open) => {
             setUserMenuOpen(open);
-            if (open) setSystemMenuOpen(false);
+            if (open) {
+              setSystemMenuOpen(false);
+              if (activeOverlay !== 'none') core.setOverlay('none');
+            }
           }}
         >
           <DropdownMenuTrigger asChild>

@@ -94,19 +94,18 @@ function TreeItem<T = any>({
   const { indent } = parentContext
 
   const itemProps = typeof item.getProps === "function" ? item.getProps() : {}
-  const mergedProps = { ...props, children, ...itemProps }
-
-  // Extract style from mergedProps to merge with our custom styles
-  const { style: propStyle, ...otherProps } = mergedProps
-
-  // Merge styles
+  const { onClick: propOnClick, style: propStyleInput, ...restProps } = props
+  const { onClick: itemOnClick, style: itemStyleInput, ...restItemProps } = itemProps
   const mergedStyle = {
-    ...propStyle,
+    ...propStyleInput,
+    ...itemStyleInput,
     "--tree-padding": `${item.getItemMeta().level * indent}px`,
   } as CSSProperties
 
+  const isFolder = typeof item.isFolder === "function" ? item.isFolder() : false
   const defaultProps = {
     "data-slot": "tree-item",
+    type: asChild ? undefined : ("button" as const),
     style: mergedStyle,
     className: cn(
       "z-10 ps-(--tree-padding) outline-hidden select-none not-last:pb-0.5 focus:z-20 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
@@ -116,10 +115,7 @@ function TreeItem<T = any>({
       typeof item.isFocused === "function"
         ? item.isFocused() || false
         : undefined,
-    "data-folder":
-      typeof item.isFolder === "function"
-        ? item.isFolder() || false
-        : undefined,
+    "data-folder": isFolder || false,
     "data-selected":
       typeof item.isSelected === "function"
         ? item.isSelected() || false
@@ -132,14 +128,22 @@ function TreeItem<T = any>({
       typeof item.isMatchingSearch === "function"
         ? item.isMatchingSearch() || false
         : undefined,
-    "aria-expanded": item.isExpanded(),
+    "aria-expanded": isFolder ? item.isExpanded() : undefined,
   }
 
   const Comp = asChild ? Slot.Root : "button"
 
   return (
     <TreeContext.Provider value={{ ...parentContext, currentItem: item }}>
-      <Comp {...defaultProps} {...otherProps}>
+      <Comp
+        {...defaultProps}
+        {...restProps}
+        {...restItemProps}
+        onClick={(event: any) => {
+          itemOnClick?.(event)
+          propOnClick?.(event)
+        }}
+      >
         {children}
       </Comp>
     </TreeContext.Provider>

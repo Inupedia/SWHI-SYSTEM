@@ -91,13 +91,26 @@ export function CadViewer({ target, compact = false, onFrame }: {
     const instance = viewer.current;
     if (!measure || !loaded || !instance) return;
     const canvas = instance.GetCanvas();
+    let downPos: { x: number; y: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => {
+      downPos = { x: event.clientX, y: event.clientY };
+    };
     const onClick = (event: MouseEvent) => {
+      if (downPos && Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) >= 5) {
+        downPos = null;
+        return;
+      }
+      downPos = null;
       const { left, top } = canvas.getBoundingClientRect();
       const point = instance.CanvasToSceneCoord(event.clientX - left, event.clientY - top);
       setPoints((current) => current.length === 1 ? [...current, point] : [point]);
     };
+    canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('click', onClick);
-    return () => canvas.removeEventListener('click', onClick);
+    return () => {
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('click', onClick);
+    };
   }, [loaded, measure]);
 
   if (!url) return <p role="status" className="p-5 text-muted-foreground">本地 DWG 可在主动上传后转换并预览。DXF 可直接在本地打开。</p>;

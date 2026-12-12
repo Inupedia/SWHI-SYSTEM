@@ -153,6 +153,7 @@ export function Progress() {
   const [correctionAction, setCorrectionAction] = useState('')
   const [correctionDue, setCorrectionDue] = useState('')
   const [correctionResults, setCorrectionResults] = useState<Record<string, string>>({})
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({})
   const [selectedChangeId, setSelectedChangeId] = useState('')
   const [changeReason, setChangeReason] = useState<string | null>(null)
   const [changeItems, setChangeItems] = useState<PlanChangeItemInput[] | null>(null)
@@ -691,8 +692,27 @@ export function Progress() {
                 </div>
               ) : (
                 <Empty
-                  title="当前基线没有可跟踪的专业工作包"
-                  detail="先在策划计划中发布包含专业节点的批准基线。"
+                  title={packages.length ? '没有符合筛选条件的专业工作包' : '当前基线没有可跟踪的专业工作包'}
+                  detail={
+                    packages.length
+                      ? '可清除专业或延期筛选查看全部工作包。'
+                      : '先在策划计划中发布包含专业节点的批准基线。'
+                  }
+                  action={
+                    packages.length ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setDisciplineFilter('all')
+                          setShowDelayedOnly(false)
+                        }}
+                      >
+                        清除筛选
+                      </Button>
+                    ) : undefined
+                  }
                   className="min-h-[220px]"
                 />
               )}
@@ -752,7 +772,11 @@ export function Progress() {
                               </Label>
                               <Textarea
                                 id={noteId}
-                                defaultValue={defaultOpinion}
+                                value={reviewNotes[report.id] ?? ''}
+                                onChange={(event) =>
+                                  setReviewNotes((current) => ({ ...current, [report.id]: event.target.value }))
+                                }
+                                placeholder="请填写核对结论或退回补充原因"
                                 className="min-h-16 text-control"
                               />
                             </div>
@@ -764,10 +788,16 @@ export function Progress() {
                                 variant="outline"
                                 size="sm"
                                 className="h-8"
-                                disabled={busy}
+                                disabled={busy || !(reviewNotes[report.id] ?? '').trim()}
                                 onClick={() => {
-                                  const note = (document.getElementById(noteId) as HTMLTextAreaElement | null)?.value ?? ''
-                                  runAction(() => reviewProgress(report.id, actorId, '退回', note), '进度报告已退回，并保留意见。')
+                                  const note = (reviewNotes[report.id] ?? '').trim()
+                                  if (runAction(() => reviewProgress(report.id, actorId, '退回', note), '进度报告已退回，并保留意见。')) {
+                                    setReviewNotes((current) => {
+                                      const next = { ...current }
+                                      delete next[report.id]
+                                      return next
+                                    })
+                                  }
                                 }}
                               >
                                 退回补充
@@ -776,10 +806,16 @@ export function Progress() {
                                 type="button"
                                 size="sm"
                                 className="h-8"
-                                disabled={busy}
+                                disabled={busy || !(reviewNotes[report.id] ?? '').trim()}
                                 onClick={() => {
-                                  const note = (document.getElementById(noteId) as HTMLTextAreaElement | null)?.value ?? ''
-                                  runAction(() => reviewProgress(report.id, actorId, '已核对', note), '进度报告已核对。')
+                                  const note = (reviewNotes[report.id] ?? '').trim()
+                                  if (runAction(() => reviewProgress(report.id, actorId, '已核对', note), '进度报告已核对。')) {
+                                    setReviewNotes((current) => {
+                                      const next = { ...current }
+                                      delete next[report.id]
+                                      return next
+                                    })
+                                  }
                                 }}
                               >
                                 <Check size={14} aria-hidden="true" />

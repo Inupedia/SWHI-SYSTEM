@@ -237,7 +237,7 @@ export function StandardForms() {
                     </h2>
                     {preferredForms.has(definition.code) && (
                       <ToneBadge tone="info" className="shrink-0">
-                        TC038 重点核对
+                        重点核对
                       </ToneBadge>
                     )}
                     <p className="w-full tabular text-supporting leading-relaxed text-muted-foreground">
@@ -287,6 +287,7 @@ export function StandardFormDetail() {
   const draft = openedDraft?.key === requestKey ? openedDraft.value : null
   const error = loadFailure?.key === requestKey ? loadFailure.error : ''
   const [values, setValues] = useState<Record<string, string>>({})
+  const [stashedValues, setStashedValues] = useState<Record<string, string>>({})
   const [notApplicableReasons, setNotApplicableReasons] = useState<Record<string, string>>({})
   const [rows, setRows] = useState<string[][]>([])
   const [busy, setBusy] = useState(false)
@@ -324,6 +325,7 @@ export function StandardFormDetail() {
         setOpenedDraft({ key: requestKey, value })
         setLoadFailure(null)
         setValues(value.values)
+        setStashedValues({})
         setNotApplicableReasons(value.notApplicableReasons ?? {})
         setRows(value.repeatedRows)
       })
@@ -427,7 +429,19 @@ export function StandardFormDetail() {
       else delete next[id]
       return next
     })
-    if (enabled) changeField(id, '')
+    if (enabled) {
+      if (values[id]) {
+        setStashedValues((current) => ({ ...current, [id]: values[id] }))
+      }
+      changeField(id, '')
+    } else if (stashedValues[id] !== undefined) {
+      changeField(id, stashedValues[id])
+      setStashedValues((current) => {
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+    }
   }
   const hasMissingNotApplicableReason = Object.entries(notApplicableReasons).some(
     ([id, reason]) => editableFields.some((field) => field.id === id) && !reason.trim(),
@@ -462,7 +476,7 @@ export function StandardFormDetail() {
         key: requestKey,
         value: saveDraft(draft.id, actorId, values, rows, notApplicableReasons),
       })
-      notify.success('Mock 草稿已保存')
+      notify.success('表单草稿已保存')
     } catch (cause) {
       notify.error(messageOf(cause, '表单保存失败。'))
     } finally {

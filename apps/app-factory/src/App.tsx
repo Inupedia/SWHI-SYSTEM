@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JobStatus, ModelSettingsResponse } from '@swhi/app-factory-contracts';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AppShell,
   AppShellNavGroup,
   AppShellNavItem,
@@ -21,7 +29,7 @@ import { useFactorySession } from './features/auth/useFactorySession';
 import { RequirementComposer } from './features/conversation/RequirementComposer';
 import { CreationDetail } from './features/creations/CreationDetail';
 import { CreationsList, type CreationFilter } from './features/creations/CreationsList';
-import { type FactoryRoute, type FactoryView } from './features/creations/routes';
+import { parseFactoryRoute, type FactoryRoute, type FactoryView } from './features/creations/routes';
 import { isActiveJobStatus } from './features/creations/status';
 import { useCreationDetail } from './features/creations/useCreationDetail';
 import { useCreations } from './features/creations/useCreations';
@@ -32,42 +40,138 @@ const VIEW_LABELS: Record<FactoryView, string> = {
   apps: '我的应用',
 };
 
+interface RefineDraft {
+  feedback: string;
+  baseVersionId: string | null;
+}
+
+function routeToHash(view: FactoryView, creationId: string | null): string {
+  if (creationId) return `#/creations/${creationId}`;
+  return view === 'apps' ? '#/apps' : '#/create';
+}
+
 export function App() {
   const [view, setView] = useState<FactoryView>('create');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creationFilter, setCreationFilter] = useState<CreationFilter>('all');
   const [draft, setDraft] = useState('');
+  const [pendingRecreate, setPendingRecreate] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<unknown | null>(null);
-  const [refining, setRefining] = useState(false);
-  const [refineError, setRefineError] = useState<unknown | null>(null);
+  const [refineDrafts, setRefineDrafts] = useState<Record<string, RefineDraft>>({});
+  const [refiningCreationId, setRefiningCreationId] = useState<string | null>(null);
+  const [refineErrorState, setRefineErrorState] = useState<{ creationId: string; error: unknown } | null>(null);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [connections, setConnections] = useState<ModelSettingsResponse | null>(null);
   const [connectionsError, setConnectionsError] = useState<unknown>(null);
   const [connectionsRequest, setConnectionsRequest] = useState(0);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsTrigger = useRef<HTMLButtonElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const stageContentRef = useRef<HTMLDivElement>(null);
   const creatingRef = useRef(false);
   const refiningRef = useRef(false);
+  const canConfigureModelsRef = useRef(false);
+  const didInitNavRef = useRef(false);
   const refineKeyRef = useRef<{ request: string; key: string } | null>(null);
   const createKeyRef = useRef<{ requirement: string; key: string } | null>(null);
 
+  const syncHistoryHash = useCallback((nextView: FactoryView, nextCreationId: string | null, push = true) => {
+    const targetHash = routeToHash(nextView, nextCreationId);
+    if (typeof window === 'undefined' || window.location.hash === targetHash) return;
+    try {
+      if (push) window.history.pushState(null, '', targetHash);
+      else window.history.replaceState(null, '', targetHash);
+    } catch {
+      // Sandboxed origins may disallow history manipulation; state still updates cleanly.
+    }
+  }, []);
+
+  const refreshConnections = useCallback(() => {
+    setConnectionsError(null);
+    setConnectionsRequest((value) => value + 1);
+  }, []);
+
+  const openConnections = useCallback((trigger: HTMLButtonElement | null) => {
+    if (!canConfigureModelsRef.current) return;
+    settingsTrigger.current = trigger;
+    setConnectionsOpen(true);
+    refreshConnections();
+  }, [refreshConnections]);
+
   const handleRoute = useCallback((route: FactoryRoute) => {
     if (route.openModelSettings) {
-      setConnectionsOpen(true);
+      if (canConfigureModelsRef.current) {
+        openConnections(settingsButton.current);
+      }
       return;
     }
     setView(route.view);
     setSelectedId(route.creationId ?? null);
-  }, []);
+    syncHistoryHash(route.view, route.creationId ?? null, false);
+  }, [openConnections, syncHistoryHash]);
 
   const auth = useFactorySession({ onRoute: handleRoute });
   const authenticated = auth.status === 'authenticated';
   const canConfigureModels = authenticated && (auth.session?.user?.roles.includes('platform_admin') ?? false);
+  canConfigureModelsRef.current = canConfigureModels;
+
   const list = useCreations(authenticated);
   const detail = useCreationDetail(selectedId, authenticated);
   const selectedCreation = detail.creation?.id === selectedId ? detail.creation : null;
+  const listSummary = selectedId ? list.creations.find((item) => item.id === selectedId) ?? null : null;
+  const resolvedCreationTitle = selectedCreation?.title ?? listSummary?.title ?? null;
   const previousJobStatusRef = useRef<JobStatus | null>(null);
+
+  // Support browser back/forward via hash routes inside the iframe.
+  useEffect(() => {
+    if (!authenticated) return;
+    const onHashOrPop = () => {
+      const raw = window.location.hash.replace(/^#/, '');
+      if (!raw) return;
+      const parsed = parseFactoryRoute(raw);
+      if (parsed.openModelSettings) {
+        if (canConfigureModelsRef.current) openConnections(settingsButton.current);
+        return;
+      }
+      setView(parsed.view);
+      setSelectedId(parsed.creationId ?? null);
+    };
+    window.addEventListener('hashchange', onHashOrPop);
+    window.addEventListener('popstate', onHashOrPop);
+    return () => {
+      window.removeEventListener('hashchange', onHashOrPop);
+      window.removeEventListener('popstate', onHashOrPop);
+    };
+  }, [authenticated, openConnections]);
+
+  // Reset stage scroll & move focus to view heading on view/creation transitions.
+  const activeRouteKey = selectedId ?? view;
+  useEffect(() => {
+    if (!authenticated) return;
+    const container = stageContentRef.current;
+    const viewport = container?.closest<HTMLElement>('[data-slot="scroll-area-viewport"], main');
+    if (viewport) viewport.scrollTop = 0;
+
+    if (!didInitNavRef.current) {
+      didInitNavRef.current = true;
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      const heading = stageContentRef.current?.querySelector<HTMLElement>('[data-view-heading]');
+      heading?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeRouteKey, authenticated]);
+
+  // Notify System host of unsaved create/refinement drafts.
+  const hasUnsavedDraft =
+    Boolean(draft.trim()) ||
+    Object.values(refineDrafts).some((entry) => Boolean(entry.feedback.trim()));
+  useEffect(() => {
+    if (!authenticated || !auth.client) return;
+    void auth.client.window.setDirty(hasUnsavedDraft).catch(() => {});
+  }, [authenticated, auth.client, hasUnsavedDraft]);
 
   useEffect(() => {
     if (!canConfigureModels) return;
@@ -82,73 +186,66 @@ export function App() {
     return () => controller.abort();
   }, [canConfigureModels, connectionsRequest]);
 
-  const refreshConnections = () => {
-    setConnectionsError(null);
-    setConnectionsRequest((value) => value + 1);
-  };
-
-  const openConnections = (trigger: HTMLButtonElement) => {
-    settingsTrigger.current = trigger;
-    setConnectionsOpen(true);
-    refreshConnections();
-  };
-
   const refreshDetailAndList = useCallback(() => {
     detail.refresh();
-    void list.refresh();
+    void list.refresh({ background: true });
   }, [detail.refresh, list.refresh]);
 
   useEffect(() => {
     const current = detail.job?.status ?? null;
     const previous = previousJobStatusRef.current;
     if (previous && current && isActiveJobStatus(previous) && !isActiveJobStatus(current)) {
-      void list.refresh();
+      void list.refresh({ background: true });
     }
     previousJobStatusRef.current = current;
   }, [detail.job?.status, list.refresh]);
 
   useEffect(() => {
     if (!authenticated) return;
-    const base = selectedCreation?.title ?? VIEW_LABELS[view];
+    const base = resolvedCreationTitle ?? VIEW_LABELS[view];
     const title = `${base} · 应用工厂`;
     document.title = `${title} · InupediaOS`;
     void auth.client?.window.setTitle(title).catch(() => {});
-  }, [authenticated, auth.client, view, selectedCreation?.title, detail.job?.status]);
+  }, [authenticated, auth.client, view, resolvedCreationTitle, detail.job?.status]);
 
   const changeView = (next: FactoryView) => {
     setView(next);
     setSelectedId(null);
-    if (next === 'apps') void list.refresh();
+    setRefineErrorState(null);
+    syncHistoryHash(next, null, true);
+    if (next === 'apps') void list.refresh({ background: true });
   };
 
   const selectCreation = (creationId: string) => {
-    setRefineError(null);
+    setRefineErrorState((current) => (current?.creationId === creationId ? current : null));
     setSelectedId(creationId);
     setView('apps');
+    syncHistoryHash('apps', creationId, true);
   };
 
   const handleRefine = async (
     feedback: string,
     baseVersionId: string
   ): Promise<void> => {
-    if (!selectedId || refiningRef.current) throw new Error('当前没有可修改的应用');
+    const targetCreationId = selectedId;
+    if (!targetCreationId || refiningRef.current) throw new Error('当前没有可修改的应用');
     refiningRef.current = true;
-    const request = JSON.stringify([selectedId, baseVersionId, feedback]);
+    const request = JSON.stringify([targetCreationId, baseVersionId, feedback]);
     const key = refineKeyRef.current?.request === request ? refineKeyRef.current.key : newIdempotencyKey();
     refineKeyRef.current = { request, key };
-    setRefining(true);
-    setRefineError(null);
+    setRefiningCreationId(targetCreationId);
+    setRefineErrorState(null);
     try {
-      await createRefinement(selectedId, feedback, baseVersionId, key);
+      await createRefinement(targetCreationId, feedback, baseVersionId, key);
       refineKeyRef.current = null;
-      await list.refresh();
       detail.refresh();
+      void list.refresh({ background: true });
     } catch (caught) {
-      setRefineError(caught);
+      setRefineErrorState({ creationId: targetCreationId, error: caught });
       throw caught;
     } finally {
       refiningRef.current = false;
-      setRefining(false);
+      setRefiningCreationId((current) => (current === targetCreationId ? null : current));
     }
   };
 
@@ -171,7 +268,8 @@ export function App() {
       setDraft('');
       setSelectedId(created.creationId);
       setView('apps');
-      await list.refresh();
+      syncHistoryHash('apps', created.creationId, true);
+      void list.refresh({ background: true });
     } catch (caught) {
       setCreateError(caught);
     } finally {
@@ -180,9 +278,39 @@ export function App() {
     }
   };
 
+  const applyRecreate = (requirement: string) => {
+    setDraft(requirement);
+    setCreateError(null);
+    changeView('create');
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  };
+
+  const handleRecreate = (requirement: string) => {
+    if (draft.trim() && draft.trim() !== requirement.trim()) {
+      setPendingRecreate(requirement);
+      return;
+    }
+    applyRecreate(requirement);
+  };
+
+  const updateRefineDraft = (creationId: string, patch: Partial<RefineDraft>) => {
+    setRefineDrafts((current) => {
+      const existing = current[creationId] ?? { feedback: '', baseVersionId: null };
+      return { ...current, [creationId]: { ...existing, ...patch } };
+    });
+  };
+
   if (auth.status !== 'authenticated') {
     return <FactoryGate status={auth.status} message={auth.message} onRetry={auth.retry} />;
   }
+
+  const recentCreations = list.creations.slice(0, 6);
+  const selectedInRecent = Boolean(selectedId && recentCreations.some((item) => item.id === selectedId));
+  const currentRefineDraft = selectedId
+    ? refineDrafts[selectedId] ?? { feedback: '', baseVersionId: null }
+    : { feedback: '', baseVersionId: null };
+  const currentRefineError =
+    selectedId && refineErrorState?.creationId === selectedId ? refineErrorState.error : null;
 
   return (
     <AppShell
@@ -206,7 +334,7 @@ export function App() {
             <AppShellNavItem
               icon={<Sparkles size={18} aria-hidden="true" />}
               label="创建应用"
-              active={view === 'create'}
+              active={view === 'create' && !selectedId}
               collapsed={collapsed}
               onClick={() => {
                 changeView('create');
@@ -217,7 +345,10 @@ export function App() {
             <AppShellNavItem
               icon={<Layers size={18} aria-hidden="true" />}
               label="我的应用"
-              active={view === 'apps' && !selectedId}
+              active={
+                view === 'apps' &&
+                (!selectedId || collapsed || !selectedInRecent)
+              }
               collapsed={collapsed}
               onClick={() => {
                 changeView('apps');
@@ -226,9 +357,9 @@ export function App() {
               testId="factory-nav-apps"
             />
           </AppShellNavGroup>
-          {!collapsed && list.creations.length > 0 && (
+          {!collapsed && recentCreations.length > 0 && (
             <AppShellNavGroup label="最近创建">
-              {list.creations.slice(0, 6).map((creation) => (
+              {recentCreations.map((creation) => (
                 <AppShellNavItem
                   key={creation.id}
                   icon={<Package size={16} aria-hidden="true" />}
@@ -269,7 +400,7 @@ export function App() {
             </BreadcrumbSeparator>
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbPage className="truncate font-medium text-foreground">
-                {selectedId ? selectedCreation?.title ?? '应用详情' : VIEW_LABELS[view]}
+                {selectedId ? resolvedCreationTitle ?? '应用详情' : VIEW_LABELS[view]}
               </BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
@@ -277,27 +408,69 @@ export function App() {
       }
       authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}
       headerRight={canConfigureModels && (
-        <Button ref={settingsButton} type="button" variant="ghost" size="icon-sm"
-          aria-label="工厂设置" aria-haspopup="dialog" title="工厂设置"
-          onClick={(event) => openConnections(event.currentTarget)}>
+        <Button
+          ref={settingsButton}
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="工厂设置"
+          aria-haspopup="dialog"
+          title="工厂设置"
+          onClick={(event) => openConnections(event.currentTarget)}
+        >
           <Settings aria-hidden="true" />
         </Button>
       )}
       testId="app-factory-shell"
     >
       {canConfigureModels && (
-        <ModelSettingsDialog open={connectionsOpen} onOpenChange={setConnectionsOpen}
-          status={connections} loadError={connectionsError} onReload={refreshConnections}
+        <ModelSettingsDialog
+          open={connectionsOpen}
+          onOpenChange={setConnectionsOpen}
+          status={connections}
+          loadError={connectionsError}
+          onReload={refreshConnections}
           onSaved={(status) => {
             setConnections(status);
-            refreshConnections();
-          }} restoreFocus={() => {
+            setConnectionsError(null);
+          }}
+          restoreFocus={() => {
             const trigger = settingsTrigger.current;
             (trigger?.isConnected ? trigger : settingsButton.current)?.focus();
             settingsTrigger.current = null;
-          }} />
+          }}
+        />
       )}
-      <div key={selectedId ?? view} className="min-w-0">
+
+      <AlertDialog
+        open={pendingRecreate !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRecreate(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>覆盖当前正在编写的需求？</AlertDialogTitle>
+            <AlertDialogDescription>
+              「创建应用」输入框中已有未提交的需求草稿，继续将使用原任务需求替换当前内容。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPendingRecreate(null)}>保留当前草稿</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const nextReq = pendingRecreate;
+                setPendingRecreate(null);
+                if (nextReq !== null) applyRecreate(nextReq);
+              }}
+            >
+              确认覆盖
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <div ref={stageContentRef} key={activeRouteKey} className="min-w-0">
         {selectedId ? (
           !selectedCreation && (detail.loading || !detail.error) ? (
             <div
@@ -320,15 +493,22 @@ export function App() {
               onRefresh={refreshDetailAndList}
               onCancel={detail.cancel}
               client={auth.client}
+              canConfigureModels={canConfigureModels}
+              refineFeedback={currentRefineDraft.feedback}
+              refineBaseVersionId={currentRefineDraft.baseVersionId}
+              onRefineFeedbackChange={(value) => updateRefineDraft(selectedCreation.id, { feedback: value })}
+              onRefineBaseVersionChange={(versionId) =>
+                updateRefineDraft(selectedCreation.id, { baseVersionId: versionId })
+              }
               onRefine={handleRefine}
-              refining={refining}
-              refineError={refineError}
-              onRefineChange={() => setRefineError(null)}
-              onRecreate={(requirement) => {
-                setDraft(requirement);
-                setCreateError(null);
-                changeView('create');
-              }}
+              refining={refiningCreationId === selectedCreation.id}
+              refineError={currentRefineError}
+              onRefineChange={() =>
+                setRefineErrorState((current) =>
+                  current?.creationId === selectedCreation.id ? null : current
+                )
+              }
+              onRecreate={handleRecreate}
             />
           ) : (
             <div className="p-4">
@@ -342,7 +522,13 @@ export function App() {
         ) : view === 'create' ? (
           <section className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-8 sm:py-12">
             <header className="space-y-2">
-              <h1 className="text-page-title font-semibold">创建应用</h1>
+              <h1
+                data-view-heading
+                tabIndex={-1}
+                className="text-page-title font-semibold focus:outline-none"
+              >
+                创建应用
+              </h1>
               <p className="text-body text-muted-foreground">
                 描述使用场景和需要完成的操作。生成后，可以先试用再安装。
               </p>
@@ -352,13 +538,19 @@ export function App() {
                 <p className="text-control text-muted-foreground">
                   {!connections.settings ? '工作台尚未配置模型连接' : '生成服务暂未连接'}
                 </p>
-                <Button type="button" variant="outline" size="sm" aria-haspopup="dialog"
-                  onClick={(event) => openConnections(event.currentTarget)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-haspopup="dialog"
+                  onClick={(event) => openConnections(event.currentTarget)}
+                >
                   {connections.settings ? '查看连接' : '配置模型连接'}
                 </Button>
               </div>
             )}
             <RequirementComposer
+              ref={composerRef}
               value={draft}
               onChange={(value) => {
                 setDraft(value);
@@ -376,11 +568,17 @@ export function App() {
                   ['物资清单', '创建一个物资清单工具，支持新增、编辑、搜索和统计数量。'],
                   ['单位换算', '创建一个长度、面积、体积和流量单位换算工具。'],
                 ] as const).map(([label, requirement]) => (
-                  <Button key={label} type="button" variant="secondary" size="sm" onClick={() => {
-                    setDraft(requirement);
-                    setCreateError(null);
-                    document.getElementById('factory-requirement')?.focus();
-                  }}>
+                  <Button
+                    key={label}
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setDraft(requirement);
+                      setCreateError(null);
+                      composerRef.current?.focus();
+                    }}
+                  >
                     {label}
                   </Button>
                 ))}
@@ -390,7 +588,14 @@ export function App() {
         ) : (
           <section aria-labelledby="factory-my-apps-heading" className="mx-auto max-w-5xl space-y-5 p-4 sm:p-8">
             <header className="flex flex-wrap items-center justify-between gap-3">
-              <h1 id="factory-my-apps-heading" className="text-page-title font-semibold">我的应用</h1>
+              <h1
+                id="factory-my-apps-heading"
+                data-view-heading
+                tabIndex={-1}
+                className="text-page-title font-semibold focus:outline-none"
+              >
+                我的应用
+              </h1>
               <Button type="button" variant="outline" onClick={() => changeView('create')}>
                 <Sparkles aria-hidden="true" />
                 创建应用
@@ -399,9 +604,12 @@ export function App() {
             <CreationsList
               creations={list.creations}
               loading={list.loading}
+              loadingMore={list.loadingMore}
+              hasMore={list.hasMore}
               error={list.error}
               onSelect={selectCreation}
               onRefresh={() => void list.refresh()}
+              onLoadMore={() => void list.loadMore()}
               filter={creationFilter}
               onFilterChange={setCreationFilter}
             />

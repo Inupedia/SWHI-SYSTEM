@@ -88,7 +88,7 @@ export function FormField({
             {hint}
           </FieldDescription>
         ) : null}
-        {error || nativeError ? <FieldError id={errorId} role={error ? "alert" : undefined} className="app-view">{error ?? nativeError}</FieldError> : null}
+        {error || nativeError ? <FieldError id={errorId} role="alert" className="app-view">{error ?? nativeError}</FieldError> : null}
       </FieldContent>
     </Field>
   )

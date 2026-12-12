@@ -239,6 +239,30 @@ body [data-sonner-toaster][data-y-position="top"] {
   .app-dialog-fade[data-state] { animation: none; }
 }
 
+/* Mirror reduced-motion preference toggled in InupediaOS Settings / Control Center */
+html[data-reduce-motion="true"] .app-lift:hover,
+.swhi-reduce-motion .app-lift:hover {
+  translate: none;
+}
+html[data-reduce-motion="true"] .app-press:active,
+html[data-reduce-motion="true"] .app-press-row:active,
+html[data-reduce-motion="true"] .app-lift:active,
+.swhi-reduce-motion .app-press:active,
+.swhi-reduce-motion .app-press-row:active,
+.swhi-reduce-motion .app-lift:active {
+  scale: none;
+}
+html[data-reduce-motion="true"] .app-highlight,
+.swhi-reduce-motion .app-highlight {
+  animation: none;
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+html[data-reduce-motion="true"] .app-dialog-fade[data-state],
+.swhi-reduce-motion .app-dialog-fade[data-state] {
+  animation: none;
+}
+
 @media print {
   .app-scroll-feedback { display: none !important; }
   .app-view, .app-detail-view { animation: none !important; }

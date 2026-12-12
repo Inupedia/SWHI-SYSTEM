@@ -15,6 +15,20 @@ import {
 import type { Directory } from '../navigator/useFilesNavigation';
 import type { FileDestination } from './DestinationDialog';
 
+export function validateFileName(raw: string): string | null {
+  const name = raw.trim();
+  if (!name) return '请输入名称';
+  if (name.length > 200) return '名称不能超过 200 个字符';
+  if (name === '.' || name === '..' || /[/\\]/.test(name)) return '名称不能包含路径分隔符或为“.”/“..”';
+  return null;
+}
+
+export interface TransferResult {
+  completed: number;
+  failed: string[];
+  duplicateCount: number;
+}
+
 export interface FileClipboard {
   mode: 'copy' | 'move';
   items: FileNode[];
@@ -62,13 +76,44 @@ export function useFileOperations({
   const [archiveTask, setArchiveTask] = useState<ArchiveTaskState | null>(null);
   const [conflicts, setConflicts] = useState<ConflictState | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<FileNode[]>([]);
-  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState('');
-  const [renameTarget, setRenameTarget] = useState<FileNode | null>(null);
-  const [renameValue, setRenameValue] = useState('');
+  const [folderDialogOpen, setFolderDialogOpenState] = useState(false);
+  const [newFolderName, setNewFolderNameState] = useState('');
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderError, setFolderError] = useState('');
+  const [renameTarget, setRenameTargetState] = useState<FileNode | null>(null);
+  const [renameValue, setRenameValueState] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState('');
+  const [purgeBusy, setPurgeBusy] = useState(false);
   const [shareTarget, setShareTarget] = useState<FileNode | null>(null);
   const [localUploadTarget, setLocalUploadTarget] = useState<File[]>([]);
   const [syncingNas, setSyncingNas] = useState(false);
+
+  const setFolderDialogOpen = useCallback((open: boolean) => {
+    setFolderDialogOpenState(open);
+    if (!open) {
+      setNewFolderNameState('');
+      setFolderError('');
+    }
+  }, []);
+
+  const setNewFolderName = useCallback((value: string) => {
+    setNewFolderNameState(value);
+    setFolderError('');
+  }, []);
+
+  const setRenameTarget = useCallback((target: FileNode | null) => {
+    setRenameTargetState(target);
+    if (!target) {
+      setRenameValueState('');
+      setRenameError('');
+    }
+  }, []);
+
+  const setRenameValue = useCallback((value: string) => {
+    setRenameValueState(value);
+    setRenameError('');
+  }, []);
 
   const rememberFiles = useCallback((items: FileNode[], mode: FileClipboard['mode']) => {
     const transferable = items.filter((node) => node.capabilities.includes(mode));
@@ -80,13 +125,33 @@ export function useFileOperations({
   const transferFiles = useCallback(async (
     source: FileClipboard,
     destination: FileDestination,
-    policy: 'fail' | 'keepBoth' = 'fail'
-  ) => {
+    policy: 'fail' | 'keepBoth' = 'fail',
+    destinationPath?: string
+  ): Promise<TransferResult> => {
     const duplicate: FileNode[] = [];
     const failed: string[] = [];
     const moved = new Set<string>();
     let completed = 0;
     for (const node of source.items) {
+      if (source.mode === 'move') {
+        if (node.id === destination.parentId) {
+          failed.push(`${node.name}（不能移动到自身目录）`);
+          continue;
+        }
+        if (
+          node.locationId === destination.locationId &&
+          destinationPath &&
+          node.kind === 'folder' &&
+          destinationPath.startsWith(`${node.virtualPath}/`)
+        ) {
+          failed.push(`${node.name}（不能移动到子目录）`);
+          continue;
+        }
+        if (node.locationId === destination.locationId && node.parentId === destination.parentId) {
+          failed.push(`${node.name}（已在目标目录中）`);
+          continue;
+        }
+      }
       try {
         if (source.mode === 'copy') {
           await copyNode(node.id, destination, policy);
@@ -105,7 +170,8 @@ export function useFileOperations({
         if (err instanceof FileApiError && err.code === 'DUPLICATE_NAME' && policy === 'fail') {
           duplicate.push(node);
         } else {
-          failed.push(node.name);
+          const reason = err instanceof Error && err.message ? `（${err.message}）` : '';
+          failed.push(`${node.name}${reason}`);
         }
       }
     }
@@ -119,9 +185,17 @@ export function useFileOperations({
     }
     if (duplicate.length) setConflicts({ clipboard: { ...source, items: duplicate }, destination });
     if (completed || failed.length) {
-      notify(`已${source.mode === 'move' ? '移动' : '复制'} ${completed} 项${failed.length ? `，失败 ${failed.length} 项：${failed[0]}` : ''}`);
+      const actionText = source.mode === 'move' ? '移动' : '复制';
+      if (completed && failed.length) {
+        notify(`已${actionText} ${completed} 项，失败 ${failed.length} 项：${failed[0]}`);
+      } else if (completed) {
+        notify(`已${actionText} ${completed} 项`);
+      } else {
+        notify(`${actionText}失败：${failed[0]}${failed.length > 1 ? ` 等 ${failed.length} 项` : ''}`);
+      }
     }
     if (completed) await Promise.all([refreshNodes(), refreshLocations()]);
+    return { completed, failed, duplicateCount: duplicate.length };
   }, [notify, refreshLocations, refreshNodes, removeFromSelection]);
 
   const downloadFiles = useCallback((items: FileNode[]) => {
@@ -162,25 +236,45 @@ export function useFileOperations({
   const removeFiles = useCallback(async (items: FileNode[], permanent: boolean) => {
     const action = permanent ? 'purge' : 'trash';
     const eligible = items.filter((node) => node.capabilities.includes(action));
-    let removed = 0;
-    for (const node of eligible) {
-      try {
-        await deleteNode(node.id, permanent);
-        removed += 1;
-      } catch (err) {
-        notify(`${node.name}：${err instanceof Error ? err.message : '删除失败'}`);
+    if (!eligible.length) return;
+    if (permanent) setPurgeBusy(true);
+    const removedIds = new Set<string>();
+    const failed: string[] = [];
+    try {
+      for (const node of eligible) {
+        try {
+          await deleteNode(node.id, permanent);
+          removedIds.add(node.id);
+        } catch (err) {
+          failed.push(`${node.name}：${err instanceof Error ? err.message : '删除失败'}`);
+        }
       }
+      if (removedIds.size) {
+        removeFromSelection(removedIds);
+        if (failed.length) {
+          notify(`${permanent ? '已彻底删除' : '已移至回收站'} ${removedIds.size} 项，失败 ${failed.length} 项（${failed[0]}）`);
+        } else {
+          notify(`${permanent ? '已彻底删除' : '已移至回收站'} ${removedIds.size} 项`);
+        }
+        await Promise.all([refreshNodes(), refreshLocations()]);
+      } else if (failed.length) {
+        notify(`${failed[0]}${failed.length > 1 ? ` 等 ${failed.length} 项失败` : ''}`);
+      }
+    } finally {
+      if (permanent) setPurgeBusy(false);
     }
-    if (removed) {
-      notify(`${permanent ? '已彻底删除' : '已移至回收站'} ${removed} 项`);
-      setSelectedId(null);
-      await Promise.all([refreshNodes(), refreshLocations()]);
-    }
-  }, [notify, refreshLocations, refreshNodes, setSelectedId]);
+  }, [notify, refreshLocations, refreshNodes, removeFromSelection]);
 
   const handleCreateFolderSubmit = useCallback(async (e: FormEvent) => {
     e.preventDefault();
-    if (!newFolderName.trim() || section.kind !== 'location') return;
+    if (folderBusy || section.kind !== 'location') return;
+    const validationError = validateFileName(newFolderName);
+    if (validationError) {
+      setFolderError(validationError);
+      return;
+    }
+    setFolderBusy(true);
+    setFolderError('');
     try {
       await createFolder({
         locationId: section.locationId,
@@ -188,47 +282,91 @@ export function useFileOperations({
         name: newFolderName.trim(),
       });
       setFolderDialogOpen(false);
-      setNewFolderName('');
       notify('文件夹已创建');
       await Promise.all([refreshNodes(), refreshLocations()]);
     } catch (err) {
-      notify(err instanceof Error ? err.message : '新建文件夹失败');
+      setFolderError(err instanceof Error ? err.message : '新建文件夹失败');
+    } finally {
+      setFolderBusy(false);
     }
-  }, [newFolderName, notify, parentId, refreshLocations, refreshNodes, section]);
+  }, [folderBusy, newFolderName, notify, parentId, refreshLocations, refreshNodes, section, setFolderDialogOpen]);
 
   const handleRenameSubmit = useCallback(async (e: FormEvent) => {
     e.preventDefault();
-    if (!renameTarget || !renameValue.trim()) return;
-    try {
-      await patchNode(renameTarget.id, { name: renameValue.trim() });
+    if (renameBusy || !renameTarget) return;
+    const validationError = validateFileName(renameValue);
+    if (validationError) {
+      setRenameError(validationError);
+      return;
+    }
+    const trimmed = renameValue.trim();
+    if (trimmed === renameTarget.name) {
       setRenameTarget(null);
-      setRenameValue('');
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError('');
+    try {
+      await patchNode(renameTarget.id, { name: trimmed });
+      setRenameTarget(null);
       notify('重命名成功');
       await refreshNodes();
     } catch (err) {
-      notify(err instanceof Error ? err.message : '重命名失败');
+      setRenameError(err instanceof Error ? err.message : '重命名失败');
+    } finally {
+      setRenameBusy(false);
     }
-  }, [notify, refreshNodes, renameTarget, renameValue]);
+  }, [notify, refreshNodes, renameBusy, renameTarget, renameValue, setRenameTarget]);
 
   const handleToggleFavorite = useCallback(async (node: FileNode) => {
     try {
       await patchNode(node.id, { isFavorite: !node.isFavorite });
+      if (node.isFavorite && section.kind === 'smart' && section.view === 'favorites') {
+        removeFromSelection(new Set([node.id]));
+      }
       notify(node.isFavorite ? '已取消收藏' : '已加入收藏');
       await refreshNodes();
     } catch (err) {
       notify(err instanceof Error ? err.message : '操作失败');
     }
-  }, [notify, refreshNodes]);
+  }, [notify, refreshNodes, removeFromSelection, section]);
 
   const handleRestore = useCallback(async (node: FileNode) => {
     try {
       await restoreNode(node.id);
+      removeFromSelection(new Set([node.id]));
       notify(`已恢复「${node.name}」`);
       await Promise.all([refreshNodes(), refreshLocations()]);
     } catch (err) {
       notify(err instanceof Error ? err.message : '恢复失败');
     }
-  }, [notify, refreshLocations, refreshNodes]);
+  }, [notify, refreshLocations, refreshNodes, removeFromSelection]);
+
+  const handleRestoreMany = useCallback(async (items: FileNode[]) => {
+    const eligible = items.filter((node) => node.capabilities.includes('restore'));
+    if (!eligible.length) return;
+    const restoredIds = new Set<string>();
+    const failed: string[] = [];
+    for (const node of eligible) {
+      try {
+        await restoreNode(node.id);
+        restoredIds.add(node.id);
+      } catch (err) {
+        failed.push(`${node.name}：${err instanceof Error ? err.message : '恢复失败'}`);
+      }
+    }
+    if (restoredIds.size) {
+      removeFromSelection(restoredIds);
+      notify(
+        failed.length
+          ? `已恢复 ${restoredIds.size} 项，失败 ${failed.length} 项（${failed[0]}）`
+          : `已恢复 ${restoredIds.size} 项`
+      );
+      await Promise.all([refreshNodes(), refreshLocations()]);
+    } else if (failed.length) {
+      notify(`${failed[0]}${failed.length > 1 ? ` 等 ${failed.length} 项失败` : ''}`);
+    }
+  }, [notify, refreshLocations, refreshNodes, removeFromSelection]);
 
   const handleSyncNas = useCallback(async (locationId: string) => {
     setSyncingNas(true);
@@ -245,22 +383,33 @@ export function useFileOperations({
 
   const handleBatchRename = useCallback(async (items: { node: FileNode; newName: string }[]) => {
     let renamed = 0;
+    const failed: string[] = [];
     for (const { node, newName } of items) {
       try {
         await patchNode(node.id, { name: newName });
         renamed += 1;
       } catch (error) {
-        notify(`${node.name}：${error instanceof Error ? error.message : '重命名失败'}`);
+        failed.push(`${node.name}：${error instanceof Error ? error.message : '重命名失败'}`);
       }
     }
-    if (renamed) notify(`已重命名 ${renamed} 项`);
+    if (renamed && failed.length) {
+      notify(`已重命名 ${renamed} 项，失败 ${failed.length} 项（${failed[0]}）`);
+    } else if (renamed) {
+      notify(`已重命名 ${renamed} 项`);
+    } else if (failed.length) {
+      notify(`${failed[0]}${failed.length > 1 ? ` 等 ${failed.length} 项失败` : ''}`);
+    }
     await refreshNodes();
   }, [notify, refreshNodes]);
 
   const startRename = useCallback((node: FileNode) => {
-    setRenameTarget(node);
-    setRenameValue(node.name);
+    setRenameError('');
+    setRenameTargetState(node);
+    setRenameValueState(node.name);
   }, []);
+
+  // Keep unused setSelectedId referenced cleanly if caller relies on external clear
+  void setSelectedId;
 
   const hasOpenOperationDialog = Boolean(
     folderDialogOpen || renameTarget || shareTarget || moveTarget.length ||
@@ -279,14 +428,19 @@ export function useFileOperations({
     setConflicts,
     purgeTarget,
     setPurgeTarget,
+    purgeBusy,
     folderDialogOpen,
     setFolderDialogOpen,
     newFolderName,
     setNewFolderName,
+    folderBusy,
+    folderError,
     renameTarget,
     setRenameTarget,
     renameValue,
     setRenameValue,
+    renameBusy,
+    renameError,
     shareTarget,
     setShareTarget,
     localUploadTarget,
@@ -303,6 +457,7 @@ export function useFileOperations({
     handleRenameSubmit,
     handleToggleFavorite,
     handleRestore,
+    handleRestoreMany,
     handleSyncNas,
     handleBatchRename,
     startRename,

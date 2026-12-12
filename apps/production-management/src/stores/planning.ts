@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { ServiceError } from '../services/production'
+import { mockDatabase, ServiceError } from '../services/production'
 import {
   persistPlanning,
   planningService,
@@ -47,13 +47,33 @@ function replaceStageData(data: PlanningData | null, plan: PlanVersion): Plannin
   }
 }
 
+function syncProductionPlanning(data: PlanningData) {
+  useProduction.setState((state) =>
+    state.data
+      ? {
+          data: {
+            ...state.data,
+            planVersions: structuredClone(data.versions),
+            planNodes: structuredClone(data.nodes),
+            todos: structuredClone(mockDatabase.todos),
+          },
+        }
+      : {},
+  )
+}
+
 export const usePlanning = create<State>((set) => {
   let loadVersion = 0
   const run = async (command: () => PlanVersion) => {
     try {
       const plan = command()
       persistPlanning()
-      set((state) => ({ data: replaceStageData(state.data, plan) }))
+      let nextData: PlanningData | null = null
+      set((state) => {
+        nextData = replaceStageData(state.data, plan)
+        return { data: nextData }
+      })
+      if (nextData) syncProductionPlanning(nextData)
       return plan
     } catch (error) {
       const serviceError = asServiceError(error)
@@ -70,20 +90,28 @@ export const usePlanning = create<State>((set) => {
       set({ loading: true, error: null })
       try {
         const data = await planningService.listAll(scenario)
-        if (version === loadVersion) set({ data, loading: false })
+        if (version === loadVersion) {
+          set({ data, loading: false })
+          syncProductionPlanning(data)
+        }
       } catch (error) {
         if (version === loadVersion) set({ error: asServiceError(error), loading: false })
       }
     },
     createDraft(projectId, stageId, actorId) {
-        try {
+      try {
         const plan = planningService.createDraft(projectId, stageId, actorId)
         persistPlanning()
-        set((state) => ({ data: replaceStageData(state.data, plan) }))
+        let nextData: PlanningData | null = null
+        set((state) => {
+          nextData = replaceStageData(state.data, plan)
+          return { data: nextData }
+        })
+        if (nextData) syncProductionPlanning(nextData)
         return Promise.resolve(plan)
       } catch (error) {
         const serviceError = asServiceError(error)
-          return Promise.reject(serviceError)
+        return Promise.reject(serviceError)
       }
     },
     saveDraft(planId, input, actorId, revision) {

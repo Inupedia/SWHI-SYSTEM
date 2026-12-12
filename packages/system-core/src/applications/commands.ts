@@ -166,15 +166,17 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
               status: wasUnloaded ? 'loading' : existingWin.status,
             };
 
+            const overlayChanged = state.activeOverlay !== 'none';
             store.setState({
               windows: { ...state.windows, [updatedWin.id]: updatedWin },
               focusedWindowId: updatedWin.id,
               nextZIndex: zIndex,
-              activeOverlay:
-                state.activeOverlay === 'launchpad' || state.activeOverlay === 'spotlight'
-                  ? 'none'
-                  : state.activeOverlay,
+              activeOverlay: 'none',
             });
+
+            if (overlayChanged) {
+              events.emit('overlay.changed', { overlay: 'none' });
+            }
 
             if (existingWin.mode === 'minimized') {
               events.emit('window.restored', { windowId: updatedWin.id });
@@ -216,16 +218,18 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         requestedBounds: launchOpts?.bounds,
       });
 
+      const overlayChanged = state.activeOverlay !== 'none';
       store.setState({
         instances: { ...state.instances, [instanceId]: newInstance },
         windows: { ...state.windows, [windowId]: newWindow },
         focusedWindowId: windowId,
         nextZIndex: zIndex,
-        activeOverlay:
-          state.activeOverlay === 'launchpad' || state.activeOverlay === 'spotlight'
-            ? 'none'
-            : state.activeOverlay,
+        activeOverlay: 'none',
       });
+
+      if (overlayChanged) {
+        events.emit('overlay.changed', { overlay: 'none' });
+      }
 
       events.emit('app.starting', { appId, instanceId, windowId });
       events.emit('window.created', { windowId, appId, instanceId });
@@ -352,6 +356,11 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
           ? state.activeContext
           : null;
 
+      const nextWindowCommands = { ...state.windowCommands };
+      for (const win of closed) {
+        delete nextWindowCommands[win.id];
+      }
+
       const transientApps = { ...(state.transientApps ?? {}) };
       const stillOpen = Object.values(nextWindows).some((w) => w.appId === inst.appId);
       if (!stillOpen) delete transientApps[inst.appId];
@@ -361,6 +370,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         windows: nextWindows,
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
+        windowCommands: nextWindowCommands,
         transientApps,
       });
 

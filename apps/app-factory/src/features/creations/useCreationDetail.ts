@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JobEvent } from '@swhi/app-factory-contracts';
 import {
   cancelJob,
+  FactoryApiError,
   fetchCreation,
   fetchJob,
-  fetchJobEvents,
+  fetchJobEventsToTail,
   isAbortError,
   newIdempotencyKey,
   toFactoryError,
@@ -14,6 +15,8 @@ import {
 import { isActiveJobStatus } from './status';
 
 const POLL_INTERVAL_MS = 1500;
+const MAX_POLL_BACKOFF_MS = 10_000;
+const MAX_STORED_EVENTS = 500;
 
 export interface CreationDetailController {
   creation: FactoryCreationDetail | null;
@@ -38,13 +41,18 @@ function mergeEvents(previous: JobEvent[], incoming: JobEvent[]): JobEvent[] {
     }
   }
   merged.sort((left, right) => left.seq - right.seq);
-  return merged.slice(-200);
+  return merged.slice(-MAX_STORED_EVENTS);
+}
+
+function isNonRecoverablePollError(error: unknown): boolean {
+  return error instanceof FactoryApiError && [400, 403, 404].includes(error.status);
 }
 
 /**
  * Loads one creation and its current job. While the job is queued, running or
- * cancelling it polls every 1.5s, refreshes the creation, and pulls event pages
- * with an `after` cursor. A `resyncRequired` page restarts the cursor at zero.
+ * cancelling it polls with backoff, paginates event pages to the tail using an
+ * `after` cursor, and commits a final creation + job + events snapshot on
+ * terminal transitions without aborting mid-flight polls on active status shifts.
  */
 export function useCreationDetail(
   creationId: string | null,
@@ -56,13 +64,14 @@ export function useCreationDetail(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [pollError, setPollError] = useState<Error | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [cancellingJobId, setCancellingJobId] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<Error | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const cursorRef = useRef(0);
   const loadedIdRef = useRef<string | null>(null);
   const activeCreationRef = useRef<string | null>(null);
+  const cancelKeyRef = useRef<{ jobId: string; key: string } | null>(null);
 
   useEffect(() => {
     activeCreationRef.current = creationId;
@@ -78,7 +87,7 @@ export function useCreationDetail(
       setError(null);
       setPollError(null);
       setCancelError(null);
-      setCancelling(false);
+      setCancellingJobId(null);
       cursorRef.current = 0;
       return;
     }
@@ -91,7 +100,7 @@ export function useCreationDetail(
       setJob(null);
       setEvents([]);
       setCancelError(null);
-      setCancelling(false);
+      setCancellingJobId(null);
       cursorRef.current = 0;
     }
     setLoading(true);
@@ -100,22 +109,24 @@ export function useCreationDetail(
     const load = async () => {
       const detail = await fetchCreation(creationId, controller.signal);
       if (disposed) return;
-      setCreation(detail);
 
-      const jobId = detail.activeJob?.id ?? detail.latestJob?.id ?? null;
-      if (!jobId) {
+      const targetJobId = detail.activeJob?.id ?? detail.latestJob?.id ?? null;
+      if (!targetJobId) {
+        setCreation(detail);
         setJob(null);
         setEvents([]);
         cursorRef.current = 0;
+        setPollError(null);
         return;
       }
       const [snapshot, page] = await Promise.all([
-        fetchJob(jobId, controller.signal),
-        fetchJobEvents(jobId, 0, controller.signal),
+        fetchJob(targetJobId, controller.signal),
+        fetchJobEventsToTail(targetJobId, 0, controller.signal),
       ]);
       if (disposed) return;
+      setCreation(detail);
       setJob(snapshot);
-      setEvents(page.events);
+      setEvents(page.events.slice(-MAX_STORED_EVENTS));
       cursorRef.current = page.nextAfter;
       setPollError(null);
     };
@@ -135,93 +146,136 @@ export function useCreationDetail(
   }, [creationId, enabled, reloadKey]);
 
   const jobId = job?.id ?? null;
-  const jobStatus = job?.status ?? null;
+  const jobActive = isActiveJobStatus(job?.status ?? null);
 
   useEffect(() => {
-    if (!enabled || !creationId || !jobId || !isActiveJobStatus(jobStatus)) return;
+    if (!enabled || !creationId || !jobId || !jobActive) return;
 
     let stopped = false;
     let inFlight = false;
+    let timer: number | null = null;
+    let consecutiveErrors = 0;
     const controller = new AbortController();
+
+    const schedule = (delayMs: number) => {
+      if (stopped) return;
+      timer = window.setTimeout(() => {
+        void poll();
+      }, delayMs);
+    };
 
     const poll = async () => {
       if (stopped || inFlight) return;
       inFlight = true;
       try {
+        const snapshot = await fetchJob(jobId, controller.signal);
+        if (stopped) return;
+
+        let eventPage = await fetchJobEventsToTail(snapshot.id, cursorRef.current, controller.signal);
+        if (stopped) return;
+        let replaceEvents = false;
+        if (eventPage.resyncRequired) {
+          eventPage = await fetchJobEventsToTail(snapshot.id, 0, controller.signal);
+          if (stopped) return;
+          replaceEvents = true;
+        }
+
+        // Fetch creation after job snapshot so terminal state & newly approved versions stay consistent.
         const detail = await fetchCreation(creationId, controller.signal);
         if (stopped) return;
-        setCreation(detail);
 
-        const nextJobId = detail.activeJob?.id ?? detail.latestJob?.id ?? jobId;
-        const snapshot = await fetchJob(nextJobId, controller.signal);
-        if (stopped) return;
-        setJob(snapshot);
-        if (snapshot.id !== jobId) {
-          cursorRef.current = 0;
-          setEvents([]);
-        }
-
-        const page = await fetchJobEvents(snapshot.id, cursorRef.current, controller.signal);
-        if (stopped) return;
-        if (page.resyncRequired) {
-          const fullPage = await fetchJobEvents(snapshot.id, 0, controller.signal);
+        const latestJobId = detail.activeJob?.id ?? detail.latestJob?.id ?? snapshot.id;
+        if (latestJobId !== snapshot.id) {
+          const [nextSnapshot, nextEvents] = await Promise.all([
+            fetchJob(latestJobId, controller.signal),
+            fetchJobEventsToTail(latestJobId, 0, controller.signal),
+          ]);
           if (stopped) return;
-          setEvents(fullPage.events);
-          cursorRef.current = fullPage.nextAfter;
-        } else if (page.events.length > 0) {
-          setEvents((previous) => mergeEvents(previous, page.events));
-          cursorRef.current = page.nextAfter;
+          setCreation(detail);
+          setJob(nextSnapshot);
+          setEvents(nextEvents.events.slice(-MAX_STORED_EVENTS));
+          cursorRef.current = nextEvents.nextAfter;
+          setPollError(null);
+          consecutiveErrors = 0;
+          if (isActiveJobStatus(nextSnapshot.status)) schedule(POLL_INTERVAL_MS);
+          return;
         }
+
+        setCreation(detail);
+        setJob(snapshot);
+        if (replaceEvents) {
+          setEvents(eventPage.events.slice(-MAX_STORED_EVENTS));
+        } else if (eventPage.events.length > 0) {
+          setEvents((previous) => mergeEvents(previous, eventPage.events));
+        }
+        cursorRef.current = Math.max(cursorRef.current, eventPage.nextAfter);
         setPollError(null);
+        consecutiveErrors = 0;
+
+        if (isActiveJobStatus(snapshot.status)) {
+          schedule(POLL_INTERVAL_MS);
+        }
       } catch (caught) {
-        if (!stopped && !isAbortError(caught)) setPollError(toFactoryError(caught));
+        if (!stopped && !isAbortError(caught)) {
+          const err = toFactoryError(caught);
+          setPollError(err);
+          if (isNonRecoverablePollError(caught)) {
+            return;
+          }
+          consecutiveErrors += 1;
+          const delay = Math.min(
+            MAX_POLL_BACKOFF_MS,
+            POLL_INTERVAL_MS * Math.pow(2, Math.min(consecutiveErrors, 3))
+          );
+          schedule(delay);
+        }
       } finally {
         inFlight = false;
       }
     };
 
-    const timer = window.setInterval(() => {
-      void poll();
-    }, POLL_INTERVAL_MS);
+    schedule(POLL_INTERVAL_MS);
 
     return () => {
       stopped = true;
       controller.abort();
-      window.clearInterval(timer);
+      if (timer !== null) window.clearTimeout(timer);
     };
-  }, [creationId, enabled, jobId, jobStatus]);
+  }, [creationId, enabled, jobId, jobActive]);
 
   const refresh = useCallback(() => {
     setReloadKey((current) => current + 1);
   }, []);
 
+  const cancelling = Boolean(jobId && cancellingJobId === jobId);
+
   const cancel = useCallback(() => {
-    if (!creationId || !jobId || cancelling) return;
-    setCancelling(true);
+    if (!creationId || !jobId || cancellingJobId === jobId) return;
+    setCancellingJobId(jobId);
     setCancelError(null);
+    const key =
+      cancelKeyRef.current?.jobId === jobId ? cancelKeyRef.current.key : newIdempotencyKey();
+    cancelKeyRef.current = { jobId, key };
+
     void (async () => {
       try {
-        await cancelJob(jobId, newIdempotencyKey());
+        await cancelJob(jobId, key);
+        cancelKeyRef.current = null;
         if (activeCreationRef.current !== creationId) return;
-        try {
-          const snapshot = await fetchJob(jobId);
-          if (activeCreationRef.current === creationId) setJob(snapshot);
-        } catch {
-          // Polling will pick up the cancelling state.
-        }
-        try {
-          const detail = await fetchCreation(creationId);
-          if (activeCreationRef.current === creationId) setCreation(detail);
-        } catch {
-          // Polling will pick up the refreshed creation.
-        }
+        const [snapshot, detail] = await Promise.all([
+          fetchJob(jobId).catch(() => null),
+          fetchCreation(creationId).catch(() => null),
+        ]);
+        if (activeCreationRef.current !== creationId) return;
+        if (snapshot) setJob(snapshot);
+        if (detail) setCreation(detail);
       } catch (caught) {
         if (activeCreationRef.current === creationId) setCancelError(toFactoryError(caught));
       } finally {
-        setCancelling(false);
+        setCancellingJobId((current) => (current === jobId ? null : current));
       }
     })();
-  }, [cancelling, creationId, jobId]);
+  }, [cancellingJobId, creationId, jobId]);
 
   return {
     creation,

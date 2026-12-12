@@ -12,7 +12,7 @@ export function EngineeringViewer({ kind, target, compact, onFrame }: {
   onFrame?: PreviewFrame;
 }) {
   const Viewer = kind === 'cad' ? CadViewer : BimViewer;
-  return <Suspense fallback={<p role="status" className="p-5 text-muted-foreground">正在加载工程查看器…</p>}>
+  return <Suspense fallback={<p role="status" className="flex min-h-0 flex-1 items-center justify-center p-5 text-control text-muted-foreground">正在加载工程查看器…</p>}>
     <Viewer key={target.id} target={target} compact={compact} onFrame={onFrame} />
   </Suspense>;
 }

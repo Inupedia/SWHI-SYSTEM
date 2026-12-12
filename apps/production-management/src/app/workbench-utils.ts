@@ -246,7 +246,7 @@ export function listHandledWorkbenchRecords(data: Database, actorId: string): Ha
   for (const record of data.closeouts) for (const event of record.events) add({
     id: event.id, subjectId: record.id, actorId: event.actorId, title: '项目收尾与重开',
     role: '收尾办理', action: event.action, handledAt: event.createdAt,
-    route: `/projects/${record.projectId}/stages/${record.stageId ?? data.projects.find((item) => item.id === record.projectId)?.currentStageId}/closeout?tab=closeout&record=${record.id}`,
+    route: `/projects/${record.projectId}/stages/${record.stageId ?? data.projects.find((item) => item.id === record.projectId)?.currentStageId}/closeout?tab=closing&record=${record.id}`,
     projectId: record.projectId, ...(record.stageId ? { stageId: record.stageId } : {}),
   })
 

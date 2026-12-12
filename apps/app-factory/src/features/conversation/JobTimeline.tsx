@@ -1,10 +1,9 @@
-import { useState } from 'react';
-import type { JobEvent } from '@swhi/app-factory-contracts';
+import { useRef, useState } from 'react';
+import type { JobEvent, ResumeJobRequest } from '@swhi/app-factory-contracts';
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Button,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -13,10 +12,18 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Button,
+  Checkbox,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Input,
+  Label,
   Progress,
+  ScrollArea,
   Spinner,
 } from '@swhi/system-ui';
-import { AlertTriangle, Check, Circle, XCircle } from '@swhi/system-ui/icons';
+import { AlertTriangle, Check, ChevronDown, Circle, Clock, XCircle } from '@swhi/system-ui/icons';
 import { resumeJob, type FactoryJobSnapshot } from '../../api';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import {
@@ -31,7 +38,15 @@ import {
 
 function failureTone(kind: string, resumable: boolean): 'destructive' | 'warning' | 'info' {
   if (kind === 'cancelled') return 'info';
-  if (resumable || kind === 'provider' || kind === 'timeout' || kind === 'budget') return 'warning';
+  if (
+    resumable ||
+    kind === 'provider' ||
+    kind === 'timeout' ||
+    kind === 'budget' ||
+    kind === 'migration'
+  ) {
+    return 'warning';
+  }
   return 'destructive';
 }
 
@@ -42,6 +57,7 @@ export function JobTimeline({
   cancelError,
   onCancel,
   onResume,
+  canConfigureModels = false,
 }: {
   job: FactoryJobSnapshot;
   events: JobEvent[];
@@ -49,18 +65,25 @@ export function JobTimeline({
   cancelError: unknown | null;
   onCancel: () => void;
   onResume: () => void;
+  canConfigureModels?: boolean;
 }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const failure = jobFailureAdvice(job, events);
   const [resuming, setResuming] = useState(false);
   const [resumeError, setResumeError] = useState<unknown>(null);
+  const [extraModelCalls, setExtraModelCalls] = useState('20');
+  const [extraTokens, setExtraTokens] = useState('200000');
+  const [allowMigration, setAllowMigration] = useState(false);
+  const resumingRef = useRef(false);
+
   const newestEvents = [...events].reverse();
   const startedStage = newestEvents.find((event) => event.type === 'stage.started' && event.stage)?.stage;
   const stage = job.status === 'blocked' ? startedStage ?? job.stage : job.progress?.stage ?? job.stage;
   const stageIndex = JOB_STAGES.indexOf(stage);
   const active = isActiveJobStatus(job.status);
   const cancelBusy = cancelling || job.status === 'cancelling';
-  const recentEvents = newestEvents.slice(0, 30);
+  const recentEvents = newestEvents.slice(0, 50);
   const acceptance = newestEvents.find((event) =>
     event.type === 'test.completed' && typeof event.payload.acceptanceTotal === 'number'
   )?.payload;
@@ -71,18 +94,43 @@ export function JobTimeline({
       ? Math.round((acceptancePassed / acceptanceTotal) * 100)
       : null;
   const isReworking = active && newestEvents.some((event) => event.type === 'job.rework');
+  const errorCode = job.error?.code;
+  const needsBudgetApproval = job.status === 'blocked' && errorCode === 'budget_exhausted';
+  const needsMigrationApproval = job.status === 'blocked' && errorCode === 'model_migration_required';
 
-  async function resume() {
+  async function resume(options?: ResumeJobRequest) {
+    if (resumingRef.current) return;
+    resumingRef.current = true;
     setResumeError(null);
     setResuming(true);
     try {
-      await resumeJob(job.id);
+      await resumeJob(job.id, options);
       onResume();
     } catch (error) {
       setResumeError(error);
     } finally {
+      resumingRef.current = false;
       setResuming(false);
     }
+  }
+
+  function handleResumeClick() {
+    if (needsBudgetApproval) {
+      const parsedCalls = Math.floor(Number(extraModelCalls));
+      const parsedTokens = Math.floor(Number(extraTokens));
+      const approvedAdditionalBudget: NonNullable<ResumeJobRequest['approvedAdditionalBudget']> = {};
+      if (Number.isFinite(parsedCalls) && parsedCalls > 0) approvedAdditionalBudget.modelCalls = parsedCalls;
+      if (Number.isFinite(parsedTokens) && parsedTokens > 0) approvedAdditionalBudget.tokens = parsedTokens;
+      void resume(
+        Object.keys(approvedAdditionalBudget).length > 0 ? { approvedAdditionalBudget } : undefined
+      );
+      return;
+    }
+    if (needsMigrationApproval) {
+      void resume({ allowProviderMigration: true });
+      return;
+    }
+    void resume();
   }
 
   return (
@@ -141,8 +189,15 @@ export function JobTimeline({
           const current = index === stageIndex;
           const failedHere = current && job.status === 'failed';
           const pausedHere = current && job.status === 'blocked';
+          const cancelledHere = current && job.status === 'cancelled';
+          const queuedHere = current && job.status === 'queued';
+          const runningHere = current && (job.status === 'running' || job.status === 'cancelling');
           return (
-            <li key={stageKey} className="min-w-0">
+            <li
+              key={stageKey}
+              className="min-w-0"
+              aria-current={current && active ? 'step' : undefined}
+            >
               <div
                 className={[
                   'flex min-h-10 items-center gap-2 rounded-lg border px-2.5 text-control',
@@ -152,27 +207,41 @@ export function JobTimeline({
                       ? 'border-danger/25 bg-danger-soft text-danger'
                       : pausedHere
                         ? 'border-warning/25 bg-warning-soft text-warning'
-                        : current
-                          ? 'border-primary/25 bg-accent text-accent-foreground'
-                          : 'border-border bg-surface-secondary text-muted-foreground',
+                        : cancelledHere
+                          ? 'border-border bg-muted/60 text-muted-foreground'
+                          : current
+                            ? 'border-primary/25 bg-accent text-accent-foreground'
+                            : 'border-border bg-surface-secondary text-muted-foreground',
                 ].join(' ')}
               >
                 {completed ? (
                   <Check size={14} aria-hidden="true" />
-                ) : failedHere ? (
+                ) : failedHere || cancelledHere ? (
                   <XCircle size={14} aria-hidden="true" />
-                ) : current ? (
-                  job.status === 'running' ? (
-                    <Spinner aria-hidden="true" className="size-3.5" />
-                  ) : (
-                    <Circle size={10} aria-hidden="true" />
-                  )
+                ) : pausedHere ? (
+                  <AlertTriangle size={14} aria-hidden="true" />
+                ) : runningHere ? (
+                  <Spinner aria-hidden="true" className="size-3.5" />
+                ) : queuedHere ? (
+                  <Clock size={14} aria-hidden="true" />
                 ) : (
                   <Circle size={10} aria-hidden="true" />
                 )}
                 <span className="truncate">{STAGE_LABELS[stageKey]}</span>
                 <span className="sr-only">
-                  {completed ? '已完成' : failedHere ? '失败' : pausedHere ? '已暂停' : current && active ? '进行中' : current && job.status === 'cancelled' ? '已取消' : '未开始'}
+                  {completed
+                    ? '已完成'
+                    : failedHere
+                      ? '失败'
+                      : pausedHere
+                        ? '已暂停'
+                        : cancelledHere
+                          ? '已取消'
+                          : queuedHere
+                            ? '排队中'
+                            : runningHere
+                              ? '进行中'
+                              : '未开始'}
                 </span>
               </div>
             </li>
@@ -188,18 +257,103 @@ export function JobTimeline({
 
       {failure && (
         <Alert variant={failureTone(failure.kind, job.status === 'blocked' && failure.retryable)}>
-          <AlertTriangle aria-hidden="true" />
-          <AlertTitle>
-            {failure.title}
-          </AlertTitle>
-          <AlertDescription>
+          <AlertTriangle className="size-4" aria-hidden="true" />
+          <AlertTitle>{failure.title}</AlertTitle>
+          <AlertDescription className="space-y-2">
             <p className="factory-text">{failure.detail}</p>
-            <p className="mt-1">{failure.nextStep}</p>
+            <p>{failure.nextStep}</p>
             {job.status === 'blocked' && failure.retryable && (
-              <Button type="button" variant="outline" size="sm" className="mt-2"
-                disabled={resuming} onClick={() => void resume()}>
-                {resuming ? '正在恢复…' : '继续任务'}
-              </Button>
+              needsBudgetApproval ? (
+                canConfigureModels ? (
+                  <div className="space-y-2 pt-1">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label htmlFor={`resume-calls-${job.id}`} className="text-supporting">
+                          追加模型调用次数
+                        </Label>
+                        <Input
+                          id={`resume-calls-${job.id}`}
+                          type="number"
+                          min={0}
+                          max={10000}
+                          value={extraModelCalls}
+                          disabled={resuming}
+                          onChange={(event) => setExtraModelCalls(event.target.value)}
+                          className="h-9 bg-background text-control tabular-nums"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`resume-tokens-${job.id}`} className="text-supporting">
+                          追加 Token 配额
+                        </Label>
+                        <Input
+                          id={`resume-tokens-${job.id}`}
+                          type="number"
+                          min={0}
+                          max={500000000}
+                          step={50000}
+                          value={extraTokens}
+                          disabled={resuming}
+                          onChange={(event) => setExtraTokens(event.target.value)}
+                          className="h-9 bg-background text-control tabular-nums"
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={resuming}
+                      onClick={handleResumeClick}
+                    >
+                      {resuming ? <Spinner aria-hidden="true" /> : null}
+                      {resuming ? '正在恢复…' : '批准配额并继续任务'}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-supporting text-muted-foreground">
+                    当前账号无配额审批权限，请联系平台管理员在管理后台批准额外配额后继续。
+                  </p>
+                )
+              ) : needsMigrationApproval ? (
+                canConfigureModels ? (
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2 text-control">
+                      <Checkbox
+                        checked={allowMigration}
+                        disabled={resuming}
+                        onCheckedChange={(checked) => setAllowMigration(checked === true)}
+                      />
+                      <span>允许切换至当前已配置的模型服务商继续执行</span>
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={resuming || !allowMigration}
+                      onClick={handleResumeClick}
+                    >
+                      {resuming ? <Spinner aria-hidden="true" /> : null}
+                      {resuming ? '正在恢复…' : '确认迁移并继续任务'}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-supporting text-muted-foreground">
+                    模型服务商已变更，请联系平台管理员确认迁移后继续任务。
+                  </p>
+                )
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={resuming}
+                  onClick={handleResumeClick}
+                >
+                  {resuming ? <Spinner aria-hidden="true" /> : null}
+                  {resuming ? '正在恢复…' : '继续任务'}
+                </Button>
+              )
             )}
           </AlertDescription>
         </Alert>
@@ -210,39 +364,71 @@ export function JobTimeline({
         <ErrorNotice
           title="取消请求未完成"
           error={cancelError}
-          onRetry={cancelBusy ? undefined : () => setConfirmCancel(true)}
-          retryLabel="重新取消"
+          onRetry={cancelBusy ? undefined : onCancel}
+          retryLabel="重试取消"
         />
       ) : null}
 
-      <details className="space-y-2">
-        <summary className="cursor-pointer text-control font-medium">查看工程详情</summary>
-        <p className="text-supporting text-muted-foreground">
-          第 {job.attempt} 次执行 · {job.kind === 'create' ? '创建' : '修改'}
-          {job.error?.code ? ` · ${job.error.code}` : ''}
-          {` · 模型调用 ${job.usage.modelCalls.toLocaleString()} 次 · Token ${(job.usage.totalTokens ?? job.usage.inputTokens + job.usage.outputTokens).toLocaleString()}`}
-        </p>
+      <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen} className="space-y-2">
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="group h-8 px-2 text-control font-medium text-foreground"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 transition-transform group-data-[state=open]:rotate-180"
+            />
+            查看工程详情
+            {events.length > 0 && (
+              <span className="tabular-nums text-supporting font-normal text-muted-foreground">
+                （{events.length} 条事件）
+              </span>
+            )}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-2.5 pl-1">
+          <p className="text-supporting text-muted-foreground">
+            第 {job.attempt} 次执行 · {job.kind === 'create' ? '创建' : '修改'}
+            {job.error?.code ? ` · ${job.error.code}` : ''}
+            {` · 模型调用 ${job.usage.modelCalls.toLocaleString()} 次 · Token ${(job.usage.totalTokens ?? job.usage.inputTokens + job.usage.outputTokens).toLocaleString()}`}
+          </p>
           {recentEvents.length === 0 ? (
             <p className="text-supporting text-muted-foreground">暂无事件。任务开始后会显示阶段动态。</p>
           ) : (
-            <ol className="space-y-2.5">
-              {recentEvents.map((event) => (
-                <li key={`${event.jobId}-${event.seq}`} className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-x-2 text-supporting text-muted-foreground">
-                    <time dateTime={event.at}>{formatEventTime(event.at)}</time>
-                    <span aria-hidden="true">·</span>
-                    <span>{event.stage ? jobStageLabel(event.stage) : '任务'}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono">{event.type}</span>
-                  </div>
-                  <p className="factory-text text-control">{event.message}</p>
-                </li>
-              ))}
-            </ol>
+            <div className="space-y-1.5">
+              {events.length > recentEvents.length && (
+                <p className="text-supporting text-muted-foreground">
+                  仅展示最新 {recentEvents.length} 条（共 {events.length} 条）
+                </p>
+              )}
+              <ScrollArea className="max-h-72 rounded-lg border border-border bg-surface-secondary/40 p-3">
+                <ol className="space-y-2.5">
+                  {recentEvents.map((event) => (
+                    <li key={`${event.jobId}-${event.seq}`} className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2 text-supporting text-muted-foreground">
+                        <time dateTime={event.at}>{formatEventTime(event.at)}</time>
+                        <span aria-hidden="true">·</span>
+                        <span>{event.stage ? jobStageLabel(event.stage) : '任务'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">{event.type}</span>
+                      </div>
+                      <p className="factory-text text-control">{event.message}</p>
+                    </li>
+                  ))}
+                </ol>
+              </ScrollArea>
+            </div>
           )}
-      </details>
+        </CollapsibleContent>
+      </Collapsible>
 
-      <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+      <AlertDialog
+        open={confirmCancel && active}
+        onOpenChange={(open) => setConfirmCancel(open)}
+      >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>取消这个任务？</AlertDialogTitle>

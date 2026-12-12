@@ -46,6 +46,9 @@ function collect(actorId: string): Data {
 function syncProduction(data: Data, todos = mockDatabase.todos) {
   useProduction.setState((state) => state.data ? ({ data: {
     ...state.data,
+    projects: structuredClone(mockDatabase.projects),
+    stages: structuredClone(mockDatabase.stages),
+    people: structuredClone(mockDatabase.people),
     deliveryBatches: structuredClone(data.batches), archiveTransfers: structuredClone(data.archives),
     closeouts: structuredClone(data.closeouts), customerVisits: structuredClone(data.visits), evaluationReports: structuredClone(data.evaluations),
     spatialObjects: structuredClone(data.objects), spatialLayers: structuredClone(data.layers), spatialViewPreferences: structuredClone(data.preferences),

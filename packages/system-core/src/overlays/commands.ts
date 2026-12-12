@@ -1,11 +1,16 @@
 import type { OverlayKind } from '../events/event-bus.js';
-import type { CommandResult, CoreCommandContext } from '../core-context.js';
+import {
+  findHighestVisibleWindowId,
+  type CommandResult,
+  type CoreCommandContext,
+} from '../core-context.js';
 
 export interface OverlayCommands {
   setOverlay(overlay: OverlayKind): CommandResult;
   toggleOverlay(overlay: Exclude<OverlayKind, 'none'>): CommandResult;
   setSettingsOpen(open: boolean): CommandResult;
   setSettingsMinimized(minimized: boolean): CommandResult;
+  focusSettings(): CommandResult;
 }
 
 export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands {
@@ -26,14 +31,68 @@ export function createOverlayCommands(ctx: CoreCommandContext): OverlayCommands 
     },
 
     setSettingsOpen(open) {
-      store.setState({ settingsOpen: open, settingsMinimized: false });
+      const state = store.getState();
+      if (open) {
+        const zIndex = state.nextZIndex + 1;
+        const overlayChanged = state.activeOverlay !== 'none';
+        const prevFocused = state.focusedWindowId;
+        store.setState({
+          settingsOpen: true,
+          settingsMinimized: false,
+          settingsZIndex: zIndex,
+          nextZIndex: zIndex,
+          focusedWindowId: null,
+          activeOverlay: 'none',
+        });
+        if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
+        if (prevFocused !== null) events.emit('window.focused', { windowId: null });
+        return ok(undefined);
+      }
+
+      const nextFocused = state.focusedWindowId ?? findHighestVisibleWindowId(state.windows);
+      store.setState({
+        settingsOpen: false,
+        settingsMinimized: false,
+        focusedWindowId: nextFocused,
+      });
+      if (nextFocused !== state.focusedWindowId) {
+        events.emit('window.focused', { windowId: nextFocused });
+      }
       return ok(undefined);
     },
 
     setSettingsMinimized(minimized) {
       const state = store.getState();
       if (!state.settingsOpen) return ok(undefined);
-      store.setState({ settingsMinimized: minimized });
+      if (minimized) {
+        const nextFocused = state.focusedWindowId ?? findHighestVisibleWindowId(state.windows);
+        store.setState({
+          settingsMinimized: true,
+          focusedWindowId: nextFocused,
+        });
+        if (nextFocused !== state.focusedWindowId) {
+          events.emit('window.focused', { windowId: nextFocused });
+        }
+        return ok(undefined);
+      }
+      return commands.focusSettings();
+    },
+
+    focusSettings() {
+      const state = store.getState();
+      if (!state.settingsOpen) return ok(undefined);
+      const zIndex = state.nextZIndex + 1;
+      const overlayChanged = state.activeOverlay !== 'none';
+      const prevFocused = state.focusedWindowId;
+      store.setState({
+        settingsMinimized: false,
+        settingsZIndex: zIndex,
+        nextZIndex: zIndex,
+        focusedWindowId: null,
+        activeOverlay: 'none',
+      });
+      if (overlayChanged) events.emit('overlay.changed', { overlay: 'none' });
+      if (prevFocused !== null) events.emit('window.focused', { windowId: null });
       return ok(undefined);
     },
   };

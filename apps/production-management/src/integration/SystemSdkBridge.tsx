@@ -58,9 +58,10 @@ const PROJECT_SECTIONS: ReadonlyArray<{
   { key: 'map', title: '项目空间地图', keywords: ['空间', '地图', 'map'] },
 ]
 
-const ROUTE_TITLES: Record<string, string> = Object.fromEntries(
-  WORKSPACE_COMMANDS.map((item) => [item.route, item.title]),
-)
+const ROUTE_TITLES: Record<string, string> = {
+  ...Object.fromEntries(WORKSPACE_COMMANDS.map((item) => [item.route, item.title])),
+  '/settings': '系统配置与审计',
+}
 
 const SECTION_TITLES: Record<string, string> = Object.fromEntries(
   PROJECT_SECTIONS.map((item) => [item.key, item.title]),
@@ -91,7 +92,10 @@ export function SystemSdkBridge() {
   const stageMatch = useMatch('/projects/:projectId/stages/:stageId/*')
   const matchedProjectId = stageMatch?.params.projectId
   const matchedStageId = stageMatch?.params.stageId
-  const matchedSubPath = (stageMatch?.params['*'] ?? '').split('/')[0] || 'overview'
+  const rawStageSubPath = stageMatch?.params['*'] ?? ''
+  const matchedSubPath = /^tasks\/[^/]+/.test(rawStageSubPath)
+    ? 'execution'
+    : rawStageSubPath.split('/')[0] || 'overview'
   const data = useProduction((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
   const recentIds = useProduction((s) => s.recentIds)
@@ -127,6 +131,9 @@ export function SystemSdkBridge() {
         !(event.metaKey || event.ctrlKey) ||
         event.key.toLowerCase() !== 'k'
       ) {
+        return
+      }
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) {
         return
       }
       const client = clientRef.current
@@ -280,8 +287,13 @@ export function SystemSdkBridge() {
     const projectId = matchedProjectId
     const stageId = matchedStageId
     const subPath = matchedSubPath
-    const project = projectId ? data?.projects.find((p) => p.id === projectId) : undefined
-    const stage = project && stageId ? data?.stages.find((st) => st.id === stageId) : undefined
+    const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
+    const project = stageAccessible && projectId
+      ? data?.projects.find((p) => p.id === projectId && p.accessible)
+      : undefined
+    const stage = project && stageId
+      ? data?.stages.find((st) => st.id === stageId && st.projectId === project.id)
+      : undefined
 
     let nextTitle = '生产项目管理'
     if (project) {

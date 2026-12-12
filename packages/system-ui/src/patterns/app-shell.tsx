@@ -192,6 +192,8 @@ export function AppShellNavGroup({
  * Canonical macOS 26 sidebar navigation row with S01 spring layoutId active pill,
  * uniform 40px (min-h-10) height, 15px text-body typography, and collapsed Tooltip.
  */
+const AppShellNavScopeContext = React.createContext<string>('');
+
 export function AppShellNavItem({
   icon,
   label,
@@ -213,10 +215,13 @@ export function AppShellNavItem({
   testId?: string;
   onClick: () => void;
 }) {
+  const navScope = React.useContext(AppShellNavScopeContext);
+  const resolvedIndicatorGroup = navScope ? `${indicatorGroup}-${navScope}` : indicatorGroup;
   const row = (
     <button
       type="button"
       data-testid={testId}
+      aria-label={collapsed ? label : undefined}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={cn(
@@ -229,7 +234,7 @@ export function AppShellNavItem({
     >
       {active && (
         <m.span
-          layoutId={indicatorGroup}
+          layoutId={resolvedIndicatorGroup}
           transition={motionTransitions.selection}
           className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
           aria-hidden="true"
@@ -308,10 +313,12 @@ export function AppShell({
   const mobileOpen = controlledMobileOpen ?? internalMobileOpen;
   const setMobileOpen = React.useCallback(
     (next: boolean) => {
-      if (onMobileOpenChange) onMobileOpenChange(next);
-      else setInternalMobileOpen(next);
+      if (controlledMobileOpen === undefined) {
+        setInternalMobileOpen(next);
+      }
+      onMobileOpenChange?.(next);
     },
-    [onMobileOpenChange]
+    [controlledMobileOpen, onMobileOpenChange]
   );
   const mobileMenuTrigger = React.useRef<HTMLButtonElement>(null);
   const resolvedSidebarLabel = sidebarLabel ?? `${appTitle}导航`;
@@ -319,9 +326,7 @@ export function AppShell({
   const collapsed = controlledCollapsed ?? internalCollapsed;
   const toggleCollapsed = () => {
     const next = !collapsed;
-    if (onCollapsedChange) {
-      onCollapsedChange(next);
-    } else {
+    if (controlledCollapsed === undefined) {
       setInternalCollapsed(next);
       if (storageKey && typeof window !== 'undefined') {
         try {
@@ -331,6 +336,7 @@ export function AppShell({
         }
       }
     }
+    onCollapsedChange?.(next);
   };
 
   const renderBrand = (isCollapsed: boolean, onClick?: () => void) => {
@@ -420,15 +426,19 @@ export function AppShell({
           <SheetHeader className="sr-only">
             <SheetTitle>{resolvedSidebarLabel}</SheetTitle>
           </SheetHeader>
-          {customRenderBrand
-            ? customRenderBrand(false, () => setMobileOpen(false))
-            : renderBrand(false, () => {
-                onBrandClick?.();
-                setMobileOpen(false);
-              })}
-          <SidebarContent className={sidebarContentClassName}>
-            {renderNavigation(false, () => setMobileOpen(false))}
-          </SidebarContent>
+          <div className="pr-10">
+            {customRenderBrand
+              ? customRenderBrand(false, () => setMobileOpen(false))
+              : renderBrand(false, () => {
+                  onBrandClick?.();
+                  setMobileOpen(false);
+                })}
+          </div>
+          <AppShellNavScopeContext.Provider value="mobile">
+            <SidebarContent className={sidebarContentClassName}>
+              {renderNavigation(false, () => setMobileOpen(false))}
+            </SidebarContent>
+          </AppShellNavScopeContext.Provider>
           {footer(false)}
         </SheetContent>
       </Sheet>
@@ -493,6 +503,7 @@ export function AppShell({
                 !subHeader && '[--scroll-header-height:3.5rem]',
                 stageClassName
               )}
+              viewportProps={!subHeader ? { className: 'scroll-pt-14' } : undefined}
               contentClassName={cn('flex min-h-full flex-col', !subHeader && 'pt-14')}
             >
               {children}

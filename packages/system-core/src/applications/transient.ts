@@ -80,16 +80,18 @@ export function createTransientCommands(ctx: CoreCommandContext): TransientAppCo
             status: existingWin.runtimeState === 'unloaded' ? 'loading' : existingWin.status,
           };
 
+          const overlayChanged = state.activeOverlay !== 'none';
           store.setState({
             transientApps: nextTransientApps,
             windows: { ...state.windows, [updatedWin.id]: updatedWin },
             focusedWindowId: updatedWin.id,
             nextZIndex: zIndex,
-            activeOverlay:
-              state.activeOverlay === 'launchpad' || state.activeOverlay === 'spotlight'
-                ? 'none'
-                : state.activeOverlay,
+            activeOverlay: 'none',
           });
+
+          if (overlayChanged) {
+            events.emit('overlay.changed', { overlay: 'none' });
+          }
 
           if (existingWin.mode === 'minimized') {
             events.emit('window.restored', { windowId: updatedWin.id });
@@ -124,17 +126,19 @@ export function createTransientCommands(ctx: CoreCommandContext): TransientAppCo
         startedAt: now(),
       });
 
+      const overlayChanged = state.activeOverlay !== 'none';
       store.setState({
         transientApps: nextTransientApps,
         instances: { ...state.instances, [instanceId]: instance },
         windows: { ...state.windows, [windowId]: window },
         focusedWindowId: windowId,
         nextZIndex: zIndex,
-        activeOverlay:
-          state.activeOverlay === 'launchpad' || state.activeOverlay === 'spotlight'
-            ? 'none'
-            : state.activeOverlay,
+        activeOverlay: 'none',
       });
+
+      if (overlayChanged) {
+        events.emit('overlay.changed', { overlay: 'none' });
+      }
 
       events.emit('app.starting', { appId, instanceId, windowId });
       events.emit('window.created', { windowId, appId, instanceId });

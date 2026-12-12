@@ -22,13 +22,23 @@ export const NotificationCenterPanel: React.FC = () => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [composeError, setComposeError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const panelRef = useRef<HTMLDivElement>(null);
   useShellPanelFocus(open, panelRef);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setComposeOpen(false);
+      setComposeError(null);
+      return;
+    }
+    setNow(new Date());
+    const tick = window.setInterval(() => setNow(new Date()), 15_000);
     void workspace.refreshNotifications();
     const onDown = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('[data-overlay-trigger]')) return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         core.setOverlay('none');
       }
@@ -39,13 +49,13 @@ export const NotificationCenterPanel: React.FC = () => {
     const t = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0);
     window.addEventListener('keydown', onKey);
     return () => {
+      window.clearInterval(tick);
       window.clearTimeout(t);
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
   }, [open, core, workspace]);
 
-  const now = new Date();
   const clock = now.toLocaleTimeString('zh-CN', {
     timeZone: timezone,
     hour: '2-digit',
@@ -58,16 +68,42 @@ export const NotificationCenterPanel: React.FC = () => {
     day: 'numeric',
     weekday: 'long',
   });
+  const todayKey = now.toLocaleDateString('en-CA', { timeZone: timezone });
+
+  const formatNotificationTime = (iso: string) => {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '';
+    const dayKey = dt.toLocaleDateString('en-CA', { timeZone: timezone });
+    if (dayKey === todayKey) {
+      return dt.toLocaleTimeString('zh-CN', {
+        timeZone: timezone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    }
+    return dt.toLocaleString('zh-CN', {
+      timeZone: timezone,
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  };
 
   const handleCreateSelfNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
     setSubmitting(true);
+    setComposeError(null);
     try {
       await workspace.createNotification({ title: title.trim(), body: body.trim() });
       setTitle('');
       setBody('');
       setComposeOpen(false);
+    } catch (err) {
+      setComposeError(err instanceof Error ? err.message : '发送提醒失败，请稍后重试');
     } finally {
       setSubmitting(false);
     }
@@ -166,12 +202,25 @@ export const NotificationCenterPanel: React.FC = () => {
                 placeholder="提醒内容"
                 maxLength={280}
               />
+              {composeError && (
+                <div role="alert" className="rounded-lg bg-danger-soft px-2.5 py-1.5 text-caption text-danger">
+                  {composeError}
+                </div>
+              )}
               <div className="flex justify-end gap-1.5">
-                <Button size="xs" variant="ghost" type="button" onClick={() => setComposeOpen(false)}>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    setComposeOpen(false);
+                    setComposeError(null);
+                  }}
+                >
                   取消
                 </Button>
-                <Button size="xs" type="submit" disabled={submitting}>
-                  发送
+                <Button size="xs" type="submit" disabled={submitting || !title.trim() || !body.trim()}>
+                  {submitting ? '发送中…' : '发送'}
                 </Button>
               </div>
             </form>
@@ -209,12 +258,8 @@ export const NotificationCenterPanel: React.FC = () => {
                     >
                       <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">
                         <span className="truncate font-semibold">{n.sourceLabel}</span>
-                        <time className="tabular shrink-0">
-                          {new Date(n.createdAt).toLocaleTimeString('zh-CN', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: false,
-                          })}
+                        <time className="tabular shrink-0" dateTime={n.createdAt}>
+                          {formatNotificationTime(n.createdAt)}
                         </time>
                       </div>
                       <h4 className="mt-1 text-control font-semibold text-foreground">{n.title}</h4>

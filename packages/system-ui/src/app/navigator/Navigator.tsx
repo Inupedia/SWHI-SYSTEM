@@ -58,9 +58,10 @@ export const NavigatorItem: React.FC<NavigatorItemProps> = ({
 }) => (
   <button
     type="button"
+    aria-current={active ? 'page' : undefined}
     style={{ paddingLeft: `${8 + indent * 14}px`, ...style }}
     className={cn(
-      'flex w-full items-center justify-between gap-2 rounded-lg py-1.5 pr-2 text-left text-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'flex w-full items-center justify-between gap-2 rounded-lg py-1.5 pr-2 text-left text-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
       active
         ? 'bg-primary/12 font-medium text-primary'
         : 'text-foreground/85 hover:bg-secondary/80 hover:text-foreground',

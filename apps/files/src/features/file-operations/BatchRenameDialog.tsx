@@ -15,20 +15,31 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
   const [busy, setBusy] = useState(false);
   const width = String(items.length).length;
 
-  const targets = items.map((node, index) => {
+  const allProposed = items.map((node, index) => {
     const extension = node.kind === 'file' && node.extension ? '.' + node.extension : '';
     const newName = mode === 'replace'
       ? find ? node.name.replaceAll(find, replace).trim() : node.name
       : prefix.trim() ? `${prefix.trim()}${String(index + 1).padStart(width, '0')}${extension}` : node.name;
     return { node, newName };
-  }).filter(({ node, newName }) => node.name !== newName);
+  });
+  const targets = allProposed.filter(({ node, newName }) => node.name !== newName);
   const invalid = targets.some(({ newName }) =>
     !newName.length || newName.length > 200 || newName === '.' || newName === '..' || /[/\\]/.test(newName)
   );
+  const seenPerParent = new Set<string>();
+  let hasDuplicateTarget = false;
+  for (const { node, newName } of allProposed) {
+    const scopeKey = `${node.locationId}:${node.parentId ?? ''}:${newName.toLocaleLowerCase()}`;
+    if (seenPerParent.has(scopeKey)) {
+      hasDuplicateTarget = true;
+      break;
+    }
+    seenPerParent.add(scopeKey);
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (invalid || !targets.length) return;
+    if (invalid || hasDuplicateTarget || !targets.length) return;
     setBusy(true);
     try {
       await onRename(targets);
@@ -62,19 +73,30 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
             </div>
           ) : <label className="text-control">文件名前缀<Input value={prefix} onChange={(event) => setPrefix(event.target.value)} /></label>}
           <ScrollArea className="max-h-48">
-            <ul className="divide-y text-control">
-              {targets.map(({ node, newName }) => (
-                <li className="flex flex-wrap items-center justify-between gap-1 py-2" key={node.id}>
-                  <span className="max-w-[48%] truncate text-muted-foreground">{node.name}</span>
-                  <span className="max-w-[48%] truncate">{newName}</span>
-                </li>
-              ))}
-            </ul>
+            {targets.length === 0 ? (
+              <p className="py-4 text-center text-caption text-muted-foreground">
+                输入重命名条件后将在此预览变更结果
+              </p>
+            ) : (
+              <ul className="divide-y text-control">
+                {targets.map(({ node, newName }) => (
+                  <li className="flex flex-wrap items-center justify-between gap-1 py-2" key={node.id}>
+                    <span className="max-w-[48%] truncate text-muted-foreground">{node.name}</span>
+                    <span className="max-w-[48%] truncate">{newName}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </ScrollArea>
           {invalid && <p role="alert" className="text-control text-danger">请修正空名称或包含路径分隔符的名称。</p>}
+          {!invalid && hasDuplicateTarget && (
+            <p role="alert" className="text-control text-danger">预览结果中存在重复文件名，请调整规则后再提交。</p>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>取消</Button>
-            <Button type="submit" disabled={busy || invalid || !targets.length}>重命名 {targets.length} 项</Button>
+            <Button type="submit" disabled={busy || invalid || hasDuplicateTarget || !targets.length}>
+              {busy ? '正在重命名…' : `重命名 ${targets.length} 项`}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

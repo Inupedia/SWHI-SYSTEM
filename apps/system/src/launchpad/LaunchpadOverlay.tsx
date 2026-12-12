@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppId, GrantedApp } from '@swhi/system-contracts';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
@@ -20,12 +20,16 @@ export const LaunchpadOverlay: React.FC = () => {
   const windows = useSystemSelector((s) => s.windows);
   const pinnedIds = useWorkspaceSnapshot((s) => s.preferences.dock.pinnedAppIds);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const reduceTransparency = useWorkspaceSnapshot(
+    (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
+  );
 
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [launchCounts, setLaunchCounts] = useState<Record<string, number>>({});
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const launchedAppRef = useRef(false);
   useModalFocusTrap(open, rootRef);
 
   const grantedApps = useMemo(
@@ -87,30 +91,53 @@ export const LaunchpadOverlay: React.FC = () => {
     [searching, grantedApps, pinnedIds, recentIds, frequentIds]
   );
 
-  const openApp = (id: AppId) => {
-    setLaunchCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-    core.launchApp(id);
-  };
+  const openApp = useCallback(
+    (id: AppId) => {
+      launchedAppRef.current = true;
+      setLaunchCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+      core.launchApp(id);
+    },
+    [core]
+  );
 
   useEffect(() => {
     if (!open) return;
+    launchedAppRef.current = false;
     const previous = resolveSurfaceOpener(rootRef.current, '[aria-controls="launchpad-overlay"]');
     setQuery('');
     setPage(0);
     const id = window.setTimeout(() => inputRef.current?.focus(), 80);
+    return () => {
+      window.clearTimeout(id);
+      if (!launchedAppRef.current && previous?.isConnected) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [open, core]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         core.setOverlay('none');
+        return;
+      }
+      if (e.key === 'Enter' && document.activeElement === inputRef.current && pageItems.length > 0) {
+        e.preventDefault();
+        openApp(pageItems[0]!.manifest.id);
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener('keydown', onKey);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, [open, core]);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, core, pageItems, openApp]);
+
+  const handleBackgroundClick = (e: React.MouseEvent) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('button, input, a, [role="button"]')) return;
+    core.setOverlay('none');
+  };
 
   return (
     <AnimatePresence>
@@ -139,9 +166,9 @@ export const LaunchpadOverlay: React.FC = () => {
             onClick={() => core.setOverlay('none')}
             className="absolute inset-0"
             style={{
-              background: 'rgba(8, 12, 22, 0.48)',
-              backdropFilter: 'blur(30px) saturate(165%)',
-              WebkitBackdropFilter: 'blur(30px) saturate(165%)',
+              background: reduceTransparency ? 'rgba(8, 12, 22, 0.88)' : 'rgba(8, 12, 22, 0.48)',
+              WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(30px) saturate(165%)',
+              backdropFilter: reduceTransparency ? 'none' : 'blur(30px) saturate(165%)',
               willChange: 'opacity',
             }}
           />
@@ -156,9 +183,7 @@ export const LaunchpadOverlay: React.FC = () => {
                 : { opacity: 0, scale: 1.07, transition: { duration: 0.24, ease: EASE_APPLE } }
             }
             transition={pickTransition(reduceMotion, { duration: 0.36, ease: EASE_LAUNCHPAD })}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) core.setOverlay('none');
-            }}
+            onClick={handleBackgroundClick}
             className="relative z-10 flex h-full w-full flex-col px-6 pb-28 pt-14"
             style={{ willChange: 'transform, opacity' }}
           >
@@ -183,15 +208,11 @@ export const LaunchpadOverlay: React.FC = () => {
 
             <ScrollArea
               className="mx-auto mt-10 w-full max-w-5xl min-h-0 flex-1"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) core.setOverlay('none');
-              }}
+              onClick={handleBackgroundClick}
             >
               <div
                 className="flex w-full flex-col items-center justify-start"
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) core.setOverlay('none');
-                }}
+                onClick={handleBackgroundClick}
               >
               {pageItems.length === 0 ? (
                 <motion.div

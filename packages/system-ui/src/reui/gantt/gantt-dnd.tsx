@@ -308,7 +308,7 @@ function beginGesture<TData>(config: BeginGestureConfig<TData>) {
       // physical left-0 anchor: the clone is positioned by translate3d from
       // raw clientX, which is physical - a logical start-0 anchor would pin
       // it to the RIGHT edge in RTL and fling the clone off screen
-      "pointer-events-none fixed top-0 left-0 z-100 flex items-center gap-2 will-change-transform"
+      "pointer-events-none fixed top-0 left-0 z-[910] flex items-center gap-2 will-change-transform"
     adoptRootTypography(overlay)
     overlay.style.height = `${barHeight}px`
     const barEl = document.createElement("div")
@@ -392,7 +392,7 @@ function beginGesture<TData>(config: BeginGestureConfig<TData>) {
     resizeOverlay.setAttribute("data-slot", "gantt-resize-indicator")
     resizeOverlay.className =
       // physical left-0 anchor, same reason as the move clone above
-      "pointer-events-none fixed top-0 left-0 z-100 will-change-transform"
+      "pointer-events-none fixed top-0 left-0 z-[910] will-change-transform"
     adoptRootTypography(resizeOverlay)
     resizeOverlay.style.height = `${barHeight}px`
     resizeLine = document.createElement("div")

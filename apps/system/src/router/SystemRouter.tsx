@@ -18,7 +18,7 @@ const OpenDeepLinkRoute: React.FC = () => {
       workspace.setBanner('error', '缺少应用标识参数（app）');
       return;
     }
-    if (status === 'unauthenticated') {
+    if (status === 'unauthenticated' || status === 'locked') {
       workspace.savePendingDeepLink(appId, route);
     } else if (status === 'authenticated') {
       workspace.openDeepLink(appId, route);

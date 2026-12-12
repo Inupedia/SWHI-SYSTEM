@@ -9,8 +9,8 @@ type ToasterProps = React.ComponentProps<typeof Sonner>
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
-      theme="light"
-      className="toaster group pointer-fine:pointer-events-none [&_button]:pointer-events-auto"
+      theme="system"
+      className="toaster group pointer-events-none [&_[data-sonner-toast]]:pointer-events-auto [&_button]:pointer-events-auto"
       closeButton
       containerAriaLabel="通知"
       style={{
@@ -18,20 +18,23 @@ const Toaster = ({ ...props }: ToasterProps) => {
         '--toast-close-button-start': 'auto',
         '--toast-close-button-end': '0',
         '--toast-close-button-transform': 'translate(35%, -35%)',
+        '--normal-bg': 'var(--popover)',
+        '--normal-border': 'var(--border)',
+        '--normal-text': 'var(--popover-foreground)',
       } as React.CSSProperties}
       toastOptions={{
         closeButtonAriaLabel: "关闭提示",
         classNames: {
           toast:
-            "group toast group-[.toaster]:bg-popover group-[.toaster]:text-popover-foreground group-[.toaster]:border-border group-[.toaster]:shadow-float group-[.toaster]:rounded-xl group-[.toaster]:text-control",
-          title: "group-[.toast]:font-medium",
-          description: "group-[.toast]:text-supporting group-[.toast]:text-muted-foreground",
+            "group toast !bg-popover !text-popover-foreground !border-border !shadow-float !rounded-xl !text-control",
+          title: "!font-medium",
+          description: "!text-supporting !text-muted-foreground",
           actionButton:
-            "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground group-[.toast]:rounded-md group-[.toast]:text-supporting",
+            "!bg-primary !text-primary-foreground !rounded-md !text-supporting",
           cancelButton:
-            "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground group-[.toast]:rounded-md group-[.toast]:text-supporting",
+            "!bg-muted !text-muted-foreground !rounded-md !text-supporting",
           closeButton:
-            "group-[.toast]:bg-card group-[.toast]:text-muted-foreground group-[.toast]:border-border",
+            "!bg-card !text-muted-foreground !border-border hover:!bg-secondary hover:!text-foreground",
           success:
             "!border-success/20 !bg-success-soft !text-success",
           error:

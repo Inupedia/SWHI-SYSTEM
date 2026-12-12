@@ -1,6 +1,6 @@
 import { TableViewport, WorkspaceSearch, WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
-import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldAlert, ShieldCheck } from '@swhi/system-ui/icons'
+import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Trash2 } from '@swhi/system-ui/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -98,7 +98,7 @@ export function SystemAdministration() {
     else next.delete('audit')
     return next
   }, { replace: true })
-  const [templateValue, setTemplateValue] = useState('')
+  const [templateValue, setTemplateValue] = useState<string | null>(null)
   const [endpointValues, setEndpointValues] = useState<Record<string, string>>({})
   const [dictionaryValues, setDictionaryValues] = useState<DictionaryConfig['values'] | null>(null)
   const [newValue, setNewValue] = useState({ value: '', label: '' })
@@ -475,8 +475,8 @@ export function SystemAdministration() {
                         <div className="space-y-2">
                           {(dictionaryValues ?? selectedDictionary.values).map((item, index) => (
                             <div
-                              key={`${item.value}-${index}`}
-                              className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                              key={index}
+                              className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-end"
                             >
                               <FormField label="值" htmlFor={`admin-dict-value-${index}`}>
                                 <Input
@@ -504,6 +504,18 @@ export function SystemAdministration() {
                                 />
                                 <span>启用</span>
                               </label>
+                              {isAdmin && activeVersion?.status === '草稿' ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-10 text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                                  aria-label={`删除字典项 ${item.label || item.value || index + 1}`}
+                                  onClick={() => setDictionaryValues((current) => (current ?? selectedDictionary.values).filter((_, i) => i !== index))}
+                                >
+                                  <Trash2 size={15} />
+                                </Button>
+                              ) : null}
                             </div>
                           ))}
                         </div>
@@ -533,8 +545,10 @@ export function SystemAdministration() {
                                 size="sm"
                                 type="button"
                                 className="h-10 gap-1.5"
+                                disabled={!newValue.value.trim() || !newValue.label.trim()}
                                 onClick={() => {
-                                  setDictionaryValues((current) => [...(current ?? selectedDictionary.values), { ...newValue, active: true }])
+                                  if (!newValue.value.trim() || !newValue.label.trim()) return
+                                  setDictionaryValues((current) => [...(current ?? selectedDictionary.values), { value: newValue.value.trim(), label: newValue.label.trim(), active: true }])
                                   setNewValue({ value: '', label: '' })
                                 }}
                               >
@@ -565,7 +579,7 @@ export function SystemAdministration() {
                       <Input
                         id="admin-template-version"
                         disabled={!isAdmin || activeVersion?.status !== '草稿'}
-                        value={templateValue || activeVersion?.templateVersion || ''}
+                        value={templateValue ?? activeVersion?.templateVersion ?? ''}
                         onChange={(event) => setTemplateValue(event.target.value)}
                         className="h-10 text-control"
                       />
@@ -576,7 +590,10 @@ export function SystemAdministration() {
                         size="sm"
                         type="button"
                         className="h-9"
-                        onClick={() => run(() => actions.setTemplateVersion(actorId, activeVersion.id, templateValue || activeVersion.templateVersion), '模板版本引用已保存。')}
+                        onClick={() => run(() => {
+                          actions.setTemplateVersion(actorId, activeVersion.id, (templateValue ?? activeVersion.templateVersion).trim())
+                          setTemplateValue(null)
+                        }, '模板版本引用已保存。')}
                       >
                         保存模板版本
                       </Button>

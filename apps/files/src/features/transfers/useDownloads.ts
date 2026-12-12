@@ -145,6 +145,14 @@ export function useDownloads(owner: string | null) {
       }
     },
     retry: (task: DownloadTask) => update(task.id, { status: 'queued', error: undefined }),
+    remove: (task: DownloadTask) => {
+      const entry = active.current.get(task.id);
+      if (entry) {
+        entry.cancel = true;
+        entry.controller.abort();
+      }
+      setTasks((items) => items.filter((item) => item.id !== task.id));
+    },
     clearFinished: () => setTasks((items) => items.filter((item) => item.status !== 'complete' && item.status !== 'canceled')),
   };
 }

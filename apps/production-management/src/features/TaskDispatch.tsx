@@ -480,11 +480,26 @@ export function TaskDispatch() {
                 key={node.id}
                 selected={node.id === selectedPackage.id}
                 onClick={() => {
-                  const next = new URLSearchParams(params)
-                  next.set('packageId', node.id)
-                  setParams(next, { replace: true })
-                  setSelectedTaskId('')
-                  setEditing(false)
+                  if (node.id === selectedPackage.id) return
+                  const applySwitch = () => {
+                    const next = new URLSearchParams(params)
+                    next.set('packageId', node.id)
+                    setParams(next, { replace: true })
+                    setSelectedTaskId('')
+                    setEditing(false)
+                  }
+                  if (!editing) {
+                    applySwitch()
+                    return
+                  }
+                  void confirm({
+                    title: '放弃当前编辑并切换工作包？',
+                    description: '当前任务草稿的未保存修改将会丢失。',
+                    confirmLabel: '放弃并切换',
+                    tone: 'danger',
+                  }).then((confirmed) => {
+                    if (confirmed) applySwitch()
+                  })
                 }}
                 overline={
                   <>
@@ -625,7 +640,7 @@ export function TaskDispatch() {
             <span className="ml-auto text-muted-foreground">{dispatchStateLabel}</span>
           </div>
 
-          <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-0 max-[1500px]:auto-rows-max min-[1500px]:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] min-[1500px]:grid-rows-[minmax(0,1fr)]">
+          <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-0 max-xl:auto-rows-max xl:grid-cols-[minmax(0,1fr)_minmax(340px,0.85fr)] xl:grid-rows-[minmax(0,1fr)]">
             <section className="flex min-h-0 min-w-0 flex-col border-t border-border" aria-label="专业任务树">
               <ScrollArea className="min-h-0 flex-1" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '专业任务树滚动区域' }}>
               {rows.length ? (
@@ -646,14 +661,28 @@ export function TaskDispatch() {
                           className="flex w-full items-start gap-3 px-4 py-2.5"
                           selected={selected}
                           onClick={() => {
-                            setSelectedTaskId(task.id)
-                            setEditing(false)
-                            if (window.matchMedia('(max-width: 1499px)').matches) {
-                              window.setTimeout(() => detailRef.current?.scrollIntoView({
-                                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                                block: 'start',
-                              }), 40)
+                            const applyTaskSwitch = () => {
+                              setSelectedTaskId(task.id)
+                              setEditing(false)
+                              if (window.matchMedia('(max-width: 1279px)').matches) {
+                                window.setTimeout(() => detailRef.current?.scrollIntoView({
+                                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                                  block: 'start',
+                                }), 40)
+                              }
                             }
+                            if (!editing || task.id === selectedTaskIdForPackage) {
+                              applyTaskSwitch()
+                              return
+                            }
+                            void confirm({
+                              title: '放弃当前编辑并切换任务？',
+                              description: '当前任务草稿的未保存修改将会丢失。',
+                              confirmLabel: '放弃并切换',
+                              tone: 'danger',
+                            }).then((confirmed) => {
+                              if (confirmed) applyTaskSwitch()
+                            })
                           }}
                         >
                           <span
@@ -722,7 +751,7 @@ export function TaskDispatch() {
             <ScrollArea
               as="section"
               ref={detailRef}
-              className="min-h-0 scroll-mt-4 border-t border-border min-[1500px]:border-l min-[1500px]:border-t-0"
+              className="min-h-0 scroll-mt-4 border-t border-border xl:border-l xl:border-t-0"
               aria-label="任务详情"
             >
               {editing ? (
@@ -873,11 +902,22 @@ export function TaskDispatch() {
                               key={`${assignment.role}-${index}`}
                             >
                               <div className="grid gap-1">
-                                <ToneBadge tone={assignment.isPrimary ? 'brand' : 'neutral'}>
-                                  {assignment.isPrimary
-                                    ? `${assignment.role} · 主办`
-                                    : `${assignment.role} · 协作`}
-                                </ToneBadge>
+                                {assignment.isPrimary ? (
+                                  <ToneBadge tone="brand">{assignment.role} · 主办</ToneBadge>
+                                ) : (
+                                  <SelectControl
+                                    label={`协作岗位 ${index + 1}`}
+                                    value={assignment.role}
+                                    onChange={(value) =>
+                                      patchAssignment(index, { role: value as Role, personId: '' })
+                                    }
+                                    options={taskRoles.map((role) => ({
+                                      value: role,
+                                      label: `${role} · 协作`,
+                                    }))}
+                                    disabled={!canManage}
+                                  />
+                                )}
                                 {!options.length && (
                                   <small className="text-supporting leading-snug text-muted-foreground">
                                     团队尚无有效任命

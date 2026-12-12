@@ -57,13 +57,16 @@ export function SelectionList({
         className={cn('min-h-0 flex-1', scrollClassName)}
         contentClassName={cn('p-2', contentClassName)}
         viewportProps={{
-          role: 'list',
           tabIndex: 0,
           'aria-labelledby': titleId,
           onKeyDown: onTableViewportKeyDown,
         }}
       >
-        {empty ?? children}
+        {empty ?? (
+          <div role="list" aria-labelledby={titleId}>
+            {children}
+          </div>
+        )}
       </ScrollArea>
       {footer ? (
         <div className="shrink-0 border-t border-border px-3.5 py-2.5 text-supporting text-muted-foreground">
@@ -78,9 +81,9 @@ export function SelectionList({
 function moveWithinList(event: KeyboardEvent<HTMLElement>) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
   const row = event.currentTarget.closest<HTMLElement>('[role="listitem"]')
-  const list = row?.parentElement
+  const list = row?.closest<HTMLElement>('[role="list"]') ?? row?.parentElement
   if (!row || !list) return
-  const rows = [...list.querySelectorAll<HTMLElement>(':scope > [role="listitem"]')]
+  const rows = [...list.querySelectorAll<HTMLElement>('[role="listitem"]')]
   const index = rows.indexOf(row)
   if (index < 0) return
   const nextIndex = event.key === 'Home'

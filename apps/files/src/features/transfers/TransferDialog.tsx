@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Progress, ScrollArea } from '@swhi/system-ui';
 import { formatBytes } from '../../file-handlers';
 import type { UploadTask } from './useUploads';
 import type { DownloadTask } from './useDownloads';
@@ -25,22 +25,30 @@ interface TransferItem {
   error?: string;
   onCancel: () => void;
   onRetry: (keepBoth?: boolean) => void;
+  onRemove: () => void;
 }
 
 function TransferRow({ item }: { item: TransferItem }) {
   const transferring = item.status === 'uploading' || item.status === 'downloading';
+  const progressPercent =
+    item.total !== null && item.total > 0
+      ? Math.min(100, Math.round((item.transferred / item.total) * 100))
+      : undefined;
   return (
-    <li className="space-y-1 py-3">
+    <li className="space-y-1.5 py-3">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-control font-medium" title={item.label}>{item.label}</span>
         <span className="shrink-0 text-caption text-muted-foreground">{item.direction} · {statusLabel[item.status]}</span>
       </div>
       {transferring && (
-        <progress className="w-full" aria-label={`${item.label} ${item.direction}进度`}
-          value={item.total === null ? undefined : item.transferred} max={item.total || 1} />
+        <Progress
+          aria-label={`${item.label} ${item.direction}进度`}
+          value={progressPercent ?? 0}
+          className="h-1.5 w-full"
+        />
       )}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-caption text-muted-foreground">
+        <span className="tabular text-caption text-muted-foreground">
           {formatBytes(item.transferred)}
           {item.total !== null && ` / ${formatBytes(item.total)}`}
           {!!item.bytesPerSecond && transferring && ` · ${formatBytes(item.bytesPerSecond)}/秒`}
@@ -52,6 +60,8 @@ function TransferRow({ item }: { item: TransferItem }) {
             <Button type="button" variant="outline" size="sm" onClick={() => item.onRetry()}>重试</Button>}
           {item.status === 'conflict' &&
             <Button type="button" variant="outline" size="sm" onClick={() => item.onRetry(true)}>保留两者</Button>}
+          {(item.status === 'failed' || item.status === 'canceled' || item.status === 'complete') &&
+            <Button type="button" variant="ghost" size="sm" onClick={item.onRemove}>移除</Button>}
         </div>
       </div>
       {item.error && item.status === 'failed' && <p className="text-caption text-danger">{item.error}</p>}
@@ -64,16 +74,21 @@ export function TransferDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  uploads: { tasks: UploadTask[]; cancel: (task: UploadTask) => void; retry: (task: UploadTask, keepBoth?: boolean) => void; clearFinished: () => void };
-  downloads: { tasks: DownloadTask[]; cancel: (task: DownloadTask) => void; retry: (task: DownloadTask) => void; clearFinished: () => void };
+  uploads: { tasks: UploadTask[]; cancel: (task: UploadTask) => void; retry: (task: UploadTask, keepBoth?: boolean) => void; remove: (task: UploadTask) => void; clearFinished: () => void };
+  downloads: { tasks: DownloadTask[]; cancel: (task: DownloadTask) => void; retry: (task: DownloadTask) => void; remove: (task: DownloadTask) => void; clearFinished: () => void };
 }) {
   const items: TransferItem[] = [
     ...uploads.tasks.map((task): TransferItem => ({
       ...task, direction: '上传', total: task.sizeBytes, transferred: task.uploadedBytes,
-      onCancel: () => uploads.cancel(task), onRetry: (keepBoth) => uploads.retry(task, keepBoth),
+      onCancel: () => uploads.cancel(task),
+      onRetry: (keepBoth) => uploads.retry(task, keepBoth),
+      onRemove: () => uploads.remove(task),
     })),
     ...downloads.tasks.map((task): TransferItem => ({
-      ...task, direction: '下载', onCancel: () => downloads.cancel(task), onRetry: () => downloads.retry(task),
+      ...task, direction: '下载',
+      onCancel: () => downloads.cancel(task),
+      onRetry: () => downloads.retry(task),
+      onRemove: () => downloads.remove(task),
     })),
   ];
   const pending = items.filter((task) => ['queued', 'waiting', 'downloading', 'uploading'].includes(task.status)).length;

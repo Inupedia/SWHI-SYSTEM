@@ -8,6 +8,7 @@ import {
   selectDockEntries,
   selectFocusedWindow,
   selectGrantedApps,
+  selectIsSettingsFrontmost,
   selectMinimizedAppIds,
   selectRunningAppIds,
   selectSerializableRestoreEntries,
@@ -626,5 +627,91 @@ describe('@swhi/system-core — Transient preview windows (AF-S4/AF-S5)', () => 
     const externalRes = sys.openTransientApp(external);
     expect(externalRes.ok).toBe(false);
     if (!externalRes.ok) expect(externalRes.code).toBe('ACTION_NOT_ALLOWED');
+  });
+});
+
+describe('SystemCore — Desktop UX & Window Interaction Regressions', () => {
+  it('cleans up windowCommands when terminateApp closes a window', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('editor')]);
+    const launched = sys.launchApp('editor');
+    if (!launched.ok) throw new Error('launch failed');
+
+    sys.setWindowCommands(launched.value.window.id, [
+      { id: 'cmd-save', title: '保存文档', route: '/save' },
+    ]);
+    expect(sys.getState().windowCommands[launched.value.window.id]).toHaveLength(1);
+
+    sys.terminateApp(launched.value.instance.id);
+    expect(sys.getState().windowCommands[launched.value.window.id]).toBeUndefined();
+  });
+
+  it('tracks Settings z-order relative to app windows and minimizes Settings on minimizeAllWindows', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('notes')]);
+    const launched = sys.launchApp('notes');
+    if (!launched.ok) throw new Error('launch failed');
+    const winId = launched.value.window.id;
+
+    sys.setSettingsOpen(true);
+    expect(selectIsSettingsFrontmost(sys.getState())).toBe(true);
+
+    sys.focusWindow(winId);
+    expect(selectIsSettingsFrontmost(sys.getState())).toBe(false);
+
+    sys.focusSettings();
+    expect(selectIsSettingsFrontmost(sys.getState())).toBe(true);
+
+    const runtimeEvents: Array<{ windowId: string; runtimeState: string }> = [];
+    sys.events.on('window.runtimeStateChanged', (payload) => {
+      runtimeEvents.push({ windowId: payload.windowId, runtimeState: payload.runtimeState });
+    });
+    sys.minimizeAllWindows();
+    expect(sys.getState().settingsOpen).toBe(true);
+    expect(sys.getState().settingsMinimized).toBe(true);
+    expect(selectIsSettingsFrontmost(sys.getState())).toBe(false);
+    expect(sys.getState().windows[winId]?.mode).toBe('minimized');
+    expect(runtimeEvents).toContainEqual({ windowId: winId, runtimeState: 'idle' });
+  });
+
+  it('dismisses active overlays when launching/focusing windows or opening Settings', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('docs')]);
+
+    sys.setOverlay('spotlight');
+    const launched = sys.launchApp('docs');
+    if (!launched.ok) throw new Error('launch failed');
+    expect(sys.getState().activeOverlay).toBe('none');
+
+    sys.setOverlay('launchpad');
+    sys.focusWindow(launched.value.window.id);
+    expect(sys.getState().activeOverlay).toBe('none');
+
+    sys.setOverlay('control-center');
+    sys.setSettingsOpen(true);
+    expect(sys.getState().activeOverlay).toBe('none');
+  });
+
+  it('atomically restores a maximized window with custom clamped bounds', () => {
+    const sys = createSystem();
+    sys.registerCatalog([makeApp('canvas')]);
+    const launched = sys.launchApp('canvas');
+    if (!launched.ok) throw new Error('launch failed');
+    const winId = launched.value.window.id;
+
+    sys.maximizeWindow(winId);
+    expect(sys.getState().windows[winId]?.mode).toBe('maximized');
+
+    const restored = sys.restoreWindow(winId, {
+      bounds: { x: 120, y: 80, width: 640, height: 420 },
+    });
+    expect(restored.ok).toBe(true);
+    expect(sys.getState().windows[winId]?.mode).toBe('normal');
+    expect(sys.getState().windows[winId]?.bounds).toMatchObject({
+      x: 120,
+      y: 80,
+      width: 640,
+      height: 420,
+    });
   });
 });

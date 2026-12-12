@@ -50,7 +50,7 @@ import {
 } from '@swhi/system-ui/patterns/patterns'
 import { ProjectPhase, ProjectStatus, TaskProgress } from '@swhi/system-ui/patterns/domain'
 import { SavedViews } from '@/components/SavedViews'
-import { dateText, stagePath, taskSummary } from '@/app/utils'
+import { dateText, exportCsvFile, stagePath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
 import type { ProjectQuery } from '@/types/domain'
@@ -385,11 +385,6 @@ export function Projects() {
         '阶段计划结束',
         '项目状态',
       ]
-      const escapeCell = (value: unknown) => {
-        const safe = String(value ?? '').replace(/[\r\n]+/g, ' ')
-        const guarded = /^[=+@-]/.test(safe) ? `'${safe}` : safe
-        return `"${guarded.replace(/"/g, '""')}"`
-      }
       const rows = projects.map((project) => {
         const stage =
           currentData.stages.find(
@@ -409,13 +404,11 @@ export function Projects() {
           project.status,
         ]
       })
-      const content = `\uFEFF${[columns, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n')}`
-      const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `项目清单${selectedOnly ? '-已选' : ''}-${new Date().toISOString().slice(0, 10)}.csv`
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      exportCsvFile(
+        `项目清单${selectedOnly ? '-已选' : ''}-${new Date().toISOString().slice(0, 10)}.csv`,
+        columns,
+        rows,
+      )
       notify.success(`已生成 ${projects.length} 个项目的 CSV 清单。`)
     } catch (cause) {
       notify.error(messageOf(cause, '项目清单导出失败，请检查当前筛选后重试。'))
@@ -519,7 +512,10 @@ export function Projects() {
                 label="状态"
                 size="compact"
                 value={draft.status}
-                onChange={(status) => updateDraft({ status })}
+                onChange={(status) => {
+                  updateDraft({ status })
+                  change({ status })
+                }}
                 options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
                   value: index ? label : '',
                   label,
@@ -529,7 +525,10 @@ export function Projects() {
                 label="工程类型"
                 size="compact"
                 value={draft.type}
-                onChange={(type) => updateDraft({ type })}
+                onChange={(type) => {
+                  updateDraft({ type })
+                  change({ type })
+                }}
                 options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
                   value: index ? label : '',
                   label,
@@ -582,9 +581,11 @@ export function Projects() {
             </>
           }
           filterCount={activeFilterCount}
-          onResetFilters={() =>
-            updateDraft({ status: '', type: '', region: '', basin: '', leadId: '', stage: '' })
-          }
+          onResetFilters={() => {
+            const cleared = { status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
+            updateDraft(cleared)
+            change(cleared)
+          }}
           filterActions={
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
@@ -600,7 +601,11 @@ export function Projects() {
                 <SelectControl
                   label="项目排序"
                   value={draft.sort}
-                  onChange={(value) => updateDraft({ sort: value === 'name' ? 'name' : 'updated' })}
+                  onChange={(value) => {
+                    const nextSort = value === 'name' ? 'name' : 'updated'
+                    updateDraft({ sort: nextSort })
+                    change({ sort: nextSort })
+                  }}
                   options={sortOptions}
                   size="standard"
                 />
@@ -730,6 +735,11 @@ export function Projects() {
                         </RecordMotionItem>
                       ))}
                     </AnimatePresence>
+                    {!visibleProjects.length && list.total > 0 && !listLoading ? (
+                      <div className="col-span-full">
+                        <Empty title="项目阶段暂不可见" detail="当前身份的项目权限已变化，请刷新列表后重试。" />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -903,21 +913,27 @@ export function Projects() {
         {list.total === 0 && !listLoading && !listError ? (
           <div className="px-4 pb-4">
             <Empty
-              title="没有符合条件的项目"
-              detail="调整项目名称、状态或工程类型、区域与流域筛选后重试。"
+              title={query.search || activeFilterCount > 0 ? '没有符合条件的项目' : '暂无授权项目'}
+              detail={
+                query.search || activeFilterCount > 0
+                  ? '调整项目名称、状态或工程类型、区域与流域筛选后重试。'
+                  : '可点击右上角“发起立项”申请新项目，或等待管理员授予项目权限。'
+              }
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  type="button"
-                  onClick={() => {
-                    const cleared = { search: '', status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
-                    updateDraft(cleared)
-                    change(cleared)
-                  }}
-                >
-                  清除筛选
-                </Button>
+                query.search || activeFilterCount > 0 ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    onClick={() => {
+                      const cleared = { search: '', status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
+                      updateDraft(cleared)
+                      change(cleared)
+                    }}
+                  >
+                    清除筛选
+                  </Button>
+                ) : undefined
               }
             />
           </div>

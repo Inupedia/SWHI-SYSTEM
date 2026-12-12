@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Button,
@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from '@swhi/system-ui';
-import { SelectControl, ToneBadge } from '@swhi/system-ui/patterns';
+import { Empty, SelectControl, ToneBadge } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import {
@@ -28,15 +28,18 @@ export interface LocalLocationsViewProps {
   mount?: LocalMountState;
   permissions: Record<string, LocalPermissionStatus>;
   entries: LocalEntry[];
+  loading?: boolean;
   listingError?: string;
   requiresPermission?: boolean;
   selectedIds: string[];
+  activeId?: string | null;
   onSelectMount: (mountId?: string) => void;
   onConnectDirectory: () => void;
   onPickFallback: () => void;
   onRefresh: () => void;
   onRemoveMount: (mount: LocalMountState) => void;
   onSelectEntry: (entry: LocalEntry, event: MouseEvent) => void;
+  onClearSelection?: () => void;
   onOpenEntry: (entry: LocalEntry) => void;
   onNotify: (message: string) => void;
 }
@@ -60,15 +63,18 @@ export function LocalLocationsView({
   mount,
   permissions,
   entries,
+  loading,
   listingError,
   requiresPermission,
   selectedIds,
+  activeId,
   onSelectMount,
   onConnectDirectory,
   onPickFallback,
   onRefresh,
   onRemoveMount,
   onSelectEntry,
+  onClearSelection,
   onOpenEntry,
   onNotify,
 }: LocalLocationsViewProps) {
@@ -80,6 +86,14 @@ export function LocalLocationsView({
     overscan: 8,
     useFlushSync: false,
   });
+
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    if (!activeId || !viewport) return;
+    const index = entries.findIndex((item) => item.id === activeId);
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' });
+  }, [activeId, entries, virtualizer]);
+
   const virtualRows = virtualizer.getVirtualItems();
   const end = virtualRows.at(-1)?.end ?? 0;
 
@@ -227,7 +241,7 @@ export function LocalLocationsView({
           </div>
         )
       ) : (
-        <div className="flex flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-surface-secondary/60 px-4 py-2.5 text-control">
             <span className="text-muted-foreground">
               已载入本地目录{' '}
@@ -244,8 +258,27 @@ export function LocalLocationsView({
               更换目录
             </Button>
           </div>
-          <div ref={scrollRef} className="max-h-[min(56vh,640px)] min-h-36 flex-1 overflow-auto overscroll-contain">
-            <Table aria-label="本地文件列表" aria-rowcount={entries.length + 1}>
+          {loading && entries.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center py-16 text-control text-muted-foreground">
+              正在读取本地目录…
+            </div>
+          ) : entries.length === 0 && !listingError ? (
+            <div className="flex flex-1 items-center justify-center p-8">
+              <Empty title="当前目录为空" detail="该本地目录下没有匹配的文件或子文件夹" />
+            </div>
+          ) : (
+          <div
+            ref={scrollRef}
+            onClick={(event) => {
+              if (!onClearSelection || selectedIds.length === 0) return;
+              const target = event.target as HTMLElement | null;
+              if (!target?.closest('[data-local-item="true"], button, a, input, thead')) {
+                onClearSelection();
+              }
+            }}
+            className="min-h-0 flex-1 overflow-auto overscroll-contain"
+          >
+            <Table containerProps={null} aria-label="本地文件列表" aria-rowcount={entries.length + 1}>
               <TableHeader>
                 <TableRow>
                   <TableHead>名称</TableHead>
@@ -266,13 +299,18 @@ export function LocalLocationsView({
                   return (
                     <TableRow
                       key={entry.id}
+                      data-local-item="true"
                       data-index={row.index}
                       ref={virtualizer.measureElement}
+                      tabIndex={0}
                       aria-selected={isSelected}
                       data-state={isSelected ? 'selected' : undefined}
-                      onClick={(event) => onSelectEntry(entry, event)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelectEntry(entry, event);
+                      }}
                       onDoubleClick={() => onOpenEntry(entry)}
-                      className="cursor-pointer"
+                      className="cursor-pointer select-none"
                     >
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-2.5">
@@ -298,6 +336,7 @@ export function LocalLocationsView({
               </TableBody>
             </Table>
           </div>
+          )}
         </div>
       )}
     </>

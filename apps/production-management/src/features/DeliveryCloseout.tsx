@@ -7,6 +7,7 @@ import {
 import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -46,15 +47,11 @@ import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tab
 import { useS8 } from '@/stores/s8'
 import { canAccessProjectStage } from '@/services/production'
 import { useProduction } from '@/stores/production'
+import { exportCsvFile } from '@/app/utils'
 import type { CloseoutCheck, DeliveryBatch, Role } from '@/types/domain'
 import { cn } from '@swhi/system-ui/lib/cn'
 
 const signatureRoles: Role[] = ['设计主办', '校核主办', '审查主办']
-const csvDownload = (filename: string, rows: string[][]) => {
-  const content = `\uFEFF${rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n')}`
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url)
-}
 const formatTime = (value: string) => value.slice(0, 16).replace('T', ' ')
 
 const closeoutTabs = [
@@ -64,6 +61,7 @@ const closeoutTabs = [
   ['visits', '回访'],
   ['evaluation', '后评价'],
 ] as const
+const validCloseoutTabIds = new Set<string>(closeoutTabs.map(([id]) => id))
 
 const emptyReceipt = { receiptDate: '', evidenceName: '', note: '' }
 type RecipientDraft = Partial<Pick<DeliveryBatch, 'recipientUnit' | 'recipientUserId' | 'recipientPerson' | 'method'>>
@@ -85,14 +83,17 @@ export function DeliveryCloseout() {
     createVisit: state.createVisit, registerVisitFeedback: state.registerVisitFeedback, respondVisit: state.respondVisit, confirmVisit: state.confirmVisit,
     saveEvaluation: state.saveEvaluation, submitEvaluation: state.submitEvaluation, reviewEvaluation: state.reviewEvaluation,
   })))
+  const confirm = useConfirm()
   const project = production?.projects.find((item) => item.id === projectId && item.accessible)
   const stage = production?.stages.find((item) => item.id === stageId && item.projectId === projectId)
   const people = production?.people ?? []
   const disciplines = production?.disciplines ?? []
-  const tab = params.get('tab') ?? 'delivery'
+  const rawTab = params.get('tab')
+  const tab = rawTab && validCloseoutTabIds.has(rawTab) ? rawTab : 'delivery'
   const focusedCloseoutId = params.get('record')
   const focusedArchiveId = params.get('archive')
   const focusedVisitId = params.get('visit')
+  const focusedEvaluationId = params.get('evaluation')
   const setTab = (value: string) => setParams((current) => {
     const next = new URLSearchParams(current)
     next.set('tab', value)
@@ -115,7 +116,7 @@ export function DeliveryCloseout() {
   const [fileByKey, setFileByKey] = useState<Record<string, string>>({})
   const [qualityById, setQualityById] = useState<Record<string, { result: '质量通过' | '不通过'; evidence: string; note: string }>>({})
   const [receipts, setReceipts] = useState<Record<string, typeof emptyReceipt>>({})
-  const [archiveReceiver, setArchiveReceiver] = useState('person-sun')
+  const [archiveReceiver, setArchiveReceiver] = useState(() => people.find((p) => p.id === 'person-sun')?.id ?? people[0]?.id ?? '')
   const [archiveInputs, setArchiveInputs] = useState<Record<string, typeof emptyArchive>>({})
   const [scope, setScope] = useState<'阶段' | '工程'>('阶段')
   const [closeReason, setCloseReason] = useState('')
@@ -204,10 +205,24 @@ export function DeliveryCloseout() {
       setComposerOpen(false)
     }, '交付草稿已建立；当前成果版本已经锁定。')
   }
-  const exportDelivery = () => csvDownload('交付归档清单-Mock.csv', [
-    ['批次', '状态', '产品', '成果版本', '质量结论', '签署要求', '接收单位', '回执日期', '档号'],
-    ...batches.flatMap((batch) => batch.items.map((item) => [String(batch.batchNo), batch.status, item.productName, production?.taskSubmissions.find((sub) => sub.id === item.submissionId)?.versionNo ?? '', item.qualityResult, item.signatureRequirements.join('、'), batch.recipientUnit, batch.receiptDate ?? '', archives.find((archive) => archive.deliveryBatchId === batch.id)?.archiveNo ?? ''])),
-  ])
+  const exportDelivery = () => {
+    exportCsvFile(
+      '交付归档清单.csv',
+      ['批次', '状态', '产品', '成果版本', '质量结论', '签署要求', '接收单位', '回执日期', '档号'],
+      batches.flatMap((batch) => batch.items.map((item) => [
+        String(batch.batchNo),
+        batch.status,
+        item.productName,
+        production?.taskSubmissions.find((sub) => sub.id === item.submissionId)?.versionNo ?? '',
+        item.qualityResult,
+        item.signatureRequirements.join('、'),
+        batch.recipientUnit,
+        batch.receiptDate ?? '',
+        archives.find((archive) => archive.deliveryBatchId === batch.id)?.archiveNo ?? '',
+      ])),
+    )
+    notify.info('已导出交付归档清单 CSV。')
+  }
   if (!production || !data || !project || !stage) return (
     <PageLayout>
       <Panel>
@@ -386,7 +401,12 @@ export function DeliveryCloseout() {
                   <SelectionRow
                     key={batch.id}
                     selected={selectedBatch?.id === batch.id}
-                    onClick={() => setParams({ tab, batch: batch.id })}
+                    onClick={() => setParams((current) => {
+                      const next = new URLSearchParams(current)
+                      next.set('tab', tab)
+                      next.set('batch', batch.id)
+                      return next
+                    }, { replace: true })}
                     title={
                       <>
                         第 <span className="tabular">{batch.batchNo}</span> 批 ·{' '}
@@ -525,7 +545,7 @@ export function DeliveryCloseout() {
                         <FormField label="接收单位" htmlFor="delivery-recipient-unit">
                           <Input
                             id="delivery-recipient-unit"
-                            value={recipient.unit || selectedBatch.recipientUnit}
+                            value={recipient.unit}
                             onChange={(event) => patchRecipient({ recipientUnit: event.target.value })}
                             className="h-10 text-control"
                           />
@@ -533,7 +553,7 @@ export function DeliveryCloseout() {
                         <FormField label="接收人员身份">
                           <SelectControl
                             label="交付接收人员"
-                            value={recipient.userId || selectedBatch.recipientUserId || ''}
+                            value={recipient.userId}
                             onChange={(value) => patchRecipient({ recipientUserId: value })}
                             options={[{ value: '', label: '选择接收人员' }, ...people.map((person) => ({ value: person.id, label: `${person.name} · ${person.department}` }))]}
                           />
@@ -541,7 +561,7 @@ export function DeliveryCloseout() {
                         <FormField label="接收人称谓" htmlFor="delivery-recipient-person">
                           <Input
                             id="delivery-recipient-person"
-                            value={recipient.person || selectedBatch.recipientPerson}
+                            value={recipient.person}
                             onChange={(event) => patchRecipient({ recipientPerson: event.target.value })}
                             placeholder="收件岗位 / 联系人"
                             className="h-10 text-control"
@@ -895,7 +915,12 @@ export function DeliveryCloseout() {
                   <Button
                     type="button"
                     disabled={!isLead || readiness.length > 0}
-                    onClick={() => run(() => actions.requestClose(actorId, { projectId, scope, stageId: scope === '阶段' ? stageId : undefined, checks: [...readiness, ...followups.map((item, index): CloseoutCheck => ({ id: `followup-${index}`, title: item.title, ownerId: item.ownerId, dueDate: item.dueDate, evidence: item.evidence, blocking: false, status: '跟踪中', basis: '关闭后继续跟踪' }))], reason: closeReason }), '关闭申请已提交配置审批人；当前业务尚未冻结。')}
+                    onClick={() => {
+                      if (run(() => actions.requestClose(actorId, { projectId, scope, stageId: scope === '阶段' ? stageId : undefined, checks: [...readiness, ...followups.map((item, index): CloseoutCheck => ({ id: `followup-${index}`, title: item.title, ownerId: item.ownerId, dueDate: item.dueDate, evidence: item.evidence, blocking: false, status: '跟踪中', basis: '关闭后继续跟踪' }))], reason: closeReason }), '关闭申请已提交配置审批人；当前业务尚未冻结。')) {
+                        setCloseReason('')
+                        setFollowups([])
+                      }
+                    }}
                   >
                     提交关闭审批
                   </Button>
@@ -944,7 +969,24 @@ export function DeliveryCloseout() {
                         <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => run(() => actions.decideClose(record.id, actorId, '退回', fileByKey[`close:${record.id}`] ?? ''), '关闭申请已退回补充。')}>
                           退回
                         </Button>
-                        <Button size="sm" className="h-9" type="button" onClick={() => run(() => actions.decideClose(record.id, actorId, '同意', fileByKey[`close:${record.id}`] ?? ''), '审批通过；指定范围已冻结。')}>
+                        <Button
+                          size="sm"
+                          className="h-9"
+                          type="button"
+                          onClick={() => {
+                            void confirm({
+                              title: `确认批准关闭${record.scope === '工程' ? '整个工程' : '当前阶段'}？`,
+                              description: '批准关闭后将冻结该范围内所有任务、工时与协同业务修改，后续需重新审批方可恢复。',
+                              confirmLabel: '批准关闭',
+                              tone: 'danger',
+                            }).then((ok) => {
+                              if (!ok) return
+                              if (run(() => actions.decideClose(record.id, actorId, '同意', fileByKey[`close:${record.id}`] ?? ''), '审批通过；指定范围已冻结。')) {
+                                setFileByKey((current) => ({ ...current, [`close:${record.id}`]: '' }))
+                              }
+                            })
+                          }}
+                        >
                           批准关闭
                         </Button>
                       </div>
@@ -984,7 +1026,17 @@ export function DeliveryCloseout() {
                           placeholder="明确恢复的业务范围"
                           className="h-9 min-w-[140px] flex-1 text-control"
                         />
-                        <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => run(() => actions.requestReopen(record.id, actorId, reopen.reason, reopen.scope), '重开申请已提交配置审批人。')}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9"
+                          type="button"
+                          onClick={() => {
+                            if (run(() => actions.requestReopen(record.id, actorId, reopen.reason, reopen.scope), '重开申请已提交配置审批人。')) {
+                              setReopen({ reason: '', scope: '' })
+                            }
+                          }}
+                        >
                           申请重开
                         </Button>
                       </div>
@@ -1034,7 +1086,12 @@ export function DeliveryCloseout() {
               {isLead ? (
                 <form
                   className="space-y-3 rounded-xl border border-border bg-muted/30 p-3"
-                  onSubmit={(event) => { event.preventDefault(); run(() => actions.createVisit(actorId, { projectId, ...visitDraft }), '回访计划已保存。') }}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    if (run(() => actions.createVisit(actorId, { projectId, ...visitDraft }), '回访计划已保存。')) {
+                      setVisitDraft({ plannedDate: '', ownerId: actorId, focus: '' })
+                    }
+                  }}
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <FormField label="计划日期" htmlFor="visit-planned-date">
@@ -1221,10 +1278,19 @@ export function DeliveryCloseout() {
                   className="space-y-3 rounded-xl border border-border bg-muted/30 p-3"
                   onSubmit={(event) => {
                     event.preventDefault()
-                    run(() => {
-                      const report = actions.saveEvaluation(actorId, { projectId, ...evaluationDraft })
+                    const defaultReviewerId =
+                      activeConfig?.approvalRoutes.find((item) => item.process === '后评价审议')?.approverIds[0] ?? ''
+                    const effectiveReviewerId = evaluationDraft.reviewerId || defaultReviewerId
+                    if (run(() => {
+                      const report = actions.saveEvaluation(actorId, {
+                        projectId,
+                        ...evaluationDraft,
+                        reviewerId: effectiveReviewerId,
+                      })
                       actions.submitEvaluation(report.id, actorId)
-                    }, '后评价报告已提交配置审议人。')
+                    }, '后评价报告已提交配置审议人。')) {
+                      setEvaluationDraft({ reportName: '', conclusion: '', knowledgeRef: '', evidenceName: '', reviewerId: '' })
+                    }
                   }}
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -1285,7 +1351,10 @@ export function DeliveryCloseout() {
                         {people.find((person) => person.id === report.authorId)?.name} · 审议人 {people.find((person) => person.id === report.reviewerId)?.name}
                       </small>
                     </div>
-                    <Status value={report.status} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Status value={report.status} />
+                      {focusedEvaluationId === report.id ? <ToneBadge tone="brand">当前待办</ToneBadge> : null}
+                    </div>
                   </div>
                   <p className="text-control leading-relaxed text-foreground">
                     {report.conclusion || '报告结论待编制'} · {report.evidenceName || '报告引用待补'}

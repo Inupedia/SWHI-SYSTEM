@@ -26,6 +26,9 @@ export interface QuickLookModalProps {
   onDownload: () => void;
   onOpenViewer: () => void;
   onFrame?: PreviewFrame;
+  onStepItem?: (direction: -1 | 1) => void;
+  canStepPrev?: boolean;
+  canStepNext?: boolean;
 }
 
 function parseCsvRows(text: string): string[][] {
@@ -58,9 +61,20 @@ function parseCsvRows(text: string): string[][] {
   });
 }
 
-export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose, onDownload, onOpenViewer, onFrame }) => {
+export const QuickLookModal: React.FC<QuickLookModalProps> = ({
+  target,
+  onClose,
+  onDownload,
+  onOpenViewer,
+  onFrame,
+  onStepItem,
+  canStepPrev = false,
+  canStepNext = false,
+}) => {
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
+  const [imageError, setImageError] = useState(false);
+  const [imageNaturalSize, setImageNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfNumPages, setPdfNumPages] = useState(1);
@@ -75,39 +89,81 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
     [target]
   );
 
+  const kind = resolved?.renderer;
+  const renderer = target
+    ? target.officePreviewUrl && (kind === 'office' || kind === 'worksheet')
+      ? 'pdf'
+      : kind === 'worksheet'
+        ? 'office'
+        : kind ?? 'unsupported'
+    : 'unsupported';
+
   useEffect(() => {
     setZoom(1);
     setPdfPage(1);
     setPdfNumPages(1);
     setTextContent(null);
     setTextError(null);
+    setImageError(false);
+    setImageNaturalSize(null);
     setCopiedRef(false);
   }, [target]);
 
+  const wasOpenRef = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!target) return;
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    return () => previouslyFocused?.focus();
+    const isOpen = Boolean(target);
+    if (isOpen && !wasOpenRef.current) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dialogRef.current?.focus();
+    } else if (!isOpen && wasOpenRef.current) {
+      openerRef.current?.focus();
+      openerRef.current = null;
+    }
+    wasOpenRef.current = isOpen;
   }, [target]);
 
   useEffect(() => {
     if (!target) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Tab' && dialogRef.current) {
         containTabKey(e, dialogRef.current);
         return;
       }
-      if (e.key === 'Escape' || e.key === ' ') {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const el = e.target as HTMLElement | null;
+      if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === ' ') {
+        if (el?.closest('input, textarea, select, button, a, video, audio, [contenteditable="true"], [role="button"]')) return;
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (el?.closest('input, textarea, select, video, audio, [contenteditable="true"]')) return;
+        if (renderer === 'pdf') {
+          e.preventDefault();
+          setPdfPage((p) => (e.key === 'ArrowLeft' ? Math.max(1, p - 1) : Math.min(pdfNumPages, p + 1)));
+          return;
+        }
+        if (onStepItem) {
+          if (e.key === 'ArrowLeft' && canStepPrev) {
+            e.preventDefault();
+            onStepItem(-1);
+          } else if (e.key === 'ArrowRight' && canStepNext) {
+            e.preventDefault();
+            onStepItem(1);
+          }
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [target, onClose]);
+  }, [target, onClose, onStepItem, canStepPrev, canStepNext, renderer, pdfNumPages]);
 
   useEffect(() => {
     if (!target || !resolved) return;
@@ -158,9 +214,6 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
 
   if (!target) return null;
 
-  const kind = resolved?.renderer;
-  const renderer = target.officePreviewUrl && (kind === 'office' || kind === 'worksheet')
-    ? 'pdf' : kind === 'worksheet' ? 'office' : kind ?? 'unsupported';
   const officePdf = target.officePreviewUrl ? {
     ...target, contentUrl: target.officePreviewUrl, extension: 'pdf', mimeType: 'application/pdf',
   } : target;
@@ -185,7 +238,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
       ref={dialogRef}
       tabIndex={-1}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 outline-none sm:p-6"
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/40 p-4 outline-none sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -194,6 +247,30 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
         {/* Quick Look Top Bar */}
         <div className="no-print flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
           <div className="flex min-w-0 items-center gap-2.5">
+            {onStepItem && (canStepPrev || canStepNext) && (
+              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-card px-0.5 py-0.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="上一个文件"
+                  disabled={!canStepPrev}
+                  onClick={() => onStepItem(-1)}
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="下一个文件"
+                  disabled={!canStepNext}
+                  onClick={() => onStepItem(1)}
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            )}
             <span className="truncate text-section-title font-semibold">{target.name}</span>
             <ToneBadge tone="brand">{target.sourceLabel}</ToneBadge>
             {resolved && (
@@ -243,9 +320,17 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
                 >
                   <ZoomOut className="size-4" />
                 </Button>
-                <span className="tabular w-11 text-center font-mono text-supporting">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label="重置缩放为 100%"
+                  title="点击重置为 100%"
+                  onClick={() => setZoom(1)}
+                  className="tabular w-12 justify-center px-1 font-mono text-supporting"
+                >
                   {Math.round(zoom * 100)}%
-                </span>
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -285,7 +370,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
 
         {/* Main Preview Viewport */}
         {renderer === 'cad' || renderer === 'bim' ? <EngineeringViewer kind={renderer} target={target} compact onFrame={onFrame} /> : (
-          <ScrollArea className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
+          <ScrollArea axis="both" className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
           {renderer === 'pdf' && (
             <PdfCanvasPreview
               target={officePdf}
@@ -296,14 +381,41 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({ target, onClose,
           )}
 
           {renderer === 'image' && (
-            <div className="flex min-h-full items-center justify-center p-6">
-              <img
-                src={target.contentUrl}
-                alt={target.name}
-                data-testid="quicklook-image"
-                style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                className="max-h-[68vh] max-w-full rounded-2xl border border-border bg-card object-contain shadow-card transition-transform"
-              />
+            <div className="flex min-h-full min-w-full items-center justify-center p-6">
+              {imageError ? (
+                <div className="flex flex-col items-center gap-2 text-center text-control text-danger">
+                  <FileWarning className="size-8" />
+                  <span>图片加载失败，请重试或下载原文件查看。</span>
+                </div>
+              ) : (
+                <img
+                  src={target.contentUrl}
+                  alt={target.name}
+                  data-testid="quicklook-image"
+                  onLoad={(e) => {
+                    setImageError(false);
+                    setImageNaturalSize({
+                      width: e.currentTarget.naturalWidth,
+                      height: e.currentTarget.naturalHeight,
+                    });
+                  }}
+                  onError={() => setImageError(true)}
+                  style={
+                    zoom !== 1 && imageNaturalSize
+                      ? {
+                          width: `${Math.round(imageNaturalSize.width * zoom)}px`,
+                          maxWidth: 'none',
+                          maxHeight: 'none',
+                        }
+                      : undefined
+                  }
+                  className={
+                    zoom === 1
+                      ? 'max-h-[68vh] max-w-full rounded-2xl border border-border bg-card object-contain shadow-card'
+                      : 'rounded-2xl border border-border bg-card object-contain shadow-card'
+                  }
+                />
+              )}
             </div>
           )}
 

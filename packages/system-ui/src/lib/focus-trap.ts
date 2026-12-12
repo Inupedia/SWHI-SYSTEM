@@ -10,7 +10,12 @@ const FOCUSABLE = [
 function focusableWithin(container: HTMLElement) {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => {
     if (element.tabIndex < 0) return false;
-    if (element.closest('[aria-hidden="true"]')) return false;
+    if (element.closest('[aria-hidden="true"], [inert], [hidden], fieldset[disabled]')) return false;
+    if (typeof window !== 'undefined') {
+      const style = window.getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      if (element.getClientRects().length === 0) return false;
+    }
     return true;
   });
 }
@@ -27,13 +32,13 @@ export function containTabKey(event: KeyboardEvent, container: HTMLElement) {
   const first = items[0]!;
   const last = items[items.length - 1]!;
   const active = document.activeElement;
-  const inside = active instanceof Node && container.contains(active);
+  const activeIdx = active instanceof HTMLElement ? items.indexOf(active) : -1;
   if (event.shiftKey) {
-    if (!inside || active === first) {
+    if (activeIdx <= 0) {
       event.preventDefault();
       last.focus({ preventScroll: true });
     }
-  } else if (!inside || active === last) {
+  } else if (activeIdx === -1 || activeIdx === items.length - 1) {
     event.preventDefault();
     first.focus({ preventScroll: true });
   }

@@ -61,9 +61,27 @@ function currentBlockers(projectId: string, scope: '阶段' | '工程', stageId?
   return checks
 }
 
-function upsertTodo(recordId: string, assigneeId: string, action: string, projectId: string, stageId?: string) {
+function upsertTodo(
+  recordId: string,
+  assigneeId: string,
+  action: string,
+  projectId: string,
+  stageId?: string,
+  tab: 'closing' | 'evaluation' = 'closing',
+) {
+  const resolvedStageId = stageId ?? mockDatabase.projects.find((item) => item.id === projectId)?.currentStageId
+  const paramKey = tab === 'evaluation' ? 'evaluation' : 'record'
   mockDatabase.todos = mockDatabase.todos.filter((item) => item.businessId !== recordId)
-  mockDatabase.todos.unshift({ id: makeId('closeout-todo'), businessId: recordId, assigneeId, assignmentId: `closeout-${recordId}-${assigneeId}`, action, routeTo: stageId ? `/projects/${projectId}/stages/${stageId}/closeout?tab=closing&record=${recordId}` : `/projects/${projectId}/stages/${mockDatabase.projects.find((item) => item.id === projectId)?.currentStageId}/closeout?tab=closing&record=${recordId}`, projectId, stageId })
+  mockDatabase.todos.unshift({
+    id: makeId('closeout-todo'),
+    businessId: recordId,
+    assigneeId,
+    assignmentId: `closeout-${recordId}-${assigneeId}`,
+    action,
+    routeTo: `/projects/${projectId}/stages/${resolvedStageId}/closeout?tab=${tab}&${paramKey}=${recordId}`,
+    projectId,
+    stageId,
+  })
 }
 
 export const closeoutService = {
@@ -264,7 +282,7 @@ export const closeoutService = {
     if (!report || report.authorId !== actorId || !['草稿', '退回修订'].includes(report.status)) throw new ServiceError('CONFLICT', '当前身份不能提交此后评价报告。')
     if (!report.evidenceName.trim() || !report.conclusion.trim()) throw new ServiceError('VALIDATION', '提交前需填写评价结论及报告引用。')
     report.status = '待审议'; report.updatedAt = now()
-    upsertTodo(report.id, report.reviewerId, '审议项目后评价报告', report.projectId)
+    upsertTodo(report.id, report.reviewerId, '审议项目后评价报告', report.projectId, undefined, 'evaluation')
     addAudit(actorId, '关闭', report.id, '提交后评价审议', report.reportName)
     return structuredClone(report)
   },
@@ -275,7 +293,7 @@ export const closeoutService = {
     if (!note.trim()) throw new ServiceError('VALIDATION', '请填写审议意见。')
     report.status = decision === '通过' ? '已确认' : '退回修订'; report.reviewNote = note.trim(); report.updatedAt = now()
     mockDatabase.todos = mockDatabase.todos.filter((item) => item.businessId !== report.id)
-    if (decision === '退回') upsertTodo(report.id, report.authorId, '修订后评价报告', report.projectId)
+    if (decision === '退回') upsertTodo(report.id, report.authorId, '修订后评价报告', report.projectId, undefined, 'evaluation')
     addAudit(actorId, '关闭', report.id, decision === '通过' ? '确认后评价' : '退回后评价报告', note.trim())
     return structuredClone(report)
   },

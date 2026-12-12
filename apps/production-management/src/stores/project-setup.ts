@@ -81,6 +81,26 @@ interface State {
   applicationStatusFilter: ApplicationStatus | ''
 }
 
+function syncProductionFromSetup() {
+  useProduction.setState((state) =>
+    state.data
+      ? {
+          data: {
+            ...state.data,
+            applications: structuredClone(mockDatabase.applications),
+            teamAppointments: structuredClone(mockDatabase.teamAppointments),
+            materials: structuredClone(mockDatabase.materials),
+            materialDocuments: structuredClone(mockDatabase.materialDocuments),
+            materialGrants: structuredClone(mockDatabase.materialGrants),
+            materialAccessRequests: structuredClone(mockDatabase.materialAccessRequests),
+            materialVerifications: structuredClone(mockDatabase.materialVerifications),
+            todos: structuredClone(mockDatabase.todos),
+          },
+        }
+      : {},
+  )
+}
+
 function updateApplication(
   set: (partial: Partial<State> | ((state: State) => Partial<State>)) => void,
   application: ProjectApplication,
@@ -96,6 +116,7 @@ function updateApplication(
         }
       : state.data,
   }))
+  syncProductionFromSetup()
 }
 
 function asServiceError(error: unknown) {
@@ -121,6 +142,7 @@ export const useProjectSetup = create<State>((set, get) => ({
         },
         loading: false,
       })
+      syncProductionFromSetup()
     } catch (error) {
       set({ error: asServiceError(error), loading: false })
     }

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { progressService, type PlanChangeInput, type ProgressData, type ProgressInput } from '../services/progress'
-import { ServiceError } from '../services/production'
+import { mockDatabase, ServiceError } from '../services/production'
 import type { PlanChange, PlanVersion, ProgressCorrection, Scenario } from '../types/domain'
 import { usePlanning } from './planning'
 import { useProduction } from './production'
@@ -40,13 +40,34 @@ function replaceStageData(data: ProgressData | null, projectId: string, stageId:
   }
 }
 
+function syncProductionProgress(data: ProgressData) {
+  useProduction.setState((state) =>
+    state.data
+      ? {
+          data: {
+            ...state.data,
+            progressReports: structuredClone(data.reports),
+            progressCorrections: structuredClone(data.corrections),
+            planChanges: structuredClone(data.changes),
+            todos: structuredClone(mockDatabase.todos),
+          },
+        }
+      : {},
+  )
+}
+
 let loadVersion = 0
 
 export const useProgress = create<State>((set, get) => {
   const run = <T,>(command: () => T, stage: { projectId: string; stageId: string }): T => {
     try {
       const result = command()
-      set((state) => ({ data: replaceStageData(state.data, stage.projectId, stage.stageId) }))
+      let nextData: ProgressData | null = null
+      set((state) => {
+        nextData = replaceStageData(state.data, stage.projectId, stage.stageId)
+        return { data: nextData }
+      })
+      if (nextData) syncProductionProgress(nextData)
       return result
     } catch (error) {
       const serviceError = asServiceError(error)
