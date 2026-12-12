@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LiveUsageBudget } from '../dist/usage-budget.js';
 import { ProgressMonitor } from '../dist/progress.js';
+import { needsSessionHandoff } from '../dist/dsh.js';
 
 function event(type, data = {}) {
   return { method: 'session.event', params: { event: { type, data } } };
@@ -99,4 +100,25 @@ test('stops before the token cap using the largest observed request as in-flight
   })), true);
   assert.equal(usage.totalTokens, 900);
   assert.equal(budget.exhaustionReason, 'tokens');
+});
+
+test('ProgressMonitor.evaluateDetailed identifies repeated issues, unchanged workspace, oscillation and stall', () => {
+  const monitor = new ProgressMonitor();
+  assert.equal(monitor.evaluateDetailed(['ERR-1', 'ERR-2'], 'hash-1').reason, 'improved');
+  const repeated = monitor.evaluateDetailed(['ERR-1', 'ERR-2'], 'hash-2');
+  assert.equal(repeated.decision, 'replan');
+  assert.equal(repeated.reason, 'repeated_issues');
+  const unchanged = monitor.evaluateDetailed(['ERR-1', 'ERR-3'], 'hash-2');
+  assert.equal(unchanged.decision, 'continue');
+  assert.equal(unchanged.reason, 'workspace_unchanged');
+  assert.equal(unchanged.resolvedCount, 1);
+  const osc = monitor.evaluateDetailed(['ERR-1', 'ERR-2'], 'hash-3');
+  assert.equal(osc.reason, 'oscillating');
+});
+
+test('needsSessionHandoff recognizes context overflow and missing session errors', () => {
+  assert.equal(needsSessionHandoff(new Error('context_length_exceeded: max 128k')), true);
+  assert.equal(needsSessionHandoff(new Error('Prompt is too long for model window')), true);
+  assert.equal(needsSessionHandoff(new Error('SESSION_NOT_FOUND')), true);
+  assert.equal(needsSessionHandoff(new Error('SyntaxError in user code')), false);
 });

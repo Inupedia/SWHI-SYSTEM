@@ -61,7 +61,7 @@ export class ProviderAuthError extends Error {
 }
 
 export function needsSessionHandoff(error: unknown): boolean {
-  return error instanceof Error && /context[_ ]length[_ ]exceeded|maximum context length|context (?:window|limit).{0,24}(?:exceeded|too (?:large|long))|session (?:not found|does not exist)|SESSION_NOT_FOUND/i.test(error.message);
+  return error instanceof Error && /context[_ ]length[_ ]exceeded|context[_ ]window[_ ]exceeded|maximum context length|prompt is too long|input[_ ]tokens.{0,24}exceed|context (?:window|limit).{0,24}(?:exceeded|too (?:large|long))|session (?:not found|does not exist)|SESSION_NOT_FOUND/i.test(error.message);
 }
 
 export class AgentAbortedError extends Error {
@@ -301,7 +301,7 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
     if (error instanceof Error && /invalid api key|authentication failed|HTTP (?:401|403)\b/i.test(error.message)) {
       throw new ProviderAuthError();
     }
-    if (error instanceof Error && /ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|request timed out|rate.limit|HTTP (?:429|502|503|504)\b/i.test(error.message)) {
+    if (error instanceof Error && /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|UND_ERR_|fetch failed|socket hang up|request timed out|rate.limit|overloaded|terminated|HTTP (?:429|500|502|503|504|529)\b/i.test(error.message)) {
       throw new ProviderUnavailableError();
     }
     throw error;
