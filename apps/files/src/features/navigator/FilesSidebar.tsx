@@ -26,15 +26,15 @@ function SpaceGlyph({ category }: { category: StorageLocation['category'] }) {
     case 'personal':
       return <FolderOpen className="h-4 w-4 text-primary" />;
     case 'department':
-      return <Building2 className="h-4 w-4 text-indigo-500" />;
+      return <Building2 className="h-4 w-4 text-primary" />;
     case 'project':
-      return <Briefcase className="h-4 w-4 text-sky-500" />;
+      return <Briefcase className="h-4 w-4 text-info" />;
     case 'knowledge':
-      return <BookOpen className="h-4 w-4 text-emerald-500" />;
+      return <BookOpen className="h-4 w-4 text-success" />;
     case 'chat':
-      return <MessageSquare className="h-4 w-4 text-amber-500" />;
+      return <MessageSquare className="h-4 w-4 text-warning" />;
     case 'location':
-      return <Server className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />;
+      return <Server className="h-4 w-4 text-muted-foreground" />;
   }
 }
 

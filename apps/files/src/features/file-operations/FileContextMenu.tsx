@@ -99,7 +99,7 @@ export function FileContextMenu({
       </ContextMenuItem>
       {node.capabilities.includes('favorite') && (
         <ContextMenuItem onSelect={() => onToggleFavorite(node)} className="gap-2">
-          <Star className={cn('size-4', node.isFavorite && 'fill-amber-400 text-amber-400')} />
+          <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
           {node.isFavorite ? '取消收藏' : '加入收藏'}
         </ContextMenuItem>
       )}

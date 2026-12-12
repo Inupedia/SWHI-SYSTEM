@@ -13,17 +13,17 @@ export function FileGlyph({
     return <Folder className={`${className} fill-primary/15 text-primary`} />;
   }
   const ext = extension.toLowerCase();
-  if (ext === 'pdf') return <FileText className={`${className} text-red-500`} />;
+  if (ext === 'pdf') return <FileText className={`${className} text-danger`} />;
   if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
-    return <FileImage className={`${className} text-emerald-500`} />;
+    return <FileImage className={`${className} text-success`} />;
   }
   if (['csv', 'tsv', 'xls', 'xlsx'].includes(ext)) {
-    return <FileSpreadsheet className={`${className} text-green-600 dark:text-green-400`} />;
+    return <FileSpreadsheet className={`${className} text-success`} />;
   }
   if (['json', 'geojson', 'ts', 'tsx', 'js', 'sql', 'xml', 'yaml', 'yml'].includes(ext)) {
-    return <FileCode className={`${className} text-amber-500`} />;
+    return <FileCode className={`${className} text-warning`} />;
   }
-  if (['mp4', 'webm'].includes(ext)) return <Film className={`${className} text-purple-500`} />;
-  if (['mp3', 'wav', 'ogg'].includes(ext)) return <Music className={`${className} text-pink-500`} />;
+  if (['mp4', 'webm'].includes(ext)) return <Film className={`${className} text-info`} />;
+  if (['mp3', 'wav', 'ogg'].includes(ext)) return <Music className={`${className} text-info`} />;
   return <FileText className={`${className} text-primary`} />;
 }

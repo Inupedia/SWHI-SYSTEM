@@ -169,7 +169,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                               ))}
                             </span>
                           )}
-                          {node.isFavorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+                          {node.isFavorite && <Star className="size-3.5 shrink-0 fill-warning text-warning" />}
                           {node.status === 'missing' && <ToneBadge tone="danger">已缺失</ToneBadge>}
                           {node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>}
                         </div>
@@ -190,7 +190,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                             title="快速预览 (Space)" onClick={() => props.onPreview(node)}><Eye className="size-4" /></Button>}
                           {node.capabilities.includes('favorite') && <Button type="button" variant="ghost" size="icon-xs"
                             title={node.isFavorite ? '取消收藏' : '收藏'} onClick={() => props.onFavorite(node)}>
-                            <Star className={cn('size-4', node.isFavorite && 'fill-amber-400 text-amber-400')} />
+                            <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
                           </Button>}
                           {node.capabilities.includes('trash') && <Button type="button" variant="ghost" size="icon-xs"
                             title="移至回收站" onClick={() => props.onTrash(node)}><Trash2 className="size-4" /></Button>}
