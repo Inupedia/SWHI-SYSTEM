@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, ScrollArea } from '@swhi/system-ui';
 import { SelectControl } from '@swhi/system-ui/patterns';
 
 export function BatchRenameDialog({ items, onClose, onRename }: {
@@ -61,14 +61,16 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
               <label className="text-control">替换为<Input value={replace} onChange={(event) => setReplace(event.target.value)} /></label>
             </div>
           ) : <label className="text-control">文件名前缀<Input value={prefix} onChange={(event) => setPrefix(event.target.value)} /></label>}
-          <ul className="max-h-48 divide-y overflow-auto text-control">
-            {targets.map(({ node, newName }) => (
-              <li className="flex flex-wrap items-center justify-between gap-1 py-2" key={node.id}>
-                <span className="max-w-[48%] truncate text-muted-foreground">{node.name}</span>
-                <span className="max-w-[48%] truncate">{newName}</span>
-              </li>
-            ))}
-          </ul>
+          <ScrollArea className="max-h-48">
+            <ul className="divide-y text-control">
+              {targets.map(({ node, newName }) => (
+                <li className="flex flex-wrap items-center justify-between gap-1 py-2" key={node.id}>
+                  <span className="max-w-[48%] truncate text-muted-foreground">{node.name}</span>
+                  <span className="max-w-[48%] truncate">{newName}</span>
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
           {invalid && <p role="alert" className="text-control text-danger">请修正空名称或包含路径分隔符的名称。</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>取消</Button>

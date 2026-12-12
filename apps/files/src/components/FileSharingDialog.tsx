@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, ScrollArea } from '@swhi/system-ui';
 import { SelectControl } from '@swhi/system-ui/patterns';
 import type { FileNode } from '@swhi/system-contracts';
 import { fetchFileSharing, revokeNodeShare, shareNode, type FileSharing } from '../api';
@@ -94,20 +94,22 @@ export function FileSharingDialog({ node, onClose }: { node: FileNode; onClose: 
               </div>
             </form>
             {sharing.grants.length > 0 && (
-              <ul aria-label="共享授权" className="max-h-52 divide-y overflow-y-auto">
-                {sharing.grants.map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-control">
-                    <span className="min-w-0 truncate">
-                      {item.login} · {item.active ? '只读' : '未生效'} · {item.sharedBy} 授予
-                    </span>
-                    <Button type="button" variant="ghost" disabled={loading || saving}
-                      aria-label={`撤销 ${item.login} 的共享`}
-                      onClick={() => void save(() => revokeNodeShare(node.id, item.id))}>
-                      撤销
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <ScrollArea className="max-h-52">
+                <ul aria-label="共享授权" className="divide-y">
+                  {sharing.grants.map((item) => (
+                    <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-control">
+                      <span className="min-w-0 truncate">
+                        {item.login} · {item.active ? '只读' : '未生效'} · {item.sharedBy} 授予
+                      </span>
+                      <Button type="button" variant="ghost" disabled={loading || saving}
+                        aria-label={`撤销 ${item.login} 的共享`}
+                        onClick={() => void save(() => revokeNodeShare(node.id, item.id))}>
+                        撤销
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </ScrollArea>
             )}
           </>
         )}

@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
 import { formatBytes } from '../../file-handlers';
 import type { UploadTask } from './useUploads';
 import type { DownloadTask } from './useDownloads';
@@ -96,9 +96,11 @@ export function TransferDialog({
         {items.length === 0 ? (
           <p className="py-6 text-center text-control text-muted-foreground">暂无上传或下载记录</p>
         ) : (
-          <ul className="max-h-[55vh] divide-y overflow-y-auto">
-            {items.map((item) => <TransferRow key={item.id} item={item} />)}
-          </ul>
+          <ScrollArea className="max-h-[55vh]">
+            <ul className="divide-y">
+              {items.map((item) => <TransferRow key={item.id} item={item} />)}
+            </ul>
+          </ScrollArea>
         )}
         {items.some((item) => item.status === 'complete' || item.status === 'canceled') &&
           <Button type="button" variant="outline" className="justify-self-end" onClick={() => {

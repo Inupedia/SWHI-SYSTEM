@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
 import { SelectControl } from '@swhi/system-ui/patterns';
 import type { StorageLocation } from '@swhi/system-contracts';
 import { useDirectoryListing } from '../navigator/useDirectoryListing';
@@ -62,14 +62,14 @@ export function DestinationDialog({
                   onClick={() => setParentId(crumb.id)}>{crumb.name}</Button>
               ))}
             </nav>
-            <div className="max-h-56 overflow-y-auto">
+            <ScrollArea className="max-h-56">
               {listing?.items.filter((node) => node.capabilities.includes('createChild')).map((folder) => (
                 <Button key={folder.id} type="button" variant="ghost" disabled={busy} className="flex w-full justify-start"
                   onClick={() => setParentId(folder.id)}>{folder.name}</Button>
               ))}
               {loadNext && <Button type="button" variant="ghost" size="sm" disabled={loading || busy} onClick={() => void loadNext()}>加载更多目录</Button>}
               {error && <p role="alert" className="text-control text-danger">{error}</p>}
-            </div>
+            </ScrollArea>
           </>
         ) : <p className="text-control text-muted-foreground">没有可写空间。</p>}
         <DialogFooter>
