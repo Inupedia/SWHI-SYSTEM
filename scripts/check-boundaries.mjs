@@ -205,7 +205,7 @@ for (const [name, { dir }] of packages.entries()) {
   const srcDir = path.join(dir, 'src');
   const files = walkFiles(srcDir);
   for (const file of files) {
-    const rel = path.relative(ROOT, file);
+    const rel = path.relative(ROOT, file).split(path.sep).join('/');
     const content = fs.readFileSync(file, 'utf8');
     // Deep src import check
     if (/from\s+['"](\.\.\/){2,}[^'"]*\/src\//.test(content)) {

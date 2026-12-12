@@ -19,6 +19,10 @@ describe('@swhi/file-api StorageAdapters & security guards', () => {
   });
 
   afterEach(async () => {
+    // Windows may leave a dangling reparse point if rm removes the target first.
+    if (process.platform === 'win32') {
+      await fsp.rm(path.join(tmpRoot, 'nas', 'escape-link.txt'), { force: true });
+    }
     await fsp.rm(tmpRoot, { recursive: true, force: true });
   });
 
