@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildRequestInit,
+  deleteCreation,
   describeFactoryError,
+  discoverProviderModels,
   FactoryApiError,
   fetchCreation,
   newIdempotencyKey,
+  renameCreation,
+  setFactoryCsrfToken,
 } from '../api';
 import {
   creationDisplayStatus,
@@ -212,5 +216,57 @@ describe('api helpers', () => {
     );
     const detail = await fetchCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c');
     expect(detail.expectedRevision).toBe(0);
+  });
+
+  it('supports dynamic model discovery, renameCreation (PATCH), and deleteCreation (DELETE) with CSRF', async () => {
+    setFactoryCsrfToken('csrf-test-token');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          provider: 'qwen',
+          baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+          source: 'remote',
+          models: [
+            { id: 'qwen-plus', supportsVisionHint: false, supportsReasoningHint: false },
+            { id: 'qwen3-vl-plus', supportsVisionHint: true, supportsReasoningHint: false },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
+          title: '马里奥20关',
+          updatedAt: '2026-12-10T10:00:00.000Z',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ deleted: true }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const discovered = await discoverProviderModels({ provider: 'qwen', useSavedKey: true, target: 'primary' });
+    expect(discovered.models).toHaveLength(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/app-factory/model-settings/models');
+
+    const renamed = await renameCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c', '马里奥20关');
+    expect(renamed.title).toBe('马里奥20关');
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('PATCH');
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).toMatchObject({
+      'x-csrf-token': 'csrf-test-token',
+    });
+
+    const deleted = await deleteCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c');
+    expect(deleted.deleted).toBe(true);
+    expect((fetchMock.mock.calls[2]?.[1] as RequestInit).method).toBe('DELETE');
+    expect((fetchMock.mock.calls[2]?.[1] as RequestInit).headers).toMatchObject({
+      'x-csrf-token': 'csrf-test-token',
+    });
   });
 });

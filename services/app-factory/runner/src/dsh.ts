@@ -30,6 +30,7 @@ export interface RunAgentOptions {
   /** Per-provider-request bound so one stalled model call cannot hang a phase. */
   requestTimeoutMs?: number;
   signal: AbortSignal;
+  onSessionId?: (sessionId: string) => void;
   onNotification?: (notification: HarnessNotification) => void;
   onMetrics?: (fields: Record<string, unknown>) => void;
   onHarness?: (harness: DeepSeekHarness | null) => void;
@@ -50,8 +51,9 @@ export interface AgentRunResult {
 }
 
 export class ProviderUnavailableError extends Error {
-  constructor() {
-    super('模型服务暂时不可用，工作区和检查点已保留');
+  constructor(detail?: string) {
+    const clean = detail?.replace(/sk-[a-zA-Z0-9_-]{8,}/g, '[REDACTED]').replace(/\s+/g, ' ').trim().slice(0, 180);
+    super(clean ? `模型服务暂时不可用（${clean}），工作区和检查点已保留` : '模型服务暂时不可用，工作区和检查点已保留');
   }
 }
 
@@ -62,7 +64,12 @@ export class ProviderAuthError extends Error {
 }
 
 export function needsSessionHandoff(error: unknown): boolean {
-  return error instanceof Error && /context[_ ]length[_ ]exceeded|context[_ ]window[_ ]exceeded|maximum context length|prompt is too long|input[_ ]tokens.{0,24}exceed|context (?:window|limit).{0,24}(?:exceeded|too (?:large|long))|session (?:not found|does not exist)|SESSION_NOT_FOUND/i.test(error.message);
+  return (
+    error instanceof Error &&
+    /context[_ ]length[_ ]exceeded|context[_ ]window[_ ]exceeded|maximum context length|prompt is too long|range of input length|input length.{0,32}exceed|input[_ ]tokens.{0,24}exceed|tokens?.{0,24}(?:limit|exceed|too (?:large|long|many))|max_tokens.{0,24}exceed|context (?:window|limit).{0,24}(?:exceeded|too (?:large|long))|session (?:not found|does not exist)|SESSION_NOT_FOUND/i.test(
+      error.message
+    )
+  );
 }
 
 export class AgentAbortedError extends Error {
@@ -201,11 +208,27 @@ function extractUsage(notifications: HarnessNotification[]): AgentUsage {
   return usage;
 }
 
+function defaultMaxTokensForModel(model: string): number {
+  const lower = model.toLowerCase();
+  if (/^deepseek-(?:chat|v3)(?:$|[-.])/.test(lower)) return 8_192;
+  return 16_384;
+}
+
+function defaultContextWindowForModel(model: string): number {
+  const lower = model.toLowerCase();
+  if (/^deepseek/.test(lower)) return 128_000;
+  if (/^qwen/.test(lower)) return 128_000;
+  if (/^kimi/.test(lower)) return 128_000;
+  if (/^glm/.test(lower)) return 128_000;
+  return 128_000;
+}
+
 export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult> {
   if (!options.modelBaseUrl) return runWithPatches(options, [options.patchPath]);
   const temp = await mkdtemp(path.join(tmpdir(), 'factory-model-'));
   try {
     const modelPatch = path.join(temp, 'provider.yml');
+    const maxTokens = options.maxTokens ?? defaultMaxTokensForModel(options.model);
     await writeFile(modelPatch, JSON.stringify([
       {
         id: 'llm-pi-ai',
@@ -224,6 +247,8 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
               },
               models: [{
                 id: options.model,
+                contextWindow: defaultContextWindowForModel(options.model),
+                maxTokens,
                 input: options.imageInput ? ['text', 'image'] : ['text'],
               }],
             },
@@ -233,7 +258,7 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
       { id: 'agent-default-model', config: { provider: options.provider, model: options.model } },
     ]), { mode: 0o644 });
     return await runWithPatches(
-      { ...options, roPaths: [...(options.roPaths ?? []), modelPatch] },
+      { ...options, maxTokens, roPaths: [...(options.roPaths ?? []), modelPatch] },
       [options.patchPath, modelPatch]
     );
   } finally {
@@ -245,6 +270,10 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
   if (options.signal.aborted) {
     throw new AgentAbortedError(String(options.signal.reason ?? 'cancelled'));
   }
+  const effectiveMaxTokens = options.maxTokens ?? defaultMaxTokensForModel(options.model);
+  // Per-HTTP-request timeout is enforced inside llm-pi-ai (options.requestTimeoutMs).
+  // The SDK harness RPC spans the entire multi-turn session.run(), so give it the full phase timeout.
+  const rpcTimeoutMs = Math.max(options.timeoutMs, options.requestTimeoutMs ?? 360_000);
   const harness = new DeepSeekHarness({
     profile: 'sdk',
     dshHome: options.dshHome,
@@ -253,9 +282,8 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
     processCwd: options.workspace,
     provider: options.provider,
     model: options.model,
-    maxTokens: options.maxTokens ?? 16_384,
-    // Bound SDK RPC calls separately from the configured provider route.
-    requestTimeoutMs: Math.max(1, Math.min(options.timeoutMs, options.requestTimeoutMs ?? 360_000)),
+    maxTokens: effectiveMaxTokens,
+    requestTimeoutMs: Math.max(1, rpcTimeoutMs),
     dshBin: options.dshBin ?? '/opt/app-factory/landlock-wrapper.cjs',
     env: childEnv(options.apiKey, options),
   });
@@ -278,16 +306,27 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
     } else {
       session = harness.session();
     }
+    let reportedSessionId = options.sessionId ?? '';
+    const reportSession = (candidate: unknown) => {
+      if (typeof candidate === 'string' && candidate.length >= 8 && candidate !== reportedSessionId) {
+        reportedSessionId = candidate;
+        options.onSessionId?.(candidate);
+      }
+    };
+    reportSession((session as { sessionId?: unknown; id?: unknown }).sessionId ?? (session as { id?: unknown }).id);
     const result = await session.run(options.input, {
       onNotification: (notification) => {
         notifications.push(notification);
+        const params = notification.params as { sessionId?: unknown } | undefined;
+        reportSession(params?.sessionId);
         options.onNotification?.(notification);
       },
     });
+    reportSession(result.sessionId);
     if (result.finishReason === 'error') {
       if (needsSessionHandoff(new Error(result.finalResponse))) throw new Error('context_length_exceeded');
       if (/invalid api key|authentication failed|HTTP (?:401|403)\b/i.test(result.finalResponse)) throw new ProviderAuthError();
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError(result.finalResponse);
     }
     outcome = result.finishReason ?? 'completed';
     return {
@@ -306,7 +345,7 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
       throw new ProviderAuthError();
     }
     if (error instanceof Error && /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|UND_ERR_|fetch failed|socket hang up|request timed out|rate.limit|overloaded|terminated|HTTP (?:429|500|502|503|504|529)\b/i.test(error.message)) {
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError(error.message);
     }
     throw error;
   } finally {

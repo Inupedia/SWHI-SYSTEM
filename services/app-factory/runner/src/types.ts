@@ -1,3 +1,4 @@
+import net from 'node:net';
 import { z } from 'zod';
 
 export const JobStageSchema = z.enum(['design', 'build', 'ship']);
@@ -119,6 +120,14 @@ const AcceptanceStepSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('click'), target: AcceptanceTargetSchema, timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('fill'), target: AcceptanceTargetSchema, value: z.string().max(2_000), timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('press'), target: AcceptanceTargetSchema, value: z.string().min(1).max(40), timeoutMs: TIMEOUT }),
+  z.object({
+    action: z.literal('holdKey'),
+    target: AcceptanceTargetSchema.optional(),
+    value: z.string().min(1).max(40),
+    durationMs: z.number().int().min(50).max(1_500).default(250),
+    timeoutMs: TIMEOUT,
+  }),
+  z.object({ action: z.literal('wait'), durationMs: z.number().int().min(50).max(2_000) }),
   z.object({ action: z.literal('select'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('check'), target: AcceptanceTargetSchema, checked: z.boolean().default(true), timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('reload'), timeoutMs: TIMEOUT }),
@@ -154,6 +163,14 @@ const AcceptanceStepSchema = z.discriminatedUnion('action', [
     field: ValueFieldSchema,
     timeoutMs: TIMEOUT,
   }),
+  z.object({
+    action: z.literal('expectAttribute'),
+    target: AcceptanceTargetSchema,
+    attribute: z.string().min(1).max(80).regex(/^[a-zA-Z][a-zA-Z0-9:_-]*$/),
+    value: z.string().max(500),
+    match: TextMatchSchema,
+    timeoutMs: TIMEOUT,
+  }),
 ]);
 export type AcceptanceStep = z.infer<typeof AcceptanceStepSchema>;
 
@@ -165,6 +182,7 @@ export const ASSERTION_ACTIONS = [
   'expectCount',
   'expectEqual',
   'expectNumber',
+  'expectAttribute',
 ] as const;
 
 export const AcceptanceCriterionSchema = z.object({
@@ -172,7 +190,7 @@ export const AcceptanceCriterionSchema = z.object({
   statement: z.string().min(1).max(400),
   requirementRefs: z.array(z.string().regex(/^REQ-[A-Z0-9-]{1,32}$/)).min(1).max(12),
   severity: z.enum(['blocker', 'major', 'minor', 'note']),
-  verification: z.object({ kind: z.literal('browser'), steps: z.array(AcceptanceStepSchema).min(1).max(12) }),
+  verification: z.object({ kind: z.literal('browser'), steps: z.array(AcceptanceStepSchema).min(1).max(18) }),
   tolerance: z.string().max(80).optional(),
 });
 export type AcceptanceCriterion = z.infer<typeof AcceptanceCriterionSchema>;
@@ -199,12 +217,12 @@ export const AcceptanceCriteriaSchema = z.object({
         code: 'custom',
         path: ['criteria', index, 'verification', 'steps'],
         message:
-          'Acceptance criterion must contain at least one assertion step (expectVisible/expectHidden/expectText/expectValue/expectCount/expectEqual/expectNumber)',
+          'Acceptance criterion must contain at least one assertion step (expectVisible/expectHidden/expectText/expectValue/expectCount/expectEqual/expectNumber/expectAttribute)',
       });
     }
     steps.forEach((step, stepIndex) => {
       if (
-        (step.action === 'expectText' || step.action === 'expectValue') &&
+        (step.action === 'expectText' || step.action === 'expectValue' || step.action === 'expectAttribute') &&
         step.match === 'regex'
       ) {
         try {
@@ -270,18 +288,74 @@ export interface RunnerStartRequest {
   callbackBaseUrl: string;
 }
 
+const BUILTIN_MODEL_ORIGINS = new Set([
+  'https://api.deepseek.com',
+  'https://dashscope.aliyuncs.com',
+  'https://api.moonshot.cn',
+  'https://open.bigmodel.cn',
+]);
+
+function isSafeRunnerModelBaseUrl(raw: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return false;
+  const allowlist = (process.env.FACTORY_ALLOWED_MODEL_ORIGINS ?? '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .flatMap((v) => {
+      try { return [new URL(v).origin]; } catch { return []; }
+    });
+  if (BUILTIN_MODEL_ORIGINS.has(parsed.origin) || allowlist.includes(parsed.origin)) {
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return false;
+  }
+  const ipVer = net.isIP(host);
+  if (ipVer === 0) return host.includes('.');
+  if (ipVer === 4) {
+    const [a, b] = host.split('.').map(Number) as [number, number];
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    return true;
+  }
+  if (host === '::' || host === '::1' || host.startsWith('::ffff:')) return false;
+  const first = Number.parseInt(host.split(':')[0] || '0', 16);
+  if ((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00) return false;
+  return true;
+}
+
+const SafeModelBaseUrlSchema = z.string().trim().url().max(256).refine(isSafeRunnerModelBaseUrl, {
+  message: 'Unsupported or unsafe model baseUrl',
+});
+const RunnerModelIdSchema = z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/);
+const RunnerApiKeySchema = z.string().min(8).max(512).regex(/^[!-~]+$/);
+
+export const RunnerVisualConnectionSchema = z.object({
+  connectionId: z.string().min(1).max(160).optional(),
+  baseUrl: SafeModelBaseUrlSchema,
+  model: RunnerModelIdSchema,
+  apiKey: RunnerApiKeySchema,
+}).strict();
+
 export const RunnerModelConnectionSchema = z.object({
-  connectionId: z.string().min(1).max(120).optional(),
-  baseUrl: z.enum([
-    'https://api.deepseek.com',
-    'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    'https://api.moonshot.cn/v1',
-    'https://open.bigmodel.cn/api/paas/v4',
-  ]),
-  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/),
-  visualModel: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/),
-  reasoningModel: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/).optional(),
-  apiKey: z.string().min(8).max(512).regex(/^[!-~]+$/),
+  connectionId: z.string().min(1).max(160).optional(),
+  baseUrl: SafeModelBaseUrlSchema,
+  model: RunnerModelIdSchema,
+  visualModel: RunnerModelIdSchema,
+  reasoningModel: RunnerModelIdSchema.optional(),
+  apiKey: RunnerApiKeySchema,
+  visualConnection: RunnerVisualConnectionSchema.optional(),
 }).strict();
 
 export const RunnerStartRequestSchema = z.object({

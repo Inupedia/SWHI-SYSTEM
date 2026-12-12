@@ -143,5 +143,5 @@ export async function requireFactorySession(
 }
 
 export function isAdmin(session: AuthenticatedFactorySession): boolean {
-  return session.user.roles.includes('admin');
+  return session.user.roles.includes('platform_admin') || session.user.roles.includes('admin');
 }

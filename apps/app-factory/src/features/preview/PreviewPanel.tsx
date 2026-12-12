@@ -8,7 +8,7 @@ import {
   Button,
   Spinner,
 } from '@swhi/system-ui';
-import { ExternalLink, Info, MonitorUp } from '@swhi/system-ui/icons';
+import { ExternalLink, Info, MonitorUp, Play } from '@swhi/system-ui/icons';
 import { isAbortError, requestJobPreview, type FactoryJobSnapshot } from '../../api';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { openPreviewInHost } from '../../factory-sdk';
@@ -39,12 +39,11 @@ export function PreviewPanel({
     };
   }, []);
 
-  // Allow renewing preview even if previous preview token expired or was revoked,
-  // as long as the artifact itself is still valid (version.status !== 'revoked').
   const canAttemptPreview = Boolean(
     job?.id && version?.artifactSha256 && version.status !== 'revoked'
   );
-  const effectiveExpiresAt = expiresAt ?? job?.previewExpiresAt ?? null;
+  const effectiveExpiresAt =
+    expiresAt ?? (job?.preview.version === version?.version ? job?.previewExpiresAt ?? null : null);
 
   const handleOpen = async () => {
     abortRef.current?.abort();
@@ -56,7 +55,6 @@ export function PreviewPanel({
     setNotice(null);
     try {
       if (!job?.id || !version) throw new Error('当前没有可试用的版本。');
-      // Resolve on every explicit action so expired previews can be renewed by the server.
       const requested = await requestJobPreview(job.id, version.id, controller.signal);
       if (!mountedRef.current || controller.signal.aborted) return;
       if (requested.versionId !== version.id || requested.status !== 'ready') {
@@ -69,7 +67,7 @@ export function PreviewPanel({
         setUnsupported(true);
         return;
       }
-      setNotice('已请求系统窗口打开预览。关闭预览窗口不会停止后台任务。');
+      setNotice('已在系统独立窗口中打开试用预览。关闭预览窗口不会影响当前任务。');
     } catch (caught) {
       if (!mountedRef.current || controller.signal.aborted || isAbortError(caught)) return;
       if (caught instanceof WorkspaceSdkError && caught.code === 'NOT_SUPPORTED') {
@@ -84,21 +82,38 @@ export function PreviewPanel({
     }
   };
 
-  if (!canAttemptPreview && !busy && !error) return (
-    <p className="text-supporting text-muted-foreground">当前任务暂无可试用版本。</p>
-  );
+  if (!canAttemptPreview && !busy && !error) {
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-surface-secondary/35 p-3.5 text-supporting text-muted-foreground">
+        等待应用通过构建与验收后，可在这里一键打开隔离窗口试玩与体验。
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {canAttemptPreview && (
-        <div className="space-y-1.5">
-          <p className="text-supporting text-muted-foreground">
-            试用版本 v{version?.version}
-            {effectiveExpiresAt ? ` · 有效期至 ${formatDateTime(effectiveExpiresAt)}` : ''}
-          </p>
-          <Button type="button" onClick={() => void handleOpen()} disabled={busy}>
+        <div className="space-y-2.5 rounded-xl border border-primary/20 bg-accent/35 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-control font-semibold text-foreground">
+              <Play className="size-3.5 text-primary" aria-hidden="true" />
+              试用预览 v{version?.version}
+            </span>
+            {effectiveExpiresAt && (
+              <span className="text-caption text-muted-foreground">
+                有效至 {formatDateTime(effectiveExpiresAt)}
+              </span>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full justify-center"
+            onClick={() => void handleOpen()}
+            disabled={busy}
+          >
             {busy ? <Spinner aria-hidden="true" /> : <ExternalLink aria-hidden="true" />}
-            {busy ? '正在打开…' : '在系统窗口中试用'}
+            {busy ? '正在启动预览窗口…' : `在系统窗口中试用 v${version?.version}`}
           </Button>
         </div>
       )}
@@ -107,9 +122,7 @@ export function PreviewPanel({
         <Alert variant="warning">
           <MonitorUp className="size-4" aria-hidden="true" />
           <AlertTitle>当前宿主版本不支持系统窗口预览</AlertTitle>
-          <AlertDescription>
-            请更新 InupediaOS 后重试；你的任务与版本仍然保留。
-          </AlertDescription>
+          <AlertDescription>请更新 InupediaOS 后重试；你的任务与版本仍然保留。</AlertDescription>
         </Alert>
       )}
 

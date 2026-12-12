@@ -36,6 +36,13 @@ export interface FrozenModelPolicySnapshot {
   fallback?: FrozenModelRouteSnapshot;
 }
 
+export interface IncomingVisualConnection {
+  connectionId?: string;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
 export interface IncomingModelConnection {
   connectionId?: string;
   baseUrl: string;
@@ -43,6 +50,7 @@ export interface IncomingModelConnection {
   visualModel: string;
   reasoningModel?: string;
   apiKey: string;
+  visualConnection?: IncomingVisualConnection;
 }
 
 export type PolicyMigrationAction = 'allow' | 'reset_sessions' | 'block_provider_migration';
@@ -92,6 +100,22 @@ export function buildModelPolicy(
       model: modelConnection.model,
       capabilities: ['text', 'tools'],
     };
+    const visualRoute: ModelRoute = modelConnection.visualConnection
+      ? {
+          connectionId:
+            modelConnection.visualConnection.connectionId?.trim() ||
+            `conn:visual:${new URL(modelConnection.visualConnection.baseUrl).host}`,
+          provider: 'factory-visual-provider',
+          baseUrl: modelConnection.visualConnection.baseUrl,
+          apiKey: modelConnection.visualConnection.apiKey,
+          model: modelConnection.visualConnection.model || modelConnection.visualModel,
+          capabilities: ['text', 'vision', 'tools'],
+        }
+      : {
+          ...base,
+          model: modelConnection.visualModel,
+          capabilities: ['text', 'vision', 'tools'],
+        };
     return {
       coordinator: {
         ...base,
@@ -104,11 +128,7 @@ export function buildModelPolicy(
         model: strongModel,
         capabilities: ['text', 'tools'],
       },
-      visual: {
-        ...base,
-        model: modelConnection.visualModel,
-        capabilities: ['text', 'vision', 'tools'],
-      },
+      visual: visualRoute,
       fallback: developer,
     };
   }

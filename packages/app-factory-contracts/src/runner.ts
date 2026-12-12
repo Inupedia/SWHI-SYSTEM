@@ -129,17 +129,35 @@ export const RunnerCompleteRequestSchema = z
   .strict();
 export type RunnerCompleteRequest = z.infer<typeof RunnerCompleteRequestSchema>;
 
+export const RunnerVisualConnectionSchema = z
+  .object({
+    connectionId: z.string().min(1).max(160).optional(),
+    baseUrl: z.string().trim().url().max(256),
+    model: z.string().min(1).max(120),
+    apiKey: z.string().min(8).max(512),
+  })
+  .strict();
+export type RunnerVisualConnection = z.infer<typeof RunnerVisualConnectionSchema>;
+
+export const RunnerModelConnectionSchema = z
+  .object({
+    connectionId: z.string().min(1).max(160).optional(),
+    baseUrl: z.string().trim().url().max(256),
+    model: z.string().min(1).max(120),
+    visualModel: z.string().min(1).max(120),
+    reasoningModel: z.string().min(1).max(120).optional(),
+    apiKey: z.string().min(8).max(512),
+    visualConnection: RunnerVisualConnectionSchema.optional(),
+  })
+  .strict();
+export type RunnerModelConnection = z.infer<typeof RunnerModelConnectionSchema>;
+
 export const RunnerStartRequestSchema = z
   .object({
     spec: RunnerJobSpecSchema,
     token: z.string().min(24).max(256),
     callbackBaseUrl: z.string().url(),
-    modelConnection: z.object({
-      baseUrl: z.url({ protocol: /^https$/ }),
-      model: z.string().min(1).max(120),
-      visualModel: z.string().min(1).max(120),
-      apiKey: z.string().min(8).max(512),
-    }).strict().optional(),
+    modelConnection: RunnerModelConnectionSchema.optional(),
   })
   .strict();
 export type RunnerStartRequest = z.infer<typeof RunnerStartRequestSchema>;

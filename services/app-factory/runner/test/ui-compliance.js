@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { validateDesign } from '../dist/validate.js';
+import { validateDesign, prepareFormalManifest } from '../dist/validate.js';
 import { writeAcceptanceExample } from '../dist/engineering-pack.js';
 import { AcceptanceCriteriaSchema } from '../dist/types.js';
 
@@ -357,5 +357,64 @@ test('shared UI gate and workspace verifier require SystemUIProvider when src/ma
     assert.ok(verified.stdout.includes('SystemUIProvider'), verified.stdout);
   } finally {
     await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI allows Canvas 2D color palettes in pure .ts modules while rejecting JSX UI hardcoded colors', async () => {
+  const workspace = await makeWorkspace();
+  try {
+    await mkdir(path.join(workspace, 'src/game'), { recursive: true });
+    await writeFile(
+      path.join(workspace, 'src/game/renderer.ts'),
+      "export const PALETTE = { sky: '#5c94fc', shadow: 'rgba(0, 0, 0, 0.35)' };\n",
+      'utf8'
+    );
+    const allowed = await validateDesign(workspace, { jobId, requirementSha256, requirement: '20关卡马里奥游戏' }, path.resolve('../../..'));
+    const allowedGate = allowed.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(allowedGate?.status, 'pass', allowedGate?.detail);
+
+    await writeFile(
+      path.join(workspace, 'src/App.tsx'),
+      [
+        "import { Button } from '@swhi/system-ui';",
+        "export function App() {",
+        "  useWorkspaceSession({ appTitle: 'Game' });",
+        '  return <main className="bg-background text-foreground text-body" style={{ backgroundColor: "#5c94fc" }}><Button>Start</Button></main>;',
+        "}",
+      ].join('\n'),
+      'utf8'
+    );
+    const rejected = await validateDesign(workspace, { jobId, requirementSha256, requirement: '20关卡马里奥游戏' }, path.resolve('../../..'));
+    const rejectedGate = rejected.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(rejectedGate?.status, 'fail');
+    assert.match(rejectedGate?.detail ?? '', /硬编码颜色/);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('prepareFormalManifest normalizes unsupported categories like games into utilities', async () => {
+  const workspace = await makeWorkspace();
+  const artifactDir = await mkdtemp(path.join(os.tmpdir(), 'swhi-manifest-art-'));
+  try {
+    await writeFile(
+      path.join(workspace, 'app.manifest.json'),
+      JSON.stringify({ name: '20关马里奥', category: 'games', description: '经典闯关游戏' }),
+      'utf8'
+    );
+    const result = await prepareFormalManifest(
+      workspace,
+      {
+        appId: 'factory.generated.mario00001',
+        version: '0.1.0',
+        officialOrigin: 'http://127.0.0.1:3110',
+      },
+      artifactDir
+    );
+    assert.equal(result.manifest.category, 'utilities');
+    assert.equal(result.manifest.name, '20关马里奥');
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+    await rm(artifactDir, { recursive: true, force: true });
   }
 });

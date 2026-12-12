@@ -24,8 +24,15 @@ export function previewAppId(): string {
 
 export function titleFromRequirement(requirement: string): string {
   const normalized = requirement.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= 28) return normalized;
-  return `${normalized.slice(0, 27)}…`;
+  const stripped = normalized
+    .replace(/^(?:(?:请|麻烦|帮我|给我|我要|我想|需要|希望|能否|可以|能不能)\s*)+/u, '')
+    .replace(/^(?:创建|制作|开发|生成|设计|写|做|构建|打造)(?:一个|一款|一套|个)?\s*/u, '')
+    .replace(/^(?:please\s+)?(?:create|build|make|develop|generate|design)\s+(?:a|an|the)?\s*/i, '')
+    .replace(/[。！？!?.，,;；:：]+$/u, '')
+    .trim();
+  const base = stripped.length >= 2 ? stripped : normalized;
+  if (base.length <= 28) return base;
+  return `${base.slice(0, 27)}…`;
 }
 
 export function versionForJob(jobIndex: number, attempt = 1): string {

@@ -133,6 +133,7 @@ export const JobPreviewStateSchema = z.object({
   previewId: PreviewIdSchema.nullable().default(null),
   version: SemverSchema.nullable().default(null),
   status: z.enum(['prototype', 'pending', 'ready', 'expired', 'revoked']).nullable().default(null),
+  expiresAt: z.iso.datetime().nullable().optional(),
 });
 export type JobPreviewState = z.infer<typeof JobPreviewStateSchema>;
 

@@ -475,7 +475,11 @@ export class JobRuntime {
     const count = (this.occurrences.get(signature) ?? 0) + 1;
     this.occurrences.set(signature, count);
     // A restart clears the in-memory monitor, but must not reset repeated failures.
-    if (evaluation.reason === 'improved' && count === 2 && !this.escalated) {
+    // Do not wipe a productive session when evaluation explicitly shows improvement.
+    if (evaluation.reason !== 'improved' && count >= 2 && !this.escalated) {
+      evaluation.decision = 'replan';
+      evaluation.reason = 'repeated_issues';
+    } else if (evaluation.reason === 'improved' && count >= 3 && !this.escalated) {
       evaluation.decision = 'replan';
       evaluation.reason = 'repeated_issues';
     }
@@ -648,7 +652,10 @@ export class JobRuntime {
     }
   ): Promise<{ sessionId: string; response: string; usage: AgentUsage }> {
     this.ensureActive();
-    const deadlineMs = this.spec.budget.deadlineAt ? Date.parse(this.spec.budget.deadlineAt) - Date.now() : this.config.requestTimeoutMs;
+    const defaultPhaseTimeout = this.config.phaseTimeoutMs ?? Math.max(this.config.requestTimeoutMs, 1_800_000);
+    const deadlineMs = this.spec.budget.deadlineAt
+      ? Math.max(1_000, Date.parse(this.spec.budget.deadlineAt) - Date.now())
+      : defaultPhaseTimeout;
     const patchPath = path.join(this.artifactDir, 'factory.patch.yml');
     const workspace = options.workspace ?? this.spec.workspacePath;
     const dshHome = options.dshHome ?? path.join(this.spec.dshHome, 'developer');
@@ -696,6 +703,17 @@ export class JobRuntime {
       timeoutMs: deadlineMs,
       requestTimeoutMs: this.config.requestTimeoutMs,
       signal: this.abort.signal,
+      onSessionId: (sid) => {
+        if (dshHome === path.join(this.spec.dshHome, 'developer')) {
+          if (options.phase === 'design' && this.designSessionId !== sid) {
+            this.designSessionId = sid;
+            void this.writeCheckpoint().catch(() => {});
+          } else if (options.phase === 'build' && this.buildSessionId !== sid) {
+            this.buildSessionId = sid;
+            void this.writeCheckpoint().catch(() => {});
+          }
+        }
+      },
       onNotification: (notification) => {
         if (this.resourceBudget.record(notification)) this.stopForBudget();
         this.onNotification(notification, options.label, model);
@@ -715,7 +733,8 @@ export class JobRuntime {
       ? 'Resume ' + options.phase + ' with its original contract and skills. Only finish pending items.'
       : prompt;
     let activePrompt = (activeSessionId ? '' : stable) + continuation + (restoring ? '\n' + handoff() : '');
-    let handedOff = false;
+    let handoffs = 0;
+    const maxHandoffs = developer ? 4 : 1;
     const retryBackoffMs = [3_000, 8_000];
     let transientAttempt = 0;
 
@@ -724,20 +743,20 @@ export class JobRuntime {
       try {
         result = await run(activeSessionId, activePrompt);
       } catch (error) {
-        if (needsSessionHandoff(error) && !handedOff) {
-          handedOff = true;
+        if (needsSessionHandoff(error) && handoffs < maxHandoffs) {
+          handoffs += 1;
           activeSessionId = undefined;
           if (developer) {
             for (const f of changedFiles(before, await sourceInventory(workspace))) this.changedFilesSet.add(f);
             this.planHighlights = await readPlanAndDecisionHighlights(this.spec.workspacePath);
           }
           activePrompt = developer ? stable + handoff() : stable + prompt;
-          this.metric({ kind: 'handoff', phase: options.label });
+          this.metric({ kind: 'handoff', phase: options.label, handoff: handoffs });
           await this.emit([{
             type: 'phase.activity',
             stage: this.currentStage(),
-            message: '会话上下文接近上限，正在交接至新会话继续当前进度',
-            payload: { phase: options.label },
+            message: `会话上下文接近上限，正在交接至新会话继续当前进度（第 ${handoffs} 次）`,
+            payload: { phase: options.label, handoff: handoffs },
           }]);
           continue;
         }
@@ -938,7 +957,38 @@ export class JobRuntime {
         report: null,
       };
     }
-    const gates = normalizeReviewGates(parsed.gates);
+    let gates = normalizeReviewGates(parsed.gates);
+    let reviewSkillLoaded =
+      result.usage.skillsUsed.includes('swhi-review') ||
+      Boolean(retryUsage?.skillsUsed.includes('swhi-review'));
+    let deferredGates = gates.filter((gate) => gate.status === 'not_run');
+    // Retry the reviewer once directly if it only violated the reviewer protocol
+    // (forgot to load swhi-review, emitted empty gates, or left reviewer gates as not_run)
+    // so we don't mistakenly send the developer on a pointless source rework loop.
+    if (!reviewSkillLoaded || gates.length === 0 || deferredGates.length > 0) {
+      const protocolRetry = await this.runAgentPhase(
+        `Protocol check failed on your review output (swhi-review loaded=${reviewSkillLoaded}, gates=${gates.length}, deferred=${deferredGates.length}). ` +
+          `First invoke the skill tool with {"name":"swhi-review"} if not yet loaded, then write and return the complete strict JSON review report with non-empty evidence-backed gates (every gate inside your remit must be "pass" or "fail", never "not_run").`,
+        {
+          sessionId: effectiveSessionId,
+          phase: 'review',
+          label: `${stage}-review-protocol-retry`,
+          workspace: reviewOutputDir,
+          dshHome: reviewHome,
+          rwPaths: [reviewOutputDir, reviewHome],
+          roPaths: [reviewInputDir],
+        }
+      );
+      retryUsage = protocolRetry.usage;
+      effectiveSessionId = protocolRetry.sessionId;
+      rawText = protocolRetry.response;
+      const rewritten = await readJson<Record<string, unknown>>(reportFile);
+      parsed = rewritten ?? getFinalAgentJson(rawText) ?? parsed;
+      gates = normalizeReviewGates(parsed.gates);
+      deferredGates = gates.filter((gate) => gate.status === 'not_run');
+      reviewSkillLoaded =
+        reviewSkillLoaded || protocolRetry.usage.skillsUsed.includes('swhi-review');
+    }
     const findings = Array.isArray(parsed.findings)
       ? (parsed.findings as Array<Record<string, unknown>>)
           .filter((entry) => entry && typeof entry.summary === 'string')
@@ -965,11 +1015,7 @@ export class JobRuntime {
     );
     // The review prompts assign runtime checks to the trusted Runner. Only
     // checks within the Reviewer's remit belong in its evidence-backed report.
-    const deferredGates = gates.filter((gate) => gate.status === 'not_run');
     const failedReviewerGate = gates.length === 0 || gates.some((gate) => gate.status !== 'pass');
-    const reviewSkillLoaded =
-      result.usage.skillsUsed.includes('swhi-review') ||
-      Boolean(retryUsage?.skillsUsed.includes('swhi-review'));
     const verdict =
       declaredDecision === 'pass' &&
       !blockingFinding &&
@@ -1139,6 +1185,16 @@ export class JobRuntime {
         label: 'design-review-rework',
       });
       validation = await validateDesign(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+      while (!validation.passed) {
+        const repairPlan = await this.repairPlan('design-gates', validation.issues, this.designSessionId);
+        await this.runAgentPhase(
+          repairPlan.promptPrefix +
+            'The design review edits introduced static validation errors. Repair only these issues in the workspace, then finish.\n' +
+            compactIssues(validation.issues),
+          { sessionId: repairPlan.sessionId, phase: 'design', label: 'design-review-static-fix' }
+        );
+        validation = await validateDesign(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+      }
       review = await this.reviewStage('design', 'review-design.md', [
         '.factory/ENGINEERING.md',
         '.factory/plan.md',
@@ -1495,6 +1551,24 @@ export class JobRuntime {
       staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec, this.config.referencesRoot);
       unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir, this.abort.signal);
       build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
+      while (needsRework()) {
+        const repairIssues: string[] = [];
+        if (!build.success) repairIssues.push(`可信构建失败：${String(build.report.error ?? '').slice(0, 300)}`);
+        if (!unitTests.success) repairIssues.push('单元测试未通过');
+        repairIssues.push(...staticCheck.issues);
+        const fixPlan = await this.repairPlan('build-review-gates', repairIssues, this.buildSessionId);
+        await this.runAgentPhase(
+          fixPlan.promptPrefix +
+            'The code-review fixes introduced build, test, or static check failures. Repair only these issues, then finish.\n' +
+            compactIssues(repairIssues),
+          { sessionId: fixPlan.sessionId, phase: 'build', label: 'build-review-static-fix', roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()] }
+        );
+        await this.assertFrozenCriteria();
+        await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
+        staticCheck = await staticValidateBuild(this.spec.workspacePath, this.spec, this.config.referencesRoot);
+        unitTests = await runUnitTests(this.spec.workspacePath, this.artifactDir, this.abort.signal);
+        build = await buildApp(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
+      }
       await snapshotSource(this.spec.workspacePath, sourceDir);
       await this.syncReviewInputs();
       review = await this.reviewBuildCode();
@@ -1686,7 +1760,8 @@ export class JobRuntime {
    */
   private async repairBuildAfterShip(
     failures: string[],
-    round: number
+    round: number,
+    promptPrefix = ''
   ): Promise<{
     build: Awaited<ReturnType<typeof buildApp>>;
     staticCheck: Awaited<ReturnType<typeof staticValidateBuild>>;
@@ -1695,7 +1770,8 @@ export class JobRuntime {
   }> {
     const blocking: string[] = [];
     await this.runAgentPhase(
-      `Ship acceptance failed. Repair ONLY the affected product behavior in the existing React source and tests. Do not change dependencies, the manifest identity, or either acceptance-criteria file. Do not create a new prototype.\n\n` +
+      promptPrefix +
+        `Ship acceptance failed. Repair ONLY the affected product behavior in the existing React source and tests. Do not change dependencies, the manifest identity, or either acceptance-criteria file. Do not create a new prototype.\n\n` +
         compactIssues(failures) +
         `\n\nImplement the fixes in src/ and tests/, then stop. The host will run tests and build once.`,
       {
@@ -1885,26 +1961,51 @@ export class JobRuntime {
     ]);
     this.ensureActive();
     const visualRoute = this.modelRouter.resolve('visual');
-    const visual = await runVisualReview({
-      sandboxRoot: path.join(this.spec.dshHome, 'visual-review'),
-      skillsRoot: this.spec.skillsRoot,
-      provider: visualRoute.provider,
-      model: visualRoute.model,
-      modelBaseUrl: visualRoute.baseUrl,
-      requestTimeoutMs: this.config.requestTimeoutMs,
-      apiKey: visualRoute.apiKey,
-      artifactDir: this.artifactDir,
-      screenshots,
-      requirement: this.spec.requirement,
-      acceptanceCriteria: criteria.criteria.map((criterion) => `${criterion.id}: ${criterion.statement}`),
-      signal: this.abort.signal,
-      onMetrics: (fields) => this.metric({ ...fields, phase: 'visual-review' }),
-      onNotification: (notification) => {
-        if (this.resourceBudget.record(notification)) this.stopForBudget();
-        this.onNotification(notification, 'visual-review', visualRoute.model);
-      },
-    });
+    const executeVisual = () =>
+      runVisualReview({
+        sandboxRoot: path.join(this.spec.dshHome, 'visual-review'),
+        skillsRoot: this.spec.skillsRoot,
+        provider: visualRoute.provider,
+        model: visualRoute.model,
+        modelBaseUrl: visualRoute.baseUrl,
+        requestTimeoutMs: this.config.requestTimeoutMs,
+        apiKey: visualRoute.apiKey,
+        artifactDir: this.artifactDir,
+        screenshots,
+        requirement: this.spec.requirement,
+        acceptanceCriteria: criteria.criteria.map((criterion) => `${criterion.id}: ${criterion.statement}`),
+        signal: this.abort.signal,
+        onMetrics: (fields) => this.metric({ ...fields, phase: 'visual-review' }),
+        onNotification: (notification) => {
+          if (this.resourceBudget.record(notification)) this.stopForBudget();
+          this.onNotification(notification, 'visual-review', visualRoute.model);
+        },
+      });
+    let visual = await executeVisual();
     this.ensureActive();
+    const checkViewed = (v: typeof visual) => {
+      const viewedIds = new Set(
+        (v.report?.reviewer as { viewedScreenshots?: string[] } | undefined)?.viewedScreenshots ?? []
+      );
+      return screenshots.length > 0 && screenshots.every((shot) => viewedIds.has(shot.id));
+    };
+    // Retry visual reviewer once directly when it only missed reviewer protocol
+    // (swhi-review skill or viewedScreenshots IDs) without finding real visual blockers.
+    const initialFindings =
+      (visual.report?.findings as Array<{ severity?: string; summary?: string }> | undefined) ?? [];
+    const initialBlocking = initialFindings.some(
+      (finding) => finding.severity === 'blocker' || finding.severity === 'major'
+    );
+    if (visual.verdict === 'pass' && !initialBlocking && (!visual.skillLoaded || !checkViewed(visual))) {
+      await this.emit([{
+        type: 'phase.activity',
+        stage: 'ship',
+        message: '视觉审查未完整回传协议字段，正在自动重试一次独立视觉审查',
+        payload: { skillLoaded: visual.skillLoaded, allViewed: checkViewed(visual) },
+      }]);
+      visual = await executeVisual();
+      this.ensureActive();
+    }
     if (visual.report) {
       await writeJson(path.join(this.artifactDir, 'visual-report.json'), visual.report);
     }
@@ -1915,10 +2016,7 @@ export class JobRuntime {
       .filter((finding) => finding.severity === 'major' || finding.severity === 'minor')
       .map((finding) => finding.summary ?? '')
       .filter(Boolean);
-    const viewed = new Set(
-      (visual.report?.reviewer as { viewedScreenshots?: string[] } | undefined)?.viewedScreenshots ?? []
-    );
-    const allScreenshotsViewed = screenshots.length > 0 && screenshots.every((shot) => viewed.has(shot.id));
+    const allScreenshotsViewed = checkViewed(visual);
     const visualAccepted = allQaPassed && visual.verdict === 'pass' && visual.skillLoaded && allScreenshotsViewed && !visualBlocking;
     return {
       qa,
@@ -1972,12 +2070,13 @@ export class JobRuntime {
           payload: { issues: failures.slice(0, 8) },
         },
       ]);
-      this.buildSessionId = await this.repairSession('ship-acceptance', failures, this.buildSessionId);
+      const shipRepairPlan = await this.repairPlan('ship-acceptance', failures, this.buildSessionId);
+      this.buildSessionId = shipRepairPlan.sessionId;
       this.buildDirty = true;
       this.scheduler.reopenTask('build');
       this.scheduler.markRunning('build');
       await this.writeCheckpoint();
-      const repaired = await this.repairBuildAfterShip(failures, round);
+      const repaired = await this.repairBuildAfterShip(failures, round, shipRepairPlan.promptPrefix);
       this.buildDirty = repaired.blocking.length > 0;
       if (!this.buildDirty) {
         this.scheduler.markSucceeded('build');

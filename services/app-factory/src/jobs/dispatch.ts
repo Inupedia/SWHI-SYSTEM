@@ -3,10 +3,10 @@ import { resolveInside } from '../artifacts/store.js';
 import { appendJobEvent } from '../jobs/events.js';
 import { JobUsageSchema, type JobBudget, type JobStage, type RunnerJobSpec } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
-import { RunnerModelNotConfiguredError, type RunnerClient } from '../runner/client.js';
+import { RunnerBusyError, RunnerModelNotConfiguredError, type RunnerClient } from '../runner/client.js';
 import type { Pool } from 'pg';
 import { hashTemplateDirectory, sha256Text } from '../domain/hashes.js';
-import { readRunnerModelConnection } from '../models/settings.js';
+import { ModelKeyDecryptionError, readRunnerModelConnection } from '../models/settings.js';
 
 export interface JobForDispatch {
   id: string;
@@ -91,7 +91,7 @@ export async function buildRunnerSpec(
     previewOrigin,
     budget: job.budget,
     resume: job.lease_epoch > 0,
-    leaseEpoch: job.lease_epoch,
+    leaseEpoch: job.lease_epoch + 1,
     allowProviderMigration: Boolean((job.budget as { allowProviderMigration?: boolean } | null)?.allowProviderMigration),
     previousUsage: JobUsageSchema.safeParse(job.usage).data,
     requirementSha256: sha256Text(job.requirement),
@@ -131,7 +131,8 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
       `SELECT j.*, c.owner_login
        FROM factory_jobs j
        JOIN factory_creations c ON c.id = j.creation_id
-       WHERE j.status = 'queued' AND j.updated_at < now() - interval '5 seconds'
+       WHERE j.status = 'queued'
+         AND (j.lease_epoch = 0 OR j.updated_at < now() - interval '5 seconds')
        ORDER BY j.created_at ASC
        FOR UPDATE OF j SKIP LOCKED
        LIMIT 1`
@@ -209,23 +210,31 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
     return job.id;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Runner unavailable';
-    const needsModel = error instanceof RunnerModelNotConfiguredError;
+    const needsModel =
+      error instanceof RunnerModelNotConfiguredError || error instanceof ModelKeyDecryptionError;
+    const isBusy = error instanceof RunnerBusyError;
     // A lost start response may leave a live Runner. Keep its lease until
     // authenticated reconciliation can confirm idleness.
-    if (!needsModel && await runner.status(job.id) !== 'idle') return null;
+    if (!needsModel && !isBusy && (await runner.status(job.id)) !== 'idle') return null;
     const updated = await pool.query(
       `UPDATE factory_jobs SET status = $3, lease_owner = NULL, runner_token_hash = NULL,
+         lease_epoch = CASE WHEN $3 = 'queued' THEN GREATEST(0, lease_epoch - 1) ELSE lease_epoch END,
          error = $4::jsonb, finished_at = CASE WHEN $3 = 'blocked' THEN now() ELSE NULL END,
          lease_expires_at = NULL, updated_at = now()
        WHERE id = $1 AND status = 'running' AND runner_token_hash = $2`,
-      [job.id, sha256Hex(token), needsModel ? 'blocked' : 'queued',
-        needsModel ? JSON.stringify({ code: 'provider_auth_failed', message, retryable: true }) : null]
+      [
+        job.id,
+        sha256Hex(token),
+        needsModel ? 'blocked' : 'queued',
+        needsModel ? JSON.stringify({ code: 'provider_auth_failed', message, retryable: true }) : null,
+      ]
     );
     if (!updated.rowCount) return null;
     if (needsModel) {
       await appendJobEvent(pool, job.id, { type: 'job.blocked', stage: job.stage, message });
       return null;
     }
+    if (isBusy) return null;
     const last = await pool.query<{ at: Date }>(
       `SELECT at FROM factory_job_events WHERE job_id = $1 ORDER BY seq DESC LIMIT 1`,
       [job.id]

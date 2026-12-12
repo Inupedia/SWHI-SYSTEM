@@ -37,11 +37,11 @@ request, stop and report the problem without changing acceptance criteria.
   `supportedModes: ["light", "dark"]`, and `supportsDensity: true` (there is no `themes` field).
 - Use public `@swhi/system-ui` components wherever an equivalent exists. Never
   hand-write `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>`.
-- Use only approved dependencies and semantic SWHI tokens/classes; never hardcode hex/rgb/hsl colours,
-  never use raw Tailwind palette classes (`bg-blue-500`, `text-gray-500`, `bg-white`, `text-black`),
-  and never redefine global theme variables. Keep `<SystemUIProvider>` in `src/main.tsx`, use
-  `AlertDialog` for destructive confirmations, `ToneBadge` for semantic status, `ScrollArea` for
-  scrollable regions, and `notify` from `@swhi/system-ui` instead of importing `sonner`.
+- Use only approved dependencies and semantic SWHI tokens/classes for all UI chrome; never hardcode hex/rgb/hsl colours in CSS or UI JSX `className`/`style`, never use raw Tailwind palette classes (`bg-blue-500`, `text-gray-500`, `bg-white`, `text-black`), and never redefine global theme variables. For HTML5 Canvas 2D games or charts, keep all pixel/sprite/scene colour palettes inside pure `.ts` renderer modules (e.g. `src/game/renderer.ts`, `src/game/palette.ts`). Keep `<SystemUIProvider>` in `src/main.tsx`, use `AlertDialog` for destructive confirmations, `ToneBadge` for semantic status, `ScrollArea` for scrollable regions, and `notify` from `@swhi/system-ui` instead of importing `sonner`.
+- For multi-level or interactive Canvas 2D games:
+  - Keep level blueprints compact and data-driven (ASCII maps or compact typed descriptors split across small modules in `src/game/levels/`), never huge verbose object arrays that waste tokens.
+  - Keep the outer app shell opaque (`min-h-screen bg-background text-foreground`) so light/dark theme switching passes `SYS-03`, keep `<canvas>` responsive (`block w-full max-w-full aspect-video`) so `400×320` never overflows (`SYS-02`), never `preventDefault()` on `Tab` (`SYS-05`), and guard any optional Web Audio API calls inside `try/catch` triggered only by explicit user interaction (`CSP-01`).
+  - Keep Vitest unit tests in `tests/` pure Node-compatible TypeScript (testing pure engine physics, level integrity across all levels, collision, scoring, and persistence logic without requiring DOM or Canvas 2D APIs).
 - Every interactive control needs an accessible name. Keep keyboard focus visible and the layout usable
   at 400×320. Use stable `data-testid` values that match the frozen acceptance steps exactly.
 - No `eval`, dynamic code execution, `dangerouslySetInnerHTML`, direct external network calls, secrets,
@@ -52,8 +52,8 @@ request, stop and report the problem without changing acceptance criteria.
 ## Finish
 
 Run `node .factory/verify.mjs --static` ONCE. It validates the frozen contract, static UI rules,
-manifest identity, and the presence of meaningful tests, and prints a compact JSON summary. Do **not**
-run `vitest` or `vite` yourself: the trusted Runner owns typecheck, unit tests, and the production
+typecheck (`tsc --noEmit`), and the presence of meaningful tests, and prints a compact JSON summary. Do **not**
+run `vitest` or `vite` yourself: the trusted Runner owns isolated unit tests and the production
 build, and the agent sandbox intentionally cannot run worker-based test pools. The Runner will feed
 concrete failures back into this same Build session. Do not edit the frozen criteria or its hash.
 Finish with a short factual summary; do not state a gate verdict.

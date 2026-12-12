@@ -135,6 +135,29 @@ test('ModelRouter enforces provider isolation and explicit migration actions (al
   assert.equal(providerSwapCheck.compatible, false);
   assert.equal(providerSwapCheck.action, 'block_provider_migration');
   assert.equal(providerSwapCheck.providerChanged, true);
+
+  // 4. Independent visualConnection routes visual review to its own provider & key
+  const hybridRouter = new ModelRouter(
+    buildModelPolicy(baseConfig, {
+      connectionId: 'settings:deepseek:api.deepseek.com',
+      baseUrl: 'https://api.deepseek.com',
+      model: 'deepseek-chat',
+      visualModel: 'qwen3-vl-plus',
+      reasoningModel: 'deepseek-reasoner',
+      apiKey: 'deepseek-primary-key',
+      visualConnection: {
+        connectionId: 'settings:visual:qwen:dashscope.aliyuncs.com',
+        baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        model: 'qwen3-vl-plus',
+        apiKey: 'qwen-visual-key',
+      },
+    })
+  );
+  assert.equal(hybridRouter.resolve('build').baseUrl, 'https://api.deepseek.com');
+  assert.equal(hybridRouter.resolve('review').model, 'deepseek-reasoner');
+  assert.equal(hybridRouter.resolve('visual').baseUrl, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+  assert.equal(hybridRouter.resolve('visual').apiKey, 'qwen-visual-key');
+  assert.equal(hybridRouter.resolve('visual').model, 'qwen3-vl-plus');
 });
 
 test('DagScheduler recovers lost-lease running tasks as interrupted, blocks Build on failed deps, and supports reopenTask', () => {

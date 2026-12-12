@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { parseAllowedModelOrigins } from '../models/url-policy.js';
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -46,8 +47,9 @@ const EnvSchema = z.object({
   FACTORY_MAX_TOKENS: z.coerce.number().int().min(0).max(500_000_000).default(0),
   FACTORY_DEADLINE_MINUTES: z.coerce.number().int().min(0).max(1_440).default(0),
   FACTORY_MODEL_PROVIDER: z.string().default('deepseek-official'),
-  FACTORY_MODEL: z.string().default('deepseek-flash'),
-  FACTORY_VISUAL_MODEL: z.string().default('deepseek-flash'),
+  FACTORY_MODEL: z.string().default('deepseek-chat'),
+  FACTORY_VISUAL_MODEL: z.string().default('deepseek-chat'),
+  FACTORY_ALLOWED_MODEL_ORIGINS: z.string().optional(),
   FACTORY_PREVIEW_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(120),
   FACTORY_REQUIREMENTS_PER_DAY: z.coerce.number().int().min(1).max(100).default(20),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -102,6 +104,7 @@ export interface AppFactoryConfig {
   modelProvider: string;
   model: string;
   visualModel: string;
+  allowedModelOrigins: string[];
   previewTtlMinutes: number;
   requirementsPerDay: number;
 }
@@ -187,6 +190,7 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
     modelProvider: parsed.FACTORY_MODEL_PROVIDER,
     model: parsed.FACTORY_MODEL,
     visualModel: parsed.FACTORY_VISUAL_MODEL,
+    allowedModelOrigins: parseAllowedModelOrigins(parsed.FACTORY_ALLOWED_MODEL_ORIGINS),
     previewTtlMinutes: parsed.FACTORY_PREVIEW_TTL_MINUTES,
     requirementsPerDay: parsed.FACTORY_REQUIREMENTS_PER_DAY,
   };

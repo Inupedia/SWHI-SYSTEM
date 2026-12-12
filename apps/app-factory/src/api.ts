@@ -2,6 +2,7 @@ import {
   CancelJobResponseSchema,
   CreateCreationResponseSchema,
   CreationDetailSchema,
+  DiscoverModelsResponseSchema,
   JobEventPageSchema,
   JobSnapshotSchema,
   ListCreationsResponseSchema,
@@ -14,6 +15,8 @@ import {
   type CancelJobResponse,
   type CreateCreationResponse,
   type CreationDetail,
+  type DiscoverModelsRequest,
+  type DiscoverModelsResponse,
   type JobEventPage,
   type JobSnapshot,
   type ListCreationsResponse,
@@ -42,7 +45,7 @@ export interface FactoryJobSnapshot extends JobSnapshot {
 }
 
 export interface FactoryRequestSpec {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -254,18 +257,28 @@ async function parseResponse<T>(
   schema: ParseSchema<T>
 ): Promise<{ data: T; raw: unknown }> {
   let raw: unknown = null;
+  let jsonFailed = false;
   try {
     raw = await response.json();
   } catch {
     raw = null;
+    jsonFailed = true;
   }
-  try {
-    return { data: schema.parse(raw), raw };
-  } catch {
+  if (jsonFailed) {
     throw new FactoryApiError(
       response.status,
       'INVALID_RESPONSE',
-      '应用工厂服务返回了无法识别的数据，请稍后重试。'
+      '应用工厂接口返回了非 JSON 内容，请确认后端 factory-api 服务已启动并正常代理。'
+    );
+  }
+  try {
+    return { data: schema.parse(raw), raw };
+  } catch (caught) {
+    console.warn('[app-factory] API response schema mismatch:', caught);
+    throw new FactoryApiError(
+      response.status,
+      'INVALID_RESPONSE',
+      '应用工厂服务返回的数据格式与当前前端版本不匹配，请重启并同步升级后端 factory-api 服务后重试。'
     );
   }
 }
@@ -309,6 +322,18 @@ export async function fetchFactorySession(signal?: AbortSignal): Promise<Session
 export async function fetchModelSettings(signal?: AbortSignal): Promise<ModelSettingsResponse> {
   const response = await requestRaw('/api/v1/app-factory/model-settings', { signal });
   return (await parseResponse(response, ModelSettingsResponseSchema)).data;
+}
+
+export async function discoverProviderModels(
+  body: DiscoverModelsRequest,
+  signal?: AbortSignal
+): Promise<DiscoverModelsResponse> {
+  const response = await requestRaw('/api/v1/app-factory/model-settings/models', {
+    method: 'POST',
+    body,
+    signal,
+  });
+  return (await parseResponse(response, DiscoverModelsResponseSchema)).data;
 }
 
 export async function saveModelSettings(
@@ -388,6 +413,34 @@ export async function createRefinement(
   return { jobId: raw.jobId };
 }
 
+export async function renameCreation(
+  creationId: string,
+  title: string
+): Promise<{ id: string; title: string; updatedAt: string }> {
+  const response = await requestRaw(
+    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}`,
+    { method: 'PATCH', body: { title } }
+  );
+  const raw = (await response.json().catch(() => null)) as
+    | { id?: unknown; title?: unknown; updatedAt?: unknown }
+    | null;
+  if (!raw || typeof raw.id !== 'string' || typeof raw.title !== 'string') {
+    throw new FactoryApiError(502, 'INVALID_RESPONSE', '应用工厂返回了无法识别的重命名结果。');
+  }
+  return {
+    id: raw.id,
+    title: raw.title,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+  };
+}
+
+export async function deleteCreation(creationId: string): Promise<{ deleted: true }> {
+  await requestRaw(`/api/v1/app-factory/creations/${encodeURIComponent(creationId)}`, {
+    method: 'DELETE',
+  });
+  return { deleted: true };
+}
+
 export async function fetchCreation(
   creationId: string,
   signal?: AbortSignal
@@ -411,7 +464,8 @@ export async function fetchJob(jobId: string, signal?: AbortSignal): Promise<Fac
   const { data, raw } = await parseResponse(response, JobSnapshotSchema);
   const preview = asRecord(asRecord(raw)?.preview);
   const previewExpiresAt =
-    typeof preview?.expiresAt === 'string' && preview.expiresAt ? preview.expiresAt : null;
+    data.preview.expiresAt ??
+    (typeof preview?.expiresAt === 'string' && preview.expiresAt ? preview.expiresAt : null);
   return { ...data, previewExpiresAt };
 }
 

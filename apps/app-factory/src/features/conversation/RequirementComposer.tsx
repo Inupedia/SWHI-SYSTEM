@@ -1,26 +1,28 @@
 import { forwardRef, useId, useImperativeHandle, useRef, useState } from 'react';
-import { Button, Spinner, Textarea } from '@swhi/system-ui';
-import { ArrowUp } from '@swhi/system-ui/icons';
+import { Button, Kbd, Spinner, Textarea } from '@swhi/system-ui';
+import { ArrowUp, RotateCcw } from '@swhi/system-ui/icons';
 import { ErrorNotice } from '../../components/ErrorNotice';
 
 const COPY = {
   create: {
     id: 'factory-requirement',
     label: '需求描述',
-    placeholder: '例如，帮我创建一个工程物资管理工具，记录库存和出入库。',
-    action: '创建应用',
+    placeholder: '描述你想打造的应用场景、核心交互、界面风格或数据持久化要求…\n例如：创建一个 20 关卡的经典横版马里奥风格闯关游戏，支持关卡选择、金币收集与进度本地保存。',
+    action: '开始生成应用',
     error: '创建请求未完成',
     min: 1,
     max: 4000,
+    rows: 5,
   },
   refine: {
     id: 'factory-feedback',
     label: '修改需求',
-    placeholder: '描述要补充或调整的功能…',
-    action: '提交修改',
+    placeholder: '描述要新增的功能、修复的问题或界面调整细节…',
+    action: '提交迭代修改',
     error: '修改请求未完成',
     min: 5,
     max: 2000,
+    rows: 3,
   },
 } as const;
 
@@ -54,10 +56,7 @@ export const RequirementComposer = forwardRef<HTMLTextAreaElement, RequirementCo
     const copy = COPY[mode];
     const trimmedLength = value.trim().length;
     const tooShort = trimmedLength > 0 && trimmedLength < copy.min;
-    const shortcutLabel =
-      typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform)
-        ? '⌘ + Enter 提交'
-        : 'Ctrl + Enter 提交';
+    const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
 
     const submit = async () => {
       if (submitting || submitDisabled) return;
@@ -71,58 +70,87 @@ export const RequirementComposer = forwardRef<HTMLTextAreaElement, RequirementCo
     };
 
     return (
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <form
-          className="space-y-3 rounded-xl border border-border bg-card p-3 focus-within:border-ring"
+          className="overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/20"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <label htmlFor={copy.id} className="sr-only">{copy.label}</label>
-          <Textarea
-            ref={textareaRef}
-            id={copy.id}
-            name={mode === 'create' ? 'requirement' : 'feedback'}
-            rows={3}
-            value={value}
-            onChange={(event) => {
-              onChange(event.target.value);
-              setInvalid(false);
-            }}
-            onKeyDown={(event) => {
-              if (
-                (event.metaKey || event.ctrlKey) &&
-                event.key === 'Enter' &&
-                !event.nativeEvent.isComposing &&
-                event.keyCode !== 229
-              ) {
-                event.preventDefault();
-                void submit();
-              }
-            }}
-            placeholder={copy.placeholder}
-            maxLength={copy.max}
-            disabled={submitting}
-            aria-invalid={invalid || Boolean(error)}
-            aria-describedby={invalid ? localErrorId : undefined}
-            className="max-h-48"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-supporting text-muted-foreground">
-              {tooShort
-                ? `还需至少 ${copy.min - trimmedLength} 个字`
-                : shortcutLabel}
-            </span>
-            <div className="flex items-center gap-3">
-              {value.length >= copy.max * 0.9 && (
-                <span className="text-supporting tabular-nums text-muted-foreground">
-                  {value.length} / {copy.max}
+          <label htmlFor={copy.id} className="sr-only">
+            {copy.label}
+          </label>
+          <div className="p-3.5 pb-2">
+            <Textarea
+              ref={textareaRef}
+              id={copy.id}
+              name={mode === 'create' ? 'requirement' : 'feedback'}
+              rows={copy.rows}
+              value={value}
+              onChange={(event) => {
+                onChange(event.target.value);
+                setInvalid(false);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  (event.metaKey || event.ctrlKey) &&
+                  event.key === 'Enter' &&
+                  !event.nativeEvent.isComposing &&
+                  event.keyCode !== 229
+                ) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+              placeholder={copy.placeholder}
+              maxLength={copy.max}
+              disabled={submitting}
+              aria-invalid={invalid || Boolean(error)}
+              aria-describedby={invalid ? localErrorId : undefined}
+              className="max-h-60 resize-none border-0 bg-transparent p-1 text-body leading-relaxed shadow-none focus-visible:ring-0"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-surface-secondary/45 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
+              {tooShort ? (
+                <span className="text-warning">还需至少 {copy.min - trimmedLength} 个字</span>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+                  <Kbd>Enter</Kbd>
+                  <span>快捷提交</span>
                 </span>
+              )}
+              {trimmedLength > 0 && (
+                <span className="tabular-nums text-caption text-muted-foreground/80">
+                  · {value.length} / {copy.max} 字
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {trimmedLength > 0 && !submitting && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  onClick={() => {
+                    onChange('');
+                    setInvalid(false);
+                    textareaRef.current?.focus();
+                  }}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  清空
+                </Button>
               )}
               <Button
                 type="submit"
                 disabled={submitting || submitDisabled || trimmedLength === 0}
+                className="rounded-xl px-4"
               >
                 {submitting ? <Spinner aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
                 {submitting ? '正在提交…' : copy.action}

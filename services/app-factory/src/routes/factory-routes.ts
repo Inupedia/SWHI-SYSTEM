@@ -4,14 +4,31 @@ import {
   CancelJobRequestSchema,
   CreateCreationRequestSchema,
   CreateRefinementRequestSchema,
+  CreationIdSchema,
+  InstallVersionRequestSchema,
+  JobIdSchema,
   ListCreationsQuerySchema,
+  OperationAcceptedResponseSchema,
+  OperationIdSchema,
   PreviewRequestSchema,
+  QaReportSchema,
   ResumeJobRequestSchema,
+  RollbackRequestSchema,
+  UninstallRequestSchema,
+  UpdateCreationRequestSchema,
+  VersionAcceptanceSchema,
+  VersionIdSchema,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { isAdmin, requireFactorySession, sendError } from '../auth/session.js';
-import { FactoryDomainError, createCreation, createRefinement } from '../domain/creations.js';
+import {
+  FactoryDomainError,
+  createCreation,
+  createRefinement,
+  deleteCreation,
+  renameCreation,
+} from '../domain/creations.js';
 import { listCreationSummaries, decodeCursor, loadCreationDetail, loadJobEvents, loadJobSnapshot, loadRefinementHistory } from '../jobs/snapshot.js';
 import { cancelJob } from '../jobs/cancel.js';
 import { resumeJob } from '../jobs/resume.js';
@@ -25,16 +42,6 @@ import {
   rollbackVersion,
   uninstallApp,
 } from '../release/operations.js';
-import {
-  InstallVersionRequestSchema,
-  RollbackRequestSchema,
-  UninstallRequestSchema,
-  OperationAcceptedResponseSchema,
-  VersionAcceptanceSchema,
-  QaReportSchema,
-  CreationIdSchema,
-  VersionIdSchema,
-} from '@swhi/app-factory-contracts';
 
 export interface RouteDeps {
   pool: Pool;
@@ -106,8 +113,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     const session = await auth(request, reply);
     if (!session) return;
     const creationId = (request.params as { id: string }).id;
-    const detail = await loadCreationDetail(pool, creationId);
-    if (!detail) return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    if (!CreationIdSchema.safeParse(creationId).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
     const ownerCheck = await pool.query<{ owner_user_id: string }>(
       'SELECT owner_user_id FROM factory_creations WHERE id = $1',
       [creationId]
@@ -115,28 +123,84 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     if (ownerCheck.rows[0]?.owner_user_id !== session.user.id) {
       return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
     }
-    const [latestOperation, refinementHistory] = await Promise.all([
+    const [detail, latestOperation, refinementHistory] = await Promise.all([
+      loadCreationDetail(pool, creationId),
       loadLatestOperation(pool, creationId, session.user.id),
       loadRefinementHistory(pool, creationId, session.user.id),
     ]);
+    if (!detail) return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
     return reply.send({ ...detail, latestOperation, refinementHistory });
+  });
+
+  app.patch('/api/v1/app-factory/creations/:id', async (request, reply) => {
+    const session = await auth(request, reply);
+    if (!session) return;
+    const creationId = (request.params as { id: string }).id;
+    if (!CreationIdSchema.safeParse(creationId).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
+    const parsed = UpdateCreationRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid request', request.id);
+    }
+    try {
+      const updated = await renameCreation(pool, session, creationId, parsed.data.title);
+      await recordFactoryAudit(pool, {
+        actorUserId: session.user.id,
+        actorLogin: session.user.login,
+        action: 'factory.creation.rename',
+        targetType: 'creation',
+        targetId: creationId,
+        outcome: 'success',
+        requestId: request.id,
+        metadata: { title: updated.title },
+      });
+      return reply.send(updated);
+    } catch (error) {
+      if (handleDomainError(error, reply, request.id)) return;
+      throw error;
+    }
+  });
+
+  app.delete('/api/v1/app-factory/creations/:id', async (request, reply) => {
+    const session = await auth(request, reply);
+    if (!session) return;
+    const creationId = (request.params as { id: string }).id;
+    if (!CreationIdSchema.safeParse(creationId).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
+    try {
+      const result = await deleteCreation(pool, config, session, creationId);
+      await recordFactoryAudit(pool, {
+        actorUserId: session.user.id,
+        actorLogin: session.user.login,
+        action: 'factory.creation.delete',
+        targetType: 'creation',
+        targetId: creationId,
+        outcome: 'success',
+        requestId: request.id,
+        metadata: { appId: result.appId },
+      });
+      return reply.send({ deleted: true });
+    } catch (error) {
+      if (handleDomainError(error, reply, request.id)) return;
+      throw error;
+    }
   });
 
   app.post('/api/v1/app-factory/creations/:id/refinements', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const creationId = (request.params as { id: string }).id;
+    if (!CreationIdSchema.safeParse(creationId).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
     const parsed = CreateRefinementRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid request', request.id);
     }
     try {
-      const result = await createRefinement(
-        pool,
-        config,
-        session,
-        (request.params as { id: string }).id,
-        parsed.data
-      );
+      const result = await createRefinement(pool, config, session, creationId, parsed.data);
       return reply.code(202).send(result);
     } catch (error) {
       if (handleDomainError(error, reply, request.id)) return;
@@ -148,8 +212,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     const session = await auth(request, reply);
     if (!session) return;
     const jobId = (request.params as { id: string }).id;
-    const snapshot = await loadJobSnapshot(pool, jobId);
-    if (!snapshot) return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
+    if (!JobIdSchema.safeParse(jobId).success) {
+      return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
+    }
     const owner = await pool.query<{ owner_user_id: string }>(
       'SELECT owner_user_id FROM factory_jobs WHERE id = $1',
       [jobId]
@@ -157,6 +222,8 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     if (owner.rows[0]?.owner_user_id !== session.user.id) {
       return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
     }
+    const snapshot = await loadJobSnapshot(pool, jobId);
+    if (!snapshot) return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
     return reply.send(snapshot);
   });
 
@@ -164,6 +231,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     const session = await auth(request, reply);
     if (!session) return;
     const jobId = (request.params as { id: string }).id;
+    if (!JobIdSchema.safeParse(jobId).success) {
+      return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
+    }
     const query = request.query as { after?: string; limit?: string };
     const after = Math.max(0, Number.parseInt(query.after ?? '0', 10) || 0);
     const limit = Math.min(200, Math.max(1, Number.parseInt(query.limit ?? '100', 10) || 100));
@@ -181,12 +251,16 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/jobs/:id/cancel', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const jobId = (request.params as { id: string }).id;
+    if (!JobIdSchema.safeParse(jobId).success) {
+      return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
+    }
     const parsed = CancelJobRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cancel request', request.id);
     }
     try {
-      const result = await cancelJob(pool, config, runner, session, (request.params as { id: string }).id);
+      const result = await cancelJob(pool, config, runner, session, jobId);
       return reply.send(result);
     } catch (error) {
       if (handleDomainError(error, reply, request.id)) return;
@@ -197,6 +271,10 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/jobs/:id/resume', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const jobId = (request.params as { id: string }).id;
+    if (!JobIdSchema.safeParse(jobId).success) {
+      return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
+    }
     const parsed = ResumeJobRequestSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid resume request', request.id);
@@ -210,7 +288,6 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
       return sendError(reply, 403, 'FORBIDDEN', '追加预算或授权跨模型迁移需要管理员权限', request.id);
     }
     try {
-      const jobId = (request.params as { id: string }).id;
       const result = await resumeJob(pool, config, session.user.id, jobId, parsed.data);
       if (privileged) {
         await recordFactoryAudit(pool, {
@@ -236,18 +313,16 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/jobs/:id/preview', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const jobId = (request.params as { id: string }).id;
+    if (!JobIdSchema.safeParse(jobId).success) {
+      return sendError(reply, 404, 'JOB_NOT_FOUND', '未找到该任务', request.id);
+    }
     const parsed = PreviewRequestSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid preview request', request.id);
     }
     try {
-      const result = await requestPreviewForJob(
-        pool,
-        config,
-        session,
-        (request.params as { id: string }).id,
-        parsed.data.versionId
-      );
+      const result = await requestPreviewForJob(pool, config, session, jobId, parsed.data.versionId);
       return reply.send(result);
     } catch (error) {
       if (handleDomainError(error, reply, request.id)) return;
@@ -285,12 +360,15 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/creations/:id/releases/:version/install', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const params = request.params as { id: string; version: string };
+    if (!CreationIdSchema.safeParse(params.id).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
     const parsed = InstallVersionRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid request', request.id);
     }
     try {
-      const params = request.params as { id: string; version: string };
       const result = await installVersion(
         { pool, config, platform },
         session,
@@ -309,6 +387,10 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/creations/:id/rollback', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const creationId = (request.params as { id: string }).id;
+    if (!CreationIdSchema.safeParse(creationId).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
     const parsed = RollbackRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid request', request.id);
@@ -317,7 +399,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
       const result = await rollbackVersion(
         { pool, config, platform },
         session,
-        (request.params as { id: string }).id,
+        creationId,
         parsed.data.versionId,
         parsed.data.expectedRevision,
         parsed.data.idempotencyKey
@@ -332,6 +414,10 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/creations/:id/uninstall', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const creationId = (request.params as { id: string }).id;
+    if (!CreationIdSchema.safeParse(creationId).success) {
+      return sendError(reply, 404, 'CREATION_NOT_FOUND', '未找到该应用', request.id);
+    }
     const parsed = UninstallRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid request', request.id);
@@ -340,7 +426,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
       const result = await uninstallApp(
         { pool, config, platform },
         session,
-        (request.params as { id: string }).id,
+        creationId,
         parsed.data.expectedRevision,
         parsed.data.idempotencyKey
       );
@@ -354,7 +440,11 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.get('/api/v1/app-factory/operations/:id', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
-    const operation = await loadOperation(pool, (request.params as { id: string }).id, session.user.id);
+    const operationId = (request.params as { id: string }).id;
+    if (!OperationIdSchema.safeParse(operationId).success) {
+      return sendError(reply, 404, 'OPERATION_NOT_FOUND', '未找到该操作', request.id);
+    }
+    const operation = await loadOperation(pool, operationId, session.user.id);
     if (!operation) return sendError(reply, 404, 'OPERATION_NOT_FOUND', '未找到该操作', request.id);
     return reply.send(operation);
   });

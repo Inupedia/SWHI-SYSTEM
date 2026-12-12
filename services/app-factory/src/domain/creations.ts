@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import type { Pool, PoolClient } from 'pg';
 import {
   GeneratedAppIdSchema,
@@ -10,6 +12,8 @@ import {
 import type { AppFactoryConfig } from '../config/env.js';
 import type { AuthenticatedFactorySession } from '../auth/session.js';
 import { appendJobEvent } from '../jobs/events.js';
+import { resolveInside } from '../artifacts/store.js';
+import { rebuildGatewayRegistry } from '../gateway/registry.js';
 import {
   allocateOfficialOrigin,
   generatedAppId,
@@ -181,6 +185,25 @@ export async function createRefinement(
       return { jobId: replay.jobId };
     }
 
+    const active = await client.query<{ id: string }>(
+      `SELECT id FROM factory_jobs
+       WHERE creation_id = $1 AND status IN ('queued', 'running', 'cancelling')
+       LIMIT 1`,
+      [creationId]
+    );
+    if (active.rows[0]) {
+      throw new FactoryDomainError(409, 'ACTIVE_JOB_EXISTS', '当前应用已有进行中的任务，请等待完成后再提交修改');
+    }
+
+    const recent = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM factory_jobs
+       WHERE owner_user_id = $1 AND created_at > now() - interval '24 hours'`,
+      [session.user.id]
+    );
+    if (Number(recent.rows[0]?.count ?? '0') >= config.requirementsPerDay) {
+      throw new FactoryDomainError(429, 'FACTORY_DAILY_LIMIT', '今日任务创建次数已达上限，请稍后再试');
+    }
+
     const baseVersion = await client.query<{
       id: string;
       version: string;
@@ -251,6 +274,123 @@ export async function createRefinement(
   } finally {
     client.release();
   }
+}
+
+export async function renameCreation(
+  pool: Pool,
+  session: AuthenticatedFactorySession,
+  creationId: string,
+  title: string
+): Promise<{ id: string; title: string; updatedAt: string }> {
+  const result = await pool.query<{ id: string; title: string; updated_at: Date }>(
+    `UPDATE factory_creations
+     SET title = $2, updated_at = now()
+     WHERE id = $1 AND owner_user_id = $3
+     RETURNING id, title, updated_at`,
+    [creationId, title.trim(), session.user.id]
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new FactoryDomainError(404, 'CREATION_NOT_FOUND', '未找到该应用');
+  }
+  return { id: row.id, title: row.title, updatedAt: row.updated_at.toISOString() };
+}
+
+export async function deleteCreation(
+  pool: Pool,
+  config: AppFactoryConfig,
+  session: AuthenticatedFactorySession,
+  creationId: string
+): Promise<{ deleted: true; appId: string }> {
+  const client = await pool.connect();
+  let appId = '';
+  let previewIds: string[] = [];
+  let jobDirs: Array<{ workspace: string | null; dshHome: string | null; artifactDir: string | null }> = [];
+  try {
+    await client.query('BEGIN');
+    const creation = await client.query<{
+      id: string;
+      owner_user_id: string;
+      app_id: string;
+      state: 'active' | 'uninstalled';
+      installed_version_id: string | null;
+    }>(
+      `SELECT id, owner_user_id, app_id, state, installed_version_id
+       FROM factory_creations WHERE id = $1 FOR UPDATE`,
+      [creationId]
+    );
+    const row = creation.rows[0];
+    if (!row || row.owner_user_id !== session.user.id) {
+      throw new FactoryDomainError(404, 'CREATION_NOT_FOUND', '未找到该应用');
+    }
+    if (row.state === 'active' && row.installed_version_id) {
+      throw new FactoryDomainError(409, 'CREATION_INSTALLED', '请先卸载已安装的应用，再删除记录');
+    }
+    const active = await client.query<{ id: string }>(
+      `SELECT id FROM factory_jobs
+       WHERE creation_id = $1 AND status IN ('queued', 'running', 'cancelling')
+       LIMIT 1`,
+      [creationId]
+    );
+    if (active.rows[0]) {
+      throw new FactoryDomainError(409, 'ACTIVE_JOB_EXISTS', '该应用仍有执行中的任务，请先取消后再删除');
+    }
+
+    appId = row.app_id;
+    const previews = await client.query<{ id: string }>(
+      'SELECT id FROM factory_previews WHERE creation_id = $1',
+      [creationId]
+    );
+    previewIds = previews.rows.map((p) => p.id);
+
+    const jobs = await client.query<{
+      workspace_path: string | null;
+      dsh_home: string | null;
+      artifact_dir: string | null;
+    }>('SELECT workspace_path, dsh_home, artifact_dir FROM factory_jobs WHERE creation_id = $1', [creationId]);
+    jobDirs = jobs.rows.map((j) => ({
+      workspace: j.workspace_path,
+      dshHome: j.dsh_home,
+      artifactDir: j.artifact_dir,
+    }));
+
+    await client.query('DELETE FROM factory_gateway_tickets WHERE app_id = $1', [appId]);
+    await client.query('DELETE FROM factory_origins WHERE app_id = $1', [appId]);
+    await client.query('DELETE FROM factory_creations WHERE id = $1', [creationId]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  // Best-effort filesystem cleanup inside configured data roots.
+  const removeSafely = async (root: string, target: string | null) => {
+    if (!target) return;
+    try {
+      const resolved = path.resolve(target);
+      const safe = resolveInside(root, path.relative(root, resolved));
+      if (safe !== path.resolve(root)) {
+        await rm(safe, { recursive: true, force: true });
+      }
+    } catch {
+      // Ignore cleanup errors for paths already removed or outside roots.
+    }
+  };
+
+  await Promise.all([
+    ...previewIds.map((pid) => removeSafely(config.artifactRoot, path.join(config.artifactRoot, 'previews', pid))),
+    removeSafely(config.artifactRoot, path.join(config.artifactRoot, 'releases', appId)),
+    ...jobDirs.flatMap((dir) => [
+      removeSafely(config.workspaceRoot, dir.workspace),
+      removeSafely(config.dshHomeRoot, dir.dshHome),
+      removeSafely(config.artifactRoot, dir.artifactDir),
+    ]),
+  ]);
+
+  await rebuildGatewayRegistry(pool, config).catch(() => {});
+  return { deleted: true, appId };
 }
 
 export function requestHash(value: unknown): string {

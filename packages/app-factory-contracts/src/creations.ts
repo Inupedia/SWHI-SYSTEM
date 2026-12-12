@@ -105,6 +105,13 @@ export const SessionResponseSchema = z.object({
 });
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
+export const UpdateCreationRequestSchema = z
+  .object({
+    title: z.string().trim().min(1, '请输入应用名称').max(80, '应用名称不能超过 80 个字符'),
+  })
+  .strict();
+export type UpdateCreationRequest = z.infer<typeof UpdateCreationRequestSchema>;
+
 export const ExchangeTicketRequestSchema = z
   .object({ ticket: z.string().min(32).max(128) })
   .strict();

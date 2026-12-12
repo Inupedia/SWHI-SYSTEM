@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { JobStatus, ModelSettingsResponse } from '@swhi/app-factory-contracts';
+import {
+  FACTORY_MODEL_PROVIDERS,
+  type JobStatus,
+  type ModelSettingsResponse,
+} from '@swhi/app-factory-contracts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,6 +16,7 @@ import {
   AppShell,
   AppShellNavGroup,
   AppShellNavItem,
+  Badge,
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
@@ -19,18 +24,35 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
+  Card,
+  CardContent,
   Spinner,
 } from '@swhi/system-ui';
-import { Blocks, ChevronRight, Layers, Package, Settings, Sparkles } from '@swhi/system-ui/icons';
+import {
+  ArrowRight,
+  Blocks,
+  Calculator,
+  ChevronRight,
+  ClipboardList,
+  Cpu,
+  Gamepad2,
+  Layers,
+  Package,
+  ScanEye,
+  Settings,
+  SlidersHorizontal,
+  Sparkles,
+} from '@swhi/system-ui/icons';
 import { createCreation, createRefinement, fetchModelSettings, newIdempotencyKey } from './api';
 import { ErrorNotice } from './components/ErrorNotice';
+import { StatusPill } from './components/StatusPill';
 import { FactoryGate } from './features/auth/FactoryGate';
 import { useFactorySession } from './features/auth/useFactorySession';
 import { RequirementComposer } from './features/conversation/RequirementComposer';
 import { CreationDetail } from './features/creations/CreationDetail';
 import { CreationsList, type CreationFilter } from './features/creations/CreationsList';
 import { parseFactoryRoute, type FactoryRoute, type FactoryView } from './features/creations/routes';
-import { isActiveJobStatus } from './features/creations/status';
+import { creationDisplayStatus, formatRelativeTime, isActiveJobStatus } from './features/creations/status';
 import { useCreationDetail } from './features/creations/useCreationDetail';
 import { useCreations } from './features/creations/useCreations';
 import { ModelSettingsDialog } from './features/settings/ModelSettings';
@@ -39,6 +61,45 @@ const VIEW_LABELS: Record<FactoryView, string> = {
   create: '创建应用',
   apps: '我的应用',
 };
+
+const STARTER_SCENARIOS = [
+  {
+    id: 'mario-20',
+    title: '20 关卡像素马里奥闯关游戏',
+    tag: 'Canvas 2D 游戏',
+    summary: '横版跳跃物理、金币与问号砖块、蘑菇强化、敌人踩踏与 20 关进度持久化。',
+    icon: Gamepad2,
+    prompt:
+      '创建一个 20 关卡的经典横版马里奥风格闯关游戏，包含金币收集、砖块与问号方块、蘑菇强化、敌人踩踏、关卡选择界面与通关心得进度本地持久化保存。',
+  },
+  {
+    id: 'inventory',
+    title: '工程物资库存台账',
+    tag: '工作区台账',
+    summary: '物资出入库登记、低库存预警筛选、搜索排序与统计汇总，刷新不丢失。',
+    icon: ClipboardList,
+    prompt:
+      '创建一个工程物资库存台账应用，支持物资入库出库登记、低库存预警筛选、搜索排序、分类统计汇总，并将台账数据本地持久化保存。',
+  },
+  {
+    id: 'calculator',
+    title: '多功能科学计算器',
+    tag: '效率工具',
+    summary: '支持四则运算、常用科学函数、完整键盘输入与可回溯的计算历史。',
+    icon: Calculator,
+    prompt:
+      '创建一个支持四则运算、科学函数、键盘输入与计算历史回溯的多功能桌面计算器，支持一键复制结果与历史记录持久化。',
+  },
+  {
+    id: 'unit-converter',
+    title: '水利工程单位换算器',
+    tag: '专业换算',
+    summary: '覆盖流量、水位、面积、体积与压力换算，支持常用工程预设与精确小数显示。',
+    icon: SlidersHorizontal,
+    prompt:
+      '创建一个水利工程常用单位换算工具，覆盖流量、长度水位、面积、体积与压力换算，支持常用工程预设、双向实时换算与结果一键复制。',
+  },
+] as const;
 
 interface RefineDraft {
   feedback: string;
@@ -113,7 +174,12 @@ export function App() {
 
   const auth = useFactorySession({ onRoute: handleRoute });
   const authenticated = auth.status === 'authenticated';
-  const canConfigureModels = authenticated && (auth.session?.user?.roles.includes('platform_admin') ?? false);
+  const canConfigureModels =
+    authenticated &&
+    Boolean(
+      auth.session?.user?.roles.includes('platform_admin') ||
+        auth.session?.user?.roles.includes('admin')
+    );
   canConfigureModelsRef.current = canConfigureModels;
 
   const list = useCreations(authenticated);
@@ -123,7 +189,6 @@ export function App() {
   const resolvedCreationTitle = selectedCreation?.title ?? listSummary?.title ?? null;
   const previousJobStatusRef = useRef<JobStatus | null>(null);
 
-  // Support browser back/forward via hash routes inside the iframe.
   useEffect(() => {
     if (!authenticated) return;
     const onHashOrPop = () => {
@@ -145,7 +210,6 @@ export function App() {
     };
   }, [authenticated, openConnections]);
 
-  // Reset stage scroll & move focus to view heading on view/creation transitions.
   const activeRouteKey = selectedId ?? view;
   useEffect(() => {
     if (!authenticated) return;
@@ -164,7 +228,6 @@ export function App() {
     return () => window.cancelAnimationFrame(raf);
   }, [activeRouteKey, authenticated]);
 
-  // Notify System host of unsaved create/refinement drafts.
   const hasUnsavedDraft =
     Boolean(draft.trim()) ||
     Object.values(refineDrafts).some((entry) => Boolean(entry.feedback.trim()));
@@ -312,10 +375,13 @@ export function App() {
   const currentRefineError =
     selectedId && refineErrorState?.creationId === selectedId ? refineErrorState.error : null;
 
+  const configuredSettings = connections?.settings ?? null;
+  const engineReady = Boolean(configuredSettings && connections?.runnerReady);
+
   return (
     <AppShell
       appTitle="应用工厂"
-      appSubtitle="SWHI 原生应用生成"
+      appSubtitle="SWHI 原生应用工坊"
       appIcon={<Blocks size={18} aria-hidden="true" />}
       onBrandClick={() => changeView('create')}
       storageKey="swhi.app-factory.sidebar.collapsed"
@@ -330,7 +396,7 @@ export function App() {
       }
       renderNavigation={(collapsed, closeMobile) => (
         <>
-          <AppShellNavGroup label="工作台" first collapsed={collapsed}>
+          <AppShellNavGroup label="工坊" first collapsed={collapsed}>
             <AppShellNavItem
               icon={<Sparkles size={18} aria-hidden="true" />}
               label="创建应用"
@@ -344,11 +410,8 @@ export function App() {
             />
             <AppShellNavItem
               icon={<Layers size={18} aria-hidden="true" />}
-              label="我的应用"
-              active={
-                view === 'apps' &&
-                (!selectedId || collapsed || !selectedInRecent)
-              }
+              label={list.creations.length > 0 ? `我的应用 (${list.creations.length})` : '我的应用'}
+              active={view === 'apps' && (!selectedId || collapsed || !selectedInRecent)}
               collapsed={collapsed}
               onClick={() => {
                 changeView('apps');
@@ -358,7 +421,7 @@ export function App() {
             />
           </AppShellNavGroup>
           {!collapsed && recentCreations.length > 0 && (
-            <AppShellNavGroup label="最近创建">
+            <AppShellNavGroup label="最近项目">
               {recentCreations.map((creation) => (
                 <AppShellNavItem
                   key={creation.id}
@@ -407,20 +470,26 @@ export function App() {
         </Breadcrumb>
       }
       authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}
-      headerRight={canConfigureModels && (
-        <Button
-          ref={settingsButton}
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="工厂设置"
-          aria-haspopup="dialog"
-          title="工厂设置"
-          onClick={(event) => openConnections(event.currentTarget)}
-        >
-          <Settings aria-hidden="true" />
-        </Button>
-      )}
+      headerRight={
+        canConfigureModels && (
+          <Button
+            ref={settingsButton}
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="工厂设置"
+            aria-haspopup="dialog"
+            title="模型引擎与工厂设置"
+            className="gap-1.5 rounded-full px-3"
+            onClick={(event) => openConnections(event.currentTarget)}
+          >
+            <Settings className="size-3.5" aria-hidden="true" />
+            <span className="hidden max-w-36 truncate sm:inline">
+              {configuredSettings ? configuredSettings.model : '配置模型'}
+            </span>
+          </Button>
+        )
+      }
       testId="app-factory-shell"
     >
       {canConfigureModels && (
@@ -476,7 +545,7 @@ export function App() {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 p-6 text-control text-muted-foreground"
+              className="flex items-center gap-2 p-8 text-control text-muted-foreground"
             >
               <Spinner aria-hidden="true" />
               正在加载应用详情…
@@ -492,6 +561,10 @@ export function App() {
               cancelError={detail.cancelError}
               onRefresh={refreshDetailAndList}
               onCancel={detail.cancel}
+              onDeleted={() => {
+                changeView('apps');
+                void list.refresh({ background: true });
+              }}
               client={auth.client}
               canConfigureModels={canConfigureModels}
               refineFeedback={currentRefineDraft.feedback}
@@ -511,7 +584,7 @@ export function App() {
               onRecreate={handleRecreate}
             />
           ) : (
-            <div className="p-4">
+            <div className="mx-auto max-w-3xl p-6">
               <ErrorNotice
                 title="无法加载应用详情"
                 error={detail.error ?? new Error('应用详情暂不可用，请刷新后重试。')}
@@ -520,35 +593,75 @@ export function App() {
             </div>
           )
         ) : view === 'create' ? (
-          <section className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-8 sm:py-12">
-            <header className="space-y-2">
+          <section className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-8 sm:px-8 sm:py-12">
+            {/* Studio Hero */}
+            <header className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusPill tone="brand">SWHI 原生应用工坊</StatusPill>
+                {canConfigureModels && connections && (
+                  <StatusPill tone={engineReady ? 'success' : 'warning'}>
+                    {engineReady
+                      ? '引擎就绪'
+                      : !configuredSettings
+                        ? '尚未配置模型'
+                        : '生成服务未连接'}
+                  </StatusPill>
+                )}
+              </div>
               <h1
                 data-view-heading
                 tabIndex={-1}
-                className="text-page-title font-semibold focus:outline-none"
+                className="text-display font-semibold tracking-tight text-foreground focus:outline-none"
               >
-                创建应用
+                描述想法，交付可安装桌面应用
               </h1>
-              <p className="text-body text-muted-foreground">
-                描述使用场景和需要完成的操作。生成后，可以先试用再安装。
+              <p className="max-w-2xl text-body text-muted-foreground">
+                输入场景需求，工程智能体将自动完成架构设计、编码实现、双浏览器自动化验收与多模态视觉审查，验收通过即可试用并一键安装到启动台。
               </p>
             </header>
-            {canConfigureModels && connections && (!connections.settings || !connections.runnerReady) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
-                <p className="text-control text-muted-foreground">
-                  {!connections.settings ? '工作台尚未配置模型连接' : '生成服务暂未连接'}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-haspopup="dialog"
-                  onClick={(event) => openConnections(event.currentTarget)}
-                >
-                  {connections.settings ? '查看连接' : '配置模型连接'}
-                </Button>
-              </div>
+
+            {/* Live Model Engine Strip (Admin) */}
+            {canConfigureModels && connections && (
+              <Card className="border-border bg-card/85 shadow-soft">
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  {configuredSettings ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-supporting">
+                      <span className="flex items-center gap-1.5 font-medium text-foreground">
+                        <Cpu className="size-3.5 text-primary" aria-hidden="true" />
+                        {FACTORY_MODEL_PROVIDERS[configuredSettings.provider].label}
+                        <span className="font-mono text-muted-foreground">· {configuredSettings.model}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <ScanEye className="size-3.5 text-primary" aria-hidden="true" />
+                        视觉验收
+                        <span className="font-mono text-foreground">{configuredSettings.visualModel}</span>
+                        {configuredSettings.visualConnection && (
+                          <Badge variant="secondary" className="text-caption">
+                            独立视觉端点
+                          </Badge>
+                        )}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-control text-muted-foreground">
+                      开始创建前请先连接模型服务商并实时拉取可用模型。
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    variant={configuredSettings ? 'outline' : 'default'}
+                    size="sm"
+                    aria-haspopup="dialog"
+                    onClick={(event) => openConnections(event.currentTarget)}
+                  >
+                    <Settings className="size-3.5" aria-hidden="true" />
+                    {configuredSettings ? '切换模型' : '配置模型连接'}
+                  </Button>
+                </CardContent>
+              </Card>
             )}
+
+            {/* Elevated Prompt Studio */}
             <RequirementComposer
               ref={composerRef}
               value={draft}
@@ -560,45 +673,106 @@ export function App() {
               submitting={creating}
               error={createError}
             />
-            {!draft.trim() && !creating && (
-              <div className="flex flex-wrap items-center gap-2" aria-label="需求示例">
-                <span className="text-supporting text-muted-foreground">从示例开始</span>
-                {([
-                  ['计算器', '创建一个支持四则运算、键盘输入和计算历史的计算器。'],
-                  ['物资清单', '创建一个物资清单工具，支持新增、编辑、搜索和统计数量。'],
-                  ['单位换算', '创建一个长度、面积、体积和流量单位换算工具。'],
-                ] as const).map(([label, requirement]) => (
-                  <Button
-                    key={label}
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setDraft(requirement);
-                      setCreateError(null);
-                      composerRef.current?.focus();
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
+
+            {/* Curated Scenario Starter Cards */}
+            <section className="space-y-3" aria-label="场景灵感模板">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-section-title font-semibold text-foreground">从精选场景快速开始</h2>
+                <span className="text-caption text-muted-foreground">点击自动填入，支持继续补充细节</span>
               </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {STARTER_SCENARIOS.map((scenario) => {
+                  const Icon = scenario.icon;
+                  return (
+                    <Button
+                      key={scenario.id}
+                      type="button"
+                      variant="outline"
+                      disabled={creating}
+                      onClick={() => {
+                        setDraft(scenario.prompt);
+                        setCreateError(null);
+                        composerRef.current?.focus();
+                      }}
+                      className="h-auto flex-col items-start justify-start gap-2 rounded-2xl border-border bg-card p-4 text-left whitespace-normal shadow-soft transition-colors hover:border-primary/40 hover:bg-accent/35"
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-control font-semibold text-foreground">
+                          <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-primary">
+                            <Icon className="size-4" aria-hidden="true" />
+                          </span>
+                          {scenario.title}
+                        </span>
+                        <Badge variant="secondary" className="shrink-0 text-caption font-normal">
+                          {scenario.tag}
+                        </Badge>
+                      </div>
+                      <p className="text-supporting font-normal text-muted-foreground">
+                        {scenario.summary}
+                      </p>
+                    </Button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Recent Works Quick Strip */}
+            {list.creations.length > 0 && (
+              <section className="space-y-3 border-t border-border/70 pt-6" aria-label="最近创建的应用">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-section-title font-semibold text-foreground">最近项目</h2>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => changeView('apps')}>
+                    查看全部 {list.creations.length} 个应用
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {list.creations.slice(0, 3).map((creation) => {
+                    const status = creationDisplayStatus(creation);
+                    return (
+                      <Button
+                        key={creation.id}
+                        type="button"
+                        variant="outline"
+                        onClick={() => selectCreation(creation.id)}
+                        className="h-auto flex-col items-start justify-between gap-2 rounded-xl border-border bg-card p-3.5 text-left whitespace-normal shadow-soft hover:border-primary/40"
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="truncate text-control font-semibold text-foreground">
+                            {creation.title}
+                          </span>
+                          <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                        </div>
+                        <span className="text-caption font-normal text-muted-foreground">
+                          {creation.installedVersion ? `线上 v${creation.installedVersion} · ` : ''}
+                          更新于 {formatRelativeTime(creation.updatedAt)}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              </section>
             )}
           </section>
         ) : (
-          <section aria-labelledby="factory-my-apps-heading" className="mx-auto max-w-5xl space-y-5 p-4 sm:p-8">
-            <header className="flex flex-wrap items-center justify-between gap-3">
-              <h1
-                id="factory-my-apps-heading"
-                data-view-heading
-                tabIndex={-1}
-                className="text-page-title font-semibold focus:outline-none"
-              >
-                我的应用
-              </h1>
-              <Button type="button" variant="outline" onClick={() => changeView('create')}>
+          <section aria-labelledby="factory-my-apps-heading" className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
+            <header className="flex flex-wrap items-end justify-between gap-4">
+              <div className="space-y-1">
+                <h1
+                  id="factory-my-apps-heading"
+                  data-view-heading
+                  tabIndex={-1}
+                  className="text-page-title font-semibold focus:outline-none"
+                >
+                  我的应用
+                </h1>
+                <p className="text-supporting text-muted-foreground">
+                  管理已生成与正在开发的应用、查看双浏览器验收报告、试用或安装到启动台。
+                </p>
+              </div>
+              <Button type="button" onClick={() => changeView('create')}>
                 <Sparkles aria-hidden="true" />
-                创建应用
+                新建应用
               </Button>
             </header>
             <CreationsList

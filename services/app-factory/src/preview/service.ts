@@ -8,6 +8,7 @@ import { AppManifestSchema, AppWindowConfigSchema } from '@swhi/system-contracts
 import type { AppFactoryConfig } from '../config/env.js';
 import type { AuthenticatedFactorySession } from '../auth/session.js';
 import { createGatewayTicket } from '../gateway/tickets.js';
+import { rebuildGatewayRegistry } from '../gateway/registry.js';
 import { newId } from '../domain/ids.js';
 import { copyDirectory } from '../artifacts/store.js';
 import { mkdir, rm } from 'node:fs/promises';
@@ -87,6 +88,23 @@ export async function requestPreviewForJob(
     }
   }
 
+  // Reuse any active unexpired preview for this (creation, version) to avoid exhausting preview ports.
+  const reusable = await pool.query<{ id: string; version_id: string; expires_at: Date }>(
+    `SELECT id, version_id, expires_at FROM factory_previews
+     WHERE creation_id = $1 AND version_id = $2 AND status = 'ready' AND expires_at > now()
+     ORDER BY created_at DESC LIMIT 1`,
+    [jobRow.creation_id, targetVersionId]
+  );
+  const activePreview = reusable.rows[0];
+  if (activePreview) {
+    return {
+      previewId: activePreview.id,
+      versionId: activePreview.version_id,
+      status: 'ready',
+      expiresAt: activePreview.expires_at.toISOString(),
+    };
+  }
+
   const version = await pool.query<{
     id: string;
     creation_id: string;
@@ -153,6 +171,7 @@ export async function requestPreviewForJob(
     jobRow.id,
     previewId,
   ]);
+  await rebuildGatewayRegistry(pool, config);
   return {
     previewId,
     versionId: target.id,

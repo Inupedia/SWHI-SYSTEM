@@ -3,11 +3,12 @@ import {
   RunnerStartResponseSchema,
   type RunnerHealth,
   type RunnerJobSpec,
+  type RunnerModelConnection,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
-import type { RunnerModelConnection } from '../models/settings.js';
 
 export class RunnerUnavailableError extends Error {}
+export class RunnerBusyError extends Error {}
 export class RunnerModelNotConfiguredError extends Error {}
 
 export interface RunnerClient {
@@ -39,6 +40,9 @@ export function createRunnerClient(config: AppFactoryConfig): RunnerClient {
         );
       }
       if (!res.ok) {
+        if (res.status === 429) {
+          throw new RunnerBusyError('Runner 正在执行其他任务，请等待空位');
+        }
         if (res.status === 503) {
           const body = await res.json().catch(() => null) as { error?: { code?: string } } | null;
           if (body?.error?.code === 'MODEL_NOT_CONFIGURED') {

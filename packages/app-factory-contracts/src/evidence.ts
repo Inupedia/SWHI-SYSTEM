@@ -77,7 +77,7 @@ export const DesignReviewReportSchema = EvidenceEnvelopeSchema.extend({
     sessionId: z.string().min(8).max(128),
     parentSessionId: z.string().min(8).max(128).nullable().default(null),
     independent: z.literal(true),
-    model: z.string().max(80),
+    model: z.string().max(120),
   }),
   findings: z
     .array(
@@ -99,7 +99,7 @@ export const CodeReviewReportSchema = EvidenceEnvelopeSchema.extend({
     sessionId: z.string().min(8).max(128),
     parentSessionId: z.string().min(8).max(128).nullable().default(null),
     independent: z.literal(true),
-    model: z.string().max(80),
+    model: z.string().max(120),
   }),
   findings: z
     .array(
@@ -135,6 +135,14 @@ const AcceptanceStepSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('click'), target: AcceptanceTargetSchema, timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('fill'), target: AcceptanceTargetSchema, value: z.string().max(2_000), timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('press'), target: AcceptanceTargetSchema, value: z.string().min(1).max(40), timeoutMs: TIMEOUT }),
+  z.object({
+    action: z.literal('holdKey'),
+    target: AcceptanceTargetSchema.optional(),
+    value: z.string().min(1).max(40),
+    durationMs: z.number().int().min(50).max(1_500).default(250),
+    timeoutMs: TIMEOUT,
+  }),
+  z.object({ action: z.literal('wait'), durationMs: z.number().int().min(50).max(2_000) }),
   z.object({ action: z.literal('select'), target: AcceptanceTargetSchema, value: z.string().max(500), timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('check'), target: AcceptanceTargetSchema, checked: z.boolean().default(true), timeoutMs: TIMEOUT }),
   z.object({ action: z.literal('reload'), timeoutMs: TIMEOUT }),
@@ -170,6 +178,14 @@ const AcceptanceStepSchema = z.discriminatedUnion('action', [
     field: ValueFieldSchema,
     timeoutMs: TIMEOUT,
   }),
+  z.object({
+    action: z.literal('expectAttribute'),
+    target: AcceptanceTargetSchema,
+    attribute: z.string().min(1).max(80).regex(/^[a-zA-Z][a-zA-Z0-9:_-]*$/),
+    value: z.string().max(500),
+    match: TextMatchSchema,
+    timeoutMs: TIMEOUT,
+  }),
 ]);
 export type AcceptanceStep = z.infer<typeof AcceptanceStepSchema>;
 
@@ -181,6 +197,7 @@ export const ASSERTION_ACTIONS = [
   'expectCount',
   'expectEqual',
   'expectNumber',
+  'expectAttribute',
 ] as const;
 
 export const AcceptanceCriterionSchema = z.object({
@@ -190,7 +207,7 @@ export const AcceptanceCriterionSchema = z.object({
   severity: z.enum(['blocker', 'major', 'minor', 'note']),
   verification: z.object({
     kind: z.literal('browser'),
-    steps: z.array(AcceptanceStepSchema).min(1).max(12),
+    steps: z.array(AcceptanceStepSchema).min(1).max(18),
   }),
   tolerance: z.string().max(80).optional(),
 });
@@ -218,12 +235,12 @@ export const AcceptanceCriteriaSchema = z.object({
         code: 'custom',
         path: ['criteria', index, 'verification', 'steps'],
         message:
-          'Acceptance criterion must contain at least one assertion step (expectVisible/expectHidden/expectText/expectValue/expectCount/expectEqual/expectNumber)',
+          'Acceptance criterion must contain at least one assertion step (expectVisible/expectHidden/expectText/expectValue/expectCount/expectEqual/expectNumber/expectAttribute)',
       });
     }
     steps.forEach((step, stepIndex) => {
       if (
-        (step.action === 'expectText' || step.action === 'expectValue') &&
+        (step.action === 'expectText' || step.action === 'expectValue' || step.action === 'expectAttribute') &&
         step.match === 'regex'
       ) {
         try {
@@ -317,7 +334,7 @@ export const VisualReportSchema = z.object({
   schemaVersion: z.literal(1),
   reviewer: z.object({
     provider: z.string().max(80),
-    model: z.string().max(80),
+    model: z.string().max(120),
     independent: z.literal(true),
     /** The reviewer must name each screenshot it actually consumed. */
     viewedScreenshots: z.array(z.string().min(1).max(80)).min(1),

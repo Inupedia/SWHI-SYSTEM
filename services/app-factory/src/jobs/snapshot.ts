@@ -128,39 +128,35 @@ function deriveProgress(
   };
 }
 
-export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSnapshot | null> {
-  const jobResult = await pool.query<JobRow>(
-    `SELECT j.*, p.status AS preview_status, p.expires_at AS preview_expires_at,
-            v.version AS candidate_version
-     FROM factory_jobs j
-     LEFT JOIN factory_previews p ON p.id = j.preview_id
-     LEFT JOIN factory_versions v ON v.id = j.candidate_version_id
-     WHERE j.id = $1`,
-    [jobId]
-  );
-  const job = jobResult.rows[0];
-  if (!job) return null;
+type VersionSummaryRow = Pick<
+  VersionRow,
+  | 'id'
+  | 'creation_id'
+  | 'version'
+  | 'status'
+  | 'official_origin'
+  | 'source_sha256'
+  | 'artifact_sha256'
+  | 'gates'
+  | 'created_at'
+  | 'approved_at'
+  | 'installed_at'
+>;
 
-  const events = await pool.query<JobEventRow>(
-    `SELECT job_id, seq, schema_version, type, stage, at, message, payload
-     FROM factory_job_events WHERE job_id = $1 ORDER BY seq DESC LIMIT 8`,
-    [jobId]
-  );
-  const last = events.rows[0]
-    ? { type: events.rows[0].type, stage: events.rows[0].stage, message: events.rows[0].message }
-    : null;
-  const completedResult = await pool.query<{ count: string }>(
-    `SELECT count(*)::text AS count FROM factory_job_events
-     WHERE job_id = $1 AND type = 'stage.completed'`,
-    [jobId]
-  );
-  const completedStages = Number(completedResult.rows[0]?.count ?? '0');
+const VERSION_SUMMARY_COLUMNS = `id, creation_id, version, status, official_origin,
+  source_sha256, artifact_sha256, gates, created_at, approved_at, installed_at`;
 
+function buildJobSnapshot(
+  job: JobRow,
+  completedStages: number,
+  last: { type: string; stage: string | null; message: string } | null
+): JobSnapshot {
   let preview: JobPreviewState = {
     available: false,
     previewId: job.preview_id,
     version: null,
     status: null,
+    expiresAt: null,
   };
   if (job.preview_id) {
     const previewAvailable =
@@ -176,6 +172,7 @@ export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSna
         : job.preview_status === 'revoked'
           ? 'revoked'
           : 'expired',
+      expiresAt: job.preview_expires_at?.toISOString() ?? null,
     };
   }
 
@@ -215,6 +212,39 @@ export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSna
   });
 }
 
+export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSnapshot | null> {
+  const jobResult = await pool.query<JobRow>(
+    `SELECT j.*, p.status AS preview_status, p.expires_at AS preview_expires_at,
+            v.version AS candidate_version
+     FROM factory_jobs j
+     LEFT JOIN factory_previews p ON p.id = j.preview_id
+     LEFT JOIN factory_versions v ON v.id = j.candidate_version_id
+     WHERE j.id = $1`,
+    [jobId]
+  );
+  const job = jobResult.rows[0];
+  if (!job) return null;
+
+  const [events, completedResult] = await Promise.all([
+    pool.query<Pick<JobEventRow, 'type' | 'stage' | 'message'>>(
+      `SELECT type, stage, message
+       FROM factory_job_events WHERE job_id = $1 ORDER BY seq DESC LIMIT 1`,
+      [jobId]
+    ),
+    pool.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM factory_job_events
+       WHERE job_id = $1 AND type = 'stage.completed'`,
+      [jobId]
+    ),
+  ]);
+  const last = events.rows[0]
+    ? { type: events.rows[0].type, stage: events.rows[0].stage, message: events.rows[0].message }
+    : null;
+  const completedStages = Number(completedResult.rows[0]?.count ?? '0');
+
+  return buildJobSnapshot(job, completedStages, last);
+}
+
 export async function loadJobEvents(
   pool: Pool,
   jobId: string,
@@ -250,7 +280,7 @@ export async function getCompanyStagesUsed(pool: Pool, jobId: string): Promise<J
   return STAGE_ORDER.filter((stage) => set.has(stage));
 }
 
-function mapVersion(row: VersionRow, installedVersionId: string | null): VersionSummary {
+function mapVersion(row: VersionSummaryRow, installedVersionId: string | null): VersionSummary {
   const gatesRaw = row.gates as
     | { design?: string; build?: string; ship?: string }
     | null;
@@ -291,8 +321,8 @@ export async function loadCreationDetail(
   const creation = creationResult.rows[0];
   if (!creation) return null;
 
-  const versionsResult = await pool.query<VersionRow>(
-    `SELECT * FROM factory_versions WHERE creation_id = $1 ORDER BY created_at DESC LIMIT 100`,
+  const versionsResult = await pool.query<VersionSummaryRow>(
+    `SELECT ${VERSION_SUMMARY_COLUMNS} FROM factory_versions WHERE creation_id = $1 ORDER BY created_at DESC LIMIT 100`,
     [creationId]
   );
   const versions = versionsResult.rows.map((row) =>
@@ -403,24 +433,96 @@ export async function listCreationSummaries(
       );
 
   const rows = (await query).rows;
-  const creations: CreationSummary[] = [];
-  for (const creation of rows) {
-    const detail = await loadCreationDetail(pool, creation.id);
-    if (!detail) continue;
-    creations.push({
-      id: detail.id,
-      appId: detail.appId,
-      title: detail.title,
-      state: detail.state,
-      createdAt: detail.createdAt,
-      updatedAt: detail.updatedAt,
-      installedVersion: detail.installedVersion,
-      latestVersion: detail.latestVersion,
-      versionCount: detail.versionCount,
-      activeJob: detail.activeJob,
-      catalogRevision: detail.catalogRevision,
-    });
+  if (rows.length === 0) {
+    return { creations: [], nextCursor: null };
   }
+
+  const creationIds = rows.map((row) => row.id);
+  const [versionsRes, activeJobsRes] = await Promise.all([
+    pool.query<VersionSummaryRow>(
+      `SELECT ${VERSION_SUMMARY_COLUMNS}
+       FROM factory_versions
+       WHERE creation_id = ANY($1::uuid[])
+       ORDER BY creation_id, created_at DESC`,
+      [creationIds]
+    ),
+    pool.query<JobRow>(
+      `SELECT DISTINCT ON (j.creation_id)
+              j.*, p.status AS preview_status, p.expires_at AS preview_expires_at,
+              v.version AS candidate_version
+       FROM factory_jobs j
+       LEFT JOIN factory_previews p ON p.id = j.preview_id
+       LEFT JOIN factory_versions v ON v.id = j.candidate_version_id
+       WHERE j.creation_id = ANY($1::uuid[]) AND j.status IN ('queued', 'running', 'cancelling')
+       ORDER BY j.creation_id, j.created_at DESC`,
+      [creationIds]
+    ),
+  ]);
+
+  const versionsByCreation = new Map<string, VersionSummaryRow[]>();
+  for (const row of versionsRes.rows) {
+    const list = versionsByCreation.get(row.creation_id);
+    if (list) list.push(row);
+    else versionsByCreation.set(row.creation_id, [row]);
+  }
+
+  const activeJobIds = activeJobsRes.rows.map((job) => job.id);
+  const lastEventByJob = new Map<string, { type: string; stage: string | null; message: string }>();
+  const completedStagesByJob = new Map<string, number>();
+
+  if (activeJobIds.length > 0) {
+    const [lastEventsRes, completedCountsRes] = await Promise.all([
+      pool.query<{ job_id: string; type: string; stage: string | null; message: string }>(
+        `SELECT DISTINCT ON (job_id) job_id, type, stage, message
+         FROM factory_job_events
+         WHERE job_id = ANY($1::uuid[])
+         ORDER BY job_id, seq DESC`,
+        [activeJobIds]
+      ),
+      pool.query<{ job_id: string; count: string }>(
+        `SELECT job_id, count(*)::text AS count
+         FROM factory_job_events
+         WHERE job_id = ANY($1::uuid[]) AND type = 'stage.completed'
+         GROUP BY job_id`,
+        [activeJobIds]
+      ),
+    ]);
+    for (const ev of lastEventsRes.rows) {
+      lastEventByJob.set(ev.job_id, { type: ev.type, stage: ev.stage, message: ev.message });
+    }
+    for (const row of completedCountsRes.rows) {
+      completedStagesByJob.set(row.job_id, Number(row.count) || 0);
+    }
+  }
+
+  const activeJobByCreation = new Map<string, JobSnapshot>();
+  for (const job of activeJobsRes.rows) {
+    activeJobByCreation.set(
+      job.creation_id,
+      buildJobSnapshot(job, completedStagesByJob.get(job.id) ?? 0, lastEventByJob.get(job.id) ?? null)
+    );
+  }
+
+  const creations: CreationSummary[] = rows.map((creation) => {
+    const rawVersions = versionsByCreation.get(creation.id) ?? [];
+    const latestRaw = rawVersions[0];
+    const installedRaw = creation.installed_version_id
+      ? rawVersions.find((v) => v.id === creation.installed_version_id)
+      : undefined;
+    return {
+      id: creation.id,
+      appId: creation.app_id,
+      title: creation.title,
+      state: creation.state,
+      createdAt: creation.created_at.toISOString(),
+      updatedAt: creation.updated_at.toISOString(),
+      installedVersion: installedRaw?.version ?? null,
+      latestVersion: latestRaw ? mapVersion(latestRaw, creation.installed_version_id) : null,
+      versionCount: rawVersions.length,
+      activeJob: activeJobByCreation.get(creation.id) ?? null,
+      catalogRevision: creation.catalog_revision,
+    };
+  });
   const last = creations[creations.length - 1];
   return {
     creations,

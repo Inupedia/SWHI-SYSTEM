@@ -43,6 +43,96 @@ const ALLOWED_DEV_DEPS = new Set([
   '@vitest/coverage-v8',
 ]);
 
+const ALLOWED_APP_CATEGORIES = new Set([
+  'productivity',
+  'engineering',
+  'operations',
+  'analytics',
+  'communication',
+  'utilities',
+  'testing',
+]);
+
+const CATEGORY_ALIASES: Record<string, string> = {
+  game: 'utilities',
+  games: 'utilities',
+  gaming: 'utilities',
+  entertainment: 'utilities',
+  education: 'utilities',
+  lifestyle: 'utilities',
+  tools: 'utilities',
+  tool: 'utilities',
+  other: 'utilities',
+  general: 'utilities',
+  office: 'productivity',
+  notes: 'productivity',
+  todo: 'productivity',
+  tasks: 'productivity',
+  dev: 'engineering',
+  developer: 'engineering',
+  hydrology: 'engineering',
+  cad: 'engineering',
+  data: 'analytics',
+  charts: 'analytics',
+  bi: 'analytics',
+  finance: 'analytics',
+  ops: 'operations',
+  admin: 'operations',
+  monitoring: 'operations',
+  chat: 'communication',
+  mail: 'communication',
+  social: 'communication',
+};
+
+function normalizeAppCategory(raw: unknown): string {
+  if (typeof raw !== 'string') return 'utilities';
+  const normalized = raw.trim().toLowerCase();
+  if (ALLOWED_APP_CATEGORIES.has(normalized)) return normalized;
+  return CATEGORY_ALIASES[normalized] ?? 'utilities';
+}
+
+const CSS_COLOR_LITERAL_RE = /(?:#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?)\s*\()/i;
+const SVG_COLOR_ATTRS = new Set(['fill', 'stroke', 'stopColor', 'floodColor', 'lightingColor']);
+
+function hasHardcodedUiColorInJsx(ast: ts.SourceFile): boolean {
+  let found = false;
+  const checkNodeForColor = (node: ts.Node) => {
+    if (found) return;
+    if (ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      if (CSS_COLOR_LITERAL_RE.test(node.text)) {
+        found = true;
+        return;
+      }
+    } else if (ts.isTemplateExpression(node)) {
+      if (CSS_COLOR_LITERAL_RE.test(node.head.text)) {
+        found = true;
+        return;
+      }
+      for (const span of node.templateSpans) {
+        if (CSS_COLOR_LITERAL_RE.test(span.literal.text)) {
+          found = true;
+          return;
+        }
+      }
+    }
+    ts.forEachChild(node, checkNodeForColor);
+  };
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
+      const attrName = node.name.text;
+      if (attrName === 'style' || attrName === 'className') {
+        if (node.initializer) checkNodeForColor(node.initializer);
+      } else if (!SVG_COLOR_ATTRS.has(attrName) && attrName === 'color') {
+        if (node.initializer) checkNodeForColor(node.initializer);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  return found;
+}
+
 const AppManifestLiteSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string(),
@@ -157,8 +247,13 @@ async function sharedUiCompliance(
 
   const nativeControls = new Set(['button', 'input', 'select', 'textarea', 'dialog', 'progress', 'table']);
   let usesPublicComponent = false;
+  let hardcodedUiColorFound = false;
   for (const [sourcePath, source] of sources) {
     const ast = ts.createSourceFile(sourcePath, source, ts.ScriptTarget.Latest);
+    const isJsxFile = /\.(?:tsx|jsx)$/.test(sourcePath);
+    if (isJsxFile && !hardcodedUiColorFound && hasHardcodedUiColorInJsx(ast)) {
+      hardcodedUiColorFound = true;
+    }
     const importedComponents = new Set<string>();
     for (const declaration of ast.statements) {
       if (!ts.isImportDeclaration(declaration) || !ts.isStringLiteral(declaration.moduleSpecifier)) continue;
@@ -225,8 +320,8 @@ async function sharedUiCompliance(
     issues.push('src/index.css 未引入共享 system-ui theme.css');
   }
   const allStyles = styles.map(([, content]) => content).join('\n');
-  if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(`${appSources}\n${allStyles}`)) {
-    issues.push('App 源码含硬编码颜色，请使用 DESIGN.md 规定的语义 token');
+  if (CSS_COLOR_LITERAL_RE.test(allStyles) || hardcodedUiColorFound) {
+    issues.push('App 源码含硬编码颜色（CSS 或 JSX UI 样式中），请使用 DESIGN.md 规定的语义 token；Canvas 2D / SVG 画面调色板请放在独立 .ts 渲染模块中');
   }
   if (/\b(?:bg|text|border|ring|from|to|via)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black)\b/.test(appSources)) {
     issues.push('App 源码使用了 Tailwind 原始色板类（如 bg-blue-500 / text-gray-500 / bg-white），请使用 DESIGN.md 规定的语义色 token');
@@ -384,28 +479,42 @@ export async function prepareFormalManifest(
     typeof raw.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.accentColor)
       ? raw.accentColor
       : undefined;
+  const name =
+    typeof raw.name === 'string' && raw.name.trim().length > 0
+      ? raw.name.trim().slice(0, 80)
+      : '未命名应用';
+  const description =
+    typeof raw.description === 'string' ? raw.description.trim().slice(0, 300) : '';
+  const aliases = Array.isArray(raw.aliases)
+    ? raw.aliases
+        .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+        .map((entry) => entry.trim().slice(0, 40))
+        .slice(0, 12)
+    : [];
   const manifest = AppManifestLiteSchema.parse({
     schemaVersion: 1,
-    ...raw,
     id: spec.appId,
     version: spec.version,
+    name,
+    description,
+    aliases,
     icon,
-    accentColor,
+    ...(accentColor ? { accentColor } : {}),
     entry: `${spec.officialOrigin}/__gw/app/`,
     allowedOrigins: [spec.officialOrigin],
     trustMode: 'trusted_internal',
     capabilities: ['theme:read', 'window:title'],
     defaultRoute: '/',
-    category:
-      typeof raw.category === 'string' && raw.category.length > 0
-        ? raw.category
-        : 'utilities',
+    category: normalizeAppCategory(raw.category),
     window: {
-      ...windowConfig,
-      defaultWidth: Math.min(1280, Math.max(480, Number(windowConfig.defaultWidth ?? 960))),
-      defaultHeight: Math.min(960, Math.max(360, Number(windowConfig.defaultHeight ?? 680))),
-      minWidth: Math.min(640, Math.max(360, Number(windowConfig.minWidth ?? 400))),
-      minHeight: Math.min(720, Math.max(300, Number(windowConfig.minHeight ?? 360))),
+      defaultMode: windowConfig.defaultMode === 'maximized' ? 'maximized' : 'normal',
+      defaultWidth: Math.min(1280, Math.max(480, Math.round(Number(windowConfig.defaultWidth ?? 960)) || 960)),
+      defaultHeight: Math.min(960, Math.max(360, Math.round(Number(windowConfig.defaultHeight ?? 680)) || 680)),
+      minWidth: Math.min(640, Math.max(360, Math.round(Number(windowConfig.minWidth ?? 400)) || 400)),
+      minHeight: Math.min(720, Math.max(300, Math.round(Number(windowConfig.minHeight ?? 360)) || 360)),
+      singleton: typeof windowConfig.singleton === 'boolean' ? windowConfig.singleton : true,
+      resizable: typeof windowConfig.resizable === 'boolean' ? windowConfig.resizable : true,
+      maximizable: typeof windowConfig.maximizable === 'boolean' ? windowConfig.maximizable : true,
     },
     sandbox: { allowSameOrigin: true, allowForms: true },
     appearance: {
@@ -414,6 +523,7 @@ export async function prepareFormalManifest(
       supportedModes: ['light', 'dark'],
       supportsDensity: true,
     },
+    widgets: [],
     sdkVersion: { min: 1, max: 1 },
   });
   await writeJson(rawPath, manifest);

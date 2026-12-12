@@ -176,15 +176,56 @@ async function readField(locator: Locator, field: 'text' | 'value'): Promise<str
     .catch(async () => (await locator.getAttribute('value', { timeout: 2_000 })) ?? '');
 }
 
+async function pollUntil<T>(
+  timeoutMs: number,
+  checkFn: () => Promise<{ ok: true; value: T } | { ok: false; message: string }>
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  let lastMessage = 'Assertion timed out';
+  while (true) {
+    try {
+      const outcome = await checkFn();
+      if (outcome.ok) return outcome.value;
+      lastMessage = outcome.message;
+    } catch (error) {
+      lastMessage = error instanceof Error ? error.message : String(error);
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(lastMessage);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function runStep(page: Page, step: AcceptanceCriterion['verification']['steps'][number]): Promise<string> {
   if (step.action === 'reload') {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForReady(page);
     return 'reloaded host and generated app';
   }
+  if (step.action === 'wait') {
+    const duration = Math.min(Math.max(50, step.durationMs), 2_000);
+    await page.waitForTimeout(duration);
+    return `waited ${duration}ms`;
+  }
   const frame = page.frameLocator('#app');
-  const locator = targetLocator(frame, step.target);
   const timeout = Math.min(step.timeoutMs ?? 2_000, 5_000);
+  if (step.action === 'holdKey') {
+    if (step.target) {
+      await targetLocator(frame, step.target).focus({ timeout }).catch(async () => {
+        await targetLocator(frame, step.target!).click({ timeout });
+      });
+    }
+    const duration = Math.min(Math.max(50, step.durationMs ?? 250), 1_500);
+    await page.keyboard.down(step.value);
+    try {
+      await page.waitForTimeout(duration);
+    } finally {
+      await page.keyboard.up(step.value);
+    }
+    return `held ${step.value} for ${duration}ms`;
+  }
+  const locator = targetLocator(frame, step.target);
   switch (step.action) {
     case 'click': await locator.click({ timeout }); return 'clicked target';
     case 'fill': await locator.fill(step.value, { timeout }); return 'filled target';
@@ -222,40 +263,72 @@ async function runStep(page: Page, step: AcceptanceCriterion['verification']['st
     case 'expectHidden': await locator.waitFor({ state: 'hidden', timeout }); return 'target hidden';
     case 'expectText': {
       await locator.waitFor({ state: 'visible', timeout });
-      const text = await readField(locator, 'text');
-      if (!textMatches(text, step.value, step.match)) {
-        throw new Error(`Expected text ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(text.slice(0, 300))}`);
-      }
-      return `text ${step.match} ${JSON.stringify(step.value)}`;
+      return pollUntil(timeout, async () => {
+        const text = await readField(locator, 'text');
+        if (textMatches(text, step.value, step.match)) {
+          return { ok: true, value: `text ${step.match} ${JSON.stringify(step.value)}` };
+        }
+        return {
+          ok: false,
+          message: `Expected text ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(text.slice(0, 300))}`,
+        };
+      });
     }
     case 'expectValue': {
       await locator.waitFor({ state: 'visible', timeout });
-      const value = await readField(locator, 'value');
-      if (!textMatches(value, step.value, step.match)) {
-        throw new Error(`Expected value ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(value.slice(0, 300))}`);
-      }
-      return `value ${step.match} ${JSON.stringify(step.value)}`;
+      return pollUntil(timeout, async () => {
+        const value = await readField(locator, 'value');
+        if (textMatches(value, step.value, step.match)) {
+          return { ok: true, value: `value ${step.match} ${JSON.stringify(step.value)}` };
+        }
+        return {
+          ok: false,
+          message: `Expected value ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(value.slice(0, 300))}`,
+        };
+      });
     }
     case 'expectCount': {
-      const count = await locator.count();
-      if (count !== step.value) throw new Error(`Expected ${step.value} matches; received ${count}`);
-      return `count matched ${count}`;
+      return pollUntil(timeout, async () => {
+        const count = await locator.count();
+        if (count === step.value) return { ok: true, value: `count matched ${count}` };
+        return { ok: false, message: `Expected ${step.value} matches; received ${count}` };
+      });
     }
     case 'expectEqual': {
       await locator.waitFor({ state: 'visible', timeout });
-      const actual = await readField(locator, step.field);
-      if (actual.trim() !== step.value.trim()) {
-        throw new Error(`Expected exact ${step.field} ${JSON.stringify(step.value)}; received ${JSON.stringify(actual.slice(0, 300))}`);
-      }
-      return `exact ${step.field} matched`;
+      return pollUntil(timeout, async () => {
+        const actual = await readField(locator, step.field);
+        if (actual.trim() === step.value.trim()) {
+          return { ok: true, value: `exact ${step.field} matched` };
+        }
+        return {
+          ok: false,
+          message: `Expected exact ${step.field} ${JSON.stringify(step.value)}; received ${JSON.stringify(actual.slice(0, 300))}`,
+        };
+      });
     }
     case 'expectNumber': {
       await locator.waitFor({ state: 'visible', timeout });
-      const actual = parseNumber(await readField(locator, step.field));
-      if (Math.abs(actual - step.value) > step.tolerance) {
-        throw new Error(`Expected number ${step.value} ± ${step.tolerance}; received ${actual}`);
-      }
-      return `number ${actual} matched ${step.value} ± ${step.tolerance}`;
+      return pollUntil(timeout, async () => {
+        const actual = parseNumber(await readField(locator, step.field));
+        if (Math.abs(actual - step.value) <= step.tolerance) {
+          return { ok: true, value: `number ${actual} matched ${step.value} ± ${step.tolerance}` };
+        }
+        return { ok: false, message: `Expected number ${step.value} ± ${step.tolerance}; received ${actual}` };
+      });
+    }
+    case 'expectAttribute': {
+      await locator.waitFor({ state: 'attached', timeout });
+      return pollUntil(timeout, async () => {
+        const actual = (await locator.getAttribute(step.attribute, { timeout: 1_000 })) ?? '';
+        if (textMatches(actual, step.value, step.match)) {
+          return { ok: true, value: `attribute ${step.attribute} ${step.match} ${JSON.stringify(step.value)}` };
+        }
+        return {
+          ok: false,
+          message: `Expected attribute ${step.attribute} ${step.match} ${JSON.stringify(step.value)}; received ${JSON.stringify(actual.slice(0, 300))}`,
+        };
+      });
     }
   }
   throw new Error('Unsupported acceptance action');
@@ -572,16 +645,14 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
           });
           results.push(result);
           if (!populatedCaptured && result.status === 'pass') {
-            // Capture only a state that actually renders product rows. Many
-            // criteria end on a validation/empty state; a first-pass heuristic
-            // produced empty "populated" evidence in an earlier run.
-            const rowCount = await frame
+            // Capture an active populated state (data rows, active canvas/game, or visible result panel).
+            const populatedCount = await frame
               .locator(
-                '[data-testid="task-row"], [data-testid^="task-row-"], [data-testid^="task-item"], [data-testid="record-row"]'
+                '[data-testid="task-row"], [data-testid^="task-row-"], [data-testid^="task-item"], [data-testid="record-row"], [data-testid="game-canvas"], [data-game-state="playing"], canvas'
               )
               .count()
               .catch(() => 0);
-            if (rowCount > 0) {
+            if (populatedCount > 0) {
               populatedCaptured = true;
               engineShots.push(
                 await capture(page, screenshotsDir, engine, {

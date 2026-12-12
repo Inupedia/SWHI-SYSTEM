@@ -7,14 +7,24 @@ import {
   CollapsibleTrigger,
   Spinner,
 } from '@swhi/system-ui';
-import { ChevronDown } from '@swhi/system-ui/icons';
+import { ChevronDown, FileCheck2, MonitorCheck, ScanEye } from '@swhi/system-ui/icons';
 import { fetchVersionAcceptance, isAbortError } from '../../api';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusPill } from '../../components/StatusPill';
 import { GATE_KEYS, GATE_LABELS, gateStatusLabel, gateStatusTone } from '../creations/status';
 
-export function AcceptanceReport({ creationId, versionId }: { creationId: string; versionId: string }) {
-  const [open, setOpen] = useState(false);
+export function AcceptanceReport({
+  creationId,
+  versionId,
+  versionLabel,
+  defaultOpen = false,
+}: {
+  creationId: string;
+  versionId: string;
+  versionLabel?: string;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const [report, setReport] = useState<VersionAcceptance | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -42,22 +52,25 @@ export function AcceptanceReport({ creationId, versionId }: { creationId: string
   }, [open, creationId, versionId, attempt, report]);
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="space-y-2">
+    <Collapsible open={open} onOpenChange={setOpen} className="rounded-xl border border-border bg-surface-secondary/35">
       <CollapsibleTrigger asChild>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="group h-8 px-2 text-control font-medium text-foreground"
+          className="group h-10 w-full justify-between rounded-xl px-3 text-control font-medium text-foreground"
         >
+          <span className="flex items-center gap-2">
+            <FileCheck2 className="size-4 text-primary" aria-hidden="true" />
+            <span>验收报告{versionLabel ? ` · v${versionLabel}` : ''}</span>
+          </span>
           <ChevronDown
             aria-hidden="true"
-            className="size-4 transition-transform group-data-[state=open]:rotate-180"
+            className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
           />
-          验收报告
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className="pl-1">
+      <CollapsibleContent className="border-t border-border/70 p-3.5">
         {error ? (
           <ErrorNotice
             title="无法读取验收报告"
@@ -69,46 +82,87 @@ export function AcceptanceReport({ creationId, versionId }: { creationId: string
             }}
           />
         ) : report ? (
-          <div className="space-y-3 text-supporting">
+          <div className="space-y-3.5 text-supporting">
             {report.qaReports.length > 0 && (
-              <section>
-                <h3 className="font-medium">浏览器测试</h3>
-                {report.qaReports.map(({ engine, passed, failed, skipped }) => (
-                  <p key={engine}>{engine} · {passed} 项通过 · {failed} 项失败 · {skipped} 项跳过</p>
-                ))}
+              <section className="space-y-2">
+                <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <MonitorCheck className="size-3.5 text-primary" aria-hidden="true" />
+                  双浏览器自动化验收
+                </h3>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {report.qaReports.map(({ engine, passed, failed, skipped }) => (
+                    <div
+                      key={engine}
+                      className="rounded-lg border border-border bg-card px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-medium capitalize text-foreground">{engine}</span>
+                        <StatusPill tone={failed === 0 ? 'success' : 'danger'}>
+                          {failed === 0 ? '全部通过' : `${failed} 项失败`}
+                        </StatusPill>
+                      </div>
+                      <p className="mt-1 tabular-nums text-caption text-muted-foreground">
+                        通过 {passed} · 失败 {failed} · 跳过 {skipped}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </section>
             )}
+
             {report.visualReport && (
-              <section className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-medium">视觉审查</h3>
+              <section className="space-y-1.5 rounded-lg border border-border bg-card p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
+                    <ScanEye className="size-3.5 text-primary" aria-hidden="true" />
+                    独立视觉审查
+                  </h3>
                   <StatusPill tone={gateStatusTone(report.visualReport.verdict)}>
                     {gateStatusLabel(report.visualReport.verdict)}
                   </StatusPill>
                 </div>
-                <p className="factory-text">{report.visualReport.notes}</p>
+                <p className="factory-text text-muted-foreground">{report.visualReport.notes}</p>
                 {report.visualReport.findings.length > 0 && (
-                  <ul className="list-disc space-y-1 pl-4">
+                  <ul className="list-disc space-y-1 pl-4 text-foreground">
                     {report.visualReport.findings.map((finding) => (
-                      <li key={finding.id} className="factory-text">{finding.summary}</li>
+                      <li key={finding.id} className="factory-text">
+                        {finding.summary}
+                      </li>
                     ))}
                   </ul>
                 )}
               </section>
             )}
-            {report.release && GATE_KEYS.map((key) => (
-              <section key={key} className="space-y-1">
-                <h3 className="font-medium">{GATE_LABELS[key]}</h3>
-                <ul className="space-y-1">
-                  {report.release?.gates[key].map((gate) => (
-                    <li key={gate.id} className="flex flex-wrap items-center gap-1">
-                      <StatusPill tone={gateStatusTone(gate.status)}>{gateStatusLabel(gate.status)}</StatusPill>
-                      <span className="factory-text">{gate.detail || gate.id}</span>
-                    </li>
-                  ))}
-                </ul>
+
+            {report.release && (
+              <section className="space-y-2">
+                {GATE_KEYS.map((key) => {
+                  const stageGates = report.release?.gates[key] ?? [];
+                  if (stageGates.length === 0) return null;
+                  return (
+                    <div key={key} className="space-y-1">
+                      <h3 className="font-semibold text-foreground">{GATE_LABELS[key]}门禁</h3>
+                      <ul className="space-y-1">
+                        {stageGates.map((gate) => (
+                          <li
+                            key={gate.id}
+                            className="flex items-start gap-2 rounded-lg border border-border/60 bg-card px-2.5 py-1.5"
+                          >
+                            <StatusPill tone={gateStatusTone(gate.status)}>
+                              {gateStatusLabel(gate.status)}
+                            </StatusPill>
+                            <span className="factory-text text-muted-foreground">
+                              {gate.detail || gate.id}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
               </section>
-            ))}
+            )}
+
             {!report.release && !report.visualReport && report.qaReports.length === 0 && (
               <p className="text-muted-foreground">此版本没有可查看的验收证据。</p>
             )}

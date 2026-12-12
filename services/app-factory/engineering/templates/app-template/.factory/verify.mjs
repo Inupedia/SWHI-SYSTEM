@@ -63,13 +63,13 @@ const decisions = read('.factory/design-decisions.md');
 const planReqs = new Set(plan.match(/REQ-[A-Z0-9-]+/g) || []);
 
 const ACTIONS = new Set([
-  'click', 'fill', 'press', 'select', 'check', 'reload',
+  'click', 'fill', 'press', 'holdKey', 'wait', 'select', 'check', 'reload',
   'expectVisible', 'expectHidden', 'expectText', 'expectValue', 'expectCount',
-  'expectEqual', 'expectNumber',
+  'expectEqual', 'expectNumber', 'expectAttribute',
 ]);
 const ASSERTIONS = new Set([
   'expectVisible', 'expectHidden', 'expectText', 'expectValue', 'expectCount',
-  'expectEqual', 'expectNumber',
+  'expectEqual', 'expectNumber', 'expectAttribute',
 ]);
 const SEVERITIES = new Set(['blocker', 'major', 'minor', 'note']);
 const TARGETS = new Set(['role', 'label', 'text', 'testId', 'placeholder']);
@@ -110,8 +110,8 @@ function validateAcceptance() {
       if (!planReqs.has(ref)) error(`${at}.requirementRefs references ${ref}, which is not in plan.md`);
     }
     const steps = criterion.verification && criterion.verification.kind === 'browser' ? criterion.verification.steps : null;
-    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) {
-      error(`${at}.verification.steps must contain 1–12 steps`);
+    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 18) {
+      error(`${at}.verification.steps must contain 1–18 steps`);
       return;
     }
     let assertions = 0;
@@ -119,7 +119,8 @@ function validateAcceptance() {
       const stepAt = `${at}.steps[${stepIndex}]`;
       if (!step || !ACTIONS.has(step.action)) { error(`${stepAt}.action is invalid`); return; }
       if (ASSERTIONS.has(step.action)) assertions += 1;
-      if (step.action !== 'reload') {
+      const targetRequired = step.action !== 'reload' && step.action !== 'wait' && !(step.action === 'holdKey' && !step.target);
+      if (targetRequired) {
         const target = step.target;
         if (!target || !TARGETS.has(target.by)) error(`${stepAt}.target.by is invalid`);
         if (target && target.by === 'role' && (typeof target.role !== 'string' || typeof target.name !== 'string')) {
@@ -127,10 +128,26 @@ function validateAcceptance() {
         }
         if (target && target.by !== 'role' && typeof target.value !== 'string') error(`${stepAt}.target.value is required`);
       }
-      if (['fill', 'press', 'select', 'expectText', 'expectValue', 'expectEqual'].includes(step.action) && typeof step.value !== 'string') {
+      if (step.action === 'wait' && (!Number.isInteger(step.durationMs) || step.durationMs < 50 || step.durationMs > 2000)) {
+        error(`${stepAt}.durationMs must be an integer 50–2000`);
+      }
+      if (step.action === 'holdKey') {
+        if (typeof step.value !== 'string' || step.value.length < 1 || step.value.length > 40) {
+          error(`${stepAt}.value must be a non-empty key name`);
+        }
+        if (step.durationMs !== undefined && (!Number.isInteger(step.durationMs) || step.durationMs < 50 || step.durationMs > 1500)) {
+          error(`${stepAt}.durationMs must be an integer 50–1500`);
+        }
+      }
+      if (['fill', 'press', 'select', 'expectText', 'expectValue', 'expectEqual', 'expectAttribute'].includes(step.action) && typeof step.value !== 'string') {
         error(`${stepAt}.value must be a string`);
       }
-      if (step.action === 'expectText' || step.action === 'expectValue') {
+      if (step.action === 'expectAttribute') {
+        if (typeof step.attribute !== 'string' || !/^[a-zA-Z][a-zA-Z0-9:_-]*$/.test(step.attribute)) {
+          error(`${stepAt}.attribute must be a valid attribute name`);
+        }
+      }
+      if (step.action === 'expectText' || step.action === 'expectValue' || step.action === 'expectAttribute') {
         if (step.match && !['contains', 'exact', 'regex'].includes(step.match)) error(`${stepAt}.match is invalid`);
         if (step.match === 'regex') {
           try { new RegExp(step.value); } catch { error(`${stepAt}.value is not a valid regular expression`); }
@@ -219,16 +236,30 @@ function validateStatic(designOnly = false, staticOnly = false) {
   const exports = collectExports();
   const used = new Set();
   let themeBound = false;
+  const CSS_COLOR_RE = /(?:#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?)\s*\()/i;
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const hasJsxHardcodedColor = (code) => {
+    const clean = stripComments(code);
+    for (const match of clean.matchAll(/\b(?:className|style)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\{([\s\S]*?)\}\}|\{`([^`]*)`\})/g)) {
+      const body = match[1] || match[2] || match[3] || match[4] || '';
+      if (CSS_COLOR_RE.test(body)) return true;
+    }
+    return false;
+  };
   for (const file of [...sourceFiles, ...styleFiles]) {
     const content = read(file);
+    const isSource = sourceFiles.includes(file);
+    const isJsx = /\.(?:tsx|jsx)$/.test(file);
     if (FORBIDDEN_IMPORT.test(content)) error(`${file} imports an unapproved UI library`);
-    if (sourceFiles.includes(file) && /['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(content)) {
+    if (isSource && /['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(content)) {
       error(`${file} imports a private system-ui subpath`);
     }
-    if (sourceFiles.includes(file)) {
+    if (isSource) {
       for (const [pattern, label] of FORBIDDEN_CODE) if (pattern.test(content)) error(`${file} uses forbidden ${label}`);
-      const native = content.match(/<(button|input|select|textarea|dialog|progress|table)\b/);
-      if (native) error(`${file} hand-writes native <${native[1]}>; use @swhi/system-ui`);
+      if (isJsx) {
+        const native = stripComments(content).match(/<(button|input|select|textarea|dialog|progress|table)\b/);
+        if (native) error(`${file} hand-writes native <${native[1]}>; use @swhi/system-ui`);
+      }
       if (/useWorkspaceSession|bindWorkspaceTheme|bindStandaloneTheme/.test(content)) themeBound = true;
       for (const declaration of content.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
         for (const raw of declaration[1].split(',')) {
@@ -242,8 +273,13 @@ function validateStatic(designOnly = false, staticOnly = false) {
         }
       }
     }
-    if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(content)) error(`${file} contains a hardcoded colour; use semantic tokens`);
-    if (sourceFiles.includes(file) && /\b(?:bg|text|border|ring|from|to|via)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black)\b/.test(content)) {
+    if (styleFiles.includes(file) && CSS_COLOR_RE.test(content)) {
+      error(`${file} contains a hardcoded colour; use semantic tokens`);
+    }
+    if (isJsx && hasJsxHardcodedColor(content)) {
+      error(`${file} contains a hardcoded colour in UI JSX className/style; use semantic tokens (put Canvas 2D palettes in pure .ts render modules)`);
+    }
+    if (isSource && /\b(?:bg|text|border|ring|from|to|via)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black)\b/.test(content)) {
       error(`${file} uses a raw Tailwind palette colour class; use DESIGN.md semantic tokens instead`);
     }
     if (styleFiles.includes(file) && /(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(content)) {
@@ -314,11 +350,17 @@ validateAcceptance();
 if (!acceptanceOnly) {
   validateStatic(designOnly, staticOnly);
 }
+if (staticOnly) {
+  if (isFile('node_modules/.bin/tsc')) runCommand('typecheck', './node_modules/.bin/tsc', ['--noEmit'], 180000);
+}
 if (!acceptanceOnly && !designOnly && !staticOnly) {
   if (isFile('node_modules/.bin/tsc')) runCommand('typecheck', './node_modules/.bin/tsc', ['--noEmit'], 180000);
   else fail('typecheck', 'node_modules/.bin/tsc is missing');
-  if (isFile('node_modules/.bin/vitest')) runCommand('tests', './node_modules/.bin/vitest', ['run'], 180000);
-  else fail('tests', 'node_modules/.bin/vitest is missing');
+  if (isFile('node_modules/.bin/vitest')) {
+    runCommand('tests', './node_modules/.bin/vitest', ['run'], 180000);
+  } else {
+    summary.tests = { ok: true, skipped: true, reason: 'vitest is executed by the trusted host verifier outside Landlock' };
+  }
   if (!quick) {
     if (isFile('node_modules/.bin/vite')) runCommand('build', './node_modules/.bin/vite', ['build', '--logLevel', 'warn'], 240000);
     else fail('build', 'node_modules/.bin/vite is missing');

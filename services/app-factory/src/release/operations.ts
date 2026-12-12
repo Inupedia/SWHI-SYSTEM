@@ -212,13 +212,13 @@ async function createOperation(
   pool: Pool,
   session: AuthenticatedFactorySession,
   input: CreateOperationInput
-): Promise<string> {
+): Promise<{ id: string; reused: boolean }> {
   const existing = await findIdempotentOperation(pool, session.user.id, input.idempotencyKey);
   if (existing) {
     if (existing.creationId !== input.creationId || existing.kind !== input.kind) {
       throw Object.assign(new Error('幂等键对应了不同操作'), { statusCode: 409, code: 'IDEMPOTENCY_CONFLICT' });
     }
-    return existing.id;
+    return { id: existing.id, reused: true };
   }
   const id = randomUUID();
   await pool.query(
@@ -237,7 +237,7 @@ async function createOperation(
       input.idempotencyKey,
     ]
   );
-  return id;
+  return { id, reused: false };
 }
 
 async function setOperation(
@@ -477,7 +477,7 @@ export async function installVersion(
       code: 'VERSION_NOT_APPROVED',
     });
   }
-  const operationId = await createOperation(pool, session, {
+  const op = await createOperation(pool, session, {
     creationId,
     kind: creation.installed_version_id ? 'update' : 'install',
     versionId: version.id,
@@ -485,8 +485,10 @@ export async function installVersion(
     expectedRevision,
     idempotencyKey,
   });
-  void processPublishOperation(deps, operationId, session, creation, version, 'install');
-  return { operationId };
+  if (!op.reused) {
+    void processPublishOperation(deps, op.id, session, creation, version, 'install');
+  }
+  return { operationId: op.id };
 }
 
 export async function rollbackVersion(
@@ -521,7 +523,7 @@ export async function rollbackVersion(
       code: 'ROLLBACK_TARGET_INCOMPATIBLE',
     });
   }
-  const operationId = await createOperation(pool, session, {
+  const op = await createOperation(pool, session, {
     creationId,
     kind: 'rollback',
     versionId: version.id,
@@ -529,8 +531,10 @@ export async function rollbackVersion(
     expectedRevision,
     idempotencyKey,
   });
-  void processPublishOperation(deps, operationId, session, creation, version, 'rollback');
-  return { operationId };
+  if (!op.reused) {
+    void processPublishOperation(deps, op.id, session, creation, version, 'rollback');
+  }
+  return { operationId: op.id };
 }
 
 export async function uninstallApp(
@@ -549,7 +553,7 @@ export async function uninstallApp(
       code: 'REVISION_CONFLICT',
     });
   }
-  const operationId = await createOperation(pool, session, {
+  const op = await createOperation(pool, session, {
     creationId,
     kind: 'uninstall',
     versionId: creation.installed_version_id,
@@ -557,6 +561,8 @@ export async function uninstallApp(
     expectedRevision,
     idempotencyKey,
   });
-  void processUninstall(deps, operationId, session, creation);
-  return { operationId };
+  if (!op.reused) {
+    void processUninstall(deps, op.id, session, creation);
+  }
+  return { operationId: op.id };
 }

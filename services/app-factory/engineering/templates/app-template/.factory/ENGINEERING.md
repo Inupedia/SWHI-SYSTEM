@@ -22,14 +22,14 @@ vendor/@swhi/system-ui read-only component source when you need exact props
 ## One verification command
 
 ```bash
-node .factory/verify.mjs                  # acceptance + static + typecheck + tests + build
-node .factory/verify.mjs --acceptance-only
-node .factory/verify.mjs --quick          # skip the production build
+node .factory/verify.mjs --design          # Design phase: acceptance + design static checks
+node .factory/verify.mjs --static          # Build phase: acceptance + static checks + tsc --noEmit
+node .factory/verify.mjs --acceptance-only # acceptance JSON schema only
 ```
 
 It prints a short JSON summary and writes full logs under
 `.factory/verify-logs/`. Read a log only when the summary reports a failure.
-Run this instead of repeating `tsc`, `vitest`, and `vite` by hand.
+Do **not** run `vitest` or `vite` directly inside the Landlock sandbox: the trusted Runner executes isolated Vitest tests and Vite production builds right after Build finishes.
 
 ## Non-negotiable rules
 
@@ -40,11 +40,11 @@ Run this instead of repeating `tsc`, `vitest`, and `vite` by hand.
   `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>` in JSX.
 - Reuse public shared components wherever an equivalent exists. Include interactive
   controls when required by the product flows and verify those flows in acceptance.
-- Use semantic tokens/classes only (`bg-background`, `bg-card`, `text-foreground`,
+- Use semantic tokens/classes only for all UI chrome (`bg-background`, `bg-card`, `text-foreground`,
   `text-muted-foreground`, `text-page-title`, `text-section-title`, `text-body`,
   `text-control`, `text-supporting`, `border-border`, …). Never hardcode hex/rgb/hsl
-  colours, never use raw Tailwind palette classes (`bg-blue-500`, `text-gray-600`,
-  `bg-white`, `text-black`, etc.), and never redefine global theme variables.
+  colours in CSS or UI JSX `className`/`style`, never use raw Tailwind palette classes (`bg-blue-500`, `text-gray-600`,
+  `bg-white`, `text-black`, etc.), and never redefine global theme variables. For HTML5 Canvas 2D games or charts, place rendering palettes/sprites in pure `.ts` modules (e.g. `src/game/renderer.ts`).
 - Keep `<SystemUIProvider>` in `src/main.tsx` and keep the `useWorkspaceSession`
   hook (or an equivalent shared theme binding). The app must react to `data-theme`,
   `data-font-scale`, `data-material`, and `data-high-contrast` changes without reloading.
@@ -72,7 +72,9 @@ Each criterion needs at least one **assertion** step. A criterion made only of
 | --- | --- | --- |
 | `click` | `target` | click an element |
 | `fill` | `target`, `value` | replace an input value |
-| `press` | `target`, `value` (key) | press a key, e.g. `Enter` |
+| `press` | `target`, `value` (key) | press a key, e.g. `Enter`, `Space`, `ArrowRight` |
+| `holdKey` | `value` (key), optional `target`, `durationMs` (50–1500) | hold a key for game movement/jumping |
+| `wait` | `durationMs` (50–2000) | bounded wait for physics/animation frame |
 | `select` | `target`, `value` | select an option by value/label |
 | `check` | `target`, `checked` (default true) | check/uncheck |
 | `reload` | — | reload the host + app (use for persistence) |
@@ -83,6 +85,7 @@ Each criterion needs at least one **assertion** step. A criterion made only of
 | `expectCount` | `target`, `value` (0–200) | number of matches |
 | `expectEqual` | `target`, `value`, `field` (`text`\|`value`) | exact comparison |
 | `expectNumber` | `target`, `value`, `tolerance`, `field` | numeric comparison |
+| `expectAttribute` | `target`, `attribute`, `value`, `match` | assert `data-*`/`aria-*` attribute |
 
 Targets: `{ "by": "role", "role": "button", "name": "Save" }`, or `label`,
 `text`, `testId`, `placeholder`. Add `data-testid` to stable controls and use
@@ -196,17 +199,15 @@ source or `theme.css` to rediscover them**. Typecheck (`node .factory/verify.mjs
 
 1. Read `.factory/job-context.json`, this file, `.factory/component-index.md`,
    the frozen criteria, and `src/App.tsx`. Nothing else is required.
-2. Put domain rules in pure functions (`src/state.ts`), unit-test them, and keep
-   React components thin. Use `useMemo`/`useEffect` deliberately.
+2. Put domain rules or game engines in pure Node-compatible TypeScript modules (`src/state.ts` or `src/game/engine.ts`), unit-test them in `tests/` (Node Vitest environment — no DOM/Canvas required), and keep React components thin. For multi-level games, store level definitions as compact ASCII/blueprint data split across small modules in `src/game/levels/`.
 3. Use `localStorage` for persistence; hydrate on mount; write after every
    mutation. Handle malformed stored JSON. Add a `reload` acceptance step when
    the requirement mentions persistence.
-4. Use `data-testid` on inputs, lists, totals, and key actions. Keep labels and
+4. Use `data-testid` on inputs, lists, totals, HUD metrics, and key actions. Keep labels and
    button names stable and human-readable.
-5. Build incrementally: run `node .factory/verify.mjs --quick` after the main
-   flow, then the full command once before finishing.
+5. Verify once before finishing: run `node .factory/verify.mjs --design` in Design, or `node .factory/verify.mjs --static` in Build.
 
 ## Finish
 
-Run `node .factory/verify.mjs` once. Do not paste long command logs into your
+Run `node .factory/verify.mjs --static` (Build) or `node .factory/verify.mjs --design` (Design) once. Do not paste long command logs into your
 reply. Report a short factual summary: changed files, commands, remaining risks.

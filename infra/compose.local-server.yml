@@ -326,8 +326,9 @@ services:
       FACTORY_DEADLINE_MINUTES: ${FACTORY_DEADLINE_MINUTES:-0}
       FACTORY_REQUIREMENTS_PER_DAY: ${FACTORY_REQUIREMENTS_PER_DAY:-20}
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
-      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-flash}
-      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-flash}
+      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-chat}
+      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-chat}
+      FACTORY_ALLOWED_MODEL_ORIGINS: ${FACTORY_ALLOWED_MODEL_ORIGINS:-}
       # DEEPSEEK_API_KEY is intentionally NOT injected into the BFF.
     volumes:
       - swhi_factory_data:/data/app-factory
@@ -395,8 +396,9 @@ services:
       # Fallback for installations which configure DeepSeek through the environment.
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       FACTORY_MODEL_PROVIDER: ${FACTORY_MODEL_PROVIDER:-deepseek-official}
-      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-flash}
-      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-flash}
+      FACTORY_MODEL: ${FACTORY_MODEL:-deepseek-chat}
+      FACTORY_VISUAL_MODEL: ${FACTORY_VISUAL_MODEL:-deepseek-chat}
+      FACTORY_ALLOWED_MODEL_ORIGINS: ${FACTORY_ALLOWED_MODEL_ORIGINS:-}
       FACTORY_ARTIFACT_ROOT: /data/app-factory/artifacts
       FACTORY_WORKSPACE_ROOT: /data/app-factory/workspaces
       FACTORY_DSH_HOME_ROOT: /data/app-factory/dsh-home
@@ -412,6 +414,7 @@ services:
       FACTORY_DSH_REASONING_MODEL: ${FACTORY_DSH_REASONING_MODEL:-}
       FACTORY_DSH_SOFT_TOKENS: ${FACTORY_DSH_SOFT_TOKENS:-0}
       FACTORY_REQUEST_TIMEOUT_MS: ${FACTORY_REQUEST_TIMEOUT_MS:-360000}
+      FACTORY_PHASE_TIMEOUT_MS: ${FACTORY_PHASE_TIMEOUT_MS:-1800000}
       FACTORY_RUNNER_HEADLESS: 'true'
       HOME: /data/app-factory/home
       # The native addon loader materialises .node files into $TMPDIR; the
