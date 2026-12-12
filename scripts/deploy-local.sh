@@ -291,6 +291,27 @@ ensure_env_var() {
   fi
 }
 
+# Upgrade legacy hardcoded budget defaults to 0 (unlimited) while keeping any custom operator quota.
+migrate_legacy_env_var() {
+  local key="$1"
+  local target="$2"
+  shift 2
+  local current
+  current="$(grep "^${key}=" "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+  if [[ -z "$current" ]]; then
+    set_env_var "$key" "$target"
+    return
+  fi
+  local legacy
+  for legacy in "$@"; do
+    if [[ "$current" == "$legacy" ]]; then
+      set_env_var "$key" "$target"
+      echo "    Migrated legacy ${key}=${legacy} -> ${target} (unlimited default)."
+      return
+    fi
+  done
+}
+
 if ! grep -q '^POSTGRES_PROD_DB=' "$ENV_FILE"; then
   set_env_var "POSTGRES_PROD_DB" "swhi_production"
 fi
@@ -355,9 +376,9 @@ ensure_env_var "FACTORY_MODEL" "deepseek-flash"
 ensure_env_var "FACTORY_VISUAL_MODEL" "deepseek-flash"
 ensure_env_var "FACTORY_MAX_CONCURRENT_JOBS" "2"
 ensure_env_var "FACTORY_MAX_ACTIVE_SUBAGENTS" "3"
-ensure_env_var "FACTORY_MAX_MODEL_CALLS" "0"
-ensure_env_var "FACTORY_MAX_TOKENS" "0"
-ensure_env_var "FACTORY_DEADLINE_MINUTES" "0"
+migrate_legacy_env_var "FACTORY_MAX_MODEL_CALLS" "0" "40" "220"
+migrate_legacy_env_var "FACTORY_MAX_TOKENS" "0" "2000000" "10000000"
+migrate_legacy_env_var "FACTORY_DEADLINE_MINUTES" "0" "60" "90"
 ensure_env_var "FACTORY_REQUEST_TIMEOUT_MS" "360000"
 # Public origin follows the deploy target; scheme is operator-overridable.
 set_env_var "FACTORY_PUBLIC_ORIGIN" "${FACTORY_ORIGIN}"
