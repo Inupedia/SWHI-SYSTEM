@@ -33,7 +33,9 @@ DSH Skills 是六个公开入口，内部引用短的 References、Scripts 或 T
 
 Visual Reviewer 与 Designer、Builder、Reviewer、子代理共用同一个 `LiveUsageBudget`；每次 provider 请求都通过同一 `onNotification` 入口计数，视觉会话的 `onHarness` 进入 Job 取消句柄。预算耗尽时 Runner 中止根会话与视觉会话，并把 `budget_exhausted` 写入 completion，不能继续悄悄产生未计费调用。
 
-预算在服务端按 Job 管理。启动时固定模型及预算快照，初始并发 Jobs 2、每 Job 活跃 Subagents 上限 3，配置可向下收敛。AF-S1/2 记录绝对截止时间、总 token/调用数、阶段重试上限与取消时限的部署值，未配置可执行预算则不可开启生产任务。重试共享剩余预算。SDK `maxTokens` 只限制单次根请求输出，整体预算由可信计量及模型出站边界约束。仅在可验证剩余预算内返工。功能性失败保留复现与诊断。凭据失效、无视觉 Provider 或隔离不满足时置 `blocked`，防止空转与误报。
+服务端默认不限制单个任务的累计调用数、总 Token 数和总时长，管理员可通过环境变量启用各项上限。单次请求超时、输出长度、并发与活跃子代理仍受限。模型连接和预算在派发时读取，手动继续时按当前配置重新生成预算快照，并保留累计用量。
+
+Runner 将通过的阶段、验收契约哈希和可恢复的 DSH 会话保存在持久卷检查点。遇到短暂的 Provider 故障或 Runner 中断时，系统可自动重试两次。持续失败或验收问题长期没有减少时暂停任务，并在工厂显示继续入口。Design、Build、浏览器 QA、独立 Reviewer 和发布门禁都继续使用各自的证据。
 
 ## 3. 标准模板和独立构建
 

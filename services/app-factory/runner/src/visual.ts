@@ -29,6 +29,7 @@ export interface VisualReviewOptions {
   skillsRoot: string;
   model: string;
   modelBaseUrl?: string;
+  requestTimeoutMs: number;
   apiKey: string;
   provider: string;
   requirement: string;
@@ -195,6 +196,7 @@ export async function runVisualReview(
     input: [{ type: 'text', text: prompt }, ...images],
     maxTokens: 8_192,
     timeoutMs: 300_000,
+    requestTimeoutMs: options.requestTimeoutMs,
     signal: options.signal,
     onNotification: options.onNotification,
     onHarness: options.onHarness,
@@ -217,6 +219,7 @@ export async function runVisualReview(
       sessionId: run.sessionId,
       maxTokens: 4_096,
       timeoutMs: 180_000,
+      requestTimeoutMs: options.requestTimeoutMs,
       signal: options.signal,
       onNotification: options.onNotification,
       onHarness: options.onHarness,

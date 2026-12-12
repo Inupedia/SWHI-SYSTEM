@@ -31,12 +31,12 @@ export class FactoryDomainError extends Error {
   }
 }
 
-function buildBudget(config: AppFactoryConfig): unknown {
+export function buildBudget(config: AppFactoryConfig) {
   return JobBudgetSchema.parse({
     maxModelCalls: config.maxModelCalls,
     maxTokens: config.maxTokens,
     maxSubagents: config.maxActiveSubagents,
-    deadlineAt: new Date(Date.now() + config.deadlineMinutes * 60_000).toISOString(),
+    deadlineAt: config.deadlineMinutes > 0 ? new Date(Date.now() + config.deadlineMinutes * 60_000).toISOString() : null,
   });
 }
 

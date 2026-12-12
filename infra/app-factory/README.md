@@ -171,9 +171,15 @@ authoritative injected values are in `docker compose config`; summaries:
 VISUAL_MODEL`, `FACTORY_ARTIFACT_ROOT`, `FACTORY_WORKSPACE_ROOT`,
 `FACTORY_DSH_HOME_ROOT`, `FACTORY_TEMPLATE_ROOT`, `FACTORY_SKILLS_ROOT`,
 `FACTORY_HIDDEN_TEST_ROOT`, `FACTORY_CALLBACK_BASE_URL`,
-`FACTORY_RUNNER_MAX_PARALLEL`, `FACTORY_RUNNER_MAX_MINUTES`,
+`FACTORY_RUNNER_MAX_PARALLEL`, `FACTORY_REQUEST_TIMEOUT_MS` (default `360000`),
 `FACTORY_RUNNER_HEADLESS`, `HOME=/data/app-factory/home`. No gateway,
 DB, platform-internal or publisher secret is injected.
+
+The API defaults `FACTORY_MAX_MODEL_CALLS`, `FACTORY_MAX_TOKENS` and
+`FACTORY_DEADLINE_MINUTES` to `0`, which disables those job-wide limits. A
+positive value enables the corresponding limit. Usage is recorded in both
+modes. The runner stores checkpoints under `FACTORY_ARTIFACT_ROOT/checkpoints`.
+Keep the artifact, workspace and DSH home volumes when replacing the runner.
 
 **factory-gateway (Node 22)** — `GATEWAY_OFFICIAL_PORT_BASE/COUNT`,
 `GATEWAY_PREVIEW_PORT_BASE/COUNT`, `GATEWAY_REGISTRY_PATH`,

@@ -32,6 +32,8 @@ interface JobRow {
   app_id: string;
   version: string;
   attempt: number;
+  stage: 'design' | 'build' | 'ship';
+  lease_epoch: number;
   requirement: string;
   status: string;
   runner_token_hash: string | null;
@@ -185,7 +187,7 @@ export async function handleRunnerCompletion(
   }
 
   const jobResult = await pool.query<JobRow>(
-    'SELECT id, creation_id, owner_user_id, app_id, version, attempt, requirement, status, runner_token_hash, artifact_dir, created_at FROM factory_jobs WHERE id = $1',
+    'SELECT id, creation_id, owner_user_id, app_id, version, attempt, stage, lease_epoch, requirement, status, runner_token_hash, artifact_dir, created_at FROM factory_jobs WHERE id = $1',
     [rawBody.jobId]
   );
   const job = jobResult.rows[0];
@@ -195,6 +197,36 @@ export async function handleRunnerCompletion(
   }
   if (!['running', 'cancelling'].includes(job.status)) {
     throw new CompletionRejectedError(`Job is not executing (${job.status})`);
+  }
+
+  if (job.status === 'running' && completion.status === 'blocked' && completion.error?.retryable) {
+    const automatic = ['provider_unavailable', 'runner_lost'].includes(completion.error.code) && job.lease_epoch < 3;
+    const status = automatic ? 'queued' : 'blocked';
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE factory_jobs SET status = $3, error = $4::jsonb, usage = usage || $5::jsonb,
+           runner_token_hash = NULL, lease_owner = NULL, lease_expires_at = NULL,
+           finished_at = CASE WHEN $3 = 'queued' THEN NULL ELSE now() END, updated_at = now()
+         WHERE id = $1 AND runner_token_hash = $2 AND status = 'running'`,
+        [job.id, job.runner_token_hash, status, automatic ? null : JSON.stringify(completion.error),
+          JSON.stringify(completion.usage)]
+      );
+      if (!updated.rowCount) throw new CompletionRejectedError('Job ownership changed while pausing');
+      await appendJobEvent(client, job.id, {
+        type: automatic ? 'job.queued' : 'job.blocked',
+        stage: job.stage,
+        message: automatic ? '执行暂时中断，任务将从检查点继续' : completion.error.message,
+      });
+      await client.query('COMMIT');
+      return { accepted: true, status };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   const creationResult = await pool.query<CreationRow>(
@@ -254,18 +286,25 @@ export async function handleRunnerCompletion(
   const startedAt = new Date(job.created_at).toISOString();
   const durationMs = Math.max(0, now.getTime() - new Date(job.created_at).getTime());
 
-  const versionId = newId();
+  const proposedVersionId = newId();
   const versionStatus = cancelled ? 'failed' : approved ? 'approved' : 'failed';
   const gates = stageGateSummary(evaluation);
 
-  await pool.query(
+  const versionResult = await pool.query<{ id: string }>(
     `INSERT INTO factory_versions (
        id, creation_id, job_id, app_id, version, status, manifest, official_origin,
        source_sha256, manifest_sha256, artifact_sha256, dist_relative_path, gates, reports,
        created_at, approved_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, now(), $15)`,
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, now(), $15)
+     ON CONFLICT (creation_id, version) DO UPDATE SET status = EXCLUDED.status,
+       manifest = EXCLUDED.manifest, source_sha256 = EXCLUDED.source_sha256,
+       manifest_sha256 = EXCLUDED.manifest_sha256, artifact_sha256 = EXCLUDED.artifact_sha256,
+       dist_relative_path = EXCLUDED.dist_relative_path, gates = EXCLUDED.gates,
+       reports = EXCLUDED.reports, approved_at = EXCLUDED.approved_at
+     WHERE factory_versions.job_id = EXCLUDED.job_id AND factory_versions.status = 'failed'
+     RETURNING id`,
     [
-      versionId,
+      proposedVersionId,
       job.creation_id,
       job.id,
       job.app_id,
@@ -284,6 +323,9 @@ export async function handleRunnerCompletion(
       approved ? now.toISOString() : null,
     ]
   );
+
+  const versionId = versionResult.rows[0]?.id;
+  if (!versionId) throw new CompletionRejectedError('Another version already owns this release');
 
   if (approved && manifestRecord && distRecord) {
     const releaseDir = path.join(config.artifactRoot, 'releases', job.app_id, job.version);
@@ -383,7 +425,7 @@ export async function handleRunnerCompletion(
           : 'test_gate_failed');
   const status = cancelled ? 'cancelled' : completion.status === 'blocked' ? 'blocked' : 'failed';
   await pool.query(
-    `UPDATE factory_jobs SET status = $2, stage = 'ship', usage = $3::jsonb, error = $4::jsonb,
+    `UPDATE factory_jobs SET status = $2, usage = $3::jsonb, error = $4::jsonb,
        finished_at = now(), updated_at = now() WHERE id = $1`,
     [
       job.id,
@@ -410,7 +452,7 @@ export async function handleRunnerCompletion(
   );
   await appendJobEvent(pool, job.id, {
     type: cancelled ? 'job.cancelled' : status === 'blocked' ? 'job.blocked' : 'job.failed',
-    stage: 'ship',
+    stage: job.stage,
     message: cancelled
       ? '任务已取消，Runner 与后代进程已停止'
       : status === 'blocked'

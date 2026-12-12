@@ -1,10 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LiveUsageBudget } from '../dist/usage-budget.js';
+import { ProgressMonitor } from '../dist/progress.js';
 
 function event(type, data = {}) {
   return { method: 'session.event', params: { event: { type, data } } };
 }
+
+test('unlimited jobs account for more than 220 calls and ten million tokens', () => {
+  const usage = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };
+  const budget = new LiveUsageBudget(usage, { maxModelCalls: 0, maxTokens: 0, maxSubagents: 1 });
+  for (let call = 0; call < 240; call += 1) {
+    assert.equal(budget.record(event('assistant/message', { usage: { totalTokens: 50_000 } })), false);
+  }
+  assert.equal(usage.modelCalls, 240);
+  assert.equal(usage.totalTokens, 12_000_000);
+  assert.equal(budget.record({ method: 'subagent.started', params: { childSessionId: 'child1' } }), false);
+  assert.equal(budget.record({ method: 'subagent.started', params: { childSessionId: 'child2' } }), true);
+  assert.equal(budget.exhaustionReason, 'subagents');
+});
+
+test('repairs continue beyond two rounds while evidence improves, then replan and stop a stall', () => {
+  const monitor = new ProgressMonitor();
+  assert.equal(monitor.evaluate(['A', 'B', 'C', 'D'], 'one'), 'continue');
+  assert.equal(monitor.evaluate(['A', 'B', 'C'], 'two'), 'continue');
+  assert.equal(monitor.evaluate(['A', 'B'], 'three'), 'continue');
+  assert.equal(monitor.evaluate(['A'], 'four'), 'continue');
+  assert.equal(monitor.evaluate(['A'], 'five'), 'replan');
+  assert.equal(monitor.evaluate(['A'], 'five'), 'continue');
+  assert.equal(monitor.evaluate(['B'], 'six'), 'continue');
+  assert.equal(monitor.evaluate(['A'], 'seven'), 'continue');
+  assert.equal(monitor.evaluate(['A'], 'eight'), 'pause');
+});
 
 test('counts every assistant request and trips exactly at the configured call limit', () => {
   const usage = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };

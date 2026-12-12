@@ -441,6 +441,10 @@ export async function requestJobPreview(jobId: string, versionId?: string): Prom
   return data;
 }
 
+export async function resumeJob(jobId: string): Promise<void> {
+  await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/resume`, { method: 'POST' });
+}
+
 export async function cancelJob(
   jobId: string,
   idempotencyKey: string

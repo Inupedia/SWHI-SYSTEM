@@ -13,6 +13,7 @@ import { requireFactorySession, sendError } from '../auth/session.js';
 import { FactoryDomainError, createCreation, createRefinement } from '../domain/creations.js';
 import { listCreationSummaries, decodeCursor, loadCreationDetail, loadJobEvents, loadJobSnapshot, loadRefinementHistory } from '../jobs/snapshot.js';
 import { cancelJob } from '../jobs/cancel.js';
+import { resumeJob } from '../jobs/resume.js';
 import type { RunnerClient } from '../runner/client.js';
 import { requestPreviewForJob } from '../preview/service.js';
 import { recordFactoryAudit } from '../audit/audit.js';
@@ -189,6 +190,17 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
     } catch (error) {
       if (handleDomainError(error, reply, request.id)) return;
       throw error;
+    }
+  });
+
+  app.post('/api/v1/app-factory/jobs/:id/resume', async (request, reply) => {
+    const session = await auth(request, reply);
+    if (!session) return;
+    try {
+      const result = await resumeJob(pool, config, session.user.id, (request.params as { id: string }).id);
+      return reply.code(202).send(result);
+    } catch (error) {
+      if (!handleDomainError(error, reply, request.id)) throw error;
     }
   });
 

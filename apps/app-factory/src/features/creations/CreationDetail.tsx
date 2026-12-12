@@ -102,6 +102,7 @@ export function CreationDetail({
           cancelling={cancelling}
           cancelError={cancelError}
           onCancel={onCancel}
+          onResume={onRefresh}
         />
       )}
 

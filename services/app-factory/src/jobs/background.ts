@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import type { JobStage } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { RunnerClient } from '../runner/client.js';
 import { claimAndStartJob } from './dispatch.js';
@@ -36,73 +37,60 @@ async function reconcileTick(deps: BackgroundDeps): Promise<void> {
     console.error('[app-factory] preview expiry failed', error instanceof Error ? error.message : error);
   });
 
-  const queuedExpired = await pool.query<{ id: string; budget: { deadlineAt?: string } }>(
-    `SELECT id, budget FROM factory_jobs
-     WHERE status = 'queued' AND (budget->>'deadlineAt')::timestamptz < now()`
+  const queuedExpired = await pool.query<{ id: string; stage: JobStage }>(
+    `UPDATE factory_jobs SET status = 'blocked', finished_at = now(), updated_at = now(), error = $1::jsonb
+     WHERE status = 'queued' AND (budget->>'deadlineAt')::timestamptz < now()
+     RETURNING id, stage`,
+    [JSON.stringify({ code: 'deadline_exceeded', message: '任务在排队期间超过截止时间', retryable: true })]
   );
   for (const row of queuedExpired.rows) {
-    await pool.query(
-      `UPDATE factory_jobs SET status = 'blocked', finished_at = now(), updated_at = now(),
-         error = $2::jsonb WHERE id = $1 AND status = 'queued'`,
-      [
-        row.id,
-        JSON.stringify({
-          code: 'deadline_exceeded',
-          message: '任务在排队期间超过截止时间',
-          retryable: false,
-        }),
-      ]
-    );
     await appendJobEvent(pool, row.id, {
       type: 'job.blocked',
-      stage: 'design',
-      message: '任务在排队期间超过截止时间，未开始执行',
+      stage: row.stage,
+      message: '任务在排队期间超过截止时间',
     });
   }
 
-  const stale = await pool.query<{
-    id: string;
-    status: string;
-    stage: string;
-    cancel_requested_at: Date | null;
-  }>(
-    `SELECT id, status, stage, cancel_requested_at FROM factory_jobs
+  const stale = await pool.query<{ id: string; status: string; stage: JobStage; lease_epoch: number }>(
+    `SELECT id, status, stage, lease_epoch FROM factory_jobs
      WHERE status IN ('running', 'cancelling')
        AND (lease_expires_at IS NULL OR lease_expires_at < now())`
   );
-  for (const row of stale.rows) {
-    const runnerState = await runner.status(row.id);
-    if (runnerState === 'running') continue;
-    if (row.status === 'cancelling' && runnerState === 'idle') {
-      await pool.query(
-        `UPDATE factory_jobs SET status = 'cancelled', finished_at = now(), updated_at = now()
-         WHERE id = $1 AND status = 'cancelling'`,
-        [row.id]
+  for (const job of stale.rows) {
+    // Recover only when the authenticated Runner confirms there is no executor.
+    if (await runner.status(job.id) !== 'idle') continue;
+    const cancelled = job.status === 'cancelling';
+    const resume = !cancelled && job.lease_epoch < 3;
+    const status = cancelled ? 'cancelled' : resume ? 'queued' : 'blocked';
+    const error = status === 'blocked' ? {
+      code: 'runner_lost', message: '执行服务多次中断，已保留进度，可手动继续任务', retryable: true,
+    } : null;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE factory_jobs SET status = $4, error = $5::jsonb,
+           runner_token_hash = NULL, lease_owner = NULL, lease_expires_at = NULL,
+           finished_at = CASE WHEN $4 = 'queued' THEN NULL ELSE now() END, updated_at = now()
+         WHERE id = $1 AND status = $2 AND lease_epoch = $3
+           AND (lease_expires_at IS NULL OR lease_expires_at < now())`,
+        [job.id, job.status, job.lease_epoch, status, JSON.stringify(error)]
       );
-      await appendJobEvent(pool, row.id, {
-        type: 'job.cancelled',
-        stage: row.stage as 'design',
-        message: 'Runner 已确认停止，任务取消完成',
-      });
-      continue;
+      if (result.rowCount) {
+        await appendJobEvent(client, job.id, {
+          type: cancelled ? 'job.cancelled' : resume ? 'job.queued' : 'job.blocked',
+          stage: job.stage,
+          message: cancelled ? 'Runner 已确认停止，任务取消完成'
+            : resume ? '执行服务已恢复，任务将从检查点继续' : '执行服务多次中断，等待手动继续',
+        });
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
     }
-    await pool.query(
-      `UPDATE factory_jobs SET status = 'blocked', finished_at = now(), updated_at = now(),
-         error = $2::jsonb WHERE id = $1 AND status IN ('running', 'cancelling')`,
-      [
-        row.id,
-        JSON.stringify({
-          code: 'runner_lost',
-          message: 'Runner 连接丢失且无法确认任务状态；证据已保留，可由管理员重试',
-          retryable: true,
-        }),
-      ]
-    );
-    await appendJobEvent(pool, row.id, {
-      type: 'job.blocked',
-      stage: row.stage as 'design',
-      message: 'Runner 租约失效且无法确认状态，任务已阻塞',
-    });
   }
 }
 

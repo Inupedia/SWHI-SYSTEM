@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type {
@@ -13,8 +13,9 @@ import type {
 } from './types.js';
 import { AcceptanceCriterionSchema, AcceptanceCriteriaSchema } from './types.js';
 import type { RunnerConfig } from './config.js';
-import { AgentAbortedError, runAgent, type AgentUsage } from './dsh.js';
+import { AgentAbortedError, ProviderAuthError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
 import { LiveUsageBudget } from './usage-budget.js';
+import { ProgressMonitor, NoProgressError } from './progress.js';
 import {
   baseVariables,
   buildVariables,
@@ -134,6 +135,10 @@ export class JobRuntime {
   private usage: UsageSummary = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };
   private readonly usageBudget: LiveUsageBudget;
   private readonly skillsUsed = new Set<string>();
+  private readonly progress = new Map<string, ProgressMonitor>();
+  private checkpointReady = false;
+  private buildDirty = false;
+  private activeStage: 'design' | 'build' | 'ship' = 'design';
   private designSessionId: string | null = null;
   private buildSessionId: string | null = null;
   private lastActivityAt = 0;
@@ -159,13 +164,22 @@ export class JobRuntime {
     return this.spec.jobId;
   }
 
+  usageSnapshot(): UsageSummary {
+    return { ...this.usage };
+  }
+
   cancel(): void {
     this.cancelled = true;
     this.abort.abort('cancelled');
     void this.currentHarness?.close().catch(() => {});
   }
 
+  interrupt(): void {
+    if (!this.abort.signal.aborted) this.abort.abort('runner_lost');
+  }
+
   private ensureActive(): void {
+    if (this.abort.signal.reason === 'runner_lost') throw new AgentAbortedError('runner_lost');
     if (this.cancelled) throw new AgentAbortedError('cancelled');
     const budget = this.budgetError();
     if (budget) throw new AgentAbortedError(budget.code);
@@ -189,9 +203,11 @@ export class JobRuntime {
     if (this.abort.signal.aborted) {
       return this.abort.signal.reason === 'deadline_exceeded'
         ? { code: 'deadline_exceeded', message: '任务超过截止时间，已停止模型调用' }
-        : { code: 'cancelled', message: '任务已取消' };
+        : this.abort.signal.reason === 'runner_lost'
+          ? { code: 'runner_lost', message: '执行服务中断，已保留工作区和检查点' }
+          : { code: 'cancelled', message: '任务已取消' };
     }
-    if (Date.now() > Date.parse(this.spec.budget.deadlineAt)) {
+    if (this.spec.budget.deadlineAt && Date.now() >= Date.parse(this.spec.budget.deadlineAt)) {
       return { code: 'deadline_exceeded', message: '任务超过截止时间，已停止模型调用' };
     }
     if (this.usageBudget.exhausted) {
@@ -214,6 +230,96 @@ export class JobRuntime {
     });
   }
 
+  private async repairSession(
+    key: string, issues: string[], sessionId: string | null
+  ): Promise<string | null> {
+    this.ensureActive();
+    const monitor = this.progress.get(key) ?? new ProgressMonitor();
+    this.progress.set(key, monitor);
+    const decision = monitor.evaluate(issues, await hashTree(this.spec.workspacePath));
+    if (decision === 'pause') throw new NoProgressError(issues);
+    if (decision === 'replan') {
+      await this.emit([{
+        type: 'job.rework',
+        stage: this.activeStage,
+        message: '验证结果未改善，改用新会话集中修复当前问题',
+        payload: { issues: issues.slice(0, 4) },
+      }]);
+      return null;
+    }
+    return sessionId;
+  }
+
+  private checkpointPath(): string {
+    return path.join(this.config.artifactRoot, 'checkpoints', this.spec.jobId + '.json');
+  }
+
+  private async writeCheckpoint(): Promise<void> {
+    const file = this.checkpointPath();
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file + '.tmp', JSON.stringify({
+      jobId: this.spec.jobId,
+      requirementSha256: this.spec.requirementSha256,
+      templateSha256: this.spec.templateSha256,
+      stages: this.stages.filter((stage) => stage.decision === 'pass' && (!this.buildDirty || stage.stage === 'design')),
+      usage: this.usage,
+      designSessionId: this.designSessionId,
+      buildSessionId: this.buildSessionId,
+      frozenCriteriaSha256: this.frozenCriteriaSha256,
+      designDraftCriteriaSha256: this.designDraftCriteriaSha256,
+      skills: [...this.skillsUsed],
+      artifacts: [...this.allArtifacts.values()],
+    }));
+    await rename(file + '.tmp', file);
+  }
+
+  private async prepareOrRestore(): Promise<void> {
+    if (this.spec.resume) {
+      const file = this.checkpointPath();
+      if (this.spec.previousUsage) Object.assign(this.usage, this.spec.previousUsage);
+      if (await exists(file)) {
+        const checkpoint = await readJson<{
+          jobId: string;
+          requirementSha256: string;
+          templateSha256: string;
+          stages: StageResult[];
+          usage: UsageSummary;
+          designSessionId: string | null;
+          buildSessionId: string | null;
+          frozenCriteriaSha256: string | null;
+          designDraftCriteriaSha256: string | null;
+          skills: string[];
+          artifacts: ArtifactRef[];
+        }>(file);
+        if (!checkpoint || checkpoint.jobId !== this.spec.jobId ||
+          checkpoint.requirementSha256 !== this.spec.requirementSha256 ||
+          checkpoint.templateSha256 !== this.spec.templateSha256 ||
+          !(await exists(this.spec.workspacePath))) {
+          throw new Error('任务检查点与当前工作区或工程模板不匹配');
+        }
+        for (const key of Object.keys(this.usage) as Array<keyof UsageSummary>) {
+          this.usage[key] = Math.max(this.usage[key], checkpoint.usage[key]);
+        }
+        this.designSessionId = checkpoint.designSessionId;
+        this.buildSessionId = checkpoint.buildSessionId;
+        this.frozenCriteriaSha256 = checkpoint.frozenCriteriaSha256;
+        this.designDraftCriteriaSha256 = checkpoint.designDraftCriteriaSha256;
+        this.stages = checkpoint.stages.filter((stage) => stage.stage !== 'ship');
+        checkpoint.skills.forEach((skill) => this.skillsUsed.add(skill));
+        checkpoint.artifacts.forEach((artifact) => this.remember(artifact));
+        if (this.stages.length) await this.assertFrozenCriteria();
+        return;
+      }
+      const context = path.join(this.spec.workspacePath, '.factory/job-context.json');
+      const existing = await readJson<{jobId: string; requirementSha256: string}>(context).catch(() => null);
+      if (existing?.jobId === this.spec.jobId && existing.requirementSha256 === this.spec.requirementSha256) {
+        return;
+      }
+      if (await exists(this.spec.workspacePath)) throw new Error('原任务工作区缺少有效的恢复记录');
+    }
+    await prepareWorkspace(this.spec, this.artifactDir);
+  }
+
   private async runAgentPhase(
     prompt: string,
     options: {
@@ -227,7 +333,7 @@ export class JobRuntime {
     }
   ): Promise<{ sessionId: string; response: string; usage: AgentUsage }> {
     this.ensureActive();
-    const deadlineMs = Math.max(60_000, Date.parse(this.spec.budget.deadlineAt) - Date.now());
+    const deadlineMs = this.spec.budget.deadlineAt ? Date.parse(this.spec.budget.deadlineAt) - Date.now() : this.config.requestTimeoutMs;
     const patchPath = path.join(this.artifactDir, 'factory.patch.yml');
     const workspace = options.workspace ?? this.spec.workspacePath;
     const dshHome = options.dshHome ?? path.join(this.spec.dshHome, 'developer');
@@ -241,7 +347,7 @@ export class JobRuntime {
       this.config.referencesRoot,
       ...(options.roPaths ?? []),
     ];
-    const result = await runAgent({
+    const run = (sessionId: string | undefined, input: string) => runAgent({
       dshHome,
       workspace,
       patchPath,
@@ -249,9 +355,10 @@ export class JobRuntime {
       model: this.config.model,
       modelBaseUrl: this.config.modelBaseUrl,
       apiKey: this.config.apiKey,
-      input: prompt,
-      sessionId: options.sessionId ?? undefined,
-      timeoutMs: Math.min(deadlineMs, this.config.maxRunMinutes * 60_000),
+      input,
+      sessionId,
+      timeoutMs: deadlineMs,
+      requestTimeoutMs: this.config.requestTimeoutMs,
       signal: this.abort.signal,
       onHarness: (harness) => {
         this.currentHarness = harness;
@@ -264,7 +371,21 @@ export class JobRuntime {
       rwPaths,
       roPaths,
     });
+    let result;
+    try {
+      result = await run(options.sessionId ?? undefined, prompt);
+    } catch (error) {
+      if (!options.sessionId || !needsSessionHandoff(error)) throw error;
+      this.ensureActive();
+      result = await run(undefined,
+        'Continue from the files already present. Re-read the engineering rules and unfinished work; do not restart completed work.\n\n' + prompt);
+    }
     result.usage.skillsUsed.forEach((skill) => this.skillsUsed.add(skill));
+    if (dshHome === path.join(this.spec.dshHome, 'developer')) {
+      if (options.phase === 'design') this.designSessionId = result.sessionId;
+      if (options.phase === 'build') this.buildSessionId = result.sessionId;
+      await this.writeCheckpoint();
+    }
     const budget = this.budgetError();
     if (budget) throw new AgentAbortedError(budget.code);
     return { sessionId: result.sessionId, response: result.finalResponse, usage: result.usage };
@@ -302,7 +423,7 @@ export class JobRuntime {
   }
 
   private currentStage(): 'design' | 'build' | 'ship' {
-    return this.stages.length === 0 ? 'design' : this.stages[this.stages.length - 1]!.stage;
+    return this.activeStage;
   }
 
   private async reviewStage(
@@ -551,72 +672,6 @@ export class JobRuntime {
     return artifact;
   }
 
-  private async designArtifactState(): Promise<{
-    plan: boolean;
-    criteria: boolean;
-    decisions: boolean;
-    source: boolean;
-  }> {
-    const ws = this.spec.workspacePath;
-    const read = async (relative: string) => readFile(path.join(ws, relative), 'utf8').catch(() => '');
-    const plan = await read('.factory/plan.md');
-    const criteriaText = await read('.factory/acceptance-criteria.json');
-    const decisions = await read('.factory/design-decisions.md');
-    const app = await read('src/App.tsx');
-    let criteriaOk = false;
-    try {
-      const parsed = AcceptanceCriteriaSchema.safeParse(JSON.parse(criteriaText));
-      criteriaOk = Boolean(
-        parsed.success &&
-        parsed.data.jobId === this.spec.jobId &&
-        parsed.data.requirementSha256 === this.spec.requirementSha256
-      );
-    } catch {
-      criteriaOk = false;
-    }
-    return {
-      plan:
-        plan.length >= 500 &&
-        plan.includes('Requirement traceability') &&
-        /REQ-[A-Z0-9-]+/.test(plan) &&
-        !plan.includes('FACTORY:TODO'),
-      criteria: criteriaOk,
-      decisions: decisions.length > 200 && !decisions.includes('FACTORY:TODO'),
-      source:
-        app.length > 100 &&
-        !app.includes('app-placeholder') &&
-        !app.includes('等待生成') &&
-        app.length > 100,
-    };
-  }
-
-  private async forceDesignArtifacts(): Promise<void> {
-    for (let round = 0; round < 2; round += 1) {
-      const state = await this.designArtifactState();
-      if (state.plan && state.criteria && state.decisions && state.source) return;
-      const targets: string[] = [];
-      if (!state.plan) targets.push('.factory/plan.md');
-      if (!state.criteria) targets.push('.factory/acceptance-criteria.json');
-      if (!state.decisions) targets.push('.factory/design-decisions.md');
-      if (!state.source) targets.push('src/App.tsx', 'src/index.css');
-      const prompt =
-        `STOP exploring. The trusted checks still see unfinished Design files: ${targets.join(', ')}.\n` +
-        `Use the edit/write tools NOW on the requested paths under ${this.spec.workspacePath}:\n` +
-        targets.map((target) => `- ${this.spec.workspacePath}/${target}`).join('\n') +
-        `\nRequirements:\n` +
-        `- plan.md: trace the actual requirement into REQ-01..n, flows, architecture, dynamic acceptance mapping, implementation and risks.\n` +
-        `- acceptance-criteria.json: strict schemaVersion 2 JSON with jobId=${this.spec.jobId}, requirementSha256=${this.spec.requirementSha256}, and one or more unique criteria. Each criterion has id, statement, requirementRefs, severity, and verification.kind="browser" with bounded declarative steps. EVERY criterion must contain at least one expect* assertion; use expectEqual/expectNumber for exact or numeric business results and reload for persistence.\n` +
-        `- design-decisions.md: record actual window, interaction, accessibility, system-ui and theme decisions.\n` +
-        `- src/App.tsx and src/index.css: implement the runnable React/system-ui app here using public shared components for each applicable control and surface, no native controls, and the useWorkspaceSession theme binding; Build will continue in these same files. Do not create a parallel HTML/CSS/JS app.\n` +
-        `Read .factory/ENGINEERING.md first and use node .factory/verify.mjs --acceptance-only. Do not include business requirements unrelated to the frozen request. Do not hardcode acceptance IDs for another app. Remove all FACTORY:TODO markers.`;
-      await this.runAgentPhase(prompt, {
-        sessionId: this.designSessionId,
-        phase: 'design',
-        label: 'design-artifact-write',
-      });
-    }
-  }
-
   private async designPhase(): Promise<StageResult> {
     await this.emit([
       { type: 'stage.started', stage: 'design', message: 'Design · 需求追踪与可运行界面', payload: {} },
@@ -624,17 +679,16 @@ export class JobRuntime {
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'design' };
     const prompt = (await renderPrompt('design.md', designVariables(context))) + executionContext(context);
     const design = await this.runAgentPhase(prompt, {
-      sessionId: null,
+      sessionId: this.designSessionId,
       phase: 'design',
       label: 'design',
     });
     this.designSessionId = design.sessionId;
 
-    await this.forceDesignArtifacts();
     let validation = await validateDesign(this.spec.workspacePath, this.spec, this.config.referencesRoot);
     let attempts = 1;
     const reworkReasons: string[] = [];
-    while (!validation.passed && attempts < 3) {
+    while (!validation.passed) {
       attempts += 1;
       reworkReasons.push(...validation.issues);
       await this.emit([
@@ -655,7 +709,7 @@ export class JobRuntime {
         validation.issues.map((issue) => `- ${issue}`).join('\n') +
         `\nWrite the files first, then verify they parse and finish.`;
       await this.runAgentPhase(reworkPrompt, {
-        sessionId: this.designSessionId,
+        sessionId: await this.repairSession('design-gates', validation.issues, this.designSessionId),
         phase: 'design',
         label: 'design-rework',
       });
@@ -678,14 +732,13 @@ export class JobRuntime {
       },
     ]);
     let reviewAttempts = 0;
-    const maxDesignReviewAttempts = 2;
-    while (review.verdict !== 'pass' && reviewAttempts < maxDesignReviewAttempts) {
+    while (review.verdict !== 'pass') {
       reviewAttempts += 1;
       const fixPrompt =
         'An independent design reviewer rejected the current design. Address every blocker and major finding in the plan, criteria, decisions, or the same src/App.tsx and src/index.css UI. Do not add requirements beyond the frozen user request.\n' +
         review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n');
       await this.runAgentPhase(fixPrompt, {
-        sessionId: this.designSessionId,
+        sessionId: await this.repairSession('design-review', review.findings.map((finding) => finding.id + ': ' + finding.summary), this.designSessionId),
         phase: 'design',
         label: 'design-review-rework',
       });
@@ -912,52 +965,6 @@ export class JobRuntime {
     return parsed.data;
   }
 
-  private async buildPlaceholderState(): Promise<{ app: boolean; manifest: boolean; tests: boolean }> {
-    const ws = this.spec.workspacePath;
-    const app = await readFile(path.join(ws, 'src/App.tsx'), 'utf8').catch(() => '');
-    const manifest = await readFile(path.join(ws, 'app.manifest.json'), 'utf8').catch(() => '');
-    let tests = false;
-    try {
-      const { readdir } = await import('node:fs/promises');
-      const entries = await readdir(path.join(ws, 'tests'));
-      tests = entries.some((entry) => entry.endsWith('.test.ts') || entry.endsWith('.test.tsx'));
-    } catch {
-      tests = false;
-    }
-    let manifestOk = false;
-    try {
-      const parsed = JSON.parse(manifest) as Record<string, unknown>;
-      manifestOk = parsed.id === this.spec.appId && parsed.version === this.spec.version;
-    } catch {
-      manifestOk = false;
-    }
-    return {
-      app: app.length > 300 && !app.includes('等待生成') && !app.includes('app-placeholder') && /from\s+['"]@swhi\/system-ui['"]/.test(app),
-      manifest: manifestOk,
-      tests,
-    };
-  }
-
-  private async forceBuildArtifacts(): Promise<void> {
-    for (let round = 0; round < 2; round += 1) {
-      const state = await this.buildPlaceholderState();
-      if (state.app && state.manifest && state.tests) return;
-      const prompt =
-        `STOP exploring. The workspace is still incomplete (app=${state.app}, manifest=${state.manifest}, tests=${state.tests}).\n` +
-        `Read the frozen criteria at ${this.frozenCriteriaPath()} (read only), then complete the requested product in the existing source under ${this.spec.workspacePath}.\n` +
-        `Implement every accepted requirement in src/App.tsx/src/ and add meaningful Vitest tests under tests/. Do not add another prototype or change either acceptance-criteria file.\n` +
-        `app.manifest.json must keep id=${this.spec.appId}, version=${this.spec.version}, and allowedOrigins=["${this.spec.officialOrigin}"]. Remove all template placeholders.\n` +
-        `Read .factory/ENGINEERING.md, use public system-ui components for applicable controls and surfaces, never hand-write native controls, and keep the shared theme binding. Do not add dependencies. Write the files, run node .factory/verify.mjs --static once (do not run vitest/vite yourself; the trusted Runner owns them), then reply briefly.`;
-      await this.runAgentPhase(prompt, {
-        sessionId: this.buildSessionId,
-        phase: 'build',
-        label: 'build-artifact-write',
-        roPaths: [this.frozenCriteriaPath()],
-      });
-      await this.assertFrozenCriteria();
-    }
-  }
-
   private async buildPhase(): Promise<StageResult> {
     await this.emit([
       { type: 'stage.started', stage: 'build', message: 'Build · 实现业务、测试与构建', payload: {} },
@@ -965,15 +972,13 @@ export class JobRuntime {
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'build' };
     const prompt = (await renderPrompt('build.md', buildVariables(context))) + executionContext(context);
     let run = await this.runAgentPhase(prompt, {
-      sessionId: null,
+      sessionId: this.buildSessionId,
       phase: 'build',
       label: 'build',
       roPaths: [this.frozenCriteriaPath()],
     });
     this.buildSessionId = run.sessionId;
 
-    await this.assertFrozenCriteria();
-    await this.forceBuildArtifacts();
     await this.assertFrozenCriteria();
     await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
     let attempts = 1;
@@ -984,7 +989,7 @@ export class JobRuntime {
 
     const needsRework = () =>
       !build.success || !staticCheck.gates.every((gate) => gate.status === 'pass') || !unitTests.success;
-    while (needsRework() && attempts < 3) {
+    while (needsRework()) {
       attempts += 1;
       const issues: string[] = [];
       if (!build.success) issues.push(`可信构建失败：${String(build.report.error ?? '').slice(0, 300)}`);
@@ -1015,7 +1020,7 @@ export class JobRuntime {
       run = await this.runAgentPhase(
         `The trusted build checks failed. Fix the source and tests, then finish.\n` +
           issues.map((issue) => `- ${issue}`).join('\n'),
-        { sessionId: this.buildSessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: await this.repairSession('build-gates', issues, this.buildSessionId), phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
@@ -1040,15 +1045,12 @@ export class JobRuntime {
       },
     ]);
     let reviewAttempts = 0;
-    // Give the independent reviewer a bounded repair cycle. A remaining failed
-    // decision is preserved in the report and remains a blocking gate.
-    const maxBuildReviewAttempts = 2;
-    while (review.verdict !== 'pass' && reviewAttempts < maxBuildReviewAttempts) {
+    while (review.verdict !== 'pass') {
       reviewAttempts += 1;
       await this.runAgentPhase(
         'An independent code reviewer rejected the implementation. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n' +
           review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
-        { sessionId: this.buildSessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: await this.repairSession('build-review', review.findings.map((finding) => finding.id + ': ' + finding.summary), this.buildSessionId), phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
@@ -1277,14 +1279,12 @@ export class JobRuntime {
 
     await this.syncReviewInputs();
     let review = await this.reviewBuildCode();
-    let reviewAttempt = 0;
-    while (review.verdict !== 'pass' && reviewAttempt < 1) {
-      reviewAttempt += 1;
+    while (review.verdict !== 'pass') {
       await this.runAgentPhase(
         `An independent code review rejected the Ship repair. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n` +
           review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
         {
-          sessionId: this.buildSessionId,
+          sessionId: await this.repairSession('ship-review', review.findings.map((finding) => finding.id + ': ' + finding.summary), this.buildSessionId),
           phase: 'build',
           label: 'ship-rework-review',
           roPaths: [this.frozenCriteriaPath()],
@@ -1352,6 +1352,15 @@ export class JobRuntime {
       signal: this.abort.signal,
     });
     await this.assertFrozenCriteria();
+    if (qa.reports.length === 2) {
+      const passed = criteria.criteria.filter((criterion) =>
+        qa.reports.every((report) => report.results.some((entry) => entry.id === criterion.id && entry.status === 'pass'))
+      ).length;
+      await this.emit([{
+        type: 'test.completed', stage: 'ship', message: '当前构建已完成双浏览器验收',
+        payload: { acceptancePassed: passed, acceptanceTotal: criteria.criteria.length },
+      }]);
+    }
     const screenshots: VisualScreenshotInput[] = qa.screenshots.map((shot) => ({
       id: shot.id,
       relativePath: shot.relativePath,
@@ -1375,6 +1384,7 @@ export class JobRuntime {
       provider: this.config.modelProvider,
       model: this.config.visualModel,
       modelBaseUrl: this.config.modelBaseUrl,
+      requestTimeoutMs: this.config.requestTimeoutMs,
       apiKey: this.config.apiKey,
       artifactDir: this.artifactDir,
       screenshots,
@@ -1388,7 +1398,7 @@ export class JobRuntime {
       },
     });
     this.ensureActive();
-    if (visual.report && !(await exists(path.join(this.artifactDir, 'visual-report.json')))) {
+    if (visual.report) {
       await writeJson(path.join(this.artifactDir, 'visual-report.json'), visual.report);
     }
     const visualFindings =
@@ -1445,8 +1455,7 @@ export class JobRuntime {
 
     let blocking: string[] = [];
     let failures = [...new Set([...this.acceptanceFailures(acceptance, finalStaticCheck), ...blocking])];
-    const maxShipRepairRounds = 2;
-    while (failures.length > 0 && attempts <= maxShipRepairRounds) {
+    while (failures.length > 0) {
       const round = attempts;
       await this.emit([
         {
@@ -1456,7 +1465,12 @@ export class JobRuntime {
           payload: { issues: failures.slice(0, 8) },
         },
       ]);
+      this.buildSessionId = await this.repairSession('ship-acceptance', failures, this.buildSessionId);
+      this.buildDirty = true;
+      await this.writeCheckpoint();
       const repaired = await this.repairBuildAfterShip(failures, round);
+      this.buildDirty = repaired.blocking.length > 0;
+      await this.writeCheckpoint();
       attempts += 1;
       blocking = repaired.blocking;
       finalStaticCheck = repaired.staticCheck;
@@ -1807,18 +1821,32 @@ export class JobRuntime {
 
   async run(): Promise<void> {
     await mkdir(this.artifactDir, { recursive: true });
-    const deadlineTimer = setTimeout(() => {
+    const deadline = this.spec.budget.deadlineAt;
+    const deadlineTimer = deadline ? setTimeout(() => {
       this.abort.abort('deadline_exceeded');
       void this.currentHarness?.close().catch(() => {});
-    }, Math.max(60_000, Date.parse(this.spec.budget.deadlineAt) - Date.now()));
-    deadlineTimer.unref?.();
+    }, Math.max(0, Date.parse(deadline) - Date.now())) : undefined;
+    deadlineTimer?.unref();
 
     let completion: RunnerCompletion;
     try {
-      await prepareWorkspace(this.spec, this.artifactDir);
+      this.ensureActive();
+      await this.prepareOrRestore();
+      this.checkpointReady = true;
+      this.activeStage = this.stages.some((stage) => stage.stage === 'build') ? 'ship'
+        : this.stages.some((stage) => stage.stage === 'design') ? 'build' : 'design';
       await mkdir(path.join(this.spec.dshHome, 'tmp'), { recursive: true });
-      await this.designPhase();
-      await this.buildPhase();
+      await this.writeCheckpoint();
+      if (!this.stages.some((stage) => stage.stage === 'design')) {
+        await this.designPhase();
+        await this.writeCheckpoint();
+      }
+      this.activeStage = 'build';
+      if (!this.stages.some((stage) => stage.stage === 'build')) {
+        await this.buildPhase();
+        await this.writeCheckpoint();
+      }
+      this.activeStage = 'ship';
       const formalManifest = JSON.parse(
         await readFile(path.join(this.artifactDir, 'app.manifest.json'), 'utf8')
       ) as AppManifestLite;
@@ -1854,17 +1882,21 @@ export class JobRuntime {
         error: null,
       };
     } catch (error) {
-      const aborted = error instanceof AgentAbortedError;
+      const aborted = this.abort.signal.aborted || error instanceof AgentAbortedError;
       const budget = this.budgetError();
       const code = aborted
         ? (budget?.code ?? (this.cancelled ? 'cancelled' : String(this.abort.signal.reason ?? 'cancelled')))
-        : 'internal';
+        : error instanceof NoProgressError ? 'no_progress'
+          : error instanceof ProviderAuthError ? 'provider_auth_failed'
+            : error instanceof ProviderUnavailableError ? 'provider_unavailable' : 'internal';
+      if (this.checkpointReady) await this.writeCheckpoint().catch(() => {});
       const message = aborted
-        ? (budget?.message ?? '任务已取消')
+        ? (budget?.message ?? (code === 'runner_lost' ? 'Runner 已中断，任务可从检查点继续' : '任务已取消'))
         : error instanceof Error
           ? error.message.slice(0, 600)
           : 'Runner 执行失败';
-      const status = code === 'cancelled' ? 'cancelled' : code === 'budget_exhausted' || code === 'deadline_exceeded' ? 'blocked' : 'failed';
+      const retryable = ['runner_lost', 'provider_auth_failed', 'provider_unavailable', 'budget_exhausted', 'deadline_exceeded', 'no_progress'].includes(code);
+      const status = code === 'cancelled' ? 'cancelled' : retryable ? 'blocked' : 'failed';
       completion = {
         jobId: this.spec.jobId,
         status,
@@ -1879,7 +1911,7 @@ export class JobRuntime {
         error: {
           code,
           message,
-          retryable: code === 'runner_lost',
+          retryable,
         },
       };
     } finally {

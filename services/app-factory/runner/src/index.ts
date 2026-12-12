@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import Fastify from 'fastify';
-import { RunnerStartRequestSchema, type RunnerCompletion, type RunnerEvent } from './types.js';
+import { RunnerStartRequestSchema, type RunnerCompletion, type RunnerEvent, type UsageSummary } from './types.js';
 import { loadRunnerConfig, type RunnerConfig } from './config.js';
 import { JobRuntime } from './job.js';
 
@@ -59,7 +59,7 @@ class JobRegistry {
     }
 
     const callbacks = {
-      postEvents: async (events: RunnerEvent[]) => {
+      postEvents: async (events: RunnerEvent[], usage?: UsageSummary) => {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           try {
             const response = await fetch(`${callbackBaseUrl}/internal/runner/events`, {
@@ -69,7 +69,7 @@ class JobRegistry {
                 'x-factory-runner-token': this.runnerConfig.runnerToken,
                 'x-factory-job-token': token,
               },
-              body: JSON.stringify({ jobId: spec.jobId, events }),
+              body: JSON.stringify({ jobId: spec.jobId, events, usage }),
               signal: AbortSignal.timeout(10_000),
             });
             if (response.ok) return;
@@ -126,12 +126,15 @@ class JobRegistry {
     } : this.runnerConfig;
     const runtime = new JobRuntime({ spec, token, config: jobConfig, callbacks });
     this.jobs.set(spec.jobId, runtime);
+    const heartbeat = setInterval(() => void callbacks.postEvents([], runtime.usageSnapshot()), 20_000);
+    heartbeat.unref();
     void runtime
       .run()
       .catch((error) => {
         console.error('[runner] job crashed', spec.jobId, error instanceof Error ? error.message : error);
       })
       .finally(() => {
+        clearInterval(heartbeat);
         this.jobs.delete(spec.jobId);
       });
   }
@@ -148,7 +151,7 @@ class JobRegistry {
   }
 
   cancelAll(): void {
-    for (const runtime of this.jobs.values()) runtime.cancel();
+    for (const runtime of this.jobs.values()) runtime.interrupt();
   }
 }
 

@@ -17,7 +17,7 @@ export interface RunnerConfig {
   workspaceRoot: string;
   dshHomeRoot: string;
   maxParallelJobs: number;
-  maxRunMinutes: number;
+  requestTimeoutMs: number;
   headless: boolean;
   expectedCallbackBaseUrl: string | null;
 }
@@ -29,6 +29,10 @@ function required(name: string): string {
 }
 
 export function loadRunnerConfig(): RunnerConfig {
+  const requestTimeoutMs = Number(process.env.FACTORY_REQUEST_TIMEOUT_MS ?? 360_000);
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 1_000 || requestTimeoutMs > 900_000) {
+    throw new Error('FACTORY_REQUEST_TIMEOUT_MS must be between 1000 and 900000');
+  }
   return {
     port: Number(process.env.FACTORY_RUNNER_PORT ?? 3010),
     host: process.env.FACTORY_RUNNER_HOST ?? '0.0.0.0',
@@ -59,7 +63,7 @@ export function loadRunnerConfig(): RunnerConfig {
       process.env.FACTORY_DSH_HOME_ROOT?.trim() || '/data/app-factory/dsh-home'
     ),
     maxParallelJobs: Number(process.env.FACTORY_RUNNER_MAX_PARALLEL ?? 1),
-    maxRunMinutes: Number(process.env.FACTORY_RUNNER_MAX_MINUTES ?? 60),
+    requestTimeoutMs,
     headless: process.env.FACTORY_RUNNER_HEADLESS !== 'false',
     expectedCallbackBaseUrl: process.env.FACTORY_CALLBACK_BASE_URL?.trim().replace(/\/+$/, '') || null,
   };

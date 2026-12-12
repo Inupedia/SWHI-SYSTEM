@@ -12,7 +12,7 @@ import {
   BuildReportSchema,
 } from './evidence.js';
 import { GateResultSchema, GateStatusSchema } from './evidence.js';
-import { JobBudgetSchema, JobErrorSchema, JobEventTypeSchema, JobStageSchema, JobStatusSchema } from './jobs.js';
+import { JobBudgetSchema, JobUsageSchema, JobErrorSchema, JobEventTypeSchema, JobStageSchema, JobStatusSchema } from './jobs.js';
 import { ReleaseReportSchema } from './evidence.js';
 
 export const RUNNER_JOB_MODES = ['create', 'refine'] as const;
@@ -53,6 +53,8 @@ export const RunnerJobSpecSchema = z.object({
   officialOrigin: AppOriginSchema,
   previewOrigin: AppOriginSchema,
   budget: JobBudgetSchema,
+  resume: z.boolean().optional(),
+  previousUsage: JobUsageSchema.optional(),
   /** sha256 of the immutable requirement text and template snapshot. */
   requirementSha256: Sha256Schema,
   templateSha256: Sha256Schema,
@@ -69,7 +71,10 @@ export type RunnerEvent = z.infer<typeof RunnerEventSchema>;
 
 export const RunnerEventNotificationSchema = z.object({
   jobId: JobIdSchema,
-  events: z.array(RunnerEventSchema).min(1).max(50),
+  events: z.array(RunnerEventSchema).max(50),
+  usage: JobUsageSchema.pick({
+    modelCalls: true, inputTokens: true, outputTokens: true, totalTokens: true, subagents: true,
+  }).optional(),
 });
 export type RunnerEventNotification = z.infer<typeof RunnerEventNotificationSchema>;
 

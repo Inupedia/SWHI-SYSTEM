@@ -11,11 +11,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Progress,
   Spinner,
 } from '@swhi/system-ui';
 import { AlertTriangle, Check, Circle, XCircle } from '@swhi/system-ui/icons';
-import type { FactoryJobSnapshot } from '../../api';
+import { resumeJob, type FactoryJobSnapshot } from '../../api';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import {
   formatEventTime,
@@ -39,21 +38,42 @@ export function JobTimeline({
   cancelling,
   cancelError,
   onCancel,
+  onResume,
 }: {
   job: FactoryJobSnapshot;
   events: JobEvent[];
   cancelling: boolean;
   cancelError: unknown | null;
   onCancel: () => void;
+  onResume: () => void;
 }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const failure = jobFailureAdvice(job, events);
-  const percent = job.progress?.percent ?? 0;
-  const stage = job.progress?.stage ?? job.stage;
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState<unknown>(null);
+  const newestEvents = [...events].reverse();
+  const startedStage = newestEvents.find((event) => event.type === 'stage.started' && event.stage)?.stage;
+  const stage = job.status === 'blocked' ? startedStage ?? job.stage : job.progress?.stage ?? job.stage;
   const stageIndex = JOB_STAGES.indexOf(stage);
   const active = isActiveJobStatus(job.status);
   const cancelBusy = cancelling || job.status === 'cancelling';
-  const recentEvents = events.slice(-30).reverse();
+  const recentEvents = newestEvents.slice(0, 30);
+  const acceptance = newestEvents.find((event) =>
+    event.type === 'test.completed' && typeof event.payload.acceptanceTotal === 'number'
+  )?.payload;
+
+  async function resume() {
+    setResumeError(null);
+    setResuming(true);
+    try {
+      await resumeJob(job.id);
+      onResume();
+    } catch (error) {
+      setResumeError(error);
+    } finally {
+      setResuming(false);
+    }
+  }
 
   return (
     <section aria-labelledby="factory-progress-heading" className="space-y-4 border-t border-border pt-5">
@@ -82,11 +102,13 @@ export function JobTimeline({
           <span className="text-muted-foreground">
             {active ? `${jobStageLabel(stage)} · ${jobStatusLabel(job.status)}` : jobStatusLabel(job.status)}
           </span>
-          <span className="tabular-nums font-medium" aria-hidden="true">
-            {percent}%
-          </span>
+          {acceptance && typeof acceptance.acceptancePassed === 'number' &&
+            typeof acceptance.acceptanceTotal === 'number' && (
+              <span className="tabular-nums font-medium">
+                最近一次验收 · {acceptance.acceptancePassed} / {acceptance.acceptanceTotal} 项通过
+              </span>
+            )}
         </div>
-        <Progress value={percent} aria-label={`任务进度 ${percent}%`} />
       </div>
 
       {active && job.progress?.message && (
@@ -96,7 +118,8 @@ export function JobTimeline({
         {JOB_STAGES.map((stageKey, index) => {
           const completed = job.status === 'succeeded' || index < stageIndex;
           const current = index === stageIndex;
-          const failedHere = current && (job.status === 'failed' || job.status === 'blocked');
+          const failedHere = current && job.status === 'failed';
+          const pausedHere = current && job.status === 'blocked';
           return (
             <li key={stageKey} className="min-w-0">
               <div
@@ -106,9 +129,11 @@ export function JobTimeline({
                     ? 'border-success/20 bg-success-soft text-success'
                     : failedHere
                       ? 'border-danger/25 bg-danger-soft text-danger'
-                      : current
-                        ? 'border-primary/25 bg-accent text-accent-foreground'
-                        : 'border-border bg-surface-secondary text-muted-foreground',
+                      : pausedHere
+                        ? 'border-warning/25 bg-warning-soft text-warning'
+                        : current
+                          ? 'border-primary/25 bg-accent text-accent-foreground'
+                          : 'border-border bg-surface-secondary text-muted-foreground',
                 ].join(' ')}
               >
                 {completed ? (
@@ -126,7 +151,7 @@ export function JobTimeline({
                 )}
                 <span className="truncate">{STAGE_LABELS[stageKey]}</span>
                 <span className="sr-only">
-                  {completed ? '已完成' : failedHere ? '失败' : current && active ? '进行中' : current && job.status === 'cancelled' ? '已取消' : '未开始'}
+                  {completed ? '已完成' : failedHere ? '失败' : pausedHere ? '已暂停' : current && active ? '进行中' : current && job.status === 'cancelled' ? '已取消' : '未开始'}
                 </span>
               </div>
             </li>
@@ -145,15 +170,21 @@ export function JobTimeline({
           <AlertTriangle aria-hidden="true" />
           <AlertTitle>
             {failure.title}
-            {failure.retryable ? '（可重试）' : ''}
           </AlertTitle>
           <AlertDescription>
             <p className="factory-text">{failure.detail}</p>
-            <p className="mt-1">下一步：{failure.nextStep}</p>
+            <p className="mt-1">{failure.nextStep}</p>
+            {job.status === 'blocked' && failure.retryable && (
+              <Button type="button" variant="outline" size="sm" className="mt-2"
+                disabled={resuming} onClick={() => void resume()}>
+                {resuming ? '正在恢复…' : '继续任务'}
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       )}
 
+      {resumeError != null && <ErrorNotice title="暂时无法继续任务" error={resumeError} />}
       {cancelError ? (
         <ErrorNotice
           title="取消请求未完成"
@@ -168,6 +199,7 @@ export function JobTimeline({
         <p className="text-supporting text-muted-foreground">
           第 {job.attempt} 次执行 · {job.kind === 'create' ? '创建' : '修改'}
           {job.error?.code ? ` · ${job.error.code}` : ''}
+          {` · 模型调用 ${job.usage.modelCalls.toLocaleString()} 次 · Token ${(job.usage.totalTokens ?? job.usage.inputTokens + job.usage.outputTokens).toLocaleString()}`}
         </p>
           {recentEvents.length === 0 ? (
             <p className="text-supporting text-muted-foreground">暂无事件。任务开始后会显示阶段动态。</p>

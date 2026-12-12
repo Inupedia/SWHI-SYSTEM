@@ -40,6 +40,7 @@ export const JOB_ERROR_CODES = [
   'visual_gate_failed',
   'artifact_missing',
   'runner_lost',
+  'no_progress',
   'workspace_violation',
   'cancelled',
   'internal',
@@ -57,10 +58,10 @@ export const JobErrorSchema = z.object({
 export type JobError = z.infer<typeof JobErrorSchema>;
 
 export const JobBudgetSchema = z.object({
-  maxModelCalls: z.number().int().min(1).max(500),
-  maxTokens: z.number().int().min(1_000).max(20_000_000),
+  maxModelCalls: z.number().int().min(0).max(500),
+  maxTokens: z.number().int().min(0).max(20_000_000),
   maxSubagents: z.number().int().min(0).max(12),
-  deadlineAt: z.iso.datetime(),
+  deadlineAt: z.iso.datetime().nullable(),
 });
 export type JobBudget = z.infer<typeof JobBudgetSchema>;
 

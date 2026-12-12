@@ -46,6 +46,7 @@ export class LiveUsageBudget {
   ) {}
 
   get tokenSafeLimit(): number {
+    if (this.budget.maxTokens === 0) return Infinity;
     const tokenReserve = Math.min(
       Math.floor(this.budget.maxTokens * 0.1),
       this.maxObservedCallTokens * (1 + this.activeSubagents.size)
@@ -60,7 +61,7 @@ export class LiveUsageBudget {
     // parent or another child finishes. Reserve one request per active child
     // so aborting at the safe threshold cannot leave those calls over budget.
     const safeModelCallLimit = Math.max(1, this.budget.maxModelCalls - this.activeSubagents.size);
-    if (this.usage.modelCalls >= safeModelCallLimit) return 'model_calls';
+    if (this.budget.maxModelCalls > 0 && this.usage.modelCalls >= safeModelCallLimit) return 'model_calls';
     return null;
   }
 

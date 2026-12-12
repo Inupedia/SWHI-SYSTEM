@@ -48,6 +48,22 @@ export interface AgentRunResult {
   events: unknown[];
 }
 
+export class ProviderUnavailableError extends Error {
+  constructor() {
+    super('模型服务暂时不可用，工作区和检查点已保留');
+  }
+}
+
+export class ProviderAuthError extends Error {
+  constructor() {
+    super('模型服务拒绝认证，请检查应用工厂的 API Key 和模型权限');
+  }
+}
+
+export function needsSessionHandoff(error: unknown): boolean {
+  return error instanceof Error && /context[_ ]length[_ ]exceeded|maximum context length|context (?:window|limit).{0,24}(?:exceeded|too (?:large|long))|session (?:not found|does not exist)|SESSION_NOT_FOUND/i.test(error.message);
+}
+
 export class AgentAbortedError extends Error {
   constructor(readonly reason: string) {
     super(`Agent run aborted: ${reason}`);
@@ -198,6 +214,7 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
               api: 'openai-completions',
               baseURL: options.modelBaseUrl,
               apiKeyEnv: 'FACTORY_PROVIDER_API_KEY',
+              timeoutMs: Math.max(1, Math.min(options.timeoutMs, options.requestTimeoutMs ?? 360_000)),
               compat: {
                 supportsDeveloperRole: false,
                 supportsReasoningEffort: false,
@@ -236,12 +253,8 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
     provider: options.provider,
     model: options.model,
     maxTokens: options.maxTokens ?? 16_384,
-    // A single provider request must not consume the whole phase deadline.
-    // Six minutes is generous for these bounded phases; a stall fails fast.
-    requestTimeoutMs: Math.max(
-      60_000,
-      Math.min(options.timeoutMs, options.requestTimeoutMs ?? 360_000)
-    ),
+    // Bound SDK RPC calls separately from the configured provider route.
+    requestTimeoutMs: Math.max(1, Math.min(options.timeoutMs, options.requestTimeoutMs ?? 360_000)),
     dshBin: options.dshBin ?? '/opt/app-factory/landlock-wrapper.cjs',
     env: childEnv(options.apiKey, options),
   });
@@ -268,6 +281,11 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
         options.onNotification?.(notification);
       },
     });
+    if (result.finishReason === 'error') {
+      if (needsSessionHandoff(new Error(result.finalResponse))) throw new Error('context_length_exceeded');
+      if (/invalid api key|authentication failed|HTTP (?:401|403)\b/i.test(result.finalResponse)) throw new ProviderAuthError();
+      throw new ProviderUnavailableError();
+    }
     return {
       sessionId: result.sessionId,
       finalResponse: result.finalResponse,
@@ -279,6 +297,12 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
   } catch (error) {
     if (abortReason || options.signal.aborted) {
       throw new AgentAbortedError(abortReason ?? String(options.signal.reason ?? 'cancelled'));
+    }
+    if (error instanceof Error && /invalid api key|authentication failed|HTTP (?:401|403)\b/i.test(error.message)) {
+      throw new ProviderAuthError();
+    }
+    if (error instanceof Error && /ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|request timed out|rate.limit|HTTP (?:429|502|503|504)\b/i.test(error.message)) {
+      throw new ProviderUnavailableError();
     }
     throw error;
   } finally {

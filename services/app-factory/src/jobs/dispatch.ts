@@ -1,9 +1,9 @@
 import { generateOpaqueToken, sha256Hex } from '../auth/crypto.js';
 import { resolveInside } from '../artifacts/store.js';
 import { appendJobEvent } from '../jobs/events.js';
-import type { RunnerJobSpec } from '@swhi/app-factory-contracts';
+import { JobUsageSchema, type JobBudget, type JobStage, type RunnerJobSpec } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
-import type { RunnerClient } from '../runner/client.js';
+import { RunnerModelNotConfiguredError, type RunnerClient } from '../runner/client.js';
 import type { Pool } from 'pg';
 import { hashTemplateDirectory, sha256Text } from '../domain/hashes.js';
 import { readRunnerModelConnection } from '../models/settings.js';
@@ -19,12 +19,10 @@ export interface JobForDispatch {
   base_version_id: string | null;
   app_id: string;
   version: string;
-  budget: {
-    maxModelCalls: number;
-    maxTokens: number;
-    maxSubagents: number;
-    deadlineAt: string;
-  };
+  stage: JobStage;
+  lease_epoch: number;
+  usage: unknown;
+  budget: JobBudget;
   workspace_path: string;
   dsh_home: string;
   artifact_dir: string;
@@ -92,6 +90,8 @@ export async function buildRunnerSpec(
     officialOrigin,
     previewOrigin,
     budget: job.budget,
+    resume: job.lease_epoch > 0,
+    previousUsage: JobUsageSchema.safeParse(job.usage).data,
     requirementSha256: sha256Text(job.requirement),
     templateSha256,
   };
@@ -117,6 +117,14 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
   let token = '';
   try {
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(21420301)');
+    const running = await client.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM factory_jobs WHERE status IN ('running', 'cancelling')"
+    );
+    if ((running.rows[0]?.count ?? 0) >= config.maxConcurrentJobs) {
+      await client.query('ROLLBACK');
+      return null;
+    }
     const selected = await client.query<JobForDispatch & { owner_login: string }>(
       `SELECT j.*, c.owner_login
        FROM factory_jobs j
@@ -159,25 +167,20 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
     const previewPort = await allocatePreviewPort(client, config);
     token = generateOpaqueToken(32);
     await client.query(
-      `UPDATE factory_jobs SET status = 'running', stage = 'design',
+      `UPDATE factory_jobs SET status = 'running',
          lease_owner = $2, lease_epoch = lease_epoch + 1,
-         lease_expires_at = ($3::timestamptz) + interval '15 minutes',
-         runner_token_hash = $4, started_at = COALESCE(started_at, now()),
-         usage = jsonb_set(usage, '{startedAt}', to_jsonb(now())),
+         lease_expires_at = now() + interval '90 seconds',
+         runner_token_hash = $3, started_at = COALESCE(started_at, now()),
+         usage = jsonb_set(usage, '{startedAt}', to_jsonb(COALESCE(started_at, now()))),
          updated_at = now()
        WHERE id = $1`,
-      [row.id, `service-${process.pid}`, row.budget.deadlineAt, sha256Hex(token)]
+      [row.id, `service-${process.pid}`, sha256Hex(token)]
     );
     await appendJobEvent(client, row.id, {
-      type: 'job.started',
-      stage: 'design',
-      message: '工程智能体已开始设计阶段',
+      type: row.lease_epoch > 0 ? 'job.reconnected' : 'job.started',
+      stage: row.stage,
+      message: row.lease_epoch > 0 ? '工程任务正在恢复检查点' : '工程智能体已开始设计阶段',
       payload: { version: row.version },
-    });
-    await appendJobEvent(client, row.id, {
-      type: 'stage.started',
-      stage: 'design',
-      message: 'Design · 需求分析与方案设计',
     });
     await client.query('COMMIT');
     job = row;
@@ -204,12 +207,23 @@ export async function claimAndStartJob(deps: DispatchDeps): Promise<string | nul
     return job.id;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Runner unavailable';
-    await pool.query(
-      `UPDATE factory_jobs SET status = 'queued', lease_owner = NULL, runner_token_hash = NULL,
-         lease_expires_at = NULL, started_at = NULL, updated_at = now()
-       WHERE id = $1 AND status = 'running'`,
-      [job.id]
+    const needsModel = error instanceof RunnerModelNotConfiguredError;
+    // A lost start response may leave a live Runner. Keep its lease until
+    // authenticated reconciliation can confirm idleness.
+    if (!needsModel && await runner.status(job.id) !== 'idle') return null;
+    const updated = await pool.query(
+      `UPDATE factory_jobs SET status = $3, lease_owner = NULL, runner_token_hash = NULL,
+         error = $4::jsonb, finished_at = CASE WHEN $3 = 'blocked' THEN now() ELSE NULL END,
+         lease_expires_at = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'running' AND runner_token_hash = $2`,
+      [job.id, sha256Hex(token), needsModel ? 'blocked' : 'queued',
+        needsModel ? JSON.stringify({ code: 'provider_auth_failed', message, retryable: true }) : null]
     );
+    if (!updated.rowCount) return null;
+    if (needsModel) {
+      await appendJobEvent(pool, job.id, { type: 'job.blocked', stage: job.stage, message });
+      return null;
+    }
     const last = await pool.query<{ at: Date }>(
       `SELECT at FROM factory_job_events WHERE job_id = $1 ORDER BY seq DESC LIMIT 1`,
       [job.id]

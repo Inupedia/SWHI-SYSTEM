@@ -219,8 +219,17 @@ export function jobFailureAdvice(
       kind: 'budget',
       title: '任务预算已耗尽',
       detail,
-      nextStep: '可缩小需求范围后重新创建，或联系管理员调整任务预算。',
-      retryable: false,
+      nextStep: '继续任务时会读取当前上限，并保留原有工作区和用量。',
+      retryable: true,
+    };
+  }
+  if (code === 'no_progress') {
+    return {
+      kind: 'gate',
+      title: '修复暂未取得进展',
+      detail,
+      nextStep: '请查看剩余问题，确认后可继续原任务。',
+      retryable,
     };
   }
   if (code === 'deadline_exceeded') {
@@ -228,8 +237,8 @@ export function jobFailureAdvice(
       kind: 'timeout',
       title: '任务执行超时',
       detail,
-      nextStep: '可稍后重试，或缩小需求范围后重新创建。',
-      retryable,
+      nextStep: '可从已保存的工作区继续任务。',
+      retryable: true,
     };
   }
   if (
@@ -261,7 +270,7 @@ export function jobFailureAdvice(
         code === 'runner_lost'
           ? '可稍后重试；若持续中断，请联系管理员检查隔离 Runner。'
           : '请联系管理员检查任务隔离配置后再试。',
-      retryable,
+      retryable: code === 'runner_lost' || retryable,
     };
   }
   if (code === 'invalid_requirement') {

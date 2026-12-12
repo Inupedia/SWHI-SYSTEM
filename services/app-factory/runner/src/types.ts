@@ -49,11 +49,13 @@ export interface RunnerJobSpec {
   hiddenTestRoot: string;
   officialOrigin: string;
   previewOrigin: string;
+  resume?: boolean;
+  previousUsage?: UsageSummary;
   budget: {
     maxModelCalls: number;
     maxTokens: number;
     maxSubagents: number;
-    deadlineAt: string;
+    deadlineAt: string | null;
   };
   requirementSha256: string;
   templateSha256: string;
@@ -305,11 +307,19 @@ export const RunnerStartRequestSchema = z.object({
     hiddenTestRoot: z.string().min(1).max(400),
     officialOrigin: z.string().url(),
     previewOrigin: z.string().url(),
+    resume: z.boolean().optional(),
+    previousUsage: z.object({
+      modelCalls: z.number().int().min(0),
+      inputTokens: z.number().int().min(0),
+      outputTokens: z.number().int().min(0),
+      totalTokens: z.number().int().min(0).default(0),
+      subagents: z.number().int().min(0),
+    }).optional(),
     budget: z.object({
-      maxModelCalls: z.number().int().min(1),
-      maxTokens: z.number().int().min(1000),
+      maxModelCalls: z.number().int().min(0),
+      maxTokens: z.number().int().min(0),
       maxSubagents: z.number().int().min(0),
-      deadlineAt: z.string().datetime(),
+      deadlineAt: z.string().datetime().nullable(),
     }),
     requirementSha256: z.string().regex(/^[a-f0-9]{64}$/),
     templateSha256: z.string().regex(/^[a-f0-9]{64}$/),

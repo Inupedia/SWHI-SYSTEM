@@ -69,36 +69,42 @@ export function registerInternalRoutes(
       return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid runner events', request.id);
     }
     const jobToken = request.headers['x-factory-job-token'];
-    const job = await pool.query<{ id: string; runner_token_hash: string | null; stage: string; status: string }>(
-      'SELECT id, runner_token_hash, stage, status FROM factory_jobs WHERE id = $1',
-      [parsed.data.jobId]
-    );
-    const row = job.rows[0];
-    if (!row || !row.runner_token_hash || typeof jobToken !== 'string' || sha256Hex(jobToken) !== row.runner_token_hash) {
-      return sendError(reply, 401, 'UNAUTHORIZED_JOB', 'Invalid job token', request.id);
-    }
-    if (!['running', 'cancelling'].includes(row.status)) {
-      return sendError(reply, 409, 'JOB_NOT_RUNNING', 'Job is not executing', request.id);
-    }
-
-    const rank: Record<string, number> = { design: 0, build: 1, ship: 2 };
-    let furthest = row.stage;
-    for (const event of parsed.data.events) {
-      await appendJobEvent(pool, row.id, {
-        type: event.type,
-        stage: event.stage,
-        message: event.message,
-        payload: event.payload,
-      });
-      if (event.stage && (rank[event.stage] ?? -1) > (rank[furthest] ?? 0)) {
-        furthest = event.stage as 'design' | 'build' | 'ship';
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query<{ id: string; runner_token_hash: string | null; stage: string; status: string }>(
+        'SELECT id, runner_token_hash, stage, status FROM factory_jobs WHERE id = $1 FOR UPDATE',
+        [parsed.data.jobId]
+      );
+      const row = result.rows[0];
+      if (!row?.runner_token_hash || typeof jobToken !== 'string' || sha256Hex(jobToken) !== row.runner_token_hash) {
+        await client.query('ROLLBACK');
+        return sendError(reply, 401, 'UNAUTHORIZED_JOB', 'Invalid job token', request.id);
       }
+      if (!['running', 'cancelling'].includes(row.status)) {
+        await client.query('ROLLBACK');
+        return sendError(reply, 409, 'JOB_NOT_RUNNING', 'Job is not executing', request.id);
+      }
+
+      let stage = row.stage;
+      for (const event of parsed.data.events) {
+        await appendJobEvent(client, row.id, event);
+        if (event.type === 'stage.started' && event.stage) stage = event.stage;
+      }
+      await client.query(
+        `UPDATE factory_jobs SET stage = $2, lease_expires_at = now() + interval '90 seconds',
+           usage = usage || $4::jsonb,
+           updated_at = CASE WHEN $3 THEN now() ELSE updated_at END WHERE id = $1`,
+        [row.id, stage, parsed.data.events.length > 0, JSON.stringify(parsed.data.usage ?? {})]
+      );
+      await client.query('COMMIT');
+      return reply.send({ ok: true });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
     }
-    await pool.query(
-      'UPDATE factory_jobs SET stage = $2, updated_at = now() WHERE id = $1',
-      [row.id, furthest]
-    );
-    return reply.send({ ok: true });
   });
 
   app.post('/internal/runner/complete', async (request, reply) => {
