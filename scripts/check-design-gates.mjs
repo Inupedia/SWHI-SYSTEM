@@ -322,6 +322,44 @@ for (const authSurface of [
   }
 }
 
+const rawPalette = /\b(?:bg|text|border|fill)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/;
+for (const fileColorSurface of [
+  'apps/files/src/features/browser/FileGlyph.tsx',
+  'apps/files/src/features/navigator/FilesSidebar.tsx',
+  'apps/files/src/features/browser/NodesBrowser.tsx',
+  'apps/files/src/features/file-operations/FileContextMenu.tsx',
+  'packages/system-ui/src/magicui/avatar-circles.tsx',
+]) {
+  if (rawPalette.test(read(fileColorSurface))) {
+    failures.push(`${fileColorSurface} must use semantic color tokens instead of raw Tailwind palette classes`);
+  }
+}
+for (const scrollDialog of [
+  'apps/files/src/components/FileSharingDialog.tsx',
+  'apps/files/src/features/file-operations/BatchRenameDialog.tsx',
+  'apps/files/src/features/file-operations/DestinationDialog.tsx',
+  'apps/files/src/features/mounts/StorageLocationsDialog.tsx',
+  'apps/files/src/features/transfers/TransferDialog.tsx',
+]) {
+  const source = requireIncludes(scrollDialog, ['<ScrollArea']);
+  if (/\boverflow(?:-[xy])?-(?:auto|scroll)\b/.test(source)) {
+    failures.push(`${scrollDialog} must use ScrollArea instead of raw overflow-auto`);
+  }
+}
+for (const buttonSurface of [
+  'apps/files/src/features/navigator/FilesBreadcrumb.tsx',
+  'apps/files/src/features/inspector/FileInspector.tsx',
+  'apps/files/src/features/preview/PdfDocumentViewer.tsx',
+]) {
+  const source = requireIncludes(buttonSurface, ['<Button']);
+  if (source.includes('<button')) {
+    failures.push(`${buttonSurface} must use shared Button instead of native <button>`);
+  }
+}
+if (fs.existsSync(path.join(root, 'apps/production-management/DESIGN.md'))) {
+  failures.push('apps/production-management/DESIGN.md is deprecated; use root DESIGN.md as the single source of truth');
+}
+
 const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src', 'apps/app-factory/src'];
 for (const appRoot of appRoots) {
   walk(path.join(root, appRoot), (file, source) => {

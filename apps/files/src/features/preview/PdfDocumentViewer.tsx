@@ -166,12 +166,12 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
         {thumbs && (
           <aside aria-label="页面缩略图" className="w-28 shrink-0 overflow-auto border-e border-border p-2">
             {thumbnails.map((item) => (
-              <button key={item} type="button" aria-label={`前往第 ${item} 页`} aria-current={item === page ? 'page' : undefined}
-                className="mb-2 block w-full rounded border border-border p-1 text-caption aria-[current=page]:border-primary"
+              <Button key={item} type="button" variant="ghost" aria-label={`前往第 ${item} 页`} aria-current={item === page ? 'page' : undefined}
+                className="mb-2 flex h-auto w-full flex-col rounded border border-border p-1 text-caption aria-[current=page]:border-primary"
                 onClick={() => changePage(item)}>
                 <PdfPageCanvas pdf={pdf} pageNumber={item} scale={0.1} />
                 {item}
-              </button>
+              </Button>
             ))}
           </aside>
         )}
@@ -183,10 +183,10 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
         {!!matches.length && (
           <aside aria-label="搜索结果" className="w-48 shrink-0 overflow-auto border-s border-border p-2">
             {matches.map((match) => (
-              <button type="button" key={match.page} onClick={() => changePage(match.page)}
-                className="block w-full rounded px-2 py-1.5 text-start text-control hover:bg-accent">
+              <Button type="button" variant="ghost" key={match.page} onClick={() => changePage(match.page)}
+                className="block h-auto w-full justify-start rounded px-2 py-1.5 text-start text-control hover:bg-accent">
                 <strong>第 {match.page} 页</strong><span className="block text-caption text-muted-foreground">{match.text}</span>
-              </button>
+              </Button>
             ))}
           </aside>
         )}
