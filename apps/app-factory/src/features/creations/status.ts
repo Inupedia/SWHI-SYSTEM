@@ -20,7 +20,7 @@ const JOB_STATUS_LABELS: Record<JobStatus, { label: string; tone: Tone }> = {
   cancelling: { label: '取消中', tone: 'warning' },
   cancelled: { label: '已取消', tone: 'neutral' },
   failed: { label: '失败', tone: 'danger' },
-  blocked: { label: '受阻', tone: 'warning' },
+  blocked: { label: '已暂停', tone: 'warning' },
   succeeded: { label: '已完成', tone: 'success' },
 };
 
@@ -217,27 +217,27 @@ export function jobFailureAdvice(
   if (code === 'budget_exhausted') {
     return {
       kind: 'budget',
-      title: '任务预算已耗尽',
+      title: '任务已暂停（达到当前配额上限）',
       detail,
-      nextStep: '继续任务时会读取当前上限，并保留原有工作区和用量。',
+      nextStep: '工作区与检查点已保留，点击「继续任务」将按当前配置从断点继续，无需重新提交需求。',
       retryable: true,
     };
   }
   if (code === 'no_progress') {
     return {
       kind: 'gate',
-      title: '修复暂未取得进展',
+      title: '任务已暂停（修复暂未取得进展）',
       detail,
-      nextStep: '请查看剩余问题，确认后可继续原任务。',
-      retryable,
+      nextStep: '工作区与检查点已保留，查看剩余问题后可点击「继续任务」从断点续跑。',
+      retryable: true,
     };
   }
   if (code === 'deadline_exceeded') {
     return {
       kind: 'timeout',
-      title: '任务执行超时',
+      title: '任务已暂停（达到单次时长上限）',
       detail,
-      nextStep: '可从已保存的工作区继续任务。',
+      nextStep: '工作区与检查点已保留，点击「继续任务」即可从断点续跑，无需重新提交需求。',
       retryable: true,
     };
   }
@@ -268,7 +268,7 @@ export function jobFailureAdvice(
       detail,
       nextStep:
         code === 'runner_lost'
-          ? '可稍后重试；若持续中断，请联系管理员检查隔离 Runner。'
+          ? '工作区与检查点已保留，点击「继续任务」即可从断点续跑；若持续中断，请联系管理员检查隔离 Runner。'
           : '请联系管理员检查任务隔离配置后再试。',
       retryable: code === 'runner_lost' || retryable,
     };

@@ -109,7 +109,12 @@ function deriveProgress(
     return { stage, message: lastEvent?.message ?? '任务未完成', percent: 0 };
   }
   if (status === 'queued') {
-    return { stage: 'design', message: '已排队，等待 runner 接单', percent: 2 };
+    const completed = Math.min(3, Math.max(0, completedStages));
+    return {
+      stage,
+      message: completed > 0 ? '已排队，等待从检查点继续' : '已排队，等待 runner 接单',
+      percent: completed > 0 ? Math.min(90, 4 + completed * 31) : 2,
+    };
   }
   if (status === 'cancelling') {
     return { stage, message: '正在停止模型与后台进程…', percent: 0 };
@@ -192,10 +197,10 @@ export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSna
     budget: parsedBudget.success
       ? parsedBudget.data
       : {
-          maxModelCalls: 1,
-          maxTokens: 1000,
-          maxSubagents: 0,
-          deadlineAt: new Date(Date.now() + 3_600_000).toISOString(),
+          maxModelCalls: 0,
+          maxTokens: 0,
+          maxSubagents: 3,
+          deadlineAt: null,
         },
     usage: parsedUsage.success
       ? parsedUsage.data

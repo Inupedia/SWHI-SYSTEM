@@ -26,6 +26,7 @@ export async function resumeJob(pool: Pool, config: AppFactoryConfig, owner: str
       }
       await client.query(
         `UPDATE factory_jobs SET status = 'queued', budget = $2::jsonb, error = NULL,
+           lease_epoch = GREATEST(1, LEAST(lease_epoch, 1)),
            runner_token_hash = NULL, lease_owner = NULL, lease_expires_at = NULL,
            finished_at = NULL, cancel_requested_at = NULL, updated_at = now()
          WHERE id = $1`,

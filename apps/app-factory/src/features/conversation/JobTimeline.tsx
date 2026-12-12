@@ -13,6 +13,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Progress,
   Spinner,
 } from '@swhi/system-ui';
 import { AlertTriangle, Check, Circle, XCircle } from '@swhi/system-ui/icons';
@@ -28,9 +29,9 @@ import {
   STAGE_LABELS,
 } from '../creations/status';
 
-function failureTone(kind: string): 'destructive' | 'warning' | 'info' {
+function failureTone(kind: string, resumable: boolean): 'destructive' | 'warning' | 'info' {
   if (kind === 'cancelled') return 'info';
-  if (kind === 'provider' || kind === 'timeout') return 'warning';
+  if (resumable || kind === 'provider' || kind === 'timeout' || kind === 'budget') return 'warning';
   return 'destructive';
 }
 
@@ -63,6 +64,13 @@ export function JobTimeline({
   const acceptance = newestEvents.find((event) =>
     event.type === 'test.completed' && typeof event.payload.acceptanceTotal === 'number'
   )?.payload;
+  const acceptancePassed = typeof acceptance?.acceptancePassed === 'number' ? acceptance.acceptancePassed : null;
+  const acceptanceTotal = typeof acceptance?.acceptanceTotal === 'number' ? acceptance.acceptanceTotal : null;
+  const acceptancePercent =
+    acceptancePassed !== null && acceptanceTotal !== null && acceptanceTotal > 0
+      ? Math.round((acceptancePassed / acceptanceTotal) * 100)
+      : null;
+  const isReworking = active && newestEvents.some((event) => event.type === 'job.rework');
 
   async function resume() {
     setResumeError(null);
@@ -104,17 +112,28 @@ export function JobTimeline({
           <span className="text-muted-foreground">
             {active ? `${jobStageLabel(stage)} · ${jobStatusLabel(job.status)}` : jobStatusLabel(job.status)}
           </span>
-          {acceptance && typeof acceptance.acceptancePassed === 'number' &&
-            typeof acceptance.acceptanceTotal === 'number' && (
-              <span className="tabular-nums font-medium">
-                最近一次验收 · {acceptance.acceptancePassed} / {acceptance.acceptanceTotal} 项通过
-              </span>
-            )}
+          {acceptancePassed !== null && acceptanceTotal !== null && (
+            <span className="tabular-nums font-medium">
+              验收条件：已通过 {acceptancePassed} / {acceptanceTotal} 项
+            </span>
+          )}
         </div>
+        {acceptancePercent !== null && (
+          <Progress value={acceptancePercent} aria-label="验收条件通过进度" className="h-1.5" />
+        )}
       </div>
 
-      {active && job.progress?.message && (
-        <p className="factory-text text-control text-muted-foreground">{job.progress.message}</p>
+      {active && (
+        <div className="space-y-1">
+          {job.progress?.message && (
+            <p className="factory-text text-control text-muted-foreground">{job.progress.message}</p>
+          )}
+          <p className="text-supporting text-muted-foreground">
+            {isReworking
+              ? '智能体正在根据验收结果持续完善应用，无需重新提交需求。'
+              : '工程进度与检查点会持续保存，执行中断也可从断点继续。'}
+          </p>
+        </div>
       )}
       <ol className="grid grid-cols-3 gap-2" aria-label="任务阶段">
         {JOB_STAGES.map((stageKey, index) => {
@@ -168,7 +187,7 @@ export function JobTimeline({
       )}
 
       {failure && (
-        <Alert variant={failureTone(failure.kind)}>
+        <Alert variant={failureTone(failure.kind, job.status === 'blocked' && failure.retryable)}>
           <AlertTriangle aria-hidden="true" />
           <AlertTitle>
             {failure.title}
