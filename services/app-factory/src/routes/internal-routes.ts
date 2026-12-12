@@ -5,6 +5,7 @@ import {
   InternalPreviewDescriptorRequestSchema,
   RunnerCompleteRequestSchema,
   RunnerEventNotificationSchema,
+  RunnerPrototypePreviewRequestSchema,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
 import { sendError } from '../auth/session.js';
@@ -12,7 +13,7 @@ import { sha256Hex, timingSafeEqualString } from '../auth/crypto.js';
 import { appendJobEvent } from '../jobs/events.js';
 import { handleRunnerCompletion, CompletionRejectedError } from '../jobs/completion.js';
 import { redeemGatewayTicket } from '../gateway/tickets.js';
-import { buildPreviewDescriptor, createAppAccessTicket } from '../preview/service.js';
+import { buildPreviewDescriptor, createAppAccessTicket, registerPrototypePreview } from '../preview/service.js';
 
 const GatewayRedeemSchema = z
   .object({
@@ -104,6 +105,34 @@ export function registerInternalRoutes(
       throw error;
     } finally {
       client.release();
+    }
+  });
+
+  app.post('/internal/runner/prototype-preview', async (request, reply) => {
+    if (!requireRunnerToken(request, reply, config)) return;
+    const parsed = RunnerPrototypePreviewRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid prototype preview payload', request.id);
+    }
+    const jobToken = request.headers['x-factory-job-token'];
+    if (typeof jobToken !== 'string' || jobToken.length < 16) {
+      return sendError(reply, 401, 'UNAUTHORIZED_JOB', 'Invalid job token', request.id);
+    }
+    try {
+      const result = await registerPrototypePreview(pool, config, {
+        jobId: parsed.data.jobId,
+        jobToken,
+        relativePath: parsed.data.relativePath,
+        sha256: parsed.data.sha256,
+        title: parsed.data.title,
+      });
+      return reply.send(result);
+    } catch (error) {
+      const coded = error as { statusCode?: number; code?: string; message?: string };
+      if (coded.statusCode && coded.code) {
+        return sendError(reply, coded.statusCode, coded.code, coded.message ?? 'Prototype preview rejected', request.id);
+      }
+      throw error;
     }
   });
 

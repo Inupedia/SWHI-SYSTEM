@@ -36,8 +36,10 @@ export interface JobRow {
   usage: unknown;
   preview_id: string | null;
   preview_status: string | null;
+  preview_stage?: string | null;
   preview_expires_at: Date | null;
   candidate_version: string | null;
+  candidate_version_status?: string | null;
   error: unknown;
   created_at: Date;
   updated_at: Date;
@@ -163,12 +165,16 @@ function buildJobSnapshot(
       job.preview_status === 'ready' &&
       job.preview_expires_at !== null &&
       job.preview_expires_at.getTime() > Date.now();
+    const isPrototype =
+      job.preview_stage === 'prototype' || job.candidate_version_status === 'candidate';
     preview = {
       available: previewAvailable,
       previewId: job.preview_id,
       version: job.candidate_version,
       status: previewAvailable
-        ? 'ready'
+        ? isPrototype
+          ? 'prototype'
+          : 'ready'
         : job.preview_status === 'revoked'
           ? 'revoked'
           : 'expired',
@@ -215,7 +221,7 @@ function buildJobSnapshot(
 export async function loadJobSnapshot(pool: Pool, jobId: string): Promise<JobSnapshot | null> {
   const jobResult = await pool.query<JobRow>(
     `SELECT j.*, p.status AS preview_status, p.expires_at AS preview_expires_at,
-            v.version AS candidate_version
+            v.version AS candidate_version, v.status AS candidate_version_status
      FROM factory_jobs j
      LEFT JOIN factory_previews p ON p.id = j.preview_id
      LEFT JOIN factory_versions v ON v.id = j.candidate_version_id
@@ -449,7 +455,7 @@ export async function listCreationSummaries(
     pool.query<JobRow>(
       `SELECT DISTINCT ON (j.creation_id)
               j.*, p.status AS preview_status, p.expires_at AS preview_expires_at,
-              v.version AS candidate_version
+              v.version AS candidate_version, v.status AS candidate_version_status
        FROM factory_jobs j
        LEFT JOIN factory_previews p ON p.id = j.preview_id
        LEFT JOIN factory_versions v ON v.id = j.candidate_version_id

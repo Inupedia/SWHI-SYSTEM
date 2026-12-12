@@ -1,4 +1,5 @@
 import {
+  BudgetSettingsResponseSchema,
   CancelJobResponseSchema,
   CreateCreationResponseSchema,
   CreationDetailSchema,
@@ -12,6 +13,7 @@ import {
   ReleaseOperationSchema,
   SessionResponseSchema,
   VersionAcceptanceSchema,
+  type BudgetSettingsResponse,
   type CancelJobResponse,
   type CreateCreationResponse,
   type CreationDetail,
@@ -21,6 +23,7 @@ import {
   type JobSnapshot,
   type ListCreationsResponse,
   type ModelSettingsResponse,
+  type SaveBudgetSettings,
   type SaveModelSettings,
   type OperationAcceptedResponse,
   type PreviewResponse,
@@ -346,6 +349,23 @@ export async function saveModelSettings(
     signal,
   });
   return (await parseResponse(response, ModelSettingsResponseSchema)).data;
+}
+
+export async function fetchBudgetSettings(signal?: AbortSignal): Promise<BudgetSettingsResponse> {
+  const response = await requestRaw('/api/v1/app-factory/budget-settings', { signal });
+  return (await parseResponse(response, BudgetSettingsResponseSchema)).data;
+}
+
+export async function saveBudgetSettings(
+  body: SaveBudgetSettings,
+  signal?: AbortSignal
+): Promise<BudgetSettingsResponse> {
+  const response = await requestRaw('/api/v1/app-factory/budget-settings', {
+    method: 'POST',
+    body,
+    signal,
+  });
+  return (await parseResponse(response, BudgetSettingsResponseSchema)).data;
 }
 
 export async function exchangeFactoryTicket(ticket: string): Promise<SessionResponse> {

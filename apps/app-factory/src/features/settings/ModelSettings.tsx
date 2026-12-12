@@ -45,6 +45,10 @@ import {
   Separator,
   Spinner,
   Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@swhi/system-ui';
 import {
   AlertTriangle,
@@ -67,6 +71,7 @@ import {
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime } from '../creations/status';
+import { BudgetSettingsPanel } from './BudgetSettingsPanel';
 
 const PROVIDER_ORDER: readonly ModelProvider[] = ['qwen', 'kimi', 'glm', 'deepseek', 'custom'];
 const VISUAL_PROVIDER_ORDER: readonly ModelProvider[] = ['qwen', 'kimi', 'glm', 'custom'];
@@ -145,6 +150,7 @@ export function ModelSettingsDialog({
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [activeTab, setActiveTab] = useState<'models' | 'budget'>('models');
 
   const requestClose = () => {
     if (saving) return;
@@ -180,7 +186,7 @@ export function ModelSettingsDialog({
               <div>
                 <DialogTitle>模型引擎与工厂设置</DialogTitle>
                 <DialogDescription>
-                  动态拉取服务商可用模型，分别配置代码生成、推理审查与多模态视觉验收模型。
+                  管理代码生成、推理审查、多模态视觉模型连接以及单任务预算与超额熔断策略。
                 </DialogDescription>
               </div>
               {status && (
@@ -192,28 +198,43 @@ export function ModelSettingsDialog({
           </DialogHeader>
 
           {open && (
-            <div className="space-y-4">
-              {loadError != null && (
-                <ErrorNotice title="无法刷新工厂设置" error={loadError} onRetry={onReload} />
-              )}
-              {status ? (
-                <ConnectionSettings
-                  status={status}
-                  saving={saving}
-                  onSaving={setSaving}
-                  onDirtyChange={setDirty}
-                  onSaved={(nextStatus) => {
-                    setDirty(false);
-                    onSaved(nextStatus);
-                  }}
-                  onClose={requestClose}
-                />
-              ) : loadError == null ? (
-                <p role="status" className="flex items-center gap-2 py-6 text-control text-muted-foreground">
-                  <Spinner aria-hidden="true" /> 正在读取模型连接与服务状态…
-                </p>
-              ) : null}
-            </div>
+            <Tabs
+              value={activeTab}
+              onValueChange={(value) => setActiveTab(value as 'models' | 'budget')}
+              className="space-y-4"
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="models">模型与视觉连接</TabsTrigger>
+                <TabsTrigger value="budget">生成预算与超额策略</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="models" className="mt-0 space-y-4">
+                {loadError != null && (
+                  <ErrorNotice title="无法刷新工厂设置" error={loadError} onRetry={onReload} />
+                )}
+                {status ? (
+                  <ConnectionSettings
+                    status={status}
+                    saving={saving}
+                    onSaving={setSaving}
+                    onDirtyChange={setDirty}
+                    onSaved={(nextStatus) => {
+                      setDirty(false);
+                      onSaved(nextStatus);
+                    }}
+                    onClose={requestClose}
+                  />
+                ) : loadError == null ? (
+                  <p role="status" className="flex items-center gap-2 py-6 text-control text-muted-foreground">
+                    <Spinner aria-hidden="true" /> 正在读取模型连接与服务状态…
+                  </p>
+                ) : null}
+              </TabsContent>
+
+              <TabsContent value="budget" className="mt-0">
+                <BudgetSettingsPanel onClose={requestClose} />
+              </TabsContent>
+            </Tabs>
           )}
         </DialogContent>
       </Dialog>

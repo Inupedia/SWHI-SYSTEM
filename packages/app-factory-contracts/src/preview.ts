@@ -10,6 +10,10 @@ import {
 } from './ids.js';
 import { AppCapabilitySchema, AppWindowConfigSchema } from '@swhi/system-contracts';
 
+export const PREVIEW_STAGES = ['prototype', 'release'] as const;
+export const PreviewStageSchema = z.enum(PREVIEW_STAGES);
+export type PreviewStage = z.infer<typeof PreviewStageSchema>;
+
 export const PREVIEW_STATUSES = ['ready', 'expired', 'revoked'] as const;
 export const PreviewStatusSchema = z.enum(PREVIEW_STATUSES);
 export type PreviewStatus = z.infer<typeof PreviewStatusSchema>;
@@ -34,6 +38,7 @@ export const PreviewDescriptorSchema = z.object({
   window: AppWindowConfigSchema,
   trustMode: z.literal('trusted_internal'),
   artifactSha256: Sha256Schema,
+  stage: PreviewStageSchema.optional(),
   expiresAt: z.iso.datetime(),
 });
 export type PreviewDescriptor = z.infer<typeof PreviewDescriptorSchema>;
@@ -53,6 +58,7 @@ export const PreviewResponseSchema = z.object({
   previewId: PreviewIdSchema,
   versionId: VersionIdSchema,
   status: PreviewStatusSchema,
+  stage: PreviewStageSchema.optional(),
   expiresAt: z.iso.datetime(),
 });
 export type PreviewResponse = z.infer<typeof PreviewResponseSchema>;

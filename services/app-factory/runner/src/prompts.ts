@@ -24,12 +24,62 @@ export async function renderPrompt(name: string, variables: Record<string, strin
   return template.replace(/\{\{([A-Z0-9_]+)\}\}/g, (_match, key: string) => variables[key] ?? '');
 }
 
+export function resolveEffectiveRequirementText(spec: Pick<RunnerJobSpec, 'requirement' | 'feedback' | 'priorRefinements' | 'effectiveRequirement'>): string {
+  if (spec.effectiveRequirement && spec.effectiveRequirement.trim().length > 0) {
+    return spec.effectiveRequirement;
+  }
+  const history = spec.priorRefinements ?? [];
+  const feedback = spec.feedback?.trim() ?? '';
+  if (history.length === 0 && !feedback) return spec.requirement;
+  const sections = ['# 原始产品需求', '', spec.requirement.trim()];
+  if (history.length > 0) {
+    sections.push(
+      '',
+      '## 已验收的历史迭代（默认必须保留，除非本次修改明确变更）',
+      '',
+      ...history.map((item, idx) => `${idx + 1}. [v${item.version}] ${item.feedback.trim()}`)
+    );
+  }
+  if (feedback) {
+    sections.push('', '## 本次修改要求', '', feedback);
+  }
+  return sections.join('\n');
+}
+
+export function buildRefinementSection(spec: Pick<RunnerJobSpec, 'mode' | 'feedback' | 'priorRefinements'>): string {
+  const history = spec.priorRefinements ?? [];
+  const feedback = spec.feedback?.trim() ?? '';
+  if (spec.mode !== 'refine' && history.length === 0 && !feedback) {
+    return '';
+  }
+  const lines: string[] = ['', '## Cumulative refinement & regression baseline', ''];
+  if (history.length > 0) {
+    lines.push('### Inherited accepted refinements (must remain working unless superseded):', '');
+    for (const item of history) {
+      lines.push(`- v${item.version}: ${item.feedback.trim()}`);
+    }
+    lines.push('');
+  }
+  if (feedback) {
+    lines.push('### Current requested modification (mandatory for this version):', '', '```text', feedback, '```', '');
+  }
+  lines.push(
+    '- Read `.factory/product-spec.md` and `.factory/base-acceptance-criteria.json` (when present) to preserve existing accepted features alongside the requested modification.',
+    '- Every new change in this refinement AND unaffected existing capabilities must be traced to `REQ-*` and covered by executable browser acceptance criteria (regression protection).',
+    ''
+  );
+  return lines.join('\n');
+}
+
 export function baseVariables(context: PromptContext): Record<string, string> {
   const { spec, artifactDir } = context;
+  const effectiveRequirement = resolveEffectiveRequirementText(spec);
   return {
     JOB_ID: spec.jobId,
     REQUIREMENT: spec.requirement,
+    EFFECTIVE_REQUIREMENT: effectiveRequirement,
     FEEDBACK: spec.feedback ?? '无',
+    REFINEMENT_SECTION: buildRefinementSection(spec),
     WORKSPACE: spec.workspacePath,
     ARTIFACT_DIR: artifactDir,
     APP_ID: spec.appId,

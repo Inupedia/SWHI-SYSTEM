@@ -32,6 +32,7 @@ import {
   designVariables,
   executionContext,
   renderPrompt,
+  resolveEffectiveRequirementText,
   reviewVariables,
   type PromptContext,
 } from './prompts.js';
@@ -51,7 +52,7 @@ import {
   validateDesign,
   type AppManifestLite,
 } from './validate.js';
-import { buildApp, runUnitTests } from './build.js';
+import { buildApp, buildPrototype, runUnitTests } from './build.js';
 import { runHiddenQa, type QaReportLike } from './qa.js';
 import { runVisualReview, type VisualScreenshotInput } from './visual.js';
 import { normalizeReviewGates } from './release-evidence.js';
@@ -59,6 +60,7 @@ import { normalizeReviewGates } from './release-evidence.js';
 export interface JobCallbacks {
   postEvents(events: RunnerEvent[]): Promise<void>;
   postCompletion(completion: RunnerCompletion): Promise<void>;
+  postPrototypePreview?(payload: { relativePath: string; sha256: string; title?: string }): Promise<void>;
 }
 
 export interface JobRuntimeOptions {
@@ -207,11 +209,12 @@ export class JobRuntime {
     this.checkpointStore = new CheckpointStore(options.config.artifactRoot, options.spec.jobId);
     this.token = options.token;
     this.callbacks = options.callbacks;
+    const effectiveSoftTokens = this.spec.budget?.softTokens ?? options.config.softTokens ?? 0;
     this.resourceBudget = new ResourceBudget(this.usage, {
       maxModelCalls: this.spec.budget?.maxModelCalls ?? 0,
       maxTokens: this.spec.budget?.maxTokens ?? 0,
       maxSubagents: this.spec.budget?.maxSubagents ?? 0,
-      softTokens: options.config.softTokens,
+      softTokens: effectiveSoftTokens,
     });
     this.artifactDir = path.join(this.spec.artifactRoot, 'jobs', this.spec.jobId);
   }
@@ -795,10 +798,11 @@ export class JobRuntime {
     const usage = requestMetrics(notification);
     if (usage) {
       this.metric({ kind: 'request', phase: label, model, ...usage });
-      if (!this.softLimitReported && this.config.softTokens && this.usage.totalTokens >= this.config.softTokens) {
+      const softLimit = this.resourceBudget.softLimit;
+      if (!this.softLimitReported && softLimit > 0 && this.usage.totalTokens >= softLimit) {
         this.softLimitReported = true;
         void this.emit([{ type: 'phase.activity', stage: this.activeStage,
-          message: '已达到用量提醒值，继续执行验收', payload: { totalTokens: this.usage.totalTokens } }]);
+          message: '已达到用量提醒值，继续执行验收', payload: { totalTokens: this.usage.totalTokens, softTokens: softLimit } }]);
       }
     }
     if (notification.method === 'subagent.started') {
@@ -862,6 +866,16 @@ export class JobRuntime {
         relative,
         path.join(reviewInputDir, relative)
       );
+    }
+    // Always expose cumulative product spec & baseline regression criteria to independent reviewers.
+    for (const optionalRelative of ['.factory/product-spec.md', '.factory/base-acceptance-criteria.json']) {
+      if (await exists(path.join(this.spec.workspacePath, optionalRelative))) {
+        await copyEvidenceTree(
+          this.spec.workspacePath,
+          optionalRelative,
+          path.join(reviewInputDir, optionalRelative)
+        ).catch(() => {});
+      }
     }
     if (stage === 'build') {
       const frozenCriteria = path.join(this.artifactDir, 'design/frozen-acceptance-criteria.json');
@@ -1411,7 +1425,40 @@ export class JobRuntime {
       );
     }
     this.scheduler.markSucceeded('design', artifacts, this.designSessionId ?? undefined);
+    await this.publishDesignPrototype();
     return this.stages[this.stages.length - 1]!;
+  }
+
+  /**
+   * Builds and registers an isolated Design-stage prototype preview right after
+   * Design passes so the user can inspect layout & interaction early while
+   * Build and Ship run in the background. Strictly best-effort: never fails Design.
+   */
+  private async publishDesignPrototype(): Promise<void> {
+    if (typeof this.callbacks.postPrototypePreview !== 'function') return;
+    try {
+      const proto = await buildPrototype(this.spec.workspacePath, this.artifactDir, this.spec, this.abort.signal);
+      if (!proto.success || !proto.distSha256 || !proto.relativePath) {
+        await this.emit([{
+          type: 'phase.activity',
+          stage: 'design',
+          message: '设计阶段暂未生成可独立构建的预览原型，将直接进入完整实现阶段',
+          payload: { prototypeBuilt: false },
+        }]);
+        return;
+      }
+      const manifestRaw = await readJson<{ name?: unknown }>(path.join(this.spec.workspacePath, 'app.manifest.json'));
+      const title = typeof manifestRaw?.name === 'string' && manifestRaw.name.trim()
+        ? manifestRaw.name.trim().slice(0, 80)
+        : undefined;
+      await this.callbacks.postPrototypePreview({
+        relativePath: proto.relativePath,
+        sha256: proto.distSha256,
+        title,
+      });
+    } catch (error) {
+      console.warn('[runner] design prototype preview skipped', error instanceof Error ? error.message : error);
+    }
   }
 
   private frozenCriteriaPath(): string {
@@ -1972,7 +2019,7 @@ export class JobRuntime {
         apiKey: visualRoute.apiKey,
         artifactDir: this.artifactDir,
         screenshots,
-        requirement: this.spec.requirement,
+        requirement: resolveEffectiveRequirementText(this.spec),
         acceptanceCriteria: criteria.criteria.map((criterion) => `${criterion.id}: ${criterion.statement}`),
         signal: this.abort.signal,
         onMetrics: (fields) => this.metric({ ...fields, phase: 'visual-review' }),

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import ts from 'typescript';
 import { AcceptanceCriteriaSchema, ASSERTION_ACTIONS, type GateResult, type RunnerJobSpec } from './types.js';
 import { hashFile, writeJson } from './workspace.js';
+import { resolveEffectiveRequirementText } from './prompts.js';
 
 const FORBIDDEN_IMPORT =
   /from\s+['"](?:antd|@mui\/[^'"]+|@chakra-ui\/[^'"]+|element-plus|@radix-ui\/[^'"]+|@base-ui\/[^'"]+|lucide-react|react-icons|@heroicons\/[^'"]+|framer-motion|motion|@animate-ui\/[^'"]+|tailwindcss|bootstrap|@mantine\/[^'"]+|sonner)['"]/;
@@ -410,7 +411,8 @@ export async function validateDesign(
   });
   if (!criteriaOk) issues.push('acceptance-criteria.json 缺失、未绑定需求或与计划追踪不一致');
 
-  const needsPersistence = /重新加载|刷新|关闭窗口|持久|保留/.test(spec.requirement);
+  const effectiveRequirement = resolveEffectiveRequirementText(spec);
+  const needsPersistence = /重新加载|刷新|关闭窗口|持久|保留/.test(effectiveRequirement);
   const hasPostReloadAssertion = Boolean(
     criteria?.criteria.some((criterion) => {
       const steps = criterion.verification.steps;
@@ -425,11 +427,41 @@ export async function validateDesign(
     id: 'AC-02',
     status: persistenceIssue ? 'fail' : 'pass',
     detail: persistenceIssue
-      ? '需求要求重新加载/持久化，但没有验收标准使用 reload 后断言'
+      ? '需求或修改意见要求重新加载/持久化，但没有验收标准使用 reload 后断言'
       : '验收标准包含需求要求的持久化 reload 场景（如适用）',
     evidence: ['.factory/acceptance-criteria.json'],
   });
   if (persistenceIssue) issues.push('需求要求持久化，但验收标准没有 reload 后断言');
+
+  if (spec.mode === 'refine') {
+    const baseCriteriaRaw = await readFile(
+      path.join(workspace, '.factory/base-acceptance-criteria.json'),
+      'utf8'
+    ).catch(() => '');
+    if (baseCriteriaRaw) {
+      let baseCount = 0;
+      try {
+        const parsedBase = JSON.parse(baseCriteriaRaw) as { criteria?: unknown[] };
+        baseCount = Array.isArray(parsedBase.criteria) ? parsedBase.criteria.length : 0;
+      } catch {
+        baseCount = 0;
+      }
+      const nextCount = criteria?.criteria.length ?? 0;
+      const decisionsText = await readFile(path.join(workspace, '.factory/design-decisions.md'), 'utf8').catch(() => '');
+      const mentionsRemoval = /移除|删除|替换|废弃|合并|remove|replace|consolidat/i.test(decisionsText);
+      const regressionDropped = baseCount >= 2 && nextCount < Math.max(2, Math.ceil(baseCount * 0.5)) && !mentionsRemoval;
+      if (regressionDropped) {
+        issues.push(
+          `迭代修改后的验收标准数量明显少于基线版本（${nextCount} < ${baseCount}），且 design-decisions.md 未说明废弃或合并原因；请保留原有核心功能的回归验收`
+        );
+        const acGate = gates.find((gate) => gate.id === 'AC-01');
+        if (acGate) {
+          acGate.status = 'fail';
+          acGate.detail = `迭代验收缺少基线回归覆盖（当前 ${nextCount} 条，基线 ${baseCount} 条）`;
+        }
+      }
+    }
+  }
 
   const decisionsPath = path.join(workspace, '.factory/design-decisions.md');
   const decisions = await readFile(decisionsPath, 'utf8').catch(() => '');

@@ -27,11 +27,28 @@ export interface UnpublishAppInput {
   operationId: string;
 }
 
+export interface PublishOperationLookup {
+  found: boolean;
+  operation: {
+    operationId: string;
+    action: 'publish' | 'unpublish';
+    appId: string;
+    userId: string;
+    revision: number;
+  } | null;
+  app: {
+    appId: string;
+    enabled: boolean;
+    revision: number;
+  } | null;
+}
+
 export interface PlatformAuthClient {
   redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null>;
   checkBusinessSessionStatus(businessSessionId: string): Promise<BusinessSessionStatusResponse>;
   publishApp(input: PublishAppInput): Promise<PublishAppResult>;
   unpublishApp(input: UnpublishAppInput): Promise<{ revision: number }>;
+  getPublishOperation?(operationId: string, appId?: string): Promise<PublishOperationLookup>;
 }
 
 export function createHttpPlatformClient(config: AppFactoryConfig): PlatformAuthClient {
@@ -131,6 +148,22 @@ export function createHttpPlatformClient(config: AppFactoryConfig): PlatformAuth
       const body = (await res.json()) as { revision: number };
       if (typeof body?.revision !== 'number') throw new Error('Invalid publisher response');
       return body;
+    },
+
+    async getPublishOperation(operationId: string, appId?: string): Promise<PublishOperationLookup> {
+      const query = appId ? `?appId=${encodeURIComponent(appId)}` : '';
+      const res = await fetch(
+        `${config.platformApiInternalUrl}/api/v1/internal/app-factory/operations/${encodeURIComponent(operationId)}${query}`,
+        {
+          method: 'GET',
+          headers: publisherHeaders,
+          signal: AbortSignal.timeout(10_000),
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`Publisher operation lookup failed (${res.status})`);
+      }
+      return (await res.json()) as PublishOperationLookup;
     },
   };
 }

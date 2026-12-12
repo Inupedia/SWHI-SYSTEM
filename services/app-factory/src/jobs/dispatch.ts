@@ -5,7 +5,8 @@ import { JobUsageSchema, type JobBudget, type JobStage, type RunnerJobSpec } fro
 import type { AppFactoryConfig } from '../config/env.js';
 import { RunnerBusyError, RunnerModelNotConfiguredError, type RunnerClient } from '../runner/client.js';
 import type { Pool } from 'pg';
-import { hashTemplateDirectory, sha256Text } from '../domain/hashes.js';
+import { hashTemplateDirectory } from '../domain/hashes.js';
+import { loadEffectiveRequirementForJob } from '../domain/spec.js';
 import { ModelKeyDecryptionError, readRunnerModelConnection } from '../models/settings.js';
 
 export interface JobForDispatch {
@@ -67,6 +68,7 @@ export async function buildRunnerSpec(
 ): Promise<RunnerJobSpec> {
   const templateSha256 = await currentTemplateHash(config);
   const baseSource = await baseSourcePath(pool, config, job.base_version_id);
+  const specContext = await loadEffectiveRequirementForJob(pool, config, job);
   return {
     schemaVersion: 1,
     jobId: job.id,
@@ -78,8 +80,11 @@ export async function buildRunnerSpec(
     owner,
     requirement: job.requirement,
     feedback: job.feedback,
+    ...(specContext.priorRefinements.length > 0 ? { priorRefinements: specContext.priorRefinements } : {}),
+    effectiveRequirement: specContext.effectiveRequirement,
     baseVersionId: job.base_version_id,
     baseSourcePath: baseSource,
+    baseAcceptanceCriteriaPath: specContext.baseAcceptanceCriteriaPath,
     workspacePath: job.workspace_path,
     dshHome: job.dsh_home,
     artifactRoot: config.artifactRoot,
@@ -94,7 +99,7 @@ export async function buildRunnerSpec(
     leaseEpoch: job.lease_epoch + 1,
     allowProviderMigration: Boolean((job.budget as { allowProviderMigration?: boolean } | null)?.allowProviderMigration),
     previousUsage: JobUsageSchema.safeParse(job.usage).data,
-    requirementSha256: sha256Text(job.requirement),
+    requirementSha256: specContext.requirementSha256,
     templateSha256,
   };
 }

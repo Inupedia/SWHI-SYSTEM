@@ -133,6 +133,7 @@ describe('factory publisher schemas & semantic validation (AF-S5)', () => {
       appId: 'factory.preview.abcdefgh',
       title: '科学计算器预览',
       version: '1.0.0',
+      stage: 'release',
       status: 'ready',
       origin: ASSIGNED_ORIGIN,
       entry: `${ASSIGNED_ORIGIN}/previews/abc/index.html#swhi_gateway=ticket`,
@@ -168,6 +169,13 @@ describe('factory publisher schemas & semantic validation (AF-S5)', () => {
         descriptor.previewId
       )
     ).toBe('invalid');
+
+    expect(
+      FactoryPreviewDescriptorSchema.safeParse({
+        ...descriptor,
+        stage: 'prototype',
+      }).success
+    ).toBe(true);
 
     expect(
       FactoryPreviewDescriptorSchema.safeParse({

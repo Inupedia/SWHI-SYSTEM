@@ -361,7 +361,7 @@ export function ReleasesPanel({
             </div>
           )}
 
-          {reportVersion && (
+          {reportVersion && reportVersion.status !== 'candidate' && (
             <AcceptanceReport
               key={reportVersion.id}
               creationId={creation.id}

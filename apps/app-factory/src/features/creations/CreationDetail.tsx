@@ -59,6 +59,13 @@ import {
   jobStatusTone,
 } from './status';
 
+const QUICK_REFINEMENT_PROMPTS = [
+  '优化主界面信息层级与紧凑窗口（400×320）下的布局自适应，保留现有全部功能。',
+  '补充 JSON / CSV 导出与导入功能，并保证刷新后数据持久化不丢失。',
+  '增加关键词搜索、分类筛选与排序切换，同时保留已有操作流程。',
+  '优化键盘快捷键支持与操作结果提示（Toast 反馈），保留现有数据与交互。',
+] as const;
+
 export function CreationDetail({
   creation,
   job,
@@ -297,7 +304,12 @@ export function CreationDetail({
 
             <CardContent className="space-y-4 p-5">
               <div className="space-y-1.5">
-                <p className="text-caption font-medium text-muted-foreground">原始需求</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-caption font-medium text-muted-foreground">当前产品规格 · 原始需求</p>
+                  <span className="text-caption text-muted-foreground">
+                    后续修改会自动继承已验收规格并执行回归保护
+                  </span>
+                </div>
                 <p className="factory-text rounded-xl border border-border/80 bg-surface-secondary/50 px-4 py-3 text-body leading-relaxed text-foreground">
                   {creation.requirement}
                 </p>
@@ -319,6 +331,7 @@ export function CreationDetail({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-caption font-medium text-muted-foreground">
                               第 {idx + 1} 次迭代{version ? ` · 基于 v${version.version}` : ''}
+                              {entry.status === 'succeeded' ? ' · 已合入产品规格' : ''}
                             </span>
                             <div className="flex items-center gap-2">
                               <StatusPill tone={jobStatusTone(entry.status)}>
@@ -366,6 +379,27 @@ export function CreationDetail({
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="快捷修改建议">
+                    {QUICK_REFINEMENT_PROMPTS.map((suggestion, index) => (
+                      <Button
+                        key={index}
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={refining}
+                        className="h-auto rounded-full px-2.5 py-1 text-caption font-normal text-muted-foreground hover:text-foreground"
+                        onClick={() => {
+                          const next = refineFeedback.trim()
+                            ? `${refineFeedback.trim()}\n${suggestion}`
+                            : suggestion;
+                          onRefineFeedbackChange(next);
+                          onRefineChange();
+                        }}
+                      >
+                        + {suggestion.slice(0, 14)}…
+                      </Button>
+                    ))}
                   </div>
                   {active && (
                     <p className="text-supporting text-muted-foreground">

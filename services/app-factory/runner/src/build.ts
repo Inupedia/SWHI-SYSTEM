@@ -242,6 +242,60 @@ export async function buildApp(
   return { success: true, report, distPath, logs };
 }
 
+export interface PrototypeBuildOutcome {
+  success: boolean;
+  distSha256: string | null;
+  relativePath: string | null;
+  durationMs: number;
+  error?: string;
+}
+
+/**
+ * Best-effort Design-stage Vite build into `artifactDir/prototype-dist`.
+ * Never overwrites `build-report.json` or the final candidate `dist/`.
+ */
+export async function buildPrototype(
+  workspace: string,
+  artifactDir: string,
+  spec: RunnerJobSpec,
+  signal?: AbortSignal
+): Promise<PrototypeBuildOutcome> {
+  const execHome = path.join(workspace, '.factory', 'exec-home');
+  await mkdir(path.join(execHome, 'tmp'), { recursive: true });
+  const distSource = path.join(workspace, 'dist');
+  await rm(distSource, { recursive: true, force: true });
+  const result = await runCommand(
+    './node_modules/.bin/vite',
+    ['build', '--logLevel', 'error'],
+    workspace,
+    120_000,
+    { signal }
+  );
+  const rootIndex = await stat(path.join(distSource, 'index.html')).catch(() => null);
+  if (result.exitCode !== 0 || !rootIndex) {
+    return {
+      success: false,
+      distSha256: null,
+      relativePath: null,
+      durationMs: result.durationMs,
+      error: (result.stderr || result.stdout || 'prototype build failed').slice(0, 400),
+    };
+  }
+  const protoDir = path.join(artifactDir, 'prototype-dist');
+  await rm(protoDir, { recursive: true, force: true });
+  await mkdir(protoDir, { recursive: true });
+  const { cp } = await import('node:fs/promises');
+  await cp(distSource, protoDir, { recursive: true });
+  const distSha256 = await hashTree(protoDir);
+  const relativePath = path.relative(spec.artifactRoot, protoDir).split(path.sep).join('/');
+  return {
+    success: true,
+    distSha256,
+    relativePath,
+    durationMs: result.durationMs,
+  };
+}
+
 export interface UnitTestOutcome {
   success: boolean;
   summary: Record<string, unknown>;

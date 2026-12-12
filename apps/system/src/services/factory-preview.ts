@@ -42,6 +42,7 @@ const FactoryPreviewDescriptorSchema = z
     ),
     title: z.string().min(1).max(80),
     version: z.string().regex(SEMVER_REGEX, 'Version must be semver'),
+    stage: z.enum(['prototype', 'release']).optional(),
     status: z.enum(['ready', 'expired', 'revoked']),
     origin: SafeOriginSchema,
     entry: FactoryPreviewEntrySchema,

@@ -5,12 +5,14 @@ import {
   HARD_CAP_TOKENS,
   JobIdSchema,
   type ApprovedAdditionalBudget,
+  type BudgetPolicy,
   type JobBudget,
   type JobStage,
   type ResumeJobRequest,
 } from '@swhi/app-factory-contracts';
 import type { Pool } from 'pg';
 import type { AppFactoryConfig } from '../config/env.js';
+import { readBudgetSettings } from '../budget/settings.js';
 import { buildBudget, FactoryDomainError } from '../domain/creations.js';
 import { appendJobEvent } from './events.js';
 
@@ -45,9 +47,10 @@ export function resolveResumedBudget(
   usage: { modelCalls?: number; totalTokens?: number } | null,
   errorCode: string | null,
   existingBudget?: (Partial<JobBudget> & { allowProviderMigration?: boolean }) | null,
-  options?: ResumeJobOptions
+  options?: ResumeJobOptions,
+  policy?: BudgetPolicy | null
 ): { budget: JobBudget & { allowProviderMigration?: boolean }; toppedUp: boolean } {
-  const defaultBudget = buildBudget(config);
+  const defaultBudget = buildBudget(config, policy);
   const existingCalls = Math.max(0, Number(existingBudget?.maxModelCalls ?? 0) || 0);
   const existingTokens = Math.max(0, Number(existingBudget?.maxTokens ?? 0) || 0);
   const existingSubagents = Math.max(0, Number(existingBudget?.maxSubagents ?? 0) || 0);
@@ -158,12 +161,14 @@ export async function resumeJob(
       if (job.status !== 'blocked' || !job.resumable) {
         throw new FactoryDomainError(409, 'JOB_NOT_RESUMABLE', '该任务当前无法继续');
       }
+      const { policy } = await readBudgetSettings(client, config);
       const { budget, toppedUp } = resolveResumedBudget(
         config,
         job.usage,
         job.error_code,
         job.budget,
-        options
+        options,
+        policy
       );
       await client.query(
         `UPDATE factory_jobs SET status = 'queued', budget = $2::jsonb, error = NULL,

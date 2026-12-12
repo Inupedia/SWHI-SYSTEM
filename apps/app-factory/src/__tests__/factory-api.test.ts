@@ -5,9 +5,11 @@ import {
   describeFactoryError,
   discoverProviderModels,
   FactoryApiError,
+  fetchBudgetSettings,
   fetchCreation,
   newIdempotencyKey,
   renameCreation,
+  saveBudgetSettings,
   setFactoryCsrfToken,
 } from '../api';
 import {
@@ -267,6 +269,61 @@ describe('api helpers', () => {
     expect((fetchMock.mock.calls[2]?.[1] as RequestInit).method).toBe('DELETE');
     expect((fetchMock.mock.calls[2]?.[1] as RequestInit).headers).toMatchObject({
       'x-csrf-token': 'csrf-test-token',
+    });
+  });
+
+  it('fetches and saves budget settings with CSRF protection and supports prototype preview status', async () => {
+    expect(previewStatusLabel('prototype')).toBe('原型');
+    setFactoryCsrfToken('csrf-budget-token');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          policy: {
+            maxModelCalls: 150,
+            maxTokens: 4_000_000,
+            softTokens: 2_500_000,
+            deadlineMinutes: 30,
+            onBudgetExceeded: 'pause_for_approval',
+            updatedAt: null,
+          },
+          source: 'env',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          policy: {
+            maxModelCalls: 80,
+            maxTokens: 2_000_000,
+            softTokens: 1_200_000,
+            deadlineMinutes: 20,
+            onBudgetExceeded: 'fail',
+            updatedAt: '2026-12-12T12:00:00.000Z',
+          },
+          source: 'database',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loaded = await fetchBudgetSettings();
+    expect(loaded.source).toBe('env');
+    expect(loaded.policy.maxModelCalls).toBe(150);
+
+    const saved = await saveBudgetSettings({
+      maxModelCalls: 80,
+      maxTokens: 2_000_000,
+      softTokens: 1_200_000,
+      deadlineMinutes: 20,
+      onBudgetExceeded: 'fail',
+    });
+    expect(saved.source).toBe('database');
+    expect(saved.policy.onBudgetExceeded).toBe('fail');
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).toMatchObject({
+      'x-csrf-token': 'csrf-budget-token',
     });
   });
 });

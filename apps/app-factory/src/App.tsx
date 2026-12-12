@@ -616,9 +616,27 @@ export function App() {
                 描述想法，交付可安装桌面应用
               </h1>
               <p className="max-w-2xl text-body text-muted-foreground">
-                输入场景需求，工程智能体将自动完成架构设计、编码实现、双浏览器自动化验收与多模态视觉审查，验收通过即可试用并一键安装到启动台。
+                输入场景需求，Design 阶段完成后即可提前预览可交互原型，后台自动完成完整编码、双浏览器验收与视觉审查，通过后一键安装到启动台。
               </p>
             </header>
+
+            {/* Capability Boundary Guide */}
+            <Card className="border-border/80 bg-surface-secondary/40 shadow-none">
+              <CardContent className="grid gap-3 px-4 py-3 text-supporting sm:grid-cols-2">
+                <div className="space-y-1">
+                  <p className="font-medium text-foreground">最适合交付的场景</p>
+                  <p className="text-caption leading-relaxed text-muted-foreground">
+                    个人效率工具（计算器、单位换算、任务/记账/便签）、本地数据台账与图表可视化、小型互动游戏（隔离沙箱 + 本地持久化）。
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-foreground">当前能力边界</p>
+                  <p className="text-caption leading-relaxed text-muted-foreground">
+                    生成应用以独立静态制品运行在浏览器沙箱中，暂不直接提供多人实时协作、企业审批流或外部数据库直连。
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
 
             {/* Live Model Engine Strip (Admin) */}
             {canConfigureModels && connections && (

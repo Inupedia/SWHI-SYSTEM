@@ -93,6 +93,7 @@ export const FactoryPreviewDescriptorSchema = z
     appId: FactoryPreviewAppIdSchema,
     title: z.string().min(1).max(80),
     version: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/),
+    stage: z.enum(['prototype', 'release']).optional(),
     status: z.enum(['ready', 'expired', 'revoked']),
     origin: SafeOriginSchema,
     entry: FactoryEntrySchema,

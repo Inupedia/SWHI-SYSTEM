@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   AcceptanceCriteriaSchema,
+  BudgetSettingsResponseSchema,
+  buildEffectiveRequirement,
   CreateCreationRequestSchema,
   DiscoverModelsRequestSchema,
   DiscoverModelsResponseSchema,
+  FACTORY_BUDGET_PRESETS,
   FACTORY_MODEL_PROVIDERS,
   GeneratedAppIdSchema,
   JobBudgetSchema,
   ModelSettingsResponseSchema,
   PreviewAppIdSchema,
+  RunnerJobSpecSchema,
   RunnerModelConnectionSchema,
+  RunnerPrototypePreviewRequestSchema,
+  SaveBudgetSettingsSchema,
   SaveModelSettingsSchema,
   UpdateCreationRequestSchema,
 } from './index.js';
@@ -167,5 +173,65 @@ describe('app factory contracts', () => {
 
     expect(UpdateCreationRequestSchema.safeParse({ title: '20关卡像素马里奥' }).success).toBe(true);
     expect(UpdateCreationRequestSchema.safeParse({ title: '   ' }).success).toBe(false);
+  });
+
+  it('builds cumulative effective requirements, validates budget policies, and validates prototype preview payloads', () => {
+    expect(buildEffectiveRequirement('创建一个计算器')).toBe('创建一个计算器');
+    const refined = buildEffectiveRequirement(
+      '创建一个个人任务清单',
+      [{ version: '0.1.1', feedback: '增加优先级筛选' }],
+      '增加本地导出 CSV 功能'
+    );
+    expect(refined).toContain('创建一个个人任务清单');
+    expect(refined).toContain('[v0.1.1] 增加优先级筛选');
+    expect(refined).toContain('增加本地导出 CSV 功能');
+
+    expect(FACTORY_BUDGET_PRESETS.standard.maxModelCalls).toBe(150);
+    expect(
+      SaveBudgetSettingsSchema.safeParse({
+        maxModelCalls: 150,
+        maxTokens: 4_000_000,
+        softTokens: 2_500_000,
+        deadlineMinutes: 30,
+        onBudgetExceeded: 'pause_for_approval',
+      }).success
+    ).toBe(true);
+    expect(
+      SaveBudgetSettingsSchema.safeParse({
+        maxModelCalls: 150,
+        maxTokens: 1_000_000,
+        softTokens: 1_000_000,
+        deadlineMinutes: 30,
+        onBudgetExceeded: 'fail',
+      }).success
+    ).toBe(false);
+    expect(
+      BudgetSettingsResponseSchema.safeParse({
+        policy: {
+          maxModelCalls: 150,
+          maxTokens: 4_000_000,
+          softTokens: 2_500_000,
+          deadlineMinutes: 30,
+          onBudgetExceeded: 'pause_for_approval',
+          updatedAt: null,
+        },
+        source: 'env',
+      }).success
+    ).toBe(true);
+
+    expect(
+      RunnerPrototypePreviewRequestSchema.safeParse({
+        jobId: '11111111-1111-4111-8111-111111111111',
+        relativePath: 'jobs/11111111-1111-4111-8111-111111111111/prototype-dist',
+        sha256: 'a'.repeat(64),
+        title: '个人任务清单',
+      }).success
+    ).toBe(true);
+
+    expect(
+      RunnerJobSpecSchema.shape.priorRefinements.safeParse([
+        { version: '0.1.1', feedback: '增加暗色模式' },
+      ]).success
+    ).toBe(true);
   });
 });

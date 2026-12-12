@@ -4,6 +4,10 @@
 > **最后更新**：2026-12-12
 > **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）与 Phase 3.2（平台级 Theme System 重构 T01–T07）已交付并同步上线 Local Server。
 
+## AF-S15 · App Factory 可靠性收敛、多轮回归与设计原型预览
+
+围绕架构与代码审查 P0/P1 整改项完成交付：修复任务完成/取消行锁竞争与原子提交、落地跨库发布补偿与启动/周期对账、升级 Gateway 深度资源健康检查、补齐多轮修改累计产品规格与独立审查/回归校验、开放 Design 阶段隔离原型预览、新增管理员持久化预算策略与创作工作台优化（[ADR-020](adr/ADR-020-factory-consistency-and-prototype-preview.md)、[计划](sprints/AF-S15-plan.md)、[验证记录](sprints/AF-S15-validation.md)）。全仓门禁（boundaries/lint/typecheck/test/build）、PostgreSQL 16 迁移与 Node 24 Runner 69/69 隔离测试全绿；并在本地运行环境以真实 DeepSeek 模型完成了「20关卡的马里奥游戏」（`factory.generated.fbnxf2wetk` v0.1.0）从生成、双浏览器与视觉验收、隔离预览、正式安装到 Launchpad 启动试玩（5 世界 20 关）的全链路闭环，期间定位并修复了本地中继 `prototype-preview` 转发与平台/宿主预览描述符 `stage` 严格校验两处实机缺陷。
+
 ## AF-S14 · DSH Runner
 
 本地已更新分级调度、会话交接与用量记录。Runner 50 项测试通过，真实模型对照尚未运行。全仓检查的失败与阻塞项见[验证记录](sprints/AF-S14-validation.md)，对照方法见[计划](sprints/AF-S14-plan.md)。

@@ -17,6 +17,7 @@ import {
 import path from 'node:path';
 import type { RunnerJobSpec } from './types.js';
 import { writeEngineeringPack } from './engineering-pack.js';
+import { resolveEffectiveRequirementText } from './prompts.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -97,17 +98,20 @@ export async function treeSize(
   return total;
 }
 function planSkeleton(spec: RunnerJobSpec): string {
+  const priorHistoryBlock = (spec.priorRefinements ?? []).length > 0
+    ? `### Inherited accepted refinements\n\n${(spec.priorRefinements ?? []).map((item) => `- [v${item.version}] ${item.feedback}`).join('\n')}\n\n`
+    : '';
   return `# FACTORY:TODO 应用名称 — Design Plan
 
 > The host pre-created this skeleton. Replace every FACTORY:TODO marker with the real design.
 > The phase fails while any marker remains.
 
-## 1. Frozen requirement
+## 1. Frozen requirement & product specification
 
 ${spec.requirement}
 
-${spec.feedback ? `### Requested refinement\n\n${spec.feedback}\n` : ''}
-
+${priorHistoryBlock}${spec.feedback ? `### Requested refinement\n\n${spec.feedback}\n` : ''}
+${spec.mode === 'refine' ? `> Full cumulative product specification is frozen in \`.factory/product-spec.md\`. Retained regression criteria from the base version (when available) are in \`.factory/base-acceptance-criteria.json\`.\n` : ''}
 ## 2. Product behavior and semantics
 
 - FACTORY:TODO enumerate requested user flows, state transitions, error states, persistence and recovery.
@@ -311,6 +315,29 @@ export async function prepareWorkspace(
     await mkdir(path.join(workspace, 'docs/design'), { recursive: true });
     await cp(componentReference, path.join(workspace, 'docs/design/component-api.md'));
   }
+  const effectiveRequirement = resolveEffectiveRequirementText(spec);
+  let baseCriteriaSummary = '';
+  if (spec.baseAcceptanceCriteriaPath && (await exists(spec.baseAcceptanceCriteriaPath))) {
+    await cp(
+      spec.baseAcceptanceCriteriaPath,
+      path.join(workspace, '.factory/base-acceptance-criteria.json')
+    ).catch(() => {});
+    const baseCriteria = await readJson<{ criteria?: Array<{ id?: string; statement?: string }> }>(
+      spec.baseAcceptanceCriteriaPath
+    );
+    if (Array.isArray(baseCriteria?.criteria) && baseCriteria.criteria.length > 0) {
+      baseCriteriaSummary =
+        '\n\n## 基线回归验收清单（来自上一已验收版本，未明确废弃的功能必须继续通过）\n\n' +
+        baseCriteria.criteria
+          .slice(0, 40)
+          .map((item) => `- ${item.id ?? 'AC'}: ${item.statement ?? ''}`)
+          .join('\n');
+    }
+  }
+
+  const productSpecMarkdown = `${effectiveRequirement}${baseCriteriaSummary}\n`;
+  await writeFile(path.join(workspace, '.factory/product-spec.md'), productSpecMarkdown, 'utf8');
+
   await writeFile(
     path.join(workspace, '.factory/job-context.json'),
     `${JSON.stringify(
@@ -318,12 +345,14 @@ export async function prepareWorkspace(
         jobId: spec.jobId,
         stage: 'design',
         attempt: spec.attempt,
+        mode: spec.mode,
         appId: spec.appId,
         version: spec.version,
         officialOrigin: spec.officialOrigin,
         previewOrigin: spec.previewOrigin,
         requirementSha256: spec.requirementSha256,
-        requiresPersistence: /重新加载|刷新|关闭窗口|持久|保留/.test(spec.requirement),
+        requiresPersistence: /重新加载|刷新|关闭窗口|持久|保留/.test(effectiveRequirement),
+        hasBaseAcceptanceCriteria: Boolean(baseCriteriaSummary),
         templateSha256: spec.templateSha256,
         inputs: {
           requirementSha256: spec.requirementSha256,
@@ -346,9 +375,15 @@ export async function prepareWorkspace(
   await mkdir(designReferencePath, { recursive: true });
   await writeFile(
     path.join(designReferencePath, 'requirements.md'),
-    `# Frozen requirement\n\n${spec.requirement}\n\n${spec.feedback ? `## Requested change\n\n${spec.feedback}\n` : ''}`,
+    productSpecMarkdown,
     'utf8'
   );
+  if (spec.baseAcceptanceCriteriaPath && (await exists(spec.baseAcceptanceCriteriaPath))) {
+    await cp(
+      spec.baseAcceptanceCriteriaPath,
+      path.join(designReferencePath, 'base-acceptance-criteria.json')
+    ).catch(() => {});
+  }
 
   const patchPath = path.join(artifactDir, 'factory.patch.yml');
   await writeFile(

@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { verifyReleaseBundleHealth } from './health.js';
 
 interface RegistryEntry {
   mode: 'release' | 'preview';
@@ -340,14 +341,19 @@ async function handleRequest(
       sendJson(response, 401, { ok: false });
       return;
     }
-    const artifact = path.resolve(config.artifactRoot, 'releases', payload.appId, payload.version, 'index.html');
-    const info = await stat(artifact).catch(() => null);
-    const ok = Boolean(info?.isFile());
-    sendJson(response, ok ? 200 : 409, {
-      ok,
+    const releaseDir = path.resolve(config.artifactRoot, 'releases', payload.appId, payload.version);
+    const bundleHealth = await verifyReleaseBundleHealth(releaseDir);
+    sendJson(response, bundleHealth.ok ? 200 : 409, {
+      ok: bundleHealth.ok,
       appId: payload.appId,
       version: payload.version,
       origin,
+      indexBytes: bundleHealth.indexBytes,
+      checkedAssets: bundleHealth.checkedAssets.length,
+      jsAssets: bundleHealth.jsAssetCount,
+      cssAssets: bundleHealth.cssAssetCount,
+      missingAssets: bundleHealth.missingAssets,
+      ...(bundleHealth.reason ? { reason: bundleHealth.reason } : {}),
     });
     return;
   }

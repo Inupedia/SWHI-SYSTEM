@@ -195,4 +195,84 @@ describe('trusted publisher routes — auth & namespace rejection (AF-S5)', () =
       expect(response.statusCode).toBe(401);
     }
   });
+
+  it('protects GET /api/v1/internal/app-factory/operations/:operationId and returns lookup results', async () => {
+    const unauth = await api.app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/app-factory/operations/op-reconcile-001',
+    });
+    expect(unauth.statusCode).toBe(401);
+
+    const wrongService = await api.app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/app-factory/operations/op-reconcile-001',
+      headers: sdkHeaders,
+    });
+    expect(wrongService.statusCode).toBe(403);
+
+    const shortId = await api.app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/app-factory/operations/short',
+      headers: publisherHeaders,
+    });
+    expect(shortId.statusCode).toBe(400);
+
+    const mockPool = {
+      query: async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM app_factory_publish_operations')) {
+          if (params?.[0] === 'op-committed-001') {
+            return {
+              rows: [{
+                action: 'publish',
+                app_id: 'factory.generated.calc-01',
+                user_id: '11111111-1111-4111-8111-111111111111',
+                revision: 3,
+              }],
+            };
+          }
+          return { rows: [] };
+        }
+        if (sql.includes('FROM apps WHERE id = $1')) {
+          return { rows: [{ id: 'factory.generated.calc-01', enabled: true, revision: 3 }] };
+        }
+        return { rows: [] };
+      },
+    } as unknown as Pool;
+
+    const lookupApi = buildPlatformApiApp({ config, pool: mockPool, logger: false });
+    await lookupApi.app.ready();
+    try {
+      const found = await lookupApi.app.inject({
+        method: 'GET',
+        url: '/api/v1/internal/app-factory/operations/op-committed-001?appId=factory.generated.calc-01',
+        headers: publisherHeaders,
+      });
+      expect(found.statusCode).toBe(200);
+      expect(found.json()).toEqual({
+        found: true,
+        operation: {
+          operationId: 'op-committed-001',
+          action: 'publish',
+          appId: 'factory.generated.calc-01',
+          userId: '11111111-1111-4111-8111-111111111111',
+          revision: 3,
+        },
+        app: {
+          appId: 'factory.generated.calc-01',
+          enabled: true,
+          revision: 3,
+        },
+      });
+
+      const missing = await lookupApi.app.inject({
+        method: 'GET',
+        url: '/api/v1/internal/app-factory/operations/op-missing-001?appId=factory.generated.calc-01',
+        headers: publisherHeaders,
+      });
+      expect(missing.statusCode).toBe(200);
+      expect(missing.json()).toMatchObject({ found: false, operation: null });
+    } finally {
+      await lookupApi.close();
+    }
+  });
 });

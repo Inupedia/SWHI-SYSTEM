@@ -6,6 +6,7 @@ import { createHttpPlatformClient } from './auth/platform-client.js';
 import { createRunnerClient } from './runner/client.js';
 import { startBackgroundWork } from './jobs/background.js';
 import { rebuildGatewayRegistry } from './gateway/registry.js';
+import { reconcilePendingOperations } from './release/operations.js';
 
 async function main() {
   const config = loadAppFactoryConfig();
@@ -23,11 +24,15 @@ async function main() {
   const runner = createRunnerClient(config);
   const app = await buildFactoryApp({ pool, config, platformClient: platform, runnerClient: runner });
 
+  await reconcilePendingOperations({ pool, config, platform }, 0).catch((error) => {
+    app.log.warn({ err: error }, 'Could not reconcile pending release operations on startup');
+  });
+
   await rebuildGatewayRegistry(pool, config).catch((error) => {
     app.log.warn({ err: error }, 'Could not rebuild gateway registry on startup');
   });
 
-  const background = startBackgroundWork({ pool, config, runner });
+  const background = startBackgroundWork({ pool, config, runner, platform });
 
   const shutdown = async () => {
     await background.stop();

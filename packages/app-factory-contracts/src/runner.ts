@@ -25,6 +25,12 @@ export const RunnerOwnerSchema = z.object({
 });
 export type RunnerOwner = z.infer<typeof RunnerOwnerSchema>;
 
+export const PriorRefinementSchema = z.object({
+  version: SemverSchema,
+  feedback: z.string().min(1).max(2000),
+});
+export type PriorRefinement = z.infer<typeof PriorRefinementSchema>;
+
 /**
  * Server-controlled job input. Paths and origins are allocated by the trusted
  * service; the model and browser can never supply them.
@@ -40,9 +46,15 @@ export const RunnerJobSpecSchema = z.object({
   owner: RunnerOwnerSchema,
   requirement: z.string().min(1).max(4000),
   feedback: z.string().max(2000).nullable().default(null),
+  /** Chronological accepted refinements inherited by `baseVersionId` when refining. */
+  priorRefinements: z.array(PriorRefinementSchema).max(50).optional(),
+  /** Canonical effective product specification (original + inherited + current feedback). */
+  effectiveRequirement: z.string().min(1).max(16000).optional(),
   baseVersionId: z.string().uuid().nullable().default(null),
   /** Read-only snapshot of the previous accepted source, when refining. */
   baseSourcePath: z.string().max(400).nullable().default(null),
+  /** Read-only path to the base version's frozen acceptance criteria JSON, when refining. */
+  baseAcceptanceCriteriaPath: z.string().max(400).nullable().optional(),
   workspacePath: z.string().min(1).max(400),
   dshHome: z.string().min(1).max(400),
   artifactRoot: z.string().min(1).max(400),
@@ -85,6 +97,16 @@ export const RunnerArtifactNotificationSchema = z.object({
   artifact: ArtifactRefSchema,
 });
 export type RunnerArtifactNotification = z.infer<typeof RunnerArtifactNotificationSchema>;
+
+export const RunnerPrototypePreviewRequestSchema = z
+  .object({
+    jobId: JobIdSchema,
+    relativePath: z.string().min(1).max(400),
+    sha256: Sha256Schema,
+    title: z.string().trim().min(1).max(80).optional(),
+  })
+  .strict();
+export type RunnerPrototypePreviewRequest = z.infer<typeof RunnerPrototypePreviewRequestSchema>;
 
 export const RunnerStageResultSchema = z.object({
   stage: JobStageSchema,

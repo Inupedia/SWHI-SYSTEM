@@ -26,6 +26,64 @@ export interface FactoryPublishResult {
   idempotent: boolean;
 }
 
+export interface FactoryOperationLookupResult {
+  found: boolean;
+  operation: {
+    operationId: string;
+    action: 'publish' | 'unpublish';
+    appId: string;
+    userId: string;
+    revision: number;
+  } | null;
+  app: {
+    appId: string;
+    enabled: boolean;
+    revision: number;
+  } | null;
+}
+
+/**
+ * Authoritative read-only lookup used by App Factory startup & periodic
+ * cross-DB reconciliation to determine whether a publish/unpublish operation
+ * actually committed in the Platform Catalog database.
+ */
+export async function lookupFactoryPublishOperation(
+  pool: Pool,
+  operationId: string,
+  appId?: string
+): Promise<FactoryOperationLookupResult> {
+  const opRes = await pool.query<OperationRow>(
+    `SELECT ${OPERATION_COLUMNS} FROM app_factory_publish_operations WHERE operation_id = $1`,
+    [operationId]
+  );
+  const op = opRes.rows[0] ?? null;
+  const targetAppId = op?.app_id ?? appId ?? null;
+  let app: FactoryOperationLookupResult['app'] = null;
+  if (targetAppId) {
+    const appRes = await pool.query<{ id: string; enabled: boolean; revision: number }>(
+      `SELECT id, enabled, revision FROM apps WHERE id = $1`,
+      [targetAppId]
+    );
+    const appRow = appRes.rows[0];
+    if (appRow) {
+      app = { appId: appRow.id, enabled: appRow.enabled, revision: appRow.revision };
+    }
+  }
+  return {
+    found: Boolean(op),
+    operation: op
+      ? {
+          operationId,
+          action: op.action === 'unpublish' ? 'unpublish' : 'publish',
+          appId: op.app_id,
+          userId: op.user_id,
+          revision: op.revision,
+        }
+      : null,
+    app,
+  };
+}
+
 export interface OperationRow {
   action: string;
   app_id: string;

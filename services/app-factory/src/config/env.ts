@@ -45,6 +45,7 @@ const EnvSchema = z.object({
   FACTORY_MAX_ACTIVE_SUBAGENTS: z.coerce.number().int().min(1).max(6).default(3),
   FACTORY_MAX_MODEL_CALLS: z.coerce.number().int().min(0).max(10_000).default(0),
   FACTORY_MAX_TOKENS: z.coerce.number().int().min(0).max(500_000_000).default(0),
+  FACTORY_DSH_SOFT_TOKENS: z.coerce.number().int().min(0).max(500_000_000).default(0),
   FACTORY_DEADLINE_MINUTES: z.coerce.number().int().min(0).max(1_440).default(0),
   FACTORY_MODEL_PROVIDER: z.string().default('deepseek-official'),
   FACTORY_MODEL: z.string().default('deepseek-chat'),
@@ -100,6 +101,7 @@ export interface AppFactoryConfig {
   maxActiveSubagents: number;
   maxModelCalls: number;
   maxTokens: number;
+  softTokens?: number;
   deadlineMinutes: number;
   modelProvider: string;
   model: string;
@@ -186,6 +188,7 @@ export function loadAppFactoryConfig(env: NodeJS.ProcessEnv = process.env): AppF
     maxActiveSubagents: parsed.FACTORY_MAX_ACTIVE_SUBAGENTS,
     maxModelCalls: parsed.FACTORY_MAX_MODEL_CALLS,
     maxTokens: parsed.FACTORY_MAX_TOKENS,
+    softTokens: parsed.FACTORY_DSH_SOFT_TOKENS,
     deadlineMinutes: parsed.FACTORY_DEADLINE_MINUTES,
     modelProvider: parsed.FACTORY_MODEL_PROVIDER,
     model: parsed.FACTORY_MODEL,

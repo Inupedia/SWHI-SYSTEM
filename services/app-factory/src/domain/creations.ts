@@ -5,12 +5,14 @@ import type { Pool, PoolClient } from 'pg';
 import {
   GeneratedAppIdSchema,
   JobBudgetSchema,
+  type BudgetPolicy,
   type CreateCreationRequest,
   type CreateCreationResponse,
   type CreateRefinementRequest,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { AuthenticatedFactorySession } from '../auth/session.js';
+import { readBudgetSettings } from '../budget/settings.js';
 import { appendJobEvent } from '../jobs/events.js';
 import { resolveInside } from '../artifacts/store.js';
 import { rebuildGatewayRegistry } from '../gateway/registry.js';
@@ -35,12 +37,19 @@ export class FactoryDomainError extends Error {
   }
 }
 
-export function buildBudget(config: AppFactoryConfig) {
+export function buildBudget(config: AppFactoryConfig, policy?: BudgetPolicy | null) {
+  const maxModelCalls = policy ? policy.maxModelCalls : config.maxModelCalls;
+  const maxTokens = policy ? policy.maxTokens : config.maxTokens;
+  const softTokens = policy ? policy.softTokens : config.softTokens ?? 0;
+  const deadlineMinutes = policy ? policy.deadlineMinutes : config.deadlineMinutes;
+  const onBudgetExceeded = policy?.onBudgetExceeded ?? 'pause_for_approval';
   return JobBudgetSchema.parse({
-    maxModelCalls: config.maxModelCalls,
-    maxTokens: config.maxTokens,
+    maxModelCalls,
+    maxTokens,
     maxSubagents: config.maxActiveSubagents,
-    deadlineAt: config.deadlineMinutes > 0 ? new Date(Date.now() + config.deadlineMinutes * 60_000).toISOString() : null,
+    deadlineAt: deadlineMinutes > 0 ? new Date(Date.now() + deadlineMinutes * 60_000).toISOString() : null,
+    ...(softTokens > 0 ? { softTokens } : {}),
+    onBudgetExceeded,
   });
 }
 
@@ -102,6 +111,8 @@ export async function createCreation(
     const title = titleFromRequirement(input.requirement);
     const origin = await allocateOfficialOrigin(client, config, appId);
     const version = versionForJob(0);
+    const { policy: budgetPolicy } = await readBudgetSettings(client, config);
+    const jobBudget = buildBudget(config, budgetPolicy);
 
     await client.query(
       `INSERT INTO factory_creations (
@@ -124,7 +135,7 @@ export async function createCreation(
         input.requirement,
         appId,
         version,
-        JSON.stringify(buildBudget(config)),
+        JSON.stringify(jobBudget),
         input.idempotencyKey,
         jobWorkspacePath(config, jobId),
         jobDshHomePath(config, jobId),
@@ -228,6 +239,8 @@ export async function createRefinement(
     const jobIndex = Number(jobCount.rows[0]?.count ?? '0');
     const jobId = newId();
     const version = versionForJob(jobIndex);
+    const { policy: budgetPolicy } = await readBudgetSettings(client, config);
+    const jobBudget = buildBudget(config, budgetPolicy);
 
     await client.query(
       `INSERT INTO factory_jobs (
@@ -246,7 +259,7 @@ export async function createRefinement(
         input.baseVersionId,
         row.app_id,
         version,
-        JSON.stringify(buildBudget(config)),
+        JSON.stringify(jobBudget),
         input.idempotencyKey,
         jobWorkspacePath(config, jobId),
         jobDshHomePath(config, jobId),

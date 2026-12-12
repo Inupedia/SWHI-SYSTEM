@@ -64,6 +64,8 @@ export const JobBudgetSchema = z.object({
   maxTokens: z.number().int().min(0).max(500_000_000),
   maxSubagents: z.number().int().min(0).max(12),
   deadlineAt: z.iso.datetime().nullable(),
+  softTokens: z.number().int().min(0).max(500_000_000).optional(),
+  onBudgetExceeded: z.enum(['pause_for_approval', 'fail']).optional(),
 });
 export type JobBudget = z.infer<typeof JobBudgetSchema>;
 

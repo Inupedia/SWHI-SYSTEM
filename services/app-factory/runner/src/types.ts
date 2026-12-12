@@ -39,8 +39,11 @@ export interface RunnerJobSpec {
   owner: { id: string; login: string; displayName: string };
   requirement: string;
   feedback: string | null;
+  priorRefinements?: Array<{ version: string; feedback: string }>;
+  effectiveRequirement?: string;
   baseVersionId: string | null;
   baseSourcePath: string | null;
+  baseAcceptanceCriteriaPath?: string | null;
   workspacePath: string;
   dshHome: string;
   artifactRoot: string;
@@ -59,6 +62,8 @@ export interface RunnerJobSpec {
     maxTokens: number;
     maxSubagents: number;
     deadlineAt: string | null;
+    softTokens?: number;
+    onBudgetExceeded?: 'pause_for_approval' | 'fail';
   };
   requirementSha256: string;
   templateSha256: string;
@@ -374,8 +379,14 @@ export const RunnerStartRequestSchema = z.object({
     }),
     requirement: z.string().min(1).max(4000),
     feedback: z.string().max(2000).nullable(),
+    priorRefinements: z.array(z.object({
+      version: z.string().min(5).max(40),
+      feedback: z.string().min(1).max(2000),
+    })).max(50).optional(),
+    effectiveRequirement: z.string().min(1).max(16000).optional(),
     baseVersionId: z.string().uuid().nullable(),
     baseSourcePath: z.string().max(400).nullable(),
+    baseAcceptanceCriteriaPath: z.string().max(400).nullable().optional(),
     workspacePath: z.string().min(1).max(400),
     dshHome: z.string().min(1).max(400),
     artifactRoot: z.string().min(1).max(400),
@@ -400,6 +411,8 @@ export const RunnerStartRequestSchema = z.object({
       maxTokens: z.number().int().min(0),
       maxSubagents: z.number().int().min(0),
       deadlineAt: z.string().datetime().nullable(),
+      softTokens: z.number().int().min(0).optional(),
+      onBudgetExceeded: z.enum(['pause_for_approval', 'fail']).optional(),
     }),
     requirementSha256: z.string().regex(/^[a-f0-9]{64}$/),
     templateSha256: z.string().regex(/^[a-f0-9]{64}$/),

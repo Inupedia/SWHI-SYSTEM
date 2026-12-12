@@ -146,7 +146,7 @@ export function JobTimeline({
 }) {
   const active = isActiveJobStatus(job.status);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(active);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const failure = jobFailureAdvice(job, events);
   const [resuming, setResuming] = useState(false);
   const [resumeError, setResumeError] = useState<unknown>(null);
@@ -177,6 +177,14 @@ export function JobTimeline({
   const needsBudgetApproval = job.status === 'blocked' && errorCode === 'budget_exhausted';
   const needsMigrationApproval = job.status === 'blocked' && errorCode === 'model_migration_required';
   const totalTokens = job.usage.totalTokens ?? job.usage.inputTokens + job.usage.outputTokens;
+  const maxCalls = job.budget.maxModelCalls > 0 ? job.budget.maxModelCalls : null;
+  const maxTokens = job.budget.maxTokens > 0 ? job.budget.maxTokens : null;
+  const softTokens = job.budget.softTokens && job.budget.softTokens > 0 ? job.budget.softTokens : null;
+  const nearBudgetLimit = active && (
+    (maxCalls !== null && job.usage.modelCalls >= Math.floor(maxCalls * 0.8)) ||
+    (maxTokens !== null && totalTokens >= Math.floor(maxTokens * 0.8)) ||
+    (softTokens !== null && totalTokens >= softTokens)
+  );
 
   async function resume(options?: ResumeJobRequest) {
     if (resumingRef.current) return;
@@ -364,13 +372,22 @@ export function JobTimeline({
             <div className="flex items-center gap-1.5 text-muted-foreground">
               <Cpu className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                调用 <strong className="tabular-nums font-medium text-foreground">{job.usage.modelCalls}</strong> 次
+                调用{' '}
+                <strong className="tabular-nums font-medium text-foreground">
+                  {job.usage.modelCalls}
+                  {maxCalls !== null ? ` / ${maxCalls}` : ''}
+                </strong>{' '}
+                次
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-muted-foreground">
               <Activity className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                Token <strong className="tabular-nums font-medium text-foreground">{formatCompactTokens(totalTokens)}</strong>
+                Token{' '}
+                <strong className="tabular-nums font-medium text-foreground">
+                  {formatCompactTokens(totalTokens)}
+                  {maxTokens !== null ? ` / ${formatCompactTokens(maxTokens)}` : ''}
+                </strong>
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -380,6 +397,12 @@ export function JobTimeline({
               </span>
             </div>
           </div>
+
+          {nearBudgetLimit && (
+            <p role="status" className="text-caption text-warning">
+              当前任务已接近预算提醒值；若触发硬上限，系统会自动保留工作区检查点，无需重头再来。
+            </p>
+          )}
         </div>
 
         {job.status === 'cancelling' && (
@@ -516,7 +539,7 @@ export function JobTimeline({
                   aria-hidden="true"
                   className="size-4 transition-transform group-data-[state=open]:rotate-180"
                 />
-                实时工程动态
+                工程详情与实时日志
                 {events.length > 0 && (
                   <span className="tabular-nums text-supporting font-normal text-muted-foreground">
                     （{events.length} 条记录）

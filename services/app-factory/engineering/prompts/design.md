@@ -21,6 +21,7 @@ Refinement feedback:
 ```text
 {{FEEDBACK}}
 ```
+{{REFINEMENT_SECTION}}
 
 ## Bounded discovery — start here
 

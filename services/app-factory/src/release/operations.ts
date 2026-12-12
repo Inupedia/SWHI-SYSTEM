@@ -35,6 +35,14 @@ interface VersionRow {
   reports: Record<string, unknown>;
 }
 
+export interface ReleaseOperationDeps {
+  pool: Pool;
+  config: AppFactoryConfig;
+  platform: PlatformAuthClient;
+  /** Optional test seam for fault-injection testing of pre/post-activation health probes. */
+  healthChecker?: (version: VersionRow, ownerUserId: string) => Promise<{ ok: boolean; detail: string }>;
+}
+
 const GATE_STAGES = ['design', 'build', 'ship'] as const;
 
 function gatesApproved(gates: unknown): boolean {
@@ -43,7 +51,7 @@ function gatesApproved(gates: unknown): boolean {
   return GATE_STAGES.every((stage) => record[stage] === 'pass');
 }
 
-async function healthCheck(
+async function defaultHealthCheck(
   pool: Pool,
   config: AppFactoryConfig,
   version: VersionRow,
@@ -61,22 +69,16 @@ async function healthCheck(
     const official = new URL(`${version.official_origin}/__gw/health`);
     official.searchParams.set('__gw', ticket.token);
     let healthUrl = official.toString();
-    const headers: Record<string, string> = {};
     if (config.gatewayInternalHost) {
-      // The official origin is browser-facing (often host loopback). Inside the
-      // compose network the API reaches the same gateway port by service name
-      // and preserves the official Host for routing.
       const internal = new URL(
         `${official.pathname}${official.search}`,
         `${official.protocol}//${config.gatewayInternalHost}:${official.port || (official.protocol === 'https:' ? 443 : 80)}/`
       );
       healthUrl = internal.toString();
-      headers.host = official.host;
     }
     let status = 0;
-    let body: { ok?: boolean; version?: string } | null = null;
+    let body: { ok?: boolean; version?: string; reason?: string; checkedAssets?: number } | null = null;
     if (config.gatewayInternalHost) {
-      // Node fetch drops the forbidden Host header; the gateway routes by Host.
       const officialHost = official.host;
       const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
         const request = (official.protocol === 'https:' ? https : http).request(
@@ -102,20 +104,37 @@ async function healthCheck(
         request.end();
       });
       status = result.status;
-      try { body = JSON.parse(result.body) as { ok?: boolean; version?: string }; } catch { body = null; }
+      try {
+        body = JSON.parse(result.body) as { ok?: boolean; version?: string; reason?: string; checkedAssets?: number };
+      } catch {
+        body = null;
+      }
     } else {
       const response = await fetch(healthUrl, { signal: AbortSignal.timeout(10_000) });
       status = response.status;
       body = (await response.json().catch(() => null)) as {
         ok?: boolean;
         version?: string;
+        reason?: string;
+        checkedAssets?: number;
       } | null;
     }
-    if (status < 200 || status >= 300) return { ok: false, detail: `网关返回 ${status}` };
-    if (!body?.ok || body.version !== version.version) {
-      return { ok: false, detail: '网关健康响应与目标版本不一致' };
+    if (status < 200 || status >= 300) {
+      return {
+        ok: false,
+        detail: body?.reason ? `${body.reason}（网关返回 ${status}）` : `网关返回 ${status}`,
+      };
     }
-    return { ok: true, detail: '正式 Origin 资源与摘要健康' };
+    if (!body?.ok || body.version !== version.version) {
+      return { ok: false, detail: body?.reason ?? '网关健康响应与目标版本不一致' };
+    }
+    return {
+      ok: true,
+      detail:
+        typeof body.checkedAssets === 'number'
+          ? `正式 Origin 入口与 ${body.checkedAssets} 个静态资源健康`
+          : '正式 Origin 资源与摘要健康',
+    };
   } catch (error) {
     return {
       ok: false,
@@ -127,19 +146,6 @@ async function healthCheck(
 function parseManifest(version: VersionRow): AppManifest | null {
   const parsed = AppManifestSchema.safeParse(version.manifest);
   return parsed.success ? parsed.data : null;
-}
-
-async function findIdempotentOperation(
-  pool: Pool,
-  ownerUserId: string,
-  idempotencyKey: string
-): Promise<{ id: string; creationId: string; kind: OperationKind } | null> {
-  const result = await pool.query<{ id: string; creation_id: string; kind: OperationKind }>(
-    'SELECT id, creation_id, kind FROM factory_operations WHERE owner_user_id = $1 AND idempotency_key = $2',
-    [ownerUserId, idempotencyKey]
-  );
-  const row = result.rows[0];
-  return row ? { id: row.id, creationId: row.creation_id, kind: row.kind } : null;
 }
 
 async function loadCreationForOwner(
@@ -208,36 +214,74 @@ interface CreateOperationInput {
   idempotencyKey: string;
 }
 
+/**
+ * Serializes release operations per creation under a row lock so two concurrent
+ * install/rollback/uninstall calls never race against Platform Catalog CAS.
+ */
 async function createOperation(
   pool: Pool,
   session: AuthenticatedFactorySession,
   input: CreateOperationInput
 ): Promise<{ id: string; reused: boolean }> {
-  const existing = await findIdempotentOperation(pool, session.user.id, input.idempotencyKey);
-  if (existing) {
-    if (existing.creationId !== input.creationId || existing.kind !== input.kind) {
-      throw Object.assign(new Error('幂等键对应了不同操作'), { statusCode: 409, code: 'IDEMPOTENCY_CONFLICT' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'SELECT id FROM factory_creations WHERE id = $1 AND owner_user_id = $2 FOR UPDATE',
+      [input.creationId, session.user.id]
+    );
+
+    const existingRes = await client.query<{ id: string; creation_id: string; kind: OperationKind }>(
+      'SELECT id, creation_id, kind FROM factory_operations WHERE owner_user_id = $1 AND idempotency_key = $2',
+      [session.user.id, input.idempotencyKey]
+    );
+    const existing = existingRes.rows[0];
+    if (existing) {
+      if (existing.creation_id !== input.creationId || existing.kind !== input.kind) {
+        throw Object.assign(new Error('幂等键对应了不同操作'), { statusCode: 409, code: 'IDEMPOTENCY_CONFLICT' });
+      }
+      await client.query('COMMIT');
+      return { id: existing.id, reused: true };
     }
-    return { id: existing.id, reused: true };
+
+    const activeRes = await client.query<{ id: string }>(
+      `SELECT id FROM factory_operations
+       WHERE creation_id = $1 AND status IN ('pending', 'preparing', 'checking', 'activating')
+       LIMIT 1`,
+      [input.creationId]
+    );
+    if (activeRes.rows[0]) {
+      throw Object.assign(new Error('该应用已有进行中的发布操作，请等待完成后再试'), {
+        statusCode: 409,
+        code: 'OPERATION_IN_PROGRESS',
+      });
+    }
+
+    const id = randomUUID();
+    await client.query(
+      `INSERT INTO factory_operations (
+         id, creation_id, owner_user_id, kind, status, version_id, version,
+         expected_revision, idempotency_key, message
+       ) VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, '操作已受理')`,
+      [
+        id,
+        input.creationId,
+        session.user.id,
+        input.kind,
+        input.versionId,
+        input.version,
+        input.expectedRevision,
+        input.idempotencyKey,
+      ]
+    );
+    await client.query('COMMIT');
+    return { id, reused: false };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
   }
-  const id = randomUUID();
-  await pool.query(
-    `INSERT INTO factory_operations (
-       id, creation_id, owner_user_id, kind, status, version_id, version,
-       expected_revision, idempotency_key, message
-     ) VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, '操作已受理')`,
-    [
-      id,
-      input.creationId,
-      session.user.id,
-      input.kind,
-      input.versionId,
-      input.version,
-      input.expectedRevision,
-      input.idempotencyKey,
-    ]
-  );
-  return { id, reused: false };
 }
 
 async function setOperation(
@@ -261,8 +305,181 @@ async function setOperation(
   );
 }
 
-async function processPublishOperation(
-  deps: { pool: Pool; config: AppFactoryConfig; platform: PlatformAuthClient },
+async function commitLocalPublish(
+  pool: Pool,
+  params: {
+    operationId: string;
+    creationId: string;
+    versionId: string;
+    revision: number;
+    message?: string;
+  }
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<{ installed_version_id: string | null }>(
+      'SELECT installed_version_id FROM factory_creations WHERE id = $1 FOR UPDATE',
+      [params.creationId]
+    );
+    const previousVersionId = current.rows[0]?.installed_version_id ?? null;
+    if (previousVersionId && previousVersionId !== params.versionId) {
+      await client.query(
+        `UPDATE factory_versions SET status = 'superseded' WHERE id = $1 AND status = 'installed'`,
+        [previousVersionId]
+      );
+    }
+    await client.query(
+      `UPDATE factory_versions SET status = 'installed', installed_at = now() WHERE id = $1`,
+      [params.versionId]
+    );
+    await client.query(
+      `UPDATE factory_creations SET installed_version_id = $2, state = 'active',
+         catalog_revision = $3, updated_at = now() WHERE id = $1`,
+      [params.creationId, params.versionId, params.revision]
+    );
+    await client.query(
+      `UPDATE factory_operations SET status = 'completed', message = $3,
+         catalog_revision = $2, error = NULL, updated_at = now() WHERE id = $1`,
+      [params.operationId, params.revision, params.message ?? '已安装并出现在 Launchpad']
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function commitLocalUninstall(
+  pool: Pool,
+  params: {
+    operationId: string;
+    creationId: string;
+    installedVersionId: string | null;
+    revision: number;
+    message?: string;
+  }
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM factory_creations WHERE id = $1 FOR UPDATE', [params.creationId]);
+    if (params.installedVersionId) {
+      await client.query(
+        `UPDATE factory_versions SET status = 'approved' WHERE id = $1 AND status = 'installed'`,
+        [params.installedVersionId]
+      );
+    }
+    await client.query(
+      `UPDATE factory_creations SET installed_version_id = NULL, state = 'uninstalled',
+         catalog_revision = $2, updated_at = now() WHERE id = $1`,
+      [params.creationId, params.revision]
+    );
+    await client.query(
+      `UPDATE factory_previews SET status = 'revoked', revoked_at = now()
+       WHERE creation_id = $1 AND status = 'ready'`,
+      [params.creationId]
+    );
+    await client.query(
+      `UPDATE factory_operations SET status = 'completed', message = $3,
+         catalog_revision = $2, error = NULL, updated_at = now() WHERE id = $1`,
+      [params.operationId, params.revision, params.message ?? '已卸载并撤销授权']
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function compensatePlatformPublish(
+  deps: ReleaseOperationDeps,
+  params: {
+    operationId: string;
+    appId: string;
+    userId: string;
+    committedRevision: number;
+    previousVersion: VersionRow | null;
+  }
+): Promise<{ ok: boolean; revision?: number; detail?: string }> {
+  const compOpId = `${params.operationId}:compensate`;
+  try {
+    const prevManifest = params.previousVersion ? parseManifest(params.previousVersion) : null;
+    if (prevManifest) {
+      const res = await deps.platform.publishApp({
+        appId: params.appId,
+        manifest: prevManifest,
+        enabled: true,
+        userId: params.userId,
+        expectedRevision: params.committedRevision,
+        operationId: compOpId,
+      });
+      return { ok: true, revision: res.revision };
+    }
+    const res = await deps.platform.unpublishApp({
+      appId: params.appId,
+      userId: params.userId,
+      expectedRevision: params.committedRevision,
+      operationId: compOpId,
+    });
+    return { ok: true, revision: res.revision };
+  } catch (error) {
+    return {
+      ok: false,
+      detail: error instanceof Error ? error.message : 'compensation failed',
+    };
+  }
+}
+
+async function restoreLocalStateAfterPostHealthFailure(
+  pool: Pool,
+  params: {
+    creationId: string;
+    failedVersionId: string;
+    previousVersion: VersionRow | null;
+    compensatedRevision: number;
+  }
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM factory_creations WHERE id = $1 FOR UPDATE', [params.creationId]);
+    await client.query(
+      `UPDATE factory_versions SET status = 'approved' WHERE id = $1 AND status = 'installed'`,
+      [params.failedVersionId]
+    );
+    if (params.previousVersion) {
+      await client.query(
+        `UPDATE factory_versions SET status = 'installed' WHERE id = $1`,
+        [params.previousVersion.id]
+      );
+      await client.query(
+        `UPDATE factory_creations SET installed_version_id = $2, state = 'active',
+           catalog_revision = $3, updated_at = now() WHERE id = $1`,
+        [params.creationId, params.previousVersion.id, params.compensatedRevision]
+      );
+    } else {
+      await client.query(
+        `UPDATE factory_creations SET installed_version_id = NULL, state = 'active',
+           catalog_revision = $2, updated_at = now() WHERE id = $1`,
+        [params.creationId, params.compensatedRevision]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function processPublishOperation(
+  deps: ReleaseOperationDeps,
   operationId: string,
   session: AuthenticatedFactorySession,
   creation: CreationRow,
@@ -270,6 +487,20 @@ async function processPublishOperation(
   kind: 'install' | 'rollback'
 ): Promise<void> {
   const { pool, config, platform } = deps;
+  const runHealth = (target: VersionRow) =>
+    deps.healthChecker
+      ? deps.healthChecker(target, session.user.id)
+      : defaultHealthCheck(pool, config, target, session.user.id);
+
+  let previousVersion: VersionRow | null = null;
+  if (creation.installed_version_id && creation.installed_version_id !== version.id) {
+    const prevRes = await pool.query<VersionRow>(
+      'SELECT * FROM factory_versions WHERE id = $1',
+      [creation.installed_version_id]
+    );
+    previousVersion = prevRes.rows[0] ?? null;
+  }
+
   try {
     await setOperation(pool, operationId, 'preparing', '校验版本证据与目标 Origin');
     const manifest = parseManifest(version);
@@ -281,8 +512,8 @@ async function processPublishOperation(
       throw Object.assign(new Error('该版本缺少不可变制品摘要'), { code: 'evidence_incomplete' });
     }
 
-    await setOperation(pool, operationId, 'checking', '在正式 Origin 执行健康探测');
-    const health = await healthCheck(pool, config, version, session.user.id);
+    await setOperation(pool, operationId, 'checking', '在正式 Origin 执行预激活健康探测');
+    const health = await runHealth(version);
     if (!health.ok) {
       throw Object.assign(new Error(`正式 Origin 健康检查失败：${health.detail}`), {
         code: 'health_check_failed',
@@ -290,7 +521,7 @@ async function processPublishOperation(
     }
 
     await setOperation(pool, operationId, 'activating', '写入可信目录与用户授权');
-    let publishResult;
+    let publishResult: { revision: number; created?: boolean };
     try {
       publishResult = await platform.publishApp({
         appId: creation.app_id,
@@ -307,43 +538,104 @@ async function processPublishOperation(
       });
     }
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const current = await client.query<{ installed_version_id: string | null }>(
-        'SELECT installed_version_id FROM factory_creations WHERE id = $1 FOR UPDATE',
-        [creation.id]
-      );
-      const previousVersionId = current.rows[0]?.installed_version_id ?? null;
-      if (previousVersionId && previousVersionId !== version.id) {
-        await client.query(
-          `UPDATE factory_versions SET status = 'superseded' WHERE id = $1 AND status = 'installed'`,
-          [previousVersionId]
-        );
+    // Platform DB is now committed at publishResult.revision. Commit local DB
+    // with one automatic retry; if local commit still fails, compensate Platform DB
+    // so the two databases never silently diverge.
+    let localCommitted = false;
+    let localError: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await commitLocalPublish(pool, {
+          operationId,
+          creationId: creation.id,
+          versionId: version.id,
+          revision: publishResult.revision,
+        });
+        localCommitted = true;
+        break;
+      } catch (err) {
+        localError = err;
       }
-      await client.query(
-        `UPDATE factory_versions SET status = 'installed', installed_at = now() WHERE id = $1`,
-        [version.id]
-      );
-      await client.query(
-        `UPDATE factory_creations SET installed_version_id = $2, state = 'active',
-           catalog_revision = $3, updated_at = now() WHERE id = $1`,
-        [creation.id, version.id, publishResult.revision]
-      );
-      await client.query(
-        `UPDATE factory_operations SET status = 'completed', message = '已安装并出现在 Launchpad',
-           catalog_revision = $2, updated_at = now() WHERE id = $1`,
-        [operationId, publishResult.revision]
-      );
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
+    }
+
+    if (!localCommitted) {
+      const comp = await compensatePlatformPublish(deps, {
+        operationId,
+        appId: creation.app_id,
+        userId: session.user.id,
+        committedRevision: publishResult.revision,
+        previousVersion,
+      });
+      if (comp.ok && typeof comp.revision === 'number') {
+        await pool
+          .query('UPDATE factory_creations SET catalog_revision = $2, updated_at = now() WHERE id = $1', [
+            creation.id,
+            comp.revision,
+          ])
+          .catch(() => {});
+        await setOperation(pool, operationId, 'failed', '本地状态写入失败，已自动回滚平台目录变更', {
+          revision: comp.revision,
+          error: {
+            code: 'internal',
+            message: `本地发布记录写入失败，已自动补偿回滚平台目录（${localError instanceof Error ? localError.message : 'db error'}）`.slice(0, 600),
+            retryable: true,
+          },
+        });
+      } else {
+        await setOperation(pool, operationId, 'blocked', '跨库状态待对账，请等待系统自动恢复', {
+          revision: publishResult.revision,
+          error: {
+            code: 'internal',
+            message: `平台目录已提交（rev.${publishResult.revision}），但本地写入与补偿均失败，将在下次对账时自动对齐`.slice(0, 600),
+            retryable: true,
+          },
+        });
+      }
+      return;
     }
 
     await rebuildGatewayRegistry(pool, config);
+
+    // Post-activation health check (architecture.md §6.5): verify the newly
+    // published release is healthy after gateway routing update; compensate on failure.
+    const postHealth = await runHealth(version);
+    if (!postHealth.ok) {
+      const comp = await compensatePlatformPublish(deps, {
+        operationId,
+        appId: creation.app_id,
+        userId: session.user.id,
+        committedRevision: publishResult.revision,
+        previousVersion,
+      });
+      if (comp.ok && typeof comp.revision === 'number') {
+        await restoreLocalStateAfterPostHealthFailure(pool, {
+          creationId: creation.id,
+          failedVersionId: version.id,
+          previousVersion,
+          compensatedRevision: comp.revision,
+        }).catch(() => {});
+        await rebuildGatewayRegistry(pool, config).catch(() => {});
+        await setOperation(pool, operationId, 'failed', '激活后健康检查失败，已自动回滚至上一健康版本', {
+          revision: comp.revision,
+          error: {
+            code: 'health_check_failed',
+            message: `激活后健康检查失败并已自动回滚：${postHealth.detail}`.slice(0, 600),
+            retryable: true,
+          },
+        });
+      } else {
+        await setOperation(pool, operationId, 'blocked', '激活后健康检查失败且自动回滚受阻，待对账', {
+          revision: publishResult.revision,
+          error: {
+            code: 'health_check_failed',
+            message: `激活后健康检查失败（${postHealth.detail}），补偿失败：${comp.detail ?? 'unknown'}`.slice(0, 600),
+            retryable: true,
+          },
+        });
+      }
+      return;
+    }
+
     await recordFactoryAudit(pool, {
       actorUserId: session.user.id,
       actorLogin: session.user.login,
@@ -365,8 +657,8 @@ async function processPublishOperation(
   }
 }
 
-async function processUninstall(
-  deps: { pool: Pool; config: AppFactoryConfig; platform: PlatformAuthClient },
+export async function processUninstall(
+  deps: ReleaseOperationDeps,
   operationId: string,
   session: AuthenticatedFactorySession,
   creation: CreationRow
@@ -377,8 +669,14 @@ async function processUninstall(
     if (creation.state !== 'active' || !creation.installed_version_id) {
       throw Object.assign(new Error('应用当前未安装'), { code: 'not_installed' });
     }
+    const prevVersionRes = await pool.query<VersionRow>(
+      'SELECT * FROM factory_versions WHERE id = $1',
+      [creation.installed_version_id]
+    );
+    const prevVersion = prevVersionRes.rows[0] ?? null;
+
     await setOperation(pool, operationId, 'activating', '撤销目录授权与访问许可');
-    let result;
+    let result: { revision: number };
     try {
       result = await platform.unpublishApp({
         appId: creation.app_id,
@@ -392,37 +690,66 @@ async function processUninstall(
         code: message.includes('REVISION_CONFLICT') ? 'revision_conflict' : 'catalog_unavailable',
       });
     }
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(
-        // Uninstall removes the catalog grant but keeps the accepted build
-        // reinstallable; `superseded` is reserved for a replaced install.
-        `UPDATE factory_versions SET status = 'approved' WHERE id = $1 AND status = 'installed'`,
-        [creation.installed_version_id]
-      );
-      await client.query(
-        `UPDATE factory_creations SET installed_version_id = NULL, state = 'uninstalled',
-           catalog_revision = $2, updated_at = now() WHERE id = $1`,
-        [creation.id, result.revision]
-      );
-      await client.query(
-        `UPDATE factory_previews SET status = 'revoked', revoked_at = now()
-         WHERE creation_id = $1 AND status = 'ready'`,
-        [creation.id]
-      );
-      await client.query(
-        `UPDATE factory_operations SET status = 'completed', message = '已卸载并撤销授权',
-           catalog_revision = $2, updated_at = now() WHERE id = $1`,
-        [operationId, result.revision]
-      );
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
+
+    let localCommitted = false;
+    let localError: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await commitLocalUninstall(pool, {
+          operationId,
+          creationId: creation.id,
+          installedVersionId: creation.installed_version_id,
+          revision: result.revision,
+        });
+        localCommitted = true;
+        break;
+      } catch (err) {
+        localError = err;
+      }
     }
+
+    if (!localCommitted) {
+      const prevManifest = prevVersion ? parseManifest(prevVersion) : null;
+      if (prevManifest) {
+        try {
+          const comp = await platform.publishApp({
+            appId: creation.app_id,
+            manifest: prevManifest,
+            enabled: true,
+            userId: session.user.id,
+            expectedRevision: result.revision,
+            operationId: `${operationId}:compensate`,
+          });
+          await pool
+            .query('UPDATE factory_creations SET catalog_revision = $2, updated_at = now() WHERE id = $1', [
+              creation.id,
+              comp.revision,
+            ])
+            .catch(() => {});
+          await setOperation(pool, operationId, 'failed', '本地卸载写入失败，已自动恢复平台安装状态', {
+            revision: comp.revision,
+            error: {
+              code: 'internal',
+              message: `本地卸载记录写入失败，已自动补偿恢复安装（${localError instanceof Error ? localError.message : 'db error'}）`.slice(0, 600),
+              retryable: true,
+            },
+          });
+          return;
+        } catch {
+          // Fall through to blocked state for background reconciliation.
+        }
+      }
+      await setOperation(pool, operationId, 'blocked', '跨库卸载状态待对账，请等待系统自动恢复', {
+        revision: result.revision,
+        error: {
+          code: 'internal',
+          message: `平台目录已撤销授权（rev.${result.revision}），本地写入失败，将在下次对账时自动对齐`.slice(0, 600),
+          retryable: true,
+        },
+      });
+      return;
+    }
+
     await rebuildGatewayRegistry(pool, config);
     await recordFactoryAudit(pool, {
       actorUserId: session.user.id,
@@ -445,8 +772,114 @@ async function processUninstall(
   }
 }
 
+export interface ReconcileOperationsResult {
+  checked: number;
+  completed: number;
+  aborted: number;
+  skipped: number;
+}
+
+/**
+ * Reconciles in-flight or blocked cross-DB release operations against the
+ * authoritative Platform API publish operation log (architecture.md §6.5).
+ *
+ * - Pass `minAgeSeconds = 0` on startup to recover immediately from crashes.
+ * - Pass `minAgeSeconds = 45` during periodic ticks so live requests finish undisturbed.
+ */
+export async function reconcilePendingOperations(
+  deps: Pick<ReleaseOperationDeps, 'pool' | 'config' | 'platform'>,
+  minAgeSeconds = 45
+): Promise<ReconcileOperationsResult> {
+  const { pool, config, platform } = deps;
+  const summary: ReconcileOperationsResult = { checked: 0, completed: 0, aborted: 0, skipped: 0 };
+  if (typeof platform.getPublishOperation !== 'function') return summary;
+
+  const pendingRes = await pool.query<{
+    id: string;
+    creation_id: string;
+    kind: OperationKind;
+    status: ReleaseOperation['status'];
+    version_id: string | null;
+    app_id: string;
+    installed_version_id: string | null;
+  }>(
+    `SELECT o.id, o.creation_id, o.kind, o.status, o.version_id, c.app_id, c.installed_version_id
+     FROM factory_operations o
+     JOIN factory_creations c ON c.id = o.creation_id
+     WHERE o.status IN ('pending', 'preparing', 'checking', 'activating', 'blocked')
+       AND o.updated_at <= now() - ($1::int * interval '1 second')
+     ORDER BY o.created_at ASC
+     LIMIT 50`,
+    [Math.max(0, Math.floor(minAgeSeconds))]
+  );
+
+  let needsGatewayRebuild = false;
+
+  for (const op of pendingRes.rows) {
+    summary.checked += 1;
+    let lookup;
+    try {
+      lookup = await platform.getPublishOperation(op.id, op.app_id);
+    } catch {
+      summary.skipped += 1;
+      continue;
+    }
+
+    if (lookup.found && lookup.operation) {
+      try {
+        if (lookup.operation.action === 'publish' && op.version_id) {
+          await commitLocalPublish(pool, {
+            operationId: op.id,
+            creationId: op.creation_id,
+            versionId: op.version_id,
+            revision: lookup.operation.revision,
+            message: '已与平台目录自动对账并完成安装同步',
+          });
+          needsGatewayRebuild = true;
+          summary.completed += 1;
+        } else if (lookup.operation.action === 'unpublish') {
+          await commitLocalUninstall(pool, {
+            operationId: op.id,
+            creationId: op.creation_id,
+            installedVersionId: op.version_id ?? op.installed_version_id,
+            revision: lookup.operation.revision,
+            message: '已与平台目录自动对账并完成卸载同步',
+          });
+          needsGatewayRebuild = true;
+          summary.completed += 1;
+        } else {
+          summary.skipped += 1;
+        }
+      } catch {
+        summary.skipped += 1;
+      }
+      continue;
+    }
+
+    // Not found in Platform API operation log -> Platform never committed this op.
+    // Abort safely so the creation is unblocked for retry.
+    if (op.status !== 'blocked') {
+      await setOperation(pool, op.id, 'failed', '发布操作在提交前中断，已安全中止', {
+        error: {
+          code: 'internal',
+          message: '服务重启或超时检测到未提交的发布操作，平台目录未发生变更，可重新提交',
+          retryable: true,
+        },
+      });
+      summary.aborted += 1;
+    } else {
+      summary.skipped += 1;
+    }
+  }
+
+  if (needsGatewayRebuild) {
+    await rebuildGatewayRegistry(pool, config).catch(() => {});
+  }
+  return summary;
+}
+
 export async function installVersion(
-  deps: { pool: Pool; config: AppFactoryConfig; platform: PlatformAuthClient },
+  deps: ReleaseOperationDeps,
   session: AuthenticatedFactorySession,
   creationId: string,
   versionString: string,
@@ -492,7 +925,7 @@ export async function installVersion(
 }
 
 export async function rollbackVersion(
-  deps: { pool: Pool; config: AppFactoryConfig; platform: PlatformAuthClient },
+  deps: ReleaseOperationDeps,
   session: AuthenticatedFactorySession,
   creationId: string,
   versionId: string,
@@ -538,7 +971,7 @@ export async function rollbackVersion(
 }
 
 export async function uninstallApp(
-  deps: { pool: Pool; config: AppFactoryConfig; platform: PlatformAuthClient },
+  deps: ReleaseOperationDeps,
   session: AuthenticatedFactorySession,
   creationId: string,
   expectedRevision: number,

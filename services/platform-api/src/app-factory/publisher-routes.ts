@@ -11,6 +11,7 @@ import {
   FactoryPublishError,
   applyFactoryPublish,
   applyFactoryUnpublish,
+  lookupFactoryPublishOperation,
 } from './publisher-service.js';
 import { requireFactoryPublisher } from './service-auth.js';
 
@@ -106,5 +107,22 @@ export function registerAppFactoryPublisherRoutes(
     } catch (error) {
       return sendPublishFailure(reply, error, request.id);
     }
+  });
+
+  app.get('/api/v1/internal/app-factory/operations/:operationId', async (request, reply) => {
+    const publisher = requireFactoryPublisher(request, reply, config);
+    if (!publisher) return;
+
+    const operationId = (request.params as { operationId?: string }).operationId?.trim() ?? '';
+    if (operationId.length < 8 || operationId.length > 128) {
+      return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid operationId', request.id);
+    }
+    const query = request.query as { appId?: string };
+    const appId = typeof query.appId === 'string' && query.appId.trim().length > 0
+      ? query.appId.trim()
+      : undefined;
+
+    const lookup = await lookupFactoryPublishOperation(pool, operationId, appId);
+    return reply.code(200).send(lookup);
   });
 }

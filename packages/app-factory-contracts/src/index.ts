@@ -1,4 +1,5 @@
 export * from './ids.js';
+export * from './spec.js';
 export * from './jobs.js';
 export * from './budget.js';
 export * from './evidence.js';

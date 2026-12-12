@@ -115,6 +115,32 @@ class JobRegistry {
         }
         console.error('[runner] could not deliver completion for job', spec.jobId);
       },
+      postPrototypePreview: async (payload: { relativePath: string; sha256: string; title?: string }) => {
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const response = await fetch(`${callbackBaseUrl}/internal/runner/prototype-preview`, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-factory-runner-token': this.runnerConfig.runnerToken,
+                'x-factory-job-token': token,
+              },
+              body: JSON.stringify({
+                jobId: spec.jobId,
+                relativePath: payload.relativePath,
+                sha256: payload.sha256,
+                ...(payload.title ? { title: payload.title } : {}),
+              }),
+              signal: AbortSignal.timeout(15_000),
+            });
+            if (response.ok || response.status === 409) return;
+          } catch {
+            // retry
+          }
+          await sleep(500 * (attempt + 1));
+        }
+        console.warn('[runner] could not register prototype preview for job', spec.jobId);
+      },
     };
 
     const modelPolicy = buildModelPolicy(this.runnerConfig, modelConnection);

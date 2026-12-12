@@ -30,9 +30,10 @@ function makeDescriptor(overrides: Record<string, unknown> = {}): Record<string,
 
 describe('factory preview descriptors (AF-S4)', () => {
   it('builds a namespaced transient app from a trusted descriptor', () => {
-    const descriptor = parseFactoryPreviewDescriptor(makeDescriptor());
+    const descriptor = parseFactoryPreviewDescriptor(makeDescriptor({ stage: 'release' }));
     const app = buildTransientPreviewApp(descriptor);
 
+    expect(descriptor.stage).toBe('release');
     expect(app.manifest.id).toBe('factory.preview.abcdefgh');
     expect(app.manifest.id.startsWith('factory.preview.')).toBe(true);
     expect(app.manifest.name).toBe('科学计算器预览');
@@ -45,6 +46,9 @@ describe('factory preview descriptors (AF-S4)', () => {
     expect(app.manifest.sandbox).toEqual({ allowSameOrigin: true, allowForms: true });
     expect(app.grantedCapabilities).toEqual(['theme:read', 'window:title']);
     expect(app.enabled).toBe(true);
+
+    const prototypeDescriptor = parseFactoryPreviewDescriptor(makeDescriptor({ stage: 'prototype' }));
+    expect(prototypeDescriptor.stage).toBe('prototype');
   });
 
   it('rejects expired, revoked, mixed-origin, over-capable, and non-preview descriptors', () => {

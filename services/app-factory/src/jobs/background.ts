@@ -5,11 +5,14 @@ import type { RunnerClient } from '../runner/client.js';
 import { claimAndStartJob } from './dispatch.js';
 import { appendJobEvent } from './events.js';
 import { expireStalePreviews } from '../gateway/registry.js';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
+import { reconcilePendingOperations } from '../release/operations.js';
 
 export interface BackgroundDeps {
   pool: Pool;
   config: AppFactoryConfig;
   runner: RunnerClient;
+  platform?: PlatformAuthClient;
 }
 
 export interface BackgroundWork {
@@ -31,7 +34,16 @@ async function dispatchTick(deps: BackgroundDeps): Promise<void> {
 }
 
 async function reconcileTick(deps: BackgroundDeps): Promise<void> {
-  const { pool, config, runner } = deps;
+  const { pool, config, runner, platform } = deps;
+
+  if (platform) {
+    await reconcilePendingOperations({ pool, config, platform }, 45).catch((error) => {
+      console.error(
+        '[app-factory] release operation reconciliation failed',
+        error instanceof Error ? error.message : error
+      );
+    });
+  }
 
   await expireStalePreviews(pool, config).catch((error) => {
     console.error('[app-factory] preview expiry failed', error instanceof Error ? error.message : error);
