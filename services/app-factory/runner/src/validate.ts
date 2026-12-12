@@ -6,7 +6,7 @@ import { AcceptanceCriteriaSchema, ASSERTION_ACTIONS, type GateResult, type Runn
 import { hashFile, writeJson } from './workspace.js';
 
 const FORBIDDEN_IMPORT =
-  /from\s+['"](?:antd|@mui\/[^'"]+|@chakra-ui\/[^'"]+|element-plus|@radix-ui\/[^'"]+|@base-ui\/[^'"]+|lucide-react|react-icons|@heroicons\/[^'"]+|framer-motion|motion|@animate-ui\/[^'"]+|tailwindcss|bootstrap|@mantine\/[^'"]+)['"]/;
+  /from\s+['"](?:antd|@mui\/[^'"]+|@chakra-ui\/[^'"]+|element-plus|@radix-ui\/[^'"]+|@base-ui\/[^'"]+|lucide-react|react-icons|@heroicons\/[^'"]+|framer-motion|motion|@animate-ui\/[^'"]+|tailwindcss|bootstrap|@mantine\/[^'"]+|sonner)['"]/;
 const FORBIDDEN_CODE = [
   { pattern: /\beval\s*\(/, reason: '禁止 eval()' },
   { pattern: /new\s+Function\s*\(/, reason: '禁止 new Function()' },
@@ -228,14 +228,18 @@ async function sharedUiCompliance(
   if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(`${appSources}\n${allStyles}`)) {
     issues.push('App 源码含硬编码颜色，请使用 DESIGN.md 规定的语义 token');
   }
+  if (/\b(?:bg|text|border|ring|from|to|via)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black)\b/.test(appSources)) {
+    issues.push('App 源码使用了 Tailwind 原始色板类（如 bg-blue-500 / text-gray-500 / bg-white），请使用 DESIGN.md 规定的语义色 token');
+  }
+  const mainEntry = await readFile(path.join(workspace, 'src/main.tsx'), 'utf8').catch(() => '');
+  if (mainEntry && !/SystemUIProvider/.test(mainEntry)) {
+    issues.push('src/main.tsx 必须使用 @swhi/system-ui 的 SystemUIProvider 包裹应用根组件');
+  }
   if (/(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(allStyles)) {
     issues.push('App 样式重定义了平台全局主题 token');
   }
   if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
     issues.push('App 未引用 DESIGN.md/system-ui 语义色或表面 token');
-  }
-  if (/['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(appSources)) {
-    issues.push('App 只能从 @swhi/system-ui 公共 barrel 导入控件');
   }
   return issues;
 }

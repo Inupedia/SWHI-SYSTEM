@@ -310,3 +310,52 @@ test('workspace verifier accepts a read-only app using one shared component', as
     await rm(workspace, { recursive: true, force: true });
   }
 });
+
+test('shared UI gate and workspace verifier reject raw Tailwind palette colour classes', async () => {
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { Button } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      '  return <main className="bg-background text-foreground text-body"><Button className="bg-blue-500 text-white">Save</Button></main>;',
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /Tailwind 原始色板类/);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('raw Tailwind palette colour class'), verified.stdout);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI gate and workspace verifier require SystemUIProvider when src/main.tsx exists', async () => {
+  const workspace = await makeWorkspace();
+  try {
+    await writeFile(
+      path.join(workspace, 'src/main.tsx'),
+      "import ReactDOM from 'react-dom/client';\nimport { App } from './App';\nReactDOM.createRoot(document.getElementById('root')!).render(<App />);\n",
+      'utf8'
+    );
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /SystemUIProvider/);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('SystemUIProvider'), verified.stdout);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});

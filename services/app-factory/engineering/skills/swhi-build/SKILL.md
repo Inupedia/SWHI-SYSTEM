@@ -7,7 +7,7 @@ description: Implement the frozen App Factory specification and browser criteria
 
 Read host requirement/feedback, job context, plan, design decisions, and the host-mounted frozen criteria. Confirm Job ID and requirement hash. Never inspect .factory/hidden.
 
-Implement criteria in the existing src/ tree. Preserve the platform SDK bootstrap and use only public @swhi/system-ui exports and semantic tokens. No second prototype, new dependencies, direct UI-library imports, private paths, identity changes, unsafe HTML, eval, secret persistence, or unbounded state. Add focused Vitest assertions for logic, transitions, malformed input, and recovery. Do not weaken tests to match a defect.
+Implement criteria in the existing src/ tree. Preserve SystemUIProvider and the platform SDK bootstrap, and use only public @swhi/system-ui exports and semantic tokens (zero hardcoded colours or raw Tailwind palette classes; use AlertDialog for destructive actions, ToneBadge for status, and notify instead of raw sonner). No second prototype, new dependencies, direct UI-library imports, private paths, identity changes, unsafe HTML, eval, secret persistence, or unbounded state. Add focused Vitest assertions for logic, transitions, malformed input, and recovery. Do not weaken tests to match a defect.
 
 Use a reproduce → trace → hypothesis → smallest fix → rerun debugging loop. Capture a failing test or observation before fixing; change one cause at a time; verify the fix and nearby regressions. Before finishing, run available unit tests, typecheck, and production build and report exact commands and exit statuses. The trusted Runner repeats checks and runs Chromium/WebKit acceptance; local success alone is not release approval.
 

@@ -37,8 +37,11 @@ request, stop and report the problem without changing acceptance criteria.
   `supportedModes: ["light", "dark"]`, and `supportsDensity: true` (there is no `themes` field).
 - Use public `@swhi/system-ui` components wherever an equivalent exists. Never
   hand-write `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>`.
-- Use only approved dependencies and semantic SWHI tokens/classes; never hardcode colours or redefine
-  global theme variables.
+- Use only approved dependencies and semantic SWHI tokens/classes; never hardcode hex/rgb/hsl colours,
+  never use raw Tailwind palette classes (`bg-blue-500`, `text-gray-500`, `bg-white`, `text-black`),
+  and never redefine global theme variables. Keep `<SystemUIProvider>` in `src/main.tsx`, use
+  `AlertDialog` for destructive confirmations, `ToneBadge` for semantic status, `ScrollArea` for
+  scrollable regions, and `notify` from `@swhi/system-ui` instead of importing `sonner`.
 - Every interactive control needs an accessible name. Keep keyboard focus visible and the layout usable
   at 400×320. Use stable `data-testid` values that match the frozen acceptance steps exactly.
 - No `eval`, dynamic code execution, `dangerouslySetInnerHTML`, direct external network calls, secrets,
