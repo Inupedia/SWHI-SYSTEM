@@ -1,9 +1,10 @@
 import { changedFiles, chooseMode, compactIssues, fingerprint, parseDesignComplexity, policy, refineModeFromDesign, sourceInventory, workerGoals, type WorkerRole } from './orchestration.js';
 import { createDefaultTaskGraph, DagScheduler } from './orchestration/task-graph.js';
-import { applyWorkerIntegration, collectAndFreezeWorkerArtifacts, renderIntegrationHandoff, type IntegrationReceipt, type WorkerArtifactBundle } from './orchestration/worker-executor.js';
+import { applyWorkerIntegration, collectAndFreezeWorkerArtifacts, markIntegrationConflictsResolved, renderIntegrationHandoff, type IntegrationReceipt, type WorkerArtifactBundle } from './orchestration/worker-executor.js';
 import { buildContextLedgers, readPlanAndDecisionHighlights, toStructuredFailedChecks, type FactoryContextLedgers, type StructuredFailedCheck } from './context/ledger.js';
 import { renderHandoffPrompt, type ContextRole } from './context/context-pack.js';
 import { CheckpointStore } from './runtime/checkpoint-store.js';
+import { classifyExecutionError, ModelMigrationRequiredError } from './runtime/error-classifier.js';
 import { sanitizeCompletionForService } from './runtime/completion-sanitizer.js';
 import { ModelRouter } from './runtime/model-router.js';
 import { ResourceBudget } from './runtime/resource-budget.js';
@@ -24,7 +25,7 @@ import type {
 } from './types.js';
 import { AcceptanceCriterionSchema, AcceptanceCriteriaSchema } from './types.js';
 import type { RunnerConfig } from './config.js';
-import { AgentAbortedError, ProviderAuthError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
+import { AgentAbortedError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
 import { ProgressMonitor, NoProgressError } from './progress.js';
 import {
   buildVariables,
@@ -397,11 +398,21 @@ export class JobRuntime {
           this.workerBundles[role] = bundle;
           this.scheduler.markSucceeded(task.id, [], result.sessionId);
         } catch (error) {
-          const message = error instanceof Error ? error.message.slice(0, 400) : String(error);
-          if (this.abort.signal.aborted || error instanceof AgentAbortedError) {
-            this.scheduler.markInterrupted(task.id, message);
+          const classified = classifyExecutionError(error, {
+            aborted: this.abort.signal.aborted,
+            abortReason: this.abort.signal.reason,
+            cancelled: this.cancelled,
+            budget: this.budgetError(),
+          });
+          if (classified.workerTaskStatus === 'interrupted') {
+            this.scheduler.markInterrupted(task.id, classified.message);
+          } else if (classified.workerTaskStatus === 'blocked') {
+            this.scheduler.markBlocked(task.id, classified.message);
           } else {
-            this.scheduler.markFailed(task.id, message);
+            this.scheduler.markFailed(task.id, classified.message, {
+              retryable: classified.workerRetryable,
+              maxAttempts: classified.maxWorkerRetries,
+            });
           }
           throw error;
         }
@@ -514,6 +525,7 @@ export class JobRuntime {
       )
     )];
     await this.checkpointStore.save({
+      leaseEpoch: this.spec.leaseEpoch ?? 0,
       jobId: this.spec.jobId,
       stage: this.activeStage,
       ledger: this.ledger(),
@@ -557,6 +569,8 @@ export class JobRuntime {
         requirementSha256: this.spec.requirementSha256,
         templateSha256: this.spec.templateSha256,
         workspacePath: this.spec.workspacePath,
+        artifactDir: this.artifactDir,
+        leaseEpoch: this.spec.leaseEpoch,
       });
       if (checkpoint) {
         for (const key of Object.keys(this.usage) as Array<keyof UsageSummary>) {
@@ -579,9 +593,12 @@ export class JobRuntime {
         }
         if (checkpoint.modelPolicy) {
           const check = this.modelRouter.validateAgainstFrozen(checkpoint.modelPolicy);
-          if (check.action === 'block_provider_migration' && !this.config.allowProviderMigration) {
-            throw new Error(
-              `恢复被拒绝：模型 Provider 或连接已变更（${check.warnings.join('；')}）。如需跨 Provider 迁移，请显式开启 FACTORY_ALLOW_PROVIDER_MIGRATION=true`
+          const migrationAuthorized = Boolean(
+            this.spec.allowProviderMigration || this.config.allowProviderMigration
+          );
+          if (check.action === 'block_provider_migration' && !migrationAuthorized) {
+            throw new ModelMigrationRequiredError(
+              `恢复已暂停：模型 Provider 或连接已变更（${check.warnings.join('；')}）。请切回原模型连接，或经管理员授权跨模型迁移后再继续`
             );
           }
           if (check.action !== 'allow') {
@@ -1345,6 +1362,17 @@ export class JobRuntime {
     return path.join(this.artifactDir, 'design/frozen-acceptance-criteria.json');
   }
 
+  private frozenWorkerRoPaths(): string[] {
+    if (
+      this.mode === 'coordinator' ||
+      Object.keys(this.workerBundles).length > 0 ||
+      Object.keys(this.integrationReceipts).length > 0
+    ) {
+      return [path.join(this.artifactDir, 'workers')];
+    }
+    return [];
+  }
+
   private async assertFrozenCriteria(): Promise<AcceptanceCriteria> {
     const frozenPath = this.frozenCriteriaPath();
     const actualHash = await hashFile(frozenPath).catch(() => '');
@@ -1381,7 +1409,7 @@ export class JobRuntime {
       sessionId: this.buildSessionId,
       phase: 'build',
       label: 'build',
-      roPaths: [this.frozenCriteriaPath()],
+      roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()],
     });
     this.buildSessionId = run.sessionId;
 
@@ -1428,7 +1456,7 @@ export class JobRuntime {
         plan.promptPrefix +
           `The trusted build checks failed. Fix the source and tests, then finish.\n` +
           compactIssues(issues),
-        { sessionId: plan.sessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: plan.sessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
@@ -1460,7 +1488,7 @@ export class JobRuntime {
         plan.promptPrefix +
           'An independent code reviewer rejected the implementation. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n' +
           compactIssues(review.findings.map((finding) => `[${finding.severity}] ${finding.summary}`)),
-        { sessionId: plan.sessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: plan.sessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
@@ -1523,6 +1551,9 @@ export class JobRuntime {
       throw new Error(
         `Build gate failed: ${buildGates.filter((g) => g.status !== 'pass').map((g) => g.id).join(', ')}`
       );
+    }
+    if (Object.keys(this.integrationReceipts).length > 0) {
+      this.integrationReceipts = markIntegrationConflictsResolved(this.integrationReceipts);
     }
     this.scheduler.markSucceeded('build', artifacts, this.buildSessionId ?? undefined);
     return this.stages[this.stages.length - 1]!;
@@ -1671,7 +1702,7 @@ export class JobRuntime {
         sessionId: this.buildSessionId,
         phase: 'build',
         label: `ship-rework-${round}`,
-        roPaths: [this.frozenCriteriaPath()],
+        roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()],
       }
     );
     await this.assertFrozenCriteria();
@@ -1708,7 +1739,7 @@ export class JobRuntime {
         plan.promptPrefix +
           'The Ship repair introduced build, unit-test, or static check failures. Fix only these issues in src/ and tests/, then finish.\n' +
           compactIssues(repairIssues),
-        { sessionId: plan.sessionId, phase: 'build', label: `ship-rework-build-fix-${round}`, roPaths: [this.frozenCriteriaPath()] }
+        { sessionId: plan.sessionId, phase: 'build', label: `ship-rework-build-fix-${round}`, roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()] }
       );
       await this.assertFrozenCriteria();
       await prepareFormalManifest(this.spec.workspacePath, this.spec, this.artifactDir);
@@ -1736,7 +1767,7 @@ export class JobRuntime {
           sessionId: reviewPlan.sessionId,
           phase: 'build',
           label: 'ship-rework-review',
-          roPaths: [this.frozenCriteriaPath()],
+          roPaths: [this.frozenCriteriaPath(), ...this.frozenWorkerRoPaths()],
         }
       );
       await this.assertFrozenCriteria();
@@ -2216,24 +2247,16 @@ export class JobRuntime {
         error: null,
       };
     } catch (error) {
-      const aborted = this.abort.signal.aborted || error instanceof AgentAbortedError;
-      const budget = this.budgetError();
-      const code = aborted
-        ? (budget?.code ?? (this.cancelled ? 'cancelled' : String(this.abort.signal.reason ?? 'cancelled')))
-        : error instanceof NoProgressError ? 'no_progress'
-          : error instanceof ProviderAuthError ? 'provider_auth_failed'
-            : error instanceof ProviderUnavailableError ? 'provider_unavailable' : 'internal';
+      const classified = classifyExecutionError(error, {
+        aborted: this.abort.signal.aborted,
+        abortReason: this.abort.signal.reason,
+        cancelled: this.cancelled,
+        budget: this.budgetError(),
+      });
       if (this.checkpointReady) await this.writeCheckpoint().catch(() => {});
-      const message = aborted
-        ? (budget?.message ?? (code === 'runner_lost' ? 'Runner 已中断，任务可从检查点继续' : '任务已取消'))
-        : error instanceof Error
-          ? error.message.slice(0, 600)
-          : 'Runner 执行失败';
-      const retryable = ['runner_lost', 'provider_auth_failed', 'provider_unavailable', 'budget_exhausted', 'deadline_exceeded', 'no_progress'].includes(code);
-      const status = code === 'cancelled' ? 'cancelled' : retryable ? 'blocked' : 'failed';
       completion = {
         jobId: this.spec.jobId,
-        status,
+        status: classified.jobStatus,
         stages: this.stages,
         artifacts: [...this.allArtifacts.values()],
         release: null,
@@ -2243,9 +2266,9 @@ export class JobRuntime {
         manifest: null,
         usage: this.usage,
         error: {
-          code,
-          message,
-          retryable,
+          code: classified.code,
+          message: classified.message,
+          retryable: classified.retryable,
         },
       };
     } finally {
