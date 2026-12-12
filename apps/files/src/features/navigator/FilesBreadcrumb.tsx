@@ -58,13 +58,15 @@ export function FilesBreadcrumb({
         <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-supporting sm:gap-1.5">
           <BreadcrumbItem className="hidden sm:inline-flex">
             <BreadcrumbLink asChild className="text-muted-foreground">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => onNavigate(personalRoot)}
-                className="cursor-pointer transition-colors hover:text-foreground"
+                className="h-auto px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
               >
                 文件空间
-              </button>
+              </Button>
             </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="hidden text-muted-foreground/50 sm:block">
@@ -75,13 +77,15 @@ export function FilesBreadcrumb({
               <BreadcrumbItem className="min-w-0">
                 {localFolderPath ? (
                   <BreadcrumbLink asChild className="text-muted-foreground">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="xs"
                       onClick={() => onNavigateLocal()}
-                      className="cursor-pointer truncate transition-colors hover:text-foreground"
+                      className="h-auto max-w-full truncate px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                     >
                       本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
-                    </button>
+                    </Button>
                   </BreadcrumbLink>
                 ) : (
                   <BreadcrumbPage className="truncate font-medium text-foreground">
@@ -107,13 +111,15 @@ export function FilesBreadcrumb({
                           </BreadcrumbPage>
                         ) : (
                           <BreadcrumbLink asChild className="text-muted-foreground">
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="xs"
                               onClick={() => onNavigateLocal(targetPath)}
-                              className="cursor-pointer truncate transition-colors hover:text-foreground"
+                              className="h-auto max-w-full truncate px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                             >
                               {seg}
-                            </button>
+                            </Button>
                           </BreadcrumbLink>
                         )}
                       </BreadcrumbItem>
@@ -139,18 +145,20 @@ export function FilesBreadcrumb({
                       </BreadcrumbPage>
                     ) : (
                       <BreadcrumbLink asChild className="text-muted-foreground">
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           {...(droppable ? dropHandlers({ locationId: section.locationId, parentId: crumb.id }) : {})}
                           onClick={() => {
                             if (section.kind === 'location') {
                               onNavigate({ kind: 'location', locationId: section.locationId, parentId: crumb.id });
                             }
                           }}
-                          className="cursor-pointer truncate transition-colors hover:text-foreground"
+                          className="h-auto max-w-full truncate px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                         >
                           {crumb.name}
-                        </button>
+                        </Button>
                       </BreadcrumbLink>
                     )}
                   </BreadcrumbItem>

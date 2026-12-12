@@ -1,5 +1,5 @@
 import type { StorageLocation } from '@swhi/system-contracts';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
 import { ToneBadge } from '@swhi/system-ui/patterns';
 import { formatBytes } from '../../file-handlers';
 
@@ -81,7 +81,8 @@ export function StorageLocationsDialog({
           <DialogTitle>存储位置</DialogTitle>
           <DialogDescription>容量来自真实存储卷或 NAS，个人 NAS 凭据按用户隔离加密管理。</DialogDescription>
         </DialogHeader>
-        <ul className="max-h-[65vh] divide-y overflow-y-auto">
+        <ScrollArea className="max-h-[65vh]">
+          <ul className="divide-y">
           {locations.map((location) => {
             const badge = statusBadge(location);
             const remote = isRemoteNetworkLocation(location);
@@ -159,7 +160,8 @@ export function StorageLocationsDialog({
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </ScrollArea>
         <Button type="button" variant="outline" className="justify-self-end" onClick={onRefresh}>刷新状态</Button>
       </DialogContent>
     </Dialog>

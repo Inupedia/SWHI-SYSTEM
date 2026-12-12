@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
-import { Button, Input } from '@swhi/system-ui';
+import { Button, Input, ScrollArea } from '@swhi/system-ui';
 import { SelectControl, ToneBadge } from '@swhi/system-ui/patterns/patterns';
 import { Download, Eye, Upload, X } from '@swhi/system-ui/icons';
 import { fetchFileVersions, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
@@ -119,15 +119,17 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
               <li key={tag.name} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-caption">
                 <span style={{ backgroundColor: TAG_COLORS[tag.color].swatch }} className="size-2 rounded-full" />{tag.name}
                 {canTag && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     aria-label={`移除 ${tag.name}`}
                     disabled={busy}
-                    className="text-muted-foreground hover:text-foreground"
+                    className="size-4 p-0 text-muted-foreground hover:text-foreground"
                     onClick={() => void commit(() => updateFileTags(node.id, node.tags.filter((item) => item.name !== tag.name)))}
                   >
                     <X className="size-3" />
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}
@@ -166,21 +168,23 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
             ) : versions.length === 0 ? (
               <p className="text-caption text-muted-foreground">暂无历史版本记录</p>
             ) : (
-              <ul className="max-h-52 divide-y overflow-y-auto">
-                {versions.map((revision) => (
-                  <li key={revision.version} className="space-y-1 py-2">
-                    <div className="text-caption">V{revision.version} · {revision.authorLogin}</div>
-                    <time className="text-caption tabular text-muted-foreground">{new Date(revision.createdAt).toLocaleString('zh-CN')}</time>
-                    <div className="flex flex-wrap gap-1">
-                      <Button type="button" variant="ghost" size="sm" onClick={() => onVersionDownload(revision.version)}>
-                        <Download className="size-3" />下载
-                      </Button>
-                      {revision.version !== node.version && <Button type="button" variant="ghost" size="sm" disabled={busy}
-                        onClick={() => void commit(() => restoreFileVersion(node.id, revision.version))}>恢复为新版本</Button>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <ScrollArea className="max-h-52">
+                <ul className="divide-y">
+                  {versions.map((revision) => (
+                    <li key={revision.version} className="space-y-1 py-2">
+                      <div className="text-caption">V{revision.version} · {revision.authorLogin}</div>
+                      <time className="text-caption tabular text-muted-foreground">{new Date(revision.createdAt).toLocaleString('zh-CN')}</time>
+                      <div className="flex flex-wrap gap-1">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => onVersionDownload(revision.version)}>
+                          <Download className="size-3" />下载
+                        </Button>
+                        {revision.version !== node.version && <Button type="button" variant="ghost" size="sm" disabled={busy}
+                          onClick={() => void commit(() => restoreFileVersion(node.id, revision.version))}>恢复为新版本</Button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </ScrollArea>
             )
           )}
         </section>
