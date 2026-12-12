@@ -18,7 +18,7 @@ import {
   cn,
 } from '@swhi/system-ui';
 import { Empty, ToneBadge } from '@swhi/system-ui/patterns';
-import { toast as sonnerToast } from '@swhi/system-ui/sonner';
+import { notify } from '@swhi/system-ui/lib/feedback';
 import {
   Columns,
   Eye,
@@ -134,7 +134,7 @@ export const App: React.FC = () => {
   const clearPreviewRef = useRef<() => void>(() => {});
 
   const showToast = useCallback((msg: string) => {
-    sonnerToast(msg);
+    notify.info(msg);
   }, []);
 
   const clearNavigationState = useCallback(() => {

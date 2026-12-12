@@ -316,15 +316,17 @@ export function Workbench() {
             </p>
           </div>
           {view === 'pending' && overdueCount > 0 ? (
-            <button
+            <Button
               type="button"
-              className="min-h-8 rounded-lg bg-danger-soft px-3 py-1 text-supporting font-medium text-danger transition-colors hover:bg-danger/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              variant="ghost"
+              size="xs"
+              className="bg-danger-soft text-supporting font-medium text-danger hover:bg-danger/15 hover:text-danger"
               aria-label={`筛选逾期待办，共 ${overdueCount} 项`}
               aria-pressed={period === 'overdue'}
               onClick={() => setPeriod(period === 'overdue' ? '' : 'overdue')}
             >
               {period === 'overdue' ? '取消逾期筛选' : '查看逾期待办'}
-            </button>
+            </Button>
           ) : null}
         </div>
         {focusItem ? (

@@ -223,29 +223,33 @@ export const NotificationCenterPanel: React.FC = () => {
                       </p>
                       <div className="mt-2 flex items-center justify-between gap-2">
                         {n.action ? (
-                          <button
+                          <Button
                             type="button"
+                            variant="link"
+                            size="xs"
                             data-testid={`notification-action-${n.id}`}
                             onClick={() => {
                               if (unread) void workspace.markNotificationRead(n.id, true);
                               workspace.openDeepLink(n.action!.appId, n.action!.route);
                               core.setOverlay('none');
                             }}
-                            className="inline-flex items-center gap-1 text-supporting font-medium text-primary hover:underline"
+                            className="h-auto gap-1 px-0 py-0.5 text-supporting font-medium"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                             {n.action.label}
-                          </button>
+                          </Button>
                         ) : (
                           <span />
                         )}
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           onClick={() => void workspace.markNotificationRead(n.id, unread)}
-                          className="text-supporting text-muted-foreground hover:text-foreground"
+                          className="h-auto px-1.5 py-0.5 text-supporting text-muted-foreground hover:text-foreground"
                         >
                           {unread ? '标为已读' : '标为未读'}
-                        </button>
+                        </Button>
                       </div>
                     </article>
                   );

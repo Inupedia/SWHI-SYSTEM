@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppId, GrantedApp } from '@swhi/system-contracts';
 import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectGrantedApps } from '@swhi/system-core';
-import { AppIcon, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
+import { AppIcon, Button, ScrollArea, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
 import { LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -181,12 +181,18 @@ export const LaunchpadOverlay: React.FC = () => {
               />
             </motion.div>
 
-            <div
-              className="mx-auto mt-10 flex w-full max-w-5xl flex-1 flex-col items-center justify-start overflow-y-auto"
+            <ScrollArea
+              className="mx-auto mt-10 w-full max-w-5xl min-h-0 flex-1"
               onClick={(e) => {
                 if (e.target === e.currentTarget) core.setOverlay('none');
               }}
             >
+              <div
+                className="flex w-full flex-col items-center justify-start"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) core.setOverlay('none');
+                }}
+              >
               {pageItems.length === 0 ? (
                 <motion.div
                   data-testid="launchpad-empty"
@@ -243,7 +249,8 @@ export const LaunchpadOverlay: React.FC = () => {
                   ))}
                 </div>
               )}
-            </div>
+              </div>
+            </ScrollArea>
 
             {searching && totalPages > 1 && (
               <div className="mt-4 flex justify-center gap-2">
@@ -306,18 +313,20 @@ const LaunchpadAppTile: React.FC<{
           {LAUNCHPAD_TRUST_LABEL[manifest.trustMode]}
         </span>
       </motion.button>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-xs"
         aria-label={pinned ? `取消固定 ${manifest.name}` : `固定 ${manifest.name} 到程序坞`}
         title={pinned ? '取消固定到程序坞' : '固定到程序坞'}
         onClick={(event) => {
           event.stopPropagation();
           onTogglePin(manifest.id);
         }}
-        className="absolute right-2 top-1 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
+        className="absolute right-2 top-1 size-6 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
       >
         {pinned ? <PinOff className="size-3" /> : <Pin className="size-3" />}
-      </button>
+      </Button>
     </motion.div>
   );
 };

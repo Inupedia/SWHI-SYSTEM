@@ -4,7 +4,7 @@ import {
   selectActiveAppSpotlightCommands,
   selectGrantedApps,
 } from '@swhi/system-core';
-import { AppIcon, resolveSurfaceOpener } from '@swhi/system-ui';
+import { AppIcon, Button, ScrollArea, resolveSurfaceOpener } from '@swhi/system-ui';
 import {
   ArrowRight,
   Compass,
@@ -435,22 +435,22 @@ export const SpotlightOverlay: React.FC = () => {
               </kbd>
             </div>
 
-            <div
-              ref={listRef}
-              className="max-h-[54vh] overflow-y-auto border-t border-border p-2"
-            >
+            <ScrollArea className="max-h-[54vh] border-t border-border">
+              <div ref={listRef} className="p-2">
               {!query.trim() && recentQueries.length > 0 && (
                 <div className="mb-2 flex flex-wrap items-center gap-1.5 px-2 pt-1">
                   <span className="text-caption text-muted-foreground">最近搜索</span>
                   {recentQueries.map((item) => (
-                    <button
+                    <Button
                       key={item}
                       type="button"
+                      variant="secondary"
+                      size="xs"
                       onClick={() => setQuery(item)}
-                      className="rounded-full bg-secondary px-2 py-0.5 text-caption text-secondary-foreground hover:bg-secondary/80"
+                      className="h-6 rounded-full px-2 py-0.5 text-caption"
                     >
                       {item}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -537,7 +537,8 @@ export const SpotlightOverlay: React.FC = () => {
                   })}
                 </ul>
               )}
-            </div>
+              </div>
+            </ScrollArea>
           </motion.div>
         </motion.div>
       )}

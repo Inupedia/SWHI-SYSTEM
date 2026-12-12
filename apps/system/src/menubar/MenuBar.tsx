@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { selectFocusedWindow } from '@swhi/system-core';
-import { BrandLogo, Popover, PopoverContent, PopoverTrigger } from '@swhi/system-ui';
+import {
+  BrandLogo,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@swhi/system-ui';
 import {
   AlertCircle,
   Bell,
@@ -64,9 +71,7 @@ export const MenuBar: React.FC = () => {
   });
 
   const btnClass =
-    'inline-flex h-full min-w-7 items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/10';
-  const menuItemClass =
-    'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-control hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'inline-flex h-full min-w-7 items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none transition-colors hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   const hideForLaunchpad = activeOverlay === 'launchpad';
 
@@ -87,20 +92,20 @@ export const MenuBar: React.FC = () => {
     >
       {/* Left: System Brand Menu + Active App */}
       <div className="relative flex h-full min-w-0 flex-1 items-center gap-1">
-        <Popover
+        <DropdownMenu
           open={systemMenuOpen}
           onOpenChange={(open) => {
             setSystemMenuOpen(open);
             if (open) setUserMenuOpen(false);
           }}
         >
-          <PopoverTrigger asChild>
+          <DropdownMenuTrigger asChild>
             <button type="button" aria-label="InupediaOS 系统菜单" className={`${btnClass} font-semibold`}>
               <BrandLogo className="size-3.5 shrink-0" />
               <span className="hidden leading-none sm:inline">InupediaOS</span>
             </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={8} className="w-56 p-1.5">
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" sideOffset={8} className="w-56 p-1.5">
             <div className="flex items-center gap-2 px-2.5 py-1.5">
               <BrandLogo className="size-4" />
               <div className="min-w-0">
@@ -108,70 +113,56 @@ export const MenuBar: React.FC = () => {
                 <div className="truncate text-caption text-muted-foreground">by Inupedia · SWHI</div>
               </div>
             </div>
-            <div className="my-1 h-px bg-border" />
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
                 setSystemMenuOpen(false);
                 core.setSettingsOpen(true);
               }}
             >
               <Settings className="size-3.5" />
               <span>系统设置…</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
                 setSystemMenuOpen(false);
                 void workspace.refreshCatalog();
               }}
             >
               <RefreshCw className="size-3.5" />
               <span>刷新授权应用目录</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
                 setSystemMenuOpen(false);
                 core.minimizeAllWindows();
               }}
             >
               <Minimize2 className="size-3.5" />
               <span>显示桌面</span>
-            </button>
-            <div className="my-1 h-px bg-border" />
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
                 setSystemMenuOpen(false);
                 void workspace.lock();
               }}
             >
               <Lock className="size-3.5" />
               <span>锁定屏幕</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemClass} text-destructive hover:bg-destructive hover:text-destructive-foreground`}
-              onClick={() => {
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+              onSelect={() => {
                 setSystemMenuOpen(false);
                 void workspace.logout();
               }}
             >
               <LogOut className="size-3.5" />
               <span>退出登录</span>
-            </button>
-          </PopoverContent>
-        </Popover>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <span
           className="inline-block min-w-0 max-w-[5.5rem] truncate px-2 font-semibold leading-[22px] sm:max-w-[14rem]"
@@ -231,7 +222,7 @@ export const MenuBar: React.FC = () => {
           aria-controls="spotlight-overlay"
           title="全局搜索"
           onClick={() => core.toggleOverlay('spotlight')}
-          className={`${btnClass} ${activeOverlay === 'spotlight' ? 'bg-black/15 dark:bg-white/15' : ''}`}
+          className={`${btnClass} ${activeOverlay === 'spotlight' ? 'bg-foreground/15' : ''}`}
         >
           <Search className="size-3.5" aria-hidden="true" />
         </button>
@@ -244,7 +235,7 @@ export const MenuBar: React.FC = () => {
           title="尚未开放"
           data-testid="menubar-ai-entry"
           onClick={() => core.toggleOverlay('intelligence')}
-          className={`${btnClass} text-muted-foreground ${activeOverlay === 'intelligence' ? 'bg-black/10 dark:bg-white/10' : ''}`}
+          className={`${btnClass} text-muted-foreground ${activeOverlay === 'intelligence' ? 'bg-foreground/10' : ''}`}
         >
           <Sparkles className="size-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">未开放</span>
@@ -258,7 +249,7 @@ export const MenuBar: React.FC = () => {
           title="控制中心"
           data-testid="menubar-control-center"
           onClick={() => core.toggleOverlay('control-center')}
-          className={`${btnClass} ${activeOverlay === 'control-center' ? 'bg-black/15 dark:bg-white/15' : ''}`}
+          className={`${btnClass} ${activeOverlay === 'control-center' ? 'bg-foreground/15' : ''}`}
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
         </button>
@@ -271,13 +262,13 @@ export const MenuBar: React.FC = () => {
           title="通知中心"
           data-testid="menubar-notifications"
           onClick={() => core.toggleOverlay('notifications')}
-          className={`${btnClass} ${activeOverlay === 'notifications' ? 'bg-black/15 dark:bg-white/15' : ''}`}
+          className={`${btnClass} ${activeOverlay === 'notifications' ? 'bg-foreground/15' : ''}`}
         >
           <Bell className="size-3.5" aria-hidden="true" />
           {unreadCount > 0 && (
             <span
               data-testid="menubar-unread-badge"
-              className="flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-caption font-semibold text-white"
+              className="flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-caption font-semibold text-destructive-foreground"
             >
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
@@ -297,63 +288,55 @@ export const MenuBar: React.FC = () => {
           <span className="hidden sm:inline">{timeString}</span>
         </button>
 
-        <Popover
+        <DropdownMenu
           open={userMenuOpen}
           onOpenChange={(open) => {
             setUserMenuOpen(open);
             if (open) setSystemMenuOpen(false);
           }}
         >
-          <PopoverTrigger asChild>
+          <DropdownMenuTrigger asChild>
             <button type="button" aria-label="用户账户菜单" data-testid="menubar-user-menu" className={btnClass}>
               <User className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden max-w-24 truncate leading-none sm:inline">{user?.displayName ?? '未登录'}</span>
             </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" sideOffset={8} className="w-52 p-1.5">
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-52 p-1.5">
             <div className="px-2.5 py-1.5">
               <div className="text-control font-semibold">{user?.displayName}</div>
               <div className="text-caption text-muted-foreground">@{user?.login}</div>
             </div>
-            <div className="my-1 h-px bg-border" />
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
                 setUserMenuOpen(false);
                 core.setSettingsOpen(true);
               }}
             >
               <Settings className="size-3.5" />
               <span>个人偏好设置</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
                 setUserMenuOpen(false);
                 void workspace.lock();
               }}
             >
               <Lock className="size-3.5" />
               <span>锁定屏幕</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemClass} text-destructive hover:bg-destructive hover:text-destructive-foreground`}
-              onClick={() => {
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+              onSelect={() => {
                 setUserMenuOpen(false);
                 void workspace.logout();
               }}
             >
               <LogOut className="size-3.5" />
               <span>退出登录</span>
-            </button>
-          </PopoverContent>
-        </Popover>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );
