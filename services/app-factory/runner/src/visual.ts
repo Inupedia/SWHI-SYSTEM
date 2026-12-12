@@ -39,6 +39,7 @@ export interface VisualReviewOptions {
   signal: AbortSignal;
   /** The host records every provider request in the same live Job budget. */
   onNotification?: RunAgentOptions['onNotification'];
+  onMetrics?: RunAgentOptions['onMetrics'];
   onHarness?: RunAgentOptions['onHarness'];
 }
 
@@ -153,6 +154,7 @@ export async function runVisualReview(
     '',
   ].join('\n'), 'utf8');
   const isolation = {
+    onMetrics: options.onMetrics,
     workspace,
     jobHome: reviewHome,
     rwPaths: [reviewHome, workspace],

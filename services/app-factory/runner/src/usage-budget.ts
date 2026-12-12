@@ -30,7 +30,7 @@ export function readModelUsageDelta(notification: HarnessNotification): ModelUsa
     inputTokens,
     outputTokens,
     totalTokens: explicitTotal || inputTokens + outputTokens +
-      tokenCount(usage?.cacheReadTokens) + tokenCount(usage?.cacheWriteTokens),
+      tokenCount(usage?.cacheReadTokens ?? usage?.cacheRead) + tokenCount(usage?.cacheWriteTokens ?? usage?.cacheWrite),
   };
 }
 

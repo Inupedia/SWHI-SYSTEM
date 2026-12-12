@@ -8,6 +8,8 @@ export interface RunnerConfig {
   modelProvider: string;
   model: string;
   visualModel: string;
+  reasoningModel?: string;
+  softTokens?: number;
   modelBaseUrl?: string;
   artifactRoot: string;
   templateRoot: string;
@@ -33,7 +35,11 @@ export function loadRunnerConfig(): RunnerConfig {
   if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 1_000 || requestTimeoutMs > 900_000) {
     throw new Error('FACTORY_REQUEST_TIMEOUT_MS must be between 1000 and 900000');
   }
+  const softTokens = Number(process.env.FACTORY_DSH_SOFT_TOKENS || 0);
+  if (!Number.isSafeInteger(softTokens) || softTokens < 0) throw new Error('Invalid FACTORY_DSH_SOFT_TOKENS');
   return {
+    reasoningModel: process.env.FACTORY_DSH_REASONING_MODEL?.trim() || undefined,
+    softTokens,
     port: Number(process.env.FACTORY_RUNNER_PORT ?? 3010),
     host: process.env.FACTORY_RUNNER_HOST ?? '0.0.0.0',
     runnerToken: required('FACTORY_RUNNER_TOKEN'),

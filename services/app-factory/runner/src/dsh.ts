@@ -31,6 +31,7 @@ export interface RunAgentOptions {
   requestTimeoutMs?: number;
   signal: AbortSignal;
   onNotification?: (notification: HarnessNotification) => void;
+  onMetrics?: (fields: Record<string, unknown>) => void;
   onHarness?: (harness: DeepSeekHarness | null) => void;
   /** Per-job HOME/TMPDIR and Landlock allowlist. */
   jobHome?: string;
@@ -260,6 +261,8 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
   });
   options.onHarness?.(harness);
 
+  const started = Date.now();
+  let outcome = 'error';
   const notifications: HarnessNotification[] = [];
   let abortReason: string | null = null;
   const abortHandler = () => {
@@ -286,6 +289,7 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
       if (/invalid api key|authentication failed|HTTP (?:401|403)\b/i.test(result.finalResponse)) throw new ProviderAuthError();
       throw new ProviderUnavailableError();
     }
+    outcome = result.finishReason ?? 'completed';
     return {
       sessionId: result.sessionId,
       finalResponse: result.finalResponse,
@@ -306,6 +310,11 @@ async function runWithPatches(options: RunAgentOptions, patches: string[]): Prom
     }
     throw error;
   } finally {
+    options.onMetrics?.({
+      kind: 'turn', model: options.model, elapsedMs: Date.now() - started,
+      outcome: options.signal.aborted ? 'aborted' : outcome,
+      resumed: Boolean(options.sessionId), promptBytes: Buffer.byteLength(JSON.stringify(options.input)),
+    });
     options.signal.removeEventListener('abort', abortHandler);
     options.onHarness?.(null);
     await harness.close().catch(() => {});

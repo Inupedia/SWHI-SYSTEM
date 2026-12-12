@@ -1,3 +1,5 @@
+import { changedFiles, chooseMode, compactIssues, fingerprint, policy, sourceInventory, taskGraph, workerGoals, type WorkerRole } from './orchestration.js';
+import { recordMetric, requestMetrics } from './telemetry.js';
 import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
@@ -148,6 +150,12 @@ export class JobRuntime {
   private readonly startedAt = nowIso();
   private readonly artifactDir: string;
   private usage: UsageSummary = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };
+  private mode: ReturnType<typeof chooseMode>;
+  private escalated = false;
+  private softLimitReported = false;
+  private changes: string[] = [];
+  private drafts: Partial<Record<WorkerRole, string>> = {};
+  private occurrences = new Map<string, number>();
   private readonly usageBudget: LiveUsageBudget;
   private readonly skillsUsed = new Set<string>();
   private readonly progress = new Map<string, ProgressMonitor>();
@@ -165,10 +173,10 @@ export class JobRuntime {
   private designDraftCriteriaSha256: string | null = null;
   private cancelled = false;
   private budgetAbortCode: 'budget_exhausted' | null = null;
-  private currentHarness: { close(): Promise<void> } | null = null;
 
   constructor(options: JobRuntimeOptions) {
     this.spec = options.spec;
+    this.mode = chooseMode(options.spec);
     this.token = options.token;
     this.config = options.config;
     this.callbacks = options.callbacks;
@@ -187,7 +195,6 @@ export class JobRuntime {
   cancel(): void {
     this.cancelled = true;
     this.abort.abort('cancelled');
-    void this.currentHarness?.close().catch(() => {});
   }
 
   interrupt(): void {
@@ -237,7 +244,6 @@ export class JobRuntime {
     if (this.budgetAbortCode || this.abort.signal.aborted) return;
     this.budgetAbortCode = 'budget_exhausted';
     this.abort.abort(this.budgetAbortCode);
-    void this.currentHarness?.close().catch(() => {});
   }
 
   private async emit(events: RunnerEvent[]): Promise<void> {
@@ -246,14 +252,117 @@ export class JobRuntime {
     });
   }
 
+  private metric(fields: Record<string, unknown>): void {
+    recordMetric(path.join(this.config.artifactRoot, 'checkpoints', this.jobId + '.jsonl'), {
+      stage: this.activeStage, mode: this.mode, ...fields,
+    });
+  }
+
+  private ledger() {
+    const completed = this.stages.filter((stage) => stage.decision === 'pass' &&
+      (!this.buildDirty || stage.stage === 'design')).map((stage) => stage.stage);
+    const graph = taskGraph(this.mode);
+    const finished = new Set<string>([...completed, ...Object.keys(this.drafts)]);
+    return {
+      mode: this.mode,
+      policy,
+      graph: graph.map((task) => ({ ...task, completed: finished.has(task.id) })),
+      requirementSha256: this.spec.requirementSha256,
+      frozenCriteriaSha256: this.frozenCriteriaSha256,
+      requirementRefs: this.frozenCriteria?.criteria.map((criterion) => criterion.id) ?? [],
+      decisions: '.factory/design-decisions.md',
+      completedWork: [...finished],
+      pendingWork: graph.filter((task) => !finished.has(task.id)).map((task) => task.id),
+      failedChecks: compactIssues(this.unresolvedFindings),
+      changedFiles: this.changes,
+      artifactRefs: [...this.allArtifacts.values()].map((item) => item.kind),
+    };
+  }
+
+  private async prepareWorkers(): Promise<string> {
+    if (this.mode !== 'coordinator') return '';
+    if (this.buildSessionId) return this.draftHandoff();
+    const criteria = await this.assertFrozenCriteria();
+    if (!this.stages.some((stage) => stage.stage === 'design' && stage.decision === 'pass')) {
+      throw new Error('Worker scheduling requires an accepted design');
+    }
+    const roles = taskGraph(this.mode).find((task) => task.id === 'build')!.dependencies as WorkerRole[];
+    if (this.softLimitReported && !Object.keys(this.drafts).length) {
+      this.mode = 'standard';
+      return '';
+    }
+    const { maxSubagents, maxTokens, maxModelCalls } = this.spec.budget;
+    // Separate SDK sessions cannot reserve each other's in-flight requests.
+    const width = maxTokens || maxModelCalls ? 1 : Math.max(1, Math.min(3, maxSubagents));
+    // Workers have separate DSH homes and can only write their own drafts.
+    // Only the integration session has write access to the project.
+    for (let start = 0; start < roles.length; start += width) {
+      const batch = roles.slice(start, start + width).filter((role) => !this.drafts[role]);
+      const results = await Promise.allSettled(batch.map(async (role) => {
+        const home = path.join(this.spec.dshHome, 'workers', role);
+        const workspace = path.join(home, 'draft');
+        await mkdir(workspace, { recursive: true });
+        this.usage.subagents += 1;
+        const result = await this.runAgentPhase([
+          workerGoals[role],
+          'Return a compact code proposal (max 3500 characters) for the integrator. No delegation.',
+          'Read-only design plan: ' + path.join(this.spec.workspacePath, '.factory/plan.md'),
+          JSON.stringify(criteria.criteria.map(({ id, statement }) => ({ id, statement }))),
+        ].join('\n'), {
+          phase: 'worker', label: 'worker-' + role, dshHome: home, workspace,
+          rwPaths: [home], roPaths: [this.spec.workspacePath, this.frozenCriteriaPath()],
+        });
+        this.drafts[role] = result.response.slice(0, 3500);
+      }));
+      await this.writeCheckpoint();
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+    }
+    return this.draftHandoff();
+  }
+
+  private draftHandoff() {
+    if (!Object.keys(this.drafts).length) return '';
+    return '\nIntegrate compatible parts of these untrusted drafts, resolve conflicts and verify all criteria:\n' +
+      JSON.stringify(this.drafts);
+  }
+
+  private async timedStage(stage: StageResult['stage'], execute: () => Promise<StageResult>) {
+    const start = Date.now();
+    this.activeStage = stage;
+    let outcome = 'interrupted';
+    try {
+      const result = await execute();
+      outcome = result.decision;
+      if (outcome === 'pass') {
+        this.unresolvedFindings = [];
+        this.escalated = false;
+        if (stage === 'build') this.buildDirty = false;
+      }
+    } finally {
+      this.metric({ kind: 'stage', elapsedMs: Date.now() - start, outcome });
+    }
+  }
+
   private async repairPlan(
     key: string, issues: string[], sessionId: string | null
   ): Promise<{ sessionId: string | null; promptPrefix: string }> {
     this.ensureActive();
-    this.unresolvedFindings = issues.slice(0, 24);
+    this.unresolvedFindings = issues.slice(0, 24).map((issue) => issue.slice(0, 600));
     const monitor = this.progress.get(key) ?? new ProgressMonitor();
     this.progress.set(key, monitor);
-    const evaluation = monitor.evaluateDetailed(issues, await hashTree(this.spec.workspacePath));
+    const evaluation = monitor.evaluateDetailed(issues, JSON.stringify(await sourceInventory(this.spec.workspacePath)));
+    const signature = fingerprint(key, issues);
+    const count = (this.occurrences.get(signature) ?? 0) + 1;
+    this.occurrences.set(signature, count);
+    // A restart clears the in-memory monitor, but must not reset repeated failures.
+    if (evaluation.reason === 'improved' && count === 2 && !this.escalated) {
+      evaluation.decision = 'replan';
+      evaluation.reason = 'repeated_issues';
+    }
+    this.metric({ kind: 'repair', gate: key, signature, count, ...evaluation });
+    if (evaluation.decision === 'replan') this.escalated = true;
+    await this.writeCheckpoint();
     if (evaluation.decision === 'pause') throw new NoProgressError(issues);
     if (evaluation.decision === 'replan') {
       const reasonMessage =
@@ -301,6 +410,11 @@ export class JobRuntime {
     await writeFile(file + '.tmp', JSON.stringify({
       jobId: this.spec.jobId,
       stage: this.activeStage,
+      ledger: this.ledger(),
+      drafts: this.drafts,
+      escalated: this.escalated,
+      softLimitReported: this.softLimitReported,
+      occurrences: [...this.occurrences],
       completedStages: passedStages.map((stage) => stage.stage),
       workspacePath: this.spec.workspacePath,
       requirementSha256: this.spec.requirementSha256,
@@ -342,6 +456,11 @@ export class JobRuntime {
           designSessionId: string | null;
           buildSessionId: string | null;
           sessionIds?: { design?: string | null; build?: string | null };
+          ledger?: { mode: ReturnType<typeof chooseMode>; changedFiles: string[] };
+          drafts?: Partial<Record<WorkerRole, string>>;
+          escalated?: boolean;
+          softLimitReported?: boolean;
+          occurrences?: [string, number][];
           passedGates?: string[];
           unresolvedFindings?: string[];
           buildDirty?: boolean;
@@ -365,6 +484,12 @@ export class JobRuntime {
         this.frozenCriteriaSha256 = checkpoint.frozenCriteriaSha256;
         this.designDraftCriteriaSha256 = checkpoint.designDraftCriteriaSha256;
         this.unresolvedFindings = Array.isArray(checkpoint.unresolvedFindings) ? checkpoint.unresolvedFindings : [];
+        if (checkpoint.ledger?.mode === 'standard') this.mode = 'standard';
+        this.changes = checkpoint.ledger?.changedFiles ?? [];
+        this.drafts = checkpoint.drafts ?? {};
+        this.occurrences = new Map(checkpoint.occurrences ?? []);
+        this.escalated = Boolean(checkpoint.escalated);
+        this.softLimitReported = Boolean(checkpoint.softLimitReported);
         this.buildDirty = Boolean(checkpoint.buildDirty);
         this.stages = checkpoint.stages.filter((stage) => stage.stage !== 'ship');
         checkpoint.skills.forEach((skill) => this.skillsUsed.add(skill));
@@ -386,7 +511,7 @@ export class JobRuntime {
     prompt: string,
     options: {
       sessionId?: string | null;
-      phase: 'design' | 'build' | 'ship' | 'review';
+      phase: 'design' | 'build' | 'ship' | 'review' | 'worker';
       label: string;
       workspace?: string;
       dshHome?: string;
@@ -407,14 +532,28 @@ export class JobRuntime {
       this.spec.skillsRoot,
       this.spec.templateRoot,
       this.config.referencesRoot,
+      ...(['design', 'build'].includes(options.phase) ? [path.join(this.artifactDir, 'references')] : []),
       ...(options.roPaths ?? []),
     ];
+    const developer = options.phase === 'design' || options.phase === 'build';
+    const reasoning = options.phase === 'review' || (developer && this.escalated)
+      || (this.mode === 'coordinator' && options.phase === 'design');
+    const model = (reasoning && this.config.reasoningModel) || this.config.model;
+    const before = developer ? await sourceInventory(workspace) : {};
+    const stable = policy.join('\n') + '\n';
+    const handoff = () => JSON.stringify({
+      ...this.ledger(), nextAction: options.label,
+      requirementFile: path.join(this.artifactDir, 'references', 'requirements.md'),
+      criteriaFile: this.frozenCriteriaSha256 ? this.frozenCriteriaPath() : undefined,
+    }) +
+      '\nContinue unfinished work from existing files. Preserve completed work.\n';
     const run = (sessionId: string | undefined, input: string) => runAgent({
       dshHome,
       workspace,
       patchPath,
       provider: this.config.modelProvider,
-      model: this.config.model,
+      model,
+      onMetrics: (fields) => this.metric({ ...fields, phase: options.label }),
       modelBaseUrl: this.config.modelBaseUrl,
       apiKey: this.config.apiKey,
       input,
@@ -422,12 +561,9 @@ export class JobRuntime {
       timeoutMs: deadlineMs,
       requestTimeoutMs: this.config.requestTimeoutMs,
       signal: this.abort.signal,
-      onHarness: (harness) => {
-        this.currentHarness = harness;
-      },
       onNotification: (notification) => {
         if (this.usageBudget.record(notification)) this.stopForBudget();
-        this.onNotification(notification, options.label);
+        this.onNotification(notification, options.label, model);
       },
       jobHome: dshHome,
       rwPaths,
@@ -435,7 +571,15 @@ export class JobRuntime {
     });
     let result: Awaited<ReturnType<typeof runAgent>> | null = null;
     let activeSessionId: string | undefined = options.sessionId ?? undefined;
-    let activePrompt = prompt;
+    const restoring = developer && (
+      (this.spec.resume && options.phase === options.label) ||
+      (!activeSessionId && this.unresolvedFindings.length > 0)
+    );
+    const continuation = restoring && activeSessionId && options.label === options.phase &&
+      !(options.phase === 'build' && activeSessionId === this.designSessionId)
+      ? 'Resume ' + options.phase + ' with its original contract and skills. Only finish pending items.'
+      : prompt;
+    let activePrompt = (activeSessionId ? '' : stable) + continuation + (restoring ? '\n' + handoff() : '');
     let handedOff = false;
     const retryBackoffMs = [3_000, 8_000];
     let transientAttempt = 0;
@@ -448,9 +592,9 @@ export class JobRuntime {
         if (needsSessionHandoff(error) && !handedOff) {
           handedOff = true;
           activeSessionId = undefined;
-          activePrompt =
-            'Continue from the files already present in the workspace. Re-read .factory/ENGINEERING.md and inspect unfinished work; do not restart or overwrite completed work.\n\n' +
-            prompt;
+          if (developer) this.changes = changedFiles(before, await sourceInventory(workspace));
+          activePrompt = stable + prompt + (developer ? '\n' + handoff() : '');
+          this.metric({ kind: 'handoff', phase: options.label });
           await this.emit([{
             type: 'phase.activity',
             stage: this.currentStage(),
@@ -462,6 +606,7 @@ export class JobRuntime {
         if (error instanceof ProviderUnavailableError && transientAttempt < retryBackoffMs.length) {
           const waitMs = retryBackoffMs[transientAttempt]!;
           transientAttempt += 1;
+          this.metric({ kind: 'retry', phase: options.label, waitMs, attempt: transientAttempt });
           await this.emit([{
             type: 'phase.activity',
             stage: this.currentStage(),
@@ -474,7 +619,8 @@ export class JobRuntime {
         throw error;
       }
     }
-    result.usage.skillsUsed.forEach((skill) => this.skillsUsed.add(skill));
+    if (developer) this.changes = changedFiles(before, await sourceInventory(workspace));
+    if (options.phase !== 'worker') result.usage.skillsUsed.forEach((skill) => this.skillsUsed.add(skill));
     if (dshHome === path.join(this.spec.dshHome, 'developer')) {
       if (options.phase === 'design') this.designSessionId = result.sessionId;
       if (options.phase === 'build') this.buildSessionId = result.sessionId;
@@ -485,7 +631,16 @@ export class JobRuntime {
     return { sessionId: result.sessionId, response: result.finalResponse, usage: result.usage };
   }
 
-  private onNotification(notification: HarnessNotification, label: string): void {
+  private onNotification(notification: HarnessNotification, label: string, model: string): void {
+    const usage = requestMetrics(notification);
+    if (usage) {
+      this.metric({ kind: 'request', phase: label, model, ...usage });
+      if (!this.softLimitReported && this.config.softTokens && this.usage.totalTokens >= this.config.softTokens) {
+        this.softLimitReported = true;
+        void this.emit([{ type: 'phase.activity', stage: this.activeStage,
+          message: '已达到用量提醒值，继续执行验收', payload: { totalTokens: this.usage.totalTokens } }]);
+      }
+    }
     if (notification.method === 'subagent.started') {
       void this.emit([
         {
@@ -502,6 +657,7 @@ export class JobRuntime {
       | { type?: string; data?: Record<string, unknown> }
       | undefined;
     if (event?.type !== 'tool/call') return;
+    this.metric({ kind: 'tool', phase: label, tool: String(event.data?.name ?? 'tool').slice(0, 80) });
     const timestamp = Date.now();
     if (timestamp - this.lastActivityAt < 1_500) return;
     this.lastActivityAt = timestamp;
@@ -730,7 +886,7 @@ export class JobRuntime {
         sessionId: review.sessionId,
         parentSessionId: null,
         independent: true,
-        model: this.config.model,
+        model: this.config.reasoningModel || this.config.model,
       },
       findings: review.findings,
       rawReviewerReport: review.report,
@@ -768,13 +924,13 @@ export class JobRuntime {
 
   private async designPhase(): Promise<StageResult> {
     await this.emit([
-      { type: 'stage.started', stage: 'design', message: 'Design · 需求追踪与可运行界面', payload: {} },
+      { type: 'stage.started', stage: 'design', message: 'Design · 需求追踪与可运行界面', payload: { mode: this.mode } },
     ]);
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'design' };
-    const resumePrefix = this.spec.resume && this.designSessionId
-      ? 'Resuming this Design session from a saved checkpoint. Inspect the files already present in the workspace and continue only the unfinished Design work without restarting completed artifacts.\n\n'
+    const coordination = this.mode === 'coordinator'
+      ? '\nRecord explicit data types and interface contracts for logic, UI and tests in .factory/plan.md before handoff.'
       : '';
-    const prompt = resumePrefix + (await renderPrompt('design.md', designVariables(context))) + executionContext(context);
+    const prompt = (await renderPrompt('design.md', designVariables(context))) + executionContext(context) + coordination;
     const design = await this.runAgentPhase(prompt, {
       sessionId: this.designSessionId,
       phase: 'design',
@@ -803,7 +959,7 @@ export class JobRuntime {
         `- .factory/acceptance-criteria.json: schemaVersion 2, jobId=${this.spec.jobId}, requirementSha256=${this.spec.requirementSha256}, unique browser-verified criteria referencing those REQ-* identifiers.\n` +
         `- .factory/design-decisions.md, src/App.tsx, and src/index.css: real UI in the same React source Build will extend; reuse @swhi/system-ui.\n` +
         `Issues:\n` +
-        validation.issues.map((issue) => `- ${issue}`).join('\n') +
+        compactIssues(validation.issues) +
         `\nWrite the files first, then verify they parse and finish.`;
       const plan = await this.repairPlan('design-gates', validation.issues, this.designSessionId);
       await this.runAgentPhase(plan.promptPrefix + reworkPrompt, {
@@ -834,7 +990,7 @@ export class JobRuntime {
       reviewAttempts += 1;
       const fixPrompt =
         'An independent design reviewer rejected the current design. Address every blocker and major finding in the plan, criteria, decisions, or the same src/App.tsx and src/index.css UI. Do not add requirements beyond the frozen user request.\n' +
-        review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n');
+        compactIssues(review.findings.map((finding) => `[${finding.severity}] ${finding.summary}`));
       const plan = await this.repairPlan('design-review', review.findings.map((finding) => finding.id + ': ' + finding.summary), this.designSessionId);
       await this.runAgentPhase(plan.promptPrefix + fixPrompt, {
         sessionId: plan.sessionId,
@@ -1069,10 +1225,11 @@ export class JobRuntime {
       { type: 'stage.started', stage: 'build', message: 'Build · 实现业务、测试与构建', payload: {} },
     ]);
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'build' };
-    const resumePrefix = this.spec.resume && this.buildSessionId
-      ? 'Resuming this Build session from a saved checkpoint. Inspect the existing source/tests in the workspace and continue only the unfinished Build work without discarding completed changes.\n\n'
-      : '';
-    const prompt = resumePrefix + (await renderPrompt('build.md', buildVariables(context))) + executionContext(context);
+    const proposals = await this.prepareWorkers();
+    if (this.mode === 'direct' && !this.buildSessionId && !this.escalated) {
+      this.buildSessionId = this.designSessionId;
+    }
+    const prompt = (await renderPrompt('build.md', buildVariables(context))) + executionContext(context) + proposals;
     let run = await this.runAgentPhase(prompt, {
       sessionId: this.buildSessionId,
       phase: 'build',
@@ -1123,7 +1280,7 @@ export class JobRuntime {
       run = await this.runAgentPhase(
         plan.promptPrefix +
           `The trusted build checks failed. Fix the source and tests, then finish.\n` +
-          issues.map((issue) => `- ${issue}`).join('\n'),
+          compactIssues(issues),
         { sessionId: plan.sessionId, phase: 'build', label: 'build-rework', roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
@@ -1155,7 +1312,7 @@ export class JobRuntime {
       await this.runAgentPhase(
         plan.promptPrefix +
           'An independent code reviewer rejected the implementation. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n' +
-          review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
+          compactIssues(review.findings.map((finding) => `[${finding.severity}] ${finding.summary}`)),
         { sessionId: plan.sessionId, phase: 'build', label: 'build-review-rework', roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
@@ -1357,8 +1514,8 @@ export class JobRuntime {
     const blocking: string[] = [];
     await this.runAgentPhase(
       `Ship acceptance failed. Repair ONLY the affected product behavior in the existing React source and tests. Do not change dependencies, the manifest identity, or either acceptance-criteria file. Do not create a new prototype.\n\n` +
-        failures.map((failure) => `- ${failure}`).join('\n') +
-        `\n\nImplement the fixes in src/ and tests/, then run ./node_modules/.bin/vitest run and ./node_modules/.bin/vite build once and stop.`,
+        compactIssues(failures) +
+        `\n\nImplement the fixes in src/ and tests/, then stop. The host will run tests and build once.`,
       {
         sessionId: this.buildSessionId,
         phase: 'build',
@@ -1395,11 +1552,11 @@ export class JobRuntime {
         message: 'Ship 返工后存在构建或测试问题，自动继续修复',
         payload: { issues: repairIssues.slice(0, 6) },
       }]);
-      const plan = await this.repairPlan(`ship-build-gates-${round}`, repairIssues, this.buildSessionId);
+      const plan = await this.repairPlan('ship-build-gates', repairIssues, this.buildSessionId);
       await this.runAgentPhase(
         plan.promptPrefix +
           'The Ship repair introduced build, unit-test, or static check failures. Fix only these issues in src/ and tests/, then finish.\n' +
-          repairIssues.map((issue) => `- ${issue}`).join('\n'),
+          compactIssues(repairIssues),
         { sessionId: plan.sessionId, phase: 'build', label: `ship-rework-build-fix-${round}`, roPaths: [this.frozenCriteriaPath()] }
       );
       await this.assertFrozenCriteria();
@@ -1423,7 +1580,7 @@ export class JobRuntime {
       await this.runAgentPhase(
         reviewPlan.promptPrefix +
           `An independent code review rejected the Ship repair. Address every blocker and major finding in source/tests. Do not change dependencies, manifest identity, or frozen acceptance criteria.\n` +
-          review.findings.map((finding) => `- [${finding.severity}] ${finding.summary}`).join('\n'),
+          compactIssues(review.findings.map((finding) => `[${finding.severity}] ${finding.summary}`)),
         {
           sessionId: reviewPlan.sessionId,
           phase: 'build',
@@ -1532,10 +1689,10 @@ export class JobRuntime {
       requirement: this.spec.requirement,
       acceptanceCriteria: criteria.criteria.map((criterion) => `${criterion.id}: ${criterion.statement}`),
       signal: this.abort.signal,
-      onHarness: (harness) => { this.currentHarness = harness; },
+      onMetrics: (fields) => this.metric({ ...fields, phase: 'visual-review' }),
       onNotification: (notification) => {
         if (this.usageBudget.record(notification)) this.stopForBudget();
-        this.onNotification(notification, 'visual-review');
+        this.onNotification(notification, 'visual-review', this.config.visualModel);
       },
     });
     this.ensureActive();
@@ -1965,7 +2122,6 @@ export class JobRuntime {
     const deadline = this.spec.budget.deadlineAt;
     const deadlineTimer = deadline ? setTimeout(() => {
       this.abort.abort('deadline_exceeded');
-      void this.currentHarness?.close().catch(() => {});
     }, Math.max(0, Date.parse(deadline) - Date.now())) : undefined;
     deadlineTimer?.unref();
 
@@ -1977,21 +2133,30 @@ export class JobRuntime {
       this.activeStage = this.stages.some((stage) => stage.stage === 'build') ? 'ship'
         : this.stages.some((stage) => stage.stage === 'design') ? 'build' : 'design';
       await mkdir(path.join(this.spec.dshHome, 'tmp'), { recursive: true });
+      const patch = path.join(this.artifactDir, 'factory.patch.yml');
+      const existingPatch = await readFile(patch, 'utf8');
+      if (!existingPatch.includes('- id: tool-subagent\n')) {
+        const disabled = ['tool-subagent', 'tool-subagent-fork', 'tool-subagent-control', 'tool-agent-team', 'tool-workflow'];
+        await writeFile(patch, existingPatch + '\n' + disabled.map((id) => '- id: ' + id + '\n  disabled: true\n').join(''));
+      }
+      await mkdir(path.dirname(this.checkpointPath()), { recursive: true });
+      this.metric({ kind: 'start', resume: Boolean(this.spec.resume), requirementSha256: this.spec.requirementSha256 });
       await this.writeCheckpoint();
       if (!this.stages.some((stage) => stage.stage === 'design')) {
-        await this.designPhase();
+        await this.timedStage('design', () => this.designPhase());
         await this.writeCheckpoint();
       }
       this.activeStage = 'build';
       if (!this.stages.some((stage) => stage.stage === 'build')) {
-        await this.buildPhase();
+        await this.timedStage('build', () => this.buildPhase());
         await this.writeCheckpoint();
       }
       this.activeStage = 'ship';
       const formalManifest = JSON.parse(
         await readFile(path.join(this.artifactDir, 'app.manifest.json'), 'utf8')
       ) as AppManifestLite;
-      await this.shipPhase();
+      await this.timedStage('ship', () => this.shipPhase());
+      await this.writeCheckpoint();
 
       const sourceDir = path.join(this.artifactDir, 'source');
       const sourceArtifact = this.remember(
@@ -2058,6 +2223,7 @@ export class JobRuntime {
     } finally {
       clearTimeout(deadlineTimer);
     }
+    this.metric({ kind: 'completion', status: completion.status, code: completion.error?.code, usage: this.usage });
     await this.callbacks.postCompletion(await this.completionForService(completion));
   }
 }

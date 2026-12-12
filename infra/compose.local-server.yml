@@ -409,6 +409,8 @@ services:
       # platform/internal/gateway secret is injected into this container.
       FACTORY_CALLBACK_BASE_URL: http://factory-api:${FACTORY_API_PORT:-3004}
       FACTORY_RUNNER_MAX_PARALLEL: ${FACTORY_RUNNER_MAX_PARALLEL:-1}
+      FACTORY_DSH_REASONING_MODEL: ${FACTORY_DSH_REASONING_MODEL:-}
+      FACTORY_DSH_SOFT_TOKENS: ${FACTORY_DSH_SOFT_TOKENS:-0}
       FACTORY_REQUEST_TIMEOUT_MS: ${FACTORY_REQUEST_TIMEOUT_MS:-360000}
       FACTORY_RUNNER_HEADLESS: 'true'
       HOME: /data/app-factory/home

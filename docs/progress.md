@@ -4,6 +4,10 @@
 > **最后更新**：2026-12-12
 > **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）与 Phase 3.2（平台级 Theme System 重构 T01–T07）已交付并同步上线 Local Server。
 
+## AF-S14 · DSH Runner
+
+本地已更新分级调度、会话交接与用量记录。Runner 50 项测试通过，真实模型对照尚未运行。全仓检查的失败与阻塞项见[验证记录](sprints/AF-S14-validation.md)，对照方法见[计划](sprints/AF-S14-plan.md)。
+
 ## 阶段总览
 
 | Sprint | 名称 | 状态 | 计划文档 | 验收文档 | 核心结果 |

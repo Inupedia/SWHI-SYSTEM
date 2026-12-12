@@ -1,3 +1,5 @@
+import { normalizeIssue } from './orchestration.js';
+
 export class NoProgressError extends Error {
   constructor(issues: string[]) {
     super(('连续返工后验收证据未改善。仍待修复：' + issues.slice(0, 3).join('；')).slice(0, 600));
@@ -33,7 +35,7 @@ export class ProgressMonitor {
   private replanned = false;
 
   evaluateDetailed(issues: string[], workspace: string): ProgressEvaluation {
-    const unique = [...new Set(issues.map((issue) => issue.trim().replace(/\s+/g, ' ')).filter(Boolean))].sort();
+    const unique = [...new Set(issues.map(normalizeIssue).filter(Boolean))].sort();
     const signature = JSON.stringify(unique);
     const repeatedIssues = signature === this.lastSignature;
     const workspaceChanged = this.lastWorkspace === '' || workspace !== this.lastWorkspace;
