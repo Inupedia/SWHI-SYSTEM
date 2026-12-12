@@ -197,7 +197,7 @@ export interface PreparedWorkspace {
  * at the workspace copy so the trusted build/test sandbox and the agent both
  * execute workspace-owned binaries.
  */
-async function repointBinSymlinks(
+async function repointWorkspaceSymlinks(
   binDir: string,
   modulesDir: string,
   templateModules: string
@@ -215,8 +215,8 @@ async function repointBinSymlinks(
     if (!absolute.startsWith(templatePrefix)) continue;
     const relative = path.relative(templateModules, absolute);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue;
-    await unlink(link).catch(() => {});
-    await symlink(path.join('..', relative), link).catch(() => {});
+    await unlink(link);
+    await symlink(path.relative(binDir, path.join(modulesDir, relative)), link);
   }
 }
 
@@ -266,10 +266,16 @@ export async function prepareWorkspace(
       force: true,
     });
   }
-  await repointBinSymlinks(
+  await repointWorkspaceSymlinks(
     path.join(workspace, 'node_modules/.bin'),
     path.join(workspace, 'node_modules'),
     templateModules
+  );
+  // The trusted build can only read the job's own copy of vendored packages.
+  await repointWorkspaceSymlinks(
+    path.join(workspace, 'node_modules/@swhi'),
+    path.join(workspace, 'vendor'),
+    templateVendor
   );
   // Unit tests are owned by the trusted Runner (direct Node invocation).
   // Removing the agent-facing .bin entry prevents an unsandboxed worker pool
