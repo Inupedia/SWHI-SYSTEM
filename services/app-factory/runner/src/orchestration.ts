@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { RunnerJobSpec } from './types.js';
 import { createReadStream } from 'node:fs';
+import { z } from 'zod';
+import type { RunnerJobSpec } from './types.js';
 import { createDefaultTaskGraph, WORKER_OWNED_PATHS } from './orchestration/task-graph.js';
 
 export type ExecutionMode = 'direct' | 'standard' | 'coordinator';
@@ -10,22 +11,47 @@ export type ExecutionMode = 'direct' | 'standard' | 'coordinator';
 export interface ChooseModeOptions {
   /** Coordinator multi-worker mode is opt-in until benchmarked. Default: false. */
   coordinatorEnabled?: boolean;
+  /** Admin/benchmark-only flag enabling forcedExecutionMode. Default: false. */
+  benchmarkMode?: boolean;
+  /** Forced execution mode (honored ONLY when benchmarkMode === true). */
+  forcedExecutionMode?: ExecutionMode;
 }
 
-export interface DesignComplexityAssessment {
-  moduleCount: number;
-  hasPersistence?: boolean;
-  hasExternalDeps?: boolean;
-  highCoupling?: boolean;
-  algorithmComplexity?: 'low' | 'medium' | 'high';
-  parallelizable?: boolean;
-  recommendedMode?: ExecutionMode;
+export const DesignComplexityAssessmentSchema = z.object({
+  moduleCount: z.number().int().min(1).max(100),
+  hasPersistence: z.boolean().optional().default(false),
+  hasExternalDeps: z.boolean().optional().default(false),
+  highCoupling: z.boolean().optional().default(false),
+  algorithmComplexity: z.enum(['low', 'medium', 'high']).optional().default('medium'),
+  parallelizable: z.boolean().optional().default(false),
+  recommendedMode: z.enum(['direct', 'standard', 'coordinator']).optional(),
+  rationale: z.string().max(1000).optional(),
+});
+
+export type DesignComplexityAssessment = z.input<typeof DesignComplexityAssessmentSchema>;
+export type ParsedDesignComplexityAssessment = z.output<typeof DesignComplexityAssessmentSchema>;
+
+/**
+ * Validates raw `.factory/complexity.json` produced by the Design Agent.
+ * Returns null if the input is missing or violates the schema so invalid
+ * agent output never corrupts host-side routing.
+ */
+export function parseDesignComplexity(raw: unknown): ParsedDesignComplexityAssessment | null {
+  const parsed = DesignComplexityAssessmentSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 export function chooseMode(
   spec: Pick<RunnerJobSpec, 'requirement' | 'feedback' | 'budget'>,
   options?: ChooseModeOptions
 ): ExecutionMode {
+  if (options?.benchmarkMode && options.forcedExecutionMode) {
+    if (options.forcedExecutionMode === 'coordinator' && (spec.budget?.maxSubagents ?? 0) <= 0) {
+      return 'standard';
+    }
+    return options.forcedExecutionMode;
+  }
+
   const intent = [spec.requirement, spec.feedback ?? ''].join(' ');
   const allowCoordinator = Boolean(options?.coordinatorEnabled) && (spec.budget?.maxSubagents ?? 0) > 0;
   if (
@@ -54,23 +80,30 @@ export function refineModeFromDesign(
   assessment: DesignComplexityAssessment | null | undefined,
   options?: ChooseModeOptions & { maxSubagents?: number }
 ): ExecutionMode {
-  if (!assessment) return currentMode;
+  if (options?.benchmarkMode && options.forcedExecutionMode) {
+    if (options.forcedExecutionMode === 'coordinator' && (options.maxSubagents ?? 0) <= 0) {
+      return 'standard';
+    }
+    return options.forcedExecutionMode;
+  }
+  const validated = parseDesignComplexity(assessment);
+  if (!validated) return currentMode;
   const allowCoordinator = Boolean(options?.coordinatorEnabled) && (options?.maxSubagents ?? 0) > 0;
 
   if (
-    assessment.moduleCount <= 1 &&
-    !assessment.hasPersistence &&
-    !assessment.hasExternalDeps &&
-    assessment.algorithmComplexity === 'low'
+    validated.moduleCount <= 1 &&
+    !validated.hasPersistence &&
+    !validated.hasExternalDeps &&
+    validated.algorithmComplexity === 'low'
   ) {
     return 'direct';
   }
 
   if (
     allowCoordinator &&
-    assessment.parallelizable &&
-    !assessment.highCoupling &&
-    assessment.moduleCount >= 3
+    validated.parallelizable &&
+    !validated.highCoupling &&
+    validated.moduleCount >= 3
   ) {
     return 'coordinator';
   }

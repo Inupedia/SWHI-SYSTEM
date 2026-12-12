@@ -1,4 +1,7 @@
+import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type { UsageSummary } from '../types.js';
+
+export type ModelUsageDelta = Pick<UsageSummary, 'modelCalls' | 'inputTokens' | 'outputTokens' | 'totalTokens'>;
 
 export interface ApprovedAdditionalBudget {
   modelCalls: number;
@@ -23,6 +26,40 @@ export interface ResourceBudgetSnapshot {
     maxSubagents: number;
   };
   approvedAdditionalBudget: ApprovedAdditionalBudget;
+}
+
+function tokenCount(value: unknown): number {
+  const count = Number(value ?? 0);
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+export function readModelUsageDelta(notification: HarnessNotification): ModelUsageDelta | null {
+  if (notification.method !== 'session.event') return null;
+  const event = notification.params.event as
+    | { type?: unknown; data?: Record<string, unknown> }
+    | undefined;
+  if (!event || (event.type !== 'assistant/message' && event.type !== 'assistant/attempt')) {
+    return null;
+  }
+
+  const data = event.data ?? {};
+  const message = data.message as { usage?: Record<string, unknown> } | undefined;
+  const usage = (data.usage ?? message?.usage) as Record<string, unknown> | undefined;
+  const inputTokens = tokenCount(usage?.inputTokens);
+  const outputTokens = tokenCount(usage?.outputTokens);
+  const explicitTotal = tokenCount(usage?.totalTokens);
+  return {
+    // A settled attempt counts even when it emitted no surface message or token accounting.
+    modelCalls: 1,
+    inputTokens,
+    outputTokens,
+    totalTokens:
+      explicitTotal ||
+      inputTokens +
+        outputTokens +
+        tokenCount(usage?.cacheReadTokens ?? usage?.cacheRead) +
+        tokenCount(usage?.cacheWriteTokens ?? usage?.cacheWrite),
+  };
 }
 
 export function emptyUsage(): UsageSummary {
@@ -89,8 +126,9 @@ export function computeRemainingBudget(
 }
 
 /**
- * Separates cumulative lifetime usage across resumes from per-attempt usage,
- * while tracking soft limits, hard limits and explicitly approved top-ups.
+ * Single authoritative budget engine unifying live notification accounting,
+ * in-flight safety margins, soft limits, lifetime hard limits, per-attempt usage,
+ * and explicitly approved additional budget.
  */
 export class ResourceBudget {
   readonly lifetimeUsage: UsageSummary;
@@ -98,6 +136,11 @@ export class ResourceBudget {
   readonly softLimit: number;
   readonly hardLimit: { maxModelCalls: number; maxTokens: number; maxSubagents: number };
   readonly approvedAdditionalBudget: ApprovedAdditionalBudget;
+
+  private maxObservedCallTokens = 0;
+  private readonly activeSubagents = new Set<string>();
+  private readonly knownSubagents = new Set<string>();
+  private anonymousSubagentId = 0;
 
   constructor(
     lifetimeUsage: UsageSummary,
@@ -118,16 +161,86 @@ export class ResourceBudget {
     };
   }
 
+  get effectiveMaxTokens(): number {
+    return this.hardLimit.maxTokens > 0
+      ? this.hardLimit.maxTokens + this.approvedAdditionalBudget.tokens
+      : 0;
+  }
+
+  get effectiveMaxModelCalls(): number {
+    return this.hardLimit.maxModelCalls > 0
+      ? this.hardLimit.maxModelCalls + this.approvedAdditionalBudget.modelCalls
+      : 0;
+  }
+
+  get tokenSafeLimit(): number {
+    const maxTokens = this.effectiveMaxTokens;
+    if (maxTokens === 0) return Infinity;
+    const tokenReserve = Math.min(
+      Math.floor(maxTokens * 0.1),
+      this.maxObservedCallTokens * (1 + this.activeSubagents.size)
+    );
+    return Math.max(1, maxTokens - tokenReserve);
+  }
+
+  get exhaustionReason(): 'model_calls' | 'tokens' | 'subagents' | null {
+    if (this.activeSubagents.size > this.hardLimit.maxSubagents) return 'subagents';
+    if (this.lifetimeUsage.totalTokens >= this.tokenSafeLimit) return 'tokens';
+    const maxCalls = this.effectiveMaxModelCalls;
+    const safeModelCallLimit = Math.max(1, maxCalls - this.activeSubagents.size);
+    if (maxCalls > 0 && this.lifetimeUsage.modelCalls >= safeModelCallLimit) return 'model_calls';
+    return null;
+  }
+
+  get exhausted(): boolean {
+    return this.exhaustionReason !== null;
+  }
+
+  get softLimitReached(): boolean {
+    return this.softLimit > 0 && this.lifetimeUsage.totalTokens >= this.softLimit;
+  }
+
+  record(notification: HarnessNotification): boolean {
+    if (notification.method === 'subagent.finished') {
+      const childId = notification.params.childSessionId;
+      if (typeof childId === 'string') this.activeSubagents.delete(childId);
+      return this.exhausted;
+    }
+    if (notification.method === 'subagent.started') {
+      const childId =
+        typeof notification.params.childSessionId === 'string'
+          ? notification.params.childSessionId
+          : `anonymous-${++this.anonymousSubagentId}`;
+      this.activeSubagents.add(childId);
+      if (!this.knownSubagents.has(childId)) {
+        this.knownSubagents.add(childId);
+        this.lifetimeUsage.subagents += 1;
+        this.attemptUsage.subagents += 1;
+      }
+      return this.exhausted;
+    }
+
+    const delta = readModelUsageDelta(notification);
+    if (!delta) return false;
+
+    this.lifetimeUsage.modelCalls += delta.modelCalls;
+    this.lifetimeUsage.inputTokens += delta.inputTokens;
+    this.lifetimeUsage.outputTokens += delta.outputTokens;
+    this.lifetimeUsage.totalTokens += delta.totalTokens;
+    this.attemptUsage.modelCalls += delta.modelCalls;
+    this.attemptUsage.inputTokens += delta.inputTokens;
+    this.attemptUsage.outputTokens += delta.outputTokens;
+    this.attemptUsage.totalTokens += delta.totalTokens;
+    this.maxObservedCallTokens = Math.max(this.maxObservedCallTokens, delta.totalTokens);
+    return this.exhausted;
+  }
+
   recordAttemptDelta(delta: Partial<UsageSummary>): void {
     if (delta.modelCalls) this.attemptUsage.modelCalls += delta.modelCalls;
     if (delta.inputTokens) this.attemptUsage.inputTokens += delta.inputTokens;
     if (delta.outputTokens) this.attemptUsage.outputTokens += delta.outputTokens;
     if (delta.totalTokens) this.attemptUsage.totalTokens += delta.totalTokens;
     if (delta.subagents) this.attemptUsage.subagents += delta.subagents;
-  }
-
-  get softLimitReached(): boolean {
-    return this.softLimit > 0 && this.lifetimeUsage.totalTokens >= this.softLimit;
   }
 
   remaining() {

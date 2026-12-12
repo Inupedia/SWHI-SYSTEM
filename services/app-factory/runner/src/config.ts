@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { FactoryModelPolicy } from './runtime/model-router.js';
+import type { ExecutionMode } from './orchestration.js';
 
 export interface RunnerConfig {
   port: number;
@@ -11,6 +12,12 @@ export interface RunnerConfig {
   visualModel: string;
   reasoningModel?: string;
   coordinatorEnabled?: boolean;
+  /** Admin-only flag permitting explicit cross-provider resume migration. Default: false. */
+  allowProviderMigration?: boolean;
+  /** Admin/benchmark-only flag permitting forcedExecutionMode. Default: false. */
+  benchmarkMode?: boolean;
+  /** Forced execution mode when benchmarkMode is enabled. */
+  forcedExecutionMode?: ExecutionMode;
   softTokens?: number;
   modelBaseUrl?: string;
   modelPolicy?: FactoryModelPolicy;
@@ -33,6 +40,16 @@ function required(name: string): string {
   return value;
 }
 
+function parseForcedExecutionMode(raw: string | undefined, benchmarkMode: boolean): ExecutionMode | undefined {
+  if (!benchmarkMode) return undefined;
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed === 'direct' || trimmed === 'standard' || trimmed === 'coordinator') {
+    return trimmed;
+  }
+  throw new Error(`Invalid FACTORY_DSH_FORCED_MODE: ${trimmed} (expected direct | standard | coordinator)`);
+}
+
 export function loadRunnerConfig(): RunnerConfig {
   const requestTimeoutMs = Number(process.env.FACTORY_REQUEST_TIMEOUT_MS ?? 360_000);
   if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 1_000 || requestTimeoutMs > 900_000) {
@@ -40,9 +57,13 @@ export function loadRunnerConfig(): RunnerConfig {
   }
   const softTokens = Number(process.env.FACTORY_DSH_SOFT_TOKENS || 0);
   if (!Number.isSafeInteger(softTokens) || softTokens < 0) throw new Error('Invalid FACTORY_DSH_SOFT_TOKENS');
+  const benchmarkMode = process.env.FACTORY_BENCHMARK_MODE === 'true';
   return {
     reasoningModel: process.env.FACTORY_DSH_REASONING_MODEL?.trim() || undefined,
     coordinatorEnabled: process.env.FACTORY_DSH_COORDINATOR_ENABLED === 'true',
+    allowProviderMigration: process.env.FACTORY_ALLOW_PROVIDER_MIGRATION === 'true',
+    benchmarkMode,
+    forcedExecutionMode: parseForcedExecutionMode(process.env.FACTORY_DSH_FORCED_MODE, benchmarkMode),
     softTokens,
     port: Number(process.env.FACTORY_RUNNER_PORT ?? 3010),
     host: process.env.FACTORY_RUNNER_HOST ?? '0.0.0.0',

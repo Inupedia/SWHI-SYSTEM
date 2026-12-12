@@ -45,6 +45,17 @@ export interface IncomingModelConnection {
   apiKey: string;
 }
 
+export type PolicyMigrationAction = 'allow' | 'reset_sessions' | 'block_provider_migration';
+
+export interface PolicyValidationResult {
+  compatible: boolean;
+  action: PolicyMigrationAction;
+  warnings: string[];
+  providerChanged: boolean;
+  modelChanged: boolean;
+  capabilitiesMissing: boolean;
+}
+
 function freezeRoute(route: ModelRoute): FrozenModelRouteSnapshot {
   return {
     connectionId: route.connectionId,
@@ -168,19 +179,57 @@ export class ModelRouter {
     };
   }
 
-  validateAgainstFrozen(frozen: FrozenModelPolicySnapshot): { compatible: boolean; warnings: string[] } {
+  /**
+   * Validates the active policy against a frozen checkpoint policy across
+   * connectionId, provider, baseUrl, model, and required capabilities.
+   *
+   * - API key rotation on the same connection & model -> 'allow'
+   * - Same provider/connection with a different model -> 'reset_sessions'
+   * - Provider/baseUrl/connectionId change or missing capability -> 'block_provider_migration'
+   */
+  validateAgainstFrozen(frozen: FrozenModelPolicySnapshot): PolicyValidationResult {
     const warnings: string[] = [];
     const current = this.snapshot();
+    let providerChanged = false;
+    let modelChanged = false;
+    let capabilitiesMissing = false;
+
     for (const role of ['coordinator', 'developer', 'reviewer', 'visual'] as const) {
       const prev = frozen[role];
       const next = current[role];
       if (!prev) continue;
-      if (prev.provider !== next.provider || prev.baseUrl !== next.baseUrl) {
+
+      if (prev.provider !== next.provider || prev.baseUrl !== next.baseUrl || prev.connectionId !== next.connectionId) {
+        providerChanged = true;
         warnings.push(
-          `角色 ${role} 的模型连接已变更（原 ${prev.provider}/${prev.baseUrl ?? 'default'}，现 ${next.provider}/${next.baseUrl ?? 'default'}）`
+          `角色 ${role} 的模型连接已变更（原 ${prev.connectionId}/${prev.provider}/${prev.baseUrl ?? 'default'}，现 ${next.connectionId}/${next.provider}/${next.baseUrl ?? 'default'}）`
         );
       }
+      if (prev.model !== next.model) {
+        modelChanged = true;
+        warnings.push(`角色 ${role} 的模型已变更（原 ${prev.model}，现 ${next.model}）`);
+      }
+      const missingCaps = prev.capabilities.filter((cap) => !next.capabilities.includes(cap));
+      if (missingCaps.length > 0) {
+        capabilitiesMissing = true;
+        warnings.push(`角色 ${role} 缺少必需能力：${missingCaps.join(', ')}`);
+      }
     }
-    return { compatible: warnings.length === 0, warnings };
+
+    const action: PolicyMigrationAction =
+      providerChanged || capabilitiesMissing
+        ? 'block_provider_migration'
+        : modelChanged
+          ? 'reset_sessions'
+          : 'allow';
+
+    return {
+      compatible: action === 'allow',
+      action,
+      warnings,
+      providerChanged,
+      modelChanged,
+      capabilitiesMissing,
+    };
   }
 }
