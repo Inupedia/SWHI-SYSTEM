@@ -54,6 +54,8 @@ export const RunnerJobSpecSchema = z.object({
   previewOrigin: AppOriginSchema,
   budget: JobBudgetSchema,
   resume: z.boolean().optional(),
+  leaseEpoch: z.number().int().min(0).optional(),
+  allowProviderMigration: z.boolean().optional(),
   previousUsage: JobUsageSchema.optional(),
   /** sha256 of the immutable requirement text and template snapshot. */
   requirementSha256: Sha256Schema,

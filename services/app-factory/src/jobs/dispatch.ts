@@ -91,6 +91,8 @@ export async function buildRunnerSpec(
     previewOrigin,
     budget: job.budget,
     resume: job.lease_epoch > 0,
+    leaseEpoch: job.lease_epoch,
+    allowProviderMigration: Boolean((job.budget as { allowProviderMigration?: boolean } | null)?.allowProviderMigration),
     previousUsage: JobUsageSchema.safeParse(job.usage).data,
     requirementSha256: sha256Text(job.requirement),
     templateSha256,

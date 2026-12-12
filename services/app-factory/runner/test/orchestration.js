@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm, mkdir, writeFile, readFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { JobRuntime } from '../dist/job.js';
 import {
@@ -415,12 +416,16 @@ test('deterministic verifyAndRenderShipEvidence rejects empty {} files and passe
       })
     );
   }
+  await mkdir(path.join(root, 'screenshots'), { recursive: true });
+  const shotBytes = Buffer.from('fake-png-light-fixture');
+  await writeFile(path.join(root, 'screenshots/light.png'), shotBytes);
+  const shotSha = createHash('sha256').update(shotBytes).digest('hex');
   await writeFile(
     path.join(root, 'visual-report.json'),
     JSON.stringify({
       verdict: 'pass',
       reviewer: { skillLoaded: true, viewedScreenshots: ['shot-light'] },
-      screenshots: [{ id: 'shot-light', relativePath: 'screenshots/light.png', sha256: 'e'.repeat(64) }],
+      screenshots: [{ id: 'shot-light', relativePath: 'screenshots/light.png', sha256: shotSha }],
       findings: [],
     })
   );

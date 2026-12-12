@@ -36,20 +36,25 @@ export interface WorkerArtifactBundle {
   producedAt: string;
 }
 
-export interface IntegrationReceipt {
-  taskId: string;
-  role: string;
-  inputArtifactSha256: string;
-  appliedFiles: string[];
-  workspaceSha256: string;
-  appliedAt: string;
-}
-
 export interface IntegrationConflict {
   relativePath: string;
   roles: string[];
   frozenPaths: Record<string, string>;
   existingInMain: boolean;
+}
+
+export type IntegrationReceiptStatus = 'applied' | 'partially_applied' | 'conflicted' | 'resolved';
+
+export interface IntegrationReceipt {
+  taskId: string;
+  role: string;
+  inputArtifactSha256: string;
+  status: IntegrationReceiptStatus;
+  appliedFiles: string[];
+  unresolvedConflicts: IntegrationConflict[];
+  resolvedConflicts: string[];
+  workspaceSha256: string;
+  appliedAt: string;
 }
 
 export interface IntegrationResult {
@@ -93,6 +98,32 @@ function computeBundleDigest(role: string, files: WorkerProducedFile[]): string 
     hash.update(`:${file.relativePath}:${file.sha256}:${file.size}`);
   }
   return hash.digest('hex');
+}
+
+function mergeConflicts(
+  primary: IntegrationConflict[],
+  carried: IntegrationConflict[]
+): IntegrationConflict[] {
+  const byPath = new Map<string, IntegrationConflict>();
+  for (const conflict of [...carried, ...primary]) {
+    const existing = byPath.get(conflict.relativePath);
+    if (!existing) {
+      byPath.set(conflict.relativePath, {
+        relativePath: conflict.relativePath,
+        roles: [...conflict.roles].sort(),
+        frozenPaths: { ...conflict.frozenPaths },
+        existingInMain: conflict.existingInMain,
+      });
+    } else {
+      byPath.set(conflict.relativePath, {
+        relativePath: conflict.relativePath,
+        roles: [...new Set([...existing.roles, ...conflict.roles])].sort(),
+        frozenPaths: { ...existing.frozenPaths, ...conflict.frozenPaths },
+        existingInMain: existing.existingInMain || conflict.existingInMain,
+      });
+    }
+  }
+  return [...byPath.values()].sort((a, b) => a.relativePath.localeCompare(b.relativePath));
 }
 
 /**
@@ -192,11 +223,11 @@ export async function collectAndFreezeWorkerArtifacts(options: {
 /**
  * Step 2: Idempotently integrates frozen worker artifacts into the main workspace.
  * - Skips bundles that already have a valid IntegrationReceipt (never overwrites
- *   later Integrator/Build edits during resume).
+ *   later Integrator/Build edits during resume), while carrying forward any
+ *   unresolvedConflicts recorded on that receipt so conflict context is never lost.
  * - Re-verifies every frozen file's SHA-256 before copying.
  * - Rejects symlinks anywhere along the target path using lstat.
- * - Never silently overwrites conflicting worker outputs or pre-existing files in
- *   mainWorkspace with different content; records full conflict paths instead.
+ * - Records transactional IntegrationReceipt status (applied / partially_applied / conflicted).
  */
 export async function applyWorkerIntegration(
   mainWorkspace: string,
@@ -204,12 +235,16 @@ export async function applyWorkerIntegration(
   existingReceipts: Record<string, IntegrationReceipt> = {}
 ): Promise<IntegrationResult> {
   const skippedAlreadyIntegrated: string[] = [];
+  const carriedConflicts: IntegrationConflict[] = [];
   const pendingBundles: WorkerArtifactBundle[] = [];
 
   for (const bundle of bundles) {
     const receipt = existingReceipts[bundle.taskId];
     if (receipt && receipt.inputArtifactSha256 === bundle.bundleSha256) {
       skippedAlreadyIntegrated.push(bundle.taskId);
+      if (Array.isArray(receipt.unresolvedConflicts) && receipt.unresolvedConflicts.length > 0) {
+        carriedConflicts.push(...receipt.unresolvedConflicts);
+      }
       continue;
     }
     pendingBundles.push(bundle);
@@ -231,8 +266,9 @@ export async function applyWorkerIntegration(
   }
 
   const appliedFiles: string[] = [];
-  const conflicts: IntegrationConflict[] = [];
+  const newConflicts: IntegrationConflict[] = [];
   const appliedByTask = new Map<string, string[]>();
+  const conflictsByTask = new Map<string, IntegrationConflict[]>();
 
   for (const [relativePath, owners] of fileOwners.entries()) {
     const target = path.resolve(mainWorkspace, relativePath);
@@ -250,12 +286,18 @@ export async function applyWorkerIntegration(
         frozenPaths[owner.bundle.role] = path.join(owner.bundle.frozenDir, relativePath);
       }
       const targetInfo = await lstat(target).catch(() => null);
-      conflicts.push({
+      const conflict: IntegrationConflict = {
         relativePath,
         roles: owners.map((o) => o.bundle.role).sort(),
         frozenPaths,
         existingInMain: Boolean(targetInfo),
-      });
+      };
+      newConflicts.push(conflict);
+      for (const owner of owners) {
+        const list = conflictsByTask.get(owner.bundle.taskId) ?? [];
+        list.push(conflict);
+        conflictsByTask.set(owner.bundle.taskId, list);
+      }
       continue;
     }
 
@@ -279,12 +321,16 @@ export async function applyWorkerIntegration(
       }
       const existingSha = await hashFile(target);
       if (existingSha !== file.sha256) {
-        conflicts.push({
+        const conflict: IntegrationConflict = {
           relativePath,
           roles: [bundle.role],
           frozenPaths: { [bundle.role]: frozenSource },
           existingInMain: true,
-        });
+        };
+        newConflicts.push(conflict);
+        const list = conflictsByTask.get(bundle.taskId) ?? [];
+        list.push(conflict);
+        conflictsByTask.set(bundle.taskId, list);
         continue;
       }
       // Identical content already in place; treat as applied without rewriting.
@@ -304,22 +350,34 @@ export async function applyWorkerIntegration(
   }
 
   appliedFiles.sort();
-  conflicts.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+  const conflicts = mergeConflicts(newConflicts, carriedConflicts);
 
   const receipts: IntegrationReceipt[] = [];
   for (const bundle of pendingBundles) {
     const taskApplied = (appliedByTask.get(bundle.taskId) ?? []).sort();
+    const taskConflicts = (conflictsByTask.get(bundle.taskId) ?? []).sort((a, b) =>
+      a.relativePath.localeCompare(b.relativePath)
+    );
     const wsHash = createHash('sha256');
     for (const rel of taskApplied) {
       const target = path.resolve(mainWorkspace, rel);
       const sha = await hashFile(target).catch(() => '');
       wsHash.update(`${rel}:${sha}:`);
     }
+    const status: IntegrationReceiptStatus =
+      taskConflicts.length === 0
+        ? 'applied'
+        : taskApplied.length > 0
+          ? 'partially_applied'
+          : 'conflicted';
     receipts.push({
       taskId: bundle.taskId,
       role: bundle.role,
       inputArtifactSha256: bundle.bundleSha256,
+      status,
       appliedFiles: taskApplied,
+      unresolvedConflicts: taskConflicts,
+      resolvedConflicts: [],
       workspaceSha256: wsHash.digest('hex'),
       appliedAt: new Date().toISOString(),
     });
@@ -335,8 +393,35 @@ export async function applyWorkerIntegration(
 }
 
 /**
+ * Marks all previously unresolved integration conflicts as resolved once
+ * Integrator/Build finishes and passes verification.
+ */
+export function markIntegrationConflictsResolved(
+  receipts: Record<string, IntegrationReceipt>
+): Record<string, IntegrationReceipt> {
+  const next: Record<string, IntegrationReceipt> = {};
+  for (const [taskId, receipt] of Object.entries(receipts)) {
+    const unresolved = receipt.unresolvedConflicts ?? [];
+    if (unresolved.length > 0 || receipt.status === 'conflicted' || receipt.status === 'partially_applied') {
+      next[taskId] = {
+        ...receipt,
+        status: 'resolved',
+        resolvedConflicts: [
+          ...new Set([...(receipt.resolvedConflicts ?? []), ...unresolved.map((c) => c.relativePath)]),
+        ].sort(),
+        unresolvedConflicts: [],
+      };
+    } else {
+      next[taskId] = receipt;
+    }
+  }
+  return next;
+}
+
+/**
  * Step 3: Pure, read-only handoff formatter for the Integrator / Build Agent.
- * Never writes or mutates any files on disk.
+ * Never writes or mutates any files on disk. Always surfaces any unresolved
+ * conflicts persisted in IntegrationReceipts across restarts.
  */
 export function renderIntegrationHandoff(
   bundles: WorkerArtifactBundle[],
@@ -344,17 +429,22 @@ export function renderIntegrationHandoff(
   receipts: Record<string, IntegrationReceipt>
 ): string {
   if (bundles.length === 0) return '';
+  const persistedConflicts = Object.values(receipts).flatMap((r) => r.unresolvedConflicts ?? []);
+  const allConflicts = mergeConflicts(integration.conflicts, persistedConflicts);
   return (
-    '\nWorker artifact integration manifest (frozen artifacts applied idempotently; resolve any listed conflicts using their frozenPaths and complete wiring):\n' +
+    '\nWorker artifact integration manifest (frozen artifacts applied idempotently; resolve any listed conflicts using their read-only frozenPaths and complete wiring):\n' +
     JSON.stringify({
       appliedFiles: integration.appliedFiles,
       skippedAlreadyIntegrated: integration.skippedAlreadyIntegrated,
-      conflicts: integration.conflicts,
+      conflicts: allConflicts,
       receipts: Object.values(receipts).map((r) => ({
         taskId: r.taskId,
         role: r.role,
+        status: r.status ?? 'applied',
         inputArtifactSha256: r.inputArtifactSha256.slice(0, 12),
         appliedCount: r.appliedFiles.length,
+        unresolvedConflictCount: (r.unresolvedConflicts ?? []).length,
+        resolvedConflictCount: (r.resolvedConflicts ?? []).length,
         appliedAt: r.appliedAt,
       })),
       summaries: bundles.map((b) => ({

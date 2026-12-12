@@ -42,6 +42,8 @@ export const JOB_ERROR_CODES = [
   'runner_lost',
   'no_progress',
   'workspace_violation',
+  'model_migration_required',
+  'corrupted_checkpoint',
   'cancelled',
   'internal',
 ] as const;

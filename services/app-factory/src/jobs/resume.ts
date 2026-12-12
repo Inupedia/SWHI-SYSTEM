@@ -1,51 +1,52 @@
-import { JobIdSchema, type JobBudget, type JobStage } from '@swhi/app-factory-contracts';
+import {
+  computeTokenSafeThreshold,
+  estimateObservedCallTokens,
+  HARD_CAP_MODEL_CALLS,
+  HARD_CAP_TOKENS,
+  JobIdSchema,
+  type ApprovedAdditionalBudget,
+  type JobBudget,
+  type JobStage,
+  type ResumeJobRequest,
+} from '@swhi/app-factory-contracts';
 import type { Pool } from 'pg';
 import type { AppFactoryConfig } from '../config/env.js';
 import { buildBudget, FactoryDomainError } from '../domain/creations.js';
 import { appendJobEvent } from './events.js';
 
-const HARD_CAP_MODEL_CALLS = 10_000;
-const HARD_CAP_TOKENS = 500_000_000;
-const MIN_TOKEN_SAFETY_RESERVE = 4_096;
-
-export interface ApprovedAdditionalBudget {
-  modelCalls?: number;
-  tokens?: number;
-}
-
-export interface ResumeJobOptions {
-  /**
-   * Explicit user/admin authorization to top up a hard-exhausted budget.
-   * Plain resume clicks without this payload will NOT silently increase hard limits.
-   */
-  approvedAdditionalBudget?: ApprovedAdditionalBudget;
-}
+export type { ApprovedAdditionalBudget };
+export type ResumeJobOptions = ResumeJobRequest;
 
 interface ResumableJobRow {
   status: string;
   stage: JobStage;
   resumable: boolean;
   error_code: string | null;
-  budget: Partial<JobBudget> | null;
+  budget: (Partial<JobBudget> & { allowProviderMigration?: boolean }) | null;
   usage: { modelCalls?: number; totalTokens?: number } | null;
 }
 
 /**
- * Computes the Runner's effective token safety stop threshold (matching ResourceBudget):
- * stops once totalTokens reaches maxTokens - max(4096, ceil(10% * maxTokens)).
+ * Computes the unified token safety stop threshold shared with Runner's ResourceBudget.
  */
-export function tokenSafeThreshold(maxTokens: number): number {
+export function tokenSafeThreshold(
+  maxTokens: number,
+  usage?: { modelCalls?: number; totalTokens?: number } | null
+): number {
   if (maxTokens <= 0) return 0;
-  return Math.max(1, maxTokens - Math.max(MIN_TOKEN_SAFETY_RESERVE, Math.ceil(maxTokens * 0.1)));
+  return computeTokenSafeThreshold(maxTokens, {
+    maxObservedCallTokens: estimateObservedCallTokens(usage),
+    activeSubagents: 0,
+  });
 }
 
 export function resolveResumedBudget(
   config: AppFactoryConfig,
   usage: { modelCalls?: number; totalTokens?: number } | null,
   errorCode: string | null,
-  existingBudget?: Partial<JobBudget> | null,
+  existingBudget?: (Partial<JobBudget> & { allowProviderMigration?: boolean }) | null,
   options?: ResumeJobOptions
-): { budget: JobBudget; toppedUp: boolean } {
+): { budget: JobBudget & { allowProviderMigration?: boolean }; toppedUp: boolean } {
   const defaultBudget = buildBudget(config);
   const existingCalls = Math.max(0, Number(existingBudget?.maxModelCalls ?? 0) || 0);
   const existingTokens = Math.max(0, Number(existingBudget?.maxTokens ?? 0) || 0);
@@ -54,7 +55,7 @@ export function resolveResumedBudget(
   // Preserve any previously approved budget top-ups across transient resumes
   // (runner_lost, provider_unavailable, deadline_exceeded, no_progress).
   // If config disables a cap (0), keep 0 (unlimited); otherwise take the higher limit.
-  const next: JobBudget = {
+  const next: JobBudget & { allowProviderMigration?: boolean } = {
     ...defaultBudget,
     maxModelCalls:
       defaultBudget.maxModelCalls === 0
@@ -65,6 +66,9 @@ export function resolveResumedBudget(
         ? 0
         : Math.max(defaultBudget.maxTokens, existingTokens),
     maxSubagents: Math.max(defaultBudget.maxSubagents, existingSubagents),
+    ...(options?.allowProviderMigration || existingBudget?.allowProviderMigration
+      ? { allowProviderMigration: true }
+      : {}),
   };
 
   const usedCalls = Math.max(0, Number(usage?.modelCalls ?? 0) || 0);
@@ -100,8 +104,8 @@ export function resolveResumedBudget(
     toppedUp = true;
   }
 
-  // Verify remaining headroom against both hard limits AND the Runner's safety margin
-  // so a resumed job cannot immediately fail again on the very first model call.
+  // Verify remaining headroom against both hard limits AND the unified safety margin
+  // so Service and Runner enforce the exact same threshold.
   const callsExhausted = next.maxModelCalls > 0 && usedCalls >= next.maxModelCalls;
   if (callsExhausted) {
     throw new FactoryDomainError(
@@ -113,7 +117,7 @@ export function resolveResumedBudget(
     );
   }
 
-  const safeTokenLimit = tokenSafeThreshold(next.maxTokens);
+  const safeTokenLimit = tokenSafeThreshold(next.maxTokens, usage);
   const tokensExhausted = next.maxTokens > 0 && usedTokens >= safeTokenLimit;
   if (tokensExhausted) {
     throw new FactoryDomainError(
@@ -143,7 +147,7 @@ export async function resumeJob(
     const { rows: [job] } = await client.query<ResumableJobRow>(
       `SELECT j.status, j.stage, j.budget, j.usage, j.error->>'code' AS error_code,
               (COALESCE(j.error->>'retryable', 'false') = 'true'
-               OR j.error->>'code' IN ('budget_exhausted', 'deadline_exceeded', 'runner_lost')) AS resumable
+               OR j.error->>'code' IN ('budget_exhausted', 'deadline_exceeded', 'runner_lost', 'model_migration_required')) AS resumable
        FROM factory_jobs j JOIN factory_creations c ON c.latest_job_id = j.id
        WHERE j.id = $1 AND j.owner_user_id = $2 AND c.state = 'active'
        FOR UPDATE OF c, j`,
@@ -163,16 +167,21 @@ export async function resumeJob(
       );
       await client.query(
         `UPDATE factory_jobs SET status = 'queued', budget = $2::jsonb, error = NULL,
-           lease_epoch = GREATEST(1, LEAST(lease_epoch, 1)),
+           lease_epoch = GREATEST(1, lease_epoch),
            runner_token_hash = NULL, lease_owner = NULL, lease_expires_at = NULL,
            finished_at = NULL, cancel_requested_at = NULL, updated_at = now()
          WHERE id = $1`,
         [id.data, JSON.stringify(budget)]
       );
+      const message = toppedUp
+        ? '已按授权追加可用预算并请求从检查点继续任务'
+        : options?.allowProviderMigration
+          ? '已授权跨模型迁移并请求从检查点继续任务'
+          : '已请求从检查点继续任务';
       await appendJobEvent(client, id.data, {
         type: 'job.queued',
         stage: job.stage,
-        message: toppedUp ? '已按授权追加可用预算并请求从检查点继续任务' : '已请求从检查点继续任务',
+        message,
       });
     }
     await client.query('COMMIT');

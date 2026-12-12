@@ -21,6 +21,7 @@ import {
   type SaveModelSettings,
   type OperationAcceptedResponse,
   type PreviewResponse,
+  type ResumeJobRequest,
   type ReleaseOperation,
   type SessionResponse,
   type VersionAcceptance,
@@ -441,8 +442,11 @@ export async function requestJobPreview(jobId: string, versionId?: string): Prom
   return data;
 }
 
-export async function resumeJob(jobId: string): Promise<void> {
-  await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/resume`, { method: 'POST' });
+export async function resumeJob(jobId: string, options?: ResumeJobRequest): Promise<void> {
+  await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/resume`, {
+    method: 'POST',
+    body: options ?? {},
+  });
 }
 
 export async function cancelJob(
