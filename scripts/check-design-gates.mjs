@@ -310,7 +310,19 @@ requireIncludes('docs/design/component-api.md', [
 ]);
 requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
 
-const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src'];
+requireIncludes('apps/production-management/src/App.tsx', ['<SystemUIProvider']);
+requireIncludes('apps/app-factory/src/App.tsx', ['<AppShell', 'authBadge=']);
+requireIncludes('apps/app-factory/src/components/StatusPill.tsx', ['ToneBadge']);
+for (const authSurface of [
+  'apps/system/src/login/LoginScreen.tsx',
+  'apps/system/src/login/LockScreenOverlay.tsx',
+]) {
+  if (/\b(?:border|bg|text)-(?:red|amber)-\d{2,3}\b/.test(read(authSurface))) {
+    failures.push(`${authSurface} must use semantic status tokens instead of raw red/amber palette classes`);
+  }
+}
+
+const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src', 'apps/app-factory/src'];
 for (const appRoot of appRoots) {
   walk(path.join(root, appRoot), (file, source) => {
     if (source.includes('dangerouslySetInnerHTML')) {

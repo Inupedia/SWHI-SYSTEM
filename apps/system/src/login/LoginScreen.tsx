@@ -100,7 +100,7 @@ export const LoginScreen: React.FC = () => {
           {banner && (
             <div
               role="status"
-              className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-supporting text-amber-100"
+              className="mb-4 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-supporting text-warning"
             >
               {banner.text}
             </div>
@@ -144,7 +144,7 @@ export const LoginScreen: React.FC = () => {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2 text-supporting text-red-100"
+                className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-supporting text-danger"
               >
                 {error}
               </div>
