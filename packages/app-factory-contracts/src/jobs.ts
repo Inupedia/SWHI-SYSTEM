@@ -58,8 +58,8 @@ export const JobErrorSchema = z.object({
 export type JobError = z.infer<typeof JobErrorSchema>;
 
 export const JobBudgetSchema = z.object({
-  maxModelCalls: z.number().int().min(0).max(500),
-  maxTokens: z.number().int().min(0).max(20_000_000),
+  maxModelCalls: z.number().int().min(0).max(10_000),
+  maxTokens: z.number().int().min(0).max(500_000_000),
   maxSubagents: z.number().int().min(0).max(12),
   deadlineAt: z.iso.datetime().nullable(),
 });
