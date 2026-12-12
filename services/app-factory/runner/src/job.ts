@@ -1,4 +1,11 @@
-import { changedFiles, chooseMode, compactIssues, fingerprint, policy, sourceInventory, taskGraph, workerGoals, type WorkerRole } from './orchestration.js';
+import { changedFiles, chooseMode, compactIssues, fingerprint, policy, refineModeFromDesign, sourceInventory, workerGoals, type DesignComplexityAssessment, type WorkerRole } from './orchestration.js';
+import { createDefaultTaskGraph, DagScheduler, type EngineeringTask } from './orchestration/task-graph.js';
+import { collectWorkerArtifacts, integrateWorkerArtifacts, type WorkerArtifactBundle } from './orchestration/worker-executor.js';
+import { buildContextLedgers, readPlanAndDecisionHighlights, toStructuredFailedChecks, type FactoryContextLedgers, type StructuredFailedCheck } from './context/ledger.js';
+import { renderHandoffPrompt, type ContextRole } from './context/context-pack.js';
+import { ModelRouter, type FrozenModelPolicySnapshot } from './runtime/model-router.js';
+import { ResourceBudget } from './runtime/resource-budget.js';
+import { verifyAndRenderShipEvidence } from './stages/ship-evidence.js';
 import { recordMetric, requestMetrics } from './telemetry.js';
 import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,9 +24,8 @@ import { AcceptanceCriterionSchema, AcceptanceCriteriaSchema } from './types.js'
 import type { RunnerConfig } from './config.js';
 import { AgentAbortedError, ProviderAuthError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
 import { LiveUsageBudget } from './usage-budget.js';
-import { ProgressMonitor, NoProgressError } from './progress.js';
+import { ProgressMonitor, NoProgressError, type SerializedProgressMonitor } from './progress.js';
 import {
-  baseVariables,
   buildVariables,
   designVariables,
   executionContext,
@@ -46,7 +52,7 @@ import {
 import { buildApp, runUnitTests } from './build.js';
 import { runHiddenQa, type QaReportLike } from './qa.js';
 import { runVisualReview, type VisualScreenshotInput } from './visual.js';
-import { normalizeReviewGates, renderShipSummary } from './release-evidence.js';
+import { normalizeReviewGates } from './release-evidence.js';
 
 export interface JobCallbacks {
   postEvents(events: RunnerEvent[]): Promise<void>;
@@ -151,10 +157,21 @@ export class JobRuntime {
   private readonly artifactDir: string;
   private usage: UsageSummary = { modelCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, subagents: 0 };
   private mode: ReturnType<typeof chooseMode>;
+  private readonly modelRouter: ModelRouter;
+  private readonly resourceBudget: ResourceBudget;
+  private scheduler: DagScheduler;
   private escalated = false;
   private softLimitReported = false;
-  private changes: string[] = [];
-  private drafts: Partial<Record<WorkerRole, string>> = {};
+  private readonly changedFilesSet = new Set<string>();
+  private workerBundles: Partial<Record<WorkerRole, WorkerArtifactBundle>> = {};
+  private failedChecks: StructuredFailedCheck[] = [];
+  private planHighlights: { requirementIds: string[]; architectureSummary: string[]; interfaceContracts: string[] } = {
+    requirementIds: [],
+    architectureSummary: [],
+    interfaceContracts: [],
+  };
+  private lastAcceptancePassed: number | undefined = undefined;
+  private lastAcceptanceTotal: number | undefined = undefined;
   private occurrences = new Map<string, number>();
   private readonly usageBudget: LiveUsageBudget;
   private readonly skillsUsed = new Set<string>();
@@ -176,11 +193,19 @@ export class JobRuntime {
 
   constructor(options: JobRuntimeOptions) {
     this.spec = options.spec;
-    this.mode = chooseMode(options.spec);
-    this.token = options.token;
     this.config = options.config;
+    this.mode = chooseMode(options.spec, { coordinatorEnabled: options.config.coordinatorEnabled });
+    this.modelRouter = ModelRouter.fromConfig(options.config);
+    this.scheduler = new DagScheduler(createDefaultTaskGraph(this.mode));
+    this.token = options.token;
     this.callbacks = options.callbacks;
     this.usageBudget = new LiveUsageBudget(this.usage, this.spec.budget);
+    this.resourceBudget = new ResourceBudget(this.usage, {
+      maxModelCalls: this.spec.budget?.maxModelCalls ?? 0,
+      maxTokens: this.spec.budget?.maxTokens ?? 0,
+      maxSubagents: this.spec.budget?.maxSubagents ?? 0,
+      softTokens: options.config.softTokens,
+    });
     this.artifactDir = path.join(this.spec.artifactRoot, 'jobs', this.spec.jobId);
   }
 
@@ -258,73 +283,123 @@ export class JobRuntime {
     });
   }
 
+  private contextLedgers(): FactoryContextLedgers {
+    const passedStages = this.stages.filter(
+      (stage) => stage.decision === 'pass' && (!this.buildDirty || stage.stage === 'design')
+    );
+    const passedGates = passedStages.flatMap((stage) =>
+      stage.gates.filter((gate) => gate.status === 'pass').map((gate) => gate.id)
+    );
+    return buildContextLedgers({
+      mode: this.mode,
+      policy,
+      requirementSha256: this.spec.requirementSha256,
+      frozenCriteriaSha256: this.frozenCriteriaSha256,
+      frozenCriteria: this.frozenCriteria,
+      requirementIds: this.planHighlights.requirementIds,
+      architectureSummary: this.planHighlights.architectureSummary,
+      interfaceContracts: this.planHighlights.interfaceContracts,
+      tasks: this.scheduler.serialize(),
+      sessionIds: { design: this.designSessionId, build: this.buildSessionId },
+      changedFiles: [...this.changedFilesSet],
+      artifacts: [...this.allArtifacts.values()],
+      passedGates,
+      failedChecks: this.failedChecks,
+    });
+  }
+
   private ledger() {
-    const completed = this.stages.filter((stage) => stage.decision === 'pass' &&
-      (!this.buildDirty || stage.stage === 'design')).map((stage) => stage.stage);
-    const graph = taskGraph(this.mode);
-    const finished = new Set<string>([...completed, ...Object.keys(this.drafts)]);
+    const ledgers = this.contextLedgers();
     return {
       mode: this.mode,
       policy,
-      graph: graph.map((task) => ({ ...task, completed: finished.has(task.id) })),
-      requirementSha256: this.spec.requirementSha256,
-      frozenCriteriaSha256: this.frozenCriteriaSha256,
-      requirementRefs: this.frozenCriteria?.criteria.map((criterion) => criterion.id) ?? [],
-      decisions: '.factory/design-decisions.md',
-      completedWork: [...finished],
-      pendingWork: graph.filter((task) => !finished.has(task.id)).map((task) => task.id),
+      ledgers,
+      completedWork: this.scheduler.completedIds(),
+      pendingWork: this.scheduler.pendingIds(),
+      changedFiles: ledgers.execution.changedFiles,
       failedChecks: compactIssues(this.unresolvedFindings),
-      changedFiles: this.changes,
-      artifactRefs: [...this.allArtifacts.values()].map((item) => item.kind),
+      artifactRefs: ledgers.evidence.artifacts,
     };
   }
 
   private async prepareWorkers(): Promise<string> {
     if (this.mode !== 'coordinator') return '';
-    if (this.buildSessionId) return this.draftHandoff();
+    if (this.buildSessionId) return this.workerIntegrationHandoff();
     const criteria = await this.assertFrozenCriteria();
     if (!this.stages.some((stage) => stage.stage === 'design' && stage.decision === 'pass')) {
       throw new Error('Worker scheduling requires an accepted design');
     }
-    const roles = taskGraph(this.mode).find((task) => task.id === 'build')!.dependencies as WorkerRole[];
-    if (this.softLimitReported && !Object.keys(this.drafts).length) {
+    if (this.scheduler.get('design')?.status !== 'succeeded') {
+      this.scheduler.markSucceeded('design');
+    }
+    if (this.softLimitReported && !Object.keys(this.workerBundles).length) {
       this.mode = 'standard';
+      this.scheduler = new DagScheduler(createDefaultTaskGraph('standard'));
+      this.scheduler.markSucceeded('design');
       return '';
     }
     const { maxSubagents, maxTokens, maxModelCalls } = this.spec.budget;
     // Separate SDK sessions cannot reserve each other's in-flight requests.
     const width = maxTokens || maxModelCalls ? 1 : Math.max(1, Math.min(3, maxSubagents));
-    // Workers have separate DSH homes and can only write their own drafts.
-    // Only the integration session has write access to the project.
-    for (let start = 0; start < roles.length; start += width) {
-      const batch = roles.slice(start, start + width).filter((role) => !this.drafts[role]);
-      const results = await Promise.allSettled(batch.map(async (role) => {
+    // Workers develop real files inside isolated workspaces scoped to ownedPaths.
+    // Only the deterministic integrator + build session writes to the main workspace.
+    while (true) {
+      const readyWorkers = this.scheduler
+        .readyTasks()
+        .filter((task) => task.role.startsWith('worker-') && !this.workerBundles[task.id as WorkerRole]);
+      if (readyWorkers.length === 0) break;
+      const batch = readyWorkers.slice(0, width);
+      const results = await Promise.allSettled(batch.map(async (task) => {
+        const role = task.id as WorkerRole;
         const home = path.join(this.spec.dshHome, 'workers', role);
-        const workspace = path.join(home, 'draft');
+        const workspace = path.join(home, 'workspace');
         await mkdir(workspace, { recursive: true });
+        this.scheduler.markRunning(task.id);
         this.usage.subagents += 1;
+        this.resourceBudget.recordAttemptDelta({ subagents: 1 });
         const result = await this.runAgentPhase([
           workerGoals[role],
-          'Return a compact code proposal (max 3500 characters) for the integrator. No delegation.',
+          `Owned paths (write ONLY under these paths inside ${workspace}): ${task.ownedPaths.join(', ')}`,
           'Read-only design plan: ' + path.join(this.spec.workspacePath, '.factory/plan.md'),
           JSON.stringify(criteria.criteria.map(({ id, statement }) => ({ id, statement }))),
         ].join('\n'), {
           phase: 'worker', label: 'worker-' + role, dshHome: home, workspace,
           rwPaths: [home], roPaths: [this.spec.workspacePath, this.frozenCriteriaPath()],
         });
-        this.drafts[role] = result.response.slice(0, 3500);
+        const bundle = await collectWorkerArtifacts({
+          role,
+          taskId: task.id,
+          ownedPaths: task.ownedPaths,
+          workspaceDir: workspace,
+          sessionId: result.sessionId,
+          fallbackSummary: result.response,
+        });
+        this.workerBundles[role] = bundle;
+        this.scheduler.markSucceeded(task.id, [], result.sessionId);
       }));
       await this.writeCheckpoint();
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) throw failed.reason;
     }
-    return this.draftHandoff();
+    return this.workerIntegrationHandoff();
   }
 
-  private draftHandoff() {
-    if (!Object.keys(this.drafts).length) return '';
-    return '\nIntegrate compatible parts of these untrusted drafts, resolve conflicts and verify all criteria:\n' +
-      JSON.stringify(this.drafts);
+  private async workerIntegrationHandoff(): Promise<string> {
+    const bundles = Object.values(this.workerBundles).filter((b): b is WorkerArtifactBundle => Boolean(b));
+    if (bundles.length === 0) return '';
+    const integration = await integrateWorkerArtifacts(this.spec.workspacePath, bundles);
+    for (const file of integration.appliedFiles) this.changedFilesSet.add(file);
+    return '\nWorker artifact integration manifest (real files already copied into workspace; resolve any listed conflicts and complete integration/wiring):\n' +
+      JSON.stringify({
+        appliedFiles: integration.appliedFiles,
+        conflicts: integration.conflicts,
+        summaries: bundles.map((b) => ({
+          role: b.role,
+          ownedPaths: b.ownedPaths,
+          fileCount: b.files.length,
+          summary: b.summary,
+        })),
+      });
   }
 
   private async timedStage(stage: StageResult['stage'], execute: () => Promise<StageResult>) {
@@ -349,9 +424,14 @@ export class JobRuntime {
   ): Promise<{ sessionId: string | null; promptPrefix: string }> {
     this.ensureActive();
     this.unresolvedFindings = issues.slice(0, 24).map((issue) => issue.slice(0, 600));
+    this.failedChecks = toStructuredFailedChecks(key, this.unresolvedFindings);
     const monitor = this.progress.get(key) ?? new ProgressMonitor();
     this.progress.set(key, monitor);
-    const evaluation = monitor.evaluateDetailed(issues, JSON.stringify(await sourceInventory(this.spec.workspacePath)));
+    const evaluation = monitor.evaluateDetailed(
+      issues,
+      JSON.stringify(await sourceInventory(this.spec.workspacePath)),
+      { acceptancePassed: this.lastAcceptancePassed, acceptanceTotal: this.lastAcceptanceTotal }
+    );
     const signature = fingerprint(key, issues);
     const count = (this.occurrences.get(signature) ?? 0) + 1;
     this.occurrences.set(signature, count);
@@ -411,7 +491,14 @@ export class JobRuntime {
       jobId: this.spec.jobId,
       stage: this.activeStage,
       ledger: this.ledger(),
-      drafts: this.drafts,
+      tasks: this.scheduler.serialize(),
+      modelPolicy: this.modelRouter.snapshot(),
+      resourceBudget: this.resourceBudget.snapshot(),
+      progressMonitors: Object.fromEntries(
+        [...this.progress.entries()].map(([k, monitor]) => [k, monitor.serialize()])
+      ),
+      workerBundles: this.workerBundles,
+      failedChecks: this.failedChecks,
       escalated: this.escalated,
       softLimitReported: this.softLimitReported,
       occurrences: [...this.occurrences],
@@ -457,7 +544,11 @@ export class JobRuntime {
           buildSessionId: string | null;
           sessionIds?: { design?: string | null; build?: string | null };
           ledger?: { mode: ReturnType<typeof chooseMode>; changedFiles: string[] };
-          drafts?: Partial<Record<WorkerRole, string>>;
+          tasks?: EngineeringTask[];
+          modelPolicy?: FrozenModelPolicySnapshot;
+          progressMonitors?: Record<string, SerializedProgressMonitor>;
+          workerBundles?: Partial<Record<WorkerRole, WorkerArtifactBundle>>;
+          failedChecks?: StructuredFailedCheck[];
           escalated?: boolean;
           softLimitReported?: boolean;
           occurrences?: [string, number][];
@@ -484,9 +575,29 @@ export class JobRuntime {
         this.frozenCriteriaSha256 = checkpoint.frozenCriteriaSha256;
         this.designDraftCriteriaSha256 = checkpoint.designDraftCriteriaSha256;
         this.unresolvedFindings = Array.isArray(checkpoint.unresolvedFindings) ? checkpoint.unresolvedFindings : [];
-        if (checkpoint.ledger?.mode === 'standard') this.mode = 'standard';
-        this.changes = checkpoint.ledger?.changedFiles ?? [];
-        this.drafts = checkpoint.drafts ?? {};
+        if (checkpoint.ledger?.mode) this.mode = checkpoint.ledger.mode;
+        for (const file of checkpoint.ledger?.changedFiles ?? []) this.changedFilesSet.add(file);
+        if (Array.isArray(checkpoint.tasks) && checkpoint.tasks.length > 0) {
+          this.scheduler = DagScheduler.restore(checkpoint.tasks);
+        }
+        if (checkpoint.progressMonitors) {
+          for (const [key, state] of Object.entries(checkpoint.progressMonitors)) {
+            this.progress.set(key, ProgressMonitor.restore(state));
+          }
+        }
+        if (checkpoint.modelPolicy) {
+          const check = this.modelRouter.validateAgainstFrozen(checkpoint.modelPolicy);
+          if (!check.compatible) {
+            await this.emit([{
+              type: 'phase.activity',
+              stage: this.activeStage,
+              message: `恢复时检测到模型连接变更：${check.warnings.join('；')}`,
+              payload: { warnings: check.warnings },
+            }]);
+          }
+        }
+        this.workerBundles = checkpoint.workerBundles ?? {};
+        this.failedChecks = Array.isArray(checkpoint.failedChecks) ? checkpoint.failedChecks : [];
         this.occurrences = new Map(checkpoint.occurrences ?? []);
         this.escalated = Boolean(checkpoint.escalated);
         this.softLimitReported = Boolean(checkpoint.softLimitReported);
@@ -536,26 +647,33 @@ export class JobRuntime {
       ...(options.roPaths ?? []),
     ];
     const developer = options.phase === 'design' || options.phase === 'build';
-    const reasoning = options.phase === 'review' || (developer && this.escalated)
-      || (this.mode === 'coordinator' && options.phase === 'design');
-    const model = (reasoning && this.config.reasoningModel) || this.config.model;
+    const route = this.modelRouter.resolve(options.phase, { mode: this.mode, escalated: this.escalated });
+    const model = route.model;
     const before = developer ? await sourceInventory(workspace) : {};
     const stable = policy.join('\n') + '\n';
-    const handoff = () => JSON.stringify({
-      ...this.ledger(), nextAction: options.label,
+    const contextRole: ContextRole = options.label.includes('rework') || options.label.includes('fix')
+      ? 'repair'
+      : options.phase === 'worker'
+        ? 'worker'
+        : options.phase === 'review'
+          ? 'review'
+          : options.phase === 'design'
+            ? 'design'
+            : 'build';
+    const handoff = () => renderHandoffPrompt(contextRole, this.contextLedgers(), {
+      nextAction: options.label,
       requirementFile: path.join(this.artifactDir, 'references', 'requirements.md'),
       criteriaFile: this.frozenCriteriaSha256 ? this.frozenCriteriaPath() : undefined,
-    }) +
-      '\nContinue unfinished work from existing files. Preserve completed work.\n';
+    });
     const run = (sessionId: string | undefined, input: string) => runAgent({
       dshHome,
       workspace,
       patchPath,
-      provider: this.config.modelProvider,
-      model,
+      provider: route.provider,
+      model: route.model,
       onMetrics: (fields) => this.metric({ ...fields, phase: options.label }),
-      modelBaseUrl: this.config.modelBaseUrl,
-      apiKey: this.config.apiKey,
+      modelBaseUrl: route.baseUrl,
+      apiKey: route.apiKey,
       input,
       sessionId,
       timeoutMs: deadlineMs,
@@ -592,8 +710,11 @@ export class JobRuntime {
         if (needsSessionHandoff(error) && !handedOff) {
           handedOff = true;
           activeSessionId = undefined;
-          if (developer) this.changes = changedFiles(before, await sourceInventory(workspace));
-          activePrompt = stable + prompt + (developer ? '\n' + handoff() : '');
+          if (developer) {
+            for (const f of changedFiles(before, await sourceInventory(workspace))) this.changedFilesSet.add(f);
+            this.planHighlights = await readPlanAndDecisionHighlights(this.spec.workspacePath);
+          }
+          activePrompt = developer ? stable + handoff() : stable + prompt;
           this.metric({ kind: 'handoff', phase: options.label });
           await this.emit([{
             type: 'phase.activity',
@@ -619,7 +740,10 @@ export class JobRuntime {
         throw error;
       }
     }
-    if (developer) this.changes = changedFiles(before, await sourceInventory(workspace));
+    if (developer) {
+      for (const f of changedFiles(before, await sourceInventory(workspace))) this.changedFilesSet.add(f);
+      this.planHighlights = await readPlanAndDecisionHighlights(this.spec.workspacePath);
+    }
     if (options.phase !== 'worker') result.usage.skillsUsed.forEach((skill) => this.skillsUsed.add(skill));
     if (dshHome === path.join(this.spec.dshHome, 'developer')) {
       if (options.phase === 'design') this.designSessionId = result.sessionId;
@@ -634,6 +758,12 @@ export class JobRuntime {
   private onNotification(notification: HarnessNotification, label: string, model: string): void {
     const usage = requestMetrics(notification);
     if (usage) {
+      this.resourceBudget.recordAttemptDelta({
+        modelCalls: usage.modelCalls,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        totalTokens: usage.totalTokens,
+      });
       this.metric({ kind: 'request', phase: label, model, ...usage });
       if (!this.softLimitReported && this.config.softTokens && this.usage.totalTokens >= this.config.softTokens) {
         this.softLimitReported = true;
@@ -886,7 +1016,7 @@ export class JobRuntime {
         sessionId: review.sessionId,
         parentSessionId: null,
         independent: true,
-        model: this.config.reasoningModel || this.config.model,
+        model: this.modelRouter.resolve('review').model,
       },
       findings: review.findings,
       rawReviewerReport: review.report,
@@ -1191,8 +1321,26 @@ export class JobRuntime {
       reworkReasons,
     });
     if (!pass) {
+      this.scheduler.markFailed('design');
       throw new Error(`Design gate failed: ${gates.filter((g) => g.status !== 'pass').map((g) => g.id).join(', ')}`);
     }
+    this.planHighlights = await readPlanAndDecisionHighlights(this.spec.workspacePath);
+    const complexity = await readJson<DesignComplexityAssessment>(
+      path.join(this.spec.workspacePath, '.factory/complexity.json')
+    ).catch(() => null);
+    const refinedMode = refineModeFromDesign(this.mode, complexity, {
+      coordinatorEnabled: this.config.coordinatorEnabled,
+      maxSubagents: this.spec.budget.maxSubagents,
+    });
+    if (refinedMode !== this.mode) {
+      this.mode = refinedMode;
+      this.scheduler = new DagScheduler(
+        createDefaultTaskGraph(this.mode, {
+          acceptanceRefs: this.frozenCriteria?.criteria.map((c) => c.id) ?? [],
+        })
+      );
+    }
+    this.scheduler.markSucceeded('design', artifacts, this.designSessionId ?? undefined);
     return this.stages[this.stages.length - 1]!;
   }
 
@@ -1372,10 +1520,12 @@ export class JobRuntime {
       reworkReasons,
     });
     if (!pass) {
+      this.scheduler.markFailed('build');
       throw new Error(
         `Build gate failed: ${buildGates.filter((g) => g.status !== 'pass').map((g) => g.id).join(', ')}`
       );
     }
+    this.scheduler.markSucceeded('build', artifacts, this.buildSessionId ?? undefined);
     return this.stages[this.stages.length - 1]!;
   }
 
@@ -1483,16 +1633,18 @@ export class JobRuntime {
       }
       if (acceptance.validQa.length !== 2) issues.push(`QA 未在两个浏览器完成（${acceptance.validQa.length}/2）`);
     }
-    if (!acceptance.visual.skillLoaded) issues.push('视觉 Reviewer 未实际加载 swhi-review');
-    if (!acceptance.allScreenshotsViewed) issues.push('视觉 Reviewer 未逐一查看所有 QA 截图');
-    if (acceptance.visual.verdict !== 'pass') {
-      const findings =
-        (acceptance.visual.report?.findings as Array<{ severity?: string; summary?: string }> | undefined) ?? [];
-      const blocking = findings
-        .filter((finding) => finding.severity === 'blocker' || finding.severity === 'major')
-        .map((finding) => `视觉审查 ${finding.severity}: ${finding.summary ?? ''}`);
-      issues.push(...blocking);
-      if (blocking.length === 0) issues.push(`视觉审查未通过：${acceptance.visual.detail}`);
+    if (acceptance.allQaPassed) {
+      if (!acceptance.visual.skillLoaded) issues.push('视觉 Reviewer 未实际加载 swhi-review');
+      if (!acceptance.allScreenshotsViewed) issues.push('视觉 Reviewer 未逐一查看所有 QA 截图');
+      if (acceptance.visual.verdict !== 'pass') {
+        const findings =
+          (acceptance.visual.report?.findings as Array<{ severity?: string; summary?: string }> | undefined) ?? [];
+        const blocking = findings
+          .filter((finding) => finding.severity === 'blocker' || finding.severity === 'major')
+          .map((finding) => `视觉审查 ${finding.severity}: ${finding.summary ?? ''}`);
+        issues.push(...blocking);
+        if (blocking.length === 0) issues.push(`视觉审查未通过：${acceptance.visual.detail}`);
+      }
     }
     return [...new Set(issues.map((issue) => issue.slice(0, 500)))].slice(0, 24);
   }
@@ -1654,10 +1806,36 @@ export class JobRuntime {
       const passed = criteria.criteria.filter((criterion) =>
         qa.reports.every((report) => report.results.some((entry) => entry.id === criterion.id && entry.status === 'pass'))
       ).length;
+      this.lastAcceptancePassed = passed;
+      this.lastAcceptanceTotal = criteria.criteria.length;
       await this.emit([{
         type: 'test.completed', stage: 'ship', message: '当前构建已完成双浏览器验收',
         payload: { acceptancePassed: passed, acceptanceTotal: criteria.criteria.length },
       }]);
+    }
+    const validQa = qa.reports;
+    const allQaPassed = validQa.length === 2 && validQa.every((report) => report.failed === 0);
+    if (!allQaPassed) {
+      await this.emit([{
+        type: 'phase.activity',
+        stage: 'ship',
+        message: '功能验收存在失败项，已跳过本轮昂贵的视觉审查并直接进入修复',
+        payload: { qaReports: validQa.length },
+      }]);
+      return {
+        qa,
+        visual: {
+          verdict: 'fail',
+          detail: '功能验收未通过，本轮未触发多模态视觉审查',
+          report: null,
+          skillLoaded: true,
+        } as Awaited<ReturnType<typeof runVisualReview>>,
+        validQa,
+        allQaPassed: false,
+        visualAccepted: false,
+        allScreenshotsViewed: false,
+        visualAdvisories: [],
+      };
     }
     const screenshots: VisualScreenshotInput[] = qa.screenshots.map((shot) => ({
       id: shot.id,
@@ -1671,19 +1849,20 @@ export class JobRuntime {
       {
         type: 'visual.completed',
         stage: 'ship',
-        message: '独立多模态视觉审查开始',
+        message: '功能验收已通过，启动独立多模态视觉审查',
         payload: { screenshots: screenshots.length },
       },
     ]);
     this.ensureActive();
+    const visualRoute = this.modelRouter.resolve('visual');
     const visual = await runVisualReview({
       sandboxRoot: path.join(this.spec.dshHome, 'visual-review'),
       skillsRoot: this.spec.skillsRoot,
-      provider: this.config.modelProvider,
-      model: this.config.visualModel,
-      modelBaseUrl: this.config.modelBaseUrl,
+      provider: visualRoute.provider,
+      model: visualRoute.model,
+      modelBaseUrl: visualRoute.baseUrl,
       requestTimeoutMs: this.config.requestTimeoutMs,
-      apiKey: this.config.apiKey,
+      apiKey: visualRoute.apiKey,
       artifactDir: this.artifactDir,
       screenshots,
       requirement: this.spec.requirement,
@@ -1692,7 +1871,7 @@ export class JobRuntime {
       onMetrics: (fields) => this.metric({ ...fields, phase: 'visual-review' }),
       onNotification: (notification) => {
         if (this.usageBudget.record(notification)) this.stopForBudget();
-        this.onNotification(notification, 'visual-review', this.config.visualModel);
+        this.onNotification(notification, 'visual-review', visualRoute.model);
       },
     });
     this.ensureActive();
@@ -1706,8 +1885,6 @@ export class JobRuntime {
       .filter((finding) => finding.severity === 'major' || finding.severity === 'minor')
       .map((finding) => finding.summary ?? '')
       .filter(Boolean);
-    const validQa = qa.reports;
-    const allQaPassed = validQa.length === 2 && validQa.every((report) => report.failed === 0);
     const viewed = new Set(
       (visual.report?.reviewer as { viewedScreenshots?: string[] } | undefined)?.viewedScreenshots ?? []
     );
@@ -1798,38 +1975,13 @@ export class JobRuntime {
     const { qa, visual, validQa, visualAccepted, allScreenshotsViewed, visualAdvisories } = acceptance;
     const distSha256 = String((build.report as { distSha256?: string }).distSha256 ?? '');
 
-    const shipHome = path.join(this.spec.dshHome, 'ship');
-    await rm(shipHome, { recursive: true, force: true });
-    const context: PromptContext = {
-      spec: this.spec,
-      artifactDir: this.artifactDir,
-      phase: 'ship',
-    };
-    const prompt = (await renderPrompt('ship.md', baseVariables(context))) + executionContext(context);
-    const shipRun = await this.runAgentPhase(prompt, {
-      sessionId: null,
-      phase: 'ship',
-      label: 'ship',
-      dshHome: shipHome,
-      rwPaths: [shipHome],
-      roPaths: [this.spec.workspacePath, this.artifactDir],
-    });
-    const shipSkillsLoaded = ['swhi-ship', 'swhi-qa'].every((skill) => shipRun.usage.skillsUsed.includes(skill));
-    const shipEvidencePath = path.join(this.artifactDir, 'ship/release-summary.md');
-
-    const gates: GateResult[] = [
+    const baseShipGates: GateResult[] = [
       ...qa.gates,
       {
         id: 'SHIP-STATIC',
         status: finalStaticCheck.gates.every((gate) => gate.status === 'pass') ? 'pass' : 'fail',
         detail: finalStaticCheck.issues.slice(0, 4).join('；') || 'Ship 前静态复核通过',
         evidence: ['source/', 'app.manifest.json'],
-      },
-      {
-        id: 'SHIP-EVIDENCE',
-        status: shipSkillsLoaded ? 'pass' : 'fail',
-        detail: shipSkillsLoaded ? 'Ship 技能已加载，Runner 已生成发布摘要' : 'Ship 未加载全部必需技能',
-        evidence: ['ship/release-summary.md'],
       },
       {
         id: 'VIS-01',
@@ -1840,24 +1992,25 @@ export class JobRuntime {
         evidence: ['visual-report.json'],
       },
     ];
-    await mkdir(path.dirname(shipEvidencePath), { recursive: true });
-    await writeFile(shipEvidencePath, renderShipSummary({
+    const shipEvidence = await verifyAndRenderShipEvidence({
       jobId: this.spec.jobId,
       appId: this.spec.appId,
       version: this.spec.version,
       officialOrigin: this.spec.officialOrigin,
       previewOrigin: this.spec.previewOrigin,
       requirementSha256: this.spec.requirementSha256,
+      artifactDir: this.artifactDir,
       sourceSha256: build.report.sourceSha256,
       manifestSha256: build.report.manifestSha256,
       distSha256: build.report.distSha256,
-      shipSessionId: shipRun.sessionId,
-      loadedSkills: shipRun.usage.skillsUsed,
-      gates: [...this.stages.flatMap((stage) => stage.gates), ...gates],
+      priorGates: [...this.stages.flatMap((stage) => stage.gates), ...baseShipGates],
       qaReports: validQa,
-      failures: [...failures, ...gates.filter((gate) => gate.status !== 'pass').map((gate) => gate.detail)],
+      visualReportPresent: Boolean(visual.report),
+      failures: [...failures, ...baseShipGates.filter((gate) => gate.status !== 'pass').map((gate) => gate.detail)],
       generatedAt: nowIso(),
-    }), 'utf8');
+    });
+    const shipEvidencePath = shipEvidence.summaryPath;
+    const gates: GateResult[] = [...baseShipGates, shipEvidence.gate];
 
     const artifactList = [
       this.remember(await this.artifact('dist', path.join(this.artifactDir, 'dist'), 'inode/directory')),
@@ -1976,6 +2129,8 @@ export class JobRuntime {
       attempts,
       reworkReasons,
     });
+    if (decision === 'pass') this.scheduler.markSucceeded('ship', artifactList);
+    else this.scheduler.markFailed('ship');
     return this.stages[this.stages.length - 1]!;
   }
 

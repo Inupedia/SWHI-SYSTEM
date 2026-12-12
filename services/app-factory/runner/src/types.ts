@@ -269,6 +269,7 @@ export interface RunnerStartRequest {
 }
 
 export const RunnerModelConnectionSchema = z.object({
+  connectionId: z.string().min(1).max(120).optional(),
   baseUrl: z.enum([
     'https://api.deepseek.com',
     'https://dashscope.aliyuncs.com/compatible-mode/v1',
@@ -277,6 +278,7 @@ export const RunnerModelConnectionSchema = z.object({
   ]),
   model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/),
   visualModel: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/),
+  reasoningModel: z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/).optional(),
   apiKey: z.string().min(8).max(512).regex(/^[!-~]+$/),
 }).strict();
 

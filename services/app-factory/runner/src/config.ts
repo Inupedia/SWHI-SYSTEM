@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { FactoryModelPolicy } from './runtime/model-router.js';
 
 export interface RunnerConfig {
   port: number;
@@ -9,8 +10,10 @@ export interface RunnerConfig {
   model: string;
   visualModel: string;
   reasoningModel?: string;
+  coordinatorEnabled?: boolean;
   softTokens?: number;
   modelBaseUrl?: string;
+  modelPolicy?: FactoryModelPolicy;
   artifactRoot: string;
   templateRoot: string;
   skillsRoot: string;
@@ -39,6 +42,7 @@ export function loadRunnerConfig(): RunnerConfig {
   if (!Number.isSafeInteger(softTokens) || softTokens < 0) throw new Error('Invalid FACTORY_DSH_SOFT_TOKENS');
   return {
     reasoningModel: process.env.FACTORY_DSH_REASONING_MODEL?.trim() || undefined,
+    coordinatorEnabled: process.env.FACTORY_DSH_COORDINATOR_ENABLED === 'true',
     softTokens,
     port: Number(process.env.FACTORY_RUNNER_PORT ?? 3010),
     host: process.env.FACTORY_RUNNER_HOST ?? '0.0.0.0',

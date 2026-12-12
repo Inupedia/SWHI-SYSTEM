@@ -3,34 +3,104 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { RunnerJobSpec } from './types.js';
 import { createReadStream } from 'node:fs';
+import { createDefaultTaskGraph, WORKER_OWNED_PATHS } from './orchestration/task-graph.js';
 
 export type ExecutionMode = 'direct' | 'standard' | 'coordinator';
 
-export function chooseMode(spec: RunnerJobSpec): ExecutionMode {
-  const intent = [spec.requirement, spec.feedback].join(' ');
-  if (/\b(gis|bim)\b|水文分析|水文频率|工程进度|多模块|跨部门|多角色|审批流程|工程管理/i.test(intent)) {
-    return spec.budget.maxSubagents > 0 ? 'coordinator' : 'standard';
+export interface ChooseModeOptions {
+  /** Coordinator multi-worker mode is opt-in until benchmarked. Default: false. */
+  coordinatorEnabled?: boolean;
+}
+
+export interface DesignComplexityAssessment {
+  moduleCount: number;
+  hasPersistence?: boolean;
+  hasExternalDeps?: boolean;
+  highCoupling?: boolean;
+  algorithmComplexity?: 'low' | 'medium' | 'high';
+  parallelizable?: boolean;
+  recommendedMode?: ExecutionMode;
+}
+
+export function chooseMode(
+  spec: Pick<RunnerJobSpec, 'requirement' | 'feedback' | 'budget'>,
+  options?: ChooseModeOptions
+): ExecutionMode {
+  const intent = [spec.requirement, spec.feedback ?? ''].join(' ');
+  const allowCoordinator = Boolean(options?.coordinatorEnabled) && (spec.budget?.maxSubagents ?? 0) > 0;
+  if (
+    allowCoordinator &&
+    /\b(gis|bim)\b|水文分析|水文频率|工程进度|多模块|跨部门|多角色|审批流程|工程管理/i.test(intent)
+  ) {
+    return 'coordinator';
   }
-  if (intent.length < 180 && /计算器|单位换算|单位转换|格式转换|日期计算|日期差|calculator|unit converter/i.test(intent)
-      && !/管理|报表|库存|数据库|权限|批量|登录|导入|workflow/i.test(intent)) return 'direct';
+  if (
+    intent.length < 180 &&
+    /计算器|单位换算|单位转换|格式转换|日期计算|日期差|calculator|unit converter/i.test(intent) &&
+    !/科学计算|矩阵|方程|统计|管理|报表|库存|数据库|权限|批量|登录|导入|workflow/i.test(intent)
+  ) {
+    return 'direct';
+  }
+  return 'standard';
+}
+
+/**
+ * Trusted host-side mode refinement based on Design Agent's structured
+ * complexity assessment. High business complexity alone does not imply
+ * parallelizability: tightly coupled modules stay on Standard mode.
+ */
+export function refineModeFromDesign(
+  currentMode: ExecutionMode,
+  assessment: DesignComplexityAssessment | null | undefined,
+  options?: ChooseModeOptions & { maxSubagents?: number }
+): ExecutionMode {
+  if (!assessment) return currentMode;
+  const allowCoordinator = Boolean(options?.coordinatorEnabled) && (options?.maxSubagents ?? 0) > 0;
+
+  if (
+    assessment.moduleCount <= 1 &&
+    !assessment.hasPersistence &&
+    !assessment.hasExternalDeps &&
+    assessment.algorithmComplexity === 'low'
+  ) {
+    return 'direct';
+  }
+
+  if (
+    allowCoordinator &&
+    assessment.parallelizable &&
+    !assessment.highCoupling &&
+    assessment.moduleCount >= 3
+  ) {
+    return 'coordinator';
+  }
+
   return 'standard';
 }
 
 export const workerGoals = {
-  logic: 'Draft the domain algorithms, validation and types as plain TypeScript.',
-  ui: 'Draft the key interactive React components using public @swhi/system-ui exports.',
-  tests: 'Draft deterministic Vitest cases for the frozen business rules and edge cases.',
+  logic:
+    'Implement the domain algorithms, validation, and TypeScript types as real files under ' +
+    WORKER_OWNED_PATHS.logic!.join(', ') +
+    '. Write .factory/worker-summary.json with a concise JSON summary.',
+  ui:
+    'Implement the interactive React components using public @swhi/system-ui exports as real files under ' +
+    WORKER_OWNED_PATHS.ui!.join(', ') +
+    '. Write .factory/worker-summary.json with a concise JSON summary.',
+  tests:
+    'Implement deterministic Vitest suites covering the frozen business rules and edge cases as real files under ' +
+    WORKER_OWNED_PATHS.tests!.join(', ') +
+    '. Write .factory/worker-summary.json with a concise JSON summary.',
 };
 export type WorkerRole = keyof typeof workerGoals;
 
 export function taskGraph(mode: ExecutionMode) {
-  const workers = mode === 'coordinator' ? Object.keys(workerGoals) : [];
-  return [
-    { id: 'design', dependencies: [] },
-    ...workers.map((id) => ({ id, dependencies: ['design'] })),
-    { id: 'build', dependencies: workers.length ? workers : ['design'] },
-    { id: 'ship', dependencies: ['build'] },
-  ];
+  return createDefaultTaskGraph(mode).map((task) => ({
+    id: task.id,
+    role: task.role,
+    dependencies: task.dependencies,
+    ownedPaths: task.ownedPaths,
+  }));
 }
 
 export const policy = [
@@ -81,5 +151,5 @@ export async function sourceInventory(root: string) {
 
 export function changedFiles(before: Record<string, string>, after: Record<string, string>) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((file) => before[file] !== after[file]).sort().slice(0, 24);
+    .filter((file) => before[file] !== after[file]).sort();
 }

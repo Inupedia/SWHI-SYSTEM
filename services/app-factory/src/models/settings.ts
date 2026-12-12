@@ -53,9 +53,11 @@ export async function saveModelSettings(pool: Pool, secret: string, settings: Sa
 }
 
 export interface RunnerModelConnection {
+  connectionId?: string;
   baseUrl: string;
   model: string;
   visualModel: string;
+  reasoningModel?: string;
   apiKey: string;
 }
 
@@ -70,6 +72,7 @@ export async function readRunnerModelConnection(pool: Pool, secret: string): Pro
   decipher.setAuthTag(encrypted.subarray(12, 28));
   const apiKey = Buffer.concat([decipher.update(encrypted.subarray(28)), decipher.final()]).toString('utf8');
   return {
+    connectionId: `settings:${row.provider}`,
     baseUrl: FACTORY_MODEL_PROVIDERS[row.provider].baseUrl,
     model: row.model,
     visualModel: row.visual_model,
