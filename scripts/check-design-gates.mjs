@@ -329,6 +329,8 @@ for (const fileColorSurface of [
   'apps/files/src/features/browser/NodesBrowser.tsx',
   'apps/files/src/features/file-operations/FileContextMenu.tsx',
   'packages/system-ui/src/magicui/avatar-circles.tsx',
+  'packages/system-ui/src/magicui/dot-pattern.tsx',
+  'packages/system-ui/src/magicui/grid-pattern.tsx',
 ]) {
   if (rawPalette.test(read(fileColorSurface))) {
     failures.push(`${fileColorSurface} must use semantic color tokens instead of raw Tailwind palette classes`);
@@ -358,6 +360,32 @@ for (const buttonSurface of [
 }
 if (fs.existsSync(path.join(root, 'apps/production-management/DESIGN.md'))) {
   failures.push('apps/production-management/DESIGN.md is deprecated; use root DESIGN.md as the single source of truth');
+}
+
+requireIncludes('apps/system/src/menubar/MenuBar.tsx', ['DropdownMenu', 'DropdownMenuItem']);
+if (read('apps/system/src/menubar/MenuBar.tsx').includes('role="menuitem"')) {
+  failures.push('apps/system/src/menubar/MenuBar.tsx must use shared DropdownMenu instead of custom role="menuitem" buttons');
+}
+for (const overlayScroll of [
+  'apps/system/src/launchpad/LaunchpadOverlay.tsx',
+  'apps/system/src/spotlight/SpotlightOverlay.tsx',
+]) {
+  const source = requireIncludes(overlayScroll, ['<ScrollArea']);
+  if (/\boverflow(?:-[xy])?-(?:auto|scroll)\b/.test(source)) {
+    failures.push(`${overlayScroll} must use ScrollArea instead of raw overflow-y-auto`);
+  }
+}
+for (const sharedButtonSurface of [
+  'apps/system/src/notifications/NotificationCenterPanel.tsx',
+  'apps/production-management/src/app/Shell.tsx',
+]) {
+  const source = requireIncludes(sharedButtonSurface, ['<Button']);
+  if (source.includes('<button')) {
+    failures.push(`${sharedButtonSurface} must use shared Button instead of native <button>`);
+  }
+}
+if (read('apps/files/src/App.tsx').includes('@swhi/system-ui/sonner')) {
+  failures.push('apps/files/src/App.tsx must use notify from @swhi/system-ui/lib/feedback instead of raw sonner');
 }
 
 const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src', 'apps/app-factory/src'];
