@@ -6,6 +6,7 @@ import {
   QaReportSchema,
   ReleaseReportSchema,
   VisualReportSchema,
+  validateManifestOriginBinding,
   type AcceptanceCriteria,
   type GateResult,
   type JobStage,
@@ -89,17 +90,13 @@ function checkManifest(
     return null;
   }
   const value = parsed.data;
-  if (value.id !== input.appId) reasons.push('Manifest id 与服务端分配的 App ID 不一致');
-  if (value.version !== input.version) reasons.push('Manifest version 与服务端分配的版本不一致');
-  try {
-    const entryOrigin = new URL(value.entry).origin;
-    if (entryOrigin !== input.officialOrigin) reasons.push('Manifest entry 不在分配的正式 Origin');
-  } catch {
-    reasons.push('Manifest entry 不是合法 URL');
-  }
-  if (value.allowedOrigins.length !== 1 || value.allowedOrigins[0] !== input.officialOrigin) {
-    reasons.push('Manifest allowedOrigins 必须只包含自己的正式 Origin');
-  }
+  reasons.push(
+    ...validateManifestOriginBinding(value, {
+      appId: input.appId,
+      version: input.version,
+      officialOrigin: input.officialOrigin,
+    })
+  );
   if (value.trustMode !== 'trusted_internal') reasons.push('Manifest trustMode 必须为 trusted_internal');
   if (value.category === 'testing') reasons.push('测试类应用不能进入正式目录');
   const caps = [...value.capabilities].sort();

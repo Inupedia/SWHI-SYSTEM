@@ -6,10 +6,11 @@ import {
   CreateRefinementRequestSchema,
   ListCreationsQuerySchema,
   PreviewRequestSchema,
+  ResumeJobRequestSchema,
 } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { requireFactorySession, sendError } from '../auth/session.js';
+import { isAdmin, requireFactorySession, sendError } from '../auth/session.js';
 import { FactoryDomainError, createCreation, createRefinement } from '../domain/creations.js';
 import { listCreationSummaries, decodeCursor, loadCreationDetail, loadJobEvents, loadJobSnapshot, loadRefinementHistory } from '../jobs/snapshot.js';
 import { cancelJob } from '../jobs/cancel.js';
@@ -196,8 +197,36 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: RouteDeps): vo
   app.post('/api/v1/app-factory/jobs/:id/resume', async (request, reply) => {
     const session = await auth(request, reply);
     if (!session) return;
+    const parsed = ResumeJobRequestSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return sendError(reply, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid resume request', request.id);
+    }
+    const privileged = Boolean(
+      parsed.data.approvedAdditionalBudget?.modelCalls ||
+      parsed.data.approvedAdditionalBudget?.tokens ||
+      parsed.data.allowProviderMigration
+    );
+    if (privileged && !isAdmin(session)) {
+      return sendError(reply, 403, 'FORBIDDEN', '追加预算或授权跨模型迁移需要管理员权限', request.id);
+    }
     try {
-      const result = await resumeJob(pool, config, session.user.id, (request.params as { id: string }).id);
+      const jobId = (request.params as { id: string }).id;
+      const result = await resumeJob(pool, config, session.user.id, jobId, parsed.data);
+      if (privileged) {
+        await recordFactoryAudit(pool, {
+          actorUserId: session.user.id,
+          actorLogin: session.user.login,
+          action: 'factory.job.resume.authorized',
+          targetType: 'job',
+          targetId: jobId,
+          outcome: 'success',
+          requestId: request.id,
+          metadata: {
+            approvedAdditionalBudget: parsed.data.approvedAdditionalBudget ?? null,
+            allowProviderMigration: Boolean(parsed.data.allowProviderMigration),
+          },
+        });
+      }
       return reply.code(202).send(result);
     } catch (error) {
       if (!handleDomainError(error, reply, request.id)) throw error;
