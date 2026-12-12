@@ -22,6 +22,8 @@ export interface EngineeringTask {
   sessionId?: string;
   attempt: number;
   lastError?: string;
+  retryableFailure?: boolean;
+  maxAttempts?: number;
 }
 
 export const WORKER_OWNED_PATHS: Record<string, string[]> = {
@@ -88,8 +90,8 @@ export function createDefaultTaskGraph(
 /**
  * Lightweight deterministic DAG scheduler for EngineeringTask execution.
  * Acts as the single source of truth for internal task state: dependency-driven
- * parallel scheduling, lease-loss recovery for running tasks, single-task retry,
- * downstream invalidation, and checkpoint serialization.
+ * parallel scheduling, lease-loss recovery for running/blocked tasks, bounded
+ * retry for retryable failures, downstream invalidation, and checkpoint serialization.
  */
 export class DagScheduler {
   private readonly tasks = new Map<string, EngineeringTask>();
@@ -156,8 +158,10 @@ export class DagScheduler {
   }
 
   /**
-   * Returns tasks that are eligible to execute or retry (ready, interrupted, or failed
-   * when all dependencies are succeeded).
+   * Returns tasks eligible to execute or retry:
+   * - 'ready' and 'interrupted' tasks whose dependencies all succeeded
+   * - 'failed' tasks marked retryableFailure=true that remain below maxAttempts
+   * - Any 'failed' task if options.includeFailed is explicitly requested
    */
   schedulableTasks(options?: { includeFailed?: boolean }): EngineeringTask[] {
     this.refreshReadiness();
@@ -165,7 +169,10 @@ export class DagScheduler {
       const depsOk = task.dependencies.every((dep) => this.tasks.get(dep)?.status === 'succeeded');
       if (!depsOk) return false;
       if (task.status === 'ready' || task.status === 'interrupted') return true;
-      if (options?.includeFailed && task.status === 'failed') return true;
+      if (task.status === 'failed') {
+        if (options?.includeFailed) return true;
+        if (task.retryableFailure && task.attempt < (task.maxAttempts ?? 2)) return true;
+      }
       return false;
     });
   }
@@ -184,15 +191,17 @@ export class DagScheduler {
   }
 
   /**
-   * Transitions any task stuck in 'running' (whose runner lease was lost on crash/restart)
-   * to 'interrupted' so recovery re-schedules it instead of silently skipping it.
+   * Transitions any task stuck in 'running' (lost runner lease) or 'blocked'
+   * (waiting for user auth/budget resolution before resume) to 'interrupted' so
+   * recovery re-schedules it cleanly without silently skipping it.
    */
   recoverInterruptedTasks(): string[] {
     const recovered: string[] = [];
     for (const task of this.tasks.values()) {
-      if (task.status === 'running') {
+      if (task.status === 'running' || task.status === 'blocked') {
+        const prev = task.status;
         task.status = 'interrupted';
-        task.lastError = task.lastError ?? '执行租约中断，待恢复重试';
+        task.lastError = task.lastError ?? (prev === 'running' ? '执行租约中断，待恢复重试' : '阻塞条件已解除，待恢复重试');
         recovered.push(task.id);
       }
     }
@@ -219,6 +228,7 @@ export class DagScheduler {
     task.status = 'running';
     task.attempt += 1;
     task.lastError = undefined;
+    task.retryableFailure = undefined;
     if (sessionId !== undefined) task.sessionId = sessionId;
     return task;
   }
@@ -227,15 +237,22 @@ export class DagScheduler {
     const task = this.requireTask(id);
     task.status = 'succeeded';
     task.lastError = undefined;
+    task.retryableFailure = undefined;
     if (outputArtifacts) task.outputArtifacts = [...outputArtifacts];
     if (sessionId !== undefined) task.sessionId = sessionId;
     this.refreshReadiness();
     return task;
   }
 
-  markFailed(id: string, reason?: string): EngineeringTask {
+  markFailed(
+    id: string,
+    reason?: string,
+    options?: { retryable?: boolean; maxAttempts?: number }
+  ): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'failed';
+    task.retryableFailure = Boolean(options?.retryable);
+    if (options?.maxAttempts !== undefined) task.maxAttempts = options.maxAttempts;
     if (reason) task.lastError = reason.slice(0, 400);
     return task;
   }
@@ -243,6 +260,7 @@ export class DagScheduler {
   markInterrupted(id: string, reason?: string): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'interrupted';
+    task.retryableFailure = undefined;
     if (reason) task.lastError = reason.slice(0, 400);
     return task;
   }
@@ -250,6 +268,7 @@ export class DagScheduler {
   markBlocked(id: string, reason?: string): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'blocked';
+    task.retryableFailure = undefined;
     if (reason) task.lastError = reason.slice(0, 400);
     return task;
   }
@@ -259,6 +278,7 @@ export class DagScheduler {
     const task = this.requireTask(id);
     task.status = 'pending';
     task.lastError = undefined;
+    task.retryableFailure = undefined;
     this.refreshReadiness();
     return task;
   }

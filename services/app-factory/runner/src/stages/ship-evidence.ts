@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { GateResult } from '../types.js';
 import type { QaReportLike } from '../qa.js';
-import { exists, readJson } from '../workspace.js';
+import { exists, hashFile, readJson } from '../workspace.js';
 import { renderShipSummary } from '../release-evidence.js';
 
 const SHA256_HEX = /^[a-f0-9]{64}$/;
@@ -37,8 +37,41 @@ function isSha256(value: unknown): value is string {
 }
 
 /**
+ * Shared exact Origin parser matching @swhi/app-factory-contracts/evidence-rules.ts.
+ */
+export function hasExactOrigin(entryUrl: string, expectedOrigin: string): boolean {
+  try {
+    return new URL(entryUrl).origin === new URL(expectedOrigin).origin;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveScreenshotPath(artifactDir: string, relativePath: string): Promise<string | null> {
+  const clean = relativePath.replace(/^\/+/, '');
+  if (!clean || clean.includes('..')) return null;
+
+  const directCandidate = path.resolve(artifactDir, clean);
+  const directRel = path.relative(path.resolve(artifactDir), directCandidate);
+  if (directRel && !directRel.startsWith('..') && !path.isAbsolute(directRel) && (await exists(directCandidate))) {
+    return directCandidate;
+  }
+
+  // Fallback for artifact-root-relative paths like jobs/<jobId>/screenshots/...
+  const artifactRoot = path.resolve(artifactDir, '..', '..');
+  const rootCandidate = path.resolve(artifactRoot, clean);
+  const rootRel = path.relative(path.resolve(artifactDir), rootCandidate);
+  if (rootRel && !rootRel.startsWith('..') && !path.isAbsolute(rootRel) && (await exists(rootCandidate))) {
+    return rootCandidate;
+  }
+
+  return null;
+}
+
+/**
  * Deterministically verifies both presence AND cryptographic/semantic integrity
- * of all required Ship evidence artifacts on disk, then renders ship/release-summary.md
+ * of all required Ship evidence artifacts on disk (sharing exact origin and
+ * binding rules with the trusted Service verifier), then renders ship/release-summary.md
  * without invoking an unnecessary LLM Ship Agent.
  */
 export async function verifyAndRenderShipEvidence(
@@ -91,7 +124,7 @@ export async function verifyAndRenderShipEvidence(
     }
   }
 
-  // 2. Verify app.manifest.json identity & origin bindings
+  // 2. Verify app.manifest.json identity & exact Origin bindings (unified with Service gates.ts)
   if (!missingEvidence.includes('app.manifest.json')) {
     const manifest = await readJson<Record<string, unknown>>(
       path.join(input.artifactDir, 'app.manifest.json')
@@ -105,11 +138,15 @@ export async function verifyAndRenderShipEvidence(
       if (manifest.version !== input.version) {
         integrityErrors.push(`app.manifest.json version 不匹配（期望 ${input.version}）`);
       }
-      if (typeof manifest.entry !== 'string' || !manifest.entry.startsWith(input.officialOrigin)) {
-        integrityErrors.push('app.manifest.json entry 缺失或未绑定官方 Origin');
+      if (typeof manifest.entry !== 'string' || !hasExactOrigin(manifest.entry, input.officialOrigin)) {
+        integrityErrors.push('app.manifest.json entry 不是合法 URL 或不在分配的官方 Origin');
       }
-      if (!Array.isArray(manifest.allowedOrigins) || !manifest.allowedOrigins.includes(input.officialOrigin)) {
-        integrityErrors.push('app.manifest.json allowedOrigins 缺失或未包含官方 Origin');
+      if (
+        !Array.isArray(manifest.allowedOrigins) ||
+        manifest.allowedOrigins.length !== 1 ||
+        manifest.allowedOrigins[0] !== input.officialOrigin
+      ) {
+        integrityErrors.push('app.manifest.json allowedOrigins 必须仅包含分配的官方 Origin');
       }
     }
   }
@@ -142,7 +179,7 @@ export async function verifyAndRenderShipEvidence(
     }
   }
 
-  // 4. Verify visual-report.json verdict, skill loading, screenshot sha256, and viewing coverage
+  // 4. Verify visual-report.json verdict, skill loading, viewing coverage, AND on-disk screenshot SHA-256
   if (!missingEvidence.includes('visual-report.json')) {
     const visualReport = await readJson<Record<string, unknown>>(
       path.join(input.artifactDir, 'visual-report.json')
@@ -165,13 +202,24 @@ export async function verifyAndRenderShipEvidence(
         integrityErrors.push('visual-report.json 缺少非空 screenshots 证据列表');
       } else {
         for (const shot of screenshots as Array<Record<string, unknown>>) {
-          if (typeof shot?.id !== 'string' || !shot.id) {
+          const shotId = typeof shot?.id === 'string' && shot.id ? shot.id : '?';
+          if (shotId === '?') {
             integrityErrors.push('visual-report.json 存在缺少 id 的截图条目');
-          } else if (!viewed.has(shot.id)) {
-            integrityErrors.push(`visual-report.json 截图 ${shot.id} 未出现在 reviewer.viewedScreenshots 中`);
+          } else if (!viewed.has(shotId)) {
+            integrityErrors.push(`visual-report.json 截图 ${shotId} 未出现在 reviewer.viewedScreenshots 中`);
           }
           if (!isSha256(shot?.sha256)) {
-            integrityErrors.push(`visual-report.json 截图 ${String(shot?.id ?? '?')} 缺少有效 64 位 sha256`);
+            integrityErrors.push(`visual-report.json 截图 ${shotId} 缺少有效 64 位 sha256`);
+          } else if (typeof shot.relativePath === 'string' && shot.relativePath.trim()) {
+            const diskPath = await resolveScreenshotPath(input.artifactDir, shot.relativePath);
+            if (!diskPath) {
+              integrityErrors.push(`visual-report.json 截图 ${shotId} 文件缺失或路径越界（${shot.relativePath}）`);
+            } else {
+              const actualSha = await hashFile(diskPath).catch(() => '');
+              if (actualSha !== shot.sha256) {
+                integrityErrors.push(`visual-report.json 截图 ${shotId} 磁盘文件 SHA-256 与报告不符`);
+              }
+            }
           }
         }
       }
@@ -194,7 +242,7 @@ export async function verifyAndRenderShipEvidence(
     status: allProblems.length === 0 ? 'pass' : 'fail',
     detail:
       allProblems.length === 0
-        ? 'Runner 已确定性核验全部构建、双浏览器 QA、视觉审查与 Manifest 证据内容与哈希绑定，并生成发布摘要'
+        ? 'Runner 已确定性核验全部构建、双浏览器 QA、视觉审查（含截图哈希）与 Manifest 精确 Origin 绑定，并生成发布摘要'
         : `Ship 证据完整性核验未通过：${allProblems.slice(0, 6).join('；')}`,
     evidence: [
       'ship/release-summary.md',

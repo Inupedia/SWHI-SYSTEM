@@ -1,6 +1,8 @@
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type { UsageSummary } from '../types.js';
 
+export const MAX_TOKEN_SAFETY_RESERVE_RATIO = 0.1;
+
 export type ModelUsageDelta = Pick<UsageSummary, 'modelCalls' | 'inputTokens' | 'outputTokens' | 'totalTokens'>;
 
 export interface ApprovedAdditionalBudget {
@@ -26,6 +28,32 @@ export interface ResourceBudgetSnapshot {
     maxSubagents: number;
   };
   approvedAdditionalBudget: ApprovedAdditionalBudget;
+}
+
+/**
+ * Unified token safety reserve formula matching @swhi/app-factory-contracts/budget.ts.
+ */
+export function computeTokenSafetyReserve(
+  maxTokens: number,
+  options?: { maxObservedCallTokens?: number; activeSubagents?: number }
+): number {
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) return 0;
+  const maxReserve = Math.floor(maxTokens * MAX_TOKEN_SAFETY_RESERVE_RATIO);
+  const observed = Math.max(0, Math.floor(Number(options?.maxObservedCallTokens ?? 0) || 0));
+  const activeSubagents = Math.max(0, Math.floor(Number(options?.activeSubagents ?? 0) || 0));
+  if (observed <= 0) return 0;
+  return Math.min(maxReserve, observed * (1 + activeSubagents));
+}
+
+/**
+ * Unified token safety stop threshold matching @swhi/app-factory-contracts/budget.ts.
+ */
+export function computeTokenSafeThreshold(
+  maxTokens: number,
+  options?: { maxObservedCallTokens?: number; activeSubagents?: number }
+): number {
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) return 0;
+  return Math.max(1, maxTokens - computeTokenSafetyReserve(maxTokens, options));
 }
 
 function tokenCount(value: unknown): number {
@@ -176,11 +204,10 @@ export class ResourceBudget {
   get tokenSafeLimit(): number {
     const maxTokens = this.effectiveMaxTokens;
     if (maxTokens === 0) return Infinity;
-    const tokenReserve = Math.min(
-      Math.floor(maxTokens * 0.1),
-      this.maxObservedCallTokens * (1 + this.activeSubagents.size)
-    );
-    return Math.max(1, maxTokens - tokenReserve);
+    return computeTokenSafeThreshold(maxTokens, {
+      maxObservedCallTokens: this.maxObservedCallTokens,
+      activeSubagents: this.activeSubagents.size,
+    });
   }
 
   get exhaustionReason(): 'model_calls' | 'tokens' | 'subagents' | null {

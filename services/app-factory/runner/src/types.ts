@@ -50,6 +50,8 @@ export interface RunnerJobSpec {
   officialOrigin: string;
   previewOrigin: string;
   resume?: boolean;
+  leaseEpoch?: number;
+  allowProviderMigration?: boolean;
   previousUsage?: UsageSummary;
   budget: {
     maxModelCalls: number;
@@ -310,6 +312,8 @@ export const RunnerStartRequestSchema = z.object({
     officialOrigin: z.string().url(),
     previewOrigin: z.string().url(),
     resume: z.boolean().optional(),
+    leaseEpoch: z.number().int().min(0).optional(),
+    allowProviderMigration: z.boolean().optional(),
     previousUsage: z.object({
       modelCalls: z.number().int().min(0),
       inputTokens: z.number().int().min(0),
