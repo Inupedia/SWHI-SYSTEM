@@ -38,7 +38,7 @@ export async function hashDirectory(dirPath: string): Promise<string> {
       if (entry.isDirectory()) {
         await walk(next);
       } else if (entry.isFile()) {
-        hash.update(`${next}\0`);
+        hash.update(`${next.split(path.sep).join('/')}\0`);
         hash.update(await readFile(path.join(dirPath, next)));
       }
     }

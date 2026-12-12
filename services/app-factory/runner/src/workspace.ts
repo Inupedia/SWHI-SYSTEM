@@ -34,7 +34,7 @@ export const EXCLUDED_FROM_SOURCE = new Set([
 async function copyTree(
   from: string,
   to: string,
-  options: { exclude?: Set<string> } = {}
+  options: { exclude?: Set<string>; snapshot?: boolean } = {}
 ): Promise<void> {
   await mkdir(to, { recursive: true });
   const entries = await readdir(from, { withFileTypes: true });
@@ -45,7 +45,9 @@ async function copyTree(
     if (entry.isDirectory()) await copyTree(source, target, options);
     else if (entry.isFile()) {
       await mkdir(path.dirname(target), { recursive: true });
-      await cp(source, target);
+      // Create snapshots in the artifact volume's shared group. DSH files may be 0600.
+      if (options.snapshot) await writeFile(target, await readFile(source), { mode: 0o640, flag: 'wx' });
+      else await cp(source, target);
     }
   }
 }
@@ -68,7 +70,7 @@ export async function hashTree(
       const next = path.join(relative, entry.name);
       if (entry.isDirectory()) await walk(next);
       else if (entry.isFile()) {
-        hash.update(`${next}\0`);
+        hash.update(`${next.split(path.sep).join('/')}\0`);
         hash.update(await readFile(path.join(root, next)));
       }
     }
@@ -376,6 +378,7 @@ export async function prepareWorkspace(
 export async function snapshotSource(workspace: string, targetDir: string): Promise<void> {
   await rm(targetDir, { recursive: true, force: true });
   await copyTree(workspace, targetDir, {
+    snapshot: true,
     exclude: new Set([...EXCLUDED_FROM_SOURCE, '.factory', '.git']),
   });
 }
