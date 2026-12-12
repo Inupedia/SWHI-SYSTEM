@@ -105,7 +105,7 @@ export const LockScreenOverlay: React.FC = () => {
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-supporting text-red-100"
+              className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-1.5 text-supporting text-danger"
             >
               {error}
             </div>
@@ -117,14 +117,16 @@ export const LockScreenOverlay: React.FC = () => {
         </form>
 
         <div className="mt-4 flex justify-center border-t border-white/15 pt-3">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => void workspace.logout()}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 text-supporting text-white/75 hover:bg-white/10 hover:text-white"
+            className="text-supporting text-white/75 hover:bg-white/10 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             退出当前账号
-          </button>
+          </Button>
         </div>
       </div>
 

@@ -254,6 +254,7 @@ export function App() {
           </span>
         </div>
       }
+      authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}
       headerRight={canConfigureModels && (
         <Button ref={settingsButton} type="button" variant="ghost" size="icon-sm"
           aria-label="工厂设置" aria-haspopup="dialog" title="工厂设置"

@@ -15,7 +15,7 @@ shared_package: "@swhi/system-ui"
 ## 1. 架构铁律：唯一 UI 依赖层（`@swhi/system-ui`）
 
 - **全量依赖托管**：shadcn/ui、Radix UI、Animate UI（`@animate-ui/react`）、Base UI（`@base-ui/react`）、Magic UI（含 `ProgressiveBlur`）、ReUI、Motion、Sonner、Lucide Icons、Date-fns、Headless Tree 与 Tailwind v4 主题全部由 `@swhi/system-ui` 统一安装与源码导出。
-- **应用零重复安装**：`apps/system`、`apps/production-management`、`apps/files` 及未来新应用仅依赖 `@swhi/system-ui`，只在各自包内编写**业务定制组件**。
+- **应用零重复安装**：`apps/system`、`apps/production-management`、`apps/files`、`apps/app-factory` 及未来新应用仅依赖 `@swhi/system-ui` 与统一的 `<SystemUIProvider>` / `notify.*` 反馈入口，只在各自包内编写**业务定制组件**。
 - **`cn()` 自定义 Token 保护**：[cn.ts](packages/system-ui/src/lib/cn.ts) 必须通过 `extendTailwindMerge` 显式注册全部自定义 `@theme` 字号类（`display` / `page-title` / `detail-title` / `section-title` / `body` / `control` / `supporting` / `caption` / `metric`）与阴影类（`soft` / `card` / `float` / `modal`），禁止退回裸 `twMerge`，避免与颜色类组合时静默剥离字号或颜色（已由 [consistency.test.ts](packages/system-ui/src/__tests__/consistency.test.ts) 自动化锁死）。
 - **自动化约束**：`pnpm check:boundaries` 与 ESLint 禁止第一方应用直接依赖 Radix、Animate UI、Base UI、Lucide、Sonner、Motion，禁止应用内新建 `src/ui` 平台控件，禁止在应用样式中重定义全局主题色，并限制新增任意色值工具类。第三方 UI 只能由 `@swhi/system-ui` 封装后再导出。
 
