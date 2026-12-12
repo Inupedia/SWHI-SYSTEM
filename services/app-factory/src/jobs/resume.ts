@@ -6,76 +6,142 @@ import { appendJobEvent } from './events.js';
 
 const HARD_CAP_MODEL_CALLS = 10_000;
 const HARD_CAP_TOKENS = 500_000_000;
+const MIN_TOKEN_SAFETY_RESERVE = 4_096;
+
+export interface ApprovedAdditionalBudget {
+  modelCalls?: number;
+  tokens?: number;
+}
+
+export interface ResumeJobOptions {
+  /**
+   * Explicit user/admin authorization to top up a hard-exhausted budget.
+   * Plain resume clicks without this payload will NOT silently increase hard limits.
+   */
+  approvedAdditionalBudget?: ApprovedAdditionalBudget;
+}
 
 interface ResumableJobRow {
   status: string;
   stage: JobStage;
   resumable: boolean;
   error_code: string | null;
+  budget: Partial<JobBudget> | null;
   usage: { modelCalls?: number; totalTokens?: number } | null;
+}
+
+/**
+ * Computes the Runner's effective token safety stop threshold (matching ResourceBudget):
+ * stops once totalTokens reaches maxTokens - max(4096, ceil(10% * maxTokens)).
+ */
+export function tokenSafeThreshold(maxTokens: number): number {
+  if (maxTokens <= 0) return 0;
+  return Math.max(1, maxTokens - Math.max(MIN_TOKEN_SAFETY_RESERVE, Math.ceil(maxTokens * 0.1)));
 }
 
 export function resolveResumedBudget(
   config: AppFactoryConfig,
   usage: { modelCalls?: number; totalTokens?: number } | null,
-  errorCode: string | null
+  errorCode: string | null,
+  existingBudget?: Partial<JobBudget> | null,
+  options?: ResumeJobOptions
 ): { budget: JobBudget; toppedUp: boolean } {
-  const next = buildBudget(config);
+  const defaultBudget = buildBudget(config);
+  const existingCalls = Math.max(0, Number(existingBudget?.maxModelCalls ?? 0) || 0);
+  const existingTokens = Math.max(0, Number(existingBudget?.maxTokens ?? 0) || 0);
+  const existingSubagents = Math.max(0, Number(existingBudget?.maxSubagents ?? 0) || 0);
+
+  // Preserve any previously approved budget top-ups across transient resumes
+  // (runner_lost, provider_unavailable, deadline_exceeded, no_progress).
+  // If config disables a cap (0), keep 0 (unlimited); otherwise take the higher limit.
+  const next: JobBudget = {
+    ...defaultBudget,
+    maxModelCalls:
+      defaultBudget.maxModelCalls === 0
+        ? 0
+        : Math.max(defaultBudget.maxModelCalls, existingCalls),
+    maxTokens:
+      defaultBudget.maxTokens === 0
+        ? 0
+        : Math.max(defaultBudget.maxTokens, existingTokens),
+    maxSubagents: Math.max(defaultBudget.maxSubagents, existingSubagents),
+  };
+
   const usedCalls = Math.max(0, Number(usage?.modelCalls ?? 0) || 0);
   const usedTokens = Math.max(0, Number(usage?.totalTokens ?? 0) || 0);
+  const addCalls = Math.max(0, Math.floor(Number(options?.approvedAdditionalBudget?.modelCalls ?? 0) || 0));
+  const addTokens = Math.max(0, Math.floor(Number(options?.approvedAdditionalBudget?.tokens ?? 0) || 0));
   let toppedUp = false;
 
-  if (next.maxModelCalls > 0 && next.maxModelCalls <= usedCalls) {
-    if (errorCode !== 'budget_exhausted' || config.maxModelCalls <= 0) {
-      throw new FactoryDomainError(
-        409,
-        'BUDGET_ADDITIONAL_REQUIRED',
-        '当前任务累计模型调用次数已达配额上限，请先提高配额后再继续任务'
-      );
-    }
-    const bumpedCalls = usedCalls + config.maxModelCalls;
+  // Apply explicit approved additional budget first (capped by hard ceilings).
+  if (next.maxModelCalls > 0 && addCalls > 0) {
+    const bumpedCalls = next.maxModelCalls + addCalls;
     if (bumpedCalls > HARD_CAP_MODEL_CALLS) {
       throw new FactoryDomainError(
         409,
         'BUDGET_ADDITIONAL_REQUIRED',
-        '当前任务已达到模型调用硬上限，需要管理员调整配置后再继续'
+        '请求的追加模型调用配额超过系统硬上限，需要管理员调整配置'
       );
     }
     next.maxModelCalls = bumpedCalls;
     toppedUp = true;
   }
 
-  if (next.maxTokens > 0 && next.maxTokens <= usedTokens) {
-    if (errorCode !== 'budget_exhausted' || config.maxTokens <= 0) {
-      throw new FactoryDomainError(
-        409,
-        'BUDGET_ADDITIONAL_REQUIRED',
-        '当前任务累计 Token 用量已达配额上限，请先提高配额后再继续任务'
-      );
-    }
-    const bumpedTokens = usedTokens + config.maxTokens;
+  if (next.maxTokens > 0 && addTokens > 0) {
+    const bumpedTokens = next.maxTokens + addTokens;
     if (bumpedTokens > HARD_CAP_TOKENS) {
       throw new FactoryDomainError(
         409,
         'BUDGET_ADDITIONAL_REQUIRED',
-        '当前任务已达到 Token 硬上限，需要管理员调整配置后再继续'
+        '请求的追加 Token 配额超过系统硬上限，需要管理员调整配置'
       );
     }
     next.maxTokens = bumpedTokens;
     toppedUp = true;
   }
 
+  // Verify remaining headroom against both hard limits AND the Runner's safety margin
+  // so a resumed job cannot immediately fail again on the very first model call.
+  const callsExhausted = next.maxModelCalls > 0 && usedCalls >= next.maxModelCalls;
+  if (callsExhausted) {
+    throw new FactoryDomainError(
+      409,
+      'BUDGET_ADDITIONAL_REQUIRED',
+      errorCode === 'budget_exhausted'
+        ? '当前任务模型调用次数已达配额上限，请明确授权追加预算（approvedAdditionalBudget.modelCalls）后再继续'
+        : '当前任务累计模型调用次数已达配额上限，请先提高配额后再继续任务'
+    );
+  }
+
+  const safeTokenLimit = tokenSafeThreshold(next.maxTokens);
+  const tokensExhausted = next.maxTokens > 0 && usedTokens >= safeTokenLimit;
+  if (tokensExhausted) {
+    throw new FactoryDomainError(
+      409,
+      'BUDGET_ADDITIONAL_REQUIRED',
+      errorCode === 'budget_exhausted'
+        ? '当前任务 Token 余量已触发安全停止阈值，请明确授权足够的追加预算（approvedAdditionalBudget.tokens）后再继续'
+        : '当前任务累计 Token 用量已达到安全阈值上限，请先提高配额后再继续任务'
+    );
+  }
+
   return { budget: next, toppedUp };
 }
 
-export async function resumeJob(pool: Pool, config: AppFactoryConfig, owner: string, rawId: string) {
+export async function resumeJob(
+  pool: Pool,
+  config: AppFactoryConfig,
+  owner: string,
+  rawId: string,
+  options?: ResumeJobOptions
+) {
   const id = JobIdSchema.safeParse(rawId);
   if (!id.success) throw new FactoryDomainError(404, 'JOB_NOT_FOUND', '未找到该任务');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows: [job] } = await client.query<ResumableJobRow>(
-      `SELECT j.status, j.stage, j.usage, j.error->>'code' AS error_code,
+      `SELECT j.status, j.stage, j.budget, j.usage, j.error->>'code' AS error_code,
               (COALESCE(j.error->>'retryable', 'false') = 'true'
                OR j.error->>'code' IN ('budget_exhausted', 'deadline_exceeded', 'runner_lost')) AS resumable
        FROM factory_jobs j JOIN factory_creations c ON c.latest_job_id = j.id
@@ -88,7 +154,13 @@ export async function resumeJob(pool: Pool, config: AppFactoryConfig, owner: str
       if (job.status !== 'blocked' || !job.resumable) {
         throw new FactoryDomainError(409, 'JOB_NOT_RESUMABLE', '该任务当前无法继续');
       }
-      const { budget, toppedUp } = resolveResumedBudget(config, job.usage, job.error_code);
+      const { budget, toppedUp } = resolveResumedBudget(
+        config,
+        job.usage,
+        job.error_code,
+        job.budget,
+        options
+      );
       await client.query(
         `UPDATE factory_jobs SET status = 'queued', budget = $2::jsonb, error = NULL,
            lease_epoch = GREATEST(1, LEAST(lease_epoch, 1)),
@@ -100,7 +172,7 @@ export async function resumeJob(pool: Pool, config: AppFactoryConfig, owner: str
       await appendJobEvent(client, id.data, {
         type: 'job.queued',
         stage: job.stage,
-        message: toppedUp ? '已追加可用预算并请求从检查点继续任务' : '已请求从检查点继续任务',
+        message: toppedUp ? '已按授权追加可用预算并请求从检查点继续任务' : '已请求从检查点继续任务',
       });
     }
     await client.query('COMMIT');
