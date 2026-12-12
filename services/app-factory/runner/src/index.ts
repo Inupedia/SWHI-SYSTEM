@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { RunnerStartRequestSchema, type RunnerCompletion, type RunnerEvent, type UsageSummary } from './types.js';
 import { loadRunnerConfig, type RunnerConfig } from './config.js';
 import { JobRuntime } from './job.js';
+import { buildModelPolicy } from './runtime/model-router.js';
 
 const config = loadRunnerConfig();
 
@@ -116,14 +117,22 @@ class JobRegistry {
       },
     };
 
-    const jobConfig = modelConnection ? {
-      ...this.runnerConfig,
-      modelProvider: 'factory-provider',
-      model: modelConnection.model,
-      visualModel: modelConnection.visualModel,
-      modelBaseUrl: modelConnection.baseUrl,
-      apiKey: modelConnection.apiKey,
-    } : this.runnerConfig;
+    const modelPolicy = buildModelPolicy(this.runnerConfig, modelConnection);
+    const jobConfig: RunnerConfig = modelConnection
+      ? {
+          ...this.runnerConfig,
+          modelProvider: modelPolicy.developer.provider,
+          model: modelPolicy.developer.model,
+          visualModel: modelPolicy.visual.model,
+          reasoningModel: modelConnection.reasoningModel?.trim() || undefined,
+          modelBaseUrl: modelPolicy.developer.baseUrl,
+          apiKey: modelPolicy.developer.apiKey,
+          modelPolicy,
+        }
+      : {
+          ...this.runnerConfig,
+          modelPolicy,
+        };
     const runtime = new JobRuntime({ spec, token, config: jobConfig, callbacks });
     this.jobs.set(spec.jobId, runtime);
     const heartbeat = setInterval(() => void callbacks.postEvents([], runtime.usageSnapshot()), 20_000);
