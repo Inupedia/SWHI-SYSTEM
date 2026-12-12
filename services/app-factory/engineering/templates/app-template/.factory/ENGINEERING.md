@@ -40,12 +40,18 @@ Run this instead of repeating `tsc`, `vitest`, and `vite` by hand.
   `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>` in JSX.
 - Reuse public shared components wherever an equivalent exists. Include interactive
   controls when required by the product flows and verify those flows in acceptance.
-- Use semantic tokens/classes only (`bg-background`, `text-foreground`,
-  `text-section-title`, `border-border`, …). Never hardcode hex/rgb/hsl colours
-  or redefine global theme variables.
-- Keep the `useWorkspaceSession` hook (or an equivalent shared theme binding).
-  The app must react to `data-theme`, `data-font-scale`, `data-material`, and
-  `data-high-contrast` changes without reloading.
+- Use semantic tokens/classes only (`bg-background`, `bg-card`, `text-foreground`,
+  `text-muted-foreground`, `text-page-title`, `text-section-title`, `text-body`,
+  `text-control`, `text-supporting`, `border-border`, …). Never hardcode hex/rgb/hsl
+  colours, never use raw Tailwind palette classes (`bg-blue-500`, `text-gray-600`,
+  `bg-white`, `text-black`, etc.), and never redefine global theme variables.
+- Keep `<SystemUIProvider>` in `src/main.tsx` and keep the `useWorkspaceSession`
+  hook (or an equivalent shared theme binding). The app must react to `data-theme`,
+  `data-font-scale`, `data-material`, and `data-high-contrast` changes without reloading.
+- Interaction consistency: use `AlertDialog` (with `AlertDialogAction variant="destructive"`)
+  for destructive confirmations (delete/clear/reset), `Dialog` for forms, `ToneBadge`
+  for semantic status pills, `ScrollArea` for scrollable panels, and `notify` from
+  `@swhi/system-ui` for toast feedback (never import `sonner` directly).
 - Keep all user text plain text. No `eval`, `new Function`,
   `dangerouslySetInnerHTML`, `innerHTML`, `document.write`, remote scripts, or
   network calls at runtime.
@@ -140,9 +146,29 @@ source or `theme.css` to rediscover them**. Typecheck (`node .factory/verify.mjs
 </Tabs>
 
 <Badge variant="default|secondary|outline|destructive">高</Badge>
+<ToneBadge tone="neutral|success|warning|danger|info|brand">进行中</ToneBadge>
 <Progress value={40} />
+<ScrollArea className="h-64">...</ScrollArea>
 <EmptyState><EmptyHeader><EmptyTitle>暂无任务</EmptyTitle>
   <EmptyDescription>添加第一条任务开始。</EmptyDescription></EmptyHeader></EmptyState>
+
+<AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+  <AlertDialogContent>
+    <AlertDialogHeader>
+      <AlertDialogTitle>确认删除？</AlertDialogTitle>
+      <AlertDialogDescription>删除后无法恢复。</AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel>取消</AlertDialogCancel>
+      <AlertDialogAction variant="destructive" onClick={handleDelete}>删除</AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+
+// Layout primitives for Workspace / Dashboard / Studio apps:
+// <AppLayout toolbar={<AppToolbar title="..." actions={...} />}>...</AppLayout>
+// <StatePanel state="empty|loading|error" title="..." description="..." />
+// Toast feedback (requires <SystemUIProvider> in src/main.tsx): notify.success('已保存')
 ```
 
 - `Field`/`FieldLabel`/`FieldDescription`/`FieldError` wrap form rows when you want

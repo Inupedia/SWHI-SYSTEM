@@ -387,6 +387,20 @@ for (const sharedButtonSurface of [
 if (read('apps/files/src/App.tsx').includes('@swhi/system-ui/sonner')) {
   failures.push('apps/files/src/App.tsx must use notify from @swhi/system-ui/lib/feedback instead of raw sonner');
 }
+requireIncludes('apps/production-management/src/app/Shell.tsx', ['<AppShell', 'AppShell']);
+requireIncludes('apps/app-factory/src/App.tsx', ['<Breadcrumb', 'BreadcrumbPage']);
+for (const confirmSurface of [
+  'apps/app-factory/src/features/releases/ReleasesPanel.tsx',
+  'apps/app-factory/src/features/conversation/JobTimeline.tsx',
+]) {
+  requireIncludes(confirmSurface, ['<AlertDialog', 'AlertDialogAction']);
+}
+requireIncludes('packages/system-ui/src/index.ts', ['ToneBadge', 'notify']);
+requireIncludes('services/app-factory/runner/src/validate.ts', ['SystemUIProvider', 'Tailwind 原始色板类']);
+requireIncludes('services/app-factory/engineering/templates/app-template/.factory/verify.mjs', [
+  'SystemUIProvider',
+  'raw Tailwind palette colour class',
+]);
 
 const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src', 'apps/app-factory/src'];
 for (const appRoot of appRoots) {

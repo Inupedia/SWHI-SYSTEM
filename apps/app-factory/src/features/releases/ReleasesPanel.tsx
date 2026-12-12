@@ -12,12 +12,14 @@ import {
   Button,
   Card,
   CardContent,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Spinner,
 } from '@swhi/system-ui';
 import { AlertTriangle, Download, Info, RotateCcw, Trash2 } from '@swhi/system-ui/icons';
@@ -410,31 +412,28 @@ export function ReleasesPanel({
         </details>
       )}
 
-      <Dialog
+      <AlertDialog
         open={confirmAction !== null}
         onOpenChange={(open) => {
           if (!open) setConfirmAction(null);
         }}
       >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{confirmTitle}</DialogTitle>
-            <DialogDescription>{confirmDescription}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setConfirmAction(null)}>
-              取消
-            </Button>
-            <Button
-              type="button"
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmAction(null)}>取消</AlertDialogCancel>
+            <AlertDialogAction
               variant={confirmAction?.kind === 'uninstall' ? 'destructive' : 'default'}
               onClick={confirm}
             >
               确认
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

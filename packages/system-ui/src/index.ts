@@ -1,5 +1,6 @@
 export { cn } from './lib/cn';
 export { motionTransitions } from './lib/motion';
+export { notify, messageOf, type FeedbackOptions } from './lib/feedback';
 export {
   applySystemAppearance,
   type SystemAppearanceState,
@@ -44,6 +45,7 @@ export {
 } from './ui/alert-dialog';
 export { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
 export { Badge, badgeVariants, type BadgeProps } from './ui/badge';
+export { ToneBadge, type Tone } from './ui/tone-badge';
 export {
   Breadcrumb,
   BreadcrumbList,

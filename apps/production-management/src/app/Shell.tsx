@@ -23,9 +23,6 @@ import {
   PackageCheck,
   Map,
   MapPin,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   Settings2,
   Users,
@@ -48,12 +45,10 @@ import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { CURRENT_PERSON, type Scenario } from '@/types/domain'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@swhi/system-ui/ui/breadcrumb'
 import { Button } from '@swhi/system-ui/ui/button'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@swhi/system-ui/ui/sheet'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
-import { Sidebar, SidebarContent } from '@swhi/system-ui/ui/sidebar'
 import { Skeleton } from '@swhi/system-ui/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@swhi/system-ui/ui/tooltip'
-import { AppShellIdentityFooter, AuthStatusBadge, Empty, SelectControl } from '@swhi/system-ui/patterns'
+import { AppShell, AppShellIdentityFooter, AuthStatusBadge, Empty, SelectControl } from '@swhi/system-ui/patterns'
 import { stagePath } from './utils'
 import { useSystemHostStatus } from '@/integration/host-status'
 
@@ -263,7 +258,6 @@ export function Shell() {
     return () => document.removeEventListener('keydown', focusSearch)
   }, [])
   const navigate = useNavigate()
-  const mobileMenuTrigger = useRef<HTMLButtonElement>(null)
   const scenarioBarRef = useRef<HTMLElement>(null)
   const { data, scenario, setScenario, projectQuery, actorId, setActor, recentIds } = useProduction(useShallow((state) => ({
     data: state.data,
@@ -599,31 +593,31 @@ export function Shell() {
   }
 
   return (
-    <div className="macos-shell-surface flex h-dvh overflow-hidden">
-      <a
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-control focus:font-medium focus:text-primary-foreground"
-        href="#main"
-      >
-        跳到主要内容
-      </a>
-
-      <Sidebar
-        collapsed={collapsed}
-        aria-label="主导航"
-        data-print-hide
-      >
+    <AppShell
+      appTitle="生产项目管理"
+      appSubtitle="工程勘测与设计"
+      appIcon={<Layers3 size={18} strokeWidth={2} aria-hidden="true" />}
+      sidebarLabel="主导航"
+      sidebarContentClassName=""
+      collapsed={collapsed}
+      onCollapsedChange={() => toggleCollapsed()}
+      mobileOpen={mobileNavOpen}
+      onMobileOpenChange={setMobileNavOpen}
+      scrollStage={false}
+      renderBrand={(isCollapsed, onCloseMobile) => (
         <Link
           to="/workbench"
+          onClick={onCloseMobile}
           aria-label="生产项目管理，返回工作台"
           className={cn(
             'flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-4',
-            collapsed && 'justify-center px-0',
+            isCollapsed && 'justify-center px-0',
           )}
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
             <Layers3 size={18} strokeWidth={2} aria-hidden="true" />
           </span>
-          {collapsed ? null : (
+          {isCollapsed ? null : (
             <span className="min-w-0">
               <strong className="block truncate text-body font-semibold leading-tight text-foreground">
                 生产项目管理
@@ -634,66 +628,10 @@ export function Shell() {
             </span>
           )}
         </Link>
-        <SidebarContent>{navigation(collapsed)}</SidebarContent>
-        {sidebarFooter(collapsed)}
-      </Sidebar>
-
-      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="macos-sidebar-glass flex w-[min(300px,calc(100vw-1rem))] flex-col gap-0 border-sidebar-border p-0"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            if (document.activeElement === document.body) mobileMenuTrigger.current?.focus({ preventScroll: true })
-          }}>
-          <SheetHeader className="sr-only">
-            <SheetTitle>主导航</SheetTitle>
-          </SheetHeader>
-          <Link
-            to="/workbench"
-            onClick={closeMobile}
-            className="flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-4"
-          >
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Layers3 size={18} strokeWidth={2} aria-hidden="true" />
-            </span>
-            <span>
-              <strong className="block text-body font-semibold leading-tight">生产项目管理</strong>
-              <small className="block text-supporting leading-tight text-muted-foreground">工程勘测与设计</small>
-            </span>
-          </Link>
-          <SidebarContent>{navigation(false, closeMobile)}</SidebarContent>
-          {sidebarFooter(false)}
-        </SheetContent>
-      </Sheet>
-
-      <div className="macos-stage-surface relative flex min-w-0 flex-1 flex-col">
-        <header className="macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5" data-print-hide>
-          <div className="flex min-w-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="shrink-0 text-muted-foreground lg:hidden"
-              ref={mobileMenuTrigger}
-              aria-label="打开导航"
-              aria-expanded={mobileNavOpen}
-              onClick={() => setMobileNavOpen(true)}
-            >
-              <Menu size={18} />
-            </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="hidden shrink-0 text-muted-foreground lg:inline-flex"
-                  aria-label={collapsed ? '展开导航' : '收起导航'}
-                  onClick={toggleCollapsed}
-                >
-                  {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{collapsed ? '展开导航' : '收起导航'}</TooltipContent>
-            </Tooltip>
+      )}
+      renderNavigation={(isCollapsed, onCloseMobile) => navigation(isCollapsed, onCloseMobile)}
+      renderFooter={(isCollapsed) => sidebarFooter(isCollapsed)}
+      breadcrumb={(
             <Breadcrumb aria-label="面包屑" className="min-w-0">
               <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-supporting sm:gap-1.5">
                 <BreadcrumbItem className="hidden sm:inline-flex">
@@ -743,7 +681,8 @@ export function Shell() {
                 )}
               </BreadcrumbList>
             </Breadcrumb>
-          </div>
+      )}
+      headerRight={(
           <div className="flex shrink-0 items-center gap-1.5">
             {!hostStatus.hosted ? (
               <QuickNavigation items={quickNavItems} onNavigateStart={startNavigation} />
@@ -809,9 +748,9 @@ export function Shell() {
               </Tooltip>
             )}
           </div>
-        </header>
-
-        {!hostStatus.hosted ? (
+      )}
+      subHeader={
+        !hostStatus.hosted ? (
           <Collapsible open={scenarios} className="shrink-0">
             <CollapsibleContent>
               <section
@@ -870,28 +809,26 @@ export function Shell() {
               </section>
             </CollapsibleContent>
           </Collapsible>
+        ) : null
+      }
+    >
+      <div className="relative flex h-full flex-col overflow-hidden" data-print-frame>
+        {pendingPath ? (
+          <div className="app-route-progress" role="status" aria-label="正在打开页面" />
         ) : null}
-
-        <main id="main" className="min-h-0 flex-1 overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none" tabIndex={-1} data-print-main>
-          <div className="relative flex h-full flex-col overflow-hidden" data-print-frame>
-            {pendingPath ? (
-              <div className="app-route-progress" role="status" aria-label="正在打开页面" />
-            ) : null}
-            <div className="min-h-0 flex-1 overflow-hidden" data-print-scroll>
-              <Suspense fallback={<RouteLoading />}>
-                <DataGate>
-                  <WorkspaceTransition>
-                    <RouteErrorBoundary key={location.pathname}>
-                      {outlet}
-                    </RouteErrorBoundary>
-                  </WorkspaceTransition>
-                </DataGate>
-              </Suspense>
-            </div>
-          </div>
-        </main>
+        <div className="min-h-0 flex-1 overflow-hidden" data-print-scroll>
+          <Suspense fallback={<RouteLoading />}>
+            <DataGate>
+              <WorkspaceTransition>
+                <RouteErrorBoundary key={location.pathname}>
+                  {outlet}
+                </RouteErrorBoundary>
+              </WorkspaceTransition>
+            </DataGate>
+          </Suspense>
+        </div>
       </div>
-    </div>
+    </AppShell>
   )
 }
 

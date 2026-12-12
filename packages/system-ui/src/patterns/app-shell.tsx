@@ -73,6 +73,12 @@ export interface AppShellProps {
   appIcon: React.ReactNode;
   /** Optional click handler on the sidebar brand header (e.g., navigate home). */
   onBrandClick?: () => void;
+  /** Optional custom brand header renderer (e.g., React Router Link). */
+  renderBrand?: (collapsed: boolean, closeMobile?: () => void) => React.ReactNode;
+  /** Accessible label for the desktop sidebar and mobile drawer (default: `${appTitle}导航`). */
+  sidebarLabel?: string;
+  /** Extra classes on SidebarContent (default: `px-2.5 py-3`). */
+  sidebarContentClassName?: string;
   /** Sidebar navigation renderer; receives collapsed state & mobile sheet close callback. */
   renderNavigation: (collapsed: boolean, closeMobile?: () => void) => React.ReactNode;
   /** Unified bottom-left employee identity info (from SWHI System SDK). */
@@ -85,13 +91,20 @@ export interface AppShellProps {
   authBadge?: AppShellAuthBadge | null;
   /** Additional right-aligned controls in the frosted top header. */
   headerRight?: React.ReactNode;
+  /** Optional banner or collapsible bar rendered between the top header and the main stage. */
+  subHeader?: React.ReactNode;
   /** Wrap main stage in S01 ScrollArea with scroll-fade & hairline progress bar (default: true). */
   scrollStage?: boolean;
   /** Extra classes on the main stage container. */
   stageClassName?: string;
+  /** Skip-to-main accessible link label (set null to omit; default: "跳到主要内容"). */
+  skipToMainLabel?: string | null;
   /** Controlled collapsed state (optional). */
   collapsed?: boolean;
   onCollapsedChange?: (next: boolean) => void;
+  /** Controlled mobile drawer state (optional). */
+  mobileOpen?: boolean;
+  onMobileOpenChange?: (next: boolean) => void;
   /** Optional localStorage key to remember desktop sidebar collapsed state. */
   storageKey?: string;
   /** Root container data-testid. */
@@ -258,16 +271,23 @@ export function AppShell({
   appSubtitle,
   appIcon,
   onBrandClick,
+  renderBrand: customRenderBrand,
+  sidebarLabel,
+  sidebarContentClassName = 'px-2.5 py-3',
   renderNavigation,
   user,
   renderFooter,
   breadcrumb,
   authBadge: _authBadge,
   headerRight,
+  subHeader,
   scrollStage = true,
   stageClassName,
+  skipToMainLabel = '跳到主要内容',
   collapsed: controlledCollapsed,
   onCollapsedChange,
+  mobileOpen: controlledMobileOpen,
+  onMobileOpenChange,
   storageKey,
   testId,
   className,
@@ -284,8 +304,17 @@ export function AppShell({
       return false;
     }
   });
-  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [internalMobileOpen, setInternalMobileOpen] = React.useState(false);
+  const mobileOpen = controlledMobileOpen ?? internalMobileOpen;
+  const setMobileOpen = React.useCallback(
+    (next: boolean) => {
+      if (onMobileOpenChange) onMobileOpenChange(next);
+      else setInternalMobileOpen(next);
+    },
+    [onMobileOpenChange]
+  );
   const mobileMenuTrigger = React.useRef<HTMLButtonElement>(null);
+  const resolvedSidebarLabel = sidebarLabel ?? `${appTitle}导航`;
 
   const collapsed = controlledCollapsed ?? internalCollapsed;
   const toggleCollapsed = () => {
@@ -333,7 +362,12 @@ export function AppShell({
 
     if (onClick) {
       return (
-        <button type="button" onClick={onClick} className={cls} aria-label={appTitle}>
+        <button
+          type="button"
+          onClick={onClick}
+          className={cn(cls, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset')}
+          aria-label={appTitle}
+        >
           {content}
         </button>
       );
@@ -352,10 +386,19 @@ export function AppShell({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
+      {skipToMainLabel ? (
+        <a
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-control focus:font-medium focus:text-primary-foreground"
+          href="#main"
+        >
+          {skipToMainLabel}
+        </a>
+      ) : null}
+
       {/* Desktop macOS 26 Collapsible Frosted Sidebar */}
-      <Sidebar collapsed={collapsed} aria-label={`${appTitle}导航`} data-print-hide>
-        {renderBrand(collapsed, onBrandClick)}
-        <SidebarContent className="px-2.5 py-3">
+      <Sidebar collapsed={collapsed} aria-label={resolvedSidebarLabel} data-print-hide>
+        {customRenderBrand ? customRenderBrand(collapsed) : renderBrand(collapsed, onBrandClick)}
+        <SidebarContent className={sidebarContentClassName}>
           {renderNavigation(collapsed)}
         </SidebarContent>
         {footer(collapsed)}
@@ -375,25 +418,27 @@ export function AppShell({
           }}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>{appTitle}导航</SheetTitle>
+            <SheetTitle>{resolvedSidebarLabel}</SheetTitle>
           </SheetHeader>
-          {renderBrand(false, () => {
-            onBrandClick?.();
-            setMobileOpen(false);
-          })}
-          <SidebarContent className="px-2.5 py-3">
+          {customRenderBrand
+            ? customRenderBrand(false, () => setMobileOpen(false))
+            : renderBrand(false, () => {
+                onBrandClick?.();
+                setMobileOpen(false);
+              })}
+          <SidebarContent className={sidebarContentClassName}>
             {renderNavigation(false, () => setMobileOpen(false))}
           </SidebarContent>
           {footer(false)}
         </SheetContent>
       </Sheet>
 
-      {/* Right Main Column: Frosted Top Header + Main Stage */}
+      {/* Right Main Column: Frosted Top Header + Optional SubHeader + Main Stage */}
       <div className="macos-stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <header
           className={cn(
             'macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5',
-            scrollStage && 'absolute inset-x-0 top-0 z-20'
+            scrollStage && !subHeader && 'absolute inset-x-0 top-0 z-20'
           )}
           data-print-hide
         >
@@ -433,20 +478,38 @@ export function AppShell({
           </div>
         </header>
 
+        {subHeader}
+
         {scrollStage ? (
-          <ScrollArea
+          <main
+            id="main"
+            tabIndex={-1}
+            data-print-main
+            className="flex min-h-0 flex-1 flex-col overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none"
+          >
+            <ScrollArea
+              className={cn(
+                'min-h-0 flex-1 [--scroll-fade-color:var(--background)]',
+                !subHeader && '[--scroll-header-height:3.5rem]',
+                stageClassName
+              )}
+              contentClassName={cn('flex min-h-full flex-col', !subHeader && 'pt-14')}
+            >
+              {children}
+            </ScrollArea>
+          </main>
+        ) : (
+          <main
+            id="main"
+            tabIndex={-1}
+            data-print-main
             className={cn(
-              'min-h-0 flex-1 [--scroll-fade-color:var(--background)] [--scroll-header-height:3.5rem]',
+              "flex min-h-0 flex-1 flex-col overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none",
               stageClassName
             )}
-            contentClassName="flex min-h-full flex-col pt-14"
           >
             {children}
-          </ScrollArea>
-        ) : (
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', stageClassName)}>
-            {children}
-          </div>
+          </main>
         )}
       </div>
     </div>

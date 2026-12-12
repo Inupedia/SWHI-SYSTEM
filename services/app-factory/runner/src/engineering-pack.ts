@@ -44,18 +44,21 @@ import {
   Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
   Tabs, TabsList, TabsTrigger, TabsContent,
   Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+  Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
   EmptyState, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent,
-  Badge, Progress, Separator, ScrollArea, Alert, AlertTitle, AlertDescription,
+  Badge, ToneBadge, Progress, Separator, ScrollArea, Alert, AlertTitle, AlertDescription,
   Field, FieldLabel, FieldDescription, FieldError, FieldGroup,
-  SegmentedControl, SearchField, DataTable, PageHeader, PageLayout,
+  SegmentedControl, SearchField, AppLayout, AppToolbar, StudioLayout, StatePanel, notify,
 } from '@swhi/system-ui';
 \`\`\`
 
-- 表单：\`Field\` + \`FieldLabel\` + \`Input\`/\`Textarea\`/\`Select\`；错误用 \`FieldError\`，不要手写 \`<label>\`/\`<input>\`。
-- 列表：\`Card\` 或 \`Item\`；空态用 \`EmptyState\`；计数/状态用 \`Badge\`；进度用 \`Progress\`。
-- 数据表：\`DataTable\`/\`TableViewport\`（键盘已内置），不要写 \`<table>\`。
-- 模式切换：\`Tabs\` 或 \`SegmentedControl\`；搜索：\`SearchField\`；确认：\`AlertDialog\`；编辑弹窗：\`Dialog\`。
-- 页面骨架：\`PageLayout\` + \`PageHeader\`；工具栏：\`WorkspaceToolbar\`/\`AppToolbar\`；状态面板：\`StatePanel\`。
+- 表单：\`Field\` + \`FieldLabel\` + \`Input\`/\`Textarea\`/\`Select\`；错误用 \`FieldError\`，不要手写原生 \`<input>\`/\`<select>\`/\`<textarea>\`。
+- 列表与滚动：\`Card\` 或 \`Item\`；长列表或局部滚动区用 \`ScrollArea\`；空态用 \`EmptyState\` 或 \`StatePanel\`；语义状态用 \`ToneBadge\`（neutral/success/warning/danger/info/brand）；进度用 \`Progress\`。
+- 数据表：使用 \`Table\` + \`TableHeader\`/\`TableBody\`/\`TableRow\`/\`TableHead\`/\`TableCell\`，不要手写原生 \`<table>\`。
+- 模式切换与反馈：\`Tabs\`（必须配 \`TabsContent\`）或 \`SegmentedControl\`；搜索用 \`SearchField\`；破坏性/二次确认必须用 \`AlertDialog\`（支持 \`AlertDialogAction variant="destructive"\`）；表单弹窗用 \`Dialog\`；轻量提示用 \`notify.success/info/error\`（不要引入 \`sonner\`）。
+- 页面骨架：工作区/仪表盘优先用 \`AppLayout\` + \`AppToolbar\` + \`StatePanel\`；画布/编辑器优先用 \`StudioLayout\` + \`Navigator\` + \`Inspector\` + \`ActionBar\`。
+- 颜色与排印：严禁硬编码 hex/rgb/hsl 或 Tailwind 原始色板类（如 \`bg-blue-500\`、\`text-gray-500\`、\`bg-white\`），必须使用语义 token 与语义字阶（\`text-page-title\`、\`text-section-title\`、\`text-body\`、\`text-control\`、\`text-supporting\`、\`text-metric\`）。
 - 所有交互控件必须有可访问名称；仅图标按钮用 \`aria-label\`。稳定测试点用 \`data-testid\`。
 
 ## 读取源码的规则

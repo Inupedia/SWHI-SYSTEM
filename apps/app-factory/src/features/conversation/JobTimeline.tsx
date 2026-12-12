@@ -5,12 +5,14 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Spinner,
 } from '@swhi/system-ui';
 import { AlertTriangle, Check, Circle, XCircle } from '@swhi/system-ui/icons';
@@ -221,20 +223,17 @@ export function JobTimeline({
           )}
       </details>
 
-      <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>取消这个任务？</DialogTitle>
-            <DialogDescription>
+      <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>取消这个任务？</AlertDialogTitle>
+            <AlertDialogDescription>
               取消会停止当前模型调用与执行进程，已产生的阶段证据会保留。任务取消后可以调整需求再重新创建。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setConfirmCancel(false)}>
-              继续等待
-            </Button>
-            <Button
-              type="button"
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmCancel(false)}>继续等待</AlertDialogCancel>
+            <AlertDialogAction
               variant="destructive"
               onClick={() => {
                 setConfirmCancel(false);
@@ -242,10 +241,10 @@ export function JobTimeline({
               }}
             >
               确认取消
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

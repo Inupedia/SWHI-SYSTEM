@@ -162,7 +162,7 @@ function validateAcceptance() {
   return report;
 }
 
-const FORBIDDEN_IMPORT = /from\s+['"](?:antd|@mui\/[^'"]+|@chakra-ui\/[^'"]+|element-plus|@radix-ui\/[^'"]+|@base-ui\/[^'"]+|lucide-react|react-icons|@heroicons\/[^'"]+|framer-motion|motion|@animate-ui\/[^'"]+|tailwindcss|bootstrap|@mantine\/[^'"]+)['"]/;
+const FORBIDDEN_IMPORT = /from\s+['"](?:antd|@mui\/[^'"]+|@chakra-ui\/[^'"]+|element-plus|@radix-ui\/[^'"]+|@base-ui\/[^'"]+|lucide-react|react-icons|@heroicons\/[^'"]+|framer-motion|motion|@animate-ui\/[^'"]+|tailwindcss|bootstrap|@mantine\/[^'"]+|sonner)['"]/;
 const FORBIDDEN_CODE = [
   [/\beval\s*\(/, 'eval()'],
   [/new\s+Function\s*\(/, 'new Function()'],
@@ -243,6 +243,9 @@ function validateStatic(designOnly = false, staticOnly = false) {
       }
     }
     if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\()/i.test(content)) error(`${file} contains a hardcoded colour; use semantic tokens`);
+    if (sourceFiles.includes(file) && /\b(?:bg|text|border|ring|from|to|via)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black)\b/.test(content)) {
+      error(`${file} uses a raw Tailwind palette colour class; use DESIGN.md semantic tokens instead`);
+    }
     if (styleFiles.includes(file) && /(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(content)) {
       error(`${file} redefines platform theme tokens`);
     }
@@ -253,6 +256,16 @@ function validateStatic(designOnly = false, staticOnly = false) {
   const appSources = sourceFiles.map((file) => read(file)).join('\n');
   if (/TabsTrigger/.test(appSources) && !/TabsContent/.test(appSources)) {
     error('TabsTrigger is used without TabsContent panels; use SegmentedControl or add TabsContent');
+  }
+  if (!/\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b/.test(appSources)) {
+    error('app does not use DESIGN.md semantic typography scale classes');
+  }
+  if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
+    error('app does not reference DESIGN.md/system-ui semantic surface or colour tokens');
+  }
+  const mainEntry = read('src/main.tsx');
+  if (mainEntry && !/SystemUIProvider/.test(mainEntry)) {
+    error('src/main.tsx must wrap the root app with SystemUIProvider from @swhi/system-ui');
   }
   report.components = [...used].sort();
   if (used.size === 0) error('no public system-ui component is rendered');
