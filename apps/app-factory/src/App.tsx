@@ -4,10 +4,16 @@ import {
   AppShell,
   AppShellNavGroup,
   AppShellNavItem,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
   Button,
   Spinner,
 } from '@swhi/system-ui';
-import { Blocks, Layers, Package, Settings, Sparkles } from '@swhi/system-ui/icons';
+import { Blocks, ChevronRight, Layers, Package, Settings, Sparkles } from '@swhi/system-ui/icons';
 import { createCreation, createRefinement, fetchModelSettings, newIdempotencyKey } from './api';
 import { ErrorNotice } from './components/ErrorNotice';
 import { FactoryGate } from './features/auth/FactoryGate';
@@ -183,6 +189,8 @@ export function App() {
       appTitle="应用工厂"
       appSubtitle="SWHI 原生应用生成"
       appIcon={<Blocks size={18} aria-hidden="true" />}
+      onBrandClick={() => changeView('create')}
+      storageKey="swhi.app-factory.sidebar.collapsed"
       user={
         auth.user
           ? {
@@ -237,22 +245,35 @@ export function App() {
         </>
       )}
       breadcrumb={
-        <div className="flex min-w-0 items-center gap-2 text-control">
-          {selectedId ? (
-            <Button type="button" variant="link" aria-label="返回我的应用"
-              className="h-auto shrink-0 p-0 text-control text-muted-foreground" onClick={() => changeView('apps')}>
-              我的应用
-            </Button>
-          ) : (
-            <span className="shrink-0 text-muted-foreground">应用工厂</span>
-          )}
-          <span className="text-muted-foreground" aria-hidden="true">
-            /
-          </span>
-          <span className="truncate font-medium text-foreground">
-            {selectedId ? selectedCreation?.title ?? '应用详情' : VIEW_LABELS[view]}
-          </span>
-        </div>
+        <Breadcrumb aria-label="面包屑" className="min-w-0">
+          <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-supporting sm:gap-1.5">
+            <BreadcrumbItem className="shrink-0">
+              {selectedId ? (
+                <BreadcrumbLink asChild>
+                  <Button
+                    type="button"
+                    variant="link"
+                    aria-label="返回我的应用"
+                    className="h-auto p-0 text-supporting text-muted-foreground"
+                    onClick={() => changeView('apps')}
+                  >
+                    我的应用
+                  </Button>
+                </BreadcrumbLink>
+              ) : (
+                <span className="text-muted-foreground">应用工厂</span>
+              )}
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-muted-foreground/50">
+              <ChevronRight size={13} aria-hidden="true" />
+            </BreadcrumbSeparator>
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate font-medium text-foreground">
+                {selectedId ? selectedCreation?.title ?? '应用详情' : VIEW_LABELS[view]}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       }
       authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}
       headerRight={canConfigureModels && (
