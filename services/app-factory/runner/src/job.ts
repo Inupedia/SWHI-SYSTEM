@@ -1,13 +1,15 @@
-import { changedFiles, chooseMode, compactIssues, fingerprint, policy, refineModeFromDesign, sourceInventory, workerGoals, type DesignComplexityAssessment, type WorkerRole } from './orchestration.js';
-import { createDefaultTaskGraph, DagScheduler, type EngineeringTask } from './orchestration/task-graph.js';
-import { collectWorkerArtifacts, integrateWorkerArtifacts, type WorkerArtifactBundle } from './orchestration/worker-executor.js';
+import { changedFiles, chooseMode, compactIssues, fingerprint, parseDesignComplexity, policy, refineModeFromDesign, sourceInventory, workerGoals, type WorkerRole } from './orchestration.js';
+import { createDefaultTaskGraph, DagScheduler } from './orchestration/task-graph.js';
+import { applyWorkerIntegration, collectAndFreezeWorkerArtifacts, renderIntegrationHandoff, type IntegrationReceipt, type WorkerArtifactBundle } from './orchestration/worker-executor.js';
 import { buildContextLedgers, readPlanAndDecisionHighlights, toStructuredFailedChecks, type FactoryContextLedgers, type StructuredFailedCheck } from './context/ledger.js';
 import { renderHandoffPrompt, type ContextRole } from './context/context-pack.js';
-import { ModelRouter, type FrozenModelPolicySnapshot } from './runtime/model-router.js';
+import { CheckpointStore } from './runtime/checkpoint-store.js';
+import { sanitizeCompletionForService } from './runtime/completion-sanitizer.js';
+import { ModelRouter } from './runtime/model-router.js';
 import { ResourceBudget } from './runtime/resource-budget.js';
 import { verifyAndRenderShipEvidence } from './stages/ship-evidence.js';
 import { recordMetric, requestMetrics } from './telemetry.js';
-import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type {
@@ -23,8 +25,7 @@ import type {
 import { AcceptanceCriterionSchema, AcceptanceCriteriaSchema } from './types.js';
 import type { RunnerConfig } from './config.js';
 import { AgentAbortedError, ProviderAuthError, ProviderUnavailableError, needsSessionHandoff, runAgent, type AgentUsage } from './dsh.js';
-import { LiveUsageBudget } from './usage-budget.js';
-import { ProgressMonitor, NoProgressError, type SerializedProgressMonitor } from './progress.js';
+import { ProgressMonitor, NoProgressError } from './progress.js';
 import {
   buildVariables,
   designVariables,
@@ -159,11 +160,13 @@ export class JobRuntime {
   private mode: ReturnType<typeof chooseMode>;
   private readonly modelRouter: ModelRouter;
   private readonly resourceBudget: ResourceBudget;
+  private readonly checkpointStore: CheckpointStore;
   private scheduler: DagScheduler;
   private escalated = false;
   private softLimitReported = false;
   private readonly changedFilesSet = new Set<string>();
   private workerBundles: Partial<Record<WorkerRole, WorkerArtifactBundle>> = {};
+  private integrationReceipts: Record<string, IntegrationReceipt> = {};
   private failedChecks: StructuredFailedCheck[] = [];
   private planHighlights: { requirementIds: string[]; architectureSummary: string[]; interfaceContracts: string[] } = {
     requirementIds: [],
@@ -173,7 +176,6 @@ export class JobRuntime {
   private lastAcceptancePassed: number | undefined = undefined;
   private lastAcceptanceTotal: number | undefined = undefined;
   private occurrences = new Map<string, number>();
-  private readonly usageBudget: LiveUsageBudget;
   private readonly skillsUsed = new Set<string>();
   private readonly progress = new Map<string, ProgressMonitor>();
   private checkpointReady = false;
@@ -194,12 +196,16 @@ export class JobRuntime {
   constructor(options: JobRuntimeOptions) {
     this.spec = options.spec;
     this.config = options.config;
-    this.mode = chooseMode(options.spec, { coordinatorEnabled: options.config.coordinatorEnabled });
+    this.mode = chooseMode(options.spec, {
+      coordinatorEnabled: options.config.coordinatorEnabled,
+      benchmarkMode: options.config.benchmarkMode,
+      forcedExecutionMode: options.config.forcedExecutionMode,
+    });
     this.modelRouter = ModelRouter.fromConfig(options.config);
     this.scheduler = new DagScheduler(createDefaultTaskGraph(this.mode));
+    this.checkpointStore = new CheckpointStore(options.config.artifactRoot, options.spec.jobId);
     this.token = options.token;
     this.callbacks = options.callbacks;
-    this.usageBudget = new LiveUsageBudget(this.usage, this.spec.budget);
     this.resourceBudget = new ResourceBudget(this.usage, {
       maxModelCalls: this.spec.budget?.maxModelCalls ?? 0,
       maxTokens: this.spec.budget?.maxTokens ?? 0,
@@ -236,9 +242,9 @@ export class JobRuntime {
   private budgetError(): { code: string; message: string } | null {
     if (this.cancelled) return { code: 'cancelled', message: '任务已取消' };
     if (this.budgetAbortCode) {
-      const reason = this.usageBudget.exhaustionReason;
+      const reason = this.resourceBudget.exhaustionReason;
       const message = reason === 'tokens'
-        ? this.usage.totalTokens >= this.spec.budget.maxTokens
+        ? this.usage.totalTokens >= this.resourceBudget.effectiveMaxTokens
           ? 'Token 预算已耗尽'
           : 'Token 预算安全余量不足，已停止后续模型调用'
         : reason === 'model_calls'
@@ -258,7 +264,7 @@ export class JobRuntime {
     if (this.spec.budget.deadlineAt && Date.now() >= Date.parse(this.spec.budget.deadlineAt)) {
       return { code: 'deadline_exceeded', message: '任务超过截止时间，已停止模型调用' };
     }
-    if (this.usageBudget.exhausted) {
+    if (this.resourceBudget.exhausted) {
       this.budgetAbortCode = 'budget_exhausted';
       return this.budgetError();
     }
@@ -324,7 +330,19 @@ export class JobRuntime {
 
   private async prepareWorkers(): Promise<string> {
     if (this.mode !== 'coordinator') return '';
-    if (this.buildSessionId) return this.workerIntegrationHandoff();
+    if (this.buildSessionId) {
+      // Build already started: never re-apply worker files over later Integrator/Build edits.
+      const bundles = Object.values(this.workerBundles).filter((b): b is WorkerArtifactBundle => Boolean(b));
+      return renderIntegrationHandoff(
+        bundles,
+        {
+          appliedFiles: [],
+          skippedAlreadyIntegrated: Object.keys(this.integrationReceipts),
+          conflicts: [],
+        },
+        this.integrationReceipts
+      );
+    }
     const criteria = await this.assertFrozenCriteria();
     if (!this.stages.some((stage) => stage.stage === 'design' && stage.decision === 'pass')) {
       throw new Error('Worker scheduling requires an accepted design');
@@ -342,13 +360,13 @@ export class JobRuntime {
     // Separate SDK sessions cannot reserve each other's in-flight requests.
     const width = maxTokens || maxModelCalls ? 1 : Math.max(1, Math.min(3, maxSubagents));
     // Workers develop real files inside isolated workspaces scoped to ownedPaths.
-    // Only the deterministic integrator + build session writes to the main workspace.
+    // Artifacts are frozen into an immutable store and integrated idempotently once.
     while (true) {
-      const readyWorkers = this.scheduler
-        .readyTasks()
-        .filter((task) => task.role.startsWith('worker-') && !this.workerBundles[task.id as WorkerRole]);
-      if (readyWorkers.length === 0) break;
-      const batch = readyWorkers.slice(0, width);
+      const schedulableWorkers = this.scheduler
+        .schedulableTasks()
+        .filter((task) => task.role.startsWith('worker-'));
+      if (schedulableWorkers.length === 0) break;
+      const batch = schedulableWorkers.slice(0, width);
       const results = await Promise.allSettled(batch.map(async (task) => {
         const role = task.id as WorkerRole;
         const home = path.join(this.spec.dshHome, 'workers', role);
@@ -357,49 +375,59 @@ export class JobRuntime {
         this.scheduler.markRunning(task.id);
         this.usage.subagents += 1;
         this.resourceBudget.recordAttemptDelta({ subagents: 1 });
-        const result = await this.runAgentPhase([
-          workerGoals[role],
-          `Owned paths (write ONLY under these paths inside ${workspace}): ${task.ownedPaths.join(', ')}`,
-          'Read-only design plan: ' + path.join(this.spec.workspacePath, '.factory/plan.md'),
-          JSON.stringify(criteria.criteria.map(({ id, statement }) => ({ id, statement }))),
-        ].join('\n'), {
-          phase: 'worker', label: 'worker-' + role, dshHome: home, workspace,
-          rwPaths: [home], roPaths: [this.spec.workspacePath, this.frozenCriteriaPath()],
-        });
-        const bundle = await collectWorkerArtifacts({
-          role,
-          taskId: task.id,
-          ownedPaths: task.ownedPaths,
-          workspaceDir: workspace,
-          sessionId: result.sessionId,
-          fallbackSummary: result.response,
-        });
-        this.workerBundles[role] = bundle;
-        this.scheduler.markSucceeded(task.id, [], result.sessionId);
+        try {
+          const result = await this.runAgentPhase([
+            workerGoals[role],
+            `Owned paths (write ONLY under these paths inside ${workspace}): ${task.ownedPaths.join(', ')}`,
+            'Read-only design plan: ' + path.join(this.spec.workspacePath, '.factory/plan.md'),
+            JSON.stringify(criteria.criteria.map(({ id, statement }) => ({ id, statement }))),
+          ].join('\n'), {
+            phase: 'worker', label: 'worker-' + role, dshHome: home, workspace,
+            rwPaths: [home], roPaths: [this.spec.workspacePath, this.frozenCriteriaPath()],
+          });
+          const bundle = await collectAndFreezeWorkerArtifacts({
+            role,
+            taskId: task.id,
+            ownedPaths: task.ownedPaths,
+            workspaceDir: workspace,
+            frozenStoreDir: path.join(this.artifactDir, 'workers', role, 'files'),
+            sessionId: result.sessionId,
+            fallbackSummary: result.response,
+          });
+          this.workerBundles[role] = bundle;
+          this.scheduler.markSucceeded(task.id, [], result.sessionId);
+        } catch (error) {
+          const message = error instanceof Error ? error.message.slice(0, 400) : String(error);
+          if (this.abort.signal.aborted || error instanceof AgentAbortedError) {
+            this.scheduler.markInterrupted(task.id, message);
+          } else {
+            this.scheduler.markFailed(task.id, message);
+          }
+          throw error;
+        }
       }));
       await this.writeCheckpoint();
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) throw failed.reason;
     }
-    return this.workerIntegrationHandoff();
+    this.scheduler.assertDependenciesSucceeded('build');
+    return this.applyAndRenderWorkerIntegration();
   }
 
-  private async workerIntegrationHandoff(): Promise<string> {
+  private async applyAndRenderWorkerIntegration(): Promise<string> {
     const bundles = Object.values(this.workerBundles).filter((b): b is WorkerArtifactBundle => Boolean(b));
     if (bundles.length === 0) return '';
-    const integration = await integrateWorkerArtifacts(this.spec.workspacePath, bundles);
+    const integration = await applyWorkerIntegration(
+      this.spec.workspacePath,
+      bundles,
+      this.integrationReceipts
+    );
     for (const file of integration.appliedFiles) this.changedFilesSet.add(file);
-    return '\nWorker artifact integration manifest (real files already copied into workspace; resolve any listed conflicts and complete integration/wiring):\n' +
-      JSON.stringify({
-        appliedFiles: integration.appliedFiles,
-        conflicts: integration.conflicts,
-        summaries: bundles.map((b) => ({
-          role: b.role,
-          ownedPaths: b.ownedPaths,
-          fileCount: b.files.length,
-          summary: b.summary,
-        })),
-      });
+    for (const receipt of integration.receipts) {
+      this.integrationReceipts[receipt.taskId] = receipt;
+    }
+    if (integration.receipts.length > 0) await this.writeCheckpoint();
+    return renderIntegrationHandoff(bundles, integration, this.integrationReceipts);
   }
 
   private async timedStage(stage: StageResult['stage'], execute: () => Promise<StageResult>) {
@@ -473,12 +501,10 @@ export class JobRuntime {
   }
 
   private checkpointPath(): string {
-    return path.join(this.config.artifactRoot, 'checkpoints', this.spec.jobId + '.json');
+    return this.checkpointStore.filePath;
   }
 
   private async writeCheckpoint(): Promise<void> {
-    const file = this.checkpointPath();
-    await mkdir(path.dirname(file), { recursive: true });
     const passedStages = this.stages.filter(
       (stage) => stage.decision === 'pass' && (!this.buildDirty || stage.stage === 'design')
     );
@@ -487,7 +513,7 @@ export class JobRuntime {
         stage.gates.filter((gate) => gate.status === 'pass').map((gate) => gate.id)
       )
     )];
-    await writeFile(file + '.tmp', JSON.stringify({
+    await this.checkpointStore.save({
       jobId: this.spec.jobId,
       stage: this.activeStage,
       ledger: this.ledger(),
@@ -498,6 +524,7 @@ export class JobRuntime {
         [...this.progress.entries()].map(([k, monitor]) => [k, monitor.serialize()])
       ),
       workerBundles: this.workerBundles,
+      integrationReceipts: this.integrationReceipts,
       failedChecks: this.failedChecks,
       escalated: this.escalated,
       softLimitReported: this.softLimitReported,
@@ -510,10 +537,7 @@ export class JobRuntime {
       usage: this.usage,
       designSessionId: this.designSessionId,
       buildSessionId: this.buildSessionId,
-      sessionIds: {
-        design: this.designSessionId,
-        build: this.buildSessionId,
-      },
+      sessionIds: { design: this.designSessionId, build: this.buildSessionId },
       passedGates,
       unresolvedFindings: this.unresolvedFindings.slice(0, 24),
       buildDirty: this.buildDirty,
@@ -522,51 +546,19 @@ export class JobRuntime {
       skills: [...this.skillsUsed],
       artifacts: [...this.allArtifacts.values()],
       updatedAt: nowIso(),
-    }));
-    await rename(file + '.tmp', file);
+    });
   }
 
   private async prepareOrRestore(): Promise<void> {
     if (this.spec.resume) {
-      const file = this.checkpointPath();
       if (this.spec.previousUsage) Object.assign(this.usage, this.spec.previousUsage);
-      if (await exists(file)) {
-        const checkpoint = await readJson<{
-          jobId: string;
-          stage?: 'design' | 'build' | 'ship';
-          completedStages?: string[];
-          workspacePath?: string;
-          requirementSha256: string;
-          templateSha256: string;
-          stages: StageResult[];
-          usage: UsageSummary;
-          designSessionId: string | null;
-          buildSessionId: string | null;
-          sessionIds?: { design?: string | null; build?: string | null };
-          ledger?: { mode: ReturnType<typeof chooseMode>; changedFiles: string[] };
-          tasks?: EngineeringTask[];
-          modelPolicy?: FrozenModelPolicySnapshot;
-          progressMonitors?: Record<string, SerializedProgressMonitor>;
-          workerBundles?: Partial<Record<WorkerRole, WorkerArtifactBundle>>;
-          failedChecks?: StructuredFailedCheck[];
-          escalated?: boolean;
-          softLimitReported?: boolean;
-          occurrences?: [string, number][];
-          passedGates?: string[];
-          unresolvedFindings?: string[];
-          buildDirty?: boolean;
-          frozenCriteriaSha256: string | null;
-          designDraftCriteriaSha256: string | null;
-          skills: string[];
-          artifacts: ArtifactRef[];
-          updatedAt?: string;
-        }>(file);
-        if (!checkpoint || checkpoint.jobId !== this.spec.jobId ||
-          checkpoint.requirementSha256 !== this.spec.requirementSha256 ||
-          checkpoint.templateSha256 !== this.spec.templateSha256 ||
-          !(await exists(this.spec.workspacePath))) {
-          throw new Error('任务检查点与当前工作区或工程模板不匹配');
-        }
+      const checkpoint = await this.checkpointStore.load({
+        jobId: this.spec.jobId,
+        requirementSha256: this.spec.requirementSha256,
+        templateSha256: this.spec.templateSha256,
+        workspacePath: this.spec.workspacePath,
+      });
+      if (checkpoint) {
         for (const key of Object.keys(this.usage) as Array<keyof UsageSummary>) {
           this.usage[key] = Math.max(this.usage[key], checkpoint.usage[key]);
         }
@@ -587,16 +579,24 @@ export class JobRuntime {
         }
         if (checkpoint.modelPolicy) {
           const check = this.modelRouter.validateAgainstFrozen(checkpoint.modelPolicy);
-          if (!check.compatible) {
+          if (check.action === 'block_provider_migration' && !this.config.allowProviderMigration) {
+            throw new Error(
+              `恢复被拒绝：模型 Provider 或连接已变更（${check.warnings.join('；')}）。如需跨 Provider 迁移，请显式开启 FACTORY_ALLOW_PROVIDER_MIGRATION=true`
+            );
+          }
+          if (check.action !== 'allow') {
+            this.designSessionId = null;
+            this.buildSessionId = null;
             await this.emit([{
               type: 'phase.activity',
               stage: this.activeStage,
-              message: `恢复时检测到模型连接变更：${check.warnings.join('；')}`,
-              payload: { warnings: check.warnings },
+              message: `恢复时检测到模型策略变更，已重置旧会话上下文并继续：${check.warnings.join('；')}`,
+              payload: { action: check.action, warnings: check.warnings },
             }]);
           }
         }
         this.workerBundles = checkpoint.workerBundles ?? {};
+        this.integrationReceipts = checkpoint.integrationReceipts ?? {};
         this.failedChecks = Array.isArray(checkpoint.failedChecks) ? checkpoint.failedChecks : [];
         this.occurrences = new Map(checkpoint.occurrences ?? []);
         this.escalated = Boolean(checkpoint.escalated);
@@ -680,7 +680,7 @@ export class JobRuntime {
       requestTimeoutMs: this.config.requestTimeoutMs,
       signal: this.abort.signal,
       onNotification: (notification) => {
-        if (this.usageBudget.record(notification)) this.stopForBudget();
+        if (this.resourceBudget.record(notification)) this.stopForBudget();
         this.onNotification(notification, options.label, model);
       },
       jobHome: dshHome,
@@ -758,12 +758,6 @@ export class JobRuntime {
   private onNotification(notification: HarnessNotification, label: string, model: string): void {
     const usage = requestMetrics(notification);
     if (usage) {
-      this.resourceBudget.recordAttemptDelta({
-        modelCalls: usage.modelCalls,
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-        totalTokens: usage.totalTokens,
-      });
       this.metric({ kind: 'request', phase: label, model, ...usage });
       if (!this.softLimitReported && this.config.softTokens && this.usage.totalTokens >= this.config.softTokens) {
         this.softLimitReported = true;
@@ -1325,12 +1319,15 @@ export class JobRuntime {
       throw new Error(`Design gate failed: ${gates.filter((g) => g.status !== 'pass').map((g) => g.id).join(', ')}`);
     }
     this.planHighlights = await readPlanAndDecisionHighlights(this.spec.workspacePath);
-    const complexity = await readJson<DesignComplexityAssessment>(
+    const rawComplexity = await readJson<unknown>(
       path.join(this.spec.workspacePath, '.factory/complexity.json')
     ).catch(() => null);
+    const complexity = parseDesignComplexity(rawComplexity);
     const refinedMode = refineModeFromDesign(this.mode, complexity, {
       coordinatorEnabled: this.config.coordinatorEnabled,
       maxSubagents: this.spec.budget.maxSubagents,
+      benchmarkMode: this.config.benchmarkMode,
+      forcedExecutionMode: this.config.forcedExecutionMode,
     });
     if (refinedMode !== this.mode) {
       this.mode = refinedMode;
@@ -1374,6 +1371,8 @@ export class JobRuntime {
     ]);
     const context: PromptContext = { spec: this.spec, artifactDir: this.artifactDir, phase: 'build' };
     const proposals = await this.prepareWorkers();
+    this.scheduler.assertDependenciesSucceeded('build');
+    this.scheduler.markRunning('build');
     if (this.mode === 'direct' && !this.buildSessionId && !this.escalated) {
       this.buildSessionId = this.designSessionId;
     }
@@ -1870,7 +1869,7 @@ export class JobRuntime {
       signal: this.abort.signal,
       onMetrics: (fields) => this.metric({ ...fields, phase: 'visual-review' }),
       onNotification: (notification) => {
-        if (this.usageBudget.record(notification)) this.stopForBudget();
+        if (this.resourceBudget.record(notification)) this.stopForBudget();
         this.onNotification(notification, 'visual-review', visualRoute.model);
       },
     });
@@ -1905,6 +1904,8 @@ export class JobRuntime {
     await this.emit([
       { type: 'stage.started', stage: 'ship', message: 'Ship · 真实浏览器验收与视觉审查', payload: {} },
     ]);
+    this.scheduler.assertDependenciesSucceeded('ship');
+    this.scheduler.markRunning('ship');
     let build: Awaited<ReturnType<typeof buildApp>> | null = null;
     let acceptance: Awaited<ReturnType<JobRuntime['runAcceptance']>> | null = null;
     const reworkReasons: string[] = [];
@@ -1942,9 +1943,15 @@ export class JobRuntime {
       ]);
       this.buildSessionId = await this.repairSession('ship-acceptance', failures, this.buildSessionId);
       this.buildDirty = true;
+      this.scheduler.reopenTask('build');
+      this.scheduler.markRunning('build');
       await this.writeCheckpoint();
       const repaired = await this.repairBuildAfterShip(failures, round);
       this.buildDirty = repaired.blocking.length > 0;
+      if (!this.buildDirty) {
+        this.scheduler.markSucceeded('build');
+        this.scheduler.markRunning('ship');
+      }
       await this.writeCheckpoint();
       attempts += 1;
       blocking = repaired.blocking;
@@ -2134,142 +2141,8 @@ export class JobRuntime {
     return this.stages[this.stages.length - 1]!;
   }
 
-  /**
-   * Keep the transport payload within the shared contract while retaining
-   * review/QA evidence. The service persists the full reports as artifacts and
-   * validates bounded copies here; long free-text details caused completion
-   * retries in earlier runs.
-   */
-  private async completionForService(completion: RunnerCompletion): Promise<RunnerCompletion> {
-    // The Ship phase rewrites reports (build-report/qa/visual/release) after
-    // earlier stages registered them; always re-hash every referenced artifact
-    // from disk so the service's digest verification cannot reject the payload.
-    const refs = [
-      ...completion.artifacts,
-      ...completion.stages.flatMap((stage) => stage.artifacts),
-    ];
-    const refreshed = new Map<string, { sha256: string; size: number }>();
-    for (const ref of refs) {
-      if (refreshed.has(ref.relativePath)) continue;
-      const absolute = path.resolve(this.spec.artifactRoot, ref.relativePath);
-      try {
-        const info = await stat(absolute);
-        refreshed.set(
-          ref.relativePath,
-          info.isDirectory()
-            ? { sha256: await hashTree(absolute), size: await treeSize(absolute) }
-            : { sha256: await hashFile(absolute), size: info.size }
-        );
-      } catch {
-        // Keep the original ref; the service reports a precise mismatch.
-      }
-    }
-    const applyRefresh = (ref: RunnerCompletion['artifacts'][number]) => {
-      const value = refreshed.get(ref.relativePath);
-      return value ? { ...ref, ...value } : ref;
-    };
-    const trimGates = (gates: GateResult[]): GateResult[] =>
-      gates.map((gate) => ({
-        ...gate,
-        detail: gate.detail.slice(0, 600),
-        evidence: gate.evidence.slice(0, 12).map((item) => item.slice(0, 200)),
-      }));
-    const trimFindings = <T extends { summary: string }>(findings: T[]): T[] =>
-      findings.slice(0, 12).map((finding) => ({ ...finding, summary: finding.summary.slice(0, 400) }));
-    const trimQa = (reports: unknown[]): unknown[] =>
-      reports.map((report) => {
-        const value = report as { results?: Array<Record<string, unknown>> };
-        return {
-          ...(report as Record<string, unknown>),
-          results: (value.results ?? []).map((result) => ({
-            ...result,
-            title: String(result.title ?? '').slice(0, 160),
-            detail: String(result.detail ?? '').slice(0, 800),
-          })),
-        };
-      });
-    const stages = completion.stages.map((stage) => {
-      const reports = { ...stage.reports } as Record<string, unknown>;
-      const designReview = reports.designReview as Record<string, unknown> | undefined;
-      if (designReview) {
-        reports.designReview = {
-          ...designReview,
-          gates: trimGates((designReview.gates as GateResult[]) ?? []),
-          findings: trimFindings((designReview.findings as Array<{ summary: string }>) ?? []),
-        };
-        delete (reports.designReview as Record<string, unknown>).rawReviewerReport;
-        delete (reports.designReview as Record<string, unknown>).rawReviewerResponse;
-      }
-      const codeReview = reports.codeReview as Record<string, unknown> | undefined;
-      if (codeReview) {
-        reports.codeReview = {
-          ...codeReview,
-          gates: trimGates((codeReview.gates as GateResult[]) ?? []),
-          findings: trimFindings((codeReview.findings as Array<{ summary: string }>) ?? []),
-        };
-        delete (reports.codeReview as Record<string, unknown>).rawReviewerReport;
-        delete (reports.codeReview as Record<string, unknown>).rawReviewerResponse;
-      }
-      if (Array.isArray(reports.qaReports)) {
-        reports.qaReports = trimQa(reports.qaReports);
-      }
-      const visual = reports.visualReport as Record<string, unknown> | undefined;
-      if (visual) {
-        reports.visualReport = {
-          ...visual,
-          findings: trimFindings((visual.findings as Array<{ summary: string }>) ?? []),
-        };
-      }
-      return {
-        ...stage,
-        gates: trimGates(stage.gates),
-        reworkReasons: stage.reworkReasons.slice(0, 12).map((reason) => reason.slice(0, 300)),
-        // Stage evidence is an audit convenience; the persisted reports are
-        // authoritative. The service bounds evidence to EvidenceEnvelope and
-        // Build/Release reports are not envelopes, so keep it empty on the wire.
-        evidence: [],
-        reports,
-      };
-    });
-    const refreshedStages = stages.map((stage) => ({
-      ...stage,
-      evidence: [],
-      artifacts: stage.artifacts.map(applyRefresh),
-    }));
-    const releaseGates = (
-      completion.release as unknown as
-        | { gates: { design: GateResult[]; build: GateResult[]; ship: GateResult[] } }
-        | null
-    )?.gates;
-    const release =
-      completion.release && releaseGates
-        ? {
-            ...completion.release,
-            gates: {
-              design: trimGates(releaseGates.design),
-              build: trimGates(releaseGates.build),
-              ship: trimGates(releaseGates.ship),
-            },
-          }
-        : null;
-    const distRef = [...completion.artifacts, ...refreshedStages.flatMap((stage) => stage.artifacts)].find(
-      (artifact) => artifact.kind === 'dist'
-    );
-    const build =
-      completion.build && distRef
-        ? {
-            ...completion.build,
-            distSha256: distRef.sha256,
-            distRelativePath: distRef.relativePath,
-          }
-        : completion.build;
-    return {
-      ...completion,
-      artifacts: completion.artifacts.map(applyRefresh),
-      stages: refreshedStages,
-      release,
-      build,
-    };
+  private completionForService(completion: RunnerCompletion): Promise<RunnerCompletion> {
+    return sanitizeCompletionForService(this.spec.artifactRoot, completion);
   }
 
   async run(): Promise<void> {
