@@ -7,6 +7,7 @@ export type EngineeringTaskStatus =
   | 'succeeded'
   | 'failed'
   | 'blocked'
+  | 'interrupted'
   | 'invalidated';
 
 export interface EngineeringTask {
@@ -20,6 +21,7 @@ export interface EngineeringTask {
   acceptanceRefs: string[];
   sessionId?: string;
   attempt: number;
+  lastError?: string;
 }
 
 export const WORKER_OWNED_PATHS: Record<string, string[]> = {
@@ -42,7 +44,7 @@ export function createDefaultTaskGraph(
       status: 'ready',
       inputArtifacts: [],
       outputArtifacts: [],
-      ownedPaths: ['.factory/plan.md', '.factory/acceptance-criteria.json', '.factory/design-decisions.md', 'src/App.tsx', 'src/index.css'],
+      ownedPaths: ['.factory/plan.md', '.factory/acceptance-criteria.json', '.factory/design-decisions.md', '.factory/complexity.json', 'src/App.tsx', 'src/index.css'],
       acceptanceRefs,
       attempt: 0,
     },
@@ -85,8 +87,9 @@ export function createDefaultTaskGraph(
 
 /**
  * Lightweight deterministic DAG scheduler for EngineeringTask execution.
- * Supports dependency-driven parallel scheduling, single-task retries,
- * dynamic task updates, downstream invalidation, and checkpoint serialization.
+ * Acts as the single source of truth for internal task state: dependency-driven
+ * parallel scheduling, lease-loss recovery for running tasks, single-task retry,
+ * downstream invalidation, and checkpoint serialization.
  */
 export class DagScheduler {
   private readonly tasks = new Map<string, EngineeringTask>();
@@ -152,6 +155,51 @@ export class DagScheduler {
     return [...this.tasks.values()].filter((task) => task.status === 'ready');
   }
 
+  /**
+   * Returns tasks that are eligible to execute or retry (ready, interrupted, or failed
+   * when all dependencies are succeeded).
+   */
+  schedulableTasks(options?: { includeFailed?: boolean }): EngineeringTask[] {
+    this.refreshReadiness();
+    return [...this.tasks.values()].filter((task) => {
+      const depsOk = task.dependencies.every((dep) => this.tasks.get(dep)?.status === 'succeeded');
+      if (!depsOk) return false;
+      if (task.status === 'ready' || task.status === 'interrupted') return true;
+      if (options?.includeFailed && task.status === 'failed') return true;
+      return false;
+    });
+  }
+
+  /**
+   * Verifies that every required dependency of `id` has succeeded before allowing
+   * downstream execution (e.g., Build must wait for all required Workers).
+   */
+  assertDependenciesSucceeded(id: string): void {
+    const task = this.requireTask(id);
+    const incomplete = task.dependencies.filter((dep) => this.tasks.get(dep)?.status !== 'succeeded');
+    if (incomplete.length > 0) {
+      const details = incomplete.map((dep) => `${dep}=${this.tasks.get(dep)?.status ?? 'missing'}`).join(', ');
+      throw new Error(`Task ${id} cannot start until dependencies succeed: ${details}`);
+    }
+  }
+
+  /**
+   * Transitions any task stuck in 'running' (whose runner lease was lost on crash/restart)
+   * to 'interrupted' so recovery re-schedules it instead of silently skipping it.
+   */
+  recoverInterruptedTasks(): string[] {
+    const recovered: string[] = [];
+    for (const task of this.tasks.values()) {
+      if (task.status === 'running') {
+        task.status = 'interrupted';
+        task.lastError = task.lastError ?? '执行租约中断，待恢复重试';
+        recovered.push(task.id);
+      }
+    }
+    this.refreshReadiness();
+    return recovered;
+  }
+
   addTask(task: EngineeringTask): void {
     if (this.tasks.has(task.id)) throw new Error(`Task already exists: ${task.id}`);
     this.tasks.set(task.id, {
@@ -170,6 +218,7 @@ export class DagScheduler {
     const task = this.requireTask(id);
     task.status = 'running';
     task.attempt += 1;
+    task.lastError = undefined;
     if (sessionId !== undefined) task.sessionId = sessionId;
     return task;
   }
@@ -177,30 +226,53 @@ export class DagScheduler {
   markSucceeded(id: string, outputArtifacts?: ArtifactRef[], sessionId?: string): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'succeeded';
+    task.lastError = undefined;
     if (outputArtifacts) task.outputArtifacts = [...outputArtifacts];
     if (sessionId !== undefined) task.sessionId = sessionId;
     this.refreshReadiness();
     return task;
   }
 
-  markFailed(id: string): EngineeringTask {
+  markFailed(id: string, reason?: string): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'failed';
+    if (reason) task.lastError = reason.slice(0, 400);
     return task;
   }
 
-  markBlocked(id: string): EngineeringTask {
+  markInterrupted(id: string, reason?: string): EngineeringTask {
+    const task = this.requireTask(id);
+    task.status = 'interrupted';
+    if (reason) task.lastError = reason.slice(0, 400);
+    return task;
+  }
+
+  markBlocked(id: string, reason?: string): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'blocked';
+    if (reason) task.lastError = reason.slice(0, 400);
     return task;
   }
 
-  /** Resets only a single failed/blocked/invalidated task so it can be re-executed. */
+  /** Resets only a single failed/blocked/interrupted/invalidated task so it can be re-executed. */
   retryTask(id: string): EngineeringTask {
     const task = this.requireTask(id);
     task.status = 'pending';
+    task.lastError = undefined;
     this.refreshReadiness();
     return task;
+  }
+
+  /**
+   * Re-opens a previously succeeded task (e.g., Build during Ship rework) and
+   * invalidates all of its downstream dependents so DAG state matches runtime state.
+   */
+  reopenTask(id: string): string[] {
+    const task = this.requireTask(id);
+    task.status = 'pending';
+    const invalidated = this.invalidateDownstream(id);
+    this.refreshReadiness();
+    return invalidated;
   }
 
   /** Marks all transitive dependents of a changed task as invalidated. */
@@ -246,7 +318,9 @@ export class DagScheduler {
   }
 
   static restore(tasks: EngineeringTask[]): DagScheduler {
-    return new DagScheduler(tasks);
+    const scheduler = new DagScheduler(tasks);
+    scheduler.recoverInterruptedTasks();
+    return scheduler;
   }
 
   private requireTask(id: string): EngineeringTask {
