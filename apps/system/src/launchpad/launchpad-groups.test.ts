@@ -26,4 +26,14 @@ describe('launchpad sections', () => {
     expect(sections[1]?.apps.map((entry) => entry.manifest.id)).toEqual(['pm']);
     expect(sections[2]?.apps.map((entry) => entry.manifest.id)).toEqual(['mail']);
   });
+
+  it('respects persisted custom appOrder within category sections', () => {
+    const apps = [
+      app('app-a', 'engineering'),
+      app('app-b', 'engineering'),
+      app('app-c', 'engineering'),
+    ];
+    const sections = buildLaunchpadSections(apps, [], [], [], ['app-c', 'app-a', 'app-b']);
+    expect(sections[0]?.apps.map((entry) => entry.manifest.id)).toEqual(['app-c', 'app-a', 'app-b']);
+  });
 });

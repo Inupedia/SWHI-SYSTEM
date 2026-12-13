@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from '@swhi/system-ui/motion';
+import {
+  AnimatePresence,
+  MOTION_SPRINGS,
+  SPRING_DRAWER,
+  motion,
+  pickTransition,
+} from '@swhi/system-ui/motion';
 import { Button, CloseButton, Input, ScrollArea } from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
-import { SPRING_DRAWER, pickTransition } from '../motion/tokens';
 
 export const NotificationCenterPanel: React.FC = () => {
   const core = useSystemCore();
@@ -244,61 +249,81 @@ export const NotificationCenterPanel: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2">
-                {notifications.map((n) => {
-                  const unread = !n.readAt;
-                  return (
-                    <article
-                      key={n.id}
-                      data-testid={`notification-item-${n.id}`}
-                      className={`rounded-2xl border p-3 transition-colors ${
-                        unread
-                          ? 'border-primary/40 bg-primary/10'
-                          : 'border-border bg-secondary/40 opacity-85'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">
-                        <span className="truncate font-semibold">{n.sourceLabel}</span>
-                        <time className="tabular shrink-0" dateTime={n.createdAt}>
-                          {formatNotificationTime(n.createdAt)}
-                        </time>
-                      </div>
-                      <h4 className="mt-1 text-control font-semibold text-foreground">{n.title}</h4>
-                      <p className="mt-0.5 break-words text-supporting leading-relaxed text-muted-foreground">
-                        {n.body}
-                      </p>
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        {n.action ? (
+                <AnimatePresence initial={false}>
+                  {notifications.map((n, index) => {
+                    const unread = !n.readAt;
+                    return (
+                      <motion.article
+                        key={n.id}
+                        layout={reduceMotion ? false : 'position'}
+                        initial={reduceMotion ? false : { opacity: 0, x: 24, scale: 0.96 }}
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        exit={reduceMotion ? undefined : { opacity: 0, x: 48, scale: 0.94 }}
+                        transition={pickTransition(reduceMotion, {
+                          ...MOTION_SPRINGS.notification,
+                          delay: Math.min(index * 0.025, 0.16),
+                        })}
+                        drag={reduceMotion ? false : 'x'}
+                        dragConstraints={{ left: 0, right: 0 }}
+                        dragElastic={0.45}
+                        onDragEnd={(_event, info) => {
+                          if (Math.abs(info.offset.x) >= 72 || Math.abs(info.velocity.x) >= 420) {
+                            if (unread) {
+                              void workspace.markNotificationRead(n.id, true);
+                            }
+                          }
+                        }}
+                        data-testid={`notification-item-${n.id}`}
+                        className={`rounded-2xl border p-3 transition-colors ${
+                          unread
+                            ? 'border-primary/40 bg-primary/10'
+                            : 'border-border bg-secondary/40 opacity-85'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">
+                          <span className="truncate font-semibold">{n.sourceLabel}</span>
+                          <time className="tabular shrink-0" dateTime={n.createdAt}>
+                            {formatNotificationTime(n.createdAt)}
+                          </time>
+                        </div>
+                        <h4 className="mt-1 text-control font-semibold text-foreground">{n.title}</h4>
+                        <p className="mt-0.5 break-words text-supporting leading-relaxed text-muted-foreground">
+                          {n.body}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          {n.action ? (
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="xs"
+                              data-testid={`notification-action-${n.id}`}
+                              onClick={() => {
+                                if (unread) void workspace.markNotificationRead(n.id, true);
+                                workspace.openDeepLink(n.action!.appId, n.action!.route);
+                                core.setOverlay('none');
+                              }}
+                              className="h-auto gap-1 px-0 py-0.5 text-supporting font-medium"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              {n.action.label}
+                            </Button>
+                          ) : (
+                            <span />
+                          )}
                           <Button
                             type="button"
-                            variant="link"
+                            variant="ghost"
                             size="xs"
-                            data-testid={`notification-action-${n.id}`}
-                            onClick={() => {
-                              if (unread) void workspace.markNotificationRead(n.id, true);
-                              workspace.openDeepLink(n.action!.appId, n.action!.route);
-                              core.setOverlay('none');
-                            }}
-                            className="h-auto gap-1 px-0 py-0.5 text-supporting font-medium"
+                            onClick={() => void workspace.markNotificationRead(n.id, unread)}
+                            className="h-auto px-1.5 py-0.5 text-supporting text-muted-foreground hover:text-foreground"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            {n.action.label}
+                            {unread ? '标为已读' : '标为未读'}
                           </Button>
-                        ) : (
-                          <span />
-                        )}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => void workspace.markNotificationRead(n.id, unread)}
-                          className="h-auto px-1.5 py-0.5 text-supporting text-muted-foreground hover:text-foreground"
-                        >
-                          {unread ? '标为已读' : '标为未读'}
-                        </Button>
-                      </div>
-                    </article>
-                  );
-                })}
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             )}
           </ScrollArea>

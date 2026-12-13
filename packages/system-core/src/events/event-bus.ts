@@ -11,6 +11,7 @@ export type OverlayKind =
   | 'none'
   | 'launchpad'
   | 'spotlight'
+  | 'mission-control'
   | 'control-center'
   | 'notifications'
   | 'intelligence';

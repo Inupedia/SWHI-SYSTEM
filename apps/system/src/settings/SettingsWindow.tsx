@@ -1,5 +1,22 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
+import {
+  AnimatePresence,
+  EASE_APPLE,
+  FULL_RECT_CLIP_PATH,
+  MOTION_SPRINGS,
+  RESTORED_WINDOW_TRANSFORM,
+  SHELL_ANCHOR_IDS,
+  SPRING_WINDOW,
+  animate,
+  computeFlipTransform,
+  computeMinimizeTargetTransform,
+  motion,
+  motionTransitions,
+  pickTransition,
+  resolveDockTargetAnchor,
+  useMotionValue,
+  type MinimizeTransformTarget,
+} from '@swhi/system-ui/motion';
 import { clampWindowBounds, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   AlertDialog,
@@ -58,7 +75,6 @@ import {
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { resolveEffectiveWidgetCatalog } from '../widgets/widget-registry';
 import { applyPresetPreferences, isPresetMatched } from './appearance-preset';
 import { AppearanceLivePreview } from './AppearanceLivePreview';
@@ -124,7 +140,7 @@ export const SettingsWindow: React.FC = () => {
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities | null>(null);
   const [maximized, setMaximized] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [modeTransitioning, setModeTransitioning] = useState(false);
+  const [minimizeTarget, setMinimizeTarget] = useState<MinimizeTransformTarget | null>(null);
   const [normalBounds, setNormalBounds] = useState<WindowBounds>(() =>
     computeDefaultSettingsBounds(workArea)
   );
@@ -133,6 +149,15 @@ export const SettingsWindow: React.FC = () => {
 
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
+  const flipX = useMotionValue(0);
+  const flipY = useMotionValue(0);
+  const flipScaleX = useMotionValue(1);
+  const flipScaleY = useMotionValue(1);
+  const flipControlsRef = useRef<Array<{ stop: () => void }>>([]);
+  const stopFlipAnimations = () => {
+    for (const ctrl of flipControlsRef.current) ctrl.stop();
+    flipControlsRef.current = [];
+  };
   const dragMetaRef = useRef<{
     kind: 'drag' | 'resize' | 'pending-unmax-drag';
     dir?: ResizeDir;
@@ -146,6 +171,7 @@ export const SettingsWindow: React.FC = () => {
   const prevOpenRef = useRef(open);
   const settingsOpenerRef = useRef<HTMLElement | null>(null);
   const prevMaximizedRef = useRef(maximized);
+  const prevBoundsRef = useRef<WindowBounds>(normalBounds);
   const settingsBodyRef = useRef<HTMLDivElement>(null);
   const stackedNav = useStackedSettingsNav(open, settingsBodyRef);
 
@@ -209,17 +235,75 @@ export const SettingsWindow: React.FC = () => {
     }
   }, [minimized]);
 
-  // Smooth maximize/restore geometry transition
+  // Real Dock-targeted minimize coordinates for Settings
   useLayoutEffect(() => {
-    const prev = prevMaximizedRef.current;
+    if (!minimized) return;
+    const currentBounds: WindowBounds = maximized
+      ? { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }
+      : normalBounds;
+    const viewport = {
+      width: typeof window === 'undefined' ? 1366 : window.innerWidth,
+      height: typeof window === 'undefined' ? 768 : window.innerHeight,
+    };
+    const anchor = resolveDockTargetAnchor(
+      SHELL_ANCHOR_IDS.dockSettings,
+      prefs.dock.position,
+      viewport,
+      prefs.dock.iconSize
+    );
+    setMinimizeTarget(
+      computeMinimizeTargetTransform({
+        windowBounds: currentBounds,
+        targetAnchor: anchor,
+        dockPosition: prefs.dock.position,
+        style: reduceMotion ? 'scale' : 'genie',
+      })
+    );
+  }, [minimized, maximized, workArea, normalBounds, prefs.dock.position, prefs.dock.iconSize, reduceMotion]);
+
+  // GPU FLIP maximize/restore transition (zero per-frame left/top/width/height reflow)
+  useLayoutEffect(() => {
+    const nextBounds: WindowBounds = maximized
+      ? { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }
+      : normalBounds;
+    const prevMax = prevMaximizedRef.current;
+    const prevBounds = prevBoundsRef.current;
     prevMaximizedRef.current = maximized;
-    if (prev !== maximized && !reduceMotion) {
-      setModeTransitioning(true);
-      const timer = window.setTimeout(() => setModeTransitioning(false), 280);
-      return () => window.clearTimeout(timer);
+    prevBoundsRef.current = nextBounds;
+
+    if (prevMax === maximized || reduceMotion || interaction !== 'idle') {
+      return;
     }
-    return undefined;
-  }, [maximized, reduceMotion]);
+
+    const delta = computeFlipTransform(prevBounds, nextBounds);
+    stopFlipAnimations();
+    flipX.set(delta.x);
+    flipY.set(delta.y);
+    flipScaleX.set(delta.scaleX);
+    flipScaleY.set(delta.scaleY);
+
+    const transition = MOTION_SPRINGS.maximize;
+    flipControlsRef.current = [
+      animate(flipX, 0, transition),
+      animate(flipY, 0, transition),
+      animate(flipScaleX, 1, transition),
+      animate(flipScaleY, 1, transition),
+    ];
+
+    return () => {
+      stopFlipAnimations();
+    };
+  }, [maximized, workArea, normalBounds, reduceMotion, interaction, flipX, flipY, flipScaleX, flipScaleY]);
+
+  useEffect(() => {
+    if (interaction !== 'idle') {
+      stopFlipAnimations();
+      flipX.set(0);
+      flipY.set(0);
+      flipScaleX.set(1);
+      flipScaleY.set(1);
+    }
+  }, [interaction, flipX, flipY, flipScaleX, flipScaleY]);
 
   // Reset GPU drag offset in lockstep with committed bounds
   useLayoutEffect(() => {
@@ -413,10 +497,47 @@ export const SettingsWindow: React.FC = () => {
     setInteraction('resize');
   };
 
-  const geometryTransition =
-    !reduceMotion && interaction === 'idle' && modeTransitioning
-      ? 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease, box-shadow 200ms ease'
-      : undefined;
+  const effectiveMinimizeTarget = minimizeTarget ?? {
+    x: 0,
+    y: 260,
+    scaleX: 0.14,
+    scaleY: 0.14,
+    opacity: 0,
+    clipPath: FULL_RECT_CLIP_PATH,
+    borderRadius: 28,
+  };
+
+  const sectionAnimate = minimized
+    ? reduceMotion
+      ? {
+          opacity: 0,
+          x: 0,
+          y: 0,
+          scaleX: 1,
+          scaleY: 1,
+          clipPath: FULL_RECT_CLIP_PATH,
+          transition: pickTransition(true, motionTransitions.windowMinimize),
+        }
+      : {
+          opacity: effectiveMinimizeTarget.opacity,
+          x: effectiveMinimizeTarget.x,
+          y: effectiveMinimizeTarget.y,
+          scaleX: effectiveMinimizeTarget.scaleX,
+          scaleY: effectiveMinimizeTarget.scaleY,
+          clipPath: effectiveMinimizeTarget.clipPath,
+          borderRadius: effectiveMinimizeTarget.borderRadius,
+          transition: pickTransition(false, motionTransitions.windowMinimize),
+        }
+    : {
+        opacity: RESTORED_WINDOW_TRANSFORM.opacity,
+        x: RESTORED_WINDOW_TRANSFORM.x,
+        y: RESTORED_WINDOW_TRANSFORM.y,
+        scaleX: RESTORED_WINDOW_TRANSFORM.scaleX,
+        scaleY: RESTORED_WINDOW_TRANSFORM.scaleY,
+        clipPath: RESTORED_WINDOW_TRANSFORM.clipPath,
+        borderRadius: RESTORED_WINDOW_TRANSFORM.borderRadius,
+        transition: pickTransition(reduceMotion, SPRING_WINDOW),
+      };
 
   const toggleWidget = (widgetId: string) => {
     workspace.updatePreferences((prev) => {
@@ -475,11 +596,20 @@ export const SettingsWindow: React.FC = () => {
             zIndex: isFrontmost ? 490 : 95,
             x: dragX,
             y: dragY,
-            transition: geometryTransition,
             pointerEvents: minimized ? 'none' : 'auto',
             willChange: interaction === 'drag' ? 'transform' : undefined,
           }}
         >
+          <motion.div
+            className="h-full w-full"
+            style={{
+              x: flipX,
+              y: flipY,
+              scaleX: flipScaleX,
+              scaleY: flipScaleY,
+              transformOrigin: '50% 50%',
+            }}
+          >
           <motion.section
             ref={sectionRef}
             id="settings-window"
@@ -490,29 +620,33 @@ export const SettingsWindow: React.FC = () => {
             data-testid="settings-window"
             data-window-mode={minimized ? 'minimized' : maximized ? 'maximized' : 'normal'}
             data-focused={String(isFrontmost)}
+            data-minimize-target-x={minimized ? String(effectiveMinimizeTarget.x) : undefined}
+            data-minimize-target-y={minimized ? String(effectiveMinimizeTarget.y) : undefined}
             onMouseDown={() => {
               if (!minimized && !isFrontmost) core.focusSettings();
             }}
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 20 }}
-            animate={
-              minimized
-                ? {
-                    opacity: 0,
-                    scale: 0.28,
-                    y: 300,
-                    transition: pickTransition(reduceMotion, { duration: 0.32, ease: EASE_GENIE }),
-                  }
-                : { opacity: 1, scale: 1, y: 0 }
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0, scaleX: 0.9, scaleY: 0.9, y: 20, clipPath: FULL_RECT_CLIP_PATH }
             }
+            animate={sectionAnimate}
             exit={
               reduceMotion
                 ? undefined
-                : { opacity: 0, scale: 0.92, y: 12, transition: { duration: 0.16, ease: EASE_APPLE } }
+                : {
+                    opacity: 0,
+                    scaleX: 0.92,
+                    scaleY: 0.92,
+                    y: 12,
+                    transition: { duration: 0.16, ease: EASE_APPLE },
+                  }
             }
-            transition={pickTransition(reduceMotion, SPRING_WINDOW)}
             style={{
-              transformOrigin: 'center bottom',
-              boxShadow: 'var(--swhi-window-shadow)',
+              transformOrigin: '50% 50%',
+              boxShadow: isFrontmost
+                ? 'var(--swhi-window-shadow)'
+                : '0 14px 36px -10px rgba(0, 0, 0, 0.28), inset 0 0 1px rgba(255, 255, 255, 0.1)',
               border: '1px solid var(--swhi-glass-outline)',
             }}
             className="swhi-window-glass relative flex h-full w-full flex-col overflow-hidden rounded-2xl text-foreground"
@@ -1410,6 +1544,7 @@ export const SettingsWindow: React.FC = () => {
               <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
             )}
           </motion.section>
+          </motion.div>
 
           <AlertDialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
             <AlertDialogContent>

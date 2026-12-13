@@ -1,5 +1,12 @@
-import React, { useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from '@swhi/system-ui/motion';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  SHELL_ANCHOR_IDS,
+  SPRING_POPOVER,
+  measureShellAnchor,
+  motion,
+  pickTransition,
+} from '@swhi/system-ui/motion';
 import {
   Button,
   Switch,
@@ -13,7 +20,6 @@ import { Eye, Lock, Monitor, Moon, Settings, Sparkles, Sun } from '@swhi/system-
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
-import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
  * Real Control Center: strictly genuine workspace preferences (theme, fontScale, motion,
@@ -25,7 +31,21 @@ export const ControlCenterPanel: React.FC = () => {
   const open = useSystemSelector((s) => s.activeOverlay === 'control-center');
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [anchorRight, setAnchorRight] = useState(12);
   useShellPanelFocus(open, panelRef);
+
+  useLayoutEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const anchor = measureShellAnchor(SHELL_ANCHOR_IDS.menubarControlCenter);
+    if (!anchor) {
+      setAnchorRight(12);
+      return;
+    }
+    const panelWidth = Math.min(348, window.innerWidth - 24);
+    const idealRight = Math.round(window.innerWidth - (anchor.x + anchor.width));
+    const maxRight = Math.max(12, window.innerWidth - panelWidth - 12);
+    setAnchorRight(Math.min(maxRight, Math.max(12, idealRight)));
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -59,12 +79,12 @@ export const ControlCenterPanel: React.FC = () => {
           aria-label="控制中心"
           tabIndex={-1}
           data-testid="control-center-panel"
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground outline-none"
-          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.94 }}
+          className="swhi-glass-strong fixed top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground outline-none"
+          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.92 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
+          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.94 }}
           transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
-          style={{ transformOrigin: 'top right' }}
+          style={{ right: anchorRight, transformOrigin: 'top right' }}
         >
           {/* Theme selector */}
           <div className="rounded-2xl bg-secondary/55 p-2.5">

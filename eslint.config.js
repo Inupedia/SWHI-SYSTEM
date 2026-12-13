@@ -213,7 +213,7 @@ export default tseslint.config(
               message: 'Cross-package deep src imports are forbidden; use package public exports.',
             },
             {
-              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*'],
+              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
               message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
             },
           ],

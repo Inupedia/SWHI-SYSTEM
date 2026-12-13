@@ -10,10 +10,12 @@ import { IntelligencePanel } from '../intelligence/IntelligencePanel';
 import { LaunchpadOverlay } from '../launchpad/LaunchpadOverlay';
 import { LockScreenOverlay } from '../login/LockScreenOverlay';
 import { MenuBar } from '../menubar/MenuBar';
+import { MissionControlOverlay } from '../mission-control/MissionControlOverlay';
 import { NotificationCenterPanel } from '../notifications/NotificationCenterPanel';
 import { SettingsWindow } from '../settings/SettingsWindow';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { SpotlightOverlay } from '../spotlight/SpotlightOverlay';
+import { AppSwitcherOverlay } from '../switcher/AppSwitcherOverlay';
 import { WidgetBoard } from '../widgets/WidgetBoard';
 import { WindowLayer } from '../windows/WindowLayer';
 
@@ -70,9 +72,30 @@ export const DesktopShell: React.FC = () => {
         core.toggleOverlay('spotlight');
         return;
       }
+      if (e.key === 'F3' || (e.ctrlKey && e.key === 'ArrowUp')) {
+        const target = e.target instanceof HTMLElement ? e.target : null;
+        const typing = Boolean(
+          target &&
+            (target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT' ||
+              target.isContentEditable)
+        );
+        if (!typing) {
+          e.preventDefault();
+          core.toggleOverlay('mission-control');
+          return;
+        }
+      }
       if (e.key === 'Escape' && activeOverlay !== 'none') {
-        // Let Launchpad/Spotlight handle their own Escape (e.g. clearing search first)
-        if (activeOverlay === 'launchpad' || activeOverlay === 'spotlight') return;
+        // Let Launchpad/Spotlight/Mission Control handle their own Escape (e.g. clearing search / restoring opener focus)
+        if (
+          activeOverlay === 'launchpad' ||
+          activeOverlay === 'spotlight' ||
+          activeOverlay === 'mission-control'
+        ) {
+          return;
+        }
         e.preventDefault();
         core.setOverlay('none');
         return;
@@ -164,12 +187,15 @@ export const DesktopShell: React.FC = () => {
         </div>
       )}
 
-      {/* Desktop Widget Surface (recedes smoothly with spatial depth when Launchpad opens) */}
+      {/* Desktop Widget Surface (recedes smoothly with spatial depth when Launchpad or Mission Control opens) */}
       <main
         className="relative z-10 h-full w-full overflow-visible p-6 pt-12"
         style={{
-          transform: activeOverlay === 'launchpad' && !reduceMotion ? 'scale(0.95)' : undefined,
-          opacity: activeOverlay === 'launchpad' ? 0.35 : 1,
+          transform:
+            (activeOverlay === 'launchpad' || activeOverlay === 'mission-control') && !reduceMotion
+              ? 'scale(0.95)'
+              : undefined,
+          opacity: activeOverlay === 'launchpad' || activeOverlay === 'mission-control' ? 0.35 : 1,
           transition: reduceMotion
             ? undefined
             : 'transform 340ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 280ms ease',
@@ -193,6 +219,8 @@ export const DesktopShell: React.FC = () => {
       {/* Built-in System Surfaces & Overlays */}
       <SettingsWindow />
       <LaunchpadOverlay />
+      <MissionControlOverlay />
+      <AppSwitcherOverlay />
       <SpotlightOverlay />
       <ControlCenterPanel />
       <NotificationCenterPanel />

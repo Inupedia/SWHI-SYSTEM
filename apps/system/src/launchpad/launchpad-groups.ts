@@ -27,8 +27,20 @@ export function buildLaunchpadSections(
   apps: readonly GrantedApp[],
   pinnedIds: readonly AppId[],
   recentIds: readonly AppId[],
-  frequentIds: readonly AppId[] = []
+  frequentIds: readonly AppId[] = [],
+  customOrder: readonly AppId[] = []
 ): LaunchpadSection[] {
+  const orderRank = new Map<AppId, number>();
+  customOrder.forEach((id, idx) => orderRank.set(id, idx));
+  const sortByCustomOrder = (list: GrantedApp[]): GrantedApp[] => {
+    if (orderRank.size === 0) return list;
+    return [...list].sort((a, b) => {
+      const ra = orderRank.get(a.manifest.id) ?? Number.MAX_SAFE_INTEGER;
+      const rb = orderRank.get(b.manifest.id) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  };
+
   const byId = new Map(apps.map((app) => [app.manifest.id, app]));
   const used = new Set<AppId>();
   const take = (ids: readonly AppId[]) => {
@@ -61,7 +73,7 @@ export function buildLaunchpadSections(
     sections.push({
       id: category,
       title: LAUNCHPAD_CATEGORY_LABEL[category],
-      apps: categoryApps,
+      apps: sortByCustomOrder(categoryApps),
     });
   }
   return sections;

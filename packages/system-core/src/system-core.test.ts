@@ -311,10 +311,12 @@ describe('@swhi/system-core — Window & App State Machine (T09, T10, T11, T15)'
     expect(sys.setWindowRoute(normWinId, '//evil.com').ok).toBe(false);
     expect(sys.publishContext(normWinId, { type: 'INVALID', id: '1' }).ok).toBe(false);
 
-    // Overlays & settings
+    // Overlays & settings (including Mission Control)
     sys.toggleOverlay('spotlight');
     expect(sys.getState().activeOverlay).toBe('spotlight');
-    sys.toggleOverlay('spotlight');
+    sys.toggleOverlay('mission-control');
+    expect(sys.getState().activeOverlay).toBe('mission-control');
+    sys.toggleOverlay('mission-control');
     expect(sys.getState().activeOverlay).toBe('none');
     sys.setSettingsOpen(true);
     expect(sys.getState().settingsOpen).toBe(true);

@@ -1,12 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppId, GrantedApp } from '@swhi/system-contracts';
-import { AnimatePresence, motion } from '@swhi/system-ui/motion';
+import {
+  AnimatePresence,
+  EASE_APPLE,
+  EASE_LAUNCHPAD,
+  LayoutGroup,
+  SPRING_POPOVER,
+  SPRING_WINDOW,
+  motion,
+  pickTransition,
+} from '@swhi/system-ui/motion';
+import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
 import { selectGrantedApps } from '@swhi/system-core';
 import { AppIcon, Button, ScrollArea, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
 import { LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, EASE_LAUNCHPAD, SPRING_POPOVER, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import { buildLaunchpadSections, LAUNCHPAD_TRUST_LABEL } from './launchpad-groups';
 
@@ -19,6 +28,7 @@ export const LaunchpadOverlay: React.FC = () => {
   const catalog = useSystemSelector((s) => s.catalog);
   const windows = useSystemSelector((s) => s.windows);
   const pinnedIds = useWorkspaceSnapshot((s) => s.preferences.dock.pinnedAppIds);
+  const appOrder = useWorkspaceSnapshot((s) => s.preferences.launchpad.appOrder);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const reduceTransparency = useWorkspaceSnapshot(
     (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
@@ -87,8 +97,55 @@ export const LaunchpadOverlay: React.FC = () => {
   );
 
   const sections = useMemo(
-    () => (searching ? [] : buildLaunchpadSections(grantedApps, pinnedIds, recentIds, frequentIds)),
-    [searching, grantedApps, pinnedIds, recentIds, frequentIds]
+    () =>
+      searching
+        ? []
+        : buildLaunchpadSections(grantedApps, pinnedIds, recentIds, frequentIds, appOrder),
+    [searching, grantedApps, pinnedIds, recentIds, frequentIds, appOrder]
+  );
+
+  const handleSectionReorder = useCallback(
+    (sectionId: string, nextSectionIds: string[]) => {
+      if (sectionId === 'pinned') {
+        workspace.updatePreferences((prev) => {
+          const present = new Set(nextSectionIds);
+          const rest = prev.dock.pinnedAppIds.filter((id) => !present.has(id));
+          return {
+            ...prev,
+            dock: { ...prev.dock, pinnedAppIds: [...nextSectionIds, ...rest] },
+          };
+        });
+        return;
+      }
+
+      workspace.updatePreferences((prev) => {
+        const merged = new Set<string>(prev.launchpad.appOrder);
+        for (const entry of grantedApps) merged.add(entry.manifest.id);
+        const currentOrder = Array.from(merged);
+        const targetSet = new Set(nextSectionIds);
+        const nextOrder: string[] = [];
+        let inserted = false;
+        for (const id of currentOrder) {
+          if (targetSet.has(id)) {
+            if (!inserted) {
+              nextOrder.push(...nextSectionIds);
+              inserted = true;
+            }
+          } else {
+            nextOrder.push(id);
+          }
+        }
+        if (!inserted) nextOrder.push(...nextSectionIds);
+        return {
+          ...prev,
+          launchpad: {
+            ...prev.launchpad,
+            appOrder: nextOrder.slice(0, 100),
+          },
+        };
+      });
+    },
+    [workspace, grantedApps]
   );
 
   const openApp = useCallback(
@@ -156,7 +213,7 @@ export const LaunchpadOverlay: React.FC = () => {
           exit={{ opacity: 1, pointerEvents: 'none', transition: { duration: reduceMotion ? 0.01 : 0.32 } }}
           className="fixed inset-0 z-[600] overflow-hidden text-white"
         >
-          {/* Layer 1: Pure opacity-only backdrop (NEVER animates transform alongside backdrop-filter -> zero frame-1 stall) */}
+          {/* Layer 1: Pure opacity-only progressive blur backdrop (zero frame-1 stall) */}
           <motion.div
             aria-hidden="true"
             initial={reduceMotion ? false : { opacity: 0 }}
@@ -166,23 +223,23 @@ export const LaunchpadOverlay: React.FC = () => {
             onClick={() => core.setOverlay('none')}
             className="absolute inset-0"
             style={{
-              background: reduceTransparency ? 'rgba(8, 12, 22, 0.88)' : 'rgba(8, 12, 22, 0.48)',
-              WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(30px) saturate(165%)',
-              backdropFilter: reduceTransparency ? 'none' : 'blur(30px) saturate(165%)',
+              background: reduceTransparency ? 'rgba(8, 12, 22, 0.88)' : 'rgba(8, 12, 22, 0.5)',
+              WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(34px) saturate(170%)',
+              backdropFilter: reduceTransparency ? 'none' : 'blur(34px) saturate(170%)',
               willChange: 'opacity',
             }}
           />
 
-          {/* Layer 2: GPU-composited content zoom + staggered icon flight (zero backdrop-filter cost) */}
+          {/* Layer 2: GPU-composited spatial grid zoom + LayoutGroup smooth filtering & dnd-kit sorting */}
           <motion.div
-            initial={reduceMotion ? false : { opacity: 0, scale: 1.12 }}
+            initial={reduceMotion ? false : { opacity: 0, scale: 1.1 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={
               reduceMotion
                 ? undefined
                 : { opacity: 0, scale: 1.07, transition: { duration: 0.24, ease: EASE_APPLE } }
             }
-            transition={pickTransition(reduceMotion, { duration: 0.36, ease: EASE_LAUNCHPAD })}
+            transition={pickTransition(reduceMotion, { duration: 0.34, ease: EASE_LAUNCHPAD })}
             onClick={handleBackgroundClick}
             className="relative z-10 flex h-full w-full flex-col px-6 pb-28 pt-14"
             style={{ willChange: 'transform, opacity' }}
@@ -210,67 +267,100 @@ export const LaunchpadOverlay: React.FC = () => {
               className="mx-auto mt-10 w-full max-w-5xl min-h-0 flex-1"
               onClick={handleBackgroundClick}
             >
-              <div
-                className="flex w-full flex-col items-center justify-start"
-                onClick={handleBackgroundClick}
-              >
-              {pageItems.length === 0 ? (
-                <motion.div
-                  data-testid="launchpad-empty"
-                  initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={pickTransition(reduceMotion, { duration: 0.28, ease: EASE_APPLE })}
-                  className="mt-16 flex flex-col items-center text-center text-white/75"
+              <LayoutGroup id="launchpad-grid">
+                <div
+                  className="flex w-full flex-col items-center justify-start"
+                  onClick={handleBackgroundClick}
                 >
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10">
-                    <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
-                  </div>
-                  <p className="mt-4 text-section-title font-medium text-white">
-                    {grantedApps.length === 0 ? '当前账号暂无已授权的业务应用' : `未找到匹配「${query}」的应用`}
-                  </p>
-                  <p className="mt-1.5 max-w-md text-caption text-white/60">
-                    {grantedApps.length === 0
-                      ? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。'
-                      : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
-                  </p>
-                </motion.div>
-              ) : searching ? (
-                <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                  {pageItems.map((entry, idx) => (
-                    <LaunchpadAppTile
-                      key={entry.manifest.id}
-                      entry={entry}
-                      index={idx}
-                      pinned={pinnedIds.includes(entry.manifest.id)}
-                      reduceMotion={reduceMotion}
-                      onOpen={openApp}
-                      onTogglePin={workspace.togglePinApp}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="flex w-full flex-col gap-8">
-                  {sections.map((section) => (
-                    <section key={section.id} aria-label={section.title} className="w-full">
-                      <h2 className="mb-4 px-2 text-caption font-medium text-white/75">{section.title}</h2>
-                      <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                        {section.apps.map((entry, idx) => (
-                          <LaunchpadAppTile
-                            key={entry.manifest.id}
-                            entry={entry}
-                            index={idx}
-                            pinned={pinnedIds.includes(entry.manifest.id)}
-                            reduceMotion={reduceMotion}
-                            onOpen={openApp}
-                            onTogglePin={workspace.togglePinApp}
-                          />
-                        ))}
+                  {pageItems.length === 0 ? (
+                    <motion.div
+                      data-testid="launchpad-empty"
+                      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={pickTransition(reduceMotion, { duration: 0.28, ease: EASE_APPLE })}
+                      className="mt-16 flex flex-col items-center text-center text-white/75"
+                    >
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10">
+                        <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
                       </div>
-                    </section>
-                  ))}
+                      <p className="mt-4 text-section-title font-medium text-white">
+                        {grantedApps.length === 0 ? '当前账号暂无已授权的业务应用' : `未找到匹配「${query}」的应用`}
+                      </p>
+                      <p className="mt-1.5 max-w-md text-caption text-white/60">
+                        {grantedApps.length === 0
+                          ? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。'
+                          : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
+                      </p>
+                    </motion.div>
+                  ) : searching ? (
+                    <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
+                      {pageItems.map((entry, idx) => (
+                        <LaunchpadAppTile
+                          key={entry.manifest.id}
+                          entry={entry}
+                          index={idx}
+                          pinned={pinnedIds.includes(entry.manifest.id)}
+                          reduceMotion={reduceMotion}
+                          onOpen={openApp}
+                          onTogglePin={workspace.togglePinApp}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex w-full flex-col gap-8">
+                      {sections.map((section) => {
+                        const sectionIds = section.apps.map((entry) => entry.manifest.id);
+                        const sortable = section.apps.length > 1 && section.id !== 'recent' && section.id !== 'frequent';
+                        return (
+                          <section key={section.id} aria-label={section.title} className="w-full">
+                            <div className="mb-4 flex items-center justify-between px-2">
+                              <h2 className="text-caption font-medium text-white/75">{section.title}</h2>
+                              {sortable && (
+                                <span className="text-caption text-white/45">拖动图标调整顺序</span>
+                              )}
+                            </div>
+                            <SortableList
+                              items={sectionIds}
+                              orientation="grid"
+                              disabled={!sortable}
+                              onReorder={(nextIds) => handleSectionReorder(section.id, nextIds)}
+                            >
+                              <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
+                                {section.apps.map((entry, idx) => (
+                                  <SortableItem
+                                    key={entry.manifest.id}
+                                    id={entry.manifest.id}
+                                    disabled={!sortable}
+                                  >
+                                    {({ setNodeRef, attributes, listeners, style, isDragging }) => (
+                                      <div
+                                        ref={setNodeRef}
+                                        style={style}
+                                        data-launchpad-dragging={isDragging ? 'true' : undefined}
+                                        {...attributes}
+                                        {...listeners}
+                                      >
+                                        <LaunchpadAppTile
+                                          entry={entry}
+                                          index={idx}
+                                          pinned={pinnedIds.includes(entry.manifest.id)}
+                                          reduceMotion={reduceMotion}
+                                          onOpen={openApp}
+                                          onTogglePin={workspace.togglePinApp}
+                                        />
+                                      </div>
+                                    )}
+                                  </SortableItem>
+                                ))}
+                              </div>
+                            </SortableList>
+                          </section>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
-              </div>
+              </LayoutGroup>
             </ScrollArea>
 
             {searching && totalPages > 1 && (
@@ -306,16 +396,17 @@ const LaunchpadAppTile: React.FC<{
   const manifest = entry.manifest;
   return (
     <motion.div
-      initial={reduceMotion ? false : { opacity: 0, scale: 0.62, y: 26 }}
+      layout={reduceMotion ? false : 'position'}
+      initial={reduceMotion ? false : { opacity: 0, scale: 0.68, y: 22 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={
         reduceMotion
           ? undefined
-          : { opacity: 0, scale: 0.72, y: 20, transition: { duration: 0.2, ease: EASE_APPLE } }
+          : { opacity: 0, scale: 0.74, y: 18, transition: { duration: 0.2, ease: EASE_APPLE } }
       }
       transition={pickTransition(reduceMotion, {
         ...SPRING_WINDOW,
-        delay: Math.min(index * 0.03, 0.24),
+        delay: Math.min(index * 0.025, 0.2),
       })}
       className="group relative flex flex-col items-center"
     >

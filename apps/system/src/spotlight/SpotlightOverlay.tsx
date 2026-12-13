@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from '@swhi/system-ui/motion';
+import {
+  AnimatePresence,
+  EASE_APPLE,
+  LayoutGroup,
+  MOTION_SPRINGS,
+  SPRING_POPOVER,
+  motion,
+  pickTransition,
+} from '@swhi/system-ui/motion';
 import {
   selectActiveAppSpotlightCommands,
   selectGrantedApps,
@@ -21,7 +29,6 @@ import {
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import { collectSpotlightHits, type SpotlightProviderId } from './providers';
 
@@ -199,6 +206,17 @@ export const SpotlightOverlay: React.FC = () => {
         keywords: ['启动台', 'qidongtai', 'launchpad', 'apps', '应用'],
         Icon: LayoutGrid,
         execute: () => core.setOverlay('launchpad'),
+      },
+      {
+        id: 'cmd:mission-control',
+        kind: 'command',
+        section: '系统命令',
+        badge: '命令',
+        title: '打开调度中心（Mission Control）',
+        subtitle: '总览全部打开与最小化窗口并快速切换',
+        keywords: ['调度中心', 'diaoduzhongxin', 'mission', 'control', 'windows', '窗口总览', 'f3'],
+        Icon: LayoutGrid,
+        execute: () => core.setOverlay('mission-control'),
       },
       {
         id: 'cmd:toggle-theme',
@@ -384,6 +402,8 @@ export const SpotlightOverlay: React.FC = () => {
     activeEl?.scrollIntoView({ block: 'nearest' });
   }, [open, activeIndex]);
 
+  const activeItem = results[activeIndex] ?? null;
+
   return (
     <AnimatePresence>
       {open && (
@@ -402,7 +422,7 @@ export const SpotlightOverlay: React.FC = () => {
             pointerEvents: 'none',
             transition: { duration: reduceMotion ? 0.01 : 0.24 },
           }}
-          className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[14vh]"
+          className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[13vh]"
         >
           {/* Separate opacity-only backdrop so GPU never stalls on frame 1 */}
           <motion.div
@@ -415,13 +435,14 @@ export const SpotlightOverlay: React.FC = () => {
             className="absolute inset-0"
             style={{
               background: reduceTransparency ? 'rgba(6, 10, 18, 0.56)' : 'rgba(6, 10, 18, 0.26)',
-              WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(14px) saturate(140%)',
-              backdropFilter: reduceTransparency ? 'none' : 'blur(14px) saturate(140%)',
+              WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(16px) saturate(145%)',
+              backdropFilter: reduceTransparency ? 'none' : 'blur(16px) saturate(145%)',
               willChange: 'opacity',
             }}
           />
 
           <motion.div
+            layout={reduceMotion ? false : 'size'}
             initial={reduceMotion ? false : { opacity: 0, y: -22, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={
@@ -436,7 +457,7 @@ export const SpotlightOverlay: React.FC = () => {
             }
             transition={pickTransition(reduceMotion, SPRING_POPOVER)}
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-strong relative z-10 w-full max-w-2xl overflow-hidden rounded-[26px] text-foreground"
+            className="swhi-glass-strong relative z-10 w-full max-w-3xl overflow-hidden rounded-[26px] text-foreground"
             style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
           >
             <div className="flex h-[58px] items-center gap-3 px-5">
@@ -477,115 +498,187 @@ export const SpotlightOverlay: React.FC = () => {
               </kbd>
             </div>
 
-            <ScrollArea className="max-h-[54vh] border-t border-border">
-              <div ref={listRef} className="p-2">
-              {!query.trim() && recentQueries.length > 0 && (
-                <div className="mb-2 flex flex-wrap items-center gap-1.5 px-2 pt-1">
-                  <span className="text-caption text-muted-foreground">最近搜索</span>
-                  {recentQueries.map((item) => (
-                    <Button
-                      key={item}
-                      type="button"
-                      variant="secondary"
-                      size="xs"
-                      onClick={() => {
-                        setQuery(item);
-                        inputRef.current?.focus();
-                      }}
-                      className="h-6 rounded-full px-2 py-0.5 text-caption"
-                    >
-                      {item}
-                    </Button>
-                  ))}
-                </div>
-              )}
-              {results.length === 0 ? (
-                <div className="px-4 py-6 text-center text-control text-muted-foreground">
-                  未找到与「{query}」匹配的应用功能或系统命令
-                </div>
-              ) : (
-                <ul role="listbox" aria-label="搜索结果" className="space-y-0.5">
-                  {results.map((item, idx) => {
-                    const active = idx === activeIndex;
-                    const showSectionHeader =
-                      idx === 0 || results[idx - 1]?.section !== item.section;
-                    return (
-                      <React.Fragment key={item.id}>
-                        {showSectionHeader && (
-                          <li
-                            role="presentation"
-                            className={`px-3 pb-1 text-caption font-semibold text-muted-foreground ${
-                              idx === 0 ? 'pt-1' : 'pt-2.5'
-                            }`}
-                          >
-                            {item.section}
-                          </li>
-                        )}
-                        <li role="option" aria-selected={active}>
-                          <button
+            <div className="flex border-t border-border">
+              <ScrollArea className="max-h-[54vh] min-w-0 flex-1">
+                <LayoutGroup id="spotlight-results">
+                  <div ref={listRef} className="p-2">
+                    {!query.trim() && recentQueries.length > 0 && (
+                      <div className="mb-2 flex flex-wrap items-center gap-1.5 px-2 pt-1">
+                        <span className="text-caption text-muted-foreground">最近搜索</span>
+                        {recentQueries.map((item) => (
+                          <Button
+                            key={item}
                             type="button"
-                            data-testid={`spotlight-item-${item.id}`}
-                            onMouseMove={() => {
-                              if (keyboardNavRef.current) {
-                                keyboardNavRef.current = false;
-                              }
-                              if (activeIndex !== idx) setActiveIndex(idx);
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => {
+                              setQuery(item);
+                              inputRef.current?.focus();
                             }}
-                            onClick={() => executeItem(item)}
-                            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
-                              active
-                                ? 'bg-primary text-primary-foreground'
-                                : 'text-foreground hover:bg-secondary/70'
-                            }`}
+                            className="h-6 rounded-full px-2 py-0.5 text-caption"
                           >
-                            {item.iconToken ? (
-                              <AppIcon
-                                icon={item.iconToken}
-                                name={item.title}
-                                size={34}
-                                accentColor={item.accentColor}
-                              />
-                            ) : item.Icon ? (
-                              <div
-                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                  active ? 'bg-white/20' : 'bg-secondary'
-                                }`}
-                              >
-                                <item.Icon className="h-4 w-4" />
-                              </div>
-                            ) : null}
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-control font-medium">{item.title}</div>
-                              <div
-                                className={`truncate text-caption ${
-                                  active ? 'text-primary-foreground/80' : 'text-muted-foreground'
-                                }`}
-                              >
-                                {item.subtitle}
-                              </div>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-caption ${
-                                active
-                                  ? 'bg-white/15 text-primary-foreground/90'
-                                  : 'bg-secondary/70 text-muted-foreground'
-                              }`}
-                            >
-                              {item.badge}
-                            </span>
-                            <ArrowRight
-                              className={`h-4 w-4 shrink-0 ${active ? 'opacity-100' : 'opacity-0'}`}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </li>
-                      </React.Fragment>
-                    );
-                  })}
-                </ul>
+                            {item}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    {results.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-control text-muted-foreground">
+                        未找到与「{query}」匹配的应用功能或系统命令
+                      </div>
+                    ) : (
+                      <ul role="listbox" aria-label="搜索结果" className="space-y-0.5">
+                        {results.map((item, idx) => {
+                          const active = idx === activeIndex;
+                          const showSectionHeader =
+                            idx === 0 || results[idx - 1]?.section !== item.section;
+                          return (
+                            <React.Fragment key={item.id}>
+                              {showSectionHeader && (
+                                <li
+                                  role="presentation"
+                                  className={`px-3 pb-1 text-caption font-semibold text-muted-foreground ${
+                                    idx === 0 ? 'pt-1' : 'pt-2.5'
+                                  }`}
+                                >
+                                  {item.section}
+                                </li>
+                              )}
+                              <li role="option" aria-selected={active} className="relative">
+                                <button
+                                  type="button"
+                                  data-testid={`spotlight-item-${item.id}`}
+                                  onMouseMove={() => {
+                                    if (keyboardNavRef.current) {
+                                      keyboardNavRef.current = false;
+                                    }
+                                    if (activeIndex !== idx) setActiveIndex(idx);
+                                  }}
+                                  onClick={() => executeItem(item)}
+                                  className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                                    active
+                                      ? 'text-primary-foreground'
+                                      : 'text-foreground hover:bg-secondary/60'
+                                  }`}
+                                >
+                                  {active && (
+                                    <motion.span
+                                      aria-hidden="true"
+                                      layoutId="spotlight-active-highlight"
+                                      transition={pickTransition(reduceMotion, MOTION_SPRINGS.selection)}
+                                      className="pointer-events-none absolute inset-0 rounded-xl bg-primary shadow-soft"
+                                    />
+                                  )}
+                                  <span className="relative z-10 flex w-full items-center gap-3">
+                                    {item.iconToken ? (
+                                      <AppIcon
+                                        icon={item.iconToken}
+                                        name={item.title}
+                                        size={34}
+                                        accentColor={item.accentColor}
+                                      />
+                                    ) : item.Icon ? (
+                                      <div
+                                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                          active ? 'bg-white/20' : 'bg-secondary'
+                                        }`}
+                                      >
+                                        <item.Icon className="h-4 w-4" />
+                                      </div>
+                                    ) : null}
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-control font-medium">{item.title}</div>
+                                      <div
+                                        className={`truncate text-caption ${
+                                          active ? 'text-primary-foreground/80' : 'text-muted-foreground'
+                                        }`}
+                                      >
+                                        {item.subtitle}
+                                      </div>
+                                    </div>
+                                    <span
+                                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-caption ${
+                                        active
+                                          ? 'bg-white/15 text-primary-foreground/90'
+                                          : 'bg-secondary/70 text-muted-foreground'
+                                      }`}
+                                    >
+                                      {item.badge}
+                                    </span>
+                                    <ArrowRight
+                                      className={`h-4 w-4 shrink-0 ${active ? 'opacity-100' : 'opacity-0'}`}
+                                      aria-hidden="true"
+                                    />
+                                  </span>
+                                </button>
+                              </li>
+                            </React.Fragment>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </LayoutGroup>
+              </ScrollArea>
+
+              {/* macOS Spotlight Quick Look Preview Pane */}
+              {activeItem && (
+                <aside
+                  aria-label="选中项预览"
+                  data-testid="spotlight-preview"
+                  className="hidden w-64 shrink-0 flex-col justify-between border-l border-border bg-secondary/25 p-5 md:flex"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={activeItem.id}
+                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={pickTransition(reduceMotion, { duration: 0.14, ease: EASE_APPLE })}
+                      className="flex flex-col items-center text-center"
+                    >
+                      <div className="mt-2 flex size-16 items-center justify-center">
+                        {activeItem.iconToken ? (
+                          <AppIcon
+                            icon={activeItem.iconToken}
+                            name={activeItem.title}
+                            size={60}
+                            accentColor={activeItem.accentColor}
+                          />
+                        ) : activeItem.Icon ? (
+                          <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
+                            <activeItem.Icon className="size-7" />
+                          </div>
+                        ) : (
+                          <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-foreground shadow-soft">
+                            <Compass className="size-7" />
+                          </div>
+                        )}
+                      </div>
+                      <h3 className="mt-3 w-full truncate text-section-title font-semibold text-foreground">
+                        {activeItem.title}
+                      </h3>
+                      <span className="mt-1 rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-caption text-muted-foreground">
+                        {activeItem.section}
+                      </span>
+                      <p className="mt-3 break-words text-supporting leading-relaxed text-muted-foreground">
+                        {activeItem.subtitle}
+                      </p>
+                    </motion.div>
+                  </AnimatePresence>
+                  <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-caption text-muted-foreground">
+                    <span>按 Enter 执行</span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      onClick={() => executeItem(activeItem)}
+                    >
+                      立即打开
+                    </Button>
+                  </div>
+                </aside>
               )}
-              </div>
-            </ScrollArea>
+            </div>
           </motion.div>
         </motion.div>
       )}

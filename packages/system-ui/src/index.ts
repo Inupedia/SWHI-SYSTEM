@@ -105,6 +105,24 @@ export {
   DrawerDescription,
 } from './ui/drawer';
 export {
+  Menubar,
+  MenubarMenu,
+  MenubarTrigger,
+  MenubarContent,
+  MenubarItem,
+  MenubarSeparator,
+  MenubarLabel,
+  MenubarCheckboxItem,
+  MenubarRadioGroup,
+  MenubarRadioItem,
+  MenubarPortal,
+  MenubarSubContent,
+  MenubarSubTrigger,
+  MenubarGroup,
+  MenubarSub,
+  MenubarShortcut,
+} from './ui/menubar';
+export {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,

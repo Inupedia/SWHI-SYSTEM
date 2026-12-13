@@ -141,19 +141,26 @@ export function WindowTitlebar({
   trailing,
   ...controls
 }: WindowTitlebarProps) {
+  const focused = controls.focused ?? true;
   return (
     <div
       data-testid={titlebarTestId}
+      data-focused={String(focused)}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
-      className="relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 select-none"
-      style={{ background: 'var(--swhi-window-chrome)' }}
+      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 select-none"
+      style={{
+        background: focused ? 'var(--swhi-window-chrome)' : 'var(--swhi-window-chrome-inactive)',
+      }}
     >
       <div aria-hidden="true" className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
       <WindowControls title={title} {...controls} />
       <div
         data-testid={titleTestId}
-        className="pointer-events-none min-w-0 truncate text-center text-supporting font-semibold text-foreground"
+        className={cn(
+          'pointer-events-none min-w-0 truncate text-center text-supporting font-semibold transition-opacity duration-150',
+          focused ? 'text-foreground opacity-100' : 'text-muted-foreground opacity-75'
+        )}
       >
         {dirty ? '● ' : ''}
         {title}
@@ -208,9 +215,9 @@ export function windowSurfaceClassName(className?: string): string {
 
 export function windowSurfaceStyle(focused: boolean): React.CSSProperties {
   return {
-    border: '1px solid var(--swhi-glass-outline)',
+    border: focused ? '1px solid var(--swhi-glass-border)' : '1px solid var(--swhi-glass-outline)',
     boxShadow: focused
       ? 'var(--swhi-window-shadow)'
-      : '0 14px 36px -10px rgba(0, 0, 0, 0.28), inset 0 0 1px rgba(255, 255, 255, 0.1)',
+      : 'var(--swhi-window-shadow-inactive)',
   };
 }

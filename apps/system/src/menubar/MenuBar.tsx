@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { selectFocusedWindow, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   BrandLogo,
@@ -7,11 +7,19 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Menubar,
+  MenubarContent,
+  MenubarItem,
+  MenubarMenu,
+  MenubarSeparator,
+  MenubarShortcut,
+  MenubarTrigger,
 } from '@swhi/system-ui';
 import {
   AlertCircle,
   Bell,
   CloudOff,
+  LayoutGrid,
   Lock,
   LogOut,
   Minimize2,
@@ -22,6 +30,7 @@ import {
   Sparkles,
   User,
 } from '@swhi/system-ui/icons';
+import { SHELL_ANCHOR_IDS, registerShellAnchor } from '@swhi/system-ui/motion';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 
@@ -33,6 +42,7 @@ export const MenuBar: React.FC = () => {
   const settingsFrontmost = useSystemSelector(selectIsSettingsFrontmost);
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const catalog = useSystemSelector((s) => s.catalog);
+  const openWindowCount = useSystemSelector((s) => Object.keys(s.windows).length);
 
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
   const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
@@ -41,14 +51,29 @@ export const MenuBar: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
-  const [systemMenuOpen, setSystemMenuOpen] = useState(false);
+  const [menubarValue, setMenubarValue] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const barRef = useRef<HTMLElement>(null);
 
+  const setControlCenterRef = useCallback((el: HTMLButtonElement | null) => {
+    registerShellAnchor(SHELL_ANCHOR_IDS.menubarControlCenter, el);
+  }, []);
+  const setNotificationsRef = useCallback((el: HTMLButtonElement | null) => {
+    registerShellAnchor(SHELL_ANCHOR_IDS.menubarNotifications, el);
+  }, []);
+  const setSpotlightRef = useCallback((el: HTMLButtonElement | null) => {
+    registerShellAnchor(SHELL_ANCHOR_IDS.menubarSpotlight, el);
+  }, []);
+
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(t);
+    return () => {
+      window.clearInterval(t);
+      registerShellAnchor(SHELL_ANCHOR_IDS.menubarControlCenter, null);
+      registerShellAnchor(SHELL_ANCHOR_IDS.menubarNotifications, null);
+      registerShellAnchor(SHELL_ANCHOR_IDS.menubarSpotlight, null);
+    };
   }, []);
 
   const activeAppName = focusedWin
@@ -94,82 +119,124 @@ export const MenuBar: React.FC = () => {
           : 'transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 240ms ease',
       }}
     >
-      {/* Left: System Brand Menu + Active App */}
+      {/* Left: Animate UI Menubar (supports continuous horizontal hover-across switching) */}
       <div className="relative flex h-full min-w-0 flex-1 items-center gap-1">
-        <DropdownMenu
-          open={systemMenuOpen}
-          onOpenChange={(open) => {
-            setSystemMenuOpen(open);
-            if (open) {
+        <Menubar
+          value={menubarValue}
+          onValueChange={(next) => {
+            setMenubarValue(next);
+            if (next) {
               setUserMenuOpen(false);
               if (activeOverlay !== 'none') core.setOverlay('none');
             }
           }}
         >
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="InupediaOS 系统菜单" className={`${btnClass} font-semibold`}>
+          <MenubarMenu value="system">
+            <MenubarTrigger aria-label="InupediaOS 系统菜单" className="font-semibold">
               <BrandLogo className="size-3.5 shrink-0" />
               <span className="hidden leading-none sm:inline">InupediaOS</span>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" sideOffset={8} className="w-56 p-1.5">
-            <div className="flex items-center gap-2 px-2.5 py-1.5">
-              <BrandLogo className="size-4" />
-              <div className="min-w-0">
-                <div className="truncate text-control font-semibold text-foreground">InupediaOS</div>
-                <div className="truncate text-caption text-muted-foreground">by Inupedia · SWHI</div>
+            </MenubarTrigger>
+            <MenubarContent align="start" sideOffset={8} className="w-56 p-1.5">
+              <div className="flex items-center gap-2 px-2.5 py-1.5">
+                <BrandLogo className="size-4" />
+                <div className="min-w-0">
+                  <div className="truncate text-control font-semibold text-foreground">InupediaOS</div>
+                  <div className="truncate text-caption text-muted-foreground">by Inupedia · SWHI</div>
+                </div>
               </div>
-            </div>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => {
-                setSystemMenuOpen(false);
-                core.setSettingsOpen(true);
-              }}
-            >
-              <Settings className="size-3.5" />
-              <span>系统设置…</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => {
-                setSystemMenuOpen(false);
-                void workspace.refreshCatalog();
-              }}
-            >
-              <RefreshCw className="size-3.5" />
-              <span>刷新授权应用目录</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => {
-                setSystemMenuOpen(false);
-                core.minimizeAllWindows();
-              }}
-            >
-              <Minimize2 className="size-3.5" />
-              <span>显示桌面</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => {
-                setSystemMenuOpen(false);
-                void workspace.lock();
-              }}
-            >
-              <Lock className="size-3.5" />
-              <span>锁定屏幕</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
-              onSelect={() => {
-                setSystemMenuOpen(false);
-                void workspace.logout();
-              }}
-            >
-              <LogOut className="size-3.5" />
-              <span>退出登录</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <MenubarSeparator />
+              <MenubarItem
+                onSelect={() => {
+                  setMenubarValue('');
+                  core.setSettingsOpen(true);
+                }}
+              >
+                <Settings className="size-3.5" />
+                <span>系统设置…</span>
+              </MenubarItem>
+              <MenubarItem
+                onSelect={() => {
+                  setMenubarValue('');
+                  void workspace.refreshCatalog();
+                }}
+              >
+                <RefreshCw className="size-3.5" />
+                <span>刷新授权应用目录</span>
+              </MenubarItem>
+              <MenubarItem
+                onSelect={() => {
+                  setMenubarValue('');
+                  core.minimizeAllWindows();
+                }}
+              >
+                <Minimize2 className="size-3.5" />
+                <span>显示桌面</span>
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem
+                onSelect={() => {
+                  setMenubarValue('');
+                  void workspace.lock();
+                }}
+              >
+                <Lock className="size-3.5" />
+                <span>锁定屏幕</span>
+              </MenubarItem>
+              <MenubarItem
+                className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+                onSelect={() => {
+                  setMenubarValue('');
+                  void workspace.logout();
+                }}
+              >
+                <LogOut className="size-3.5" />
+                <span>退出登录</span>
+              </MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+
+          <MenubarMenu value="window">
+            <MenubarTrigger aria-label="窗口菜单" data-testid="menubar-window-menu" className="hidden md:inline-flex">
+              <span>窗口</span>
+            </MenubarTrigger>
+            <MenubarContent align="start" sideOffset={8} className="w-56 p-1.5">
+              <MenubarItem
+                data-testid="menubar-mission-control-item"
+                onSelect={() => {
+                  setMenubarValue('');
+                  core.toggleOverlay('mission-control');
+                }}
+              >
+                <LayoutGrid className="size-3.5" />
+                <span>调度中心</span>
+                <MenubarShortcut>F3</MenubarShortcut>
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem
+                disabled={!focusedWin && !settingsFrontmost}
+                onSelect={() => {
+                  setMenubarValue('');
+                  if (focusedWin) core.minimizeWindow(focusedWin.id);
+                  else if (settingsFrontmost) core.setSettingsMinimized(true);
+                }}
+              >
+                <Minimize2 className="size-3.5" />
+                <span>最小化当前窗口</span>
+                <MenubarShortcut>Ctrl+M</MenubarShortcut>
+              </MenubarItem>
+              <MenubarItem
+                disabled={openWindowCount === 0}
+                onSelect={() => {
+                  setMenubarValue('');
+                  core.minimizeAllWindows();
+                }}
+              >
+                <Minimize2 className="size-3.5" />
+                <span>最小化全部窗口</span>
+              </MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+        </Menubar>
 
         <span
           className="inline-block min-w-0 max-w-[5.5rem] truncate px-2 font-semibold leading-[22px] sm:max-w-[14rem]"
@@ -227,6 +294,21 @@ export const MenuBar: React.FC = () => {
 
         <button
           type="button"
+          aria-label="调度中心"
+          aria-expanded={activeOverlay === 'mission-control'}
+          aria-controls="mission-control-overlay"
+          data-overlay-trigger="mission-control"
+          data-testid="menubar-mission-control"
+          title="调度中心 (F3 / Ctrl+↑)"
+          onClick={() => core.toggleOverlay('mission-control')}
+          className={`${btnClass} ${activeOverlay === 'mission-control' ? 'bg-foreground/15' : ''}`}
+        >
+          <LayoutGrid className="size-3.5" aria-hidden="true" />
+        </button>
+
+        <button
+          ref={setSpotlightRef}
+          type="button"
           aria-label="全局搜索"
           aria-expanded={activeOverlay === 'spotlight'}
           aria-controls="spotlight-overlay"
@@ -254,6 +336,7 @@ export const MenuBar: React.FC = () => {
         </button>
 
         <button
+          ref={setControlCenterRef}
           type="button"
           aria-label="控制中心"
           aria-expanded={activeOverlay === 'control-center'}
@@ -268,6 +351,7 @@ export const MenuBar: React.FC = () => {
         </button>
 
         <button
+          ref={setNotificationsRef}
           type="button"
           aria-label="通知中心"
           aria-expanded={activeOverlay === 'notifications'}
@@ -308,7 +392,7 @@ export const MenuBar: React.FC = () => {
           onOpenChange={(open) => {
             setUserMenuOpen(open);
             if (open) {
-              setSystemMenuOpen(false);
+              setMenubarValue('');
               if (activeOverlay !== 'none') core.setOverlay('none');
             }
           }}

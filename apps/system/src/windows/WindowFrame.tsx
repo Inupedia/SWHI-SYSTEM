@@ -1,5 +1,21 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { motion, useMotionValue } from '@swhi/system-ui/motion';
+import {
+  EASE_APPLE,
+  FULL_RECT_CLIP_PATH,
+  MOTION_SPRINGS,
+  RESTORED_WINDOW_TRANSFORM,
+  SPRING_WINDOW,
+  animate,
+  computeFlipTransform,
+  computeMinimizeTargetTransform,
+  dockAppAnchorId,
+  motion,
+  motionTransitions,
+  pickTransition,
+  resolveDockTargetAnchor,
+  useMotionValue,
+  type MinimizeTransformTarget,
+} from '@swhi/system-ui/motion';
 import type { WindowBounds, WindowInstance } from '@swhi/system-contracts';
 import { clampWindowBounds } from '@swhi/system-core';
 import {
@@ -15,7 +31,6 @@ import {
 } from '@swhi/system-ui';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, EASE_GENIE, SPRING_WINDOW, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 
 type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -35,17 +50,32 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   );
   const isOfficial = appEntry?.manifest.trustMode === 'trusted_internal';
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const dockPosition = useWorkspaceSnapshot((s) => s.preferences.dock.position);
+  const dockIconSize = useWorkspaceSnapshot((s) => s.preferences.dock.iconSize);
 
   const [interaction, setInteraction] = useState<'idle' | 'drag' | 'resize'>('idle');
   const [draftBounds, setDraftBounds] = useState<WindowBounds | null>(null);
   const [dirtyDialogOpen, setDirtyDialogOpen] = useState(false);
-  const [modeTransitioning, setModeTransitioning] = useState(false);
+  const [minimizeTarget, setMinimizeTarget] = useState<MinimizeTransformTarget | null>(null);
+
   const prevModeRef = useRef(win.mode);
-  const prevMaxBoundsRef = useRef<WindowBounds | null>(win.mode === 'maximized' ? win.bounds : null);
+  const prevBoundsRef = useRef<WindowBounds>(win.bounds);
 
   // GPU-composited drag delta: updates at native 60/120Hz with ZERO React re-renders or layout reflows
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
+
+  // GPU-composited FLIP transform for normal <-> maximized (eliminates per-frame left/top/width/height reflow)
+  const flipX = useMotionValue(0);
+  const flipY = useMotionValue(0);
+  const flipScaleX = useMotionValue(1);
+  const flipScaleY = useMotionValue(1);
+  const flipControlsRef = useRef<Array<{ stop: () => void }>>([]);
+
+  const stopFlipAnimations = () => {
+    for (const ctrl of flipControlsRef.current) ctrl.stop();
+    flipControlsRef.current = [];
+  };
 
   const dragMetaRef = useRef<{
     kind: 'drag' | 'resize' | 'pending-unmax-drag';
@@ -58,33 +88,82 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
   const latestBoundsRef = useRef<WindowBounds>(win.bounds);
   const rafRef = useRef<number | null>(null);
 
-  // Enable smooth CSS geometry transition on normal <-> maximized toggles
-  // AND when a maximized window expands/shrinks due to Dock autoHide or viewport updates
-  // (NEVER on drag/resize drop!)
+  // Compute real Dock target coordinates right before minimizing (or refreshing while minimized)
+  useLayoutEffect(() => {
+    if (win.mode !== 'minimized') {
+      return;
+    }
+    const viewport = {
+      width: typeof window === 'undefined' ? 1366 : window.innerWidth,
+      height: typeof window === 'undefined' ? 768 : window.innerHeight,
+    };
+    const anchor = resolveDockTargetAnchor(
+      dockAppAnchorId(win.appId),
+      dockPosition,
+      viewport,
+      dockIconSize
+    );
+    const target = computeMinimizeTargetTransform({
+      windowBounds: win.bounds,
+      targetAnchor: anchor,
+      dockPosition,
+      style: reduceMotion ? 'scale' : 'genie',
+    });
+    setMinimizeTarget(target);
+  }, [win.mode, win.appId, win.bounds, dockPosition, dockIconSize, reduceMotion]);
+
+  // FLIP GPU transform on normal <-> maximized toggles & maximized workArea resizes (NEVER on drag/resize)
   useLayoutEffect(() => {
     const prevMode = prevModeRef.current;
+    const prevBounds = prevBoundsRef.current;
     prevModeRef.current = win.mode;
+    prevBoundsRef.current = win.bounds;
+
     const isMaxToggle =
       (prevMode === 'normal' && win.mode === 'maximized') ||
       (prevMode === 'maximized' && win.mode === 'normal');
-    const prevMax = prevMaxBoundsRef.current;
     const isMaximizedWorkAreaResize =
       prevMode === 'maximized' &&
       win.mode === 'maximized' &&
-      prevMax !== null &&
-      (prevMax.x !== win.bounds.x ||
-        prevMax.y !== win.bounds.y ||
-        prevMax.width !== win.bounds.width ||
-        prevMax.height !== win.bounds.height);
-    prevMaxBoundsRef.current = win.mode === 'maximized' ? win.bounds : null;
+      (prevBounds.x !== win.bounds.x ||
+        prevBounds.y !== win.bounds.y ||
+        prevBounds.width !== win.bounds.width ||
+        prevBounds.height !== win.bounds.height);
 
-    if ((isMaxToggle || isMaximizedWorkAreaResize) && !reduceMotion) {
-      setModeTransitioning(true);
-      const timer = window.setTimeout(() => setModeTransitioning(false), 280);
-      return () => window.clearTimeout(timer);
+    if ((!isMaxToggle && !isMaximizedWorkAreaResize) || reduceMotion || interaction !== 'idle') {
+      return;
     }
-    return undefined;
-  }, [win.mode, win.bounds, reduceMotion]);
+
+    const delta = computeFlipTransform(prevBounds, win.bounds);
+    stopFlipAnimations();
+    flipX.set(delta.x);
+    flipY.set(delta.y);
+    flipScaleX.set(delta.scaleX);
+    flipScaleY.set(delta.scaleY);
+
+    const transition = MOTION_SPRINGS.maximize;
+    flipControlsRef.current = [
+      animate(flipX, 0, transition),
+      animate(flipY, 0, transition),
+      animate(flipScaleX, 1, transition),
+      animate(flipScaleY, 1, transition),
+    ];
+
+    return () => {
+      stopFlipAnimations();
+    };
+  }, [win.mode, win.bounds, reduceMotion, interaction, flipX, flipY, flipScaleX, flipScaleY]);
+
+  // Immediately cancel any in-flight FLIP if user starts dragging or resizing
+  useEffect(() => {
+    if (interaction !== 'idle') {
+      stopFlipAnimations();
+      flipX.set(0);
+      flipY.set(0);
+      flipScaleX.set(1);
+      flipScaleY.set(1);
+    }
+  }, [interaction, flipX, flipY, flipScaleX, flipScaleY]);
 
   // Reset GPU drag offset in lockstep with committed core bounds to guarantee zero post-drop jump/flash
   useLayoutEffect(() => {
@@ -158,7 +237,6 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
           { minWidth: win.minWidth, minHeight: win.minHeight }
         );
         latestBoundsRef.current = clamped;
-        // Direct GPU transform update — exact 1:1 match with committed Core bounds, zero post-drop jump
         dragX.set(clamped.x - meta.orig.x);
         dragY.set(clamped.y - meta.orig.y);
         return;
@@ -290,15 +368,51 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     return () => window.removeEventListener('swhi-window-action', onAction);
   }, [core, win.id, win.maximizable]);
 
-  // Smooth maximize/restore geometry transitions ONLY during explicit normal <-> maximized toggles
-  const geometryTransition =
-    !reduceMotion && interaction === 'idle' && modeTransitioning
-      ? 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease, box-shadow 200ms ease'
-      : undefined;
+  const effectiveMinimizeTarget = minimizeTarget ?? {
+    x: 0,
+    y: 260,
+    scaleX: 0.14,
+    scaleY: 0.14,
+    opacity: 0,
+    clipPath: FULL_RECT_CLIP_PATH,
+    borderRadius: 28,
+  };
+
+  const sectionAnimate = isMinimized
+    ? reduceMotion
+      ? {
+          opacity: 0,
+          x: 0,
+          y: 0,
+          scaleX: 1,
+          scaleY: 1,
+          clipPath: FULL_RECT_CLIP_PATH,
+          transition: pickTransition(true, motionTransitions.windowMinimize),
+        }
+      : {
+          opacity: effectiveMinimizeTarget.opacity,
+          x: effectiveMinimizeTarget.x,
+          y: effectiveMinimizeTarget.y,
+          scaleX: effectiveMinimizeTarget.scaleX,
+          scaleY: effectiveMinimizeTarget.scaleY,
+          clipPath: effectiveMinimizeTarget.clipPath,
+          borderRadius: effectiveMinimizeTarget.borderRadius,
+          transition: pickTransition(false, motionTransitions.windowMinimize),
+        }
+    : {
+        opacity: RESTORED_WINDOW_TRANSFORM.opacity,
+        x: RESTORED_WINDOW_TRANSFORM.x,
+        y: RESTORED_WINDOW_TRANSFORM.y,
+        scaleX: RESTORED_WINDOW_TRANSFORM.scaleX,
+        scaleY: RESTORED_WINDOW_TRANSFORM.scaleY,
+        clipPath: RESTORED_WINDOW_TRANSFORM.clipPath,
+        borderRadius: RESTORED_WINDOW_TRANSFORM.borderRadius,
+        transition: pickTransition(reduceMotion, SPRING_WINDOW),
+      };
 
   return (
     <>
-      {/* Outer position & GPU drag wrapper (preserves iframe across minimize/restore) */}
+      {/* Layer 1: Outer fixed geometry & GPU drag wrapper (preserves iframe across minimize/restore) */}
       <motion.div
         className={win.mode === 'maximized' ? 'p-1.5' : undefined}
         style={{
@@ -310,98 +424,113 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
           zIndex: paintZIndex ?? win.zIndex,
           x: dragX,
           y: dragY,
-          transition: geometryTransition,
           pointerEvents: isMinimized ? 'none' : 'auto',
           willChange: interaction === 'drag' ? 'transform' : undefined,
         }}
       >
-        <motion.section
-          ref={sectionRef}
-          role="region"
-          aria-label={win.title}
-          aria-hidden={isMinimized ? 'true' : undefined}
-          data-testid={`window-${win.appId}`}
-          data-window-id={win.id}
-          data-window-mode={win.mode}
-          data-focused={String(isFocused)}
-          onMouseDown={() => {
-            if (!isMinimized) core.focusWindow(win.id);
-          }}
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.86, y: 24 }}
-          animate={
-            isMinimized
-              ? {
-                  opacity: 0,
-                  scale: 0.28,
-                  y: 300,
-                  transition: pickTransition(reduceMotion, { duration: 0.32, ease: EASE_GENIE }),
-                }
-              : { opacity: 1, scale: 1, y: 0 }
-          }
-          exit={
-            reduceMotion
-              ? undefined
-              : {
-                  opacity: 0,
-                  scale: 0.88,
-                  y: 16,
-                  transition: { duration: 0.18, ease: EASE_APPLE },
-                }
-          }
-          transition={pickTransition(reduceMotion, SPRING_WINDOW)}
-          className={windowSurfaceClassName()}
+        {/* Layer 2: GPU FLIP maximize/restore transform wrapper (zero CSS layout reflow) */}
+        <motion.div
+          className="h-full w-full"
           style={{
-            transformOrigin: 'center bottom',
-            ...windowSurfaceStyle(isFocused),
+            x: flipX,
+            y: flipY,
+            scaleX: flipScaleX,
+            scaleY: flipScaleY,
+            transformOrigin: '50% 50%',
           }}
         >
-          <WindowTitlebar
-            title={win.title}
-            dirty={win.dirty}
-            focused={isFocused}
-            maximized={win.mode === 'maximized'}
-            maximizable={win.maximizable}
-            official={isOfficial}
-            titlebarTestId={`window-titlebar-${win.appId}`}
-            titleTestId={`window-title-${win.appId}`}
-            officialTestId={`window-official-badge-${win.appId}`}
-            closeTestId={`window-close-${win.appId}`}
-            minimizeTestId={`window-minimize-${win.appId}`}
-            maximizeTestId={`window-maximize-${win.appId}`}
-            onPointerDown={startDrag}
-            onDoubleClick={() => {
-              if (win.maximizable) core.maximizeWindow(win.id);
+          {/* Layer 3: Open / Close / Dock-targeted Genie Minimize & Interruptible Restore */}
+          <motion.section
+            ref={sectionRef}
+            role="region"
+            aria-label={win.title}
+            aria-hidden={isMinimized ? 'true' : undefined}
+            data-testid={`window-${win.appId}`}
+            data-window-id={win.id}
+            data-window-mode={win.mode}
+            data-focused={String(isFocused)}
+            data-minimize-target-x={isMinimized ? String(effectiveMinimizeTarget.x) : undefined}
+            data-minimize-target-y={isMinimized ? String(effectiveMinimizeTarget.y) : undefined}
+            onMouseDown={() => {
+              if (!isMinimized) core.focusWindow(win.id);
             }}
-            onClose={handleCloseClick}
-            onMinimize={() => core.minimizeWindow(win.id)}
-            onMaximize={() => core.maximizeWindow(win.id)}
-          />
+            initial={
+              reduceMotion
+                ? false
+                : {
+                    opacity: 0,
+                    scaleX: 0.9,
+                    scaleY: 0.9,
+                    y: 20,
+                    clipPath: FULL_RECT_CLIP_PATH,
+                  }
+            }
+            animate={sectionAnimate}
+            exit={
+              reduceMotion
+                ? undefined
+                : {
+                    opacity: 0,
+                    scaleX: 0.92,
+                    scaleY: 0.92,
+                    y: 12,
+                    transition: { duration: 0.18, ease: EASE_APPLE },
+                  }
+            }
+            className={windowSurfaceClassName()}
+            style={{
+              transformOrigin: '50% 50%',
+              ...windowSurfaceStyle(isFocused),
+            }}
+          >
+            <WindowTitlebar
+              title={win.title}
+              dirty={win.dirty}
+              focused={isFocused}
+              maximized={win.mode === 'maximized'}
+              maximizable={win.maximizable}
+              official={isOfficial}
+              titlebarTestId={`window-titlebar-${win.appId}`}
+              titleTestId={`window-title-${win.appId}`}
+              officialTestId={`window-official-badge-${win.appId}`}
+              closeTestId={`window-close-${win.appId}`}
+              minimizeTestId={`window-minimize-${win.appId}`}
+              maximizeTestId={`window-maximize-${win.appId}`}
+              onPointerDown={startDrag}
+              onDoubleClick={() => {
+                if (win.maximizable) core.maximizeWindow(win.id);
+              }}
+              onClose={handleCloseClick}
+              onMinimize={() => core.minimizeWindow(win.id)}
+              onMaximize={() => core.maximizeWindow(win.id)}
+            />
 
-          {/* Content Slot with Pointer Shield during drag/resize + click-to-focus catcher for unfocused background iframes */}
-          <div className="relative flex-1 overflow-hidden bg-transparent">
-            <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
-            {!isFocused && !isMinimized && interaction === 'idle' && win.status === 'ready' && (
-              <div
-                aria-hidden="true"
-                data-testid={`window-focus-catcher-${win.appId}`}
-                onPointerDown={() => core.focusWindow(win.id)}
-                className="absolute inset-0 z-20 cursor-default bg-transparent"
-              />
-            )}
-            {interaction !== 'idle' && (
-              <div
-                aria-hidden="true"
-                data-testid="window-pointer-shield"
-                className="absolute inset-0 z-50 cursor-grabbing bg-transparent"
-              />
-            )}
-          </div>
+            {/* Content Slot with Pointer Shield during drag/resize + click-to-focus catcher for unfocused background iframes */}
+            <div className="relative flex-1 overflow-hidden bg-transparent">
+              <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
+              {!isFocused && !isMinimized && interaction === 'idle' && win.status === 'ready' && (
+                <div
+                  aria-hidden="true"
+                  data-testid={`window-focus-catcher-${win.appId}`}
+                  onPointerDown={() => core.focusWindow(win.id)}
+                  className="absolute inset-0 z-20 cursor-default bg-transparent"
+                />
+              )}
+              {interaction !== 'idle' && (
+                <div
+                  aria-hidden="true"
+                  data-testid="window-pointer-shield"
+                  className="absolute inset-0 z-50 cursor-grabbing bg-transparent"
+                />
+              )}
+            </div>
 
-          {/* 8-Edge & Corner Resize Handles */}
-          {win.mode === 'normal' && win.resizable && (
-            <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
-          )}
-        </motion.section>
+            {/* 8-Edge & Corner Resize Handles */}
+            {win.mode === 'normal' && win.resizable && (
+              <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
+            )}
+          </motion.section>
+        </motion.div>
       </motion.div>
 
       {/* Unsaved Changes Confirmation Dialog (plan.md §7.5) */}
