@@ -2,11 +2,11 @@
 
 > **基准计划**：`plan.md` v1.0 + Phase 1.1 架构审阅整改（基于提交 `829572c`）  
 > **最后更新**：2026-12-13
-> **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）、Phase 3.2（平台级 Theme System 重构 T01–T07）与 **UX2（System Motion & Desktop UX 2.0，P0–P3 全量代码交付）** 已完成。
+> **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）、Phase 3.2（平台级 Theme System 重构 T01–T07）与 **UX2 / UX2.1（System Motion & Desktop UX 2.1）** 已完成并完成真实 PostgreSQL + Chromium 实机验收。
 
-## UX2 · 系统级动效重构与 macOS 桌面体验 2.0（Phase 0–3）
+## UX2.1 · Desktop UX 2.1 精细化重构与实机验收
 
-围绕 macOS 原生桌面空间连续性与物理质感完成系统级重构（[ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)、[计划](sprints/UX2-plan.md)、[验证记录](sprints/UX2-validation.md)）：统一 `@swhi/system-ui/motion` 动效体系与 `ShellAnchorRegistry`；改造 `WindowFrame` / `SettingsWindow` 为真实 Dock 坐标瞄准 + 方向感知 Genie 曲线最小化/可中断恢复（严格保活 `iframe`）与零 CSS 布局重排的 GPU FLIP 最大化；重构 Dock 为 GPU `transform` 放大与邻近位移、全方向阻尼弹跳、可中断弹簧自动隐藏与 `@dnd-kit` 拖拽重排；补齐 Animate UI `Dialog`/`Checkbox`/`Menubar` 与 Motion 滑块 `Tabs`/`SegmentedControl`，升级 Spotlight（动态高度 + 滑块 + Quick Look 预览）、Launchpad（`LayoutGroup` + 自定义拖拽排序持久化）、Control Center 锚定展开、弹性滑动通知中心与 Liquid Glass 分层；新增系统级 **Mission Control 调度中心**（`F3` / `Ctrl+↑`）与 **`Alt+Tab` 应用切换器**。全仓边界、设计门禁、ESLint、18 包 TypeScript 类型检查、前端/核心/UI 单元测试（`system-ui` 35/35、`system-core` 19/19、`system` 17/17）、18 包生产构建与产物洁净度扫描全绿；`platform-api` PG 集成测试与 Playwright 全栈 E2E（含新增 `motion-ux2.e2e.spec.ts`）因本机缺少 PostgreSQL/Docker 标记为 `BLOCKED` 待连库复验。
+在 UX 2.0（`639cb44`）基础上完成精细化重构（[ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)、[计划](sprints/UX2.1-plan.md)、[验证记录](sprints/UX2.1-validation.md)）：拆分窗口 5 层结构实现零常态 `clip-path` 与无裁切外阴影，抽取 `useWindowMotion` 统一普通窗口与设置窗口并支持最大化→最小化→恢复全路径连续打断；新增 `dock.minimizeEffect`（默认高质量等比 Scale + 可选 14 顶点多阶段弯曲 Genie）与最小化 `inert` 焦点隔离；重构 Dock 3.0 为集中式 `O(n)` 前缀和与几何缓存引擎；落地复用真实挂载 `WindowFrame` 的**真窗口 Mission Control**（已最小化/挂起降级底部托盘）与 Web 安全 `Alt+\`` 应用切换器；移除标题栏冗余嵌套模糊满足多窗口合成预算。全仓边界、设计门禁、ESLint（0 warnings）、18 包 TypeScript、27/27 Turbo 测试（含真实 PG 16 `platform-api`）、18 包构建、产物洁净度扫描，以及 Playwright Chromium 13/13 实机测试（`design-system` 9/9 + `motion-ux2` 4/4；Dock 扫过实测 `P95=16.7ms`）全部 PASS。
 
 ## AF-S15 · App Factory 可靠性收敛、多轮回归与设计原型预览
 
@@ -43,7 +43,8 @@
 | **AF-S10** | **App Factory 工作台与 Harness 效率** | **PARTIAL** | [计划](sprints/AF-S10-plan.md) | [验收记录](sprints/AF-S10-validation.md) | 单侧栏工作台、统一 Composer、集中试用和安装、Visual Reviewer 隔离、UI 门禁调整、Job 19 原始会话拆解 |
 | **AF-S11** | **App Factory 创建与交付** | **PARTIAL / DEPLOYED** | [计划](sprints/AF-S11-plan.md) | [验收记录](sprints/AF-S11-validation.md) | 简短需求、System 窗口试用、发布状态恢复、修改记录、版本验收证据与 Runner 组件 AST 校验已部署。Factory 登录后真实生成与 P1/P2 剩余项待验收。 |
 | **AF-S12** | **App Factory 模型 API 配置** | **PARTIAL / LOCAL** | [计划](sprints/AF-S12-plan.md) | [验收记录](sprints/AF-S12-validation.md) | 管理员从工厂设置测试并保存 DeepSeek、阿里云百炼、Kimi 和智谱的开发及视觉模型配置。就地配置保留任务草稿和焦点，返回应用列表保留筛选。已部署到本地，真实密钥生成待验收。 |
-| **UX2** | **系统级动效重构与 macOS 桌面体验 2.0（P0–P3）** | **DONE（E2E/PG BLOCKED）** | [UX2-plan.md](sprints/UX2-plan.md) | [UX2-validation.md](sprints/UX2-validation.md) | [ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)；统一 Motion Token/Anchor Registry、真实坐标 Genie 最小化与 FLIP 最大化、GPU Transform Dock + dnd-kit 排序、Animate UI `Dialog`/`Checkbox`/`Menubar` + 滑动 `Tabs`/`SegmentedControl`、Spotlight Quick Look、Launchpad 排序、弹性通知中心、Liquid Glass 分层、Mission Control 与 `Alt+Tab` 切换器；boundaries/design/lint/typecheck/前端与核心单测/18 包 build/产物扫描全绿，PG 与 Playwright E2E 待启动数据库复验 |
+| **UX2.1** | **Desktop UX 2.1 精细化重构与实机验收** | **DONE（Chromium PASS / WebKit NOT RUN）** | [UX2.1-plan.md](sprints/UX2.1-plan.md) | [UX2.1-validation.md](sprints/UX2.1-validation.md) | [ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)；5 层窗口隔离 + 零常态 `clip-path` + `useWindowMotion`、Scale 默认 + 14 顶点多阶段 Genie、Dock 3.0 `O(n)` 前缀和 + 几何缓存、真窗口 Mission Control、`Alt+\`` 切换器；全仓门禁/0 warnings/27 项含 PG 16 单测/18 包构建 + Playwright Chromium 13/13 PASS（Dock `P95=16.7ms`） |
+| **UX2** | **系统级动效重构与 macOS 桌面体验 2.0（P0–P3）** | **DONE** | [UX2-plan.md](sprints/UX2-plan.md) | [UX2-validation.md](sprints/UX2-validation.md) | [ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)；统一 Motion Token/Anchor Registry、真实坐标最小化与 FLIP 最大化、GPU Transform Dock + dnd-kit 排序、Animate UI `Dialog`/`Checkbox`/`Menubar` + 滑动 `Tabs`/`SegmentedControl`、Spotlight Quick Look、Launchpad 排序、弹性通知中心、Liquid Glass 分层、Mission Control 与应用切换器 |
 | **AF-S13** | **App Factory 执行与恢复** | **PARTIAL / LOCAL** | [计划](sprints/AF-S13-plan.md) | [验收记录](sprints/AF-S13-validation.md) | 默认关闭任务总量限制，持续计量。支持证据驱动返工、检查点恢复和在原作品中继续任务。已用 PostgreSQL 和 Runner 镜像验证恢复，真实模型端到端交付待验收。 |
 
 ## Phase 1.1 交付摘要

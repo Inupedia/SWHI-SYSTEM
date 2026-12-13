@@ -48,7 +48,17 @@
 - 优化 `packages/system-ui/src/styles/desktop-glass.css` 与 `window-chrome.tsx`：
   - 将四层材质（Desktop Glass / Floating Glass / Window Chrome Glass / Content Surface）进一步解耦，降低 `.swhi-window-glass` 主体 `backdrop-filter` 半径避免多窗口 GPU 过载，强化窗口标题栏玻璃感与聚焦/失焦的阴影及边缘高光区分。
 
-## 3. 后果与验证要求
+## 4. UX 2.1 精细化架构修订（2026-12-13）
+
+基于 `639cb44` 代码评审与真实 Chromium 实机验证，对原设计做出以下关键修订并落地：
+
+1. **窗口 5 层隔离与零常态 `clip-path`**：将 `WindowFrame` 与 `SettingsWindow` 拆分为 `Geometry+Drag+inert` → `FLIP/Overview/Minimize Transform` → `Unclipped Shadow` → `Clip+Glass` → `Chrome+Content`，统一由 `useWindowMotion` 驱动；常态下 `clip-path` 严格为 `none`，彻底消除外阴影被裁切的问题；最小化窗口加挂 `inert` 与 `aria-hidden="true"` 阻断键盘焦点进入。
+2. **默认高质量 Scale + 可选 14 顶点多阶段弯曲 Genie**：在 `@swhi/system-contracts` 新增 `dock.minimizeEffect: 'scale' | 'genie'`（默认 `'scale'`），缩放效果采用等比坐标收缩与末端淡出；Genie 采用 5 阶段（`0%→20%→65%→90%→100%`）14 顶点三次 S 曲线采样轮廓，并在恢复前重新测量 Dock 图标实时坐标以兼容重排和方向切换。
+3. **Dock 3.0 集中式 `O(n)` 前缀和引擎**：将 `Dock.tsx` 与 `dock-math.ts` 由每图标独立遍历的 `O(n²)` 改为单次前缀和 `O(n)` 集中计算，缓存静止容器几何（`onMouseMove` 零 `getBoundingClientRect()` 调用），并将内部实际缩放按钮注册进 `ShellAnchorRegistry` 确保落点准确。
+4. **真窗口 Mission Control**：新增 `MissionControlProvider` 与 `computeMissionControlLayout`，直接对已挂载的真实 `WindowFrame` / `SettingsWindow` 应用独立 `overviewTransform`（绝不篡改 Core 持久化 `bounds`，绝不克隆或重载跨源 `iframe`）；仅已最小化/已挂起窗口降级为底部托盘卡片。
+5. **去冗余嵌套模糊与 Web 安全应用切换器**：移除 `.swhi-titlebar-glass` 内部重复 `backdrop-filter` 以满足多窗口合成预算（`<= 12` 模糊面）；应用切换器增加不与操作系统冲突的 `Alt+\`` 快捷键及菜单栏/Spotlight 直接入口。
+
+## 5. 后果与验证要求
 
 - **正面收益**：所有升级后的基础组件（Animate UI `Dialog` / `Checkbox` / 滑动 `Tabs` / Motion `SegmentedControl` / `Menubar` / `Sortable` / 统一 Motion Token）沉淀在 `@swhi/system-ui`，业务 App 及 App Factory 未来生成的全部应用天然继承。
 - **验证红线**：全量通过 `pnpm check:boundaries`、`pnpm check:design`、`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`，并在真实 Chromium 环境下通过 Playwright 交互与动画/性能验收测试；任何调试用 Motion 展示不进入生产构建。

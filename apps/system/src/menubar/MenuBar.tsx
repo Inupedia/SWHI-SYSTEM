@@ -211,6 +211,18 @@ export const MenuBar: React.FC = () => {
                 <span>调度中心</span>
                 <MenubarShortcut>F3</MenubarShortcut>
               </MenubarItem>
+              <MenubarItem
+                data-testid="menubar-app-switcher-item"
+                disabled={openWindowCount === 0}
+                onSelect={() => {
+                  setMenubarValue('');
+                  window.dispatchEvent(new CustomEvent('swhi-open-app-switcher'));
+                }}
+              >
+                <LayoutGrid className="size-3.5" />
+                <span>应用切换器</span>
+                <MenubarShortcut>Alt+`</MenubarShortcut>
+              </MenubarItem>
               <MenubarSeparator />
               <MenubarItem
                 disabled={!focusedWin && !settingsFrontmost}

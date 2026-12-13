@@ -1,21 +1,12 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AnimatePresence,
   EASE_APPLE,
-  FULL_RECT_CLIP_PATH,
-  MOTION_SPRINGS,
-  RESTORED_WINDOW_TRANSFORM,
   SHELL_ANCHOR_IDS,
   SPRING_WINDOW,
-  animate,
-  computeFlipTransform,
-  computeMinimizeTargetTransform,
   motion,
-  motionTransitions,
   pickTransition,
-  resolveDockTargetAnchor,
   useMotionValue,
-  type MinimizeTransformTarget,
 } from '@swhi/system-ui/motion';
 import { clampWindowBounds, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
@@ -27,6 +18,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AppIcon,
   AppShellNavItem,
   BrandLogo,
   Button,
@@ -43,11 +35,14 @@ import {
   WindowResizeHandles,
   WindowTitlebar,
   resolveSurfaceOpener,
+  windowSurfaceClassName,
+  windowSurfaceStyle,
 } from '@swhi/system-ui';
 import type {
   AccentColorId,
   DockPosition,
   FontScale,
+  MinimizeEffect,
   SurfaceMaterial,
   ThemeMode,
   WindowBounds,
@@ -72,10 +67,13 @@ import {
   RotateCcw,
   Shield,
   Sparkles,
+  X,
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { useMissionControl } from '../mission-control/MissionControlContext';
 import { resolveEffectiveWidgetCatalog } from '../widgets/widget-registry';
+import { useWindowMotion } from '../windows/useWindowMotion';
 import { applyPresetPreferences, isPresetMatched } from './appearance-preset';
 import { AppearanceLivePreview } from './AppearanceLivePreview';
 
@@ -140,7 +138,6 @@ export const SettingsWindow: React.FC = () => {
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities | null>(null);
   const [maximized, setMaximized] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [minimizeTarget, setMinimizeTarget] = useState<MinimizeTransformTarget | null>(null);
   const [normalBounds, setNormalBounds] = useState<WindowBounds>(() =>
     computeDefaultSettingsBounds(workArea)
   );
@@ -149,15 +146,6 @@ export const SettingsWindow: React.FC = () => {
 
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
-  const flipX = useMotionValue(0);
-  const flipY = useMotionValue(0);
-  const flipScaleX = useMotionValue(1);
-  const flipScaleY = useMotionValue(1);
-  const flipControlsRef = useRef<Array<{ stop: () => void }>>([]);
-  const stopFlipAnimations = () => {
-    for (const ctrl of flipControlsRef.current) ctrl.stop();
-    flipControlsRef.current = [];
-  };
   const dragMetaRef = useRef<{
     kind: 'drag' | 'resize' | 'pending-unmax-drag';
     dir?: ResizeDir;
@@ -170,12 +158,12 @@ export const SettingsWindow: React.FC = () => {
   const rafRef = useRef<number | null>(null);
   const prevOpenRef = useRef(open);
   const settingsOpenerRef = useRef<HTMLElement | null>(null);
-  const prevMaximizedRef = useRef(maximized);
-  const prevBoundsRef = useRef<WindowBounds>(normalBounds);
   const settingsBodyRef = useRef<HTMLDivElement>(null);
   const stackedNav = useStackedSettingsNav(open, settingsBodyRef);
 
   const reduceMotion = prefs.accessibility.reduceMotion;
+  const minimizeEffect: MinimizeEffect = prefs.dock.minimizeEffect ?? 'scale';
+  const missionControl = useMissionControl();
 
   // Re-center on fresh open (not when un-minimizing)
   useEffect(() => {
@@ -235,75 +223,38 @@ export const SettingsWindow: React.FC = () => {
     }
   }, [minimized]);
 
-  // Real Dock-targeted minimize coordinates for Settings
-  useLayoutEffect(() => {
-    if (!minimized) return;
-    const currentBounds: WindowBounds = maximized
-      ? { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }
-      : normalBounds;
-    const viewport = {
-      width: typeof window === 'undefined' ? 1366 : window.innerWidth,
-      height: typeof window === 'undefined' ? 768 : window.innerHeight,
-    };
-    const anchor = resolveDockTargetAnchor(
-      SHELL_ANCHOR_IDS.dockSettings,
-      prefs.dock.position,
-      viewport,
-      prefs.dock.iconSize
-    );
-    setMinimizeTarget(
-      computeMinimizeTargetTransform({
-        windowBounds: currentBounds,
-        targetAnchor: anchor,
-        dockPosition: prefs.dock.position,
-        style: reduceMotion ? 'scale' : 'genie',
-      })
-    );
-  }, [minimized, maximized, workArea, normalBounds, prefs.dock.position, prefs.dock.iconSize, reduceMotion]);
+  const committedBounds = useMemo<WindowBounds>(
+    () =>
+      maximized
+        ? { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }
+        : normalBounds,
+    [maximized, workArea.x, workArea.y, workArea.width, workArea.height, normalBounds]
+  );
 
-  // GPU FLIP maximize/restore transition (zero per-frame left/top/width/height reflow)
-  useLayoutEffect(() => {
-    const nextBounds: WindowBounds = maximized
-      ? { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }
-      : normalBounds;
-    const prevMax = prevMaximizedRef.current;
-    const prevBounds = prevBoundsRef.current;
-    prevMaximizedRef.current = maximized;
-    prevBoundsRef.current = nextBounds;
-
-    if (prevMax === maximized || reduceMotion || interaction !== 'idle') {
-      return;
-    }
-
-    const delta = computeFlipTransform(prevBounds, nextBounds);
-    stopFlipAnimations();
-    flipX.set(delta.x);
-    flipY.set(delta.y);
-    flipScaleX.set(delta.scaleX);
-    flipScaleY.set(delta.scaleY);
-
-    const transition = MOTION_SPRINGS.maximize;
-    flipControlsRef.current = [
-      animate(flipX, 0, transition),
-      animate(flipY, 0, transition),
-      animate(flipScaleX, 1, transition),
-      animate(flipScaleY, 1, transition),
-    ];
-
-    return () => {
-      stopFlipAnimations();
-    };
-  }, [maximized, workArea, normalBounds, reduceMotion, interaction, flipX, flipY, flipScaleX, flipScaleY]);
-
+  // Report live settings bounds to Mission Control so Settings joins the real-window overview
   useEffect(() => {
-    if (interaction !== 'idle') {
-      stopFlipAnimations();
-      flipX.set(0);
-      flipY.set(0);
-      flipScaleX.set(1);
-      flipScaleY.set(1);
-    }
-  }, [interaction, flipX, flipY, flipScaleX, flipScaleY]);
+    missionControl.reportSettingsBounds(open ? committedBounds : null);
+    return () => missionControl.reportSettingsBounds(null);
+  }, [open, committedBounds, missionControl]);
+
+  const overviewTransform =
+    missionControl.active && open && !minimized
+      ? (missionControl.transforms.__settings ?? null)
+      : null;
+  const inLiveOverview = overviewTransform !== null;
+  const overviewHovered = inLiveOverview && missionControl.hoveredId === '__settings';
+
+  const motionState = useWindowMotion({
+    anchorId: SHELL_ANCHOR_IDS.dockSettings,
+    mode: minimized ? 'minimized' : maximized ? 'maximized' : 'normal',
+    bounds: committedBounds,
+    interaction,
+    dockPosition: prefs.dock.position,
+    dockIconSize: prefs.dock.iconSize,
+    minimizeEffect,
+    reduceMotion,
+    overviewTransform,
+  });
 
   // Reset GPU drag offset in lockstep with committed bounds
   useLayoutEffect(() => {
@@ -468,7 +419,7 @@ export const SettingsWindow: React.FC = () => {
     : (draftBounds ?? normalBounds);
 
   const startDrag = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (inLiveOverview || e.button !== 0) return;
     e.preventDefault();
     core.focusSettings();
     latestBoundsRef.current = activeBounds;
@@ -482,7 +433,7 @@ export const SettingsWindow: React.FC = () => {
   };
 
   const startResize = (dir: ResizeDir) => (e: React.PointerEvent) => {
-    if (e.button !== 0 || maximized) return;
+    if (inLiveOverview || e.button !== 0 || maximized) return;
     e.stopPropagation();
     e.preventDefault();
     core.focusSettings();
@@ -496,48 +447,6 @@ export const SettingsWindow: React.FC = () => {
     };
     setInteraction('resize');
   };
-
-  const effectiveMinimizeTarget = minimizeTarget ?? {
-    x: 0,
-    y: 260,
-    scaleX: 0.14,
-    scaleY: 0.14,
-    opacity: 0,
-    clipPath: FULL_RECT_CLIP_PATH,
-    borderRadius: 28,
-  };
-
-  const sectionAnimate = minimized
-    ? reduceMotion
-      ? {
-          opacity: 0,
-          x: 0,
-          y: 0,
-          scaleX: 1,
-          scaleY: 1,
-          clipPath: FULL_RECT_CLIP_PATH,
-          transition: pickTransition(true, motionTransitions.windowMinimize),
-        }
-      : {
-          opacity: effectiveMinimizeTarget.opacity,
-          x: effectiveMinimizeTarget.x,
-          y: effectiveMinimizeTarget.y,
-          scaleX: effectiveMinimizeTarget.scaleX,
-          scaleY: effectiveMinimizeTarget.scaleY,
-          clipPath: effectiveMinimizeTarget.clipPath,
-          borderRadius: effectiveMinimizeTarget.borderRadius,
-          transition: pickTransition(false, motionTransitions.windowMinimize),
-        }
-    : {
-        opacity: RESTORED_WINDOW_TRANSFORM.opacity,
-        x: RESTORED_WINDOW_TRANSFORM.x,
-        y: RESTORED_WINDOW_TRANSFORM.y,
-        scaleX: RESTORED_WINDOW_TRANSFORM.scaleX,
-        scaleY: RESTORED_WINDOW_TRANSFORM.scaleY,
-        clipPath: RESTORED_WINDOW_TRANSFORM.clipPath,
-        borderRadius: RESTORED_WINDOW_TRANSFORM.borderRadius,
-        transition: pickTransition(reduceMotion, SPRING_WINDOW),
-      };
 
   const toggleWidget = (widgetId: string) => {
     workspace.updatePreferences((prev) => {
@@ -586,30 +495,55 @@ export const SettingsWindow: React.FC = () => {
       {open && (
         <motion.div
           key="settings-root"
-          className={maximized ? 'p-1.5' : undefined}
+          inert={minimized || undefined}
+          className={maximized && !inLiveOverview ? 'p-1.5' : undefined}
           style={{
             position: 'fixed',
             left: activeBounds.x,
             top: activeBounds.y,
             width: activeBounds.width,
             height: activeBounds.height,
-            zIndex: isFrontmost ? 490 : 95,
+            zIndex: inLiveOverview ? (overviewHovered ? 616 : 612) : isFrontmost ? 490 : 95,
             x: dragX,
             y: dragY,
-            pointerEvents: minimized ? 'none' : 'auto',
-            willChange: interaction === 'drag' ? 'transform' : undefined,
+            pointerEvents: minimized || inLiveOverview ? 'none' : 'auto',
+            willChange: interaction === 'drag' || inLiveOverview ? 'transform' : undefined,
           }}
         >
+          {/* Layer 2A: GPU FLIP maximize/restore */}
           <motion.div
             className="h-full w-full"
             style={{
-              x: flipX,
-              y: flipY,
-              scaleX: flipScaleX,
-              scaleY: flipScaleY,
+              x: motionState.flipX,
+              y: motionState.flipY,
+              scaleX: motionState.flipScaleX,
+              scaleY: motionState.flipScaleY,
               transformOrigin: '50% 50%',
             }}
           >
+          {/* Layer 2B: Live Mission Control overview transform */}
+          <motion.div
+            className="h-full w-full"
+            style={{
+              x: motionState.overviewX,
+              y: motionState.overviewY,
+              scale: motionState.overviewScale,
+              transformOrigin: '50% 50%',
+            }}
+          >
+          {/* Layer 2C: Dock-targeted minimize/restore transform */}
+          <motion.div
+            className="h-full w-full"
+            style={{
+              x: motionState.minX,
+              y: motionState.minY,
+              scaleX: motionState.minScaleX,
+              scaleY: motionState.minScaleY,
+              opacity: motionState.minOpacity,
+              transformOrigin: '50% 50%',
+            }}
+          >
+          {/* Layer 3: Open/Close lifecycle + Unclipped Shadow */}
           <motion.section
             ref={sectionRef}
             id="settings-window"
@@ -620,36 +554,50 @@ export const SettingsWindow: React.FC = () => {
             data-testid="settings-window"
             data-window-mode={minimized ? 'minimized' : maximized ? 'maximized' : 'normal'}
             data-focused={String(isFrontmost)}
-            data-minimize-target-x={minimized ? String(effectiveMinimizeTarget.x) : undefined}
-            data-minimize-target-y={minimized ? String(effectiveMinimizeTarget.y) : undefined}
-            onMouseDown={() => {
-              if (!minimized && !isFrontmost) core.focusSettings();
-            }}
-            initial={
-              reduceMotion
-                ? false
-                : { opacity: 0, scaleX: 0.9, scaleY: 0.9, y: 20, clipPath: FULL_RECT_CLIP_PATH }
+            data-minimize-effect={minimizeEffect}
+            data-mission-live={inLiveOverview ? 'true' : undefined}
+            data-minimize-target-x={
+              minimized && motionState.lastMinimizeTarget
+                ? String(motionState.lastMinimizeTarget.x)
+                : undefined
             }
-            animate={sectionAnimate}
+            data-minimize-target-y={
+              minimized && motionState.lastMinimizeTarget
+                ? String(motionState.lastMinimizeTarget.y)
+                : undefined
+            }
+            onMouseDown={() => {
+              if (!minimized && !inLiveOverview && !isFrontmost) core.focusSettings();
+            }}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={
               reduceMotion
                 ? undefined
                 : {
                     opacity: 0,
-                    scaleX: 0.92,
-                    scaleY: 0.92,
+                    scale: 0.92,
                     y: 12,
                     transition: { duration: 0.16, ease: EASE_APPLE },
                   }
             }
+            transition={pickTransition(reduceMotion, SPRING_WINDOW)}
             style={{
               transformOrigin: '50% 50%',
-              boxShadow: isFrontmost
-                ? 'var(--swhi-window-shadow)'
-                : '0 14px 36px -10px rgba(0, 0, 0, 0.28), inset 0 0 1px rgba(255, 255, 255, 0.1)',
-              border: '1px solid var(--swhi-glass-outline)',
+              pointerEvents: minimized ? 'none' : 'auto',
+              ...windowSurfaceStyle(isFrontmost || overviewHovered),
             }}
-            className="swhi-window-glass relative flex h-full w-full flex-col overflow-hidden rounded-2xl text-foreground"
+            className={`relative h-full w-full rounded-2xl text-foreground ${
+              overviewHovered ? 'ring-4 ring-primary/80' : inLiveOverview ? 'ring-2 ring-white/25' : ''
+            }`}
+          >
+          {/* Layer 4: Glass Material + Clip Layer (clip-path strictly none at rest!) */}
+          <motion.div
+            data-testid="window-clip-settings"
+            className={windowSurfaceClassName('border-0 shadow-none text-foreground')}
+            style={{
+              clipPath: motionState.clipPath,
+            }}
           >
             <WindowTitlebar
               title="系统设置"
@@ -1312,6 +1260,7 @@ export const SettingsWindow: React.FC = () => {
                             control={
                               <Switch
                                 aria-label="自动隐藏"
+                                data-testid="settings-dock-autohide"
                                 checked={prefs.dock.autoHide}
                                 onCheckedChange={(checked) =>
                                   workspace.updatePreferences((p) => ({
@@ -1320,6 +1269,29 @@ export const SettingsWindow: React.FC = () => {
                                   }))
                                 }
                               />
+                            }
+                          />
+                          <SettingsRow
+                            label="最小化效果"
+                            control={
+                              <Tabs
+                                value={minimizeEffect}
+                                onValueChange={(v) =>
+                                  workspace.updatePreferences((p) => ({
+                                    ...p,
+                                    dock: { ...p.dock, minimizeEffect: v as MinimizeEffect },
+                                  }))
+                                }
+                              >
+                                <TabsList size="sm" aria-label="窗口最小化效果">
+                                  <TabsTrigger value="scale" data-testid="settings-dock-effect-scale">
+                                    缩放效果
+                                  </TabsTrigger>
+                                  <TabsTrigger value="genie" data-testid="settings-dock-effect-genie">
+                                    神奇效果
+                                  </TabsTrigger>
+                                </TabsList>
+                              </Tabs>
                             }
                           />
                         </SettingsGroup>
@@ -1540,10 +1512,55 @@ export const SettingsWindow: React.FC = () => {
             </div>
 
             {/* 8-Edge & Corner Resize Handles (matching WindowFrame) */}
-            {!maximized && (
+            {!maximized && !inLiveOverview && (
               <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
             )}
+          </motion.div>
+          {inLiveOverview && (
+            <div
+              data-mission-card="true"
+              data-testid="mission-control-live-__settings"
+              onMouseEnter={() => missionControl.setHoveredId('__settings')}
+              onMouseLeave={() =>
+                missionControl.setHoveredId(
+                  missionControl.hoveredId === '__settings' ? null : missionControl.hoveredId
+                )
+              }
+              className="absolute inset-0 z-50 flex flex-col justify-between rounded-2xl"
+            >
+              <button
+                type="button"
+                aria-label="切换到窗口 系统设置"
+                data-testid="mission-control-select-__settings"
+                onClick={() => {
+                  core.setOverlay('none');
+                  core.focusSettings();
+                }}
+                className="h-full w-full cursor-pointer rounded-2xl bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                aria-label="关闭窗口 系统设置"
+                data-testid="mission-control-close-__settings"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  core.setSettingsOpen(false);
+                }}
+                className="absolute -right-3 -top-3 z-10 size-9 rounded-full border border-border bg-card/95 text-foreground shadow-float hover:bg-destructive hover:text-destructive-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+              <div className="pointer-events-none absolute -bottom-11 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-black/75 px-3.5 py-1.5 text-supporting font-medium text-white shadow-float backdrop-blur-md">
+                <AppIcon icon="icon:settings" name="系统设置" size={20} />
+                <span>系统设置</span>
+              </div>
+            </div>
+          )}
           </motion.section>
+          </motion.div>
+          </motion.div>
           </motion.div>
 
           <AlertDialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>

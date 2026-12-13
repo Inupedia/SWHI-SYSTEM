@@ -28,6 +28,9 @@ export type SkinId = z.infer<typeof SkinIdSchema>;
 export const DockPositionSchema = z.enum(['bottom', 'left', 'right']);
 export type DockPosition = z.infer<typeof DockPositionSchema>;
 
+export const MinimizeEffectSchema = z.enum(['scale', 'genie']);
+export type MinimizeEffect = z.infer<typeof MinimizeEffectSchema>;
+
 export const WallpaperIdSchema = z.enum([
   'swhi-aurora',
   'swhi-ocean',
@@ -77,6 +80,7 @@ export const UserPreferencesSchema = z.object({
       magnification: z.boolean().default(true),
       autoHide: z.boolean().default(false),
       position: DockPositionSchema.default('bottom'),
+      minimizeEffect: MinimizeEffectSchema.default('scale'),
     })
     .prefault({}),
   launchpad: z

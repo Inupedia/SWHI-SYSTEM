@@ -23,9 +23,10 @@ interface SwitcherItem {
 }
 
 /**
- * macOS-style App Switcher HUD triggered by Alt+Tab / Alt+Shift+Tab.
- * Releasing Alt (or pressing Enter / clicking an item) immediately activates
- * and restores the selected window.
+ * macOS-style App Switcher HUD (UX 2.1):
+ * - Web-safe primary shortcut: `Alt+\`` (Alt+Backquote) / `Alt+Shift+\`` (never hijacked by Windows/macOS OS)
+ * - Secondary shortcut: `Alt+Tab` when delivered to browser
+ * - Direct UI entry: MenuBar `窗口 → 应用切换器` & Spotlight command via `swhi-open-app-switcher` event
  */
 export const AppSwitcherOverlay: React.FC = () => {
   const core = useSystemCore();
@@ -40,6 +41,7 @@ export const AppSwitcherOverlay: React.FC = () => {
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
 
   const [open, setOpen] = useState(false);
+  const [holdAltMode, setHoldAltMode] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const items = useMemo<SwitcherItem[]>(() => {
@@ -75,6 +77,7 @@ export const AppSwitcherOverlay: React.FC = () => {
   const commitSelection = useCallback(
     (index: number) => {
       setOpen(false);
+      setHoldAltMode(false);
       const item = items[index];
       if (!item) return;
       if (item.kind === 'settings') {
@@ -90,19 +93,37 @@ export const AppSwitcherOverlay: React.FC = () => {
     [items, core]
   );
 
+  // Allow MenuBar & Spotlight to reliably invoke App Switcher without OS shortcut conflicts
+  useEffect(() => {
+    const onOpenEvent = () => {
+      if (locked || items.length === 0) return;
+      core.setOverlay('none');
+      setHoldAltMode(false);
+      setOpen(true);
+      setSelectedIndex(items.length > 1 ? 1 : 0);
+    };
+    window.addEventListener('swhi-open-app-switcher', onOpenEvent);
+    return () => window.removeEventListener('swhi-open-app-switcher', onOpenEvent);
+  }, [locked, items.length, core]);
+
   useEffect(() => {
     if (locked || items.length === 0) {
       setOpen(false);
+      setHoldAltMode(false);
       return;
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (locked) return;
-      if (e.altKey && e.key === 'Tab') {
+      const isWebSafeCycle = e.altKey && (e.code === 'Backquote' || e.key === '`');
+      const isAltTab = e.altKey && e.key === 'Tab';
+
+      if (isWebSafeCycle || isAltTab) {
         if (activeOverlay !== 'none') return;
         e.preventDefault();
         if (!open) {
           setOpen(true);
+          setHoldAltMode(true);
           setSelectedIndex(items.length > 1 ? (e.shiftKey ? items.length - 1 : 1) : 0);
         } else {
           const step = e.shiftKey ? -1 : 1;
@@ -115,26 +136,31 @@ export const AppSwitcherOverlay: React.FC = () => {
       if (e.key === 'Escape') {
         e.preventDefault();
         setOpen(false);
-      } else if (e.key === 'ArrowRight') {
+        setHoldAltMode(false);
+      } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev + 1) % items.length);
+        const step = e.shiftKey ? -1 : 1;
+        setSelectedIndex((prev) => (prev + step + items.length) % items.length);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         commitSelection(selectedIndex);
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (open && e.key === 'Alt') {
+      if (open && holdAltMode && e.key === 'Alt') {
         commitSelection(selectedIndex);
       }
     };
 
     const onBlur = () => {
-      if (open) setOpen(false);
+      if (open) {
+        setOpen(false);
+        setHoldAltMode(false);
+      }
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -145,7 +171,7 @@ export const AppSwitcherOverlay: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [locked, items, activeOverlay, open, selectedIndex, commitSelection]);
+  }, [locked, items, activeOverlay, open, holdAltMode, selectedIndex, commitSelection]);
 
   const safeIndex = Math.min(selectedIndex, Math.max(0, items.length - 1));
   const activeItem = items[safeIndex] ?? null;
@@ -167,9 +193,16 @@ export const AppSwitcherOverlay: React.FC = () => {
               : { opacity: 0, scale: 0.94, transition: { duration: 0.14, ease: EASE_APPLE } }
           }
           transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-          className="fixed inset-0 z-[670] flex items-center justify-center px-4 pointer-events-none"
+          onClick={() => {
+            setOpen(false);
+            setHoldAltMode(false);
+          }}
+          className="fixed inset-0 z-[670] flex items-center justify-center px-4"
         >
-          <div className="swhi-glass-strong pointer-events-auto flex max-w-[90vw] flex-col items-center gap-3 rounded-3xl px-5 py-4 text-foreground">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="swhi-glass-strong pointer-events-auto flex max-w-[90vw] flex-col items-center gap-3 rounded-3xl px-5 py-4 text-foreground"
+          >
             <div className="flex items-center gap-2 overflow-x-auto py-1">
               {items.map((item, idx) => {
                 const selected = idx === safeIndex;
@@ -205,13 +238,18 @@ export const AppSwitcherOverlay: React.FC = () => {
               })}
             </div>
             {activeItem && (
-              <div className="flex items-center gap-2 text-control font-semibold text-foreground">
-                <span className="max-w-xs truncate">{activeItem.title}</span>
-                {activeItem.minimized && (
-                  <span className="rounded-full bg-warning-soft px-2 py-0.5 text-caption font-medium text-warning">
-                    已最小化
-                  </span>
-                )}
+              <div className="flex flex-col items-center gap-1">
+                <div className="flex items-center gap-2 text-control font-semibold text-foreground">
+                  <span className="max-w-xs truncate">{activeItem.title}</span>
+                  {activeItem.minimized && (
+                    <span className="rounded-full bg-warning-soft px-2 py-0.5 text-caption font-medium text-warning">
+                      已最小化
+                    </span>
+                  )}
+                </div>
+                <span className="text-caption text-muted-foreground">
+                  Alt+` 或左右方向键切换 · Enter 确认 · Esc 取消
+                </span>
               </div>
             )}
           </div>

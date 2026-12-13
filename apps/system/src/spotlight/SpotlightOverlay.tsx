@@ -219,6 +219,20 @@ export const SpotlightOverlay: React.FC = () => {
         execute: () => core.setOverlay('mission-control'),
       },
       {
+        id: 'cmd:app-switcher',
+        kind: 'command',
+        section: '系统命令',
+        badge: '命令',
+        title: '打开应用切换器',
+        subtitle: '快速切换当前已运行窗口（快捷键 Alt+`）',
+        keywords: ['应用切换器', 'qiehuan', 'switcher', 'alt', 'windows'],
+        Icon: LayoutGrid,
+        execute: () => {
+          core.setOverlay('none');
+          window.dispatchEvent(new CustomEvent('swhi-open-app-switcher'));
+        },
+      },
+      {
         id: 'cmd:toggle-theme',
         kind: 'command',
         section: '系统命令',

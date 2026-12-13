@@ -10,6 +10,7 @@ import { IntelligencePanel } from '../intelligence/IntelligencePanel';
 import { LaunchpadOverlay } from '../launchpad/LaunchpadOverlay';
 import { LockScreenOverlay } from '../login/LockScreenOverlay';
 import { MenuBar } from '../menubar/MenuBar';
+import { MissionControlProvider } from '../mission-control/MissionControlContext';
 import { MissionControlOverlay } from '../mission-control/MissionControlOverlay';
 import { NotificationCenterPanel } from '../notifications/NotificationCenterPanel';
 import { SettingsWindow } from '../settings/SettingsWindow';
@@ -211,15 +212,17 @@ export const DesktopShell: React.FC = () => {
         </ShellErrorBoundary>
       </main>
 
-      {/* Window Layer */}
-      <ShellErrorBoundary areaLabel="窗口管理器">
-        <WindowLayer />
-      </ShellErrorBoundary>
+      {/* Window Layer + Real-Window Mission Control Coordinator */}
+      <MissionControlProvider>
+        <ShellErrorBoundary areaLabel="窗口管理器">
+          <WindowLayer />
+        </ShellErrorBoundary>
 
-      {/* Built-in System Surfaces & Overlays */}
-      <SettingsWindow />
+        {/* Built-in System Surfaces & Overlays */}
+        <SettingsWindow />
+        <MissionControlOverlay />
+      </MissionControlProvider>
       <LaunchpadOverlay />
-      <MissionControlOverlay />
       <AppSwitcherOverlay />
       <SpotlightOverlay />
       <ControlCenterPanel />

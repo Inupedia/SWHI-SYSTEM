@@ -17,7 +17,32 @@ async function launchSdkTestApp(page: Page) {
   await expect(page.getByTestId('window-example.sdk-test')).toBeVisible();
 }
 
-test.describe('System Motion & Desktop UX 2.0 Verification (ADR-021)', () => {
+async function sampleFrameDeltas(page: Page, durationMs: number) {
+  return page.evaluate(async (ms) => {
+    const deltas: number[] = [];
+    let last = performance.now();
+    const end = last + ms;
+    await new Promise<void>((resolve) => {
+      function step(now: number) {
+        deltas.push(now - last);
+        last = now;
+        if (now < end) {
+          requestAnimationFrame(step);
+        } else {
+          resolve();
+        }
+      }
+      requestAnimationFrame(step);
+    });
+    const sorted = [...deltas].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor(sorted.length * 0.5)] ?? 0;
+    const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
+    const max = sorted[sorted.length - 1] ?? 0;
+    return { count: deltas.length, p50: Number(p50.toFixed(2)), p95: Number(p95.toFixed(2)), max: Number(max.toFixed(2)) };
+  }, durationMs);
+}
+
+test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021)', () => {
   test.beforeAll(async () => {
     await seedE2eDatabase({ includeDocsApp: true });
   });
@@ -29,135 +54,263 @@ test.describe('System Motion & Desktop UX 2.0 Verification (ADR-021)', () => {
     await closeRestoredWindows(page);
   });
 
-  test('minimizes toward real Dock coordinates across orientations, supports mid-flight interrupt, preserves iframe, and maximizes via FLIP without CSS geometry transition', async ({
+  test('1-4. unclipped rest shadow, real Dock-targeted Scale/Genie minimize across all orientations + autoHide, mid-flight maximize->minimize->restore interruption, and live iframe input persistence', async ({
     page,
   }) => {
     await launchSdkTestApp(page);
     const win = page.getByTestId('window-example.sdk-test');
-    const iframe = win.locator('iframe');
-    await expect(iframe).toBeVisible();
+    const clipLayer = page.getByTestId('window-clip-example.sdk-test');
+    const iframeLocator = page.frameLocator('[data-testid="window-example.sdk-test"] iframe');
 
-    // Stamp a marker on the iframe element itself to prove DOM identity never reloads across minimize/restore
-    await iframe.evaluate((el) => {
-      (el as HTMLElement).dataset.persistMarker = 'ux2-alive';
-    });
+    // Verify resting window has clip-path: none (outer shadow is never clipped)
+    await expect(win).toHaveAttribute('data-window-mode', 'normal');
+    await expect(win).toHaveAttribute('data-minimize-effect', 'scale');
+    const restClip = await clipLayer.evaluate((el) => getComputedStyle(el).clipPath);
+    expect(restClip).toBe('none');
 
-    // Maximize via FLIP: outer fixed wrapper must NOT animate CSS left/top/width/height
+    // Type real text INSIDE the cross-origin SDK test app iframe to prove internal React state survives
+    const sdkTitleInput = iframeLocator.locator('input').first();
+    await expect(sdkTitleInput).toBeVisible();
+    const sentinel = `UX2.1-live-${Date.now()}`;
+    await sdkTitleInput.fill(sentinel);
+    await expect(sdkTitleInput).toHaveValue(sentinel);
+
+    // 3. Interruptible FLIP maximize -> immediately minimize mid-flight -> immediately restore
     await page.getByTestId('window-maximize-example.sdk-test').click();
     await expect(win).toHaveAttribute('data-window-mode', 'maximized');
-    const outerTransition = await win.evaluate((el) => {
-      const outer = el.parentElement?.parentElement;
-      return outer ? getComputedStyle(outer).transitionProperty : '';
-    });
-    expect(outerTransition).not.toContain('width');
-    expect(outerTransition).not.toContain('left');
-
-    // Restore back to normal
-    await page.getByTestId('window-maximize-example.sdk-test').click();
-    await expect(win).toHaveAttribute('data-window-mode', 'normal');
-
-    // Bottom Dock minimize: target Y delta must move downward toward the bottom Dock icon
+    // Immediately interrupt maximize with minimize (no sleep!)
     await page.getByTestId('window-minimize-example.sdk-test').click();
     await expect(win).toHaveAttribute('data-window-mode', 'minimized');
+
+    // Verify minimized window is inert + aria-hidden so keyboard focus cannot enter
+    const isInert = await win.evaluate((el) => Boolean(el.closest('[inert]')));
+    expect(isInert).toBe(true);
+    await expect(win).toHaveAttribute('aria-hidden', 'true');
+
+    // Bottom Dock minimize target must point downward
     const bottomTargetY = Number(await win.getAttribute('data-minimize-target-y'));
     expect(bottomTargetY).toBeGreaterThan(80);
 
-    // Mid-flight interruptible restore: immediately click Dock icon without waiting for minimize settle
+    // 2. Mid-flight interruptible restore via Dock click
     await page.getByTestId('dock-app-example.sdk-test').click();
-    await expect(win).toHaveAttribute('data-window-mode', 'normal');
+    await expect(win).toHaveAttribute('data-window-mode', 'maximized');
     await expect(win).toBeVisible();
+    await page.waitForTimeout(450);
 
-    // Verify iframe element was never unmounted or replaced
-    const marker = await iframe.evaluate((el) => (el as HTMLElement).dataset.persistMarker);
-    expect(marker).toBe('ux2-alive');
+    // Verify zero residual FLIP transform and zero clip-path after interruption recovery
+    const settledState = await win.evaluate((el) => {
+      const minWrap = el.parentElement;
+      const overviewWrap = minWrap?.parentElement;
+      const flipWrap = overviewWrap?.parentElement;
+      return {
+        flipTransform: flipWrap ? getComputedStyle(flipWrap).transform : '',
+        clipPath: el.querySelector('[data-testid="window-clip-example.sdk-test"]')
+          ? getComputedStyle(el.querySelector('[data-testid="window-clip-example.sdk-test"]')!).clipPath
+          : '',
+      };
+    });
+    expect(settledState.clipPath).toBe('none');
+    expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(settledState.flipTransform);
 
-    // Switch Dock to Left side in Settings and verify minimize trajectory points LEFT (negative dx!)
+    // 4. Prove cross-origin iframe internal input state was NOT reset or reloaded
+    await expect(sdkTitleInput).toHaveValue(sentinel);
+
+    // Restore window back to normal mode
+    await page.getByTestId('window-maximize-example.sdk-test').click();
+    await expect(win).toHaveAttribute('data-window-mode', 'normal');
+
+    // 5. Test Left, Right, AutoHide, and Genie mode using the real Settings testids
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
     await page.getByTestId('settings-tab-dock').click();
-    await page.getByTestId('dock-position-left').click();
+
+    // Switch to Genie mode & Left Dock
+    await page.getByTestId('settings-dock-effect-genie').click();
+    await page.getByTestId('settings-dock-pos-left').click();
     await expect(page.getByTestId('system-dock')).toHaveAttribute('data-dock-position', 'left');
     await page.getByTestId('settings-window-close').click();
 
+    await expect(win).toHaveAttribute('data-minimize-effect', 'genie');
     await page.getByTestId('window-minimize-example.sdk-test').click();
     await expect(win).toHaveAttribute('data-window-mode', 'minimized');
     const leftTargetX = Number(await win.getAttribute('data-minimize-target-x'));
     expect(leftTargetX).toBeLessThan(-100);
 
-    // Restore Dock back to bottom for cleanliness
+    // Restore from Left Dock and verify clip-path returns strictly to 'none'
+    await page.getByTestId('dock-app-example.sdk-test').click();
+    await expect(win).toHaveAttribute('data-window-mode', 'normal');
+    await page.waitForTimeout(450);
+    expect(await clipLayer.evaluate((el) => getComputedStyle(el).clipPath)).toBe('none');
+
+    // Switch to Right Dock + AutoHide and verify minimize aims right
     await page.getByTestId('dock-settings').click();
     await page.getByTestId('settings-tab-dock').click();
-    await page.getByTestId('dock-position-bottom').click();
+    await page.getByTestId('settings-dock-pos-right').click();
+    await expect(page.getByTestId('system-dock')).toHaveAttribute('data-dock-position', 'right');
+    await page.getByTestId('settings-dock-autohide').click();
+    await expect(page.getByTestId('system-dock')).toHaveAttribute('data-dock-autohide', 'true');
+    await page.getByTestId('settings-window-close').click();
+
+    await page.getByTestId('window-minimize-example.sdk-test').click();
+    const rightTargetX = Number(await win.getAttribute('data-minimize-target-x'));
+    expect(rightTargetX).toBeGreaterThan(100);
+
+    // Reveal auto-hidden Dock via sensor & restore defaults (bottom + scale + autoHide off)
+    await page.getByTestId('dock-autohide-sensor').hover();
+    await page.getByTestId('dock-settings').click();
+    await page.getByTestId('settings-tab-dock').click();
+    await page.getByTestId('settings-dock-autohide').click();
+    await page.getByTestId('settings-dock-pos-bottom').click();
+    await page.getByTestId('settings-dock-effect-scale').click();
+    await expect(page.getByTestId('system-dock')).toHaveAttribute('data-dock-autohide', 'false');
+    // Allow debounced preference sync to persist before next test reloads session
+    await page.waitForTimeout(700);
     await page.getByTestId('settings-window-close').click();
   });
 
-  test('Spotlight shows Quick Look preview, Mission Control overview restores minimized windows, and App Switcher cycles windows', async ({
+  test('6. Dock GPU magnification visibly scales icon while keeping fixed layout slot constant and smooth frames', async ({
+    page,
+  }) => {
+    const launchpadBtn = page.getByTestId('dock-launchpad');
+    const restBox = await launchpadBtn.boundingBox();
+    const restSlot = await launchpadBtn.evaluate((el) => {
+      const slot = el.parentElement?.parentElement;
+      return slot ? { width: slot.style.width, height: slot.style.height } : null;
+    });
+    expect(restBox).not.toBeNull();
+
+    // Sweep pointer across Dock while measuring frame times
+    const perfPromise = sampleFrameDeltas(page, 650);
+    if (restBox) {
+      await page.mouse.move(restBox.x - 12, restBox.y + restBox.height / 2);
+      await page.mouse.move(restBox.x + restBox.width / 2, restBox.y + restBox.height / 2, { steps: 6 });
+      await page.waitForTimeout(280);
+    }
+    const magnifiedBox = await launchpadBtn.boundingBox();
+    const magnifiedSlot = await launchpadBtn.evaluate((el) => {
+      const slot = el.parentElement?.parentElement;
+      return slot ? { width: slot.style.width, height: slot.style.height } : null;
+    });
+
+    // Real visual magnification happened (> 15% wider on screen) WITHOUT mutating slot CSS width/height!
+    expect(magnifiedBox!.width).toBeGreaterThan(restBox!.width * 1.15);
+    expect(magnifiedSlot).toEqual(restSlot);
+    await expect(page.getByTestId('dock-launchpad-tooltip')).toBeVisible();
+
+    const frameStats = await perfPromise;
+    console.log('[UX2.1 PERF] Dock sweep frame deltas (ms):', JSON.stringify(frameStats));
+    expect(frameStats.count).toBeGreaterThan(10);
+    expect(frameStats.p95).toBeLessThan(40);
+    // Move pointer away and confirm icon returns to resting width
+    await page.mouse.move(20, 20);
+    await page.waitForTimeout(280);
+    const settledBox = await launchpadBtn.boundingBox();
+    expect(Math.abs(settledBox!.width - restBox!.width)).toBeLessThan(2);
+  });
+
+  test('7-8. Real-window Mission Control scales live mounted WindowFrames, degrades minimized windows to tray, and Web-safe App Switcher (Alt+`) switches reliably', async ({
     page,
   }) => {
     await launchSdkTestApp(page);
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
 
-    // Spotlight Quick Look preview pane appears on desktop viewport
+    const sdkWin = page.getByTestId('window-example.sdk-test');
+    const settingsWin = page.getByTestId('settings-window');
+    const sdkBefore = await sdkWin.boundingBox();
+
+    // Spotlight Quick Look preview
     await page.keyboard.press('Control+k');
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible();
     await expect(page.getByTestId('spotlight-preview')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('spotlight-overlay')).toBeHidden();
 
-    // Minimize SDK window, then invoke Mission Control via F3 and restore it directly
-    await page.getByTestId('window-example.sdk-test').click();
-    await page.getByTestId('window-minimize-example.sdk-test').click();
-    await expect(page.getByTestId('window-example.sdk-test')).toHaveAttribute(
-      'data-window-mode',
-      'minimized'
-    );
-
+    // Enter Real-Window Mission Control with F3 while both windows are open
     await page.keyboard.press('F3');
     const missionControl = page.getByTestId('mission-control-overlay');
     await expect(missionControl).toBeVisible();
-    await expect(page.getByTestId('mission-control-card-example.sdk-test')).toBeVisible();
-    await expect(page.getByTestId('mission-control-card-__settings')).toBeVisible();
+    await expect(missionControl).toHaveAttribute('data-live-window-count', '2');
+    await expect(sdkWin).toHaveAttribute('data-mission-live', 'true');
+    await expect(settingsWin).toHaveAttribute('data-mission-live', 'true');
+    await expect(page.getByTestId('mission-control-live-example.sdk-test')).toBeVisible();
+    await expect(page.getByTestId('mission-control-live-__settings')).toBeVisible();
+    await page.waitForTimeout(320);
+
+    // Live scaled window must actually be smaller than desktop bounds while preserving real aspect ratio
+    const sdkInOverview = await sdkWin.boundingBox();
+    expect(sdkInOverview!.width).toBeLessThan(sdkBefore!.width * 0.9);
+
+    // Pressing Esc returns live window smoothly to its exact original desktop bounds
+    await page.keyboard.press('Escape');
+    await expect(missionControl).toBeHidden();
+    await page.waitForTimeout(360);
+    const sdkAfterEsc = await sdkWin.boundingBox();
+    expect(Math.abs(sdkAfterEsc!.width - sdkBefore!.width)).toBeLessThan(3);
+    expect(Math.abs(sdkAfterEsc!.x - sdkBefore!.x)).toBeLessThan(3);
+
+    // Bring SDK window frontmost via Dock, minimize it, then open Mission Control ->
+    // Settings stays live while SDK degrades to minimized tray
+    await page.getByTestId('dock-app-example.sdk-test').click();
+    await expect(sdkWin).toHaveAttribute('data-focused', 'true');
+    await page.getByTestId('window-minimize-example.sdk-test').click();
+    await expect(sdkWin).toHaveAttribute('data-window-mode', 'minimized');
+
+    // Measure frame deltas during Mission Control entry + exit
+    const mcPerfPromise = sampleFrameDeltas(page, 550);
+    await page.keyboard.press('F3');
+    await expect(page.getByTestId('mission-control-live-__settings')).toBeVisible();
+    await expect(page.getByTestId('mission-control-minimized-tray')).toBeVisible();
+    const mcFrameStats = await mcPerfPromise;
+    console.log('[UX2.1 PERF] Mission Control frame deltas (ms):', JSON.stringify(mcFrameStats));
+    expect(mcFrameStats.count).toBeGreaterThan(10);
 
     await page
       .getByTestId('mission-control-card-example.sdk-test')
       .getByRole('button', { name: /切换到窗口/ })
       .click();
     await expect(missionControl).toBeHidden();
-    await expect(page.getByTestId('window-example.sdk-test')).toHaveAttribute(
-      'data-window-mode',
-      'normal'
-    );
+    await expect(sdkWin).toHaveAttribute('data-window-mode', 'normal');
 
-    // App Switcher via Alt+Tab cycles to System Settings and focuses it on Enter
+    // Web-safe App Switcher via Alt+Backquote (never hijacked by Windows OS)
     await page.keyboard.down('Alt');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Backquote');
     await expect(page.getByTestId('app-switcher-overlay')).toBeVisible();
     await page.keyboard.press('Enter');
     await page.keyboard.up('Alt');
     await expect(page.getByTestId('app-switcher-overlay')).toBeHidden();
-    await expect(page.getByTestId('settings-window')).toHaveAttribute('data-focused', 'true');
+    await expect(settingsWin).toHaveAttribute('data-focused', 'true');
   });
 
-  test('Dock hover magnification keeps layout slot dimensions constant (GPU transform driven)', async ({
+  test('9. Reduced Motion & Reduce Transparency disable glass blur and instant-switch animations cleanly', async ({
     page,
   }) => {
-    const launchpadBtn = page.getByTestId('dock-launchpad');
-    const before = await launchpadBtn.evaluate((el) => {
-      const slot = el.parentElement?.parentElement;
-      return slot ? { width: slot.style.width, height: slot.style.height } : null;
-    });
-    const box = await launchpadBtn.boundingBox();
-    expect(box).not.toBeNull();
-    if (box) {
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForTimeout(220);
-    }
-    const after = await launchpadBtn.evaluate((el) => {
-      const slot = el.parentElement?.parentElement;
-      return slot ? { width: slot.style.width, height: slot.style.height } : null;
-    });
-    expect(before).toEqual(after);
-    await expect(page.getByTestId('dock-launchpad-tooltip')).toBeVisible();
+    await page.getByTestId('dock-settings').click();
+    await expect(page.getByTestId('settings-window')).toBeVisible();
+    // Both switches live directly on the Appearance tab (default active tab)
+    await page.getByTestId('settings-reduce-motion').scrollIntoViewIfNeeded();
+    await page.getByTestId('settings-reduce-motion').click();
+    await page.getByTestId('settings-reduce-transparency').click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-reduce-transparency', 'true');
+
+    // Dock backdrop-filter must be disabled under Reduce Transparency
+    await expect
+      .poll(() =>
+        page
+          .locator('[data-testid="system-dock"] .swhi-dock-glass')
+          .evaluate((el) => ({
+            backdrop: getComputedStyle(el).backdropFilter,
+            htmlAttr: document.documentElement.getAttribute('data-reduce-transparency'),
+            htmlMaterial: document.documentElement.getAttribute('data-material'),
+            htmlClass: document.documentElement.className,
+          }))
+      )
+      .toMatchObject({ backdrop: 'none', htmlAttr: 'true' });
+
+    // Restore accessibility flags to default and wait for debounced preference flush
+    await page.getByTestId('settings-reduce-transparency').click();
+    await page.getByTestId('settings-reduce-motion').click();
+    await page.waitForTimeout(700);
+    await page.getByTestId('settings-window-close').click();
   });
 });

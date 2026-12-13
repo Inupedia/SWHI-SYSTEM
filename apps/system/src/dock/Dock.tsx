@@ -4,16 +4,14 @@ import {
   EASE_APPLE,
   MOTION_SPRINGS,
   SHELL_ANCHOR_IDS,
-  computeDockCapsuleScale,
-  computeDockDividerShift,
-  computeDockTileTransform,
+  computeDockFrameLayout,
   dockAppAnchorId,
   motion,
+  motionValue,
   pickTransition,
   registerShellAnchor,
   useMotionValue,
   useSpring,
-  useTransform,
   type MotionValue,
 } from '@swhi/system-ui/motion';
 import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
@@ -38,12 +36,27 @@ const DOCK_PAD = 12;
 const DIVIDER_SPAN = 13; // 1px divider + 6px breathing space each side
 const EFFECT_RADIUS = 140;
 
+interface DockSlotPool {
+  scales: MotionValue<number>[];
+  shifts: MotionValue<number>[];
+  dividers: [MotionValue<number>, MotionValue<number>];
+}
+
+function ensureSlotPool(pool: DockSlotPool, count: number): void {
+  while (pool.scales.length < count) {
+    pool.scales.push(motionValue(1));
+    pool.shifts.push(motionValue(0));
+  }
+}
+
 /**
- * macOS-grade System Dock (ADR-021):
- * - Zero React re-renders on pointer move (pure MotionValue + useSpring)
- * - GPU transform-driven scale + exact symmetric neighbor displacement (zero per-frame width/height reflow)
- * - Registers live DOM anchors for real-coordinate window minimize/restore targeting
- * - Interruptible spring auto-hide, multi-hop damped directional launch bounce, and dnd-kit pinned reordering
+ * macOS-grade System Dock 3.0 (ADR-021 / UX 2.1):
+ * - Centralized O(n) prefix-sum magnification engine (replaces O(n²) per-tile scanning)
+ * - Cached resting container geometry (zero getBoundingClientRect calls inside pointermove)
+ * - GPU transform-driven scale + exact symmetric neighbor displacement (zero width/height reflow)
+ * - Registers live visible icon button in ShellAnchorRegistry for exact minimize/restore targeting
+ * - Interruptible spring auto-hide, directional multi-hop bounce, dnd-kit pinned reordering,
+ *   and responsive fit-scaling for 30+ apps without viewport overflow
  */
 export const Dock: React.FC = () => {
   const core = useSystemCore();
@@ -101,16 +114,15 @@ export const Dock: React.FC = () => {
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null);
   const bounceTimerRef = useRef<number | null>(null);
   const dockRef = useRef<HTMLElement>(null);
-
-  // Normalized cursor coordinate in unscaled resting space (Infinity when pointer leaves Dock)
-  const restingCursor = useMotionValue(Infinity);
+  // Cached resting container bounding rect (updated on mouseEnter / resize / layout change, NEVER per mousemove)
+  const cachedDockRectRef = useRef<{ start: number; innerSpan: number } | null>(null);
 
   const isVertical = dockPrefs.position === 'left' || dockPrefs.position === 'right';
   const baseSize = dockPrefs.iconSize;
   const magnificationEnabled = dockPrefs.magnification && !reduceMotion && draggingAppId === null;
   const maxScale = magnificationEnabled ? 1.46 : 1.0;
 
-  // Precompute deterministic resting centers in tile order so GPU transform math never self-oscillates
+  // Deterministic resting centers in tile order (Launchpad, Spotlight, ...apps, Settings)
   const layoutGeometry = useMemo(() => {
     let cursor = 0;
     const centers: number[] = [];
@@ -139,11 +151,98 @@ export const Dock: React.FC = () => {
 
     return {
       centers,
+      tileCount: centers.length,
       totalSpan: cursor,
       capsuleSpan: cursor + DOCK_PAD * 2,
       settingsIndex: 2 + dockEntries.length,
+      dividerBeforeCounts: [2, 2 + dockEntries.length] as const,
     };
   }, [baseSize, dockEntries]);
+
+  // Persistent O(n) MotionValue pool (zero React re-renders during pointer sweep)
+  const slotPoolRef = useRef<DockSlotPool | null>(null);
+  if (!slotPoolRef.current) {
+    slotPoolRef.current = {
+      scales: [],
+      shifts: [],
+      dividers: [motionValue(0), motionValue(0)],
+    };
+  }
+  ensureSlotPool(slotPoolRef.current, layoutGeometry.tileCount);
+  const slotPool = slotPoolRef.current;
+
+  const capsuleScaleTarget = useMotionValue(1);
+  const smoothCapsuleScale = useSpring(capsuleScaleTarget, MOTION_SPRINGS.dockMagnify);
+
+  const resetMagnification = useCallback(() => {
+    const pool = slotPoolRef.current;
+    if (!pool) return;
+    for (let i = 0; i < pool.scales.length; i += 1) {
+      pool.scales[i]!.set(1);
+      pool.shifts[i]!.set(0);
+    }
+    pool.dividers[0].set(0);
+    pool.dividers[1].set(0);
+    capsuleScaleTarget.set(1);
+  }, [capsuleScaleTarget]);
+
+  const measureRestingDockRect = useCallback(() => {
+    const el = dockRef.current;
+    if (!el) {
+      cachedDockRectRef.current = null;
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const start = isVertical ? rect.top : rect.left;
+    const span = isVertical ? rect.height : rect.width;
+    cachedDockRectRef.current = {
+      start,
+      innerSpan: Math.max(1, span - DOCK_PAD * 2),
+    };
+  }, [isVertical]);
+
+  const applyPointerCoordinate = useCallback(
+    (clientCoord: number) => {
+      if (!magnificationEnabled) return;
+      if (!cachedDockRectRef.current) {
+        measureRestingDockRect();
+      }
+      const cached = cachedDockRectRef.current;
+      if (!cached) return;
+
+      const rawOffset = clientCoord - cached.start - DOCK_PAD;
+      const normalized = Math.max(0, Math.min(1, rawOffset / cached.innerSpan));
+      const cursorPos = normalized * layoutGeometry.totalSpan;
+
+      // Single O(n) prefix-sum pass for every tile, divider, and glass capsule
+      const frame = computeDockFrameLayout({
+        cursorPos,
+        centers: layoutGeometry.centers,
+        baseSize,
+        maxScale,
+        effectRadius: EFFECT_RADIUS,
+        restingCapsuleSpan: layoutGeometry.capsuleSpan,
+        dividerBeforeCounts: layoutGeometry.dividerBeforeCounts,
+      });
+
+      const pool = slotPoolRef.current!;
+      for (let i = 0; i < frame.scales.length; i += 1) {
+        pool.scales[i]!.set(frame.scales[i]!);
+        pool.shifts[i]!.set(frame.shifts[i]!);
+      }
+      pool.dividers[0].set(frame.dividerShifts[0] ?? 0);
+      pool.dividers[1].set(frame.dividerShifts[1] ?? 0);
+      capsuleScaleTarget.set(frame.capsuleScale);
+    },
+    [
+      magnificationEnabled,
+      measureRestingDockRect,
+      layoutGeometry,
+      baseSize,
+      maxScale,
+      capsuleScaleTarget,
+    ]
+  );
 
   const setDockNavRef = useCallback((el: HTMLElement | null) => {
     dockRef.current = el;
@@ -152,18 +251,20 @@ export const Dock: React.FC = () => {
 
   useEffect(() => {
     if (!magnificationEnabled) {
-      restingCursor.set(Infinity);
+      resetMagnification();
     }
-  }, [magnificationEnabled, restingCursor]);
+  }, [magnificationEnabled, resetMagnification]);
 
+  // Re-cache Dock resting rect whenever viewport size or icon count changes
   useEffect(() => {
     const measure = () => {
       setViewportSpan(isVertical ? window.innerHeight : window.innerWidth);
+      cachedDockRectRef.current = null;
     };
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [isVertical]);
+  }, [isVertical, layoutGeometry.tileCount]);
 
   useEffect(() => {
     return () => {
@@ -172,22 +273,11 @@ export const Dock: React.FC = () => {
     };
   }, []);
 
+  // Safe responsive scaling down to 0.52 so even 30+ icons never overflow the viewport
   const fitScale = Math.min(
     1,
-    Math.max(0.72, (viewportSpan - 32) / (layoutGeometry.capsuleSpan))
+    Math.max(0.52, (viewportSpan - 32) / Math.max(1, layoutGeometry.capsuleSpan))
   );
-
-  const capsuleTargetScale = useTransform(restingCursor, (cursorPos) =>
-    computeDockCapsuleScale({
-      cursorPos,
-      centers: layoutGeometry.centers,
-      baseSize,
-      maxScale,
-      effectRadius: EFFECT_RADIUS,
-      restingCapsuleSpan: layoutGeometry.capsuleSpan,
-    })
-  );
-  const smoothCapsuleScale = useSpring(capsuleTargetScale, MOTION_SPRINGS.dockMagnify);
 
   const triggerBounce = (id: string) => {
     if (reduceMotion) return;
@@ -228,6 +318,7 @@ export const Dock: React.FC = () => {
   const handleReorderPinned = useCallback(
     (nextIds: string[]) => {
       setDraggingAppId(null);
+      cachedDockRectRef.current = null;
       workspace.updatePreferences((prev) => {
         const present = new Set(nextIds);
         const hiddenPinned = prev.dock.pinnedAppIds.filter((id) => !present.has(id));
@@ -273,7 +364,11 @@ export const Dock: React.FC = () => {
         {dockPrefs.autoHide && (
           <div
             aria-hidden="true"
-            onMouseEnter={() => setHovered(true)}
+            data-testid="dock-autohide-sensor"
+            onMouseEnter={() => {
+              setHovered(true);
+              cachedDockRectRef.current = null;
+            }}
             className={
               dockPrefs.position === 'left'
                 ? 'fixed bottom-0 left-0 top-7 z-[610] w-4'
@@ -290,20 +385,20 @@ export const Dock: React.FC = () => {
             aria-label="程序坞"
             data-testid="system-dock"
             data-dock-position={dockPrefs.position}
+            data-dock-autohide={String(dockPrefs.autoHide)}
+            data-dock-hidden={String(hiddenByAutoHide)}
             animate={autoHideAnimate}
             transition={pickTransition(reduceMotion, MOTION_SPRINGS.dockAutoHide)}
-            onMouseEnter={() => setHovered(true)}
+            onMouseEnter={() => {
+              setHovered(true);
+              measureRestingDockRect();
+            }}
             onMouseMove={(e) => {
-              if (!magnificationEnabled || !dockRef.current) return;
-              const rect = dockRef.current.getBoundingClientRect();
-              const innerSpan = Math.max(1, (isVertical ? rect.height : rect.width) - DOCK_PAD * 2);
-              const rawOffset = (isVertical ? e.clientY - rect.top : e.clientX - rect.left) - DOCK_PAD;
-              const normalized = Math.max(0, Math.min(1, rawOffset / innerSpan));
-              restingCursor.set(normalized * layoutGeometry.totalSpan);
+              applyPointerCoordinate(isVertical ? e.clientY : e.clientX);
             }}
             onMouseLeave={() => {
               setHovered(false);
-              restingCursor.set(Infinity);
+              resetMagnification();
             }}
             className={`relative flex overflow-visible rounded-[22px] ${navFlexClass} ${
               hiddenByAutoHide ? 'pointer-events-none' : 'pointer-events-auto'
@@ -319,7 +414,7 @@ export const Dock: React.FC = () => {
               willChange: 'transform, opacity',
             }}
           >
-            {/* GPU-composited Liquid Glass capsule backdrop (expands cleanly with magnification) */}
+            {/* GPU-composited Liquid Glass capsule backdrop (O(n) prefix-sum driven) */}
             <motion.div
               aria-hidden="true"
               className="swhi-dock-glass pointer-events-none absolute inset-0 rounded-[22px]"
@@ -339,10 +434,8 @@ export const Dock: React.FC = () => {
               label="启动台"
               icon="icon:launchpad"
               size={baseSize}
-              maxScale={maxScale}
-              tileIndex={0}
-              centers={layoutGeometry.centers}
-              restingCursor={restingCursor}
+              targetScale={slotPool.scales[0]!}
+              targetShift={slotPool.shifts[0]!}
               dockPosition={dockPrefs.position}
               reduceMotion={reduceMotion}
               running={activeOverlay === 'launchpad'}
@@ -359,10 +452,8 @@ export const Dock: React.FC = () => {
               label="全局搜索"
               icon="icon:spotlight"
               size={baseSize}
-              maxScale={maxScale}
-              tileIndex={1}
-              centers={layoutGeometry.centers}
-              restingCursor={restingCursor}
+              targetScale={slotPool.scales[1]!}
+              targetShift={slotPool.shifts[1]!}
               dockPosition={dockPrefs.position}
               reduceMotion={reduceMotion}
               running={activeOverlay === 'spotlight'}
@@ -377,21 +468,18 @@ export const Dock: React.FC = () => {
               <DockDivider
                 isVertical={isVertical}
                 baseSize={baseSize}
-                beforeTileCount={2}
-                centers={layoutGeometry.centers}
-                maxScale={maxScale}
-                restingCursor={restingCursor}
+                targetShift={slotPool.dividers[0]}
               />
             )}
 
-            {/* Authorized Pinned (draggable to reorder) & Running Business Apps */}
+            {/* Authorized Pinned (dnd-kit sortable) & Running Business Apps */}
             <SortableList
               items={pinnedEntryIds}
               orientation={isVertical ? 'vertical' : 'horizontal'}
               disabled={pinnedEntryIds.length < 2}
               onDragStart={(id) => {
                 setDraggingAppId(id);
-                restingCursor.set(Infinity);
+                resetMagnification();
               }}
               onDragCancel={() => setDraggingAppId(null)}
               onReorder={handleReorderPinned}
@@ -401,6 +489,7 @@ export const Dock: React.FC = () => {
                   const appId = entry.app.manifest.id;
                   const windowId = entry.windowId;
                   const appWindow = windowId ? windows[windowId] : undefined;
+                  const slotIdx = 2 + idx;
                   const tileNode = (
                     <DockTile
                       anchorId={dockAppAnchorId(appId)}
@@ -408,10 +497,8 @@ export const Dock: React.FC = () => {
                       icon={entry.app.manifest.icon}
                       accentColor={entry.app.manifest.accentColor}
                       size={baseSize}
-                      maxScale={maxScale}
-                      tileIndex={2 + idx}
-                      centers={layoutGeometry.centers}
-                      restingCursor={restingCursor}
+                      targetScale={slotPool.scales[slotIdx]!}
+                      targetShift={slotPool.shifts[slotIdx]!}
                       dockPosition={dockPrefs.position}
                       reduceMotion={reduceMotion}
                       running={entry.running}
@@ -510,10 +597,7 @@ export const Dock: React.FC = () => {
             <DockDivider
               isVertical={isVertical}
               baseSize={baseSize}
-              beforeTileCount={2 + dockEntries.length}
-              centers={layoutGeometry.centers}
-              maxScale={maxScale}
-              restingCursor={restingCursor}
+              targetShift={slotPool.dividers[1]}
             />
 
             {/* Built-in System Settings */}
@@ -522,10 +606,8 @@ export const Dock: React.FC = () => {
               label="系统设置"
               icon="icon:settings"
               size={baseSize}
-              maxScale={maxScale}
-              tileIndex={layoutGeometry.settingsIndex}
-              centers={layoutGeometry.centers}
-              restingCursor={restingCursor}
+              targetScale={slotPool.scales[layoutGeometry.settingsIndex]!}
+              targetShift={slotPool.shifts[layoutGeometry.settingsIndex]!}
               dockPosition={dockPrefs.position}
               reduceMotion={reduceMotion}
               running={settingsOpen}
@@ -592,30 +674,10 @@ export const Dock: React.FC = () => {
 interface DockDividerProps {
   isVertical: boolean;
   baseSize: number;
-  beforeTileCount: number;
-  centers: readonly number[];
-  maxScale: number;
-  restingCursor: MotionValue<number>;
+  targetShift: MotionValue<number>;
 }
 
-const DockDivider: React.FC<DockDividerProps> = ({
-  isVertical,
-  baseSize,
-  beforeTileCount,
-  centers,
-  maxScale,
-  restingCursor,
-}) => {
-  const targetShift = useTransform(restingCursor, (cursorPos) =>
-    computeDockDividerShift({
-      cursorPos,
-      centers,
-      beforeTileCount,
-      baseSize,
-      maxScale,
-      effectRadius: EFFECT_RADIUS,
-    })
-  );
+const DockDivider: React.FC<DockDividerProps> = ({ isVertical, baseSize, targetShift }) => {
   const smoothShift = useSpring(targetShift, MOTION_SPRINGS.dockMagnify);
 
   return (
@@ -637,10 +699,8 @@ interface DockTileProps {
   icon: string;
   accentColor?: string;
   size: number;
-  maxScale: number;
-  tileIndex: number;
-  centers: readonly number[];
-  restingCursor: MotionValue<number>;
+  targetScale: MotionValue<number>;
+  targetShift: MotionValue<number>;
   dockPosition: 'bottom' | 'left' | 'right';
   reduceMotion: boolean;
   running?: boolean;
@@ -661,10 +721,8 @@ const DockTile: React.FC<DockTileProps> = ({
   icon,
   accentColor,
   size,
-  maxScale,
-  tileIndex,
-  centers,
-  restingCursor,
+  targetScale,
+  targetShift,
   dockPosition,
   reduceMotion,
   running,
@@ -679,34 +737,13 @@ const DockTile: React.FC<DockTileProps> = ({
   onMenuOpenChange,
 }) => {
   const isVertical = dockPosition === 'left' || dockPosition === 'right';
-
-  const targetScale = useTransform(restingCursor, (cursorPos) =>
-    computeDockTileTransform({
-      cursorPos,
-      centers,
-      tileIndex,
-      baseSize: size,
-      maxScale,
-      effectRadius: EFFECT_RADIUS,
-    }).scale
-  );
-
-  const targetShift = useTransform(restingCursor, (cursorPos) =>
-    computeDockTileTransform({
-      cursorPos,
-      centers,
-      tileIndex,
-      baseSize: size,
-      maxScale,
-      effectRadius: EFFECT_RADIUS,
-    }).shift
-  );
-
   const smoothScale = useSpring(targetScale, MOTION_SPRINGS.dockMagnify);
   const smoothShift = useSpring(targetShift, MOTION_SPRINGS.dockMagnify);
 
-  const setTileRef = useCallback(
-    (node: HTMLDivElement | null) => {
+  // Register the LIVE visible icon button (inside the scaled container) so minimize/restore
+  // targets the exact rendered visual center even while magnified or displaced
+  const setButtonAnchorRef = useCallback(
+    (node: HTMLButtonElement | null) => {
       registerShellAnchor(anchorId, node);
     },
     [anchorId]
@@ -745,7 +782,6 @@ const DockTile: React.FC<DockTileProps> = ({
 
   const tile = (
     <motion.div
-      ref={setTileRef}
       className="relative z-10 flex shrink-0 items-center justify-center overflow-visible"
       style={{
         width: size,
@@ -754,16 +790,17 @@ const DockTile: React.FC<DockTileProps> = ({
         y: isVertical ? smoothShift : 0,
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <motion.div
-            className="h-full w-full"
-            style={{
-              scale: smoothScale,
-              transformOrigin,
-            }}
-          >
+      <motion.div
+        className="h-full w-full"
+        style={{
+          scale: smoothScale,
+          transformOrigin,
+        }}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
             <motion.button
+              ref={setButtonAnchorRef}
               type="button"
               data-testid={testId}
               aria-label={label}
@@ -782,19 +819,19 @@ const DockTile: React.FC<DockTileProps> = ({
             >
               <AppIcon icon={icon} name={label} size={size} fluid accentColor={accentColor} />
             </motion.button>
-          </motion.div>
-        </TooltipTrigger>
-        <TooltipContent
-          side={tooltipSide}
-          sideOffset={12}
-          data-testid={testId ? `${testId}-tooltip` : undefined}
-          className="pointer-events-none whitespace-nowrap"
-        >
-          {label}
-        </TooltipContent>
-      </Tooltip>
+          </TooltipTrigger>
+          <TooltipContent
+            side={tooltipSide}
+            sideOffset={12}
+            data-testid={testId ? `${testId}-tooltip` : undefined}
+            className="pointer-events-none whitespace-nowrap"
+          >
+            {label}
+          </TooltipContent>
+        </Tooltip>
+      </motion.div>
 
-      {/* macOS running indicator dot tucked neatly inside Dock baseline (never distorted by icon scale) */}
+      {/* macOS running indicator dot tucked neatly inside Dock baseline */}
       <AnimatePresence>
         {running && (
           <motion.span
