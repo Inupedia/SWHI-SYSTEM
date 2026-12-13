@@ -110,6 +110,7 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
       };
     });
     expect(settledState.clipPath).toBe('none');
+    expect(await win.evaluate((el) => getComputedStyle(el).clipPath)).toBe('none');
     expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(settledState.flipTransform);
 
     // 4. Prove cross-origin iframe internal input state was NOT reset or reloaded
@@ -166,6 +167,104 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
     // Allow debounced preference sync to persist before next test reloads session
     await page.waitForTimeout(700);
     await page.getByTestId('settings-window-close').click();
+  });
+
+  test('UX2.2-1. minimize flight never shows a white rim: opaque transition material, no hairline, opacity held until the Dock', async ({
+    page,
+  }) => {
+    await launchSdkTestApp(page);
+    const win = page.getByTestId('window-example.sdk-test');
+    await expect(win).toHaveAttribute('data-window-mode', 'normal');
+    await page.waitForTimeout(400);
+
+    // Sample every frame of the real flight in the page (no screenshots needed)
+    const samples = page.evaluate(async () => {
+      const section = document.querySelector('[data-testid="window-example.sdk-test"]') as HTMLElement;
+      const glass = section.querySelector('.swhi-window-glass') as HTMLElement;
+      const flight = section.parentElement as HTMLElement; // Layer 2C (opacity + transform)
+      const out: Array<{
+        t: number;
+        opacity: number;
+        transition: string | null;
+        backdrop: string;
+        borderColor: string;
+        shadow: string;
+      }> = [];
+      const start = performance.now();
+      await new Promise<void>((resolve) => {
+        const step = () => {
+          const t = performance.now() - start;
+          out.push({
+            t,
+            opacity: Number(getComputedStyle(flight).opacity),
+            transition: section.getAttribute('data-window-transition'),
+            backdrop: getComputedStyle(glass).backdropFilter,
+            borderColor: getComputedStyle(section).borderTopColor,
+            shadow: getComputedStyle(section).boxShadow,
+          });
+          if (t < 520) requestAnimationFrame(step);
+          else resolve();
+        };
+        requestAnimationFrame(step);
+      });
+      return out;
+    });
+    await page.getByTestId('window-minimize-example.sdk-test').click();
+    const frames = await samples;
+    const inFlight = frames.filter((f) => f.transition === 'minimize');
+    console.log('[UX2.2] minimize flight frames sampled:', frames.length, 'in-flight:', inFlight.length);
+    expect(inFlight.length).toBeGreaterThan(3);
+
+    for (const f of frames) {
+      // Visible-but-translucent frames only (opacity 0 after landing in the Dock is invisible)
+      if (f.opacity < 0.999 && f.opacity > 0.01) {
+        // Whenever the flight is translucent the glass must not rely on the (dead) backdrop-filter
+        expect(f.transition).toBe('minimize');
+        expect(f.backdrop).toBe('none');
+        // ...and the light 1px hairline rim must be gone
+        expect(f.borderColor).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(f.shadow).not.toMatch(/0px 0px 0px 1px/);
+      }
+    }
+
+    // Opacity is held at 1 for the first part of the flight (fade only near the Dock icon)
+    const firstFlightT = inFlight[0]!.t;
+    const early = inFlight.filter((f) => f.t - firstFlightT < 120);
+    for (const f of early) expect(f.opacity).toBeGreaterThan(0.99);
+
+    // Restore: material returns to real glass at rest
+    await page.getByTestId('dock-app-example.sdk-test').click();
+    await expect(win).toHaveAttribute('data-window-mode', 'normal');
+    await expect(win).not.toHaveAttribute('data-window-transition', /.+/);
+    await expect
+      .poll(() => win.evaluate((el) => getComputedStyle(el.querySelector('.swhi-window-glass')!).backdropFilter))
+      .not.toBe('none');
+  });
+
+  test('UX2.2-2. Control Center choices are bordered radiogroups and clicking into an app iframe dismisses the panel', async ({
+    page,
+  }) => {
+    await launchSdkTestApp(page);
+    await page.getByTestId('menubar-control-center').click();
+    const panel = page.getByTestId('control-center-panel');
+    await expect(panel).toBeVisible();
+
+    for (const name of ['外观主题', '字体大小']) {
+      const group = panel.getByRole('radiogroup', { name });
+      await expect(group).toBeVisible();
+      const border = await group.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { width: parseFloat(cs.borderTopWidth), color: cs.borderTopColor };
+      });
+      expect(border.width).toBeGreaterThanOrEqual(1);
+      expect(border.color).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+      await expect(group.getByRole('radio')).toHaveCount(3);
+    }
+    await expect(panel.getByRole('tablist')).toHaveCount(0);
+
+    // Clicking inside the cross-origin app iframe must close the non-modal panel
+    await page.frameLocator('[data-testid="window-example.sdk-test"] iframe').locator('input').first().click();
+    await expect(panel).toBeHidden();
   });
 
   test('6. Dock GPU magnification visibly scales icon while keeping fixed layout slot constant and smooth frames', async ({

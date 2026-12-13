@@ -263,9 +263,7 @@ export function LocalLocationsView({
               正在读取本地目录…
             </div>
           ) : entries.length === 0 && !listingError ? (
-            <div className="flex flex-1 items-center justify-center p-8">
-              <Empty title="当前目录为空" detail="该本地目录下没有匹配的文件或子文件夹" />
-            </div>
+            <Empty fill title="当前目录为空" detail="该本地目录下没有匹配的文件或子文件夹" />
           ) : (
           <div
             ref={scrollRef}

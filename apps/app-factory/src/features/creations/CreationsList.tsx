@@ -169,7 +169,7 @@ export function CreationsList({
   };
 
   return (
-    <div className="@container space-y-5">
+    <div className="@container flex min-h-full flex-col gap-5">
       {error != null && <ErrorNotice title="无法加载应用列表" error={error} onRetry={onRefresh} />}
 
       {creations.length > 0 && (
@@ -223,7 +223,7 @@ export function CreationsList({
       )}
 
       {!loading && rows.length === 0 && !error && (
-        <EmptyState className="rounded-2xl border border-dashed border-border bg-card/50 py-14">
+        <EmptyState data-empty-fill="" className="min-h-[min(26rem,62vh)] flex-1 py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <PackageOpen aria-hidden="true" />

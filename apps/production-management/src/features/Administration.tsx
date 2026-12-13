@@ -782,7 +782,7 @@ export function SystemAdministration() {
                     </TableViewport>
                   ) : (
                     <div className="p-4">
-                      <Empty
+                      <Empty fill
                         title="没有失败任务"
                         detail="正式接口接入后，失败消息和重试状态会由 IF11 任务服务维护。"
                       />
@@ -860,7 +860,7 @@ export function SystemAdministration() {
                   </TableViewport>
                 ) : (
                   <div className="p-4">
-                    <Empty title="没有匹配审计记录" detail="调整模块或对象过滤条件。" />
+                    <Empty fill title="没有匹配审计记录" detail="调整模块或对象过滤条件。" />
                   </div>
                 )}
               </Panel>

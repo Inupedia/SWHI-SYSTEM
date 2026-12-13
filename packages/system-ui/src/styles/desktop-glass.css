@@ -20,11 +20,9 @@
   --swhi-window-shadow:
     0 24px 56px -12px rgba(15, 23, 42, 0.24),
     0 4px 14px -2px rgba(15, 23, 42, 0.1),
-    0 0 0 1px rgba(227, 230, 238, 0.94),
     inset 0 1px 0 rgba(255, 255, 255, 0.72);
   --swhi-window-shadow-inactive:
     0 12px 30px -10px rgba(15, 23, 42, 0.14),
-    0 0 0 1px rgba(15, 23, 42, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
   --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(255, 255, 255, 0.8));
   --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.56));
@@ -76,11 +74,9 @@
   --swhi-window-shadow:
     0 28px 68px -12px rgba(0, 0, 0, 0.64),
     0 6px 18px -4px rgba(0, 0, 0, 0.34),
-    0 0 0 1px rgba(255, 255, 255, 0.15),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --swhi-window-shadow-inactive:
     0 14px 34px -10px rgba(0, 0, 0, 0.42),
-    0 0 0 1px rgba(255, 255, 255, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(24, 28, 38, 0.72));
   --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.11));
@@ -168,6 +164,23 @@
 .swhi-titlebar-glass {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   transition: background-color 180ms ease, opacity 180ms ease;
+}
+
+/* Minimize / restore flight material.
+ * The flight animates `opacity` on an ancestor, which turns that ancestor into a Backdrop Root:
+ * `backdrop-filter` stops sampling the wallpaper and the translucent surface reads as a flat
+ * pale plate with a bright rim. During the flight we paint an opaque surface with the same
+ * tint (translucent surface stacked on the opaque theme background) and skip the GPU blur. */
+[data-window-transition] .swhi-window-glass {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background:
+    linear-gradient(var(--swhi-window-surface), var(--swhi-window-surface)),
+    var(--background) !important;
+}
+
+[data-window-transition] .swhi-titlebar-glass {
+  box-shadow: none;
 }
 
 /* Theme Engine Shell Hairline & Surface Material Modes */
@@ -287,5 +300,14 @@ html[data-reduce-transparency="true"] .swhi-titlebar-glass,
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes swhi-splash-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
   }
 }

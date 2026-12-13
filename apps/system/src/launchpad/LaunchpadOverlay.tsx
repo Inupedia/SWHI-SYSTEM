@@ -371,7 +371,7 @@ export const LaunchpadOverlay: React.FC = () => {
                     type="button"
                     aria-label={`第 ${i + 1} 页`}
                     onClick={() => setPage(i)}
-                    className={`h-2 w-2 rounded-full transition-all ${
+                    className={`h-2 w-2 rounded-full transition-[transform,background-color] ${
                       i === safePage ? 'scale-125 bg-white' : 'bg-white/40 hover:bg-white/75'
                     }`}
                   />

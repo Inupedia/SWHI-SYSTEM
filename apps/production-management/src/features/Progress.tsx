@@ -831,10 +831,10 @@ export function Progress() {
               </TableViewport>
             ) : (
               <div className="p-4">
-                <Empty
+                <Empty fill
                   title="没有待我核对的进度"
                   detail={activeWorkForActor ? '新报告提交后会出现在这里。' : '切换到该专业有效负责人演示身份后可核对。'}
-                  className="min-h-[200px]"
+                 
                 />
               </div>
             )}
@@ -1015,10 +1015,10 @@ export function Progress() {
                     </Table>
                   </TableViewport>
                 ) : (
-                  <Empty
+                  <Empty fill
                     title="暂无纠偏措施"
                     detail="发现预计日期晚于批准日期时，可登记有责任人和期限的措施。"
-                    className="min-h-[240px]"
+                   
                   />
                 )}
               </div>
@@ -1495,12 +1495,12 @@ export function Progress() {
             ) : (
               <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
                 {changes.length ? (
-                  <Empty title="没有匹配的变更申请" detail="调整状态筛选后查看其他申请。" className="min-h-[220px]" />
+                  <Empty fill title="没有匹配的变更申请" detail="调整状态筛选后查看其他申请。" />
                 ) : (
-                  <Empty
+                  <Empty fill
                     title="还没有变更历史"
                     detail="纠偏可以先按原计划追回；确需改变批准节点或工期时再发起变更。"
-                    className="min-h-[220px]"
+                   
                   />
                 )}
               </ScrollArea>

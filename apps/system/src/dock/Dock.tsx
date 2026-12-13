@@ -110,9 +110,10 @@ export const Dock: React.FC = () => {
     typeof window === 'undefined' ? 1280 : window.innerWidth
   );
   const [dockMenuAppId, setDockMenuAppId] = useState<string | null>(null);
-  const [bouncingId, setBouncingId] = useState<string | null>(null);
+  const [bouncingIds, setBouncingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null);
-  const bounceTimerRef = useRef<number | null>(null);
+  // One timer per app so launching several apps in a row never cancels an earlier bounce
+  const bounceTimersRef = useRef<Map<string, number>>(new Map());
   const dockRef = useRef<HTMLElement>(null);
   // Cached resting container bounding rect (updated on mouseEnter / resize / layout change, NEVER per mousemove)
   const cachedDockRectRef = useRef<{ start: number; innerSpan: number } | null>(null);
@@ -255,7 +256,7 @@ export const Dock: React.FC = () => {
     }
   }, [magnificationEnabled, resetMagnification]);
 
-  // Re-cache Dock resting rect whenever viewport size or icon count changes
+  // Re-cache Dock resting rect whenever viewport size, icon count, side, icon size or fit scale changes
   useEffect(() => {
     const measure = () => {
       setViewportSpan(isVertical ? window.innerHeight : window.innerWidth);
@@ -264,11 +265,24 @@ export const Dock: React.FC = () => {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [isVertical, layoutGeometry.tileCount]);
+  }, [isVertical, layoutGeometry.tileCount, dockPrefs.position, baseSize]);
+
+  // Any Dock box change (fit scale, pinned reorder, theme metrics) invalidates the cached rect
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      cachedDockRectRef.current = null;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
+    const timers = bounceTimersRef.current;
     return () => {
-      if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
+      for (const t of timers.values()) window.clearTimeout(t);
+      timers.clear();
       registerShellAnchor(SHELL_ANCHOR_IDS.dockContainer, null);
     };
   }, []);
@@ -281,12 +295,21 @@ export const Dock: React.FC = () => {
 
   const triggerBounce = (id: string) => {
     if (reduceMotion) return;
-    if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
-    setBouncingId(id);
-    bounceTimerRef.current = window.setTimeout(() => {
-      bounceTimerRef.current = null;
-      setBouncingId((current) => (current === id ? null : current));
-    }, 620);
+    const timers = bounceTimersRef.current;
+    const existing = timers.get(id);
+    if (existing !== undefined) window.clearTimeout(existing);
+    setBouncingIds((prev) => new Set(prev).add(id));
+    timers.set(
+      id,
+      window.setTimeout(() => {
+        timers.delete(id);
+        setBouncingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }, 620)
+    );
   };
 
   const handleDockAppClick = (appId: string, windowId: string | null, minimized: boolean) => {
@@ -389,9 +412,15 @@ export const Dock: React.FC = () => {
             data-dock-hidden={String(hiddenByAutoHide)}
             animate={autoHideAnimate}
             transition={pickTransition(reduceMotion, MOTION_SPRINGS.dockAutoHide)}
+            onAnimationComplete={() => {
+              // Auto-hide reveal / hide finished: the resting rect is final now
+              cachedDockRectRef.current = null;
+            }}
             onMouseEnter={() => {
               setHovered(true);
-              measureRestingDockRect();
+              // While auto-hide is sliding in, the rect is mid-flight; measure lazily instead
+              if (hiddenByAutoHide) cachedDockRectRef.current = null;
+              else measureRestingDockRect();
             }}
             onMouseMove={(e) => {
               applyPointerCoordinate(isVertical ? e.clientY : e.clientX);
@@ -439,7 +468,7 @@ export const Dock: React.FC = () => {
               dockPosition={dockPrefs.position}
               reduceMotion={reduceMotion}
               running={activeOverlay === 'launchpad'}
-              bouncing={bouncingId === '__launchpad'}
+              bouncing={bouncingIds.has('__launchpad')}
               testId="dock-launchpad"
               expanded={activeOverlay === 'launchpad'}
               controls="launchpad-overlay"
@@ -457,7 +486,7 @@ export const Dock: React.FC = () => {
               dockPosition={dockPrefs.position}
               reduceMotion={reduceMotion}
               running={activeOverlay === 'spotlight'}
-              bouncing={bouncingId === '__spotlight'}
+              bouncing={bouncingIds.has('__spotlight')}
               testId="dock-spotlight"
               expanded={activeOverlay === 'spotlight'}
               controls="spotlight-overlay"
@@ -504,7 +533,8 @@ export const Dock: React.FC = () => {
                       running={entry.running}
                       minimized={entry.minimized}
                       suspended={appWindow?.runtimeState === 'unloaded'}
-                      bouncing={bouncingId === appId}
+                      bouncing={bouncingIds.has(appId)}
+                      launching={appWindow?.status === 'loading'}
                       testId={`dock-app-${appId}`}
                       onClick={() => handleDockAppClick(appId, windowId, entry.minimized)}
                       onMenuOpenChange={(open) =>
@@ -612,7 +642,7 @@ export const Dock: React.FC = () => {
               reduceMotion={reduceMotion}
               running={settingsOpen}
               minimized={settingsMinimized}
-              bouncing={bouncingId === '__settings'}
+              bouncing={bouncingIds.has('__settings')}
               testId="dock-settings"
               expanded={settingsOpen && !settingsMinimized}
               controls="settings-window"
@@ -707,6 +737,8 @@ interface DockTileProps {
   minimized?: boolean;
   suspended?: boolean;
   bouncing?: boolean;
+  /** App window is still loading: keep bouncing (macOS style) until it is ready. */
+  launching?: boolean;
   testId?: string;
   expanded?: boolean;
   controls?: string;
@@ -729,6 +761,7 @@ const DockTile: React.FC<DockTileProps> = ({
   minimized,
   suspended,
   bouncing,
+  launching,
   testId,
   expanded,
   controls,
@@ -771,14 +804,14 @@ const DockTile: React.FC<DockTileProps> = ({
         ? '-right-2 top-1/2 -translate-y-1/2'
         : '-bottom-[7px] left-1/2 -translate-x-1/2';
 
-  const bounceAnimate =
-    bouncing && !reduceMotion
-      ? dockPosition === 'left'
-        ? { x: [0, 14, 0, 6, 0], y: 0 }
-        : dockPosition === 'right'
-          ? { x: [0, -14, 0, -6, 0], y: 0 }
-          : { x: 0, y: [0, -16, 0, -7, 0] }
-      : { x: 0, y: 0 };
+  const isBouncing = (bouncing || launching) && !reduceMotion;
+  const bounceAnimate = isBouncing
+    ? dockPosition === 'left'
+      ? { x: [0, 14, 0, 6, 0], y: 0 }
+      : dockPosition === 'right'
+        ? { x: [0, -14, 0, -6, 0], y: 0 }
+        : { x: 0, y: [0, -16, 0, -7, 0] }
+    : { x: 0, y: 0 };
 
   const tile = (
     <motion.div
@@ -811,8 +844,15 @@ const DockTile: React.FC<DockTileProps> = ({
               animate={bounceAnimate}
               whileTap={reduceMotion ? undefined : { scale: 0.91 }}
               transition={
-                bouncing && !reduceMotion
-                  ? { duration: 0.58, times: [0, 0.28, 0.54, 0.78, 1], ease: EASE_APPLE }
+                isBouncing
+                  ? {
+                      duration: 0.58,
+                      times: [0, 0.28, 0.54, 0.78, 1],
+                      ease: EASE_APPLE,
+                      // Loop until the window reports ready; settle via the idle transition below
+                      repeat: launching ? Infinity : 0,
+                      repeatDelay: 0.08,
+                    }
                   : { duration: 0.18, ease: EASE_APPLE }
               }
               className="swhi-focus-ring relative h-full w-full rounded-[22.5%] p-0"

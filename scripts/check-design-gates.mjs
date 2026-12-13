@@ -411,6 +411,41 @@ for (const appRoot of appRoots) {
   });
 }
 
+// UX 2.2 motion & control gates: the shell and shared primitives must animate explicit
+// properties only, and single-choice switches must be a real SegmentedControl (radiogroup),
+// never a Tabs list without tab panels.
+for (const motionRoot of ['apps/system/src', 'packages/system-ui/src/ui', 'packages/system-ui/src/primitives']) {
+  walk(path.join(root, motionRoot), (file, source) => {
+    if (/\btransition-all\b/.test(source)) {
+      failures.push(`${path.relative(root, file)} uses transition-all; list explicit transition properties`);
+    }
+  });
+}
+for (const tabsRoot of appRoots) {
+  walk(path.join(root, tabsRoot), (file, source) => {
+    if (source.includes('<TabsList') && !source.includes('<TabsContent') && !source.includes('ScrollableTabsContent')) {
+      failures.push(`${path.relative(root, file)} uses TabsList without TabsContent; use SegmentedControl`);
+    }
+  });
+}
+// Primary results regions must tile their empty state across the whole region (`<Empty fill`),
+// never a small card pinned to the top or bottom of an empty list.
+for (const primaryEmpty of [
+  'apps/production-management/src/features/Projects.tsx',
+  'apps/production-management/src/features/TaskExecution.tsx',
+  'apps/production-management/src/features/Applications.tsx',
+  'apps/production-management/src/features/Workbench.tsx',
+  'apps/files/src/App.tsx',
+  'apps/files/src/features/local-files/LocalLocationsView.tsx',
+]) {
+  if (!/<Empty\s+fill\b/.test(read(primaryEmpty))) {
+    failures.push(`${primaryEmpty} must render its primary empty state with <Empty fill>`);
+  }
+}
+requireIncludes('packages/system-ui/src/styles/theme.css', ['[data-slot="scroll-area-content"]:has(> [data-empty-fill])']);
+requireIncludes('packages/system-ui/src/primitives/SegmentedControl.tsx', ['role="radiogroup"', 'border border-border/80']);
+requireIncludes('packages/system-ui/src/styles/desktop-glass.css', ['[data-window-transition] .swhi-window-glass']);
+
 if (failures.length > 0) {
   console.error('Design gates failed:');
   for (const failure of failures) console.error(`- ${failure}`);

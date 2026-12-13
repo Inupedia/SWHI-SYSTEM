@@ -587,10 +587,10 @@ export function Workload() {
                     </Table>
                   </TableViewport>
                 ) : (
-                  <Empty
+                  <Empty fill
                     title="未发现在办或拟派任务"
                     detail="请核实当前可见数据范围的完整性，再提交核对结论。"
-                    className="min-h-[200px]"
+                   
                   />
                 )}
               </div>

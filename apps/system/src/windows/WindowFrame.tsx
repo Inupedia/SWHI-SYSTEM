@@ -302,7 +302,14 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
       {/* Layer 1: Window Geometry + GPU Drag + inert isolation when minimized */}
       <motion.div
         inert={isMinimized || undefined}
-        className={win.mode === 'maximized' && !inLiveOverview ? 'p-1.5' : undefined}
+        className={
+          // Keep the maximized inset while minimized-from-maximized so the flight's first frame
+          // never jumps 6px outward when the mode flips to 'minimized'.
+          (win.mode === 'maximized' || (isMinimized && win.restoreMode === 'maximized')) &&
+          !inLiveOverview
+            ? 'p-1.5'
+            : undefined
+        }
         style={{
           position: 'fixed',
           left: bounds.x,
@@ -360,6 +367,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
               data-window-mode={win.mode}
               data-focused={String(isFocused)}
               data-minimize-effect={minimizeEffect}
+              data-window-transition={motionState.transition ?? undefined}
               data-mission-live={inLiveOverview ? 'true' : undefined}
               data-minimize-target-x={
                 isMinimized && motionState.lastMinimizeTarget
@@ -375,7 +383,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                 if (!isMinimized && !inLiveOverview) core.focusWindow(win.id);
               }}
               initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
+              animate={{ opacity: 1, scale: overviewHovered ? 1.03 : 1, y: 0 }}
               exit={
                 reduceMotion
                   ? undefined
@@ -388,21 +396,23 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
               }
               transition={pickTransition(reduceMotion, SPRING_WINDOW)}
               className={`relative h-full w-full rounded-2xl ${
-                overviewHovered ? 'ring-4 ring-primary/80' : inLiveOverview ? 'ring-2 ring-white/25' : ''
+                overviewHovered ? 'ring-2 ring-white/70' : inLiveOverview ? 'ring-1 ring-white/20' : ''
               }`}
               style={{
                 transformOrigin: '50% 50%',
                 pointerEvents: isMinimized ? 'none' : 'auto',
-                ...windowSurfaceStyle(isFocused || overviewHovered),
+                // Genie clips the whole surface (rim + content) so no rectangular outline survives
+                clipPath: motionState.clipPath,
+                ...windowSurfaceStyle(isFocused || overviewHovered, {
+                  transition: motionState.transition,
+                  effect: minimizeEffect,
+                }),
               }}
             >
-              {/* Layer 4: Clip & Glass Material Layer (strictly clip-path: none at rest!) */}
+              {/* Layer 4: Glass Material Layer (clip-path lives on Layer 3; none at rest) */}
               <motion.div
                 data-testid={`window-clip-${win.appId}`}
                 className={windowSurfaceClassName('border-0 shadow-none')}
-                style={{
-                  clipPath: motionState.clipPath,
-                }}
               >
                 <WindowTitlebar
                   title={win.title}

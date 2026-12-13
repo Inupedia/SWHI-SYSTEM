@@ -680,3 +680,22 @@ html[data-reduce-motion="true"] *::after,
     box-shadow: 0 0 0 var(--distance, 8px) transparent;
   }
 }
+
+/* Primary-region empty states (`<Empty fill />`) tile the whole results area.
+ * A ScrollArea content box (and one wrapper level such as `p-4`) is stretched to the viewport
+ * height and turned into a flex column, so the empty state is centred in the full region
+ * instead of collapsing into a small card at the top or bottom. */
+[data-slot="scroll-area-content"]:has(> [data-empty-fill]),
+[data-slot="scroll-area-content"]:has(> * > [data-empty-fill]) {
+  display: flex !important;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+[data-slot="scroll-area-content"] > *:has(> [data-empty-fill]),
+:where(.flex-col) > *:has(> [data-empty-fill]) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

@@ -1216,7 +1216,7 @@ export function ProjectPlanning() {
 
             {!filteredVersions.length ? (
               <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
-                <Empty
+                <Empty fill
                   title={versionFilter === '全部版本' ? '当前阶段还没有策划计划' : `没有“${versionFilter}”版本`}
                   detail={versionFilter === '全部版本' ? '创建策划草稿后，可在目录表中逐级细化专业工作包。' : '请调整版本状态筛选。'}
                   action={versionFilter === '全部版本' && canManage ? (
@@ -1229,7 +1229,7 @@ export function ProjectPlanning() {
               </ScrollArea>
             ) : !latestPlan ? (
               <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
-                <Empty title="当前筛选下没有计划" detail="切换版本状态，或选择其他阶段。" />
+                <Empty fill title="当前筛选下没有计划" detail="切换版本状态，或选择其他阶段。" />
               </ScrollArea>
             ) : (
               <>

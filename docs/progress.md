@@ -4,6 +4,10 @@
 > **最后更新**：2026-12-13
 > **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）、Phase 3.2（平台级 Theme System 重构 T01–T07）与 **UX2 / UX2.1（System Motion & Desktop UX 2.1）** 已完成并完成真实 PostgreSQL + Chromium 实机验收。
 
+## UX2.2 · UI/UX 细节修复
+
+基于 `a500be3` 的代码级 UI/UX 审查完成修复（[计划](sprints/UX2.2-plan.md)、[验证记录](sprints/UX2.2-validation.md)、ADR-021 §4.1）：最小化飞行期改用不透明无描边材质（修复“未到图标先出白边”）、Genie 裁剪上移、透明度后移、最大化态最小化不再跳 6px；统一为单一 `SegmentedControl`（替换系统内 7 处无面板 Tabs，修复控制中心选项无边框）；`Projects` 空状态在结果区居中且 0 条隐藏分页（第二版：`Empty fill` + `theme.css` 拉伸规则，主结果区为空时平铺整块区域，覆盖生产管理 14 处、文件应用 2 处、应用工厂 1 处与 `SelectionListEmpty`）；Dock 几何缓存失效与加载期持续弹跳；清零 `transition-all` 并新增门禁；合并应用启动两段加载画面；Mission Control 悬停改为轻微放大。门禁、lint、typecheck、27/27 测试、构建、产物扫描 PASS；Chromium E2E 新增 2 例 PASS，Mission Control 帧数断言在 15 例整套连跑中 **FLAKY**（单独/子集与基线一致），`Projects` 空状态 E2E 与 WebKit **NOT RUN**。
+
 ## UX2.1 · Desktop UX 2.1 精细化重构与实机验收
 
 在 UX 2.0（`639cb44`）基础上完成精细化重构（[ADR-021](adr/ADR-021-system-motion-and-desktop-ux-2.md)、[计划](sprints/UX2.1-plan.md)、[验证记录](sprints/UX2.1-validation.md)）：拆分窗口 5 层结构实现零常态 `clip-path` 与无裁切外阴影，抽取 `useWindowMotion` 统一普通窗口与设置窗口并支持最大化→最小化→恢复全路径连续打断；新增 `dock.minimizeEffect`（默认高质量等比 Scale + 可选 14 顶点多阶段弯曲 Genie）与最小化 `inert` 焦点隔离；重构 Dock 3.0 为集中式 `O(n)` 前缀和与几何缓存引擎；落地复用真实挂载 `WindowFrame` 的**真窗口 Mission Control**（已最小化/挂起降级底部托盘）与 Web 安全 `Alt+\`` 应用切换器；移除标题栏冗余嵌套模糊满足多窗口合成预算。全仓边界、设计门禁、ESLint（0 warnings）、18 包 TypeScript、27/27 Turbo 测试（含真实 PG 16 `platform-api`）、18 包构建、产物洁净度扫描，以及 Playwright Chromium 13/13 实机测试（`design-system` 9/9 + `motion-ux2` 4/4；Dock 扫过实测 `P95=16.7ms`）全部 PASS。

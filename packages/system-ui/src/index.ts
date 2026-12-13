@@ -251,6 +251,7 @@ export {
   windowSurfaceStyle,
   type WindowControlsProps,
   type WindowResizeDirection,
+  type WindowSurfaceStyleOptions,
   type WindowTitlebarProps,
 } from './windows/window-chrome';
 export { containTabKey, resolveSurfaceOpener } from './lib/focus-trap';

@@ -213,7 +213,24 @@ export function windowSurfaceClassName(className?: string): string {
   return cn('swhi-window-glass flex h-full w-full flex-col overflow-hidden rounded-2xl', className);
 }
 
-export function windowSurfaceStyle(focused: boolean): React.CSSProperties {
+export interface WindowSurfaceStyleOptions {
+  /** Active Dock minimize/restore flight; drops the hairline rim that reads as a white edge. */
+  transition?: 'minimize' | 'restore' | null;
+  /** Genie clips the whole surface, so it carries no outer shadow while in flight. */
+  effect?: 'scale' | 'genie';
+}
+
+export function windowSurfaceStyle(
+  focused: boolean,
+  options: WindowSurfaceStyleOptions = {}
+): React.CSSProperties {
+  if (options.transition) {
+    return {
+      border: '1px solid transparent',
+      boxShadow:
+        options.effect === 'genie' ? 'none' : '0 18px 40px -14px rgba(15, 23, 42, 0.34)',
+    };
+  }
   return {
     border: focused ? '1px solid var(--swhi-glass-border)' : '1px solid var(--swhi-glass-outline)',
     boxShadow: focused

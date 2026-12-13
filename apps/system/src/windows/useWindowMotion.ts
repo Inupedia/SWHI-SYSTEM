@@ -43,6 +43,13 @@ export interface WindowMotionBindings {
   minOpacity: MotionValue<number>;
   clipPath: MotionValue<string>;
   lastMinimizeTarget: { x: number; y: number } | null;
+  /**
+   * `'minimize' | 'restore'` while a Dock minimize/restore flight is running, else `null`.
+   * The shell uses it to swap the window into an opaque, borderless transition material:
+   * an ancestor with `opacity < 1` becomes a Backdrop Root, so `backdrop-filter` silently
+   * stops sampling the wallpaper and the 1px light outline would read as a white edge.
+   */
+  transition: 'minimize' | 'restore' | null;
 }
 
 type AnimationControl = { stop: () => void };
@@ -97,6 +104,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
   const [lastMinimizeTarget, setLastMinimizeTarget] = useState<{ x: number; y: number } | null>(
     null
   );
+  const [transition, setTransition] = useState<'minimize' | 'restore' | null>(null);
 
   const flipControlsRef = useRef<AnimationControl[]>([]);
   const minControlsRef = useRef<AnimationControl[]>([]);
@@ -229,6 +237,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
 
       if (reduceMotion) {
         minAnimatingRef.current = false;
+        setTransition(null);
         minX.set(0);
         minY.set(0);
         minScaleX.set(1);
@@ -243,17 +252,17 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
       minScaleX.set(startScaleX);
       minScaleY.set(startScaleY);
       minAnimatingRef.current = true;
+      setTransition('minimize');
+      const finishMinimize = () => {
+        minAnimatingRef.current = false;
+        setTransition(null);
+      };
 
       if (minimizeEffect === 'genie') {
         const seq = computeGenieKeyframes(dockPosition);
         const duration = 0.42;
         const travel = { duration, ease: EASE_GENIE };
-        const xCtrl = animate(minX, target.x, {
-          ...travel,
-          onComplete: () => {
-            minAnimatingRef.current = false;
-          },
-        });
+        const xCtrl = animate(minX, target.x, { ...travel, onComplete: finishMinimize });
         minControlsRef.current = [
           xCtrl,
           animate(minY, target.y, travel),
@@ -267,20 +276,16 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
         clipPath.set('none');
         const duration = 0.34;
         const travel = { duration, ease: EASE_APPLE };
-        const xCtrl = animate(minX, target.x, {
-          ...travel,
-          onComplete: () => {
-            minAnimatingRef.current = false;
-          },
-        });
+        const xCtrl = animate(minX, target.x, { ...travel, onComplete: finishMinimize });
         minControlsRef.current = [
           xCtrl,
           animate(minY, target.y, travel),
           animate(minScaleX, target.scaleX, travel),
           animate(minScaleY, target.scaleY, travel),
-          animate(minOpacity, [minOpacity.get(), 0.96, 0.86, 0.32, 0], {
+          // Fully opaque for the first half of the flight; fade only once it reaches the icon
+          animate(minOpacity, [minOpacity.get(), 1, 1, 0.6, 0], {
             duration,
-            times: [0, 0.25, 0.65, 0.88, 1],
+            times: [0, 0.5, 0.75, 0.92, 1],
             ease: 'linear',
           }),
         ];
@@ -295,6 +300,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
       minAnimatingRef.current = false;
 
       if (reduceMotion) {
+        setTransition(null);
         minX.set(0);
         minY.set(0);
         minScaleX.set(1);
@@ -303,6 +309,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
         clipPath.set('none');
         return;
       }
+      setTransition('restore');
 
       // If already settled minimized, re-measure CURRENT Dock icon position (handles Dock reorder / move!)
       if (!wasInFlight) {
@@ -317,7 +324,7 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
 
       const spring = MOTION_SPRINGS.window;
       const controls: AnimationControl[] = [
-        animate(minX, 0, spring),
+        animate(minX, 0, { ...spring, onComplete: () => setTransition(null) }),
         animate(minY, 0, spring),
         animate(minScaleX, 1, spring),
         animate(minScaleY, 1, spring),
@@ -396,5 +403,6 @@ export function useWindowMotion(opts: UseWindowMotionOptions): WindowMotionBindi
     minOpacity,
     clipPath,
     lastMinimizeTarget,
+    transition,
   };
 }

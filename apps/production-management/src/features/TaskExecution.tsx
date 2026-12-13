@@ -482,7 +482,7 @@ export function TaskExecution() {
                 </TableViewport>
               ) : (
                 <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
-                  <Empty title="没有符合条件的已派工任务" detail="调整筛选条件，或先在任务分解与派工中完成专业派工。" />
+                  <Empty fill title="没有符合条件的已派工任务" detail="调整筛选条件，或先在任务分解与派工中完成专业派工。" />
                 </ScrollArea>
               )
             )}

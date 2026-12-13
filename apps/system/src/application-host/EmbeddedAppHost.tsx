@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RPC_PROTOCOL, RPC_VERSION, type GrantedApp, type WindowInstance } from '@swhi/system-contracts';
-import { Button } from '@swhi/system-ui';
+import { AppIcon, Button } from '@swhi/system-ui';
 import { AlertCircle, ExternalLink, Loader2, Lock, RotateCcw } from '@swhi/system-ui/icons';
 import { useSystemCore } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -42,6 +42,43 @@ function buildSandboxAttribute(grantedApp: GrantedApp): string {
   // Navigation and popups remain blocked. Downloads and print are explicitly enabled by the audited Files manifest.
   return tokens.join(' ');
 }
+
+/**
+ * Single launch splash for both launch phases (access credential -> controlled connection).
+ * Both phases render it with the same key at the same tree position, so the app icon stays put
+ * and only the status line changes. It fades in after 150ms so fast launches never flash, and
+ * paints an opaque surface tinted like the window glass so the blank iframe never shows through.
+ */
+const AppLaunchSplash: React.FC<{ app: GrantedApp; message: string; testId: string }> = ({
+  app,
+  message,
+  testId,
+}) => (
+  <div
+    data-testid={testId}
+    role="status"
+    aria-live="polite"
+    className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 p-6 text-center motion-safe:animate-[swhi-splash-in_220ms_ease-out_150ms_both]"
+    style={{
+      background:
+        'linear-gradient(var(--swhi-window-surface), var(--swhi-window-surface)), var(--background)',
+    }}
+  >
+    <AppIcon
+      icon={app.manifest.icon}
+      name={app.manifest.name}
+      size={56}
+      accentColor={app.manifest.accentColor}
+    />
+    <div className="text-control font-semibold text-foreground">{app.manifest.name}</div>
+    <span className="inline-flex items-center gap-1.5 text-supporting text-muted-foreground">
+      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+      <span key={message} className="motion-safe:animate-[swhi-splash-in_180ms_ease-out_both]">
+        {message}
+      </span>
+    </span>
+  </div>
+);
 
 export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedApp }) => {
   const core = useSystemCore();
@@ -520,12 +557,13 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
 
   if (requiresAccessEntry && (accessLoading || !accessEntry)) {
     return (
-      <div
-        data-testid={`app-host-access-loading-${grantedApp.manifest.id}`}
-        className="flex h-full w-full flex-col items-center justify-center gap-2 bg-background p-6 text-center text-muted-foreground"
-      >
-        <Loader2 className="h-5 w-5 animate-spin text-primary" />
-        <span className="text-supporting">正在获取「{grantedApp.manifest.name}」的受信任访问凭证…</span>
+      <div className="relative h-full w-full">
+        <AppLaunchSplash
+          key="launch-splash"
+          app={grantedApp}
+          testId={`app-host-access-loading-${grantedApp.manifest.id}`}
+          message="正在获取受信任访问凭证…"
+        />
       </div>
     );
   }
@@ -543,13 +581,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       )}
 
       {win.status === 'loading' && (
-        <div
-          data-testid={`app-host-loading-${grantedApp.manifest.id}`}
-          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/95 text-muted-foreground"
-        >
-          <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          <span className="text-supporting">正在与「{grantedApp.manifest.name}」建立受控连接…</span>
-        </div>
+        <AppLaunchSplash
+          key="launch-splash"
+          app={grantedApp}
+          testId={`app-host-loading-${grantedApp.manifest.id}`}
+          message="正在建立受控连接…"
+        />
       )}
 
       <iframe

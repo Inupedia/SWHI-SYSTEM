@@ -129,7 +129,8 @@ export function computeGenieKeyframes(dockPosition: DockPosition): GenieKeyframe
       sampleCurvedFunnelPolygon(dockPosition, 45, 28, 1.0),
     ],
     times: [0, 0.2, 0.65, 0.9, 1],
-    opacity: [1, 1, 0.94, 0.42, 0],
+    // Window stays fully opaque until it is inside the funnel neck; fade only at the Dock icon
+    opacity: [1, 1, 1, 0.55, 0],
     opacityTimes: [0, 0.2, 0.65, 0.9, 1],
   };
 }

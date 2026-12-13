@@ -58,6 +58,14 @@
 4. **真窗口 Mission Control**：新增 `MissionControlProvider` 与 `computeMissionControlLayout`，直接对已挂载的真实 `WindowFrame` / `SettingsWindow` 应用独立 `overviewTransform`（绝不篡改 Core 持久化 `bounds`，绝不克隆或重载跨源 `iframe`）；仅已最小化/已挂起窗口降级为底部托盘卡片。
 5. **去冗余嵌套模糊与 Web 安全应用切换器**：移除 `.swhi-titlebar-glass` 内部重复 `backdrop-filter` 以满足多窗口合成预算（`<= 12` 模糊面）；应用切换器增加不与操作系统冲突的 `Alt+\`` 快捷键及菜单栏/Spotlight 直接入口。
 
+### 4.1 UX 2.2 修订：飞行材质与单一分段控件（2026-12-13）
+
+1. **最小化/恢复飞行材质**：祖先 `opacity < 1` 会成为 Backdrop Root，使 `backdrop-filter` 失效、窗口退化为浅色平板并暴露 1px 浅色描边（“未到图标先出白边”）。决定：`useWindowMotion` 暴露 `transition` 状态，section 标记 `data-window-transition`；飞行期使用“窗口色叠加 `--background`”的不透明材质、关闭模糊、去除描边；Genie 的 `clip-path` 上移到 section，使边框随曲线一并裁剪。窗口阴影 token 去掉与 `border` 重复的 `0 0 0 1px` 环。透明度只在飞行后段下降。
+2. **单一分段控件**：`primitives/SegmentedControl`（`radiogroup` + 漫游焦点 + 可见轨道边框）是唯一的单选分段控件；`patterns/SegmentedControl` 为其适配层。无 `TabsContent` 的 `Tabs` 不得用作分段控件，由 `check:design` 门禁强制。
+3. **门禁**：`apps/system` 与 `system-ui` 的 `ui/`、`primitives/` 禁止 `transition-all`。
+
+详见 [UX2.2 计划](../sprints/UX2.2-plan.md) 与 [验收](../sprints/UX2.2-validation.md)。
+
 ## 5. 后果与验证要求
 
 - **正面收益**：所有升级后的基础组件（Animate UI `Dialog` / `Checkbox` / 滑动 `Tabs` / Motion `SegmentedControl` / `Menubar` / `Sortable` / 统一 Motion Token）沉淀在 `@swhi/system-ui`，业务 App 及 App Factory 未来生成的全部应用天然继承。

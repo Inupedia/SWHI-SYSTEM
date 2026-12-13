@@ -1,6 +1,5 @@
 import { PageTransitionShared } from '../ui/page-transition'
 import type { ComponentType, ReactNode } from 'react'
-import * as m from 'motion/react-m'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle,
@@ -9,11 +8,13 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderOpen,
+  Lock,
   RotateCcw,
+  SearchX,
   Shield,
 } from 'lucide-react'
 import { cn } from '../lib/cn'
-import { motionTransitions } from '../lib/motion'
+import { SegmentedControl as PrimitiveSegmentedControl } from '../primitives/SegmentedControl'
 import { Button } from '../ui/button'
 import { Pagination, PaginationContent, PaginationItem } from '../ui/pagination'
 import { ScrollArea } from '../ui/scroll-area'
@@ -285,21 +286,38 @@ export function Panel({
 /*  Feedback                                                                  */
 /* -------------------------------------------------------------------------- */
 
+const EMPTY_ICONS = { empty: FolderOpen, search: SearchX, locked: Lock } as const
+
 export function Empty({
   title = '当前没有记录',
-  detail = '试试调整筛选条件，或返回全部项目。',
+  detail = '这里暂时没有可显示的内容。',
   action,
+  variant = 'empty',
+  fill = false,
   className,
 }: {
   title?: string
   detail?: string
   action?: ReactNode
+  /** `empty`: nothing created yet · `search`: filters matched nothing · `locked`: no permission */
+  variant?: keyof typeof EMPTY_ICONS
+  /**
+   * The empty state IS the primary content region (list / table / file browser).
+   * It then tiles the whole region with its content centred, instead of a small dashed card
+   * pinned to the top or bottom. Parents inside a ScrollArea are stretched by theme.css.
+   */
+  fill?: boolean
   className?: string
 }) {
+  const Icon = EMPTY_ICONS[variant]
   return (
     <div
+      data-empty-fill={fill ? '' : undefined}
       className={cn(
-        'relative flex min-h-[240px] flex-col items-center justify-center gap-4 overflow-hidden rounded-2xl border border-dashed border-border bg-card/85 px-6 py-10 text-center',
+        'relative flex flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center',
+        fill
+          ? 'min-h-[min(22rem,60vh)] w-full flex-1 self-stretch'
+          : 'min-h-[240px] rounded-2xl border border-dashed border-border bg-card/85',
         className,
       )}
     >
@@ -311,7 +329,7 @@ export function Empty({
         aria-hidden="true"
       />
       <span className="relative grid size-12 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-soft">
-        <FolderOpen size={22} strokeWidth={1.5} aria-hidden="true" />
+        <Icon size={22} strokeWidth={1.5} aria-hidden="true" />
       </span>
       <div className="relative space-y-1">
         <h3 className="text-control font-semibold text-foreground">{title}</h3>
@@ -635,59 +653,38 @@ export function Pager({
   )
 }
 
+/**
+ * Business-app adapter over the single design-system segmented control
+ * (`primitives/SegmentedControl`): same radiogroup semantics, roving focus and track border.
+ * `layoutId` is kept for API compatibility; the primitive scopes its own indicator id.
+ */
 export function SegmentedControl<K extends string>({
   label,
   value,
   onChange,
   options,
   className = '',
-  layoutId,
 }: {
   label: string
   value: K
   onChange: (value: K) => void
   options: readonly [K, string, ComponentType<{ size?: number; 'aria-hidden'?: boolean }>][]
   className?: string
-  layoutId: string
+  layoutId?: string
 }) {
   return (
-    <div
-      className={cn(
-        'inline-flex min-h-(--control-height) items-center gap-0.5 rounded-xl border border-border/90 bg-muted/75 p-1',
-        className,
-      )}
-      role="group"
-      aria-label={label}
-    >
-      {options.map(([key, text, Icon]) => {
-        const active = value === key
-        return (
-          <button
-            key={key}
-            type="button"
-            className={cn(
-              'app-press relative inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-control font-medium',
-              active ? 'text-accent-foreground' : 'text-muted-foreground hover:bg-card/55 hover:text-foreground',
-            )}
-            aria-pressed={active}
-            onClick={() => onChange(key)}
-          >
-            {active && (
-              <m.span
-                className="absolute inset-0 rounded-lg border border-border/60 bg-card shadow-soft"
-                layoutId={layoutId}
-                transition={motionTransitions.selection}
-                aria-hidden="true"
-              />
-            )}
-            <span className="relative z-10 inline-flex items-center gap-1.5">
-              <Icon size={14} aria-hidden />
-              <span>{text}</span>
-            </span>
-          </button>
-        )
-      })}
-    </div>
+    <PrimitiveSegmentedControl<K>
+      ariaLabel={label}
+      size="md"
+      value={value}
+      onValueChange={onChange}
+      className={className}
+      options={options.map(([key, text, Icon]) => ({
+        value: key,
+        label: text,
+        icon: <Icon size={14} aria-hidden />,
+      }))}
+    />
   )
 }
 

@@ -12,9 +12,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Tabs,
-  TabsList,
-  TabsTrigger,
+  SegmentedControl,
   cn,
 } from '@swhi/system-ui';
 import { Empty, ToneBadge } from '@swhi/system-ui/patterns';
@@ -738,22 +736,17 @@ export const App: React.FC = () => {
 
               <div className="flex min-w-0 flex-wrap items-center gap-2 @min-[40rem]:ml-auto">
                 {section.kind !== 'local' && (
-                  <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-                    <TabsList aria-label="切换文件视图">
-                      <TabsTrigger value="list" aria-label="列表" className="gap-1.5">
-                        <List size={15} aria-hidden="true" />
-                        <span className="@max-[24rem]:sr-only">列表</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="grid" aria-label="图标" className="gap-1.5">
-                        <LayoutGrid size={15} aria-hidden="true" />
-                        <span className="@max-[24rem]:sr-only">图标</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="split" aria-label="分栏" className="gap-1.5">
-                        <Columns size={15} aria-hidden="true" />
-                        <span className="@max-[24rem]:sr-only">分栏</span>
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+                  <SegmentedControl<ViewMode>
+                    ariaLabel="切换文件视图"
+                    size="md"
+                    value={viewMode}
+                    onValueChange={setViewMode}
+                    options={[
+                      { value: 'list', label: '列表', icon: <List size={15} aria-hidden="true" /> },
+                      { value: 'grid', label: '图标', icon: <LayoutGrid size={15} aria-hidden="true" /> },
+                      { value: 'split', label: '分栏', icon: <Columns size={15} aria-hidden="true" /> },
+                    ]}
+                  />
                 )}
                 {section.kind === 'local' && localVisibleEntries.length > 0 && (
                   <Button type="button" variant="outline" onClick={() => void selectCurrentDirectory()}>全选</Button>
@@ -830,25 +823,25 @@ export const App: React.FC = () => {
                     正在加载文件列表…
                   </div>
                 ) : nodes.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center p-8">
-                    <Empty
-                      title={searchQuery.trim() ? '没有匹配的文件' : '当前目录为空'}
-                      detail={
-                        searchQuery.trim()
-                          ? '请尝试调整或清除搜索关键词'
-                          : canWriteHere
-                            ? '点击右上角「新建文件夹」或拖拽文件到此处上传'
-                            : '暂无匹配的文件资源'
-                      }
-                      action={
-                        searchQuery.trim() ? (
-                          <Button type="button" variant="outline" size="sm" onClick={() => setSearchInput('')}>
-                            清除搜索
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  </div>
+                  <Empty
+                    fill
+                    variant={searchQuery.trim() ? 'search' : 'empty'}
+                    title={searchQuery.trim() ? '没有匹配的文件' : '当前目录为空'}
+                    detail={
+                      searchQuery.trim()
+                        ? '请尝试调整或清除搜索关键词'
+                        : canWriteHere
+                          ? '点击右上角「新建文件夹」或拖拽文件到此处上传'
+                          : '暂无匹配的文件资源'
+                    }
+                    action={
+                      searchQuery.trim() ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setSearchInput('')}>
+                          清除搜索
+                        </Button>
+                      ) : undefined
+                    }
+                  />
                 ) : (
                   <NodesBrowser
                     nodes={nodes}

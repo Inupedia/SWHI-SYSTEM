@@ -340,7 +340,7 @@ export function Applications() {
           </ScrollArea>
         ) : (
           <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
-            <Empty
+            <Empty fill
               title={hasFilters ? '没有符合条件的申请' : '暂无立项申请'}
               detail={hasFilters ? '可以清除搜索与状态筛选后再试。' : '点击右上角“新建申请”发起立项流程。'}
               action={hasFilters ? (

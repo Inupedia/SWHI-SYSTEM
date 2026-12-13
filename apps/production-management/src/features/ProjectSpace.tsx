@@ -707,7 +707,7 @@ export function ProjectOverview() {
             ) : (
               <PanelBody>
                 <div className="p-4">
-                  <Empty title="当前阶段尚无任务" detail="后续完成策划、分解和派工后，任务将在此汇集。" />
+                  <Empty fill title="当前阶段尚无任务" detail="后续完成策划、分解和派工后，任务将在此汇集。" />
                 </div>
               </PanelBody>
             )}

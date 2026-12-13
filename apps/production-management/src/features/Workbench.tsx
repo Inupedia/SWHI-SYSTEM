@@ -546,7 +546,7 @@ export function Workbench() {
               const hasActiveFilters = Boolean(search.trim() || projectId || role || (view === 'pending' && period))
               return (
                 <div className="p-4">
-                  <Empty
+                  <Empty fill
                     title={
                       hasActiveFilters
                         ? view === 'handled'
@@ -626,7 +626,7 @@ export function Workbench() {
                 </div>
                 {!milestones.length ? (
                   <div className="p-3">
-                    <Empty title="暂无计划节点" detail="项目发布计划后，节点将在此展示。" className="min-h-[200px]" />
+                    <Empty fill title="暂无计划节点" detail="项目发布计划后，节点将在此展示。" />
                   </div>
                 ) : null}
               </ScrollableTabsContent>
@@ -666,7 +666,7 @@ export function Workbench() {
                   })}
                 {!recent.length ? (
                   <div className="p-3">
-                    <Empty title="暂无最近项目" detail="打开一个项目后，它会出现在这里。" className="min-h-[200px]" />
+                    <Empty fill title="暂无最近项目" detail="打开一个项目后，它会出现在这里。" />
                   </div>
                 ) : null}
               </ScrollableTabsContent>

@@ -421,7 +421,7 @@ export const WidgetBoard: React.FC = () => {
                   aria-expanded={drawerOpen}
                   data-testid="widget-add-trigger"
                   onClick={() => setDrawerOpen((o) => !o)}
-                  className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-xl transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-xl transition-[background-color,border-color,transform] duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     drawerDrag?.overDesktop
                       ? 'border-primary bg-primary/20 shadow-lg ring-2 ring-primary/40'
                       : 'border-white/45 bg-white/20 hover:border-white/70 hover:bg-white/30 dark:border-white/20 dark:bg-white/[0.06] dark:hover:border-white/35 dark:hover:bg-white/[0.12]'

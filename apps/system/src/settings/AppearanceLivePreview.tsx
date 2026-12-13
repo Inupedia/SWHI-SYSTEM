@@ -10,9 +10,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Tabs,
-  TabsList,
-  TabsTrigger,
+  SegmentedControl,
   getWallpaperById,
 } from '@swhi/system-ui';
 import { FileText, FolderKanban, Layers, Plus, Search, ShieldAlert } from '@swhi/system-ui/icons';
@@ -47,19 +45,16 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   return (
     <div data-testid="appearance-live-preview" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={scene} onValueChange={(value) => setScene(value as PreviewScene)}>
-          <TabsList size="sm" aria-label="预览场景">
-            <TabsTrigger value="desktop" data-testid="appearance-scene-desktop">
-              桌面
-            </TabsTrigger>
-            <TabsTrigger value="files" data-testid="appearance-scene-files">
-              文件
-            </TabsTrigger>
-            <TabsTrigger value="business" data-testid="appearance-scene-business">
-              业务
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <SegmentedControl<PreviewScene>
+          ariaLabel="预览场景"
+          value={scene}
+          onValueChange={setScene}
+          options={[
+            { value: 'desktop', label: '桌面', testId: 'appearance-scene-desktop' },
+            { value: 'files', label: '文件', testId: 'appearance-scene-files' },
+            { value: 'business', label: '业务', testId: 'appearance-scene-business' },
+          ]}
+        />
         <p className="tabular text-caption text-muted-foreground">
           {themePkg.manifest.name} · {resolvedTheme === 'dark' ? '深色' : '浅色'} · {materialOption.name}
           {prefs.accessibility.highContrast ? ' · 高对比度' : ''} · {sceneLabel}

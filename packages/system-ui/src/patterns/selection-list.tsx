@@ -183,7 +183,8 @@ export function SelectionListEmpty({
   icon?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-5 py-12 text-center">
+    // Always the whole list body when shown: tile the list region (theme.css stretches the scroll content)
+    <div data-empty-fill="" className="flex min-h-[14rem] w-full flex-1 flex-col items-center justify-center gap-3 self-stretch px-5 py-12 text-center">
       <span className="grid size-10 place-items-center rounded-lg border border-border bg-muted/40 text-muted-foreground">
         {icon ?? <SearchX size={18} strokeWidth={1.75} aria-hidden="true" />}
       </span>

@@ -23,14 +23,12 @@ import {
   BrandLogo,
   Button,
   ScrollArea,
+  SegmentedControl,
   SettingsGroup,
   SettingsRow,
   SidebarContent,
   Slider,
   Switch,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   WALLPAPER_CATALOG,
   WindowResizeHandles,
   WindowTitlebar,
@@ -555,6 +553,7 @@ export const SettingsWindow: React.FC = () => {
             data-window-mode={minimized ? 'minimized' : maximized ? 'maximized' : 'normal'}
             data-focused={String(isFrontmost)}
             data-minimize-effect={minimizeEffect}
+            data-window-transition={motionState.transition ?? undefined}
             data-mission-live={inLiveOverview ? 'true' : undefined}
             data-minimize-target-x={
               minimized && motionState.lastMinimizeTarget
@@ -570,7 +569,7 @@ export const SettingsWindow: React.FC = () => {
               if (!minimized && !inLiveOverview && !isFrontmost) core.focusSettings();
             }}
             initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            animate={{ opacity: 1, scale: overviewHovered ? 1.03 : 1, y: 0 }}
             exit={
               reduceMotion
                 ? undefined
@@ -585,19 +584,20 @@ export const SettingsWindow: React.FC = () => {
             style={{
               transformOrigin: '50% 50%',
               pointerEvents: minimized ? 'none' : 'auto',
-              ...windowSurfaceStyle(isFrontmost || overviewHovered),
+              clipPath: motionState.clipPath,
+              ...windowSurfaceStyle(isFrontmost || overviewHovered, {
+                transition: motionState.transition,
+                effect: minimizeEffect,
+              }),
             }}
             className={`relative h-full w-full rounded-2xl text-foreground ${
-              overviewHovered ? 'ring-4 ring-primary/80' : inLiveOverview ? 'ring-2 ring-white/25' : ''
+              overviewHovered ? 'ring-2 ring-white/70' : inLiveOverview ? 'ring-1 ring-white/20' : ''
             }`}
           >
           {/* Layer 4: Glass Material + Clip Layer (clip-path strictly none at rest!) */}
           <motion.div
             data-testid="window-clip-settings"
             className={windowSurfaceClassName('border-0 shadow-none text-foreground')}
-            style={{
-              clipPath: motionState.clipPath,
-            }}
           >
             <WindowTitlebar
               title="系统设置"
@@ -825,24 +825,18 @@ export const SettingsWindow: React.FC = () => {
                             <SettingsRow
                               label="颜色模式"
                               control={
-                                <Tabs
+                                <SegmentedControl<ThemeMode>
+                                  ariaLabel="颜色模式"
                                   value={prefs.theme}
-                                  onValueChange={(v) =>
-                                    workspace.updatePreferences((p) => ({ ...p, theme: v as ThemeMode }))
+                                  onValueChange={(theme) =>
+                                    workspace.updatePreferences((p) => ({ ...p, theme }))
                                   }
-                                >
-                                  <TabsList size="sm" aria-label="颜色模式">
-                                    <TabsTrigger value="light" data-testid="settings-theme-light">
-                                      浅色
-                                    </TabsTrigger>
-                                    <TabsTrigger value="dark" data-testid="settings-theme-dark">
-                                      深色
-                                    </TabsTrigger>
-                                    <TabsTrigger value="system" data-testid="settings-theme-system">
-                                      系统
-                                    </TabsTrigger>
-                                  </TabsList>
-                                </Tabs>
+                                  options={[
+                                    { value: 'light', label: '浅色', testId: 'settings-theme-light' },
+                                    { value: 'dark', label: '深色', testId: 'settings-theme-dark' },
+                                    { value: 'system', label: '系统', testId: 'settings-theme-system' },
+                                  ]}
+                                />
                               }
                             />
                           </SettingsGroup>
@@ -885,7 +879,7 @@ export const SettingsWindow: React.FC = () => {
                                                 skinId: toLegacySkinId(pkg.manifest.id),
                                               }))
                                             }
-                                            className={`app-press overflow-hidden rounded-xl border text-left transition-all ${
+                                            className={`app-press overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] ${
                                               active
                                                 ? 'border-primary ring-2 ring-primary'
                                                 : 'border-border hover:border-foreground/35'
@@ -948,7 +942,7 @@ export const SettingsWindow: React.FC = () => {
                                             accentColor: opt.id as AccentColorId,
                                           }))
                                         }
-                                        className={`inline-flex h-7 items-center justify-center rounded-full border transition-all ${
+                                        className={`inline-flex h-7 items-center justify-center rounded-full border transition-[background-color,border-color,box-shadow,color] ${
                                           opt.swatch ? 'w-7' : 'gap-1 px-2.5 text-supporting font-medium'
                                         } ${
                                           active
@@ -970,7 +964,7 @@ export const SettingsWindow: React.FC = () => {
                                   })}
                                   <label
                                     title="自定义强调色"
-                                    className={`relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium transition-all focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card ${
+                                    className={`relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium transition-[background-color,border-color,box-shadow,color] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card ${
                                       prefs.accentColor === 'custom'
                                         ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
                                         : 'border-border hover:border-foreground/40'
@@ -1012,10 +1006,10 @@ export const SettingsWindow: React.FC = () => {
                             <SettingsRow
                               label="窗口材质"
                               control={
-                                <Tabs
+                                <SegmentedControl<SurfaceMaterial>
+                                  ariaLabel="窗口材质"
                                   value={prefs.accessibility.reduceTransparency ? 'solid' : prefs.material}
-                                  onValueChange={(v) => {
-                                    const nextMat = v as SurfaceMaterial;
+                                  onValueChange={(nextMat) => {
                                     workspace.updatePreferences((p) => ({
                                       ...p,
                                       material: nextMat,
@@ -1025,19 +1019,12 @@ export const SettingsWindow: React.FC = () => {
                                       },
                                     }));
                                   }}
-                                >
-                                  <TabsList size="sm" aria-label="窗口材质">
-                                    {SURFACE_MATERIAL_OPTIONS.map((m) => (
-                                      <TabsTrigger
-                                        key={m.id}
-                                        value={m.id}
-                                        data-testid={`settings-material-${m.id}`}
-                                      >
-                                        {m.name}
-                                      </TabsTrigger>
-                                    ))}
-                                  </TabsList>
-                                </Tabs>
+                                  options={SURFACE_MATERIAL_OPTIONS.map((m) => ({
+                                    value: m.id,
+                                    label: m.name,
+                                    testId: `settings-material-${m.id}`,
+                                  }))}
+                                />
                               }
                             />
                           </SettingsGroup>
@@ -1073,7 +1060,7 @@ export const SettingsWindow: React.FC = () => {
                                                 wallpaperId: wp.id,
                                               }))
                                             }
-                                            className={`app-press overflow-hidden rounded-xl border text-left transition-all ${
+                                            className={`app-press overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] ${
                                               active
                                                 ? 'border-primary ring-2 ring-primary'
                                                 : 'border-border hover:border-foreground/35'
@@ -1102,27 +1089,18 @@ export const SettingsWindow: React.FC = () => {
                             <SettingsRow
                               label="字体大小"
                               control={
-                                <Tabs
+                                <SegmentedControl<FontScale>
+                                  ariaLabel="字体大小"
                                   value={prefs.fontScale}
-                                  onValueChange={(v) =>
-                                    workspace.updatePreferences((p) => ({
-                                      ...p,
-                                      fontScale: v as FontScale,
-                                    }))
+                                  onValueChange={(fontScale) =>
+                                    workspace.updatePreferences((p) => ({ ...p, fontScale }))
                                   }
-                                >
-                                  <TabsList size="sm" aria-label="字体大小">
-                                    <TabsTrigger value="compact" data-testid="settings-font-scale-compact">
-                                      紧凑
-                                    </TabsTrigger>
-                                    <TabsTrigger value="default" data-testid="settings-font-scale-default">
-                                      标准
-                                    </TabsTrigger>
-                                    <TabsTrigger value="large" data-testid="settings-font-scale-large">
-                                      大号
-                                    </TabsTrigger>
-                                  </TabsList>
-                                </Tabs>
+                                  options={[
+                                    { value: 'compact', label: '紧凑', testId: 'settings-font-scale-compact' },
+                                    { value: 'default', label: '标准', testId: 'settings-font-scale-default' },
+                                    { value: 'large', label: '大号', testId: 'settings-font-scale-large' },
+                                  ]}
+                                />
                               }
                             />
                           </SettingsGroup>
@@ -1190,27 +1168,21 @@ export const SettingsWindow: React.FC = () => {
                           <SettingsRow
                             label="位置"
                             control={
-                              <Tabs
+                              <SegmentedControl<DockPosition>
+                                ariaLabel="程序坞位置"
                                 value={prefs.dock.position}
-                                onValueChange={(v) =>
+                                onValueChange={(position) =>
                                   workspace.updatePreferences((p) => ({
                                     ...p,
-                                    dock: { ...p.dock, position: v as DockPosition },
+                                    dock: { ...p.dock, position },
                                   }))
                                 }
-                              >
-                                <TabsList size="sm" aria-label="程序坞位置">
-                                  <TabsTrigger value="bottom" data-testid="settings-dock-pos-bottom">
-                                    底部
-                                  </TabsTrigger>
-                                  <TabsTrigger value="left" data-testid="settings-dock-pos-left">
-                                    左侧
-                                  </TabsTrigger>
-                                  <TabsTrigger value="right" data-testid="settings-dock-pos-right">
-                                    右侧
-                                  </TabsTrigger>
-                                </TabsList>
-                              </Tabs>
+                                options={[
+                                  { value: 'bottom', label: '底部', testId: 'settings-dock-pos-bottom' },
+                                  { value: 'left', label: '左侧', testId: 'settings-dock-pos-left' },
+                                  { value: 'right', label: '右侧', testId: 'settings-dock-pos-right' },
+                                ]}
+                              />
                             }
                           />
                           <SettingsRow
@@ -1274,24 +1246,20 @@ export const SettingsWindow: React.FC = () => {
                           <SettingsRow
                             label="最小化效果"
                             control={
-                              <Tabs
+                              <SegmentedControl<MinimizeEffect>
+                                ariaLabel="窗口最小化效果"
                                 value={minimizeEffect}
-                                onValueChange={(v) =>
+                                onValueChange={(effect) =>
                                   workspace.updatePreferences((p) => ({
                                     ...p,
-                                    dock: { ...p.dock, minimizeEffect: v as MinimizeEffect },
+                                    dock: { ...p.dock, minimizeEffect: effect },
                                   }))
                                 }
-                              >
-                                <TabsList size="sm" aria-label="窗口最小化效果">
-                                  <TabsTrigger value="scale" data-testid="settings-dock-effect-scale">
-                                    缩放效果
-                                  </TabsTrigger>
-                                  <TabsTrigger value="genie" data-testid="settings-dock-effect-genie">
-                                    神奇效果
-                                  </TabsTrigger>
-                                </TabsList>
-                              </Tabs>
+                                options={[
+                                  { value: 'scale', label: '缩放效果', testId: 'settings-dock-effect-scale' },
+                                  { value: 'genie', label: '神奇效果', testId: 'settings-dock-effect-genie' },
+                                ]}
+                              />
                             }
                           />
                         </SettingsGroup>

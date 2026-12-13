@@ -361,6 +361,45 @@ export function Projects() {
   const selectedPageCount = visibleProjects.filter(({ project }) => selectedIds.includes(project.id)).length
   const allVisibleSelected = visibleProjects.length > 0 && selectedPageCount === visibleProjects.length
   const hasSomeSelected = selectedPageCount > 0 && !allVisibleSelected
+  const isFiltered = Boolean(query.search) || activeFilterCount > 0
+  const clearFilters = () => {
+    const cleared = { search: '', status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
+    updateDraft(cleared)
+    change(cleared)
+  }
+  // One empty-state decision for every view (cards / list / table)
+  const emptyState = listLoading || listError
+    ? null
+    : list.total === 0
+      ? (
+          <Empty
+            fill
+            variant={isFiltered ? 'search' : 'locked'}
+            title={isFiltered ? '没有符合条件的项目' : '暂无授权项目'}
+            detail={
+              isFiltered
+                ? '调整项目名称、状态或工程类型、区域与流域筛选后重试。'
+                : '可点击右上角“发起立项”申请新项目，或等待管理员授予项目权限。'
+            }
+            action={
+              isFiltered ? (
+                <Button variant="outline" size="sm" type="button" onClick={clearFilters}>
+                  清除筛选
+                </Button>
+              ) : undefined
+            }
+          />
+        )
+      : !visibleProjects.length
+        ? (
+            <Empty
+              fill
+              variant="locked"
+              title="项目阶段暂不可见"
+              detail="当前身份的项目权限已变化，请刷新列表后重试。"
+            />
+          )
+        : null
 
   async function downloadProjectCsv(selectedOnly = false) {
     setExporting(true)
@@ -654,6 +693,10 @@ export function Projects() {
         >
           {listLoading && !list.ids.length ? (
             <div className="p-4"><Loading /></div>
+          ) : emptyState ? (
+            // Empty / filtered-out / permission-hidden states tile the whole results region
+            // (Empty `fill`), never a small card pinned to the top or bottom.
+            emptyState
           ) : (
               <div key={view} data-project-view={view} className={cn('app-view', view === 'table' && 'lg:flex lg:h-full lg:min-h-0 lg:flex-col')}>
                 {view === 'cards' ? (
@@ -735,11 +778,6 @@ export function Projects() {
                         </RecordMotionItem>
                       ))}
                     </AnimatePresence>
-                    {!visibleProjects.length && list.total > 0 && !listLoading ? (
-                      <div className="col-span-full">
-                        <Empty title="项目阶段暂不可见" detail="当前身份的项目权限已变化，请刷新列表后重试。" />
-                      </div>
-                    ) : null}
                   </div>
                 ) : null}
 
@@ -799,11 +837,6 @@ export function Projects() {
                         />
                       </RecordListRow>
                     ))}
-                    {!visibleProjects.length && list.total > 0 && !listLoading ? (
-                      <div className="p-4">
-                        <Empty title="项目阶段暂不可见" detail="当前身份的项目权限已变化，请刷新列表后重试。" />
-                      </div>
-                    ) : null}
                   </div>
                 ) : null}
 
@@ -895,13 +928,6 @@ export function Projects() {
                             </TableCell>
                           </RecordTableRow>
                         ))}
-                        {!visibleProjects.length && list.total > 0 && !listLoading ? (
-                          <TableRow>
-                            <TableCell colSpan={9} className="p-4">
-                              <Empty title="项目阶段暂不可见" detail="当前身份的项目权限已变化，请刷新列表后重试。" />
-                            </TableCell>
-                          </TableRow>
-                        ) : null}
                       </TableBody>
                     </RecordTable>
                   </div>
@@ -910,42 +936,15 @@ export function Projects() {
           )}
         </ScrollArea>
 
-        {list.total === 0 && !listLoading && !listError ? (
-          <div className="px-4 pb-4">
-            <Empty
-              title={query.search || activeFilterCount > 0 ? '没有符合条件的项目' : '暂无授权项目'}
-              detail={
-                query.search || activeFilterCount > 0
-                  ? '调整项目名称、状态或工程类型、区域与流域筛选后重试。'
-                  : '可点击右上角“发起立项”申请新项目，或等待管理员授予项目权限。'
-              }
-              action={
-                query.search || activeFilterCount > 0 ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    onClick={() => {
-                      const cleared = { search: '', status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
-                      updateDraft(cleared)
-                      change(cleared)
-                    }}
-                  >
-                    清除筛选
-                  </Button>
-                ) : undefined
-              }
-            />
-          </div>
+        {list.total > 0 ? (
+          <Pager
+            page={query.page}
+            size={query.pageSize}
+            total={list.total}
+            onPage={(page) => change({ page })}
+            onSize={(pageSize) => change({ pageSize })}
+          />
         ) : null}
-
-        <Pager
-          page={query.page}
-          size={query.pageSize}
-          total={list.total}
-          onPage={(page) => change({ page })}
-          onSize={(pageSize) => change({ pageSize })}
-        />
       </section>
       {previewProject && (
         <RecordDrawer
