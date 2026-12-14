@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '../../lib/cn.js';
+import { ScrollArea } from '../../ui/scroll-area';
 
 export interface AppLayoutProps {
   toolbar?: React.ReactNode;
@@ -15,6 +16,9 @@ export interface AppLayoutProps {
 }
 
 /**
+ * @deprecated Prefer `AppShell` from `@swhi/system-ui` for canonical macOS 26 application chrome.
+ * Retained for App Factory templates and legacy layout compatibility.
+ *
  * Standard 3-pane Enterprise App Layout (Finder / Linear / Xcode grammar):
  *  - Top contextual AppToolbar (never duplicates System window controls)
  *  - Collapsible left Navigator (collections / object tree / WBS)
@@ -61,7 +65,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           data-testid="app-canvas"
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background"
         >
-          <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+          <ScrollArea className="min-h-0 flex-1">{children}</ScrollArea>
           {actionBar && <div className="shrink-0">{actionBar}</div>}
         </main>
 

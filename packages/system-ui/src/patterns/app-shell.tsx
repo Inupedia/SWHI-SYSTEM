@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Slot, Slottable } from '@radix-ui/react-slot';
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { cn } from '../lib/cn';
@@ -20,6 +21,7 @@ export interface AppShellAuthBadge {
   tone?: 'success' | 'neutral' | 'warning';
   testId?: string;
   dataAuthMode?: string;
+  className?: string;
 }
 
 /**
@@ -160,27 +162,42 @@ export function AppShellIdentityFooter({
   );
 }
 
+export interface AppShellNavGroupProps {
+  label: string;
+  collapsed?: boolean;
+  first?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}
+
 /**
- * Canonical macOS 26 sidebar navigation group with uniform spacing and collapsed divider.
+ * Canonical macOS 26 sidebar navigation group with uniform spacing and collapsed visual separator.
  */
 export function AppShellNavGroup({
   label,
   collapsed = false,
   first = false,
+  className,
   children,
-}: {
-  label: string;
-  collapsed?: boolean;
-  first?: boolean;
-  children: React.ReactNode;
-}) {
+}: AppShellNavGroupProps) {
   return (
     <div
       role="group"
       aria-label={label}
-      className={cn(!first && (collapsed ? 'mt-2 border-t border-sidebar-border pt-2' : 'mt-4'))}
+      data-slot="app-shell-nav-group"
+      data-collapsed={collapsed ? 'true' : undefined}
+      className={cn(!first && (collapsed ? 'mt-2.5' : 'mt-4'), className)}
     >
-      {!collapsed && (
+      {collapsed ? (
+        !first ? (
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            data-slot="app-shell-nav-separator"
+            className="mx-auto mb-2.5 h-px w-7 rounded-full bg-sidebar-border"
+          />
+        ) : null
+      ) : (
         <div className="mb-1 px-3 text-supporting font-medium text-muted-foreground">{label}</div>
       )}
       <div className="space-y-0.5">{children}</div>
@@ -188,23 +205,7 @@ export function AppShellNavGroup({
   );
 }
 
-/**
- * Canonical macOS 26 sidebar navigation row with S01 spring layoutId active pill,
- * uniform 40px (min-h-10) height, 15px text-body typography, and collapsed Tooltip.
- */
-const AppShellNavScopeContext = React.createContext<string>('');
-
-export function AppShellNavItem({
-  icon,
-  label,
-  active = false,
-  collapsed = false,
-  count,
-  badge,
-  indicatorGroup = 'app-shell-nav',
-  testId,
-  onClick,
-}: {
+export interface AppShellNavItemProps {
   icon: React.ReactNode;
   label: string;
   active?: boolean;
@@ -213,45 +214,129 @@ export function AppShellNavItem({
   badge?: React.ReactNode;
   indicatorGroup?: string;
   testId?: string;
-  onClick: () => void;
-}) {
+  /** Render as a custom interactive element (e.g. React Router Link) via Radix Slot. */
+  asChild?: boolean;
+  /** Override `aria-current` (defaults to `active ? 'page' : undefined` when omitted). */
+  ariaCurrent?: React.AriaAttributes['aria-current'];
+  /** Mark the nav item busy during a pending transition (`aria-busy`). */
+  busy?: boolean;
+  className?: string;
+  onClick?: React.MouseEventHandler<HTMLElement>;
+  children?: React.ReactNode;
+}
+
+/**
+ * Canonical macOS 26 sidebar navigation row with S01 spring layoutId active pill,
+ * uniform 40px (min-h-10) height, 14px text-control typography, optional `asChild`
+ * link composition, expanded/collapsed count pill, and collapsed Radix Tooltip.
+ */
+const AppShellNavScopeContext = React.createContext<string>('');
+
+export function AppShellNavItem(props: AppShellNavItemProps) {
+  const {
+    icon,
+    label,
+    active = false,
+    collapsed = false,
+    count,
+    badge,
+    indicatorGroup = 'app-shell-nav',
+    testId,
+    asChild = false,
+    ariaCurrent,
+    busy = false,
+    className,
+    onClick,
+    children,
+  } = props;
+
   const navScope = React.useContext(AppShellNavScopeContext);
   const resolvedIndicatorGroup = navScope ? `${indicatorGroup}-${navScope}` : indicatorGroup;
-  const row = (
+  const hasCount = typeof count === 'number' && count > 0;
+  const formattedCount = hasCount ? (count > 99 ? '99+' : String(count)) : null;
+  const hasExplicitAriaCurrent = Object.prototype.hasOwnProperty.call(props, 'ariaCurrent');
+  const resolvedAriaCurrent = hasExplicitAriaCurrent ? ariaCurrent : active ? 'page' : undefined;
+  const collapsedAriaLabel = hasCount ? `${label}（${count}）` : label;
+
+  const rowClassName = cn(
+    'app-press-row relative flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-control font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10',
+    collapsed && 'justify-center px-0',
+    active
+      ? 'font-semibold text-sidebar-accent-foreground'
+      : 'text-sidebar-foreground hover:bg-muted',
+    className
+  );
+
+  const countNode =
+    formattedCount !== null ? (
+      <span
+        data-slot="app-shell-nav-count"
+        aria-hidden={collapsed ? true : undefined}
+        className={cn(
+          'tabular relative z-10 shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground',
+          collapsed
+            ? 'pointer-events-none absolute -right-0.5 -top-0.5 ml-0 inline-flex min-w-4 items-center justify-center px-1 ring-1 ring-sidebar'
+            : 'ml-auto'
+        )}
+      >
+        {formattedCount}
+      </span>
+    ) : null;
+
+  const activePill = active ? (
+    <m.span
+      layoutId={resolvedIndicatorGroup}
+      transition={motionTransitions.selection}
+      className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
+      aria-hidden="true"
+    />
+  ) : null;
+
+  const iconNode = (
+    <span className={cn('relative z-10 shrink-0', !active && 'text-muted-foreground')}>{icon}</span>
+  );
+
+  const labelNode = !collapsed ? (
+    <span className="relative z-10 min-w-0 flex-1 truncate">{label}</span>
+  ) : null;
+
+  const badgeNode = !collapsed && badge ? <span className="relative z-10 shrink-0">{badge}</span> : null;
+
+  const row = asChild ? (
+    <Slot
+      data-slot="app-shell-nav-item"
+      data-active={active ? 'true' : undefined}
+      data-testid={testId}
+      aria-label={collapsed ? collapsedAriaLabel : undefined}
+      aria-current={resolvedAriaCurrent}
+      aria-busy={busy || undefined}
+      onClick={onClick}
+      className={rowClassName}
+    >
+      {activePill}
+      {iconNode}
+      {labelNode}
+      <Slottable>{children}</Slottable>
+      {countNode}
+      {badgeNode}
+    </Slot>
+  ) : (
     <button
       type="button"
+      data-slot="app-shell-nav-item"
+      data-active={active ? 'true' : undefined}
       data-testid={testId}
-      aria-label={collapsed ? label : undefined}
-      aria-current={active ? 'page' : undefined}
+      aria-label={collapsed ? collapsedAriaLabel : undefined}
+      aria-current={resolvedAriaCurrent}
+      aria-busy={busy || undefined}
       onClick={onClick}
-      className={cn(
-        'app-press-row relative flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-control font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10',
-        collapsed && 'justify-center px-0',
-        active
-          ? 'font-semibold text-sidebar-accent-foreground'
-          : 'text-sidebar-foreground hover:bg-muted'
-      )}
+      className={rowClassName}
     >
-      {active && (
-        <m.span
-          layoutId={resolvedIndicatorGroup}
-          transition={motionTransitions.selection}
-          className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
-          aria-hidden="true"
-        />
-      )}
-      <span className={cn('relative z-10 shrink-0', !active && 'text-muted-foreground')}>{icon}</span>
-      {!collapsed && <span className="relative z-10 min-w-0 flex-1 truncate">{label}</span>}
-      {!collapsed && typeof count === 'number' && count > 0 && (
-        <span
-          className={cn(
-            'tabular relative z-10 ml-auto shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground'
-          )}
-        >
-          {count}
-        </span>
-      )}
-      {!collapsed && badge && <span className="relative z-10 shrink-0">{badge}</span>}
+      {activePill}
+      {iconNode}
+      {labelNode}
+      {countNode}
+      {badgeNode}
     </button>
   );
 
@@ -259,7 +344,17 @@ export function AppShellNavItem({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{row}</TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
+      <TooltipContent side="right" className="flex items-center gap-1.5">
+        <span>{label}</span>
+        {formattedCount !== null && (
+          <span
+            data-slot="app-shell-nav-tooltip-count"
+            className="tabular rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground"
+          >
+            {formattedCount}
+          </span>
+        )}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -283,7 +378,7 @@ export function AppShell({
   user,
   renderFooter,
   breadcrumb,
-  authBadge: _authBadge,
+  authBadge,
   headerRight,
   subHeader,
   scrollStage = true,
@@ -383,6 +478,7 @@ export function AppShell({
 
   const footer = (isCollapsed: boolean) =>
     renderFooter ? renderFooter(isCollapsed) : <AppShellIdentityFooter user={user} collapsed={isCollapsed} />;
+  const floatingHeader = scrollStage && !subHeader;
 
   return (
     <div
@@ -444,11 +540,13 @@ export function AppShell({
       </Sheet>
 
       {/* Right Main Column: Frosted Top Header + Optional SubHeader + Main Stage */}
-      <div className="macos-stage-surface relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <header
+          data-slot="app-shell-header"
+          data-header-mode={floatingHeader ? 'floating' : 'docked'}
           className={cn(
-            'macos-header-glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5',
-            scrollStage && !subHeader && 'absolute inset-x-0 top-0 z-20'
+            'macos-header-glass z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5',
+            floatingHeader ? 'absolute inset-x-0 top-0' : 'relative'
           )}
           data-print-hide
         >
@@ -484,6 +582,15 @@ export function AppShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {authBadge ? (
+              <AuthStatusBadge
+                label={authBadge.label}
+                tone={authBadge.tone}
+                testId={authBadge.testId}
+                dataAuthMode={authBadge.dataAuthMode}
+                className={authBadge.className}
+              />
+            ) : null}
             {headerRight}
           </div>
         </header>
@@ -495,16 +602,16 @@ export function AppShell({
             id="main"
             tabIndex={-1}
             data-print-main
-            className="flex min-h-0 flex-1 flex-col overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none"
+            className="macos-stage-surface flex min-h-0 flex-1 flex-col overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none"
           >
             <ScrollArea
               className={cn(
                 'min-h-0 flex-1 [--scroll-fade-color:var(--background)]',
-                !subHeader && '[--scroll-header-height:3.5rem]',
+                floatingHeader && '[--scroll-header-height:3.5rem]',
                 stageClassName
               )}
-              viewportProps={!subHeader ? { className: 'scroll-pt-14' } : undefined}
-              contentClassName={cn('flex min-h-full flex-col', !subHeader && 'pt-14')}
+              viewportProps={floatingHeader ? { className: 'scroll-pt-14' } : undefined}
+              contentClassName={cn('flex min-h-full flex-col', floatingHeader && 'pt-14')}
             >
               {children}
             </ScrollArea>
@@ -515,7 +622,7 @@ export function AppShell({
             tabIndex={-1}
             data-print-main
             className={cn(
-              "flex min-h-0 flex-1 flex-col overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none",
+              "macos-stage-surface flex min-h-0 flex-1 flex-col overflow-hidden [&_h1[tabindex='-1']:focus]:outline-none",
               stageClassName
             )}
           >

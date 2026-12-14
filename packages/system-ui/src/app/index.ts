@@ -1,3 +1,9 @@
+/**
+ * @deprecated Legacy 3-pane/studio app layout kit retained for App Factory templates,
+ * `services/app-factory/runner/src/engineering-pack.ts`, and design-gate compatibility.
+ * New first-party apps should use `AppShell`, `AppShellNavGroup`, `AppShellNavItem`,
+ * `ScrollArea`, `EmptyState`, and `Dialog` from `@swhi/system-ui`.
+ */
 export { AppLayout, type AppLayoutProps } from './layout/AppLayout.js';
 export { StudioLayout, type StudioLayoutProps } from './layout/StudioLayout.js';
 export { ActionBar, type ActionBarProps } from './layout/ActionBar.js';

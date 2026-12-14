@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '../../lib/cn.js';
+import { ScrollArea } from '../../ui/scroll-area';
 
 export interface StudioLayoutProps {
   header?: React.ReactNode;
@@ -13,6 +14,9 @@ export interface StudioLayoutProps {
 }
 
 /**
+ * @deprecated Prefer `AppShell` from `@swhi/system-ui` (with `scrollStage={false}` for custom split studios).
+ * Retained for App Factory templates and legacy studio layout compatibility.
+ *
  * Focused Task Studio Layout (Figma / Engineering Review Studio grammar):
  * Minimizes management chrome so deliverables, drawings, annotations, review comments,
  * and formal workflow transitions command maximum screen area.
@@ -52,7 +56,7 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
           data-testid="studio-canvas"
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-muted/20"
         >
-          <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+          <ScrollArea className="min-h-0 flex-1">{children}</ScrollArea>
         </main>
 
         {inspector && inspectorOpen && (

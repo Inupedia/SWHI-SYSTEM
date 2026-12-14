@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cn } from '../../lib/cn.js';
 import { CloseButton } from '../../primitives/CloseButton.js';
+import { ScrollArea } from '../../ui/scroll-area';
 
 export interface InspectorProps {
   title: string;
@@ -12,6 +13,10 @@ export interface InspectorProps {
   children: React.ReactNode;
 }
 
+/**
+ * @deprecated Prefer composing detail drawers/panels inside `AppShell` using `ScrollArea` and `RecordDrawer`.
+ * Retained for App Factory templates and legacy layout compatibility.
+ */
 export const Inspector: React.FC<InspectorProps> = ({
   title,
   subtitle,
@@ -32,7 +37,9 @@ export const Inspector: React.FC<InspectorProps> = ({
       </div>
       {onClose && <CloseButton size="sm" aria-label="折叠检查器" onClick={onClose} />}
     </div>
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">{children}</div>
+    <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-4 px-4 py-3.5">
+      {children}
+    </ScrollArea>
     {footer && <div className="shrink-0 border-t border-border bg-card/80 px-4 py-3">{footer}</div>}
   </div>
 );
@@ -44,6 +51,9 @@ export interface InspectorSectionProps {
   className?: string;
 }
 
+/**
+ * @deprecated Prefer composing sections inside `AppShell` using `SettingsGroup` or semantic cards.
+ */
 export const InspectorSection: React.FC<InspectorSectionProps> = ({
   title,
   action,
@@ -67,6 +77,9 @@ export interface InspectorFieldProps {
   mono?: boolean;
 }
 
+/**
+ * @deprecated Prefer `KeyValue` / `Field` patterns inside `AppShell`.
+ */
 export const InspectorField: React.FC<InspectorFieldProps> = ({ label, value, mono = false }) => (
   <div className="flex items-baseline justify-between gap-3 text-caption">
     <span className="shrink-0 text-muted-foreground">{label}</span>

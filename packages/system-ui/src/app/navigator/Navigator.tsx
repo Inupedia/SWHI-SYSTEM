@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '../../lib/cn.js';
+import { ScrollArea } from '../../ui/scroll-area';
 
 export interface NavigatorProps {
   header?: React.ReactNode;
@@ -8,10 +9,16 @@ export interface NavigatorProps {
   children: React.ReactNode;
 }
 
+/**
+ * @deprecated Prefer `AppShell` sidebar navigation (`SidebarContent` + `AppShellNavGroup` + `AppShellNavItem`).
+ * Retained for App Factory templates and legacy layout compatibility.
+ */
 export const Navigator: React.FC<NavigatorProps> = ({ header, footer, className, children }) => (
   <div className={cn('flex h-full flex-col overflow-hidden', className)}>
     {header && <div className="shrink-0 border-b border-border px-3 py-2.5">{header}</div>}
-    <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-2.5">{children}</nav>
+    <ScrollArea className="min-h-0 flex-1" contentClassName="px-2 py-2.5">
+      <nav className="space-y-4">{children}</nav>
+    </ScrollArea>
     {footer && <div className="shrink-0 border-t border-border px-3 py-2">{footer}</div>}
   </div>
 );
@@ -23,6 +30,9 @@ export interface NavigatorSectionProps {
   className?: string;
 }
 
+/**
+ * @deprecated Prefer `AppShellNavGroup` inside `AppShell`.
+ */
 export const NavigatorSection: React.FC<NavigatorSectionProps> = ({
   title,
   action,
@@ -46,6 +56,9 @@ export interface NavigatorItemProps extends React.ButtonHTMLAttributes<HTMLButto
   indent?: number;
 }
 
+/**
+ * @deprecated Prefer `AppShellNavItem` inside `AppShell`.
+ */
 export const NavigatorItem: React.FC<NavigatorItemProps> = ({
   icon,
   label,

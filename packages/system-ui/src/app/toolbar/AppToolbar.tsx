@@ -14,6 +14,9 @@ export interface AppToolbarProps {
 }
 
 /**
+ * @deprecated Prefer `AppShell` top header (`breadcrumb`, `authBadge`, `headerRight`, `subHeader`).
+ * Retained for App Factory templates and legacy layout compatibility.
+ *
  * Compact contextual App Toolbar (44px) for business applications hosted inside SWHI System.
  * Never renders traffic-light window buttons or global enterprise navigation.
  */

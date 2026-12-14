@@ -10,6 +10,9 @@ export interface ActionBarProps {
 }
 
 /**
+ * @deprecated Prefer `AppShell` stage footer actions or `RecordDrawer` footers.
+ * Retained for App Factory templates and legacy layout compatibility.
+ *
  * Sticky bottom formal business ActionBar separating draft edits from formal submissions/transitions.
  */
 export const ActionBar: React.FC<ActionBarProps> = ({

@@ -417,13 +417,25 @@ html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-m
   background-image: var(--skin-header-sheen, none);
   -webkit-backdrop-filter: blur(32px) saturate(185%);
   backdrop-filter: blur(32px) saturate(185%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 1px 0 rgba(15, 23, 42, 0.04);
 }
 
 .dark .macos-header-glass {
   background-color: color-mix(in oklab, var(--card) 74%, transparent);
   background-image: var(--skin-header-sheen, none);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 0 rgba(0, 0, 0, 0.22);
+}
+
+html[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]):not([data-material="frosted"]) .macos-header-glass {
+  background-color: color-mix(in oklab, var(--card) 72%, transparent);
+}
+
+html.dark[data-hosted="true"]:not([data-reduce-transparency="true"]):not([data-material="solid"]):not([data-material="frosted"]) .macos-header-glass {
+  background-color: color-mix(in oklab, var(--card) 68%, transparent);
 }
 
 .macos-popover-glass {

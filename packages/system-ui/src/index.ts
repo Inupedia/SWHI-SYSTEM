@@ -23,6 +23,8 @@ export {
   AppShellNavItem,
   AuthStatusBadge,
   type AppShellAuthBadge,
+  type AppShellNavGroupProps,
+  type AppShellNavItemProps,
   type AppShellProps,
   type AppShellUserInfo,
 } from './patterns/app-shell';

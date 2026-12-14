@@ -1,0 +1,320 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { LazyMotion, domMax } from 'motion/react';
+import {
+  AppLayout,
+  AppShell,
+  AppShellNavGroup,
+  AppShellNavItem,
+  Inspector,
+  Navigator,
+  StudioLayout,
+  TooltipProvider,
+} from '../index';
+
+function renderWithProviders(node: React.ReactElement): string {
+  return renderToStaticMarkup(
+    <LazyMotion features={domMax}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </LazyMotion>
+  );
+}
+
+describe('AppShell header, authBadge, and scrollStage contracts', () => {
+  it('renders authBadge in the top bar right cluster alongside headerRight', () => {
+    const html = renderWithProviders(
+      <AppShell
+        appTitle="应用工厂"
+        appSubtitle="SWHI 原生应用工坊"
+        appIcon={<span data-testid="brand-icon" />}
+        breadcrumb={<span>工作台</span>}
+        authBadge={{
+          label: 'SWHI 统一认证',
+          tone: 'success',
+          testId: 'factory-auth-badge',
+          dataAuthMode: 'sso',
+        }}
+        headerRight={<button type="button">工厂设置</button>}
+        renderNavigation={() => null}
+      >
+        <div>stage</div>
+      </AppShell>
+    );
+
+    expect(html).toContain('data-slot="auth-status-badge"');
+    expect(html).toContain('data-testid="factory-auth-badge"');
+    expect(html).toContain('data-auth-mode="sso"');
+    expect(html).toContain('SWHI 统一认证');
+    expect(html).toContain('工厂设置');
+
+    // Auth badge and headerRight share the same right cluster container
+    const badgeIdx = html.indexOf('data-testid="factory-auth-badge"');
+    const rightIdx = html.indexOf('工厂设置');
+    expect(badgeIdx).toBeGreaterThan(-1);
+    expect(rightIdx).toBeGreaterThan(badgeIdx);
+  });
+
+  it('omits authBadge cleanly when null or undefined and supports warning/neutral tones', () => {
+    const withoutBadge = renderWithProviders(
+      <AppShell
+        appTitle="文件资源"
+        appIcon={<span />}
+        breadcrumb={<span>文件</span>}
+        authBadge={null}
+        renderNavigation={() => null}
+      >
+        <div>files</div>
+      </AppShell>
+    );
+    expect(withoutBadge).not.toContain('data-slot="auth-status-badge"');
+
+    const warningBadge = renderWithProviders(
+      <AppShell
+        appTitle="生产项目管理"
+        appIcon={<span />}
+        breadcrumb={<span>工作台</span>}
+        authBadge={{ label: '演示数据', tone: 'warning', testId: 'demo-auth-badge' }}
+        renderNavigation={() => null}
+      >
+        <div>pm</div>
+      </AppShell>
+    );
+    expect(warningBadge).toContain('data-testid="demo-auth-badge"');
+    expect(warningBadge).toContain('bg-warning-soft');
+    expect(warningBadge).toContain('text-warning');
+  });
+
+  it('harmonizes floating (scrollStage=true) vs docked (scrollStage=false / subHeader) glass headers', () => {
+    const floatingHtml = renderWithProviders(
+      <AppShell
+        appTitle="应用工厂"
+        appIcon={<span />}
+        breadcrumb={<span>创建</span>}
+        scrollStage
+        renderNavigation={() => null}
+      >
+        <div>scroll content</div>
+      </AppShell>
+    );
+    expect(floatingHtml).toContain('data-slot="app-shell-header"');
+    expect(floatingHtml).toContain('data-header-mode="floating"');
+    expect(floatingHtml).toContain('macos-header-glass');
+    expect(floatingHtml).toContain('absolute inset-x-0 top-0');
+    expect(floatingHtml).toContain('pt-14');
+    expect(floatingHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+
+    const dockedHtml = renderWithProviders(
+      <AppShell
+        appTitle="文件资源"
+        appIcon={<span />}
+        breadcrumb={<span>个人空间</span>}
+        scrollStage={false}
+        renderNavigation={() => null}
+      >
+        <div>split stage</div>
+      </AppShell>
+    );
+    expect(dockedHtml).toContain('data-slot="app-shell-header"');
+    expect(dockedHtml).toContain('data-header-mode="docked"');
+    expect(dockedHtml).toContain('macos-header-glass');
+    expect(dockedHtml).toContain('z-20');
+    expect(dockedHtml).not.toContain('absolute inset-x-0 top-0');
+    expect(dockedHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+
+    const subHeaderHtml = renderWithProviders(
+      <AppShell
+        appTitle="生产项目管理"
+        appIcon={<span />}
+        breadcrumb={<span>工作台</span>}
+        scrollStage
+        subHeader={<div data-testid="scenario-bar">场景栏</div>}
+        renderNavigation={() => null}
+      >
+        <div>content</div>
+      </AppShell>
+    );
+    expect(subHeaderHtml).toContain('data-header-mode="docked"');
+    expect(subHeaderHtml).toContain('data-testid="scenario-bar"');
+  });
+});
+
+describe('AppShellNavItem and AppShellNavGroup contracts', () => {
+  it('supports button mode, active state, and expanded count pill (with 99+ capping)', () => {
+    const html = renderWithProviders(
+      <AppShellNavGroup label="工作空间" first>
+        <AppShellNavItem
+          icon={<span data-testid="nav-icon" />}
+          label="我的工作台"
+          active
+          count={7}
+          testId="nav-workbench"
+          onClick={() => {}}
+        />
+        <AppShellNavItem
+          icon={<span />}
+          label="待审批"
+          count={128}
+          onClick={() => {}}
+        />
+      </AppShellNavGroup>
+    );
+
+    expect(html).toContain('<button type="button"');
+    expect(html).toContain('data-slot="app-shell-nav-item"');
+    expect(html).toContain('data-active="true"');
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('bg-sidebar-accent');
+    expect(html).toContain('focus-visible:outline-2');
+    expect(html).toContain('data-slot="app-shell-nav-count"');
+    expect(html).toContain('>7<');
+    expect(html).toContain('>99+<');
+  });
+
+  it('supports asChild router links with active pill, count, ariaCurrent override, and busy state', () => {
+    const html = renderWithProviders(
+      <AppShellNavItem
+        asChild
+        icon={<span data-testid="link-icon" />}
+        label="任务办理"
+        active
+        count={4}
+        ariaCurrent="location"
+        busy
+        testId="nav-execution"
+      >
+        <a href="/projects/p1/stages/s1/execution" className="custom-router-link" />
+      </AppShellNavItem>
+    );
+
+    expect(html).toContain('<a ');
+    expect(html).not.toContain('<button');
+    expect(html).toContain('href="/projects/p1/stages/s1/execution"');
+    expect(html).toContain('custom-router-link');
+    expect(html).toContain('data-slot="app-shell-nav-item"');
+    expect(html).toContain('data-testid="nav-execution"');
+    expect(html).toContain('aria-current="location"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('bg-sidebar-accent');
+    expect(html).toContain('focus-visible:outline-2');
+    expect(html).toContain('任务办理');
+    expect(html).toContain('data-slot="app-shell-nav-count"');
+    expect(html).toContain('>4<');
+  });
+
+  it('wraps collapsed nav items (button and asChild) in Radix Tooltip with count and avoids native title', () => {
+    const collapsedButtonHtml = renderWithProviders(
+      <AppShellNavItem
+        icon={<span />}
+        label="我的工作台"
+        collapsed
+        count={5}
+        testId="nav-collapsed-btn"
+        onClick={() => {}}
+      />
+    );
+
+    expect(collapsedButtonHtml).toContain('data-state="closed"');
+    expect(collapsedButtonHtml).toContain('aria-label="我的工作台（5）"');
+    expect(collapsedButtonHtml).toContain('data-slot="app-shell-nav-count"');
+    expect(collapsedButtonHtml).toContain('>5<');
+    expect(collapsedButtonHtml).not.toMatch(/\stitle="/);
+
+    const collapsedLinkHtml = renderWithProviders(
+      <AppShellNavItem
+        asChild
+        icon={<span />}
+        label="全部项目"
+        collapsed
+        count={12}
+        active
+        testId="nav-collapsed-link"
+      >
+        <a href="/projects" />
+      </AppShellNavItem>
+    );
+
+    expect(collapsedLinkHtml).toContain('<a ');
+    expect(collapsedLinkHtml).not.toContain('<button');
+    expect(collapsedLinkHtml).toContain('href="/projects"');
+    expect(collapsedLinkHtml).toContain('data-state="closed"');
+    expect(collapsedLinkHtml).toContain('aria-label="全部项目（12）"');
+    expect(collapsedLinkHtml).toContain('data-slot="app-shell-nav-count"');
+    expect(collapsedLinkHtml).toContain('>12<');
+    expect(collapsedLinkHtml).not.toMatch(/\stitle="/);
+
+    // Inspect the TooltipContent slot in source to confirm collapsed tooltips display label + count pill
+    const source = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../patterns/app-shell.tsx'),
+      'utf8'
+    );
+    expect(source).toContain('data-slot="app-shell-nav-tooltip-count"');
+    expect(source).toContain('<TooltipContent side="right"');
+  });
+
+  it('renders clear visual group separators when AppShellNavGroup is collapsed', () => {
+    const html = renderWithProviders(
+      <>
+        <AppShellNavGroup label="常用位置" collapsed first>
+          <AppShellNavItem icon={<span />} label="最近使用" collapsed onClick={() => {}} />
+        </AppShellNavGroup>
+        <AppShellNavGroup label="企业空间" collapsed>
+          <AppShellNavItem icon={<span />} label="项目资料" collapsed onClick={() => {}} />
+        </AppShellNavGroup>
+      </>
+    );
+
+    expect(html).toContain('data-slot="app-shell-nav-group"');
+    expect(html).toContain('data-collapsed="true"');
+    expect(html).toContain('role="separator"');
+    expect(html).toContain('data-slot="app-shell-nav-separator"');
+    // Only the second group renders a separator; the first group does not
+    expect(html.match(/data-slot="app-shell-nav-separator"/g)?.length).toBe(1);
+  });
+});
+
+describe('Legacy packages/system-ui/src/app/* ScrollArea & deprecation hygiene', () => {
+  it('uses shared ScrollArea instead of bare overflow-auto in retained legacy app layouts', () => {
+    const layoutHtml = renderToStaticMarkup(
+      <AppLayout
+        navigator={
+          <Navigator>
+            <div>nav</div>
+          </Navigator>
+        }
+        inspector={
+          <Inspector title="属性">
+            <div>props</div>
+          </Inspector>
+        }
+      >
+        <div>canvas</div>
+      </AppLayout>
+    );
+    expect(layoutHtml).toContain('data-scroll-area=""');
+    expect(layoutHtml).not.toMatch(/\boverflow(?:-[xy])?-auto\b/);
+
+    const studioHtml = renderToStaticMarkup(
+      <StudioLayout>
+        <div>studio canvas</div>
+      </StudioLayout>
+    );
+    expect(studioHtml).toContain('data-scroll-area=""');
+    expect(studioHtml).not.toMatch(/\boverflow(?:-[xy])?-auto\b/);
+
+    for (const rel of [
+      '../app/layout/AppLayout.tsx',
+      '../app/layout/StudioLayout.tsx',
+      '../app/inspector/Inspector.tsx',
+      '../app/navigator/Navigator.tsx',
+      '../app/quick-look/QuickLook.tsx',
+    ]) {
+      const src = fs.readFileSync(path.resolve(import.meta.dirname, rel), 'utf8');
+      expect(src).toContain('@deprecated');
+      expect(src).toContain('<ScrollArea');
+      expect(src).not.toMatch(/\boverflow(?:-[xy])?-(?:auto|scroll)\b/);
+    }
+  });
+});

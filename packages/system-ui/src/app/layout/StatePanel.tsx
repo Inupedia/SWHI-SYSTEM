@@ -33,6 +33,10 @@ const DEFAULTS: Record<AppViewState, { title: string; description: string }> = {
   },
 };
 
+/**
+ * @deprecated Prefer `EmptyState` / `Empty` (`<Empty fill>`) from `@swhi/system-ui` inside `AppShell`.
+ * Retained for App Factory templates and legacy layout compatibility.
+ */
 export const StatePanel: React.FC<StatePanelProps> = ({
   state,
   title,

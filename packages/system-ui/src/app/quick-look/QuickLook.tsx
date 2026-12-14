@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '../../ui/dialog';
+import { ScrollArea } from '../../ui/scroll-area';
 
 export interface QuickLookProps {
   open: boolean;
@@ -18,6 +19,9 @@ export interface QuickLookProps {
 }
 
 /**
+ * @deprecated Prefer `Dialog` with `ScrollArea` inside `AppShell`.
+ * Retained for App Factory templates and legacy preview compatibility.
+ *
  * macOS Finder-style Spacebar QuickLook instant object preview dialog.
  */
 export const QuickLook: React.FC<QuickLookProps> = ({
@@ -52,7 +56,7 @@ export const QuickLook: React.FC<QuickLookProps> = ({
           <DialogDescription className="sr-only">{title}快览内容</DialogDescription>
         )}
 
-        <div className="mt-4 max-h-[60vh] overflow-y-auto">{children}</div>
+        <ScrollArea className="mt-4 max-h-[60vh]">{children}</ScrollArea>
 
         <div className="mt-5 flex items-center justify-between border-t border-border pt-3.5">
           <span className="text-caption text-muted-foreground">按 Space 或 Esc 关闭快览</span>
