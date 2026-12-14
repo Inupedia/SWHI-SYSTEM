@@ -8,16 +8,19 @@ import {
   TrendingUp,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import {
-  Empty,
-  MetricCard,
+  AppPage,
+  Button,
   PageHeader,
-  PageLayout,
-} from '@swhi/system-ui/patterns/patterns'
-import { WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+  PageToolbar,
+  ScrollableTabsContent,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import { Empty, MetricCard } from '@swhi/system-ui/patterns'
 import { useOperations } from '@/stores/operations'
 import { useProduction } from '@/stores/production'
 import type { RevenueAllocation } from '@/types/domain'
@@ -27,7 +30,7 @@ import { CommercialBasisTab } from './CommercialBasisTab'
 import { CommercialCostTab } from './CommercialCostTab'
 import { CommercialImprovementTab } from './CommercialImprovementTab'
 import { CommercialPortfolioTab } from './CommercialPortfolioTab'
-import { commercialWorkspaceLabels, money, type CommercialWorkspace } from './shared'
+import { money, type CommercialWorkspace } from './shared'
 
 export function Commercial() {
   const { projectId = '', stageId = '' } = useParams()
@@ -289,28 +292,31 @@ export function Commercial() {
 
   if (!production || !operations || !project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <Empty
           title="项目或阶段不可用"
           detail="请从有权项目的阶段空间重新进入产值成本分析。"
           action={
-            <Button asChild className="h-10">
+            <Button asChild>
               <Link to="/projects">返回全部项目</Link>
             </Button>
           }
         />
-      </PageLayout>
+      </AppPage>
     )
   }
 
   return (
-    <PageLayout>
-      <PageHeader title="产值成本与分析">
-        <Button type="button" variant="outline" size="sm" className="h-9" onClick={exportReport}>
-          <ArrowDownToLine size={14} />
-          导出当前分析
-        </Button>
-      </PageHeader>
+    <AppPage layout="viewport">
+      <PageHeader
+        title="产值成本与分析"
+        actions={
+          <Button type="button" variant="outline" onClick={exportReport}>
+            <ArrowDownToLine size={14} />
+            导出当前分析
+          </Button>
+        }
+      />
 
       <div className="shrink-0">
         <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
@@ -375,11 +381,10 @@ export function Commercial() {
         }}
         className="flex min-h-0 flex-1 flex-col gap-3"
       >
-        <WorkspaceToolbar
-          standalone
-          compactViewsLabel={commercialWorkspaceLabels[workspace]}
-          views={
-            <WorkspaceTabs aria-label="经营工作区">
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="经营工作区">
               {(
                 [
                   ['basis', '生产依据'],
@@ -389,11 +394,11 @@ export function Commercial() {
                   ['portfolio', '授权项目汇总'],
                 ] as const
               ).map(([value, label]) => (
-                <TabsTrigger key={value} value={value} className="h-8 px-3 text-control">
+                <TabsTrigger key={value} value={value} className="px-3">
                   {label}
                 </TabsTrigger>
               ))}
-            </WorkspaceTabs>
+            </TabsList>
           }
         />
 
@@ -518,6 +523,6 @@ export function Commercial() {
           </ScrollableTabsContent>
         </div>
       </Tabs>
-    </PageLayout>
+    </AppPage>
   )
 }

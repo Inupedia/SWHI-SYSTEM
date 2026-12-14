@@ -1,7 +1,6 @@
 import type { DragEvent } from 'react';
 import type { StorageLocation } from '@swhi/system-contracts';
-import { AppShellNavGroup, AppShellNavItem } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import { AppShellNavGroup, AppShellNavItem, ToneBadge } from '@swhi/system-ui';
 import {
   BookOpen,
   Briefcase,

@@ -12,7 +12,7 @@ import {
 } from '@swhi/system-ui/motion';
 import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
 import { selectGrantedApps } from '@swhi/system-core';
-import { AppIcon, Button, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
+import { AppIcon, Button, GlassSearchField, resolveSurfaceOpener } from '@swhi/system-ui';
 import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -376,7 +376,7 @@ export const LaunchpadOverlay: React.FC = () => {
               transition={pickTransition(reduceMotion, { duration: 0.3, ease: EASE_APPLE })}
               className="mx-auto w-full max-w-sm shrink-0"
             >
-              <SearchField
+              <GlassSearchField
                 ref={inputRef}
                 value={query}
                 onChange={(v) => {

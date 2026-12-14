@@ -1,10 +1,3 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import {
-  onTableViewportKeyDown,
-  WorkspaceChoice,
-  WorkspaceSearch,
-  WorkspaceSplit,
-} from '@swhi/system-ui/patterns/workspace'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -22,35 +15,46 @@ import {
   X,
 } from '@swhi/system-ui/icons'
 import {
+  AppPage,
+  Button,
+  DatePicker,
+  IconButton,
+  Input,
+  Label,
+  PageHeader,
+  Panel,
+  ScrollArea,
+  SearchInput,
+  SelectControl,
+  Textarea,
+  ToneBadge,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
   BackLink,
   Empty,
+  FormField,
   KeyValue,
-  PageHeader,
-  PageLayout,
-  Panel,
   SectionHeading,
-  SelectControl,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
+  WorkspaceChoice,
+  WorkspaceSplit,
+  onTableViewportKeyDown,
+  useConfirm,
+} from '@swhi/system-ui/patterns'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { dateText } from '@/app/utils'
 import { useDispatch } from '@/stores/dispatch'
 import { usePlanning } from '@/stores/planning'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { useProduction } from '@/stores/production'
 import type { Assignment, PlanNode, Role, Task } from '@/types/domain'
 import type { AssignmentInput, TaskDraftInput } from '@/services/dispatch'
 import { hasCurrentQualification } from '@/services/team'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Label } from '@swhi/system-ui/ui/label'
 
 const taskRoles: Role[] = ['设计主办', '校核主办', '审查主办']
 const appointmentRole: Partial<Record<Role, string>> = {
@@ -409,9 +413,10 @@ export function TaskDispatch() {
 
   if (!project || !stage || !publishedPlan || !selectedPackage || !dispatchData) {
     return (
-      <PageLayout>
-        <Panel className="p-4">
+      <AppPage layout="viewport">
+        <Panel className="flex flex-1 flex-col p-4">
           <Empty
+            fill
             title="暂无可拆分的批准工作包"
             detail="请先完成项目团队任命，并在策划计划中发布含专业工作包的批准版本。"
             action={
@@ -419,12 +424,13 @@ export function TaskDispatch() {
             }
           />
         </Panel>
-      </PageLayout>
+      </AppPage>
     )
   }
 
   return (
-    <PageLayout stackBelow="xl">
+    <ScrollArea className="h-full" contentClassName="min-h-full xl:h-full">
+    <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
       <PageHeader
         title="任务分解与派工"
         description="由已发布基线驱动拆解与派工，实际投入按岗位分别填写，不自动平均分配。"
@@ -443,9 +449,11 @@ export function TaskDispatch() {
           icon={<ListTree />}
           ariaLabel="批准专业工作包"
           toolbar={
-            <WorkspaceSearch
+            <SearchInput
               id="dispatch-search"
-              label="搜索工作包"
+              size="sm"
+              aria-label="搜索工作包"
+              shortcut="/"
               placeholder="搜索工作包名称或专业"
               value={search}
               onChange={setSearch}
@@ -528,7 +536,6 @@ export function TaskDispatch() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-9"
                       type="button"
                       disabled={!canManage || busy}
                       onClick={() => startNew()}
@@ -539,7 +546,6 @@ export function TaskDispatch() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-9"
                       type="button"
                       disabled={!canManage || busy || !submittableLeafCount || !canSubmitReview}
                       onClick={sendToReview}
@@ -550,7 +556,6 @@ export function TaskDispatch() {
                     {canDispatch && (
                       <Button
                         size="sm"
-                        className="h-9"
                         type="button"
                         disabled={busy}
                         onClick={dispatch}
@@ -793,16 +798,16 @@ export function TaskDispatch() {
                     <h3 className="truncate text-supporting font-semibold text-foreground">
                       {selectedTask ? '编辑任务草稿' : parentTaskId ? '新增子任务' : '新增专业任务'}
                     </h3>
-                    <Button
+                    <IconButton
                       variant="ghost"
-                      size="icon"
-                      className="size-7 text-muted-foreground"
+                      size="xs"
+                      className="text-muted-foreground"
                       type="button"
                       aria-label="取消编辑"
                       onClick={() => setEditing(false)}
                     >
                       <X size={15} />
-                    </Button>
+                    </IconButton>
                   </>
                 ) : selectedTask ? (
                   <>
@@ -831,7 +836,6 @@ export function TaskDispatch() {
                     <FormField label="任务名称" htmlFor="task-title" required>
                       <Input
                         id="task-title"
-                        className="h-10 text-control"
                         maxLength={200}
                         required
                         value={form.title}
@@ -892,7 +896,6 @@ export function TaskDispatch() {
                       <FormField label="拟开始日期" htmlFor="task-planned-start">
                         <DatePicker
                           id="task-planned-start"
-                          className="h-10 text-control"
                           min={selectedPackage.startDate}
                           max={selectedPackage.endDate}
                           value={form.plannedStart}
@@ -902,7 +905,6 @@ export function TaskDispatch() {
                       <FormField label="拟结束日期" htmlFor="task-planned-end">
                         <DatePicker
                           id="task-planned-end"
-                          className="h-10 text-control"
                           min={form.plannedStart || selectedPackage.startDate}
                           max={selectedPackage.endDate}
                           value={form.plannedEnd}
@@ -929,8 +931,8 @@ export function TaskDispatch() {
                           </div>
                           <Button
                             variant="ghost"
-                            size="sm"
-                            className="h-8 shrink-0 text-primary hover:bg-accent hover:text-accent-foreground"
+                            size="xs"
+                            className="shrink-0 text-primary hover:bg-accent hover:text-accent-foreground"
                             type="button"
                             onClick={addCollaborator}
                           >
@@ -982,10 +984,10 @@ export function TaskDispatch() {
                                     )}
                                   </div>
                                   {!assignment.isPrimary && (
-                                    <Button
+                                    <IconButton
                                       variant="ghost"
-                                      size="icon"
-                                      className="size-8 text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                                      size="xs"
+                                      className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
                                       type="button"
                                       aria-label="移除协作人"
                                       onClick={() =>
@@ -995,7 +997,7 @@ export function TaskDispatch() {
                                       }
                                     >
                                       <Trash2 size={15} />
-                                    </Button>
+                                    </IconButton>
                                   )}
                                 </div>
 
@@ -1021,7 +1023,7 @@ export function TaskDispatch() {
                                     </Label>
                                     <Input
                                       id={`assignment-days-${index}`}
-                                      className="h-10 tabular text-control"
+                                      className="tabular"
                                       type="number"
                                       min="0.01"
                                       step="0.01"
@@ -1054,7 +1056,7 @@ export function TaskDispatch() {
                       </strong>{' '}
                       工日
                     </span>
-                    <Button size="sm" className="h-9" type="submit" disabled={busy || !canManage}>
+                    <Button size="sm" type="submit" disabled={busy || !canManage}>
                       <Save size={14} />
                       保存草稿
                     </Button>
@@ -1162,7 +1164,6 @@ export function TaskDispatch() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-9"
                           type="button"
                           onClick={editSelected}
                         >
@@ -1173,7 +1174,6 @@ export function TaskDispatch() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-9"
                         type="button"
                         onClick={() => {
                           setSelectedTaskId('')
@@ -1189,7 +1189,7 @@ export function TaskDispatch() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-9 border-danger/30 text-danger hover:bg-danger-soft hover:text-danger"
+                        className="border-danger/30 text-danger hover:bg-danger-soft hover:text-danger"
                         type="button"
                         onClick={() => void removeTask()}
                       >
@@ -1213,7 +1213,6 @@ export function TaskDispatch() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-9"
                     type="button"
                     disabled={!canManage}
                     onClick={() => startNew()}
@@ -1239,6 +1238,7 @@ export function TaskDispatch() {
           </footer>
         </Panel>
       </WorkspaceSplit>
-    </PageLayout>
+    </AppPage>
+    </ScrollArea>
   )
 }

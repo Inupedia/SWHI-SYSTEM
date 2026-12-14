@@ -6,7 +6,7 @@ import { Gantt } from '@swhi/system-ui/reui/gantt/gantt'
 import { GanttDatePicker, GanttNav, GanttToolbar } from '@swhi/system-ui/reui/gantt/gantt-nav'
 import { GanttView } from '@swhi/system-ui/reui/gantt/gantt-view'
 import type { GanttResource } from '@swhi/system-ui/reui/gantt/gantt-types'
-import { Empty } from '@swhi/system-ui/patterns/patterns'
+import { Empty } from '@swhi/system-ui/patterns'
 import type { PlanNode } from '@/types/domain'
 import { aggregateProgress, wbsContext } from './wbs'
 import {

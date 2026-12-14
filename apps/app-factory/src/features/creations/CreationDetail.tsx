@@ -8,11 +8,13 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AppPage,
   Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  ContentSurface,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -21,12 +23,14 @@ import {
   DialogTitle,
   Input,
   Label,
+  PageHeader,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
   Spinner,
+  ToolbarGroup,
   notify,
 } from '@swhi/system-ui';
 import {
@@ -178,94 +182,78 @@ export function CreationDetail({
     }
   };
 
-  return (
-    <article className="@container mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-8">
-      {/* Mission Control Header */}
-      <Card className="border-border shadow-soft">
-        <CardContent className="space-y-3 p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-start gap-3.5">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-accent text-primary">
-                <Blocks className="size-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1
-                    data-view-heading
-                    tabIndex={-1}
-                    className="min-w-0 break-words text-page-title font-semibold focus:outline-none"
-                  >
-                    {creation.title}
-                  </h1>
-                  <StatusPill
-                    tone={status.tone}
-                    testId="creation-status"
-                    dataStatus={job?.status ?? creation.activeJob?.status ?? creation.latestJob?.status ?? creation.state}
-                    dataJobId={job?.id ?? creation.activeJob?.id ?? creation.latestJob?.id}
-                  >
-                    {status.label}
-                  </StatusPill>
-                </div>
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-supporting text-muted-foreground">
-                  <span className="font-mono">{creation.appId}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{creation.versionCount} 个版本</span>
-                  {creation.installedVersion && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>线上 v{creation.installedVersion}</span>
-                    </>
-                  )}
-                  <span aria-hidden="true">·</span>
-                  <span>创建于 {formatDateTime(creation.createdAt)}</span>
-                </p>
-              </div>
-            </div>
+  const headerMetaText = [
+    creation.appId,
+    `${creation.versionCount} 个版本`,
+    creation.installedVersion ? `线上 v${creation.installedVersion}` : null,
+    `创建于 ${formatDateTime(creation.createdAt)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-                刷新
-              </Button>
+  return (
+    <AppPage layout="scroll" width="contained" className="@container gap-5">
+      <PageHeader
+        leading={
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-accent text-primary">
+            <Blocks className="size-5" aria-hidden="true" />
+          </div>
+        }
+        title={creation.title}
+        description={headerMetaText}
+        meta={
+          <StatusPill
+            tone={status.tone}
+            testId="creation-status"
+            dataStatus={job?.status ?? creation.activeJob?.status ?? creation.latestJob?.status ?? creation.state}
+            dataJobId={job?.id ?? creation.activeJob?.id ?? creation.latestJob?.id}
+          >
+            {status.label}
+          </StatusPill>
+        }
+        actions={
+          <ToolbarGroup aria-label="应用操作">
+            <Button type="button" variant="outline" onClick={onRefresh}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              刷新
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRenameDraft(creation.title);
+                setRenameError(null);
+                setRenameOpen(true);
+              }}
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              重命名
+            </Button>
+            {canDelete && (
               <Button
                 type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setRenameDraft(creation.title);
-                  setRenameError(null);
-                  setRenameOpen(true);
-                }}
+                variant="ghost"
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => setDeleteOpen(true)}
               >
-                <Pencil className="size-3.5" aria-hidden="true" />
-                重命名
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                删除
               </Button>
-              {canDelete && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground hover:text-destructive"
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                  删除
-                </Button>
-              )}
-            </div>
-          </div>
+            )}
+          </ToolbarGroup>
+        }
+      />
 
-          {pollError && (
-            <p role="status" className="text-supporting text-warning">
-              实时状态同步暂时中断，正在自动重连…
-            </p>
-          )}
-          {error && <ErrorNotice title="无法刷新应用详情" error={error} onRetry={onRefresh} />}
-        </CardContent>
-      </Card>
+      <ContentSurface variant="plain" className="gap-5">
+        {pollError && (
+          <p role="status" className="text-supporting text-warning">
+            实时状态同步暂时中断，正在自动重连…
+          </p>
+        )}
+        {error && <ErrorNotice title="无法刷新应用详情" error={error} onRetry={onRefresh} />}
 
-      {/* Studio 2-Column Workspace */}
-      <div className="grid min-w-0 gap-5 @4xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,25rem)]">
+        {/* Studio 2-Column Workspace */}
+        <div className="grid min-w-0 gap-5 @4xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,25rem)]">
         <div className="min-w-0 space-y-5">
           {job && (
             <JobTimeline
@@ -358,7 +346,7 @@ export function CreationDetail({
                       onValueChange={onRefineBaseVersionChange}
                       disabled={active || refining}
                     >
-                      <SelectTrigger id="refine-base-version" aria-label="修改基于版本" className="w-56">
+                      <SelectTrigger id="refine-base-version" size="sm" aria-label="修改基于版本" className="w-56">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -383,7 +371,7 @@ export function CreationDetail({
                         variant="outline"
                         size="xs"
                         disabled={refining}
-                        className="h-auto rounded-full px-2.5 py-1 text-caption font-normal text-muted-foreground hover:text-foreground"
+                        className="rounded-full text-caption font-normal text-muted-foreground hover:text-foreground"
                         onClick={() => {
                           const next = refineFeedback.trim()
                             ? `${refineFeedback.trim()}\n${suggestion}`
@@ -427,7 +415,8 @@ export function CreationDetail({
             onRefresh={onRefresh}
           />
         </aside>
-      </div>
+        </div>
+      </ContentSurface>
 
       {/* Rename Dialog */}
       <Dialog open={renameOpen} onOpenChange={(open) => !renaming && setRenameOpen(open)}>
@@ -481,6 +470,6 @@ export function CreationDetail({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </article>
+    </AppPage>
   );
 }

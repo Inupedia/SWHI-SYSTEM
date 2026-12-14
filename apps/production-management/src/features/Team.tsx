@@ -1,45 +1,16 @@
-import {
-  RowActions,
-  TableViewport,
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Plus, UserMinus, UserPlus, UserRoundCheck, Users, X } from '@swhi/system-ui/icons'
 import {
-  BackLink,
-  Empty,
-  Failure,
-  Loading,
-  PageCanvas,
-  PageHeader,
-  PageLayout,
-  Panel,
-  SectionHeading,
-  Select,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { useProduction } from '@/stores/production'
-import { useProjectSetup } from '@/stores/project-setup'
-import { canManageProject, canManageStageTeam } from '@/services/production'
-import { TEAM_ROLES, type TeamAppointmentInput } from '@/services/team'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import type { TeamRole } from '@/types/domain'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
-import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
-import { DropdownMenuItem } from '@swhi/system-ui/ui/dropdown-menu'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Input } from '@swhi/system-ui/ui/input'
-import {
+  Alert,
+  AlertDescription,
+  AppPage,
+  Avatar,
+  AvatarFallback,
+  Button,
+  Checkbox,
+  ControlSizeProvider,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -47,8 +18,13 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@swhi/system-ui/ui/dialog'
-import {
+  DropdownMenuItem,
+  IconButton,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  SearchInput,
   Table,
   TableBody,
   TableCaption,
@@ -56,7 +32,34 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
+  ToneBadge,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  BackLink,
+  Empty,
+  Failure,
+  FormField,
+  Loading,
+  PageCanvas,
+  RowActions,
+  SectionHeading,
+  Select,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
+  Status,
+  TableViewport,
+  WorkspaceSplit,
+  useConfirm,
+} from '@swhi/system-ui/patterns'
+import { useProduction } from '@/stores/production'
+import { useProjectSetup } from '@/stores/project-setup'
+import { canManageProject, canManageStageTeam } from '@/services/production'
+import { TEAM_ROLES, type TeamAppointmentInput } from '@/services/team'
+import type { TeamRole } from '@/types/domain'
 
 interface CandidateDraft {
   key: string
@@ -201,38 +204,39 @@ export function Team() {
 
   if (!production || (loading && !data)) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Loading />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (error && !data) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Failure error={error} retry={() => void load()} />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (!project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Empty
+            fill
             title="项目或阶段不可用"
             detail="请从有权限的项目空间重新进入项目团队。"
             action={<BackLink to="/projects" label="返回全部项目" />}
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="项目团队"
         meta={
@@ -241,85 +245,88 @@ export function Team() {
             <ToneBadge tone="neutral">{appointments.filter((item) => item.active).length} 项有效任命</ToneBadge>
           </>
         }
-      >
-        {canConfigureDisciplines ? (
-          <Dialog
-            open={disciplinesDialogOpen}
-            onOpenChange={(open) => {
-              if (open) setSelectedParticipatingIds(configuredDisciplineIds)
-              setDisciplinesDialogOpen(open)
-            }}
-          >
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 gap-1.5" type="button">
-                <Users size={14} />
-                配置参与专业
-              </Button>
-            </DialogTrigger>
-            <DialogContent
-              className="sm:max-w-lg"
-              footer={
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    disabled={busy || !selectedParticipatingIds.length}
-                    onClick={async () => {
-                      setBusy(true)
-                      try {
-                        await updateParticipatingDisciplines(projectId, stageId, selectedParticipatingIds)
-                        setDisciplinesDialogOpen(false)
-                        notify.success(`已更新本项目参与专业（共 ${selectedParticipatingIds.length} 个）`)
-                      } catch (caught) {
-                        notify.error(messageOf(caught, '参与专业配置失败，请重试。'))
-                      } finally {
-                        setBusy(false)
-                      }
-                    }}
-                  >
-                    保存参与专业
-                  </Button>
-                </DialogFooter>
-              }
+        actions={
+          canConfigureDisciplines ? (
+            <Dialog
+              open={disciplinesDialogOpen}
+              onOpenChange={(open) => {
+                if (open) setSelectedParticipatingIds(configuredDisciplineIds)
+                setDisciplinesDialogOpen(open)
+              }}
             >
-              <DialogHeader>
-                <DialogTitle>配置本项目参与专业</DialogTitle>
-                <DialogDescription>由项目设总勾选参与本项目策划与设计的专业；项目策划只能从已配置参与专业中选择。</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {allDisciplines.map((item) => {
-                  const checked = selectedParticipatingIds.includes(item.id)
-                  const lead = appointments.find((a) => a.disciplineId === item.id && a.role === '专业负责人' && a.active)
-                  const leadName = lead ? people.find((p) => p.id === lead.personId)?.name : undefined
-                  return (
-                    <label
-                      key={item.id}
-                      className={cn(
-                        'flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 transition-colors',
-                        checked ? 'border-primary/40 bg-accent/40' : 'border-border bg-card hover:bg-muted/30',
-                      )}
-                    >
-                      <span className="flex items-center gap-2 text-control font-medium text-foreground">
-                        <Checkbox
-                          checked={checked}
-                          onCheckedChange={(value) => {
-                            setSelectedParticipatingIds((current) =>
-                              value === true ? [...new Set([...current, item.id])] : current.filter((id) => id !== item.id),
-                            )
-                          }}
-                        />
-                        {item.name}
-                      </span>
-                      <span className="text-supporting text-muted-foreground">
-                        {leadName ? `负责人：${leadName}` : '待配负责人'}
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            </DialogContent>
-          </Dialog>
-        ) : null}
-      </PageHeader>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="gap-1.5" type="button">
+                  <Users size={14} />
+                  配置参与专业
+                </Button>
+              </DialogTrigger>
+              <ControlSizeProvider value="default">
+                <DialogContent
+                  className="sm:max-w-lg"
+                  footer={
+                    <DialogFooter>
+                      <Button
+                        type="button"
+                        disabled={busy || !selectedParticipatingIds.length}
+                        onClick={async () => {
+                          setBusy(true)
+                          try {
+                            await updateParticipatingDisciplines(projectId, stageId, selectedParticipatingIds)
+                            setDisciplinesDialogOpen(false)
+                            notify.success(`已更新本项目参与专业（共 ${selectedParticipatingIds.length} 个）`)
+                          } catch (caught) {
+                            notify.error(messageOf(caught, '参与专业配置失败，请重试。'))
+                          } finally {
+                            setBusy(false)
+                          }
+                        }}
+                      >
+                        保存参与专业
+                      </Button>
+                    </DialogFooter>
+                  }
+                >
+                  <DialogHeader>
+                    <DialogTitle>配置本项目参与专业</DialogTitle>
+                    <DialogDescription>由项目设总勾选参与本项目策划与设计的专业；项目策划只能从已配置参与专业中选择。</DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {allDisciplines.map((item) => {
+                      const checked = selectedParticipatingIds.includes(item.id)
+                      const lead = appointments.find((a) => a.disciplineId === item.id && a.role === '专业负责人' && a.active)
+                      const leadName = lead ? people.find((p) => p.id === lead.personId)?.name : undefined
+                      return (
+                        <label
+                          key={item.id}
+                          className={cn(
+                            'flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 transition-colors',
+                            checked ? 'border-primary/40 bg-accent/40' : 'border-border bg-card hover:bg-muted/30',
+                          )}
+                        >
+                          <span className="flex items-center gap-2 text-control font-medium text-foreground">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(value) => {
+                                setSelectedParticipatingIds((current) =>
+                                  value === true ? [...new Set([...current, item.id])] : current.filter((id) => id !== item.id),
+                                )
+                              }}
+                            />
+                            {item.name}
+                          </span>
+                          <span className="text-supporting text-muted-foreground">
+                            {leadName ? `负责人：${leadName}` : '待配负责人'}
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </DialogContent>
+              </ControlSizeProvider>
+            </Dialog>
+          ) : undefined
+        }
+      />
 
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-0.5 text-supporting">
         <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
@@ -330,20 +337,19 @@ export function Team() {
         <span className="text-muted-foreground">{leader?.department ?? '立项记录中的负责人'}</span>
       </div>
 
-
-        <WorkspaceToolbar
-          standalone
-          search={
-            <WorkspaceSearch
-              id="team-search"
-              label="搜索项目专业"
-              placeholder="专业名称"
-              value={search}
-              onChange={setSearch}
-            />
-          }
-        />
-
+      <PageToolbar
+        variant="standalone"
+        search={
+          <SearchInput
+            id="team-search"
+            aria-label="搜索项目专业"
+            shortcut="/"
+            placeholder="专业名称"
+            value={search}
+            onChange={setSearch}
+          />
+        }
+      />
 
       <WorkspaceSplit>
         <SelectionList
@@ -353,7 +359,7 @@ export function Team() {
           ariaLabel="选择参与专业"
           empty={
             visibleDisciplines.length ? undefined : (
-              <SelectionListEmpty title="没有匹配的专业" detail="调整搜索条件后再试。" action={<Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setSearch('')}>清除搜索</Button>} />
+              <SelectionListEmpty title="没有匹配的专业" detail="调整搜索条件后再试。" action={<Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>清除搜索</Button>} />
             )
           }
           footer="左侧仅展示本项目已配置的参与专业；每个专业维护一名有效负责人，变更自动留存交接历史。"
@@ -565,7 +571,7 @@ export function Team() {
                 }}
               >
                 <DialogTrigger asChild>
-                  <Button type="button" className="h-10 gap-2 px-4">
+                  <Button type="button" className="gap-2 px-4">
                     <UserPlus size={15} aria-hidden="true" />
                     配置本专业候选人
                   </Button>
@@ -596,9 +602,8 @@ export function Team() {
                       </p>
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="xs"
                         type="button"
-                        className="h-8"
                         onClick={() => setCandidateRows((rows) => [...rows, emptyCandidate()])}
                       >
                         <Plus size={14} />
@@ -616,30 +621,30 @@ export function Team() {
                               <span className="grid size-6 place-items-center rounded-md border border-border bg-card text-supporting font-semibold tabular text-muted-foreground">
                                 {index + 1}
                               </span>
-                              <Button
+                              <IconButton
                                 variant="ghost"
-                                size="icon"
+                                size="xs"
                                 type="button"
-                                className="size-7 text-muted-foreground"
+                                className="text-muted-foreground"
                                 aria-label={`移除第 ${index + 1} 行`}
                                 title="移除本行"
                                 disabled={candidateRows.length === 1}
                                 onClick={() => removeCandidate(row.key)}
                               >
                                 <X size={15} />
-                              </Button>
+                              </IconButton>
                             </div>
                             <div className="grid gap-3 sm:grid-cols-2">
                               <Select
                                 label="岗位"
-                                size="standard"
+                                width="standard"
                                 value={row.role}
                                 onChange={(value) => updateCandidate(row.key, { role: value as TeamRole, qualificationId: '' })}
                                 options={TEAM_ROLES.map((value) => ({ value, label: value }))}
                               />
                               <Select
                                 label="人员"
-                                size="wide"
+                                width="wide"
                                 value={row.personId}
                                 onChange={(value) => updateCandidate(row.key, { personId: value, qualificationId: '' })}
                                 options={[
@@ -650,7 +655,7 @@ export function Team() {
                               {needsQualification ? (
                                 <Select
                                   label="有效资格依据"
-                                  size="wide"
+                                  width="wide"
                                   value={row.qualificationId}
                                   onChange={(value) => updateCandidate(row.key, { qualificationId: value })}
                                   disabled={!row.personId || !availableQualifications.length}
@@ -685,7 +690,6 @@ export function Team() {
                                   value={row.responsibility}
                                   onChange={(event) => updateCandidate(row.key, { responsibility: event.target.value })}
                                   placeholder="选填，例如：水工专业成果设计"
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <FormField
@@ -699,7 +703,6 @@ export function Team() {
                                   value={row.commitmentNote}
                                   onChange={(event) => updateCandidate(row.key, { commitmentNote: event.target.value })}
                                   placeholder="按适用制度填写"
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                             </div>
@@ -734,6 +737,6 @@ export function Team() {
 
         </Panel>
       </WorkspaceSplit>
-    </PageLayout>
+    </AppPage>
   )
 }

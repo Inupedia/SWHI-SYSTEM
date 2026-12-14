@@ -1,13 +1,3 @@
-import {
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceTabs,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -23,34 +13,53 @@ import {
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
-  DetailPlaceholder,
-  Empty,
+  AppPage,
+  Button,
+  Checkbox,
+  DatePicker,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
   PageHeader,
-  PageLayout,
+  PageToolbar,
   Panel,
-  SectionHeading,
+  ScrollArea,
+  ScrollableTabsContent,
+  SearchInput,
   SegmentedControl,
   SelectControl,
-  Status,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Textarea,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  DetailPlaceholder,
+  Empty,
+  FormField,
+  SectionHeading,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
+  Status,
+  WorkspaceSplit,
+  useConfirm,
+} from '@swhi/system-ui/patterns'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { DeliverableWorkPackagesPanel } from './delivery/DeliverableWorkPackagesPanel'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { useS8 } from '@/stores/s8'
 import { canAccessProjectStage } from '@/services/production'
 import { useProduction } from '@/stores/production'
 import { exportCsvFile } from '@/app/utils'
 import type { CloseoutCheck, DeliveryBatch, Role } from '@/types/domain'
-import { cn } from '@swhi/system-ui/lib/cn'
 
 const signatureRoles: Role[] = ['设计主办', '校核主办', '审查主办']
 const formatTime = (value: string) => value.slice(0, 16).replace('T', ' ')
@@ -225,55 +234,58 @@ export function DeliveryCloseout() {
     notify.info('已导出交付归档清单 CSV。')
   }
   if (!production || !data || !project || !stage) return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <Panel>
         <div className="p-4">
           <Empty title="项目阶段不可用" detail="请从有权项目的阶段空间重新打开成果交付与收尾工作区。" />
         </div>
       </Panel>
-    </PageLayout>
+    </AppPage>
   )
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="成果交付与项目收尾"
-      >
-        {isLead && completedTasks.length > 0 ? (
-          <Button size="sm" className="h-9" type="button" onClick={() => setComposerOpen(true)}>
-            <Plus size={14} aria-hidden="true" />
-            编制交付清单
-          </Button>
-        ) : null}
-        <Button variant="outline" size="sm" className="h-9" type="button" onClick={exportDelivery}>
-          <ArrowDownToLine size={14} aria-hidden="true" />
-          导出清单
-        </Button>
-      </PageHeader>
+        actions={
+          <>
+            {isLead && completedTasks.length > 0 ? (
+              <Button type="button" onClick={() => setComposerOpen(true)}>
+                <Plus size={14} aria-hidden="true" />
+                编制交付清单
+              </Button>
+            ) : null}
+            <Button variant="outline" type="button" onClick={exportDelivery}>
+              <ArrowDownToLine size={14} aria-hidden="true" />
+              导出清单
+            </Button>
+          </>
+        }
+      />
 
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-3">
-        <WorkspaceToolbar
-          standalone
-          compactViewsLabel={closeoutTabs.find(([id]) => id === tab)?.[1]}
-          views={
-            <WorkspaceTabs aria-label="交付和收尾模块">
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="交付和收尾模块">
               {closeoutTabs.map(([id, label]) => (
-                <TabsTrigger key={id} value={id} className="h-8 px-3 text-control">
+                <TabsTrigger key={id} value={id} className="px-3">
                   {label}
                 </TabsTrigger>
               ))}
-            </WorkspaceTabs>
+            </TabsList>
           }
           search={
-            tab === 'delivery' && (
-              <WorkspaceSearch
+            tab === 'delivery' ? (
+              <SearchInput
                 id="delivery-batch-search"
-                label="搜索交付批次"
+                aria-label="搜索交付批次"
                 placeholder="批次、产品或接收单位"
                 value={search}
-                onChange={setSearch}
+                onValueChange={setSearch}
+                className="w-full sm:w-64"
               />
-            )
+            ) : undefined
           }
         />
 
@@ -343,7 +355,6 @@ export function DeliveryCloseout() {
                                 value={rule.code}
                                 onChange={(event) => setRules((current) => ({ ...current, [task.id]: { ...rule, code: event.target.value } }))}
                                 placeholder="项目产品编码"
-                                className="h-10 text-control"
                               />
                             </FormField>
                             <fieldset className="min-w-0">
@@ -492,12 +503,13 @@ export function DeliveryCloseout() {
                                     >
                                       <Input
                                         aria-label={`${role}签署证据文件名`}
+                                        size="xs"
                                         value={fileByKey[key] ?? ''}
                                         onChange={(event) => setFileByKey((current) => ({ ...current, [key]: event.target.value }))}
                                         placeholder="证据文件名 / 受控引用"
-                                        className="h-8 text-control sm:w-[180px]"
+                                        className="sm:w-[180px]"
                                       />
-                                      <Button variant="outline" size="sm" className="h-8" type="submit">
+                                      <Button variant="outline" size="xs" type="submit">
                                         登记证据
                                       </Button>
                                     </form>
@@ -522,7 +534,6 @@ export function DeliveryCloseout() {
                                   id={`delivery-quality-evidence-${item.id}`}
                                   value={qualityById[item.id]?.evidence ?? ''}
                                   onChange={(event) => setQualityById((current) => ({ ...current, [item.id]: { result: current[item.id]?.result ?? '质量通过', evidence: event.target.value, note: current[item.id]?.note ?? '' } }))}
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <FormField label="核对意见" htmlFor={`delivery-quality-note-${item.id}`}>
@@ -530,13 +541,10 @@ export function DeliveryCloseout() {
                                   id={`delivery-quality-note-${item.id}`}
                                   value={qualityById[item.id]?.note ?? ''}
                                   onChange={(event) => setQualityById((current) => ({ ...current, [item.id]: { result: current[item.id]?.result ?? '质量通过', evidence: current[item.id]?.evidence ?? '', note: event.target.value } }))}
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <Button
                                 variant="outline"
-                                size="sm"
-                                className="h-10"
                                 type="button"
                                 onClick={() => run(() => actions.recordProductQuality(selectedBatch.id, item.id, actorId, qualityById[item.id]?.result ?? '质量通过', qualityById[item.id]?.evidence ?? '', qualityById[item.id]?.note ?? ''), '产品质量核对结果及凭据已记录。')}
                               >
@@ -558,7 +566,6 @@ export function DeliveryCloseout() {
                             id="delivery-recipient-unit"
                             value={recipient.unit}
                             onChange={(event) => patchRecipient({ recipientUnit: event.target.value })}
-                            className="h-10 text-control"
                           />
                         </FormField>
                         <FormField label="接收人员身份">
@@ -575,7 +582,6 @@ export function DeliveryCloseout() {
                             value={recipient.person}
                             onChange={(event) => patchRecipient({ recipientPerson: event.target.value })}
                             placeholder="收件岗位 / 联系人"
-                            className="h-10 text-control"
                           />
                         </FormField>
                         <FormField label="交接方式">
@@ -615,7 +621,6 @@ export function DeliveryCloseout() {
                             id="delivery-receipt-date"
                             value={receipt.receiptDate}
                             onChange={(nextDate) => patchReceipt(selectedBatch.id, { receiptDate: nextDate })}
-                            className="h-10 text-control"
                           />
                         </FormField>
                         <FormField label="回执文件 / 编号" htmlFor="delivery-receipt-evidence">
@@ -623,7 +628,6 @@ export function DeliveryCloseout() {
                             id="delivery-receipt-evidence"
                             value={receipt.evidenceName}
                             onChange={(event) => patchReceipt(selectedBatch.id, { evidenceName: event.target.value })}
-                            className="h-10 text-control"
                           />
                         </FormField>
                         <FormField label="接收意见 / 退回缺项" htmlFor="delivery-receipt-note" className="sm:col-span-2">
@@ -783,7 +787,6 @@ export function DeliveryCloseout() {
                             id={`archive-no-${archive.id}`}
                             value={archiveInputs[archive.id]?.archiveNo ?? ''}
                             onChange={(event) => patchArchive(archive.id, { archiveNo: event.target.value })}
-                            className="h-10 text-control"
                           />
                         </FormField>
                         <FormField label="档案接收回执" htmlFor={`archive-evidence-${archive.id}`}>
@@ -791,7 +794,6 @@ export function DeliveryCloseout() {
                             id={`archive-evidence-${archive.id}`}
                             value={archiveInputs[archive.id]?.evidenceName ?? ''}
                             onChange={(event) => patchArchive(archive.id, { evidenceName: event.target.value })}
-                            className="h-10 text-control"
                           />
                         </FormField>
                         <FormField label="核对意见 / 缺项说明" htmlFor={`archive-note-${archive.id}`}>
@@ -799,7 +801,6 @@ export function DeliveryCloseout() {
                             id={`archive-note-${archive.id}`}
                             value={archiveInputs[archive.id]?.note ?? ''}
                             onChange={(event) => patchArchive(archive.id, { note: event.target.value })}
-                            className="h-10 text-control"
                           />
                         </FormField>
                       </div>
@@ -835,14 +836,14 @@ export function DeliveryCloseout() {
               </div>
               <div className="space-y-3 p-4">
                 <SegmentedControl
-                  label="关闭范围"
+                  ariaLabel="关闭范围"
+                  size="sm"
                   value={scope}
-                  onChange={setScope}
+                  onValueChange={setScope}
                   options={[
-                    ['阶段', '当前阶段', Layers],
-                    ['工程', '整个工程', Building2],
+                    { value: '阶段', label: '当前阶段', icon: <Layers size={14} aria-hidden="true" /> },
+                    { value: '工程', label: '整个工程', icon: <Building2 size={14} aria-hidden="true" /> },
                   ]}
-                  layoutId="closeout-scope-indicator"
                 />
                 {scope === '阶段' && stage.status === '已关闭' ? (
                   <p className="rounded-lg border border-warning/20 bg-warning-soft px-3 py-2 text-supporting leading-relaxed text-warning">
@@ -876,7 +877,7 @@ export function DeliveryCloseout() {
                           尾款和保证金默认不阻断关闭；仅按合同明确要求由配置列为阻断。
                         </p>
                       </div>
-                      <Button variant="outline" size="sm" className="h-8" type="submit">
+                      <Button variant="outline" size="xs" type="submit">
                         <Plus size={13} aria-hidden="true" />
                         添加遗留事项
                       </Button>
@@ -891,7 +892,6 @@ export function DeliveryCloseout() {
                         id={`closeout-followup-title-${index}`}
                         value={item.title}
                         onChange={(event) => setFollowups((current) => current.map((row, i) => i === index ? { ...row, title: event.target.value } : row))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                     <FormField label="责任人">
@@ -907,7 +907,6 @@ export function DeliveryCloseout() {
                         id={`closeout-followup-due-${index}`}
                         value={item.dueDate}
                         onChange={(nextDate) => setFollowups((current) => current.map((row, i) => i === index ? { ...row, dueDate: nextDate } : row))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                   </div>
@@ -972,17 +971,17 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="关闭审批意见"
+                          size="sm"
                           value={fileByKey[`close:${record.id}`] ?? ''}
                           onChange={(event) => setFileByKey((current) => ({ ...current, [`close:${record.id}`]: event.target.value }))}
                           placeholder="关闭审批意见"
-                          className="h-9 min-w-[160px] flex-1 text-control"
+                          className="min-w-[160px] flex-1"
                         />
-                        <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => run(() => actions.decideClose(record.id, actorId, '退回', fileByKey[`close:${record.id}`] ?? ''), '关闭申请已退回补充。')}>
+                        <Button variant="outline" size="sm" type="button" onClick={() => run(() => actions.decideClose(record.id, actorId, '退回', fileByKey[`close:${record.id}`] ?? ''), '关闭申请已退回补充。')}>
                           退回
                         </Button>
                         <Button
                           size="sm"
-                          className="h-9"
                           type="button"
                           onClick={() => {
                             void confirm({
@@ -1007,15 +1006,16 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="重开审批意见"
+                          size="sm"
                           value={fileByKey[`reopen:${record.id}`] ?? ''}
                           onChange={(event) => setFileByKey((current) => ({ ...current, [`reopen:${record.id}`]: event.target.value }))}
                           placeholder="重开审批意见"
-                          className="h-9 min-w-[160px] flex-1 text-control"
+                          className="min-w-[160px] flex-1"
                         />
-                        <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '退回', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请已驳回；范围继续保持关闭。')}>
+                        <Button variant="outline" size="sm" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '退回', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请已驳回；范围继续保持关闭。')}>
                           驳回
                         </Button>
-                        <Button size="sm" className="h-9" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '同意', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请获批；指定范围已恢复办理。')}>
+                        <Button size="sm" type="button" onClick={() => run(() => actions.decideReopen(record.id, actorId, '同意', fileByKey[`reopen:${record.id}`] ?? ''), '重开申请获批；指定范围已恢复办理。')}>
                           批准重开
                         </Button>
                       </div>
@@ -1025,22 +1025,23 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="重开原因"
+                          size="sm"
                           value={reopen.reason}
                           onChange={(event) => setReopen((current) => ({ ...current, reason: event.target.value }))}
                           placeholder="申请重开的原因"
-                          className="h-9 min-w-[140px] flex-1 text-control"
+                          className="min-w-[140px] flex-1"
                         />
                         <Input
                           aria-label="重开范围"
+                          size="sm"
                           value={reopen.scope}
                           onChange={(event) => setReopen((current) => ({ ...current, scope: event.target.value }))}
                           placeholder="明确恢复的业务范围"
-                          className="h-9 min-w-[140px] flex-1 text-control"
+                          className="min-w-[140px] flex-1"
                         />
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-9"
                           type="button"
                           onClick={() => {
                             if (run(() => actions.requestReopen(record.id, actorId, reopen.reason, reopen.scope), '重开申请已提交配置审批人。')) {
@@ -1110,7 +1111,6 @@ export function DeliveryCloseout() {
                         id="visit-planned-date"
                         value={visitDraft.plannedDate}
                         onChange={(nextDate) => setVisitDraft((current) => ({ ...current, plannedDate: nextDate }))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                     <FormField label="责任人">
@@ -1126,7 +1126,6 @@ export function DeliveryCloseout() {
                         id="visit-focus"
                         value={visitDraft.focus}
                         onChange={(event) => setVisitDraft((current) => ({ ...current, focus: event.target.value }))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                   </div>
@@ -1197,7 +1196,6 @@ export function DeliveryCloseout() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-9"
                               type="button"
                               onClick={() => run(() => actions.registerVisitFeedback(visit.id, actorId, { feedback: value.feedback, disciplineId: value.disciplineId, assigneeId: value.assigneeId }), '顾客意见已分派到责任专业。')}
                             >
@@ -1221,7 +1219,6 @@ export function DeliveryCloseout() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-9"
                             type="button"
                             onClick={() => run(() => actions.respondVisit(visit.id, actorId, value.response), '处理方案已提交设总确认。')}
                           >
@@ -1235,15 +1232,15 @@ export function DeliveryCloseout() {
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                         <Input
                           aria-label="反馈确认意见"
+                          size="sm"
                           value={value.confirmation}
                           onChange={(event) => setVisitAction((current) => ({ ...current, [visit.id]: { ...value, confirmation: event.target.value } }))}
                           placeholder="记录反馈确认意见"
-                          className="h-9 min-w-[180px] flex-1 text-control"
+                          className="min-w-[180px] flex-1"
                         />
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-9"
                           type="button"
                           onClick={() => run(() => actions.confirmVisit(visit.id, actorId, '退回处理中', value.confirmation), '顾客意见已退回责任专业继续处理。')}
                         >
@@ -1251,7 +1248,6 @@ export function DeliveryCloseout() {
                         </Button>
                         <Button
                           size="sm"
-                          className="h-9"
                           type="button"
                           onClick={() => run(() => actions.confirmVisit(visit.id, actorId, '已销项', value.confirmation), '回访意见已确认销项。')}
                         >
@@ -1310,7 +1306,6 @@ export function DeliveryCloseout() {
                         id="evaluation-report-name"
                         value={evaluationDraft.reportName}
                         onChange={(event) => setEvaluationDraft((current) => ({ ...current, reportName: event.target.value }))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                     <FormField label="审议人">
@@ -1335,7 +1330,6 @@ export function DeliveryCloseout() {
                         id="evaluation-evidence"
                         value={evaluationDraft.evidenceName}
                         onChange={(event) => setEvaluationDraft((current) => ({ ...current, evidenceName: event.target.value }))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                     <FormField label="知识系统引用（可选）" htmlFor="evaluation-knowledge">
@@ -1343,7 +1337,6 @@ export function DeliveryCloseout() {
                         id="evaluation-knowledge"
                         value={evaluationDraft.knowledgeRef}
                         onChange={(event) => setEvaluationDraft((current) => ({ ...current, knowledgeRef: event.target.value }))}
-                        className="h-10 text-control"
                       />
                     </FormField>
                   </div>
@@ -1377,15 +1370,16 @@ export function DeliveryCloseout() {
                     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
                       <Input
                         aria-label="后评价审议意见"
+                        size="sm"
                         value={fileByKey[`evaluation:${report.id}`] ?? ''}
                         onChange={(event) => setFileByKey((current) => ({ ...current, [`evaluation:${report.id}`]: event.target.value }))}
                         placeholder="审议意见"
-                        className="h-9 min-w-[160px] flex-1 text-control"
+                        className="min-w-[160px] flex-1"
                       />
-                      <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '退回', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价报告已退回修订。')}>
+                      <Button variant="outline" size="sm" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '退回', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价报告已退回修订。')}>
                         退回
                       </Button>
-                      <Button size="sm" className="h-9" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '通过', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价审议完成。')}>
+                      <Button size="sm" type="button" onClick={() => run(() => actions.reviewEvaluation(report.id, actorId, '通过', fileByKey[`evaluation:${report.id}`] ?? ''), '后评价审议完成。')}>
                         确认报告
                       </Button>
                     </div>
@@ -1401,7 +1395,7 @@ export function DeliveryCloseout() {
         </ScrollableTabsContent>
       </Tabs>
 
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -1419,7 +1413,7 @@ function FollowupItem({ check, recordId, actorId, isLead, people, onUpdate }: { 
           </small>
         </div>
         {check.ownerId === actorId || isLead ? (
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-control" type="button" onClick={() => setShow((value) => !value)}>
+          <Button variant="ghost" size="xs" className="px-2" type="button" onClick={() => setShow((value) => !value)}>
             更新跟踪
           </Button>
         ) : null}
@@ -1432,7 +1426,7 @@ function FollowupItem({ check, recordId, actorId, isLead, people, onUpdate }: { 
               value={status}
               onChange={(value) => setStatus(value as CloseoutCheck['status'])}
               options={['跟踪中', '已完成'].map((value) => ({ value, label: value }))}
-              size="compact"
+              width="compact"
             />
           </FormField>
           <Input
@@ -1440,9 +1434,9 @@ function FollowupItem({ check, recordId, actorId, isLead, people, onUpdate }: { 
             value={evidence}
             onChange={(event) => setEvidence(event.target.value)}
             placeholder="处理凭据 / 结果"
-            className="h-10 min-w-[160px] flex-1 text-control"
+            className="min-w-[160px] flex-1"
           />
-          <Button variant="outline" size="sm" className="h-10" type="button" onClick={() => onUpdate(status, evidence)}>
+          <Button variant="outline" type="button" onClick={() => onUpdate(status, evidence)}>
             保存
           </Button>
         </div>

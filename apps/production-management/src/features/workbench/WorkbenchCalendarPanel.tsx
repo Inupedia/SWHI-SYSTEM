@@ -9,24 +9,30 @@ import {
   Plus,
   Users,
 } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Empty, KeyValue, SegmentedControl, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
 import {
+  Button,
+  Checkbox,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Input } from '@swhi/system-ui/ui/input'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+  IconButton,
+  Input,
+  PageToolbar,
+  ScrollArea,
+  SegmentedControl,
+  SelectControl,
+  Textarea,
+  ToneBadge,
+  ToolbarGroup,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import { Empty, FormField, KeyValue, Select, Status } from '@swhi/system-ui/patterns'
 import { MEETING_TYPES, type MeetingType } from '@/types/dictionaries'
 import type { Person, Project, Stage, WorkbenchMeeting } from '@/types/domain'
 import {
@@ -258,66 +264,71 @@ export function WorkbenchCalendarPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Calendar Header Controls */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="icon-xs" aria-label="上一周期" onClick={() => stepPeriod(-1)}>
-            <ChevronLeft size={14} />
-          </Button>
-          <strong className="min-w-[7.5rem] text-center text-control font-semibold tabular text-foreground">
-            {anchorDate.getFullYear()} 年 {anchorDate.getMonth() + 1} 月
-            {calView === 'week' ? ` · 第 ${Math.ceil(anchorDate.getDate() / 7)} 周` : ''}
-          </strong>
-          <Button type="button" variant="outline" size="icon-xs" aria-label="下一周期" onClick={() => stepPeriod(1)}>
-            <ChevronRight size={14} />
-          </Button>
-          <Button type="button" variant="ghost" size="xs" onClick={() => setAnchorIso(todayIso)}>
-            今天
-          </Button>
-          <SegmentedControl
-            label="日历视图"
-            value={calView}
-            onChange={(v) => setCalView(v)}
-            options={[
-              ['month', '月视图', CalendarDays],
-              ['week', '周视图', Clock3],
-            ]}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            label="按项目筛选"
-            size="compact"
-            value={projectIdFilter}
-            onChange={onProjectFilterChange}
-            options={[
-              { value: '', label: '全部项目' },
-              ...projects.filter((p) => p.accessible).map((p) => ({ value: p.id, label: p.name })),
-            ]}
-          />
-          <Select
-            label="事项类型"
-            size="compact"
-            value={typeFilter}
-            onChange={(v) => setTypeFilter(v as '' | CalendarItemType)}
-            options={[
-              { value: '', label: '全部类型' },
-              ...ITEM_TYPES.map((t) => ({ value: t, label: t })),
-            ]}
-          />
-          <Button
-            type="button"
-            variant={urgentOnly ? 'secondary' : 'outline'}
-            size="xs"
-            onClick={() => setUrgentOnly((v) => !v)}
-          >
-            {urgentOnly ? '已筛紧急' : '仅看紧急'}
-          </Button>
-          <Button type="button" size="xs" className="gap-1" onClick={() => openNewMeeting()}>
-            <Plus size={13} />
-            安排会议
-          </Button>
-        </div>
-      </div>
+      <PageToolbar
+        variant="attached"
+        density="compact"
+        start={
+          <ToolbarGroup>
+            <IconButton type="button" variant="outline" aria-label="上一周期" onClick={() => stepPeriod(-1)}>
+              <ChevronLeft size={14} />
+            </IconButton>
+            <strong className="min-w-[7.5rem] text-center text-control font-semibold tabular text-foreground">
+              {anchorDate.getFullYear()} 年 {anchorDate.getMonth() + 1} 月
+              {calView === 'week' ? ` · 第 ${Math.ceil(anchorDate.getDate() / 7)} 周` : ''}
+            </strong>
+            <IconButton type="button" variant="outline" aria-label="下一周期" onClick={() => stepPeriod(1)}>
+              <ChevronRight size={14} />
+            </IconButton>
+            <Button type="button" variant="ghost" onClick={() => setAnchorIso(todayIso)}>
+              今天
+            </Button>
+            <SegmentedControl
+              ariaLabel="日历视图"
+              value={calView}
+              onValueChange={setCalView}
+              options={[
+                { value: 'month', label: '月视图', icon: <CalendarDays size={14} aria-hidden="true" /> },
+                { value: 'week', label: '周视图', icon: <Clock3 size={14} aria-hidden="true" /> },
+              ]}
+            />
+          </ToolbarGroup>
+        }
+        end={
+          <ToolbarGroup>
+            <SelectControl
+              label="按项目筛选"
+              width="compact"
+              value={projectIdFilter}
+              onChange={onProjectFilterChange}
+              options={[
+                { value: '', label: '全部项目' },
+                ...projects.filter((p) => p.accessible).map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+            <SelectControl
+              label="事项类型"
+              width="compact"
+              value={typeFilter}
+              onChange={(v) => setTypeFilter(v as '' | CalendarItemType)}
+              options={[
+                { value: '', label: '全部类型' },
+                ...ITEM_TYPES.map((t) => ({ value: t, label: t })),
+              ]}
+            />
+            <Button
+              type="button"
+              variant={urgentOnly ? 'secondary' : 'outline'}
+              onClick={() => setUrgentOnly((v) => !v)}
+            >
+              {urgentOnly ? '已筛紧急' : '仅看紧急'}
+            </Button>
+            <Button type="button" className="gap-1" onClick={() => openNewMeeting()}>
+              <Plus size={13} />
+              安排会议
+            </Button>
+          </ToolbarGroup>
+        }
+      />
 
       {/* Orthogonal Dimension Legend (V1.2 §2.1) */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-muted/20 px-4 py-1.5 text-supporting text-muted-foreground">
@@ -366,6 +377,7 @@ export function WorkbenchCalendarPanel({
                   </span>
                   <button
                     type="button"
+                    data-ui-surface="custom-trigger"
                     aria-label={`在 ${key} 新增会议`}
                     title="安排会议"
                     onClick={() => openNewMeeting(key)}
@@ -382,6 +394,7 @@ export function WorkbenchCalendarPanel({
                       <button
                         key={`${evt.id}-${key}`}
                         type="button"
+                        data-ui-surface="custom-trigger"
                         onClick={() => handleEventClick(evt)}
                         className={cn(
                           'flex w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-left text-caption leading-snug transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -401,6 +414,7 @@ export function WorkbenchCalendarPanel({
                   {hiddenCount > 0 && (
                     <button
                       type="button"
+                      data-ui-surface="custom-trigger"
                       onClick={() => setExpandedDay(isExpanded ? null : key)}
                       className="w-full rounded px-1 py-0.5 text-left text-caption font-medium text-primary hover:bg-accent/50"
                     >

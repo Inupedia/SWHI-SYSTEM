@@ -1,20 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { CalendarClock, Check, Clock3, SlidersHorizontal } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Empty, Panel, SectionHeading, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
 import {
+  Button,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+  Input,
+  Panel,
+  Textarea,
+  ToneBadge,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Select, Status } from '@swhi/system-ui/patterns'
 import {
   confirmAffectedTimeAdjustment,
   createTimeAdjustmentSuggestion,
@@ -345,10 +347,11 @@ export function TimeAdjustmentSuggestionsPanel({
               {item.status === '待处理' && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Input
+                    size="xs"
                     value={decisionNotes[item.id] ?? ''}
                     onChange={(e) => setDecisionNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
                     placeholder="填写处理意见或退回原因"
-                    className="h-8 min-w-[200px] flex-1 text-supporting"
+                    className="min-w-[200px] flex-1"
                   />
                   <Button type="button" size="xs" onClick={() => handleDecide(item.id, '采纳')}>
                     采纳

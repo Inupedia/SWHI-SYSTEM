@@ -8,10 +8,6 @@ body,
   overflow: hidden;
 }
 
-body {
-  background: var(--canvas);
-}
-
 /* Long requirement text and event messages stay plain text and wrap anywhere. */
 .factory-text {
   overflow-wrap: anywhere;

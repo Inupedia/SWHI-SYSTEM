@@ -12,6 +12,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AppPage,
   AppShell,
   AppShellNavGroup,
   AppShellNavItem,
@@ -23,6 +24,8 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
+  ContentSurface,
+  PageHeader,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -226,8 +229,13 @@ export function App() {
       return;
     }
     const raf = window.requestAnimationFrame(() => {
-      const heading = stageContentRef.current?.querySelector<HTMLElement>('[data-view-heading]');
-      heading?.focus({ preventScroll: true });
+      const heading = stageContentRef.current?.querySelector<HTMLElement>(
+        '[data-view-heading], [data-slot="page-header"] h1'
+      );
+      if (heading) {
+        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
     });
     return () => window.cancelAnimationFrame(raf);
   }, [activeRouteKey, authenticated]);
@@ -496,10 +504,9 @@ export function App() {
             aria-label="工厂设置"
             aria-haspopup="dialog"
             title="模型引擎与工厂设置"
-            className="gap-1.5 rounded-full px-3"
             onClick={(event) => openConnections(event.currentTarget)}
           >
-            <Settings className="size-3.5" aria-hidden="true" />
+            <Settings className="size-4" aria-hidden="true" />
             <span className="hidden max-w-36 truncate sm:inline">
               {configuredSettings ? configuredSettings.model : '配置模型'}
             </span>
@@ -603,27 +610,20 @@ export function App() {
               onRecreate={handleRecreate}
             />
           ) : (
-            <div className="mx-auto max-w-3xl p-6">
+            <AppPage layout="scroll" width="narrow">
               <ErrorNotice
                 title="无法加载应用详情"
                 error={detail.error ?? new Error('应用详情暂不可用，请刷新后重试。')}
                 onRetry={refreshDetailAndList}
               />
-            </div>
+            </AppPage>
           )
         ) : view === 'create' ? (
-          <section className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-5 sm:px-8 sm:py-7">
-            {/* Compact Studio Header */}
-            <header className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1
-                  data-view-heading
-                  tabIndex={-1}
-                  className="text-page-title font-semibold tracking-tight text-foreground focus:outline-none"
-                >
-                  描述想法，创建桌面应用
-                </h1>
-                {canConfigureModels && connections && (
+          <AppPage layout="scroll" width="narrow">
+            <PageHeader
+              title="描述想法，创建桌面应用"
+              meta={
+                canConfigureModels && connections ? (
                   <StatusPill tone={engineReady ? 'success' : 'warning'}>
                     {engineReady
                       ? '引擎就绪'
@@ -631,149 +631,142 @@ export function App() {
                         ? '尚未配置模型'
                         : '服务未连接'}
                   </StatusPill>
-                )}
-              </div>
-
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    data-testid="factory-scope-trigger"
-                    className="gap-1.5 text-muted-foreground hover:text-foreground"
-                  >
-                    <Info className="size-3.5" aria-hidden="true" />
-                    适用范围
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 space-y-2.5 p-4 text-supporting">
-                  <div className="space-y-1">
-                    <p className="font-medium text-foreground">适用场景</p>
-                    <p className="text-caption leading-relaxed text-muted-foreground">
-                      个人效率工具（计算器、单位换算、任务与记账）、本地台账与图表、小型互动游戏。
-                    </p>
-                  </div>
-                  <div className="space-y-1 border-t border-border/70 pt-2.5">
-                    <p className="font-medium text-foreground">当前边界</p>
-                    <p className="text-caption leading-relaxed text-muted-foreground">
-                      应用运行在独立本地窗口中，数据保存在本机；暂不支持多人实时协作、企业审批流或直连外部数据库。
-                    </p>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </header>
-
-            {/* Elevated Prompt Studio */}
-            <RequirementComposer
-              ref={composerRef}
-              value={draft}
-              onChange={(value) => {
-                setDraft(value);
-                setCreateError(null);
-              }}
-              onSubmit={handleCreate}
-              submitting={creating}
-              error={createError}
+                ) : undefined
+              }
+              actions={
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      data-testid="factory-scope-trigger"
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <Info className="size-4" aria-hidden="true" />
+                      适用范围
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-80 space-y-2.5 p-4 text-supporting">
+                    <div className="space-y-1">
+                      <p className="font-medium text-foreground">适用场景</p>
+                      <p className="text-caption leading-relaxed text-muted-foreground">
+                        个人效率工具（计算器、单位换算、任务与记账）、本地台账与图表、小型互动游戏。
+                      </p>
+                    </div>
+                    <div className="space-y-1 border-t border-border/70 pt-2.5">
+                      <p className="font-medium text-foreground">当前边界</p>
+                      <p className="text-caption leading-relaxed text-muted-foreground">
+                        应用运行在独立本地窗口中，数据保存在本机；暂不支持多人实时协作、企业审批流或直连外部数据库。
+                      </p>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              }
             />
 
-            {/* Curated Scenario Starter Cards */}
-            <section className="space-y-3" aria-label="场景灵感模板">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-section-title font-semibold text-foreground">从精选场景快速开始</h2>
-                <span className="text-caption text-muted-foreground">点击填入，可继续补充细节</span>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {STARTER_SCENARIOS.map((scenario) => {
-                  const Icon = scenario.icon;
-                  return (
-                    <Button
-                      key={scenario.id}
-                      type="button"
-                      variant="outline"
-                      disabled={creating}
-                      onClick={() => handleSelectScenario(scenario)}
-                      className="h-auto flex-col items-start justify-start gap-2 rounded-2xl border-border bg-card p-4 text-left whitespace-normal shadow-soft transition-colors hover:bg-surface-secondary/60"
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 text-control font-semibold text-foreground">
-                          <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-primary">
-                            <Icon className="size-4" aria-hidden="true" />
-                          </span>
-                          {scenario.title}
-                        </span>
-                        <Badge variant="secondary" className="shrink-0 text-caption font-normal">
-                          {scenario.tag}
-                        </Badge>
-                      </div>
-                      <p className="text-supporting font-normal text-muted-foreground">
-                        {scenario.summary}
-                      </p>
-                    </Button>
-                  );
-                })}
-              </div>
-            </section>
+            <ContentSurface variant="plain" className="gap-5">
+              {/* Elevated Prompt Studio */}
+              <RequirementComposer
+                ref={composerRef}
+                value={draft}
+                onChange={(value) => {
+                  setDraft(value);
+                  setCreateError(null);
+                }}
+                onSubmit={handleCreate}
+                submitting={creating}
+                error={createError}
+              />
 
-            {/* Recent Works Quick Strip */}
-            {list.creations.length > 0 && (
-              <section className="space-y-3 border-t border-border/70 pt-6" aria-label="最近创建的应用">
+              {/* Curated Scenario Starter Cards */}
+              <section className="space-y-3" aria-label="场景灵感模板">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-section-title font-semibold text-foreground">最近项目</h2>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => changeView('apps')}>
-                    查看全部 {list.creations.length} 个应用
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </Button>
+                  <h2 className="text-section-title font-semibold text-foreground">从精选场景快速开始</h2>
+                  <span className="text-caption text-muted-foreground">点击填入，可继续补充细节</span>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {list.creations.slice(0, 3).map((creation) => {
-                    const status = creationDisplayStatus(creation);
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {STARTER_SCENARIOS.map((scenario) => {
+                    const Icon = scenario.icon;
                     return (
                       <Button
-                        key={creation.id}
+                        key={scenario.id}
                         type="button"
                         variant="outline"
-                        onClick={() => selectCreation(creation.id)}
-                        className="h-auto flex-col items-start justify-between gap-2 rounded-xl border-border bg-card p-3.5 text-left whitespace-normal shadow-soft transition-colors hover:bg-surface-secondary/60"
+                        disabled={creating}
+                        onClick={() => handleSelectScenario(scenario)}
+                        className="h-auto flex-col items-start justify-start gap-2 rounded-2xl border-border bg-card p-4 text-left whitespace-normal shadow-soft transition-colors hover:bg-surface-secondary/60"
                       >
                         <div className="flex w-full items-center justify-between gap-2">
-                          <span className="truncate text-control font-semibold text-foreground">
-                            {creation.title}
+                          <span className="flex items-center gap-2 text-control font-semibold text-foreground">
+                            <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-primary">
+                              <Icon className="size-4" aria-hidden="true" />
+                            </span>
+                            {scenario.title}
                           </span>
-                          <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                          <Badge variant="secondary" className="shrink-0 text-caption font-normal">
+                            {scenario.tag}
+                          </Badge>
                         </div>
-                        <span className="text-caption font-normal text-muted-foreground">
-                          {creation.installedVersion ? `线上 v${creation.installedVersion} · ` : ''}
-                          更新于 {formatRelativeTime(creation.updatedAt)}
-                        </span>
+                        <p className="text-supporting font-normal text-muted-foreground">
+                          {scenario.summary}
+                        </p>
                       </Button>
                     );
                   })}
                 </div>
               </section>
-            )}
-          </section>
+
+              {/* Recent Works Quick Strip */}
+              {list.creations.length > 0 && (
+                <section className="space-y-3 border-t border-border/70 pt-6" aria-label="最近创建的应用">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-section-title font-semibold text-foreground">最近项目</h2>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => changeView('apps')}>
+                      查看全部 {list.creations.length} 个应用
+                      <ArrowRight className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {list.creations.slice(0, 3).map((creation) => {
+                      const status = creationDisplayStatus(creation);
+                      return (
+                        <Button
+                          key={creation.id}
+                          type="button"
+                          variant="outline"
+                          onClick={() => selectCreation(creation.id)}
+                          className="h-auto flex-col items-start justify-between gap-2 rounded-xl border-border bg-card p-3.5 text-left whitespace-normal shadow-soft transition-colors hover:bg-surface-secondary/60"
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate text-control font-semibold text-foreground">
+                              {creation.title}
+                            </span>
+                            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                          </div>
+                          <span className="text-caption font-normal text-muted-foreground">
+                            {creation.installedVersion ? `线上 v${creation.installedVersion} · ` : ''}
+                            更新于 {formatRelativeTime(creation.updatedAt)}
+                          </span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </ContentSurface>
+          </AppPage>
         ) : (
-          <section aria-labelledby="factory-my-apps-heading" className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
-            <header className="flex flex-wrap items-end justify-between gap-4">
-              <div className="space-y-1">
-                <h1
-                  id="factory-my-apps-heading"
-                  data-view-heading
-                  tabIndex={-1}
-                  className="text-page-title font-semibold focus:outline-none"
-                >
-                  我的应用
-                </h1>
-                <p className="text-supporting text-muted-foreground">
-                  查看开发进度、试用预览并安装到启动台。
-                </p>
-              </div>
-              <Button type="button" onClick={() => changeView('create')}>
-                <Sparkles aria-hidden="true" />
-                新建应用
-              </Button>
-            </header>
+          <AppPage layout="scroll" width="contained">
+            <PageHeader
+              title="我的应用"
+              description="查看开发进度、试用预览并安装到启动台。"
+              actions={
+                <Button type="button" onClick={() => changeView('create')}>
+                  <Sparkles aria-hidden="true" />
+                  新建应用
+                </Button>
+              }
+            />
             <CreationsList
               creations={list.creations}
               loading={list.loading}
@@ -786,7 +779,7 @@ export function App() {
               filter={creationFilter}
               onFilterChange={setCreationFilter}
             />
-          </section>
+          </AppPage>
         )}
       </div>
     </AppShell>

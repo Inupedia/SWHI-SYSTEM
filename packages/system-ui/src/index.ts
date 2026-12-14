@@ -28,6 +28,41 @@ export {
   type AppShellProps,
   type AppShellUserInfo,
 } from './patterns/app-shell';
+export {
+  ControlSizeContext,
+  ControlSizeProvider,
+  useControlSize,
+  type ControlSize,
+  type ControlSizeProviderProps,
+} from './ui/control-size';
+export {
+  AppPage,
+  PageHeader,
+  PageToolbar,
+  ToolbarGroup,
+  ToolbarSeparator,
+  ContentSurface,
+  PageBody,
+  PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE,
+  type AppPageLayout,
+  type AppPageWidth,
+  type AppPageProps,
+  type PageHeaderProps,
+  type PageToolbarVariant,
+  type PageToolbarDensity,
+  type PageToolbarProps,
+  type ContentSurfaceVariant,
+  type ContentSurfaceProps,
+  type PageBodyProps,
+} from './patterns/page';
+export {
+  PageLayout,
+  Panel,
+  SelectControl,
+  type SelectSize,
+  type SelectWidth,
+} from './patterns/patterns';
+export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
 /* Canonical S01 shadcn / Animate UI / Radix primitives */
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './ui/accordion';
@@ -57,7 +92,13 @@ export {
   BreadcrumbSeparator,
   BreadcrumbEllipsis,
 } from './ui/breadcrumb';
-export { Button, buttonVariants, type ButtonProps } from './ui/button';
+export {
+  Button,
+  IconButton,
+  buttonVariants,
+  type ButtonProps,
+  type IconButtonProps,
+} from './ui/button';
 export { Calendar } from './ui/calendar';
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './ui/card';
 export { Checkbox } from './ui/checkbox';
@@ -79,7 +120,7 @@ export {
   ContextMenuSubTrigger,
   ContextMenuRadioGroup,
 } from './ui/context-menu';
-export { DatePicker } from './ui/date-picker';
+export { DatePicker, type DatePickerProps } from './ui/date-picker';
 export { RadioGroup, nextRadioIndex, type RadioOption } from './ui/radio-group';
 export {
   Dialog,
@@ -162,15 +203,18 @@ export {
   FieldTitle,
 } from './ui/field';
 export { FileInput } from './ui/file-input';
-export { Input } from './ui/input';
+export { Input, inputVariants, type InputProps, type InputVariantOptions } from './ui/input';
 export {
   InputGroup,
+  inputGroupVariants,
   InputGroupAddon,
   InputGroupButton,
   InputGroupText,
   InputGroupInput,
   InputGroupTextarea,
 } from './ui/input-group';
+export { SearchInput, type SearchInputProps } from './ui/search-input';
+export { SplitButton, splitButtonVariants, type SplitButtonProps } from './ui/split-button';
 export {
   Item,
   ItemMedia,
@@ -203,6 +247,7 @@ export {
   SelectGroup,
   SelectValue,
   SelectTrigger,
+  selectTriggerVariants,
   SelectContent,
   SelectLabel,
   SelectItem,
@@ -240,7 +285,14 @@ export {
   TableCell,
   TableCaption,
 } from './ui/table';
-export { Tabs, TabsList, TabsTrigger, TabsContent, ScrollableTabsContent } from './ui/tabs';
+export {
+  Tabs,
+  TabsList,
+  tabsListVariants,
+  TabsTrigger,
+  TabsContent,
+  ScrollableTabsContent,
+} from './ui/tabs';
 export { Textarea } from './ui/textarea';
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 
@@ -260,13 +312,19 @@ export { containTabKey, resolveSurfaceOpener } from './lib/focus-trap';
 export { CloseButton, type CloseButtonProps } from './primitives/CloseButton';
 export {
   SegmentedControl,
+  segmentedControlVariants,
   type SegmentedControlProps,
   type SegmentedOption,
 } from './primitives/SegmentedControl';
 export { GlassPanel, type GlassPanelProps } from './components/GlassPanel';
 export { BrandLogo, type BrandLogoProps } from './components/BrandLogo';
 export { AppIcon, type AppIconProps } from './components/AppIcon';
-export { SearchField, type SearchFieldProps } from './components/SearchField';
+export {
+  GlassSearchField,
+  SearchField,
+  type GlassSearchFieldProps,
+  type SearchFieldProps,
+} from './components/SearchField';
 export {
   SettingsGroup,
   SettingsRow,

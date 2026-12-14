@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { cn } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import { ToneBadge, cn } from '@swhi/system-ui';
 import type { Tone } from '../features/creations/status';
 
 export function StatusPill({

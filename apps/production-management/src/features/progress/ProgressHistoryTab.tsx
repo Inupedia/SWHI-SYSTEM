@@ -1,16 +1,18 @@
 import { ArrowRight } from '@swhi/system-ui/icons'
 import {
-  Empty,
+  Button,
   Panel,
-  SectionHeading,
+  ScrollArea,
   SelectControl,
-  Status,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { TableViewport } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
+} from '@swhi/system-ui'
+import { Empty, SectionHeading, Status, TableViewport } from '@swhi/system-ui/patterns'
 import { dateText } from '@/app/utils'
 import type { PlanningData } from '@/services/planning'
 import type { PlanChange, PlanNode } from '@/types/domain'
@@ -41,7 +43,7 @@ export function ProgressHistoryTab({
     <Panel className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-border p-4">
         <SectionHeading title="变更历史" />
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SelectControl
             label="按变更状态筛选"
             value={changeStatusFilter}
@@ -50,7 +52,8 @@ export function ProgressHistoryTab({
               { value: 'all', label: '全部状态' },
               ...planChangeStatuses.map((status) => ({ value: status, label: status })),
             ]}
-            size="standard"
+            size="sm"
+            width="standard"
           />
           <ToneBadge>{visibleChanges.length} 项</ToneBadge>
         </div>
@@ -107,8 +110,8 @@ export function ProgressHistoryTab({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      className="h-8 gap-1 text-primary"
+                      size="xs"
+                      className="gap-1 text-primary"
                       onClick={() => onSelectChange(change)}
                     >
                       查看流程

@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, Skeleton } from '@swhi/system-ui';
+import { AppPage, Card, CardContent, CardHeader, ContentSurface, Skeleton } from '@swhi/system-ui';
 
 /**
  * Layout-stable loading skeleton matching CreationDetail's header,
@@ -6,39 +6,38 @@ import { Card, CardContent, CardHeader, Skeleton } from '@swhi/system-ui';
  */
 export function CreationDetailSkeleton() {
   return (
-    <article
+    <AppPage
+      layout="scroll"
+      width="contained"
       role="status"
       aria-live="polite"
       aria-busy="true"
       aria-label="正在加载应用详情"
       data-testid="creation-detail-skeleton"
-      className="@container mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-8"
+      className="@container gap-5"
     >
       <span className="sr-only">正在加载应用详情…</span>
 
-      {/* Header Card Skeleton */}
-      <Card className="border-border shadow-soft">
-        <CardContent className="p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-start gap-3.5">
-              <Skeleton className="size-11 shrink-0 rounded-2xl" />
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Skeleton className="h-7 w-52 rounded-lg" />
-                  <Skeleton className="h-6 w-16 rounded-full" />
-                </div>
-                <Skeleton className="h-4 w-72 max-w-full rounded-md" />
-              </div>
+      {/* Frameless PageHeader Skeleton */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <Skeleton className="size-10 shrink-0 rounded-xl" />
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Skeleton className="h-7 w-52 rounded-lg" />
+              <Skeleton className="h-6 w-16 rounded-full" />
             </div>
-            <div className="flex items-center gap-2">
-              <Skeleton className="h-9 w-18 rounded-lg" />
-              <Skeleton className="h-9 w-20 rounded-lg" />
-            </div>
+            <Skeleton className="h-4 w-72 max-w-full rounded-md" />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-18 rounded-md" />
+          <Skeleton className="h-9 w-20 rounded-md" />
+        </div>
+      </div>
 
       {/* 2-Column Workspace Skeleton */}
+      <ContentSurface variant="plain">
       <div className="grid min-w-0 gap-5 @4xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,25rem)]">
         {/* Left Column: Timeline + Requirement Studio */}
         <div className="min-w-0 space-y-5">
@@ -101,6 +100,7 @@ export function CreationDetailSkeleton() {
           </Card>
         </div>
       </div>
-    </article>
+      </ContentSurface>
+    </AppPage>
   );
 }

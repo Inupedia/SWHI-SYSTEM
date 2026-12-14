@@ -430,12 +430,13 @@ export function JobTimeline({
                           <Input
                             id={`resume-calls-${job.id}`}
                             type="number"
+                            size="sm"
                             min={0}
                             max={10000}
                             value={extraModelCalls}
                             disabled={resuming}
                             onChange={(event) => setExtraModelCalls(event.target.value)}
-                            className="h-9 bg-background text-control tabular-nums"
+                            className="bg-background text-control tabular-nums"
                           />
                         </div>
                         <div className="space-y-1">
@@ -445,13 +446,14 @@ export function JobTimeline({
                           <Input
                             id={`resume-tokens-${job.id}`}
                             type="number"
+                            size="sm"
                             min={0}
                             max={500000000}
                             step={50000}
                             value={extraTokens}
                             disabled={resuming}
                             onChange={(event) => setExtraTokens(event.target.value)}
-                            className="h-9 bg-background text-control tabular-nums"
+                            className="bg-background text-control tabular-nums"
                           />
                         </div>
                       </div>
@@ -531,8 +533,8 @@ export function JobTimeline({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="group h-8 w-full justify-between px-2 text-control font-medium text-foreground"
+              size="xs"
+              className="group w-full justify-between px-2 text-control font-medium text-foreground"
             >
               <span className="flex items-center gap-2">
                 <ChevronDown

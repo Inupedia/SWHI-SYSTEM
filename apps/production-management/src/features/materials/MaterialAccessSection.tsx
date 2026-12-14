@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import { LockKeyhole } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { SectionHeading, Status } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Button, Checkbox, Input, Label, Textarea } from '@swhi/system-ui'
+import { FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
 import type { MaterialDetailResult } from '@/services/materials'
 import type { MaterialRight } from '@/types/domain'
 import { materialRights } from './shared'
@@ -73,7 +68,6 @@ export function RestrictedMaterial({
       </FormField>
       <Button
         type="button"
-        className="h-10"
         disabled={busy || !reason.trim() || rights.length === 0}
         onClick={onSubmit}
       >
@@ -103,8 +97,8 @@ export function RestrictedMaterial({
               {request.status === '待审批' && (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="h-8 text-muted-foreground"
+                  size="xs"
+                  className="text-muted-foreground"
                   type="button"
                   disabled={busy}
                   onClick={() => onWithdraw(request.id)}
@@ -176,7 +170,8 @@ export function AccessRecords({
               {isOwner && request.status === '待审批' && request.applicantId !== actorId && (
                 <div className="flex flex-wrap items-end gap-2">
                   <Input
-                    className="h-9 w-[180px] text-control"
+                    size="sm"
+                    className="w-[180px]"
                     aria-label="权限审批意见"
                     value={note}
                     onChange={(event) =>
@@ -187,7 +182,6 @@ export function AccessRecords({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-9"
                     type="button"
                     disabled={busy || !note.trim()}
                     onClick={() =>
@@ -200,7 +194,6 @@ export function AccessRecords({
                   </Button>
                   <Button
                     size="sm"
-                    className="h-9"
                     type="button"
                     disabled={busy}
                     onClick={() =>
@@ -217,7 +210,7 @@ export function AccessRecords({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 text-muted-foreground"
+                  className="text-muted-foreground"
                   type="button"
                   disabled={busy}
                   onClick={() => onWithdraw(request.id)}
@@ -252,7 +245,8 @@ export function AccessRecords({
             {isOwner && !grant.revokedAt && (
               <div className="flex flex-wrap items-end gap-2">
                 <Input
-                  className="h-9 w-[160px] text-control"
+                  size="sm"
+                  className="w-[160px]"
                   aria-label={`${people.find((person) => person.id === grant.personId)?.name ?? '人员'}授权撤销原因`}
                   value={reason}
                   onChange={(event) =>
@@ -263,7 +257,7 @@ export function AccessRecords({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 text-danger hover:bg-danger-soft hover:text-danger"
+                  className="text-danger hover:bg-danger-soft hover:text-danger"
                   type="button"
                   disabled={busy || !reason.trim()}
                   onClick={() =>

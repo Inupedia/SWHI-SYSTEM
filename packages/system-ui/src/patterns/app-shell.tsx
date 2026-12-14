@@ -95,6 +95,12 @@ export interface AppShellProps {
   headerRight?: React.ReactNode;
   /** Optional banner or collapsible bar rendered between the top header and the main stage. */
   subHeader?: React.ReactNode;
+  /**
+   * Top header presentation mode (default: `'docked'` — unified pure-white frosted docked header
+   * with bottom hairline, decoupled from `scrollStage`).
+   * Set `'floating'` only when a page explicitly wants the translucent Scroll Edge Effect overlay header.
+   */
+  headerMode?: 'docked' | 'floating';
   /** Wrap main stage in S01 ScrollArea with scroll-fade & hairline progress bar (default: true). */
   scrollStage?: boolean;
   /** Extra classes on the main stage container. */
@@ -404,6 +410,7 @@ export function AppShell({
   authBadge,
   headerRight,
   subHeader,
+  headerMode = 'docked',
   scrollStage = true,
   stageClassName,
   skipToMainLabel = '跳到主要内容',
@@ -502,7 +509,7 @@ export function AppShell({
 
   const footer = (isCollapsed: boolean) =>
     renderFooter ? renderFooter(isCollapsed) : <AppShellIdentityFooter user={user} collapsed={isCollapsed} />;
-  const floatingHeader = scrollStage && !subHeader;
+  const floatingHeader = headerMode === 'floating' && scrollStage && !subHeader;
 
   return (
     <div

@@ -12,10 +12,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ToneBadge,
   cn,
 } from '@swhi/system-ui';
 import { Eye, RotateCcw, Star, Trash2 } from '@swhi/system-ui/icons';
-import { ToneBadge } from '@swhi/system-ui/patterns';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';

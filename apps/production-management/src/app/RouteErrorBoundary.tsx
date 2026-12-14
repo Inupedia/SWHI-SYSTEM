@@ -1,7 +1,7 @@
 import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, RotateCcw } from '@swhi/system-ui/icons'
-import { Button } from '@swhi/system-ui/ui/button'
+import { Button } from '@swhi/system-ui'
 
 function RouteErrorFallback({ error }: { error: Error }) {
   const headingRef = useRef<HTMLHeadingElement>(null)

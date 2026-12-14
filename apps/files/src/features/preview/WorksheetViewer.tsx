@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Button } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, SelectControl } from '@swhi/system-ui';
 
 type CellRun = [start: number, count: number, text: string];
 type RowRun = [start: number, count: number, cells: CellRun[]];

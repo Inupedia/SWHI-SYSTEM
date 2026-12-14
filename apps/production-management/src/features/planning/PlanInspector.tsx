@@ -1,18 +1,17 @@
 import { Flag, GitBranch, ListTree } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
 import {
-  DetailPlaceholder,
+  Checkbox,
+  ControlSizeProvider,
+  DatePicker,
+  Input,
+  Label,
   Panel,
-  SectionHeading,
+  ScrollArea,
   SelectControl,
+  Textarea,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+} from '@swhi/system-ui'
+import { DetailPlaceholder, FormField, SectionHeading } from '@swhi/system-ui/patterns'
 import type { PlanNode, TeamAppointment } from '@/types/domain'
 import { WORK_PACKAGE_TASK_TYPES, type WorkPackageTaskType } from '@/types/dictionaries'
 import { aggregateProgress, findTimeControlConflicts, wbsContext } from './wbs'
@@ -104,11 +103,11 @@ export function PlanInspector({
           actions={<ToneBadge tone="neutral">{depth} 级</ToneBadge>}
         />
       </div>
+      <ControlSizeProvider value="sm">
       <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-3.5 p-3.5">
         <FormField label="目录名称" htmlFor={fieldId('name')}>
           <Input
             id={fieldId('name')}
-            className="h-9 text-control"
             value={node.name}
             disabled={!editable}
             onChange={(event) => onChange({ name: event.target.value })}
@@ -120,7 +119,7 @@ export function PlanInspector({
             label={`${node.name} 节点用途`}
             value={nodeKind}
             disabled={!editable}
-            className="h-9 w-full text-control"
+            width="full"
             onChange={(value) => {
               const nextKind = value as NonNullable<PlanNode['nodeKind']>
               onChange({
@@ -144,7 +143,7 @@ export function PlanInspector({
               label={`${node.name} 任务类型`}
               value={node.taskType ?? '设计'}
               disabled={!editable}
-              className="h-9 w-full text-control"
+              width="full"
               onChange={(value) => onChange({ taskType: value as WorkPackageTaskType })}
               options={WORK_PACKAGE_TASK_TYPES.map((value) => ({ value, label: value }))}
             />
@@ -157,7 +156,7 @@ export function PlanInspector({
               label={`${node.name} 责任专业`}
               value={node.disciplineId ?? ''}
               disabled={!editable}
-              className="h-9 w-full text-control"
+              width="full"
               onChange={(value) => {
                 const nextDisc = value || null
                 const autoLead = nextDisc ? activeLeadFor(nextDisc)?.personId ?? null : null
@@ -187,7 +186,7 @@ export function PlanInspector({
               label={`${node.name} 负责人`}
               value={node.ownerId ?? ''}
               disabled={!editable || !node.disciplineId}
-              className="h-9 w-full text-control"
+              width="full"
               onChange={(value) => onChange({ ownerId: value || null })}
               options={[{ value: '', label: '待指定' }, ...ownerOptions]}
             />
@@ -246,7 +245,6 @@ export function PlanInspector({
           <FormField label="计划开始" htmlFor={fieldId('start')}>
             <DatePicker
               id={fieldId('start')}
-              className="h-9 text-control"
               value={node.startDate}
               disabled={!editable || (hasChildren && !isTimeControl)}
               onChange={(nextDate) =>
@@ -260,7 +258,6 @@ export function PlanInspector({
           <FormField label="计划结束" htmlFor={fieldId('end')}>
             <DatePicker
               id={fieldId('end')}
-              className="h-9 text-control"
               value={node.endDate}
               disabled={!editable || (hasChildren && !isTimeControl) || node.isMilestone}
               onChange={(nextDate) => onChange({ endDate: nextDate })}
@@ -290,10 +287,11 @@ export function PlanInspector({
             <div className="flex items-center gap-2">
               <Input
                 id={fieldId('progress')}
+                size="xs"
                 type="number"
                 min={0}
                 max={100}
-                className="h-8 w-20 text-control tabular"
+                className="w-20 tabular"
                 value={computedProgress}
                 disabled={!editable || hasChildren}
                 onChange={(event) => {
@@ -405,7 +403,6 @@ export function PlanInspector({
           <FormField label="资料交接日期" htmlFor={fieldId('handoff')}>
             <DatePicker
               id={fieldId('handoff')}
-              className="h-9 text-control"
               value={node.handoffDate}
               disabled={!editable}
               onChange={(nextDate) => onChange({ handoffDate: nextDate })}
@@ -424,6 +421,7 @@ export function PlanInspector({
           />
         </FormField>
       </ScrollArea>
+      </ControlSizeProvider>
     </Panel>
   )
 }

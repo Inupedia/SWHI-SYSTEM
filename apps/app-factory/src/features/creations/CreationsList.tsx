@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   CardContent,
+  ContentSurface,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -28,10 +29,12 @@ import {
   EmptyMedia,
   EmptyState,
   EmptyTitle,
+  IconButton,
   Input,
   Label,
+  PageToolbar,
   Progress,
-  SearchField,
+  SearchInput,
   SegmentedControl,
   Skeleton,
   Spinner,
@@ -169,50 +172,55 @@ export function CreationsList({
   };
 
   return (
-    <div className="@container flex min-h-full flex-col gap-5">
+    <>
       {error != null && <ErrorNotice title="无法加载应用列表" error={error} onRetry={onRefresh} />}
 
       {creations.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SegmentedControl
-            value={filter}
-            options={filterOptions}
-            onValueChange={onFilterChange}
-            ariaLabel="筛选我的应用"
-            className="max-w-full"
-          />
-          <div className="flex flex-1 items-center justify-end gap-2 sm:flex-initial">
-            <SearchField
+        <PageToolbar
+          variant="standalone"
+          aria-label="应用筛选与视图"
+          start={
+            <SegmentedControl
+              value={filter}
+              options={filterOptions}
+              onValueChange={onFilterChange}
+              ariaLabel="筛选我的应用"
+              className="max-w-full"
+            />
+          }
+          search={
+            <SearchInput
               value={searchQuery}
               onChange={setSearchQuery}
               placeholder="搜索应用名称或标识…"
-              className="w-full sm:w-56"
+              aria-label="搜索应用名称或标识"
             />
-            <div className="flex shrink-0 items-center rounded-lg border border-border bg-surface-secondary/50 p-0.5">
-              <Button
-                type="button"
-                variant={layoutMode === 'grid' ? 'secondary' : 'ghost'}
-                size="icon-sm"
-                aria-label="卡片视图"
-                aria-pressed={layoutMode === 'grid'}
-                onClick={() => setLayoutMode('grid')}
-              >
-                <LayoutGrid className="size-4" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant={layoutMode === 'list' ? 'secondary' : 'ghost'}
-                size="icon-sm"
-                aria-label="列表视图"
-                aria-pressed={layoutMode === 'list'}
-                onClick={() => setLayoutMode('list')}
-              >
-                <List className="size-4" aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-        </div>
+          }
+          end={
+            <SegmentedControl<'grid' | 'list'>
+              ariaLabel="切换应用视图"
+              value={layoutMode}
+              onValueChange={setLayoutMode}
+              options={[
+                {
+                  value: 'grid',
+                  label: '卡片视图',
+                  iconOnly: true,
+                  icon: <LayoutGrid className="size-4" aria-hidden="true" />,
+                },
+                {
+                  value: 'list',
+                  label: '列表视图',
+                  iconOnly: true,
+                  icon: <List className="size-4" aria-hidden="true" />,
+                },
+              ]}
+            />
+          }
+        />
       )}
+
+      <ContentSurface variant="plain" className="@container gap-5">
 
       {loading && creations.length === 0 && (
         <div className="grid gap-4 sm:grid-cols-2 @4xl:grid-cols-3" role="status" aria-label="正在加载应用列表">
@@ -290,15 +298,15 @@ export function CreationsList({
 
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button
+                            <IconButton
                               type="button"
                               variant="ghost"
-                              size="icon-sm"
+                              size="sm"
                               aria-label={`更多操作：${creation.title}`}
                               className="shrink-0 text-muted-foreground"
                             >
                               <MoreHorizontal className="size-4" aria-hidden="true" />
-                            </Button>
+                            </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
@@ -427,14 +435,14 @@ export function CreationsList({
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button
+                      <IconButton
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
+                        size="sm"
                         aria-label={`更多操作：${creation.title}`}
                       >
                         <MoreHorizontal className="size-4" aria-hidden="true" />
-                      </Button>
+                      </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem
@@ -475,6 +483,7 @@ export function CreationsList({
           </Button>
         </div>
       )}
+      </ContentSurface>
 
       {/* Rename Dialog */}
       <Dialog open={renameTarget !== null} onOpenChange={(open) => !open && !renaming && setRenameTarget(null)}>
@@ -528,6 +537,6 @@ export function CreationsList({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

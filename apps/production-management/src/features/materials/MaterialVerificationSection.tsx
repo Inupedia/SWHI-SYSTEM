@@ -1,9 +1,5 @@
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { SectionHeading, Select, Status } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Button, Checkbox, Label, Textarea } from '@swhi/system-ui'
+import { FormField, SectionHeading, Select, Status } from '@swhi/system-ui/patterns'
 import type { MaterialDetailResult } from '@/services/materials'
 
 export function VerificationForm({
@@ -50,7 +46,7 @@ export function VerificationForm({
       <div className="flex flex-wrap items-end gap-2">
         <Select
           label="验证结论"
-          size="compact"
+          width="compact"
           value={result}
           onChange={(next) => setResult(next as '合格' | '不合格')}
           options={['合格', '不合格'].map((option) => ({ value: option, label: option }))}
@@ -58,7 +54,7 @@ export function VerificationForm({
         {result === '不合格' && (
           <Select
             label="处理方式"
-            size="standard"
+            width="standard"
             value={disposition}
             onChange={(next) => setDisposition(next as '退回' | '待补充' | '其他')}
             options={['退回', '待补充', '其他'].map((option) => ({
@@ -69,7 +65,6 @@ export function VerificationForm({
         )}
         <Button
           type="button"
-          className="h-10"
           disabled={busy || !value.trim() || selectedPeople.length === 0}
           onClick={onSubmit}
         >

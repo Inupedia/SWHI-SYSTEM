@@ -9,7 +9,6 @@ export const money = (amount: number) =>
 export const personName = (people: Array<{ id: string; name: string }>, id: string) =>
   people.find((item) => item.id === id)?.name ?? '未知人员'
 
-export const controlClass = 'h-10 text-control'
 export const formGridClass = 'grid gap-3 sm:grid-cols-2'
 
 export type CommercialWorkspace = 'basis' | 'allocation' | 'cost' | 'improvement' | 'portfolio'

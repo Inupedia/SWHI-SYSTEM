@@ -1,9 +1,3 @@
-import {
-  RecordTableRow,
-  TableViewport,
-  WorkspaceTabs,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -17,43 +11,63 @@ import {
   Shield,
   UserRound,
 } from '@swhi/system-ui/icons'
-import { usePlanning } from '@/stores/planning'
-import { useProduction } from '@/stores/production'
-import { useProgress } from '@/stores/progress'
+import {
+  Alert,
+  AlertDescription,
+  AppPage,
+  Button,
+  Checkbox,
+  DatePicker,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  ScrollableTabsContent,
+  SelectControl,
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToneBadge,
+  cn,
+  notify,
+} from '@swhi/system-ui'
 import {
   BackLink,
   Empty,
+  FormField,
   KeyValue,
   PageCanvas,
-  PageHeader,
-  PageLayout,
-  Panel,
   PanelBody,
+  RecordTableRow,
   SectionHeading,
-  SelectControl,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
+  TableViewport,
+  TaskProgress,
+} from '@swhi/system-ui/patterns'
+import { usePlanning } from '@/stores/planning'
+import { useProduction } from '@/stores/production'
+import { useProgress } from '@/stores/progress'
 import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { getLatestStageProgress } from '@/services/progress'
 import { canAccessProjectStage, canManageProject } from '@/services/production'
 import type { NewStageInput, ProjectBasicsInput } from '@/services/projects'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify } from '@swhi/system-ui/lib/feedback'
-import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { TaskProgress } from '@swhi/system-ui/patterns/domain'
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
 import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
 import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from '@swhi/system-ui/reui/timeline'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
   CONSTRUCTION_NATURES,
   ENGINEERING_GRADES,
@@ -76,9 +90,11 @@ function useContext() {
 
 function InvalidContext({ forbidden = false }: { forbidden?: boolean }) {
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageCanvas>
         <Empty
+          fill
+          variant={forbidden ? 'locked' : 'empty'}
           title={forbidden ? '没有该项目的访问权限' : '记录不存在或不属于当前项目阶段'}
           detail={
             forbidden
@@ -92,7 +108,7 @@ function InvalidContext({ forbidden = false }: { forbidden?: boolean }) {
           }
         />
       </PageCanvas>
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -241,7 +257,7 @@ export function ProjectOverview() {
     }
   }
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <div className="shrink-0 space-y-2">
         {from.startsWith('/workbench') && <BackLink to={from} label="返回工作台" />}
         <PageHeader
@@ -255,38 +271,36 @@ export function ProjectOverview() {
             </>
           }
           description={`${project.type} · ${project.code} · ${project.basin} · ${publishedPlan ? `批准计划\u00A0${publishedPlan.versionNo}`.split('').join('\u2060') : '尚未发布批准基线'}`}
-        >
-          {canEditProject && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9"
-              type="button"
-              onClick={(event) => {
-                stageDialogReturnFocusRef.current = event.currentTarget
-                setStageForm({ name: '', plannedStart: '', plannedEnd: '' })
-                setStageEditor('add')
-                setActionError('')
-              }}
-            >
-              <Plus size={15} />
-              新增阶段
-            </Button>
-          )}
-        </PageHeader>
+          actions={
+            canEditProject ? (
+              <Button
+                variant="outline"
+                type="button"
+                onClick={(event) => {
+                  stageDialogReturnFocusRef.current = event.currentTarget
+                  setStageForm({ name: '', plannedStart: '', plannedEnd: '' })
+                  setStageEditor('add')
+                  setActionError('')
+                }}
+              >
+                <Plus size={15} />
+                新增阶段
+              </Button>
+            ) : undefined
+          }
+        />
       </div>
 
       <Tabs
         value={overviewView}
         onValueChange={(value) => chooseOverviewView(value as OverviewView)}
-        className="flex min-h-0 flex-1 flex-col gap-0"
+        className="flex min-h-0 flex-1 flex-col gap-3"
       >
-        <div className="mb-3 flex shrink-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <WorkspaceToolbar
-            standalone
-            className="min-w-0 sm:flex-1"
-            compactViewsLabel={
-              (
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="项目概况内容" className="max-w-full flex-wrap">
+              {(
                 [
                   ['overview', '阶段概览'],
                   ['basics', '基础属性'],
@@ -294,37 +308,18 @@ export function ProjectOverview() {
                   ['nodes', '关键节点'],
                   ['tasks', '阶段任务'],
                 ] as const
-              ).find(([value]) => value === overviewView)?.[1]
-            }
-            views={
-              <WorkspaceTabs aria-label="项目概况内容">
-                {(
-                  [
-                    ['overview', '阶段概览'],
-                    ['basics', '基础属性'],
-                    ['team', '参与团队'],
-                    ['nodes', '关键节点'],
-                    ['tasks', '阶段任务'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <TabsTrigger
-                    key={value}
-                    value={value}
-                    className="h-8 shrink-0 px-3 text-control"
-                  >
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </WorkspaceTabs>
-            }
-          />
-
-          {canEditProject && (
-            <div className="flex items-center gap-1.5">
+              ).map(([value, label]) => (
+                <TabsTrigger key={value} value={value}>
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          }
+          end={
+            canEditProject ? (
               <Button
                 variant="outline"
-                size="sm"
-                className="h-9 gap-1.5 text-muted-foreground"
+                className="gap-1.5 text-muted-foreground"
                 type="button"
                 aria-label="修改当前建设阶段名称"
                 onClick={(event) => {
@@ -337,9 +332,9 @@ export function ProjectOverview() {
                 <Pencil size={14} />
                 重命名阶段
               </Button>
-            </div>
-          )}
-        </div>
+            ) : undefined
+          }
+        />
 
         <ScrollableTabsContent value="overview" aria-label="阶段概览" className="m-0 min-h-0 flex-1" contentClassName="space-y-4">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -865,7 +860,7 @@ export function ProjectOverview() {
           </form>
         </DialogContent>
       </Dialog>
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -886,15 +881,14 @@ export function TaskPreview() {
     (a) => a.taskId === task.id && ['设计主办', '校核主办', '审查主办'].includes(a.role),
   )
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <div className="shrink-0 space-y-3">
         {from.startsWith('/workbench') && <BackLink to={from} label="返回工作台" />}
         <PageHeader
           title={task.title}
           description={`${project.name} · ${stage.name} · ${data.disciplines.find((d) => d.id === task.disciplineId)?.name}专业`}
-        >
-          <Status value={task.state} />
-        </PageHeader>
+          meta={<Status value={task.state} />}
+        />
       </div>
 
       <div className="flex shrink-0 items-start gap-2.5 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-2.5 text-supporting text-muted-foreground">
@@ -985,6 +979,6 @@ export function TaskPreview() {
         </Panel>
 
       </PageCanvas>
-    </PageLayout>
+    </AppPage>
   )
 }

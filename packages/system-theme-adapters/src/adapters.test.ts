@@ -98,7 +98,7 @@ describe('@swhi/system-theme-adapters', () => {
 
     expect(fake.styles.get('--el-color-primary')).toBe('#0d6e66');
     expect(fake.styles.get('--el-color-primary-light-3')).toMatch(/^#[0-9a-f]{6}$/);
-    expect(fake.styles.get('--el-bg-color-page')).toBe('#f1f6f5');
+    expect(fake.styles.get('--el-bg-color-page')).toBe('#ffffff');
     expect(fake.styles.get('--el-color-danger')).toBe('#c61a2c');
     expect(fake.classes.has('dark')).toBe(false);
   });

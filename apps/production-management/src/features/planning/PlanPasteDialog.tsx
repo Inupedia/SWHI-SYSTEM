@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react'
 import { Check } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { TableViewport } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from '@swhi/system-ui'
+import { FormField, TableViewport } from '@swhi/system-ui/patterns'
 import type { PlanNode, PlanVersion } from '@/types/domain'
 import { blankNode, childrenOf, isValidIsoDate } from './planning-helpers'
 
@@ -127,7 +131,6 @@ export function PlanPasteDialog({
           <DialogFooter>
             <Button
               type="button"
-              className="h-10"
               disabled={!preview.length || hasErrors}
               onClick={() => {
                 onApply(preview.map((item) => item.node))
@@ -167,11 +170,11 @@ export function PlanPasteDialog({
             <Table containerProps={null} className="min-w-[560px] text-supporting">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="h-9 px-3">行</TableHead>
-                  <TableHead className="h-9 px-3">目录名称</TableHead>
-                  <TableHead className="h-9 px-3">专业／负责人</TableHead>
-                  <TableHead className="h-9 px-3">计划日期</TableHead>
-                  <TableHead className="h-9 px-3">校验</TableHead>
+                  <TableHead className="px-3">行</TableHead>
+                  <TableHead className="px-3">目录名称</TableHead>
+                  <TableHead className="px-3">专业／负责人</TableHead>
+                  <TableHead className="px-3">计划日期</TableHead>
+                  <TableHead className="px-3">校验</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

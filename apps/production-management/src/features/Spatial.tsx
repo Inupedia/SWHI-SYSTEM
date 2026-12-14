@@ -1,52 +1,57 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import {
-  onTableViewportKeyDown,
-  WorkspaceChoice,
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useState } from 'react'
-import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
-import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import type { BasemapConfig, SpatialObject } from '@/types/domain'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { ArrowRight, FileUp, Layers3, MapPin, PanelLeftClose, PanelLeftOpen, Settings } from '@swhi/system-ui/icons'
+import { ArrowRight, FileUp, Layers3, MapPin, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal } from '@swhi/system-ui/icons'
+import {
+  AppPage,
+  Button,
+  ControlSizeProvider,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  RecordDrawer,
+  ScrollArea,
+  SearchInput,
+  SegmentedControl,
+  SelectControl,
+  Slider,
+  Switch,
+  ToneBadge,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  Empty,
+  EngineeringAlert,
+  FormField,
+  GisLegend,
+  KeyValue,
+  ObjectStatus,
+  SectionHeading,
+  Select,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
+  Status,
+  WorkspaceChoice,
+  WorkspaceSplit,
+  onTableViewportKeyDown,
+  type DomainSwatch,
+} from '@swhi/system-ui/patterns'
+import { FileButton } from '@swhi/system-ui/ui/file-input'
+import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
+import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
 import { mockDatabase } from '@/services/production'
 import { InteractiveMapCanvas } from './spatial/InteractiveMapCanvas'
 import { BasemapConfigDialog, maskApiToken } from './spatial/BasemapConfigDialog'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
 import { GEOJSON_MAX_FILE_BYTES } from '@/services/spatial'
-import {
-  Empty,
-  KeyValue,
-  PageHeader,
-  PageLayout,
-  Panel,
-  SectionHeading,
-  SegmentedControl,
-  Select,
-  SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import {
-  EngineeringAlert,
-  GisLegend,
-  ObjectStatus,
-  type DomainSwatch,
-} from '@swhi/system-ui/patterns/domain'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Input } from '@swhi/system-ui/ui/input'
-import { FileButton } from '@swhi/system-ui/ui/file-input'
-import { Switch } from '@swhi/system-ui/ui/switch'
-import { Slider } from '@swhi/system-ui/ui/slider'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 
 const coordinate = (value: number) => value.toFixed(5)
 function coordinatesFor(geometry: { type: string; coordinates: unknown }) {
@@ -234,17 +239,20 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
     finally { setLoadingFile(false) }
   }
   if (!production || !data) return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <Panel className="flex min-h-0 flex-1 flex-col">
         <div className="grid flex-1 place-items-center p-4">
           <Empty title="空间数据正在加载" detail="请稍后重试。" />
         </div>
       </Panel>
-    </PageLayout>
+    </AppPage>
   )
 
+  const extraFilterCount = [basin, stageFilter, statusFilter, projectType, leadFilter].filter(Boolean).length
+  const totalFilterCount = [region, basin, stageFilter, statusFilter, projectType, leadFilter].filter(Boolean).length
+
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title={onlyProjectId ? '项目空间地图' : '项目一张图'}
         meta={
@@ -256,132 +264,156 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
             ) : null}
           </>
         }
-      >
-        {!onlyProjectId && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5"
-            aria-expanded={!listCollapsed}
-            onClick={() => setListCollapsed((v) => !v)}
-          >
-            {listCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
-            {listCollapsed ? '展开项目清单' : '收起项目清单'}
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9 gap-1.5"
-          onClick={() => setBasemapDialogOpen(true)}
-        >
-          <Settings size={14} />
-          底图配置（{basemap.serviceType === '演示底图' ? '演示' : maskApiToken(basemap.token)}）
-        </Button>
-      </PageHeader>
+        actions={
+          <>
+            {!onlyProjectId && (
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                aria-expanded={!listCollapsed}
+                onClick={() => setListCollapsed((v) => !v)}
+              >
+                {listCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+                {listCollapsed ? '展开项目清单' : '收起项目清单'}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-1.5"
+              onClick={() => setBasemapDialogOpen(true)}
+            >
+              <Settings size={14} />
+              底图配置（{basemap.serviceType === '演示底图' ? '演示' : maskApiToken(basemap.token)}）
+            </Button>
+          </>
+        }
+      />
 
-
-
-      <WorkspaceToolbar
-        standalone
-        onApplySearch={applySearch}
+      <PageToolbar
+        variant="standalone"
         search={
-          <WorkspaceSearch
+          <SearchInput
             id="spatial-project-search"
-            label="搜索项目"
+            aria-label="搜索项目"
             placeholder="项目名称、编号、业主"
             value={draft.q}
-            onChange={(q) => updateDraft({ q })}
-            onSubmit={applySearch}
-          />
-        }
-        primaryFilters={
-          <Select
-            size="compact"
-            label="区域"
-            ariaLabel="项目区域"
-            value={draft.region}
-            onChange={(region) => updateDraft({ region })}
-            options={[
-              { value: '', label: '全部区域' },
-              ...[...new Set(projects.map((item) => item.region))].map((value) => ({
-                value,
-                label: value,
-              })),
-            ]}
+            onValueChange={(q) => updateDraft({ q })}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                applySearch()
+              }
+            }}
+            className="w-full sm:w-64"
           />
         }
         filters={
           <>
-            <Select
-              size="compact"
-              label="流域"
-              ariaLabel="项目流域"
-              value={draft.basin}
-              onChange={(basin) => updateDraft({ basin })}
+            <SelectControl
+              width="compact"
+              label="项目区域"
+              value={draft.region}
+              onChange={(region) => updateDraft({ region })}
               options={[
-                { value: '', label: '全部流域' },
-                ...[...new Set(projects.map((item) => item.basin))].map((value) => ({
+                { value: '', label: '全部区域' },
+                ...[...new Set(projects.map((item) => item.region))].map((value) => ({
                   value,
                   label: value,
                 })),
               ]}
             />
-            <Select
-              size="compact"
-              label="阶段"
-              ariaLabel="当前阶段"
-              value={draft.stage}
-              onChange={(stage) => updateDraft({ stage })}
-              options={[
-                { value: '', label: '全部阶段' },
-                ...[...new Set(projects.map((item) => stageName(item.id)))].map((value) => ({
-                  value,
-                  label: value,
-                })),
-              ]}
-            />
-            <Select
-              size="compact"
-              label="项目状态"
-              ariaLabel="项目状态"
-              value={draft.status}
-              onChange={(status) => updateDraft({ status })}
-              options={[
-                { value: '', label: '全部状态' },
-                ...['进行中', '已关闭'].map((value) => ({ value, label: value })),
-              ]}
-            />
-            <Select
-              size="compact"
-              label="工程类型"
-              ariaLabel="工程类型"
-              value={draft.projectType}
-              onChange={(projectType) => updateDraft({ projectType })}
-              options={[
-                { value: '', label: '全部类型' },
-                ...[...new Set(projects.map((item) => item.type))].map((value) => ({
-                  value,
-                  label: value,
-                })),
-              ]}
-            />
-            <Select
-              size="compact"
-              label="设总"
-              ariaLabel="项目设总"
-              value={draft.lead}
-              onChange={(lead) => updateDraft({ lead })}
-              options={[{ value: '', label: '全部设总' }, ...peopleOptions(production.people)]}
-            />
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" className="gap-1.5">
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  更多筛选
+                  {extraFilterCount > 0 ? (
+                    <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
+                      {extraFilterCount}
+                    </span>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 space-y-3 p-4">
+                <ControlSizeProvider value="default">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Select
+                      label="流域"
+                      ariaLabel="项目流域"
+                      value={draft.basin}
+                      onChange={(basin) => updateDraft({ basin })}
+                      options={[
+                        { value: '', label: '全部流域' },
+                        ...[...new Set(projects.map((item) => item.basin))].map((value) => ({
+                          value,
+                          label: value,
+                        })),
+                      ]}
+                    />
+                    <Select
+                      label="阶段"
+                      ariaLabel="当前阶段"
+                      value={draft.stage}
+                      onChange={(stage) => updateDraft({ stage })}
+                      options={[
+                        { value: '', label: '全部阶段' },
+                        ...[...new Set(projects.map((item) => stageName(item.id)))].map((value) => ({
+                          value,
+                          label: value,
+                        })),
+                      ]}
+                    />
+                    <Select
+                      label="项目状态"
+                      ariaLabel="项目状态"
+                      value={draft.status}
+                      onChange={(status) => updateDraft({ status })}
+                      options={[
+                        { value: '', label: '全部状态' },
+                        ...['进行中', '已关闭'].map((value) => ({ value, label: value })),
+                      ]}
+                    />
+                    <Select
+                      label="工程类型"
+                      ariaLabel="工程类型"
+                      value={draft.projectType}
+                      onChange={(projectType) => updateDraft({ projectType })}
+                      options={[
+                        { value: '', label: '全部类型' },
+                        ...[...new Set(projects.map((item) => item.type))].map((value) => ({
+                          value,
+                          label: value,
+                        })),
+                      ]}
+                    />
+                  </div>
+                  <Select
+                    label="设总"
+                    ariaLabel="项目设总"
+                    value={draft.lead}
+                    onChange={(lead) => updateDraft({ lead })}
+                    options={[{ value: '', label: '全部设总' }, ...peopleOptions(production.people)]}
+                  />
+                  <div className="flex items-center justify-end gap-2 border-t border-border pt-2">
+                    {totalFilterCount > 0 ? (
+                      <Button type="button" variant="ghost" size="sm" onClick={resetToolbarFilters}>
+                        重置筛选
+                      </Button>
+                    ) : null}
+                    <Button type="button" size="sm" onClick={applySearch}>
+                      应用筛选
+                    </Button>
+                  </div>
+                </ControlSizeProvider>
+              </PopoverContent>
+            </Popover>
+            <Button type="button" variant="secondary" onClick={applySearch}>
+              查询
+            </Button>
           </>
         }
-        filterCount={
-          [region, basin, stageFilter, statusFilter, projectType, leadFilter].filter(Boolean).length
-        }
-        onResetFilters={resetToolbarFilters}
       />
 
 
@@ -397,7 +429,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
               <SelectionListEmpty
                 title="没有符合条件的项目"
                 detail="调整筛选条件，或切换回全部项目清单。"
-                action={<Button type="button" variant="outline" size="sm" className="h-9" onClick={resetAllFilters}>清除条件</Button>}
+                action={<Button type="button" variant="outline" size="sm" onClick={resetAllFilters}>清除条件</Button>}
               />
             )
           }
@@ -438,14 +470,14 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
               title={activeProjectName ?? '请选择项目'}
               actions={activeProjectName && (
                 <SegmentedControl
-                  label={`${activeProjectName}的空间视图`}
+                  ariaLabel={`${activeProjectName}的空间视图`}
+                  size="sm"
                   value={indexView}
-                  onChange={setIndexView}
+                  onValueChange={setIndexView}
                   options={[
-                    ['objects', `空间对象 ${visibleObjects.length}`, MapPin],
-                    ['layers', `专题图层 ${projectLayers.length}`, Layers3],
+                    { value: 'objects', label: `空间对象 ${visibleObjects.length}`, icon: <MapPin size={14} aria-hidden="true" /> },
+                    { value: 'layers', label: `专题图层 ${projectLayers.length}`, icon: <Layers3 size={14} aria-hidden="true" /> },
                   ]}
-                  layoutId="spatial-view-indicator"
                 />
               )}
             />
@@ -495,16 +527,17 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                   <span className="text-supporting font-medium text-muted-foreground">对象类型</span>
                   <SelectControl
                     label="空间对象类型"
+                    size="sm"
+                    width="compact"
                     value={typeFilter}
                     onChange={setTypeFilter}
                     options={[
                       { value: '', label: '全部对象' },
                       ...['工程范围', '建筑物', '勘探点', '现场问题', '成果'].map((value) => ({ value, label: value })),
                     ]}
-                    className="h-9 w-[164px]"
                   />
                 </div>
-                <Button asChild variant="outline" size="sm" className="h-9">
+                <Button asChild variant="outline" size="sm">
                   <Link
                     to={
                       activeProjectId
@@ -569,7 +602,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                           </span>
                         </WorkspaceChoice>
                         {path ? (
-                          <Button asChild variant="ghost" size="xs" className="shrink-0 px-2 text-supporting text-muted-foreground hover:bg-primary/10 hover:text-primary max-sm:h-11">
+                          <Button asChild variant="ghost" size="xs" className="shrink-0 px-2 text-supporting text-muted-foreground hover:bg-primary/10 hover:text-primary">
                             <Link to={path} aria-label={`打开来源：${item.name}`}>
                               打开来源
                               <ArrowRight aria-hidden="true" className="size-3.5" />
@@ -697,7 +730,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                                     event.currentTarget.blur()
                                   }
                                 }}
-                                className="h-10 text-control tabular"
+                                className="tabular"
                               />
                             </FormField>
                             <FormField
@@ -766,7 +799,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
           <ObjectDetails item={previewObject} />
         </RecordDrawer>
       )}
-    </PageLayout>
+    </AppPage>
   )
 }
 

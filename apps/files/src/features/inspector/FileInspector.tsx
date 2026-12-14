@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
-import { Button, Input, ScrollArea, Skeleton } from '@swhi/system-ui';
-import { SelectControl, ToneBadge } from '@swhi/system-ui/patterns/patterns';
+import { Button, IconButton, Input, ScrollArea, SelectControl, Skeleton, ToneBadge } from '@swhi/system-ui';
 import { Download, Eye, Upload, X } from '@swhi/system-ui/icons';
 import { fetchFileVersions, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
 import { formatBytes } from '../../file-handlers';
@@ -92,9 +91,9 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           </div>
         </div>
         {onClose && (
-          <Button type="button" variant="ghost" size="icon-xs" aria-label="关闭属性面板" onClick={onClose}>
+          <IconButton type="button" variant="ghost" size="xs" aria-label="关闭属性面板" onClick={onClose}>
             <X className="size-4" />
-          </Button>
+          </IconButton>
         )}
       </div>
       <dl className="mt-4 space-y-2">
@@ -149,7 +148,8 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
               <div className="flex items-center gap-2">
                 <SelectControl
                   label="标签颜色"
-                  size="compact"
+                  width="compact"
+                  controlSize="sm"
                   className="min-w-0 flex-1"
                   value={color}
                   onChange={(value) => setColor(value as FileTag['color'])}

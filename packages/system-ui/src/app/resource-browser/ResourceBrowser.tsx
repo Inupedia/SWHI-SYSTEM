@@ -24,7 +24,7 @@ const VIEW_MODES: Array<{ id: ResourceViewMode; label: string; Icon: React.Compo
 ];
 
 /**
- * @deprecated Prefer composing `AppShell` with `SearchField`, `SegmentedControl`, and `FilterPanel`.
+ * @deprecated Prefer composing `AppShell` with `AppPage`, `PageHeader`, `PageToolbar`, `SearchInput`, and `SegmentedControl`.
  * Retained for App Factory templates and legacy layout compatibility.
  *
  * Finder + Linear style Resource Browser header with instant search, view mode switch,

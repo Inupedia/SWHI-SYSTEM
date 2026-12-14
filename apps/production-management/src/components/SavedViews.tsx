@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { BookmarkPlus, Trash2, X } from '@swhi/system-ui/icons'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Input } from '@swhi/system-ui/ui/input'
-import { SelectControl } from '@swhi/system-ui/patterns/patterns'
+import { Button, IconButton, Input, SelectControl } from '@swhi/system-ui'
 
 interface SavedView {
   id: string
@@ -150,13 +148,11 @@ export function SavedViews({
         value={activeView?.id ?? ''}
         onChange={apply}
         options={options}
-        size="standard"
+        width="standard"
       />
       <Button
         variant="outline"
-        size="sm"
         type="button"
-        className="h-10"
         aria-expanded={editing}
         onClick={() => {
           setEditing((open) => !open)
@@ -168,9 +164,8 @@ export function SavedViews({
         {editing ? '取消' : '保存视图'}
       </Button>
       {activeView ? (
-        <Button
+        <IconButton
           variant="ghost"
-          size="icon"
           className="text-muted-foreground"
           type="button"
           onClick={removeActive}
@@ -178,7 +173,7 @@ export function SavedViews({
           title={`删除视图：${activeView.name}`}
         >
           <Trash2 size={14} />
-        </Button>
+        </IconButton>
       ) : null}
       {editing ? (
         <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={save}>
@@ -189,9 +184,9 @@ export function SavedViews({
             onChange={(event) => setName(event.target.value)}
             placeholder="例如：湖州进行中项目"
             aria-label="视图名称"
-            className="h-10 min-w-[180px] flex-1 text-control"
+            className="min-w-[180px] flex-1"
           />
-          <Button type="submit" size="sm" className="h-10">
+          <Button type="submit">
             保存当前条件
           </Button>
         </form>

@@ -1,19 +1,20 @@
 import type { FormEvent } from 'react'
 import { Send, ShieldCheck } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { SelectControl, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
 import {
+  Button,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+  Input,
+  SelectControl,
+  Textarea,
+  ToneBadge,
+} from '@swhi/system-ui'
+import { FormField } from '@swhi/system-ui/patterns'
 import type { ProgressInput } from '@/services/progress'
 import type { PlanVersion, ProgressReport } from '@/types/domain'
 
@@ -61,7 +62,7 @@ export function ProgressReportDialog({
               type="submit"
               form="progress-report-form"
               disabled={busy || !canReportSelected || !publishedPlan}
-              className="h-10 gap-1.5 px-4"
+              className="gap-1.5 px-4"
             >
               <Send size={14} aria-hidden="true" />
               提交核对
@@ -100,7 +101,6 @@ export function ProgressReportDialog({
                 required
                 value={reportFormValue.reportedProgress}
                 onChange={(event) => onUpdateReportForm({ reportedProgress: Number(event.target.value) })}
-                className="h-10 text-control"
                 aria-label="实际进度（0–100%）"
               />
             </FormField>
@@ -119,7 +119,6 @@ export function ProgressReportDialog({
               <DatePicker
                 value={reportFormValue.actualStart}
                 onChange={(nextDate) => onUpdateReportForm({ actualStart: nextDate })}
-                className="h-10 text-control"
                 aria-label="实际开始日期"
               />
             </FormField>
@@ -127,7 +126,6 @@ export function ProgressReportDialog({
               <DatePicker
                 value={reportFormValue.actualEnd}
                 onChange={(nextDate) => onUpdateReportForm({ actualEnd: nextDate })}
-                className="h-10 text-control"
                 aria-label="实际完成日期"
               />
             </FormField>
@@ -135,7 +133,6 @@ export function ProgressReportDialog({
               <DatePicker
                 value={reportFormValue.forecastStart}
                 onChange={(nextDate) => onUpdateReportForm({ forecastStart: nextDate })}
-                className="h-10 text-control"
                 aria-label="预计开始日期"
               />
             </FormField>
@@ -143,7 +140,6 @@ export function ProgressReportDialog({
               <DatePicker
                 value={reportFormValue.forecastEnd}
                 onChange={(nextDate) => onUpdateReportForm({ forecastEnd: nextDate })}
-                className="h-10 text-control"
                 aria-label="预计完成日期"
               />
             </FormField>

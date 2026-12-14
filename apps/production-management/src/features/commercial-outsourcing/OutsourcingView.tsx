@@ -7,22 +7,34 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { FormField } from '@swhi/system-ui/patterns/form'
+import {
+  AppPage,
+  Button,
+  ControlSizeProvider,
+  DatePicker,
+  PageHeader,
+  PageToolbar,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SearchInput,
+  SelectControl,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
 import {
   Empty,
+  FormField,
   MetricCard,
-  PageHeader,
-  PageLayout,
-  SelectControl,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
   Status,
-} from '@swhi/system-ui/patterns/patterns'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { WorkspaceSearch, WorkspaceSplit, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
+  WorkspaceSplit,
+} from '@swhi/system-ui/patterns'
 import { useOperations } from '@/stores/operations'
 import { useProduction } from '@/stores/production'
 import type { OutsourcingRecord } from '@/types/domain'
@@ -30,7 +42,7 @@ import type { OutsourcingDraftInput } from '@/services/outsourcing'
 import { exportCsvFile, isLeafTask } from '@/app/utils'
 import { OutsourcingDetailPanel } from './OutsourcingDetailPanel'
 import { OutsourcingRequestDialog } from './OutsourcingRequestDialog'
-import { controlClass, initialOutsourcingDraft, money } from './shared'
+import { initialOutsourcingDraft, money } from './shared'
 
 export function Outsourcing() {
   const { projectId = '', stageId = '' } = useParams()
@@ -222,49 +234,55 @@ export function Outsourcing() {
 
   if (!production || !operations || !project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <Empty
           title="项目或阶段不可用"
           detail="请从有权项目的阶段空间重新进入外协管理。"
           action={
-            <Button asChild className="h-10">
+            <Button asChild>
               <Link to="/projects">返回全部项目</Link>
             </Button>
           }
         />
-      </PageLayout>
+      </AppPage>
     )
   }
 
+  const extraFilterCount = [outsourcingDiscipline, outsourcingDueDate].filter(Boolean).length
+  const totalFilterCount = [outsourcingStatus, outsourcingDiscipline, outsourcingDueDate].filter(Boolean).length
+
   return (
-    <PageLayout>
-      <PageHeader title="分包与外协">
-        <Button type="button" variant="outline" size="sm" className="h-9" onClick={exportRecords}>
-          <ArrowDownToLine size={14} />
-          导出外协清单
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="h-9"
-          disabled={!canCreate}
-          onClick={() => {
-            setEditingDraftId('')
-            setDraft(
-              initialOutsourcingDraft(
-                projectId,
-                stageId,
-                firstLeadDiscipline,
-                people.find((item) => item.id !== actorId)?.id ?? '',
-              ),
-            )
-            setCreating((value) => !value)
-          }}
-        >
-          <Plus size={14} />
-          新增外协需求
-        </Button>
-      </PageHeader>
+    <AppPage layout="viewport">
+      <PageHeader
+        title="分包与外协"
+        actions={
+          <>
+            <Button type="button" variant="outline" onClick={exportRecords}>
+              <ArrowDownToLine size={14} />
+              导出外协清单
+            </Button>
+            <Button
+              type="button"
+              disabled={!canCreate}
+              onClick={() => {
+                setEditingDraftId('')
+                setDraft(
+                  initialOutsourcingDraft(
+                    projectId,
+                    stageId,
+                    firstLeadDiscipline,
+                    people.find((item) => item.id !== actorId)?.id ?? '',
+                  ),
+                )
+                setCreating((value) => !value)
+              }}
+            >
+              <Plus size={14} />
+              新增外协需求
+            </Button>
+          </>
+        }
+      />
 
       <div className="shrink-0">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -291,67 +309,94 @@ export function Outsourcing() {
         <span className="text-pretty">验收通过不代表结算或付款；供方信用结果仍归采购系统维护。</span>
       </div>
 
-      <WorkspaceToolbar
-        standalone
+      <PageToolbar
+        variant="standalone"
         search={
-          <WorkspaceSearch
+          <SearchInput
             id="outsourcing-search"
-            label="搜索外协记录"
+            aria-label="搜索外协记录"
             placeholder="名称、供方或合同"
             value={outsourcingSearch}
-            onChange={setOutsourcingSearch}
+            onValueChange={setOutsourcingSearch}
+            className="w-full sm:w-64"
           />
         }
         filters={
           <>
-            <FormField label="执行状态" className="w-auto">
-              <SelectControl
-                label="执行状态"
-                value={outsourcingStatus}
-                onChange={setOutsourcingStatus}
-                options={[
-                  { value: '', label: '全部状态' },
-                  ...[
-                    '需求草稿',
-                    '归口核对中',
-                    '需求退回',
-                    '需求已批准',
-                    '执行中',
-                    '待验收',
-                    '整改中',
-                    '验收通过',
-                    '已评价',
-                  ].map((value) => ({ value, label: value })),
-                ]}
-              />
-            </FormField>
-            <FormField label="责任专业" className="w-auto">
-              <SelectControl
-                label="责任专业筛选"
-                value={outsourcingDiscipline}
-                onChange={setOutsourcingDiscipline}
-                options={[
-                  { value: '', label: '全部专业' },
-                  ...disciplines.map((item) => ({ value: item.id, label: item.name })),
-                ]}
-              />
-            </FormField>
-            <FormField label="成果期限" htmlFor="outsourcing-due-date" className="w-auto">
-              <DatePicker
-                id="outsourcing-due-date"
-                value={outsourcingDueDate}
-                onChange={setOutsourcingDueDate}
-                className={controlClass}
-              />
-            </FormField>
+            <SelectControl
+              label="执行状态"
+              width="compact"
+              value={outsourcingStatus}
+              onChange={setOutsourcingStatus}
+              options={[
+                { value: '', label: '全部状态' },
+                ...[
+                  '需求草稿',
+                  '归口核对中',
+                  '需求退回',
+                  '需求已批准',
+                  '执行中',
+                  '待验收',
+                  '整改中',
+                  '验收通过',
+                  '已评价',
+                ].map((value) => ({ value, label: value })),
+              ]}
+            />
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" className="gap-1.5">
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  更多筛选
+                  {extraFilterCount > 0 ? (
+                    <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
+                      {extraFilterCount}
+                    </span>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72 space-y-3 p-4">
+                <ControlSizeProvider value="default">
+                  <FormField label="责任专业">
+                    <SelectControl
+                      label="责任专业筛选"
+                      width="full"
+                      value={outsourcingDiscipline}
+                      onChange={setOutsourcingDiscipline}
+                      options={[
+                        { value: '', label: '全部专业' },
+                        ...disciplines.map((item) => ({ value: item.id, label: item.name })),
+                      ]}
+                    />
+                  </FormField>
+                  <FormField label="成果期限" htmlFor="outsourcing-due-date">
+                    <DatePicker
+                      id="outsourcing-due-date"
+                      value={outsourcingDueDate}
+                      onChange={setOutsourcingDueDate}
+                    />
+                  </FormField>
+                  {totalFilterCount > 0 ? (
+                    <div className="flex justify-end border-t border-border pt-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setOutsourcingStatus('')
+                          setOutsourcingDiscipline('')
+                          setOutsourcingDueDate('')
+                        }}
+                      >
+                        重置筛选
+                      </Button>
+                    </div>
+                  ) : null}
+                </ControlSizeProvider>
+              </PopoverContent>
+            </Popover>
           </>
         }
-        filterCount={[outsourcingStatus, outsourcingDiscipline, outsourcingDueDate].filter(Boolean).length}
-        onResetFilters={() => {
-          setOutsourcingStatus('')
-          setOutsourcingDiscipline('')
-          setOutsourcingDueDate('')
-        }}
       />
 
       <OutsourcingRequestDialog
@@ -388,7 +433,6 @@ export function Outsourcing() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-9"
                       onClick={() =>
                         setParams(
                           (current) => {
@@ -441,6 +485,6 @@ export function Outsourcing() {
           onEvaluate={actions.evaluateOutsourcing}
         />
       </WorkspaceSplit>
-    </PageLayout>
+    </AppPage>
   )
 }
