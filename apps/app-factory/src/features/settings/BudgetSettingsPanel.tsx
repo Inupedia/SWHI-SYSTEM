@@ -19,6 +19,7 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
+  ScrollArea,
   Select,
   SelectContent,
   SelectItem,
@@ -40,7 +41,7 @@ import { formatDateTime } from '../creations/status';
 type PresetKey = keyof typeof FACTORY_BUDGET_PRESETS;
 const PRESET_ORDER: readonly PresetKey[] = ['light', 'standard', 'complex', 'unlimited'];
 
-export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
+export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => void }) {
   const [data, setData] = useState<BudgetSettingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -124,7 +125,7 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
 
   if (loading && !data) {
     return (
-      <p role="status" className="flex items-center gap-2 py-6 text-control text-muted-foreground">
+      <p role="status" className="flex items-center gap-2 px-6 py-6 text-control text-muted-foreground">
         <Spinner aria-hidden="true" />
         正在读取生成预算策略…
       </p>
@@ -133,17 +134,20 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
 
   if (loadError != null && !data) {
     return (
-      <ErrorNotice
-        title="无法读取预算策略"
-        error={loadError}
-        onRetry={() => setReloadTick((v) => v + 1)}
-      />
+      <div className="px-6 py-5">
+        <ErrorNotice
+          title="无法读取预算策略"
+          error={loadError}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        />
+      </div>
     );
   }
 
   return (
-    <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
-      {savedNotice && (
+    <form className="flex min-h-0 flex-1 flex-col overflow-hidden" onSubmit={(event) => void handleSubmit(event)}>
+      <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-5 px-6 py-5">
+        {savedNotice && (
         <Alert variant="success">
           <CheckCircle2 className="size-4" aria-hidden="true" />
           <AlertTitle>生成预算策略已保存</AlertTitle>
@@ -314,16 +318,16 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
           <AlertDescription>{describeFactoryError(saveError)}</AlertDescription>
         </Alert>
       )}
+      </ScrollArea>
 
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-          关闭
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {saving && <Spinner aria-hidden="true" />}
-          {saving ? '保存中…' : '保存预算策略'}
-        </Button>
-      </DialogFooter>
+      <div data-slot="dialog-footer-bar" className="shrink-0 border-t border-border/75 bg-card px-6 py-4">
+        <DialogFooter>
+          <Button type="submit" disabled={saving}>
+            {saving && <Spinner aria-hidden="true" />}
+            {saving ? '保存中…' : '保存预算策略'}
+          </Button>
+        </DialogFooter>
+      </div>
     </form>
   );
 }

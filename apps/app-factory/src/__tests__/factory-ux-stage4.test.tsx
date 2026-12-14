@@ -165,8 +165,8 @@ describe('Stage 4: sidebar count prop, authBadge, and detail loading skeleton', 
     expect(appSource).toContain('count={list.creations.length}');
     expect(appSource).not.toContain('我的应用 (${list.creations.length})');
 
-    // AuthBadge remains intact
-    expect(appSource).toContain("authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}");
+    // AuthBadge omitted in normal hosted mode
+    expect(appSource).not.toContain('SWHI 统一认证');
 
     // Detail loading state uses Skeleton instead of single-line Spinner
     expect(appSource).toContain('<CreationDetailSkeleton />');

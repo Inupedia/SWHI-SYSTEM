@@ -575,7 +575,6 @@ export const App: React.FC = () => {
             onNavigateLocal={navigateLocal}
           />
         }
-        authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'files-auth-badge' }}
         onDragOver={(e) => {
           if (!canWriteHere || !e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();

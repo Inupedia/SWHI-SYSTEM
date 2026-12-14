@@ -408,8 +408,8 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(appSource).toContain('data-testid="menu-transfers"');
     expect(appSource).toContain('data-testid="menu-advanced-search"');
 
-    // Stage 1 AppShell authBadge & skeleton loading
-    expect(appSource).toContain("authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'files-auth-badge' }}");
+    // Stage 1 AppShell skeleton loading & no redundant SWHI auth badge
+    expect(appSource).not.toContain('SWHI 统一认证');
     expect(appSource).toContain('<FilesLoadingSkeleton');
     expect(appSource).not.toContain('正在加载文件列表…');
 

@@ -201,7 +201,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         data-testid={`file-item-${node.name}`}
                         className={cn(
                           'app-lift flex min-w-0 cursor-pointer select-none flex-col items-center rounded-xl border p-3 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:border-input'
+                          selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:bg-surface-secondary/50'
                         )}
                       >
                         {image ? (

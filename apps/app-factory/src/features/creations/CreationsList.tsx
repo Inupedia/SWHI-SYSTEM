@@ -270,7 +270,7 @@ export function CreationsList({
                 : '打开工作台';
             return (
               <li key={creation.id} className="min-w-0">
-                <Card className="flex h-full flex-col justify-between border-border shadow-soft transition-colors hover:border-primary/40">
+                <Card className="flex h-full flex-col justify-between border-border shadow-soft transition-colors hover:bg-surface-secondary/45">
                   <CardContent className="flex h-full flex-col justify-between gap-4 p-4">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
@@ -478,7 +478,7 @@ export function CreationsList({
 
       {/* Rename Dialog */}
       <Dialog open={renameTarget !== null} onOpenChange={(open) => !open && !renaming && setRenameTarget(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" hideCloseButton={renaming}>
           <DialogHeader>
             <DialogTitle>重命名应用</DialogTitle>
             <DialogDescription>更新应用在工作台列表中的显示名称。</DialogDescription>
@@ -500,9 +500,6 @@ export function CreationsList({
               {renameError && <p role="alert" className="text-supporting text-destructive">{renameError}</p>}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={renaming} onClick={() => setRenameTarget(null)}>
-                取消
-              </Button>
               <Button type="submit" disabled={renaming || !renameDraft.trim()}>
                 {renaming && <Spinner aria-hidden="true" />}
                 {renaming ? '保存中…' : '保存'}

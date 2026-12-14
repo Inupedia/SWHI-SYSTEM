@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  FACTORY_MODEL_PROVIDERS,
   type JobStatus,
   type ModelSettingsResponse,
 } from '@swhi/app-factory-contracts';
@@ -34,7 +33,6 @@ import {
   Calculator,
   ChevronRight,
   ClipboardList,
-  Cpu,
   Gamepad2,
   Info,
   Layers,
@@ -488,7 +486,6 @@ export function App() {
           </BreadcrumbList>
         </Breadcrumb>
       }
-      authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}
       headerRight={
         canConfigureModels && (
           <Button
@@ -617,91 +614,54 @@ export function App() {
         ) : view === 'create' ? (
           <section className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-5 sm:px-8 sm:py-7">
             {/* Compact Studio Header */}
-            <header className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1
-                    data-view-heading
-                    tabIndex={-1}
-                    className="text-page-title font-semibold tracking-tight text-foreground focus:outline-none"
-                  >
-                    描述想法，创建桌面应用
-                  </h1>
-                  {canConfigureModels && connections && (
-                    <StatusPill tone={engineReady ? 'success' : 'warning'}>
-                      {engineReady
-                        ? '引擎就绪'
-                        : !configuredSettings
-                          ? '尚未配置模型'
-                          : '服务未连接'}
-                    </StatusPill>
-                  )}
-                </div>
-
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      data-testid="factory-scope-trigger"
-                      className="gap-1.5 text-muted-foreground hover:text-foreground"
-                    >
-                      <Info className="size-3.5" aria-hidden="true" />
-                      适用范围
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-80 space-y-2.5 p-4 text-supporting">
-                    <div className="space-y-1">
-                      <p className="font-medium text-foreground">适用场景</p>
-                      <p className="text-caption leading-relaxed text-muted-foreground">
-                        个人效率工具（计算器、单位换算、任务与记账）、本地台账与图表、小型互动游戏。
-                      </p>
-                    </div>
-                    <div className="space-y-1 border-t border-border/70 pt-2.5">
-                      <p className="font-medium text-foreground">当前边界</p>
-                      <p className="text-caption leading-relaxed text-muted-foreground">
-                        应用运行在独立本地窗口中，数据保存在本机；暂不支持多人实时协作、企业审批流或直连外部数据库。
-                      </p>
-                    </div>
-                  </PopoverContent>
-                </Popover>
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1
+                  data-view-heading
+                  tabIndex={-1}
+                  className="text-page-title font-semibold tracking-tight text-foreground focus:outline-none"
+                >
+                  描述想法，创建桌面应用
+                </h1>
+                {canConfigureModels && connections && (
+                  <StatusPill tone={engineReady ? 'success' : 'warning'}>
+                    {engineReady
+                      ? '引擎就绪'
+                      : !configuredSettings
+                        ? '尚未配置模型'
+                        : '服务未连接'}
+                  </StatusPill>
+                )}
               </div>
 
-              {canConfigureModels && connections && (
-                <div
-                  className={
-                    configuredSettings
-                      ? 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-surface-secondary/40 px-3 py-1.5 text-supporting'
-                      : 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-soft/50 px-3 py-2 text-supporting'
-                  }
-                >
-                  {configuredSettings ? (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-                      <span className="flex items-center gap-1.5 font-medium text-foreground">
-                        <Cpu className="size-3.5 text-primary" aria-hidden="true" />
-                        {FACTORY_MODEL_PROVIDERS[configuredSettings.provider].label}
-                        <span className="font-mono text-muted-foreground">· {configuredSettings.model}</span>
-                      </span>
-                      <span className="text-caption">
-                        视觉：<span className="font-mono text-foreground">{configuredSettings.visualModel}</span>
-                      </span>
-                    </div>
-                  ) : (
-                    <p className="text-control text-foreground">开始创建前请先配置模型连接。</p>
-                  )}
+              <Popover>
+                <PopoverTrigger asChild>
                   <Button
                     type="button"
-                    variant={configuredSettings ? 'ghost' : 'default'}
+                    variant="ghost"
                     size="xs"
-                    aria-haspopup="dialog"
-                    onClick={(event) => openConnections(event.currentTarget)}
+                    data-testid="factory-scope-trigger"
+                    className="gap-1.5 text-muted-foreground hover:text-foreground"
                   >
-                    <Settings className="size-3.5" aria-hidden="true" />
-                    {configuredSettings ? '切换模型' : '配置模型'}
+                    <Info className="size-3.5" aria-hidden="true" />
+                    适用范围
                   </Button>
-                </div>
-              )}
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-80 space-y-2.5 p-4 text-supporting">
+                  <div className="space-y-1">
+                    <p className="font-medium text-foreground">适用场景</p>
+                    <p className="text-caption leading-relaxed text-muted-foreground">
+                      个人效率工具（计算器、单位换算、任务与记账）、本地台账与图表、小型互动游戏。
+                    </p>
+                  </div>
+                  <div className="space-y-1 border-t border-border/70 pt-2.5">
+                    <p className="font-medium text-foreground">当前边界</p>
+                    <p className="text-caption leading-relaxed text-muted-foreground">
+                      应用运行在独立本地窗口中，数据保存在本机；暂不支持多人实时协作、企业审批流或直连外部数据库。
+                    </p>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </header>
 
             {/* Elevated Prompt Studio */}
@@ -733,7 +693,7 @@ export function App() {
                       variant="outline"
                       disabled={creating}
                       onClick={() => handleSelectScenario(scenario)}
-                      className="h-auto flex-col items-start justify-start gap-2 rounded-2xl border-border bg-card p-4 text-left whitespace-normal shadow-soft transition-colors hover:border-primary/40 hover:bg-accent/35"
+                      className="h-auto flex-col items-start justify-start gap-2 rounded-2xl border-border bg-card p-4 text-left whitespace-normal shadow-soft transition-colors hover:bg-surface-secondary/60"
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span className="flex items-center gap-2 text-control font-semibold text-foreground">
@@ -774,7 +734,7 @@ export function App() {
                         type="button"
                         variant="outline"
                         onClick={() => selectCreation(creation.id)}
-                        className="h-auto flex-col items-start justify-between gap-2 rounded-xl border-border bg-card p-3.5 text-left whitespace-normal shadow-soft hover:border-primary/40"
+                        className="h-auto flex-col items-start justify-between gap-2 rounded-xl border-border bg-card p-3.5 text-left whitespace-normal shadow-soft transition-colors hover:bg-surface-secondary/60"
                       >
                         <div className="flex w-full items-center justify-between gap-2">
                           <span className="truncate text-control font-semibold text-foreground">

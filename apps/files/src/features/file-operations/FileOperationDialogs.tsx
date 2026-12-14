@@ -131,9 +131,6 @@ export function FileOperationDialogs({
             />
             {folderError && <p role="alert" className="text-caption text-danger">{folderError}</p>}
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={folderBusy} onClick={() => onFolderDialogOpenChange(false)}>
-                取消
-              </Button>
               <Button type="submit" disabled={folderBusy || !newFolderName.trim()}>
                 {folderBusy ? '创建中…' : '创建'}
               </Button>
@@ -160,9 +157,6 @@ export function FileOperationDialogs({
             />
             {renameError && <p role="alert" className="text-caption text-danger">{renameError}</p>}
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={renameBusy} onClick={onCloseRename}>
-                取消
-              </Button>
               <Button type="submit" disabled={renameBusy || !renameValue.trim()}>
                 {renameBusy ? '保存中…' : '保存'}
               </Button>
@@ -211,30 +205,50 @@ export function FileOperationDialogs({
       )}
 
       <Dialog open={Boolean(conflicts)} onOpenChange={(open) => { if (!open) onCloseConflicts(); }}>
-        <DialogContent>
+        <DialogContent
+          footer={
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onCloseConflicts}>跳过同名项</Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  if (!conflicts) return;
+                  onResolveConflictsKeepBoth(conflicts.clipboard, conflicts.destination);
+                  onCloseConflicts();
+                }}
+              >
+                保留两者
+              </Button>
+            </DialogFooter>
+          }
+        >
           <DialogHeader>
             <DialogTitle>目标目录已有同名项目</DialogTitle>
             <DialogDescription>{conflicts?.clipboard.items.map((item) => item.name).join('、')}</DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onCloseConflicts}>跳过同名项</Button>
-            <Button
-              type="button"
-              onClick={() => {
-                if (!conflicts) return;
-                onResolveConflictsKeepBoth(conflicts.clipboard, conflicts.destination);
-                onCloseConflicts();
-              }}
-            >
-              保留两者
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={purgeTarget.length > 0} onOpenChange={(open) => { if (!open && !purgeBusy) onClosePurge(); }}>
-        <DialogContent hideCloseButton={purgeBusy}>
-          <DialogHeader>
+        <DialogContent
+          hideCloseButton
+          footer={
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={purgeBusy} onClick={onClosePurge}>取消</Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={purgeBusy}
+                onClick={() => {
+                  void onConfirmPurge(purgeTarget).finally(() => onClosePurge());
+                }}
+              >
+                {purgeBusy ? '正在删除…' : '彻底删除'}
+              </Button>
+            </DialogFooter>
+          }
+        >
+          <DialogHeader className="pr-0">
             <DialogTitle>彻底删除 {purgeTarget.length} 项？</DialogTitle>
             <DialogDescription>
               彻底删除后无法从回收站恢复。
@@ -247,19 +261,6 @@ export function FileOperationDialogs({
               )}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={purgeBusy} onClick={onClosePurge}>取消</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={purgeBusy}
-              onClick={() => {
-                void onConfirmPurge(purgeTarget).finally(() => onClosePurge());
-              }}
-            >
-              {purgeBusy ? '正在删除…' : '彻底删除'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

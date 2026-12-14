@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ModelSettingsResponse } from '@swhi/app-factory-contracts';
 import {
   Alert,
@@ -27,6 +28,7 @@ import { useModelConnectionForm } from './useModelConnectionForm';
 
 export interface ConnectionFormProps {
   current: ModelSettingsResponse['settings'];
+  topNotice?: ReactNode;
   saving: boolean;
   onSaving: (saving: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -36,6 +38,7 @@ export interface ConnectionFormProps {
 
 export function ConnectionForm({
   current,
+  topNotice,
   saving,
   onSaving,
   onDirtyChange,
@@ -53,10 +56,14 @@ export function ConnectionForm({
   const errorCount = Object.values(form.fieldErrors).filter(Boolean).length;
 
   return (
-    <form className="space-y-4" aria-busy={saving} onSubmit={(event) => void form.handleSubmit(event)}>
-      <ScrollArea className="max-h-[65vh] pr-3">
-        <div className="space-y-5 pb-1">
-          {/* 1. Primary Provider Selection */}
+    <form
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      aria-busy={saving}
+      onSubmit={(event) => void form.handleSubmit(event)}
+    >
+      <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-5 px-6 py-5">
+        {topNotice}
+        {/* 1. Primary Provider Selection */}
           <ProviderPickerGrid
             selectedProvider={form.draft.provider}
             disabled={saving}
@@ -188,52 +195,53 @@ export function ConnectionForm({
             onSelectVisualProvider={form.handleSelectVisualProvider}
             onChangeVisualBaseUrl={form.updateVisualBaseUrl}
             onChangeVisualApiKey={form.updateVisualApiKey}
-            onChangeVisualModel={form.updateVisualModel}
-            onDiscoverVisualModels={() => void form.fetchModels('visual')}
-          />
-        </div>
+          onChangeVisualModel={form.updateVisualModel}
+          onDiscoverVisualModels={() => void form.fetchModels('visual')}
+        />
+
+        {form.submitError != null && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" aria-hidden="true" />
+            <AlertTitle>模型连通性验证未通过</AlertTitle>
+            <AlertDescription>{describeFactoryError(form.submitError)}</AlertDescription>
+          </Alert>
+        )}
       </ScrollArea>
 
-      {errorCount > 0 && (
-        <p role="alert" className="text-supporting text-destructive">
-          请修正上方标注的 {errorCount} 项配置后再提交。
-        </p>
-      )}
-
-      {form.submitError != null && (
-        <Alert variant="destructive">
-          <AlertTriangle className="size-4" aria-hidden="true" />
-          <AlertTitle>模型连通性验证未通过</AlertTitle>
-          <AlertDescription>{describeFactoryError(form.submitError)}</AlertDescription>
-        </Alert>
-      )}
-
-      {saving && (
-        <p role="status" className="flex items-center gap-2 text-control text-muted-foreground">
-          <Spinner aria-hidden="true" className="size-4" />
-          正在测试模型连通性…
-        </p>
-      )}
-
-      {!saving && form.submitBlockerHint && (
-        <p className="text-caption text-muted-foreground">{form.submitBlockerHint}</p>
-      )}
-
-      <DialogFooter>
-        {saving ? (
-          <Button type="button" variant="outline" onClick={form.abortSave}>
-            中止测试
+      <div
+        data-slot="dialog-footer-bar"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/75 bg-card px-6 py-4"
+      >
+        <div className="min-w-0 flex-1">
+          {saving ? (
+            <p role="status" className="flex items-center gap-2 text-supporting text-muted-foreground">
+              <Spinner aria-hidden="true" className="size-3.5 shrink-0" />
+              正在测试模型连通性…
+            </p>
+          ) : errorCount > 0 ? (
+            <p role="alert" className="text-supporting text-destructive">
+              请修正上方标注的 {errorCount} 项配置后再提交。
+            </p>
+          ) : form.submitBlockerHint ? (
+            <p className="text-caption text-muted-foreground">{form.submitBlockerHint}</p>
+          ) : null}
+        </div>
+        <DialogFooter className="shrink-0">
+          {saving ? (
+            <Button type="button" variant="outline" onClick={form.abortSave}>
+              中止测试
+            </Button>
+          ) : current ? (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              返回概览
+            </Button>
+          ) : null}
+          <Button type="submit" disabled={!form.canSubmit}>
+            {saving && <Spinner aria-hidden="true" />}
+            {saving ? '正在测试并保存…' : '测试连通并保存'}
           </Button>
-        ) : (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            取消
-          </Button>
-        )}
-        <Button type="submit" disabled={!form.canSubmit}>
-          {saving && <Spinner aria-hidden="true" />}
-          {saving ? '正在测试并保存…' : '测试连通并保存'}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      </div>
     </form>
   );
 }

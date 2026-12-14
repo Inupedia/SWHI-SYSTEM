@@ -48,7 +48,7 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" hideCloseButton={busy}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{saving ? `将 ${action.ids.length} 项压缩到当前目录。` : '在当前目录新建文件夹，保存解压出的内容。'}</DialogDescription>
@@ -65,7 +65,6 @@ export function ArchiveDialog({ action, destination, suggestedName, onClose, onC
           {busy && <div role="status" className="text-control text-muted-foreground">{saving ? '正在压缩…' : '正在解压…'}</div>}
           {message && <div role="alert" className="text-control text-danger">{message}</div>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>取消</Button>
             {duplicate && <Button type="button" variant="outline" onClick={() => void submit(true)}>保留两者</Button>}
             <Button type="submit" disabled={busy || !name.trim()}>{saving ? '压缩' : '解压'}</Button>
           </DialogFooter>

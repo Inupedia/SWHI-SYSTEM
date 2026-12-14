@@ -431,7 +431,7 @@ export function CreationDetail({
 
       {/* Rename Dialog */}
       <Dialog open={renameOpen} onOpenChange={(open) => !renaming && setRenameOpen(open)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" hideCloseButton={renaming}>
           <DialogHeader>
             <DialogTitle>重命名应用</DialogTitle>
             <DialogDescription>修改应用在应用工厂中的展示名称（最长 80 字）。</DialogDescription>
@@ -453,9 +453,6 @@ export function CreationDetail({
               {renameError && <p role="alert" className="text-supporting text-destructive">{renameError}</p>}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={renaming} onClick={() => setRenameOpen(false)}>
-                取消
-              </Button>
               <Button type="submit" disabled={renaming || !renameDraft.trim()}>
                 {renaming && <Spinner aria-hidden="true" />}
                 {renaming ? '保存中…' : '保存名称'}
