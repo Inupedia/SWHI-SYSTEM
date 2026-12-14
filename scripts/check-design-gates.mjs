@@ -189,8 +189,8 @@ requireIncludes('apps/system/src/settings/AppearanceLivePreview.tsx', [
 ]);
 requireIncludes('apps/production-management/src/features/Projects.tsx', ['<TaskProgress']);
 requireIncludes('apps/production-management/src/features/ProjectSpace.tsx', ['<TaskProgress']);
-requireIncludes('apps/production-management/src/features/CommercialOutsourcing.tsx', ['<TaskProgress']);
-requireIncludes('apps/production-management/src/features/Planning.tsx', ['<TaskProgress']);
+requireIncludes('apps/production-management/src/features/commercial-outsourcing/OutsourcingDetailPanel.tsx', ['<TaskProgress']);
+requireIncludes('apps/production-management/src/features/planning/PlanWorkflowPanel.tsx', ['<TaskProgress']);
 requireIncludes('apps/production-management/src/features/planning/WbsTree.tsx', ["progress >= 100 ? 'bg-success' : 'bg-info'"]);
 requireIncludes('packages/system-ui/src/styles/theme.css', [
   'html[data-reduce-motion="true"] *',

@@ -1,0 +1,236 @@
+import { useCallback, useEffect } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import type { ServiceError } from '../services/production'
+import type { Scenario } from '../types/domain'
+import { useProduction } from '../stores/production'
+import { usePlanning } from '../stores/planning'
+import { useProgress } from '../stores/progress'
+import { useDispatch } from '../stores/dispatch'
+import { useWorkflow } from '../stores/workflow'
+import { useOperations } from '../stores/operations'
+import { useS8 } from '../stores/s8'
+
+export type DomainStoreKey =
+  | 'planning'
+  | 'progress'
+  | 'dispatch'
+  | 'workflow'
+  | 'operations'
+  | 's8'
+
+export const DOMAIN_LABELS: Record<DomainStoreKey, string> = {
+  planning: '策划计划数据',
+  progress: '进度与变更数据',
+  dispatch: '任务与负荷数据',
+  workflow: '任务办理与协同数据',
+  operations: '工时、经营与外协数据',
+  s8: '交付、空间与系统配置数据',
+}
+
+interface DomainSliceSnapshot {
+  ready: boolean
+  loading: boolean
+  error: ServiceError | null
+}
+
+const IDLE_SLICE: DomainSliceSnapshot = {
+  ready: true,
+  loading: false,
+  error: null,
+}
+
+const domainRequestKeys = new Map<DomainStoreKey, string>()
+
+export function resetDomainLoadTracker() {
+  domainRequestKeys.clear()
+}
+
+function getExpectedKey(domain: DomainStoreKey, scenario: Scenario, actorId: string) {
+  return domain === 's8' ? `${actorId}:${scenario}` : scenario
+}
+
+function readDomainState(domain: DomainStoreKey): DomainSliceSnapshot {
+  switch (domain) {
+    case 'planning': {
+      const s = usePlanning.getState()
+      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
+    }
+    case 'progress': {
+      const s = useProgress.getState()
+      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
+    }
+    case 'dispatch': {
+      const s = useDispatch.getState()
+      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
+    }
+    case 'workflow': {
+      const s = useWorkflow.getState()
+      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
+    }
+    case 'operations': {
+      const s = useOperations.getState()
+      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
+    }
+    case 's8': {
+      const s = useS8.getState()
+      return { ready: Boolean(s.data), loading: s.loading, error: s.error }
+    }
+  }
+}
+
+function triggerDomainLoad(domain: DomainStoreKey, scenario: Scenario, actorId: string) {
+  const key = getExpectedKey(domain, scenario, actorId)
+  domainRequestKeys.set(domain, key)
+  switch (domain) {
+    case 'planning':
+      return usePlanning.getState().load(scenario)
+    case 'progress':
+      return useProgress.getState().load(scenario)
+    case 'dispatch':
+      return useDispatch.getState().load(scenario)
+    case 'workflow':
+      return useWorkflow.getState().load(scenario)
+    case 'operations':
+      return useOperations.getState().load(scenario)
+    case 's8':
+      return useS8.getState().load(actorId, scenario)
+  }
+}
+
+export interface DomainStoresStatus {
+  loading: boolean
+  ready: boolean
+  error: ServiceError | null
+  failedDomain: DomainStoreKey | null
+  retry: () => void
+}
+
+/**
+ * Route-scoped secondary store loader.
+ * Loads only the requested domain store(s) on demand and isolates loading/errors
+ * to the active route without affecting unrelated healthy routes.
+ */
+export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStoresStatus {
+  const { scenario, actorId } = useProduction(
+    useShallow((state) => ({
+      scenario: state.scenario,
+      actorId: state.actorId,
+    })),
+  )
+
+  const needPlanning = domains.includes('planning')
+  const needProgress = domains.includes('progress')
+  const needDispatch = domains.includes('dispatch')
+  const needWorkflow = domains.includes('workflow')
+  const needOperations = domains.includes('operations')
+  const needS8 = domains.includes('s8')
+
+  const planning = usePlanning(
+    useShallow((state): DomainSliceSnapshot =>
+      needPlanning ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+    ),
+  )
+  const progress = useProgress(
+    useShallow((state): DomainSliceSnapshot =>
+      needProgress ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+    ),
+  )
+  const dispatch = useDispatch(
+    useShallow((state): DomainSliceSnapshot =>
+      needDispatch ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+    ),
+  )
+  const workflow = useWorkflow(
+    useShallow((state): DomainSliceSnapshot =>
+      needWorkflow ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+    ),
+  )
+  const operations = useOperations(
+    useShallow((state): DomainSliceSnapshot =>
+      needOperations ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+    ),
+  )
+  const s8 = useS8(
+    useShallow((state): DomainSliceSnapshot =>
+      needS8 ? { ready: Boolean(state.data), loading: state.loading, error: state.error } : IDLE_SLICE,
+    ),
+  )
+
+  const domainsKey = domains.join(',')
+
+  useEffect(() => {
+    const activeDomains = domainsKey ? (domainsKey.split(',') as DomainStoreKey[]) : []
+    for (const domain of activeDomains) {
+      const state = readDomainState(domain)
+      const expectedKey = getExpectedKey(domain, scenario, actorId)
+      const prevKey = domainRequestKeys.get(domain)
+
+      if (prevKey !== undefined && prevKey !== expectedKey) {
+        void triggerDomainLoad(domain, scenario, actorId)
+        continue
+      }
+      if (!state.ready && !state.loading && !state.error) {
+        void triggerDomainLoad(domain, scenario, actorId)
+        continue
+      }
+      if (prevKey === undefined && (state.ready || state.error)) {
+        domainRequestKeys.set(domain, expectedKey)
+      }
+    }
+  }, [domainsKey, scenario, actorId])
+
+  const snapshots: Record<DomainStoreKey, DomainSliceSnapshot> = {
+    planning,
+    progress,
+    dispatch,
+    workflow,
+    operations,
+    s8,
+  }
+
+  let firstError: ServiceError | null = null
+  let failedDomain: DomainStoreKey | null = null
+  let anyLoading = false
+  let allReady = true
+
+  for (const domain of domains) {
+    const snap = snapshots[domain]
+    const expectedKey = getExpectedKey(domain, scenario, actorId)
+    const prevKey = domainRequestKeys.get(domain)
+    const isStale = prevKey !== undefined && prevKey !== expectedKey
+
+    if (isStale) {
+      anyLoading = true
+      allReady = false
+      continue
+    }
+    if (snap.error && !firstError) {
+      firstError = snap.error
+      failedDomain = domain
+    }
+    if (snap.loading || (!snap.ready && !snap.error)) {
+      anyLoading = true
+      allReady = false
+    } else if (!snap.ready) {
+      allReady = false
+    }
+  }
+
+  const retry = useCallback(() => {
+    const activeDomains = domainsKey ? (domainsKey.split(',') as DomainStoreKey[]) : []
+    for (const domain of activeDomains) {
+      const state = readDomainState(domain)
+      if (state.error || !state.ready) {
+        void triggerDomainLoad(domain, scenario, actorId)
+      }
+    }
+  }, [domainsKey, scenario, actorId])
+
+  return {
+    loading: anyLoading,
+    ready: allReady && !firstError,
+    error: firstError,
+    failedDomain,
+    retry,
+  }
+}

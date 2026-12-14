@@ -37,7 +37,7 @@ import { notify } from '@swhi/system-ui/lib/feedback'
 import { useS8 } from '@/stores/s8'
 import { defaultQuery, useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
-import { DataGate } from './DataGate'
+import { DataGate, WorkspaceSkeleton } from './DataGate'
 import { WorkspaceTransition } from './WorkspaceTransition'
 import { preloadRoute } from './preload'
 import { QuickNavigation } from './QuickNavigation'
@@ -46,9 +46,16 @@ import { CURRENT_PERSON, type Scenario } from '@/types/domain'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@swhi/system-ui/ui/breadcrumb'
 import { Button } from '@swhi/system-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
-import { Skeleton } from '@swhi/system-ui/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@swhi/system-ui/ui/tooltip'
-import { AppShell, AppShellIdentityFooter, AuthStatusBadge, Empty, SelectControl } from '@swhi/system-ui/patterns'
+import {
+  AppShell,
+  AppShellIdentityFooter,
+  AppShellNavGroup,
+  AppShellNavItem,
+  Empty,
+  SelectControl,
+  type AppShellAuthBadge,
+} from '@swhi/system-ui/patterns'
 import { stagePath } from './utils'
 import { useSystemHostStatus } from '@/integration/host-status'
 
@@ -85,24 +92,10 @@ const projectNavGroups: { key: string; label: string; items: typeof projectNav }
 ]
 
 function RouteLoading() {
-  return (
-    <div className="space-y-5 p-5 lg:p-7" role="status" aria-label="正在打开页面">
-      <div className="space-y-2">
-        <Skeleton className="h-7 w-56" />
-        <Skeleton className="h-4 w-96 max-w-full" />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((x) => (
-          <Skeleton key={x} className="h-28 rounded-xl" />
-        ))}
-      </div>
-      <Skeleton className="h-72 rounded-xl" />
-      <span className="sr-only">正在打开页面</span>
-    </div>
-  )
+  return <WorkspaceSkeleton label="正在打开页面" testId="route-loading-skeleton" />
 }
 
-function NavRow({
+function RouterNavItem({
   to,
   label,
   icon: Icon,
@@ -132,46 +125,30 @@ function NavRow({
   const match = useMatch({ path: to.split('?')[0], end: end ?? false })
   const current = match ? 'page' : sectionCurrent ? 'location' : undefined
   const active = pending || (Boolean(current) && !suppressIndicator)
+
   return (
-    <Link
-      to={to}
-      onClick={() => {
-        preloadRoute(to)
-        onNavigateStart?.(to)
-        onNavigate?.()
-      }}
-      onPointerEnter={() => preloadRoute(to)}
-      onFocus={() => preloadRoute(to)}
-      title={collapsed ? label : undefined}
-      aria-current={current}
-      aria-busy={pending || undefined}
-      className={cn(
-        'app-press-row relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-control focus-visible:outline-2 focus-visible:-outline-offset-2 lg:min-h-10',
-        collapsed && 'justify-center px-0',
-        active ? 'font-semibold text-sidebar-accent-foreground' : 'text-sidebar-foreground hover:bg-muted',
-      )}
+    <AppShellNavItem
+      asChild
+      icon={<Icon size={17} aria-hidden="true" />}
+      label={label}
+      active={active}
+      collapsed={collapsed}
+      count={count}
+      ariaCurrent={current}
+      busy={pending}
+      indicatorGroup={indicatorGroup}
     >
-      {active ? (
-        <m.span
-          className="absolute inset-0 rounded-lg bg-sidebar-accent"
-          layoutId={indicatorGroup}
-          transition={motionTransitions.selection}
-          aria-hidden="true"
-        />
-      ) : null}
-      <Icon size={17} className={cn('relative z-10 shrink-0', !active && 'text-muted-foreground')} aria-hidden="true" />
-      <span className={cn('relative z-10', collapsed ? 'sr-only' : 'min-w-0')}>{label}</span>
-      {count ? (
-        <span
-          className={cn(
-            'relative z-10 ml-auto shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground',
-            collapsed && 'absolute -right-0.5 -top-0.5 ml-0',
-          )}
-        >
-          {count}
-        </span>
-      ) : null}
-    </Link>
+      <Link
+        to={to}
+        onClick={() => {
+          preloadRoute(to)
+          onNavigateStart?.(to)
+          onNavigate?.()
+        }}
+        onPointerEnter={() => preloadRoute(to)}
+        onFocus={() => preloadRoute(to)}
+      />
+    </AppShellNavItem>
   )
 }
 
@@ -185,9 +162,9 @@ function readCollapsedPreference() {
   }
 }
 
-export function Shell() {
+export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {}) {
   const hostStatus = useSystemHostStatus()
-  const [collapsed, setCollapsed] = useState(readCollapsedPreference)
+  const [collapsed, setCollapsed] = useState(() => initialCollapsed ?? readCollapsedPreference())
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine)
   const [scenarios, setScenarios] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -270,13 +247,15 @@ export function Shell() {
     setActor: state.setActor,
     recentIds: state.recentIds,
   })))
-  const canOpenAdministration = useS8((state) => {
+  const s8Releases = useS8((state) => state.data?.releases)
+  const canOpenAdministration = useMemo(() => {
     if (hostStatus.hosted) return false
-    const published = state.data?.releases
+    const releases = s8Releases ?? data?.systemConfigReleases ?? []
+    const published = releases
       .filter((release) => release.status === '已发布')
       .sort((a, b) => b.version - a.version)[0]
     return Boolean(published?.adminIds.includes(actorId) || published?.auditorIds.includes(actorId))
-  })
+  }, [hostStatus.hosted, s8Releases, data?.systemConfigReleases, actorId])
   const person = data?.people.find((p) => p.id === actorId)
   const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
   const project = stageAccessible ? data?.projects.find((p) => p.id === projectId && p.accessible) : undefined
@@ -398,13 +377,10 @@ export function Shell() {
   function navigation(collapsedMode: boolean, onNavigate?: () => void) {
     if (!match) {
       return (
-        <>
-          <div className="px-4 pb-2 pt-4 text-supporting font-semibold text-muted-foreground">
-            {collapsedMode ? <span className="sr-only">工作空间</span> : '工作空间'}
-          </div>
-          <nav className="space-y-0.5 px-2.5" aria-label="工作空间">
+        <nav className="px-2.5 pt-3" aria-label="工作空间">
+          <AppShellNavGroup label="工作空间" collapsed={collapsedMode} first>
             {globalNav.map(([path, label, Icon]) => (
-              <NavRow
+              <RouterNavItem
                 key={path}
                 to={path === '/projects' ? projectListUrl : path}
                 label={label}
@@ -416,25 +392,35 @@ export function Shell() {
                 end={path === '/projects'}
                 pending={pendingPath === path}
                 suppressIndicator={Boolean(pendingPath)}
-                indicatorGroup={`global-nav-${onNavigate ? 'mobile' : 'desktop'}`}
+                indicatorGroup="global-nav"
               />
             ))}
-          </nav>
-        </>
+          </AppShellNavGroup>
+        </nav>
       )
     }
 
     if (!project || !currentStage) {
       return (
         <nav className="px-2.5 pt-3" aria-label="项目导航">
-          <NavRow to={projectListUrl} label="返回全部项目" icon={ArrowLeft} collapsed={collapsedMode} onNavigate={onNavigate} onNavigateStart={startNavigation} end pending={pendingPath === '/projects'} indicatorGroup={`project-nav-${onNavigate ? 'mobile' : 'desktop'}`} />
+          <RouterNavItem
+            to={projectListUrl}
+            label="返回全部项目"
+            icon={ArrowLeft}
+            collapsed={collapsedMode}
+            onNavigate={onNavigate}
+            onNavigateStart={startNavigation}
+            end
+            pending={pendingPath === '/projects'}
+            indicatorGroup="project-nav"
+          />
         </nav>
       )
     }
 
     return (
       <div className="px-2.5 pt-3">
-        <NavRow
+        <RouterNavItem
           to={projectListUrl}
           label="返回全部项目"
           icon={ArrowLeft}
@@ -443,7 +429,7 @@ export function Shell() {
           onNavigateStart={startNavigation}
           end
           pending={pendingPath === '/projects'}
-          indicatorGroup={`project-nav-${onNavigate ? 'mobile' : 'desktop'}`}
+          indicatorGroup="project-nav"
         />
         {!collapsedMode && (
           <div className="mt-2 border-b border-sidebar-border px-3 pb-3 pt-1">
@@ -467,25 +453,54 @@ export function Shell() {
             )}
           </div>
         )}
-        <div className="mt-2 space-y-1" aria-label="项目导航" role="group">
-          {projectNavGroups.map((group) => {
-            const isCurrentGroup = group.key === currentProjectGroupKey
-            const pref = projectGroupPrefs[group.key]
-            const expanded = pref
-              ? pref.open || (isCurrentGroup && pref.atPath !== location.pathname)
-              : isCurrentGroup
-            return (
-              <Collapsible
-                key={group.key}
-                open={collapsedMode || expanded}
-                onOpenChange={(next) =>
-                  setProjectGroupPrefs((current) => ({
-                    ...current,
-                    [group.key]: { open: next, atPath: location.pathname },
-                  }))
-                }
-              >
-                {!collapsedMode && (
+        {collapsedMode ? (
+          <div className="mt-2" aria-label="项目导航" role="group">
+            {projectNavGroups.map((group) => (
+              <AppShellNavGroup key={group.key} label={group.label} collapsed first={false}>
+                {group.items.map(([key, label, Icon]) => {
+                  const itemPath =
+                    key === 'overview'
+                      ? stagePath(project.id, currentStage.id)
+                      : `/projects/${project.id}/stages/${currentStage.id}/${key}`
+                  return (
+                    <RouterNavItem
+                      key={key}
+                      to={itemPath}
+                      label={label}
+                      icon={Icon}
+                      collapsed
+                      end={key === 'tasks'}
+                      sectionCurrent={key === 'execution' && taskDetailRoute}
+                      onNavigate={onNavigate}
+                      onNavigateStart={startNavigation}
+                      pending={pendingPath === itemPath}
+                      suppressIndicator={Boolean(pendingPath)}
+                      indicatorGroup="project-nav"
+                    />
+                  )
+                })}
+              </AppShellNavGroup>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-2 space-y-1" aria-label="项目导航" role="group">
+            {projectNavGroups.map((group) => {
+              const isCurrentGroup = group.key === currentProjectGroupKey
+              const pref = projectGroupPrefs[group.key]
+              const expanded = pref
+                ? pref.open || (isCurrentGroup && pref.atPath !== location.pathname)
+                : isCurrentGroup
+              return (
+                <Collapsible
+                  key={group.key}
+                  open={expanded}
+                  onOpenChange={(next) =>
+                    setProjectGroupPrefs((current) => ({
+                      ...current,
+                      [group.key]: { open: next, atPath: location.pathname },
+                    }))
+                  }
+                >
                   <CollapsibleTrigger asChild>
                     <Button
                       type="button"
@@ -500,43 +515,37 @@ export function Shell() {
                       />
                     </Button>
                   </CollapsibleTrigger>
-                )}
-                <CollapsibleContent asChild>
-                  <nav
-                    aria-label={group.label}
-                    className={cn(
-                      'space-y-0.5',
-                      collapsedMode ? 'border-t border-border pt-1' : 'ml-3 mt-0.5 border-l border-border pl-1',
-                    )}
-                  >
-                    {group.items.map(([key, label, Icon]) => (
-                      <NavRow
-                        key={key}
-                        to={
+                  <CollapsibleContent asChild>
+                    <nav aria-label={group.label} className="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-1">
+                      {group.items.map(([key, label, Icon]) => {
+                        const itemPath =
                           key === 'overview'
                             ? stagePath(project.id, currentStage.id)
                             : `/projects/${project.id}/stages/${currentStage.id}/${key}`
-                        }
-                        label={label}
-                        icon={Icon}
-                        collapsed={collapsedMode}
-                        end={key === 'tasks'}
-                        sectionCurrent={key === 'execution' && taskDetailRoute}
-                        onNavigate={onNavigate}
-                        onNavigateStart={startNavigation}
-                        pending={pendingPath === (key === 'overview'
-                          ? stagePath(project.id, currentStage.id)
-                          : `/projects/${project.id}/stages/${currentStage.id}/${key}`)}
-                        suppressIndicator={Boolean(pendingPath)}
-                        indicatorGroup={`project-nav-${onNavigate ? 'mobile' : 'desktop'}`}
-                      />
-                    ))}
-                  </nav>
-                </CollapsibleContent>
-              </Collapsible>
-            )
-          })}
-        </div>
+                        return (
+                          <RouterNavItem
+                            key={key}
+                            to={itemPath}
+                            label={label}
+                            icon={Icon}
+                            collapsed={false}
+                            end={key === 'tasks'}
+                            sectionCurrent={key === 'execution' && taskDetailRoute}
+                            onNavigate={onNavigate}
+                            onNavigateStart={startNavigation}
+                            pending={pendingPath === itemPath}
+                            suppressIndicator={Boolean(pendingPath)}
+                            indicatorGroup="project-nav"
+                          />
+                        )
+                      })}
+                    </nav>
+                  </CollapsibleContent>
+                </Collapsible>
+              )
+            })}
+          </div>
+        )}
       </div>
     )
   }
@@ -561,48 +570,84 @@ export function Shell() {
       )
     }
 
+    const footerButton = (
+      <Button
+        type="button"
+        variant="ghost"
+        className={cn(
+          'h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-muted',
+          collapsedMode && 'justify-center px-0',
+        )}
+        aria-label={`演示场景设置，当前身份：${person?.name ?? '陈文远'}`}
+        aria-controls={scenarios ? 'scenario-bar' : undefined}
+        aria-expanded={scenarios}
+        onClick={() => {
+          closeMobile()
+          setScenarios((x) => !x)
+        }}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
+          {person?.name.slice(0, 1) ?? '陈'}
+        </span>
+        {collapsedMode ? null : (
+          <span className="min-w-0 flex-1">
+            <strong className="block truncate text-control font-semibold text-foreground">
+              {person?.name ?? '陈文远'}
+            </strong>
+            <small className="block truncate text-supporting text-muted-foreground">
+              {actorId === CURRENT_PERSON ? '设总' : person?.department ?? '项目成员'} · 演示身份
+            </small>
+          </span>
+        )}
+        {collapsedMode ? null : (
+          <ChevronDown
+            className={cn('shrink-0 text-muted-foreground transition-transform', scenarios ? 'rotate-180' : '')}
+            size={16}
+            aria-hidden="true"
+          />
+        )}
+      </Button>
+    )
+
     return (
       <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5" data-print-hide>
-        <Button
-          type="button"
-          variant="ghost"
-          className={cn(
-            'h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-muted',
-            collapsedMode && 'justify-center px-0',
-          )}
-          aria-label={`演示场景设置，当前身份：${person?.name ?? '陈文远'}`}
-          title="演示场景设置"
-          aria-controls={scenarios ? 'scenario-bar' : undefined}
-          aria-expanded={scenarios}
-          onClick={() => {
-            closeMobile()
-            setScenarios((x) => !x)
-          }}
-        >
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
-            {person?.name.slice(0, 1) ?? '陈'}
-          </span>
-          {collapsedMode ? null : (
-            <span className="min-w-0 flex-1">
-              <strong className="block truncate text-control font-semibold text-foreground">
-                {person?.name ?? '陈文远'}
-              </strong>
-              <small className="block truncate text-supporting text-muted-foreground">
-                {actorId === CURRENT_PERSON ? '设总' : person?.department ?? '项目成员'} · 演示身份
-              </small>
-            </span>
-          )}
-          {collapsedMode ? null : (
-            <ChevronDown
-              className={cn('shrink-0 text-muted-foreground transition-transform', scenarios ? 'rotate-180' : '')}
-              size={16}
-              aria-hidden="true"
-            />
-          )}
-        </Button>
+        {collapsedMode ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{footerButton}</TooltipTrigger>
+            <TooltipContent side="right">
+              演示场景设置（{person?.name ?? '陈文远'}）
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          footerButton
+        )}
       </div>
     )
   }
+
+  const authBadge: AppShellAuthBadge = hostStatus.hosted
+    ? hostStatus.businessAuth === 'authenticated'
+      ? {
+          label: 'SWHI 统一认证',
+          tone: 'success',
+          testId: 's01-auth-badge',
+          dataAuthMode: 'sso',
+          className: 'hidden sm:inline-flex',
+        }
+      : {
+          label: 'SWHI 宿主同步',
+          tone: 'neutral',
+          testId: 's01-auth-badge',
+          dataAuthMode: 'hosted',
+          className: 'hidden sm:inline-flex',
+        }
+    : {
+        label: '演示数据',
+        tone: 'warning',
+        testId: 's01-auth-badge',
+        dataAuthMode: 'demo',
+        className: 'hidden sm:inline-flex',
+      }
 
   return (
     <AppShell
@@ -694,6 +739,7 @@ export function Shell() {
               </BreadcrumbList>
             </Breadcrumb>
       )}
+      authBadge={authBadge}
       headerRight={(
           <div className="flex shrink-0 items-center gap-1.5">
             {!hostStatus.hosted ? (
@@ -716,13 +762,6 @@ export function Shell() {
                 </m.span>
               ) : null}
             </AnimatePresence>
-            {!hostStatus.hosted ? (
-              <AuthStatusBadge
-                tone="warning"
-                label="演示数据"
-                className="hidden sm:inline-flex"
-              />
-            ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

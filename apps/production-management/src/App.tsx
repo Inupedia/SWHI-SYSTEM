@@ -2,6 +2,8 @@ import { lazy, useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import { SystemUIProvider } from '@swhi/system-ui'
 import { Shell, NotFound } from './app/Shell'
+import { DomainGate } from './app/DataGate'
+import type { DomainStoreKey } from './app/domain-stores'
 import { useProduction } from './stores/production'
 import { canAccessProjectStage } from './services/production'
 import { Button } from '@swhi/system-ui/ui/button'
@@ -57,6 +59,13 @@ function ProjectScopeGate() {
   return <Outlet />
 }
 
+const PLANNING_ONLY: readonly DomainStoreKey[] = ['planning']
+const PLANNING_AND_PROGRESS: readonly DomainStoreKey[] = ['planning', 'progress']
+const PLANNING_AND_DISPATCH: readonly DomainStoreKey[] = ['planning', 'dispatch']
+const WORKFLOW_ONLY: readonly DomainStoreKey[] = ['workflow']
+const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
+const S8_ONLY: readonly DomainStoreKey[] = ['s8']
+
 function App() {
   const load = useProduction((s) => s.load)
   useEffect(() => {
@@ -70,34 +79,34 @@ function App() {
           <Route index element={<Navigate to="/workbench" replace />} />
           <Route element={<Shell />}>
             {import.meta.env.DEV && <Route path="_design-system" element={<ComponentShowcase />} />}
-            <Route path="workbench" element={<Workbench />} />
-            <Route path="hours" element={<PersonalHours />} />
-            <Route path="hours-review" element={<HoursReview />} />
-            <Route path="map" element={<ProjectMapIndex />} />
-            <Route path="settings" element={<SystemAdministration />} />
-            <Route path="projects" element={<Projects />} />
+            <Route path="workbench" element={<DomainGate domains={PLANNING_ONLY}><Workbench /></DomainGate>} />
+            <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
+            <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
+            <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
+            <Route path="settings" element={<DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />
             <Route path="applications/:applicationId" element={<ApplicationDetail />} />
-            <Route path="resources" element={<Workload />} />
+            <Route path="resources" element={<DomainGate domains={PLANNING_AND_DISPATCH}><Workload /></DomainGate>} />
             <Route path="projects/:projectId/stages/:stageId" element={<ProjectScopeGate />}>
               <Route index element={<Navigate to="overview" replace />} />
-              <Route path="tasks" element={<TaskDispatch />} />
-              <Route path="execution" element={<TaskExecution />} />
-              <Route path="collaboration" element={<Collaboration />} />
-              <Route path="field-service" element={<FieldService />} />
-              <Route path="commercial" element={<Commercial />} />
-              <Route path="outsourcing" element={<Outsourcing />} />
-              <Route path="closeout" element={<DeliveryCloseout />} />
+              <Route path="tasks" element={<DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>} />
+              <Route path="execution" element={<DomainGate domains={WORKFLOW_ONLY}><TaskExecution /></DomainGate>} />
+              <Route path="collaboration" element={<DomainGate domains={WORKFLOW_ONLY}><Collaboration /></DomainGate>} />
+              <Route path="field-service" element={<DomainGate domains={WORKFLOW_ONLY}><FieldService /></DomainGate>} />
+              <Route path="commercial" element={<DomainGate domains={OPERATIONS_ONLY}><Commercial /></DomainGate>} />
+              <Route path="outsourcing" element={<DomainGate domains={OPERATIONS_ONLY}><Outsourcing /></DomainGate>} />
+              <Route path="closeout" element={<DomainGate domains={S8_ONLY}><DeliveryCloseout /></DomainGate>} />
               <Route path="forms" element={<StandardForms />} />
               <Route path="forms/:formNo" element={<StandardFormDetail />} />
-              <Route path="map" element={<ProjectMap />} />
-              <Route path="planning" element={<ProjectPlanning />} />
-              <Route path="progress" element={<Progress />} />
+              <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMap /></DomainGate>} />
+              <Route path="planning" element={<DomainGate domains={PLANNING_ONLY}><ProjectPlanning /></DomainGate>} />
+              <Route path="progress" element={<DomainGate domains={PLANNING_AND_PROGRESS}><Progress /></DomainGate>} />
               <Route path="materials" element={<Materials />} />
               <Route path="team" element={<Team />} />
-              <Route path="overview" element={<ProjectOverview />} />
-              <Route path="tasks/:taskId" element={<TaskWorkflowDetail />} />
+              <Route path="overview" element={<DomainGate domains={PLANNING_AND_PROGRESS}><ProjectOverview /></DomainGate>} />
+              <Route path="tasks/:taskId" element={<DomainGate domains={WORKFLOW_ONLY}><TaskWorkflowDetail /></DomainGate>} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Route>

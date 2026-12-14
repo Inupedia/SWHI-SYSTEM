@@ -84,7 +84,10 @@ export const useProgress = create<State>((set, get) => {
       set({ loading: true, error: null })
       try {
         const data = await progressService.listAll(scenario)
-        if (version === loadVersion) set({ data, loading: false })
+        if (version === loadVersion) {
+          set({ data, loading: false })
+          syncProductionProgress(data)
+        }
       } catch (error) {
         if (version === loadVersion) set({ error: asServiceError(error), loading: false })
       }

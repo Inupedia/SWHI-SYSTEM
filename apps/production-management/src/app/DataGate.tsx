@@ -1,95 +1,142 @@
 import { useEffect, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Failure, Loading } from '@swhi/system-ui/patterns/patterns'
+import { Failure } from '@swhi/system-ui/patterns/patterns'
 import { Button } from '@swhi/system-ui/ui/button'
+import { Skeleton } from '@swhi/system-ui/ui/skeleton'
+import type { ServiceError } from '../services/production'
 import { useProduction } from '../stores/production'
-import { usePlanning } from '../stores/planning'
-import { useProgress } from '../stores/progress'
-import { useDispatch } from '../stores/dispatch'
-import { useWorkflow } from '../stores/workflow'
-import { useOperations } from '../stores/operations'
-import { useS8 } from '../stores/s8'
+import { DOMAIN_LABELS, useDomainStores, type DomainStoreKey } from './domain-stores'
 
-export function DataGate({ children }: { children: ReactNode }) {
-  const { data, error, loading, load, scenario, actorId, setScenario } = useProduction(useShallow((state) => ({
-    data: state.data,
-    error: state.error,
-    loading: state.loading,
-    load: state.load,
-    scenario: state.scenario,
-    actorId: state.actorId,
-    setScenario: state.setScenario,
-  })))
-  const planData = usePlanning((state) => state.data)
-  const planError = usePlanning((state) => state.error)
-  const planLoading = usePlanning((state) => state.loading)
-  const loadPlans = usePlanning((state) => state.load)
-  const progressData = useProgress((state) => state.data)
-  const progressError = useProgress((state) => state.error)
-  const progressLoading = useProgress((state) => state.loading)
-  const loadProgress = useProgress((state) => state.load)
-  const dispatchData = useDispatch((state) => state.data)
-  const dispatchError = useDispatch((state) => state.error)
-  const dispatchLoading = useDispatch((state) => state.loading)
-  const loadDispatch = useDispatch((state) => state.load)
-  const workflowData = useWorkflow((state) => state.data)
-  const workflowError = useWorkflow((state) => state.error)
-  const workflowLoading = useWorkflow((state) => state.loading)
-  const loadWorkflow = useWorkflow((state) => state.load)
-  const operationsData = useOperations((state) => state.data)
-  const operationsError = useOperations((state) => state.error)
-  const operationsLoading = useOperations((state) => state.loading)
-  const loadOperations = useOperations((state) => state.load)
-  const s8Data = useS8((state) => state.data)
-  const s8Error = useS8((state) => state.error)
-  const s8Loading = useS8((state) => state.loading)
-  const loadS8 = useS8((state) => state.load)
-
-  useEffect(() => {
-    void loadPlans(scenario)
-    void loadProgress(scenario)
-    void loadDispatch(scenario)
-    void loadWorkflow(scenario)
-    void loadOperations(scenario)
-  }, [loadPlans, loadProgress, loadDispatch, loadWorkflow, loadOperations, scenario])
-
-  useEffect(() => {
-    void loadS8(actorId, scenario)
-  }, [loadS8, actorId, scenario])
-
-  const surface = (content: ReactNode) => (
-    <div className="p-4 sm:p-5 lg:p-6">{content}</div>
+export function WorkspaceSkeleton({
+  label = '正在加载工作空间数据',
+  testId = 'workspace-loading-skeleton',
+}: {
+  label?: string
+  testId?: string
+}) {
+  return (
+    <div
+      className="space-y-5 p-5 lg:p-7"
+      role="status"
+      aria-label={label}
+      data-testid={testId}
+    >
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <Skeleton key={idx} className="h-28 rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-72 rounded-xl" />
+      <span className="sr-only">{label}</span>
+    </div>
   )
+}
 
-  const failure = (failureError: typeof error, retry: () => void) => surface(
-    <Failure
-      error={failureError!}
-      retry={retry}
-      action={failureError?.code === 'FORBIDDEN' ? (
-        <Button type="button" size="sm" variant="outline" onClick={() => setScenario('normal')}>
-          切换到正常场景
-        </Button>
-      ) : undefined}
-    />
+function GateFailure({
+  error,
+  retry,
+  domain,
+  testId,
+}: {
+  error: ServiceError
+  retry: () => void
+  domain?: DomainStoreKey | 'production'
+  testId: string
+}) {
+  const setScenario = useProduction((state) => state.setScenario)
+  return (
+    <div className="p-5 lg:p-7" data-testid={testId} data-domain={domain}>
+      <Failure
+        error={error}
+        retry={retry}
+        action={
+          error.code === 'FORBIDDEN' ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => setScenario('normal')}>
+              切换到正常场景
+            </Button>
+          ) : undefined
+        }
+      />
+    </div>
   )
+}
 
-  const retryAll = () => {
-    if (error) void load()
-    if (planError) void loadPlans(scenario)
-    if (progressError) void loadProgress(scenario)
-    if (dispatchError) void loadDispatch(scenario)
-    if (workflowError) void loadWorkflow(scenario)
-    if (operationsError) void loadOperations(scenario)
-    if (s8Error) void loadS8(actorId, scenario)
+/**
+ * Route-level fault-isolating gate for secondary domain stores.
+ * Shows a localized layout-stable skeleton while loading and a localized
+ * `<Failure retry={...} />` on failure, leaving shell chrome & healthy routes untouched.
+ */
+export function DomainGate({
+  domains,
+  label,
+  children,
+}: {
+  domains: readonly DomainStoreKey[]
+  label?: string
+  children: ReactNode
+}) {
+  const { loading, ready, error, failedDomain, retry } = useDomainStores(domains)
+
+  if (error) {
+    return (
+      <GateFailure
+        error={error}
+        retry={retry}
+        domain={failedDomain ?? domains[0]}
+        testId="domain-gate-error"
+      />
+    )
   }
 
-  const firstError = error ?? planError ?? progressError ?? dispatchError ?? workflowError ?? operationsError ?? s8Error
-  if (firstError) return failure(firstError, retryAll)
-  if (
-    loading || !data || planLoading || !planData || progressLoading || !progressData ||
-    dispatchLoading || !dispatchData || workflowLoading || !workflowData ||
-    operationsLoading || !operationsData || s8Loading || !s8Data
-  ) return surface(<Loading />)
+  if (loading || !ready) {
+    const resolvedLabel =
+      label ??
+      `正在加载${domains.map((domain) => DOMAIN_LABELS[domain]).join('与')}`
+    return <WorkspaceSkeleton label={resolvedLabel} testId="domain-gate-loading" />
+  }
+
+  return children
+}
+
+/**
+ * Minimal root bootstrap gate.
+ * Waits only for the core `production` store (project/stage/personnel index and todos)
+ * so the shell and healthy routes mount immediately without blocking on all 6 secondary stores.
+ */
+export function DataGate({ children }: { children: ReactNode }) {
+  const { data, error, loading, load } = useProduction(
+    useShallow((state) => ({
+      data: state.data,
+      error: state.error,
+      loading: state.loading,
+      load: state.load,
+    })),
+  )
+
+  useEffect(() => {
+    if (!data && !loading && !error) {
+      void load()
+    }
+  }, [data, loading, error, load])
+
+  if (error) {
+    return (
+      <GateFailure
+        error={error}
+        retry={() => void load()}
+        domain="production"
+        testId="root-data-gate-error"
+      />
+    )
+  }
+
+  if (loading || !data) {
+    return <WorkspaceSkeleton label="正在加载工作空间数据" testId="root-data-gate-loading" />
+  }
 
   return children
 }
