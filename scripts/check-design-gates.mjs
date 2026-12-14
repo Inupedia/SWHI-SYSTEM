@@ -406,10 +406,17 @@ for (const confirmSurface of [
   requireIncludes(confirmSurface, ['<AlertDialog', 'AlertDialogAction']);
 }
 requireIncludes('packages/system-ui/src/index.ts', ['ToneBadge', 'notify']);
-requireIncludes('services/app-factory/runner/src/validate.ts', ['SystemUIProvider', 'Tailwind 原始色板类']);
+requireIncludes('services/app-factory/runner/src/validate.ts', [
+  'SystemUIProvider',
+  'Tailwind 原始色板类',
+  'AnimatedDisclosure',
+  'fixed inset-0',
+]);
 requireIncludes('services/app-factory/engineering/templates/app-template/.factory/verify.mjs', [
   'SystemUIProvider',
   'raw Tailwind palette colour class',
+  'AnimatedDisclosure',
+  'fixed inset-0',
 ]);
 
 const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src', 'apps/app-factory/src'];

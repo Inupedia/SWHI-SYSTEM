@@ -264,6 +264,7 @@ async function sharedUiCompliance(
   const manualControlHeightRe = /(?<![a-zA-Z0-9-])(?:h-(?:6|7|8|9|10|11|12|\[\d+px\])|size-(?:7|8|9|10))\b/;
   const canvasWrapperBgRe = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|background|surface|muted)\b/;
   const mainCanvasBgRe = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|surface|muted)\b/;
+  const fixedOverlayRe = /(?:\bfixed\b[\s\S]*\binset-0\b|\binset-0\b[\s\S]*\bfixed\b)/;
 
   const collectClassNameText = (node: ts.Node): string[] => {
     const chunks: string[] = [];
@@ -328,7 +329,18 @@ async function sharedUiCompliance(
     const reportedControls = new Set<string>();
     const reportedHeightOverrides = new Set<string>();
     const reportedCanvasOverrides = new Set<string>();
+    let reportedRawDetails = false;
+    let reportedFixedOverlay = false;
     const checkNative = (name: string) => {
+      if (name === 'details') {
+        if (!reportedRawDetails) {
+          reportedRawDetails = true;
+          issues.push(
+            `${sourcePath} 手写了原生 <details>；折叠披露请统一使用 @swhi/system-ui 的 AnimatedDisclosure 或 Collapsible`
+          );
+        }
+        return;
+      }
       if (!nativeControls.has(name) || reportedControls.has(name)) return;
       reportedControls.add(name);
       issues.push(sourcePath + ' 手写了原生 <' + name + '>；基础控件必须来自 @swhi/system-ui');
@@ -353,6 +365,12 @@ async function sharedUiCompliance(
           }
         }
         const classNameText = classNameChunks.join(' ');
+        if (fixedOverlayRe.test(classNameText) && !reportedFixedOverlay) {
+          reportedFixedOverlay = true;
+          issues.push(
+            `${sourcePath} 在 <${tagName}> 上手写了 fixed inset-0 浮层/遮罩；请统一使用 @swhi/system-ui 的 Dialog、PreviewModal、DropOverlay、SideInspectorPanel 或 FloatingActionBar`
+          );
+        }
         if (
           controlledUiComponents.has(canonical) &&
           manualControlHeightRe.test(classNameText) &&

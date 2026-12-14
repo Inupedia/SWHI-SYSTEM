@@ -244,6 +244,7 @@ function validateStatic(designOnly = false, staticOnly = false) {
   const MANUAL_CONTROL_HEIGHT_RE = /(?<![a-zA-Z0-9-])(?:h-(?:6|7|8|9|10|11|12|\[\d+px\])|size-(?:7|8|9|10))\b/;
   const CANVAS_WRAPPER_BG_RE = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|background|surface|muted)\b/;
   const MAIN_CANVAS_BG_RE = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|surface|muted)\b/;
+  const FIXED_OVERLAY_RE = /(?:\bfixed\b[^"'`]*\binset-0\b|\binset-0\b[^"'`]*\bfixed\b)/;
   const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   const stripNestedJsxProps = (attrs) => {
     let out = '';
@@ -371,8 +372,18 @@ function validateStatic(designOnly = false, staticOnly = false) {
         }
       }
       if (isJsx) {
+        let reportedRawDetails = false;
+        let reportedFixedOverlay = false;
         for (const tag of findJsxOpeningTags(cleaned)) {
           const canonical = localToPublic.get(tag.name) || tag.name;
+          if (tag.name === 'details' && !reportedRawDetails) {
+            reportedRawDetails = true;
+            error(`${file} hand-writes raw <details>; use AnimatedDisclosure or Collapsible from @swhi/system-ui`);
+          }
+          if (FIXED_OVERLAY_RE.test(tag.attrs) && !reportedFixedOverlay) {
+            reportedFixedOverlay = true;
+            error(`${file} hand-writes a fixed inset-0 overlay; use Dialog, PreviewModal, DropOverlay, SideInspectorPanel, or FloatingActionBar from @swhi/system-ui`);
+          }
           if (CONTROLLED_UI_TAGS.has(canonical) && MANUAL_CONTROL_HEIGHT_RE.test(tag.attrs)) {
             error(`${file} overrides <${canonical}> height with manual h-6..12/h-[Npx]/size-7..10; use ControlSizeContext or size prop`);
           }

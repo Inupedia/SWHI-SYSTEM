@@ -320,17 +320,56 @@ test.describe('Design system quality gates', () => {
   test('prefers-reduced-motion and high contrast preferences reach the document root', async ({
     page,
   }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+    // 1. OS-level prefers-reduced-motion: reduce (dual-source channel A)
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByTestId('dock-launchpad').click();
+    await expect(page.getByTestId('launchpad-overlay')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('launchpad-overlay')).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // 2. Document-level data-reduce-motion="true" via Settings (dual-source channel B)
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
     const reduceMotion = page.getByTestId('settings-reduce-motion');
     await reduceMotion.click();
     await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'true');
+
+    // Verify CSS reduced-motion rule collapses transition durations cleanly
+    const reducedDurationMs = await page.evaluate(() => {
+      const dock = document.querySelector<HTMLElement>('[data-testid="system-dock"]');
+      if (!dock) return -1;
+      const raw = getComputedStyle(dock).transitionDuration.split(',')[0]?.trim() ?? '0s';
+      return raw.endsWith('ms') ? parseFloat(raw) : parseFloat(raw) * 1000;
+    });
+    expect(reducedDurationMs).toBeLessThanOrEqual(1);
+
+    // Open/close overlays cleanly under data-reduce-motion="true"
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('settings-window')).toBeHidden();
+    await page.getByTestId('menubar-control-center').click();
+    await expect(page.getByTestId('control-center-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('control-center-panel')).toBeHidden();
+
+    // High contrast + restore preferences
+    await page.getByTestId('dock-settings').click();
+    await expect(page.getByTestId('settings-window')).toBeVisible();
     await page.getByTestId('settings-high-contrast').click();
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'true');
     await page.getByTestId('settings-high-contrast').click();
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'false');
     await reduceMotion.click();
     await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'false');
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 
   test('macOS 26 material separation: transparent wallpaper-adaptive MenuBar, solid window body, and centered Launchpad', async ({
@@ -406,6 +445,7 @@ test.describe('Design system quality gates', () => {
       }
       return {
         display: getComputedStyle(grid).display,
+        gridWidth: gridRect.width,
         centerDiff: Math.abs(gridCenter - viewportCenter),
         gridTop: gridRect.top,
         searchBottom: searchRect.bottom,
@@ -417,6 +457,7 @@ test.describe('Design system quality gates', () => {
     });
     expect(alignment).not.toBeNull();
     expect(alignment!.display).toBe('grid');
+    expect(alignment!.gridWidth).toBeLessThanOrEqual(960 + 2);
     expect(alignment!.centerDiff).toBeLessThanOrEqual(16);
     expect(alignment!.gridTop).toBeGreaterThanOrEqual(alignment!.searchBottom);
     expect(alignment!.firstTileTop - alignment!.gridTop).toBeLessThanOrEqual(16);
@@ -758,6 +799,140 @@ test.describe('Unified SDK geometry & surface gates', () => {
           expect(search.iconContrast, `${target.name} dark SearchInput icon contrast`).toBeGreaterThanOrEqual(4.5);
         }
       }
+    });
+
+    test(`${target.name}: sidebar collapse/expand icon stability (<=1.5px), 180deg chevron, rapid double-toggle & dual-source reduced motion`, async ({
+      page,
+    }) => {
+      const reachable = await isReachable(target.url);
+      test.skip(!reachable, `${target.name} standalone server not running at ${target.url}`);
+
+      const consoleErrors: string[] = [];
+      const pageErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(target.url, { waitUntil: 'networkidle' });
+      const toggle = page.locator('[data-slot="app-shell-sidebar-toggle"]');
+      await expect(toggle).toBeVisible({ timeout: 15_000 });
+
+      const readSidebarSnapshot = () =>
+        page.evaluate(() => {
+          const sidebar = document.querySelector<HTMLElement>('aside[data-slot="sidebar"]');
+          const toggleBtn = document.querySelector<HTMLElement>('[data-slot="app-shell-sidebar-toggle"]');
+          const chevron = toggleBtn?.querySelector<SVGElement>('svg');
+          const icons = Array.from(
+            document.querySelectorAll<HTMLElement>('aside[data-slot="sidebar"] [data-slot="app-shell-nav-item"]')
+          )
+            .filter((el) => {
+              const style = getComputedStyle(el);
+              const rect = el.getBoundingClientRect();
+              return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+            })
+            .map((item, idx) => {
+              const svg = item.querySelector<SVGElement>('svg');
+              const rect = svg ? svg.getBoundingClientRect() : item.getBoundingClientRect();
+              return {
+                idx,
+                testId: item.getAttribute('data-testid') ?? `nav-${idx}`,
+                x: Number(rect.left.toFixed(2)),
+                y: Number(rect.top.toFixed(2)),
+              };
+            });
+          return {
+            width: sidebar ? Number(sidebar.getBoundingClientRect().width.toFixed(2)) : 0,
+            expanded: toggleBtn?.getAttribute('aria-expanded'),
+            chevronRotate: chevron ? getComputedStyle(chevron).rotate : '',
+            chevronTransform: chevron ? getComputedStyle(chevron).transform : '',
+            chevronHasRotate180: chevron ? chevron.classList.contains('rotate-180') : false,
+            icons,
+          };
+        });
+
+      // Ensure starting from expanded state
+      const initial = await readSidebarSnapshot();
+      if (initial.expanded === 'false') {
+        await toggle.click();
+        await page.waitForTimeout(380);
+      }
+
+      const expandedSnap = await readSidebarSnapshot();
+      expect(expandedSnap.expanded).toBe('true');
+      expect(expandedSnap.width).toBeGreaterThanOrEqual(238);
+      expect(expandedSnap.width).toBeLessThanOrEqual(242);
+      expect(expandedSnap.icons.length).toBeGreaterThan(0);
+
+      // Collapse and verify <=1.5px horizontal & vertical icon shift + 180deg chevron rotation
+      await toggle.click();
+      await page.waitForTimeout(380);
+      const collapsedSnap = await readSidebarSnapshot();
+      expect(collapsedSnap.expanded).toBe('false');
+      expect(collapsedSnap.width).toBeGreaterThanOrEqual(62);
+      expect(collapsedSnap.width).toBeLessThanOrEqual(66);
+      expect(collapsedSnap.chevronHasRotate180).toBe(true);
+      expect(
+        collapsedSnap.chevronRotate === '180deg' ||
+          /matrix\(-1,\s*0,\s*0,\s*-1,\s*0,\s*0\)/.test(collapsedSnap.chevronTransform),
+        `expected 180deg chevron rotation, got rotate=${collapsedSnap.chevronRotate} transform=${collapsedSnap.chevronTransform}`
+      ).toBe(true);
+      expect(collapsedSnap.icons.length).toBe(expandedSnap.icons.length);
+
+      for (let i = 0; i < expandedSnap.icons.length; i += 1) {
+        const before = expandedSnap.icons[i]!;
+        const after = collapsedSnap.icons[i]!;
+        expect(
+          Math.abs(after.x - before.x),
+          `${target.name} icon ${before.testId} horizontal shift (${before.x} -> ${after.x})`
+        ).toBeLessThanOrEqual(1.5);
+        expect(
+          Math.abs(after.y - before.y),
+          `${target.name} icon ${before.testId} vertical shift (${before.y} -> ${after.y})`
+        ).toBeLessThanOrEqual(1.5);
+      }
+
+      // Rapid double-toggle interruptibility: click expand then collapse 60ms later -> settles cleanly at collapsed
+      await toggle.click();
+      await page.waitForTimeout(60);
+      await toggle.click();
+      await page.waitForTimeout(420);
+      const recoveredSnap = await readSidebarSnapshot();
+      expect(recoveredSnap.expanded).toBe('false');
+      expect(recoveredSnap.width).toBeGreaterThanOrEqual(62);
+      expect(recoveredSnap.width).toBeLessThanOrEqual(66);
+
+      // Dual-source reduced motion check: OS prefers-reduced-motion AND document.documentElement.dataset.reduceMotion
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForTimeout(50);
+      await toggle.click();
+      await page.waitForTimeout(120);
+      const osReducedExpanded = await readSidebarSnapshot();
+      expect(osReducedExpanded.expanded).toBe('true');
+      expect(osReducedExpanded.width).toBeGreaterThanOrEqual(238);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      // Allow standalone matchMedia listeners to flush before explicitly enabling document-level reduced motion.
+      await page.waitForTimeout(80);
+
+      await page.evaluate(() => {
+        document.documentElement.dataset.reduceMotion = 'true';
+      });
+      await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'true');
+      await toggle.click();
+      await page.waitForTimeout(120);
+      const dataAttrReducedCollapsed = await readSidebarSnapshot();
+      expect(dataAttrReducedCollapsed.expanded).toBe('false');
+      expect(dataAttrReducedCollapsed.width).toBeGreaterThanOrEqual(62);
+      expect(dataAttrReducedCollapsed.width).toBeLessThanOrEqual(66);
+      await page.evaluate(() => {
+        delete document.documentElement.dataset.reduceMotion;
+      });
+      await toggle.click();
+      await page.waitForTimeout(380);
+
+      expect(consoleErrors).toEqual([]);
+      expect(pageErrors).toEqual([]);
     });
   }
 });

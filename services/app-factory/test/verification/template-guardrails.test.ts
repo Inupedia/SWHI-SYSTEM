@@ -176,4 +176,30 @@ describe('App Factory template SDK guardrails', () => {
       await rm(rawWorkspace, { recursive: true, force: true });
     }
   });
+
+  it('rejects raw <details> and hand-rolled fixed inset-0 overlays', async () => {
+    const workspace = await createTemplateWorkspace({
+      appSource: [
+        "import { AppPage, PageHeader } from '@swhi/system-ui';",
+        'export function App() {',
+        "  useWorkspaceSession({ appTitle: 'Items' });",
+        '  return (',
+        '    <AppPage>',
+        '      <PageHeader title="Items" />',
+        '      <details><summary>More</summary><p className="text-body">Detail</p></details>',
+        '      <div className="fixed inset-0 z-50">Custom Modal</div>',
+        '    </AppPage>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+    try {
+      const res = runVerifier(workspace);
+      expect(res.status).toBe(1);
+      expect(res.stdout).toContain('AnimatedDisclosure');
+      expect(res.stdout).toContain('fixed inset-0');
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
 });

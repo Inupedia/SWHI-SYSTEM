@@ -562,3 +562,37 @@ test('shared UI gate and workspace verifier reject page-level canvas bg-* overri
     await rm(cssWorkspace, { recursive: true, force: true });
   }
 });
+
+test('shared UI gate and workspace verifier reject raw <details> and hand-rolled fixed inset-0 overlays', async () => {
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { AppPage, PageHeader } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      "  return (",
+      "    <AppPage>",
+      "      <PageHeader title=\"Items\" />",
+      "      <details><summary>More</summary><p className=\"text-body\">Details</p></details>",
+      "      <div className=\"fixed inset-0 z-50\">Custom Overlay</div>",
+      "    </AppPage>",
+      "  );",
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /AnimatedDisclosure/);
+    assert.match(gate?.detail ?? '', /fixed inset-0/);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('AnimatedDisclosure'), verified.stdout);
+    assert.ok(verified.stdout.includes('fixed inset-0'), verified.stdout);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
