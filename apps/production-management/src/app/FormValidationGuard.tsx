@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { notify } from '@swhi/system-ui/lib/feedback'
+import { notify } from '@swhi/system-ui'
 import { isValidatedField, validationMessage } from '@swhi/system-ui/lib/form-validation'
 
 export function FormValidationGuard() {

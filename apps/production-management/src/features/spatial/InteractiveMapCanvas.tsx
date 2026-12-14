@@ -11,10 +11,8 @@ import {
   Settings,
   X,
 } from '@swhi/system-ui/icons'
-import { GisLegend, ObjectStatus, type DomainSwatch } from '@swhi/system-ui/patterns/domain'
-import { Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { cn } from '@swhi/system-ui/lib/cn'
+import { Button, ToneBadge, cn } from '@swhi/system-ui'
+import { GisLegend, ObjectStatus, Status, type DomainSwatch } from '@swhi/system-ui/patterns'
 import type { BasemapConfig, Project, SpatialObject } from '@/types/domain'
 
 const TILE_SIZE = 256
@@ -416,7 +414,7 @@ export function InteractiveMapCanvas({
               type="button"
               size="xs"
               variant={basemap.serviceType === mode ? 'secondary' : 'ghost'}
-              className="h-6 px-2 text-caption"
+              className="px-2 text-caption"
               onClick={() => {
                 setTileFailed(false)
                 onQuickBasemapChange(mode)
@@ -529,7 +527,7 @@ export function InteractiveMapCanvas({
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
             {activeProject && activeStageId ? (
-              <Button asChild variant="ghost" size="xs" className="h-7 gap-1 px-2 text-primary">
+              <Button asChild variant="ghost" size="xs" className="gap-1 px-2 text-primary">
                 <Link to={`/projects/${activeProject.id}/stages/${activeStageId}/overview`}>
                   项目概况
                   <ArrowRight size={12} />
@@ -537,7 +535,7 @@ export function InteractiveMapCanvas({
               </Button>
             ) : null}
             {selectedRoute ? (
-              <Button asChild variant="outline" size="xs" className="h-7 gap-1">
+              <Button asChild variant="outline" size="xs" className="gap-1">
                 <Link to={selectedRoute.to}>
                   {selectedRoute.label}
                   <ArrowRight size={12} />

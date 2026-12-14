@@ -1,15 +1,3 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import {
-  onTableViewportKeyDown,
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceTabs,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
-import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
-import { cn } from '@swhi/system-ui/lib/cn'
 import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence } from '@swhi/system-ui/motion'
@@ -21,34 +9,64 @@ import {
   ListChecks,
   Plus,
   Send,
+  SlidersHorizontal,
   Undo2,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
+  AppPage,
+  Button,
+  Checkbox,
+  ControlSizeProvider,
+  DatePicker,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  IconButton,
+  Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  ScrollArea,
+  SearchInput,
+  SelectControl,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
   DetailPlaceholder,
+  FormField,
   KeyValue,
   MetricCard,
-  PageHeader,
-  Panel,
-  PageLayout,
+  RecordMotionItem,
   SectionHeading,
   Select,
-  SelectControl,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
   Status,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@swhi/system-ui/ui/item'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
-import { Popover, PopoverContent, PopoverTrigger } from '@swhi/system-ui/ui/popover'
-import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+  WorkspaceSplit,
+  onTableViewportKeyDown,
+  useConfirm,
+} from '@swhi/system-ui/patterns'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useProduction } from '@/stores/production'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import { useOperations } from '@/stores/operations'
 import type { ActualHourBatch, ActualHourEntry, WorkCategory } from '@/types/domain'
 import { exportCsvFile, isLeafTask, today } from '@/app/utils'
@@ -263,10 +281,8 @@ export function PersonalHours() {
   if (!production || !operations) return null
 
   return (
-    <ScrollArea
-      className="h-full"
-      contentClassName="min-h-full space-y-4 p-4 sm:p-5 lg:px-6 lg:py-5 print:block"
-    >
+    <ScrollArea className="h-full" contentClassName="min-h-full">
+      <AppPage layout="scroll" className="print:block">
       <PageHeader title="个人工时" />
 
       <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
@@ -292,11 +308,11 @@ export function PersonalHours() {
             <SectionHeading title="新增实际工时" />
             <Popover open={chainMode !== null} onOpenChange={changeChainOpen}>
               <PopoverTrigger asChild>
-                <Button
+                <IconButton
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0 text-muted-foreground"
+                  size="xs"
+                  className="shrink-0 text-muted-foreground"
                   aria-label="查看工时审批链"
                   onPointerEnter={openChainOnHover}
                   onPointerLeave={closeChainOnHover}
@@ -307,7 +323,7 @@ export function PersonalHours() {
                   }}
                 >
                   <CircleHelp size={16} aria-hidden="true" />
-                </Button>
+                </IconButton>
               </PopoverTrigger>
               <PopoverContent
                 align="end"
@@ -378,7 +394,6 @@ export function PersonalHours() {
                   value={workDate}
                   max={today()}
                   onChange={(value) => { setWorkDate(value); if (entryError?.field === 'date') setEntryError(null) }}
-                  className="h-10 text-control"
                   required
                 />
               </FormField>
@@ -400,7 +415,7 @@ export function PersonalHours() {
                   step="0.01"
                   value={hours}
                   onChange={(event) => { setHours(event.target.value); if (entryError?.field === 'hours') setEntryError(null) }}
-                  className="h-10 text-control tabular"
+                  className="tabular"
                   required
                 />
               </FormField>
@@ -516,15 +531,16 @@ export function PersonalHours() {
                       <div className="mt-1 flex flex-wrap items-end gap-2 border-t border-border pt-2">
                         <Input
                           aria-label={`工时更正原因 · ${entry.workDate} · ${batch.id}`}
+                          size="xs"
                           value={correctionReasonByBatch[batch.id] ?? ''}
                           onChange={(event) => setCorrectionReasonByBatch((current) => ({ ...current, [batch.id]: event.target.value }))}
                           placeholder="填写更正原因"
-                          className="h-8 w-full max-w-[240px] text-control"
+                          className="w-full max-w-[240px]"
                         />
                         <Button
                           variant="ghost"
-                          size="sm"
-                          className="h-8 px-2 text-control"
+                          size="xs"
+                          className="px-2"
                           type="button"
                           disabled={!(correctionReasonByBatch[batch.id] ?? '').trim()}
                           onClick={() => {
@@ -546,8 +562,8 @@ export function PersonalHours() {
                     {isDraft ? (
                       <Button
                         variant="ghost"
-                        size="sm"
-                        className="h-8 px-2 text-control"
+                        size="xs"
+                        className="px-2"
                         type="button"
                         onClick={() => {
                           setDraftEditId(entry.id); setProjectId(entry.projectId); setStageId(entry.stageId); setTaskId(entry.taskId); setWorkDate(entry.workDate); setWorkCategory(entry.workCategory); setHours(String(entry.hours)); setContent(entry.content)
@@ -557,7 +573,7 @@ export function PersonalHours() {
                         编辑草稿
                       </Button>
                     ) : editable && batch ? (
-                      <Button variant="ghost" size="sm" className="h-8 px-2 text-control" type="button" onClick={() => showEdit(batch, entry)}>
+                      <Button variant="ghost" size="xs" className="px-2" type="button" onClick={() => showEdit(batch, entry)}>
                         修改明细
                       </Button>
                     ) : null}
@@ -586,7 +602,7 @@ export function PersonalHours() {
                 {batch.correctionReason} · <span className="tabular">{batch.totalHours.toFixed(2)}</span> 小时
               </span>
             </div>
-            <Button size="sm" className="h-9" type="button" onClick={() => run(() => actions.submitHourCorrection(batch.id, actorId), '更正已提交，原批次在新审批通过前保持有效。')}>
+            <Button size="sm" type="button" onClick={() => run(() => actions.submitHourCorrection(batch.id, actorId), '更正已提交，原批次在新审批通过前保持有效。')}>
               提交更正
             </Button>
           </div>
@@ -601,7 +617,7 @@ export function PersonalHours() {
                 {batch.verificationNote || batch.approvalNote || '请先修改明细'} · <span className="tabular">{batch.totalHours.toFixed(2)}</span> 小时
               </span>
             </div>
-            <Button size="sm" className="h-9" type="button" onClick={() => run(() => actions.resubmitHours(batch.id, actorId), '退回批次已重新进入专业核对。')}>
+            <Button size="sm" type="button" onClick={() => run(() => actions.resubmitHours(batch.id, actorId), '退回批次已重新进入专业核对。')}>
               <Send size={13} aria-hidden="true" />
               重新提交整批
             </Button>
@@ -617,7 +633,7 @@ export function PersonalHours() {
                 <span className="tabular">{batch.totalHours.toFixed(2)}</span> 小时 · {stageName(production.stages, batch.stageId)}
               </span>
             </div>
-            <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => void withdrawBatch(batch)}>
+            <Button variant="outline" size="sm" type="button" onClick={() => void withdrawBatch(batch)}>
               <Undo2 size={13} aria-hidden="true" />
               撤回
             </Button>
@@ -664,7 +680,6 @@ export function PersonalHours() {
                     setReturnedEdit((current) => ({ ...current, workDate }))
                     if (editError?.field === 'date') setEditError(null)
                   }}
-                  className="h-10 text-control"
                   required
                 />
               </FormField>
@@ -690,7 +705,7 @@ export function PersonalHours() {
                     setReturnedEdit((current) => ({ ...current, hours }))
                     if (editError?.field === 'hours') setEditError(null)
                   }}
-                  className="h-10 text-control tabular"
+                  className="tabular"
                   required
                 />
               </FormField>
@@ -713,6 +728,7 @@ export function PersonalHours() {
           </form>
         </DialogContent>
       </Dialog>
+      </AppPage>
     </ScrollArea>
   )
 }
@@ -968,7 +984,7 @@ export function HoursReview() {
             </section>
           ) : null}
 
-          <Button variant="ghost" size="sm" className="h-9 px-2 text-muted-foreground" type="button" onClick={exportCsv}>
+          <Button variant="ghost" size="sm" className="px-2 text-muted-foreground" type="button" onClick={exportCsv}>
             <ArrowDownToLine size={14} aria-hidden="true" />
             导出本批次明细
           </Button>
@@ -1014,45 +1030,48 @@ export function HoursReview() {
     </WorkspaceSplit>
   )
 
+  const extraFilterCount = [personFilter, stageFilter, periodFilter].filter(Boolean).length
+  const totalFilterCount = [departmentFilter, personFilter, stageFilter, periodFilter].filter(Boolean).length
+
   return (
-    <PageLayout contentClassName="max-lg:pb-24">
+    <AppPage layout="viewport" className="max-lg:pb-24">
       <PageHeader title="工时核对与审批" />
 
-
-        <Tabs value={activeTab} onValueChange={chooseTab} className="flex min-h-0 flex-1 flex-col gap-3">
-          <WorkspaceToolbar
-            standalone
-            compactViewsLabel={tabs.find(([value]) => value === activeTab)?.[1]}
-            views={
-              <WorkspaceTabs aria-label="工时办理列表">
-                {tabs.map(([value, label, count]) => (
-                  <TabsTrigger
-                    key={value}
-                    value={value}
-                    aria-label={value === 'history' ? '我参与的批次' : undefined}
-                    className="h-8 gap-1.5 px-3 text-control"
-                  >
-                    {label}
-                    <span className="rounded-full bg-muted px-1.5 text-supporting font-medium tabular text-muted-foreground">
-                      {count}
-                    </span>
-                  </TabsTrigger>
-                ))}
-              </WorkspaceTabs>
-            }
-            search={
-              <WorkspaceSearch
-                id="hours-review-search"
-                label="搜索工时批次"
-                placeholder="人员、项目或日期"
-                value={search}
-                onChange={setSearch}
-              />
-            }
-            primaryFilters={
-              <Select
+      <Tabs value={activeTab} onValueChange={chooseTab} className="flex min-h-0 flex-1 flex-col gap-3">
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="工时办理列表">
+              {tabs.map(([value, label, count]) => (
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  aria-label={value === 'history' ? '我参与的批次' : undefined}
+                  className="gap-1.5 px-3"
+                >
+                  {label}
+                  <span className="rounded-full bg-muted px-1.5 text-supporting font-medium tabular text-muted-foreground">
+                    {count}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          }
+          search={
+            <SearchInput
+              id="hours-review-search"
+              aria-label="搜索工时批次"
+              placeholder="人员、项目或日期"
+              value={search}
+              onValueChange={setSearch}
+              className="w-full sm:w-56"
+            />
+          }
+          filters={
+            <>
+              <SelectControl
                 label="提交部门"
-                size="standard"
+                width="standard"
                 value={departmentFilter}
                 onChange={setDepartmentFilter}
                 options={[
@@ -1063,53 +1082,69 @@ export function HoursReview() {
                   })),
                 ]}
               />
-            }
-            filters={
-              <>
-                <Select
-                  label="提交人员"
-                  size="standard"
-                  value={personFilter}
-                  onChange={setPersonFilter}
-                  options={[
-                    { value: '', label: '全部人员' },
-                    ...production.people.map((person) => ({ value: person.id, label: person.name })),
-                  ]}
-                />
-                <Select
-                  label="项目阶段"
-                  size="wide"
-                  value={stageFilter}
-                  onChange={setStageFilter}
-                  options={[
-                    { value: '', label: '全部项目阶段' },
-                    ...production.stages.map((item) => ({
-                      value: `${item.projectId}::${item.id}`,
-                      label: `${projectById.get(item.projectId) ?? ''} · ${item.name}`,
-                    })),
-                  ]}
-                />
-                <FormField label="核算期间" htmlFor="hours-review-period" className="w-auto">
-                  <DatePicker
-                    id="hours-review-period"
-                    type="month"
-                    value={periodFilter}
-                    onChange={setPeriodFilter}
-                    className="h-10 w-[176px] text-control"
-                  />
-                </FormField>
-              </>
-            }
-            filterCount={[departmentFilter, personFilter, stageFilter, periodFilter].filter(Boolean).length}
-            onResetFilters={clearFilters}
-          />
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button type="button" variant="outline" className="gap-1.5">
+                    <SlidersHorizontal size={14} aria-hidden="true" />
+                    更多筛选
+                    {extraFilterCount > 0 ? (
+                      <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
+                        {extraFilterCount}
+                      </span>
+                    ) : null}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-80 space-y-3 p-4">
+                  <ControlSizeProvider value="default">
+                    <Select
+                      label="提交人员"
+                      value={personFilter}
+                      onChange={setPersonFilter}
+                      options={[
+                        { value: '', label: '全部人员' },
+                        ...production.people.map((person) => ({ value: person.id, label: person.name })),
+                      ]}
+                    />
+                    <Select
+                      label="项目阶段"
+                      value={stageFilter}
+                      onChange={setStageFilter}
+                      options={[
+                        { value: '', label: '全部项目阶段' },
+                        ...production.stages.map((item) => ({
+                          value: `${item.projectId}::${item.id}`,
+                          label: `${projectById.get(item.projectId) ?? ''} · ${item.name}`,
+                        })),
+                      ]}
+                    />
+                    <FormField label="核算期间" htmlFor="hours-review-period">
+                      <DatePicker
+                        id="hours-review-period"
+                        type="month"
+                        value={periodFilter}
+                        onChange={setPeriodFilter}
+                      />
+                    </FormField>
+                    {totalFilterCount > 0 ? (
+                      <div className="flex justify-end border-t border-border pt-2">
+                        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                          重置筛选
+                        </Button>
+                      </div>
+                    ) : null}
+                  </ControlSizeProvider>
+                </PopoverContent>
+              </Popover>
+            </>
+          }
+        />
 
-          {tabs.map(([value, label]) => (
-            <TabsContent key={value} value={value} aria-label={label} tabIndex={0} className="m-0 min-h-0 flex-1 overflow-hidden focus-visible:outline-none">
-              {reviewContent}
-            </TabsContent>
-          ))}
-        </Tabs>
+        {tabs.map(([value, label]) => (
+          <TabsContent key={value} value={value} aria-label={label} tabIndex={0} className="m-0 min-h-0 flex-1 overflow-hidden focus-visible:outline-none">
+            {reviewContent}
+          </TabsContent>
+        ))}
+      </Tabs>
 
       {canDecide ? (
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-end gap-2 border-t border-border bg-card/95 p-3 shadow-float backdrop-blur-sm lg:hidden print:hidden">
@@ -1122,6 +1157,6 @@ export function HoursReview() {
           </Button>
         </div>
       ) : null}
-    </PageLayout>
+    </AppPage>
   )
 }

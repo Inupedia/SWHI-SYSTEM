@@ -1,47 +1,52 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import {
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceTabs,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Camera, Check, Compass, FileText, MapPin, NotebookPen, ShieldAlert } from '@swhi/system-ui/icons'
-import { SurveyTabPanel } from './field-service/SurveyTabPanel'
-import { listSurveyAssignments } from '@/services/v12-workflows'
 import { useShallow } from 'zustand/react/shallow'
+import {
+  AppPage,
+  Button,
+  Checkbox,
+  DatePicker,
+  FileInput,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  ScrollArea,
+  SearchInput,
+  SelectControl,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToneBadge,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
 import {
   DetailPlaceholder,
   Empty,
+  FormField,
   KeyValue,
   MetricCard,
   Notice,
-  PageHeader,
-  PageLayout,
-  Panel,
   SectionHeading,
   Select,
-  SelectControl,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
+  WorkspaceSplit,
+} from '@swhi/system-ui/patterns'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
+import { SurveyTabPanel } from './field-service/SurveyTabPanel'
+import { listSurveyAssignments } from '@/services/v12-workflows'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import { isLeafTask } from '@/app/utils'
 import type { DesignChangeRecord, FieldIssue } from '@/types/domain'
 import type { NewWorkflowFile } from '@/services/task-workflow'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { FileInput } from '@swhi/system-ui/ui/file-input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 
 export function FieldService() {
   const { projectId = '', stageId = '' } = useParams()
@@ -119,9 +124,9 @@ export function FieldService() {
   const [logForm, setLogForm] = useState({ date: '', weather: '', content: '', issueId: '' })
   const [memoForm, setMemoForm] = useState({ issueId: '', recipient: '', content: '', checkedBy: '', issuedBy: '' })
   if (!project || !stage) return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <Empty title="项目或阶段不存在" detail="请从项目列表重新打开现场服务。" />
-    </PageLayout>
+    </AppPage>
   )
   const submitIssue = (event: FormEvent) => {
     event.preventDefault()
@@ -158,24 +163,23 @@ export function FieldService() {
 
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="现场问题与设计服务"
-      >
-        {tab === 'issues' ? (
-              <Button
-                type="button"
-                size="sm"
-                className="h-9"
-                aria-expanded={creating}
-                onClick={() => {
-                  setCreating((value) => !value)
-                }}
-              >
-                + 登记现场问题
-              </Button>
-            ) : null}
-      </PageHeader>
+        actions={
+          tab === 'issues' ? (
+            <Button
+              type="button"
+              aria-expanded={creating}
+              onClick={() => {
+                setCreating((value) => !value)
+              }}
+            >
+              + 登记现场问题
+            </Button>
+          ) : undefined
+        }
+      />
 
       <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <MetricCard compact
@@ -206,50 +210,49 @@ export function FieldService() {
         <span>问题可先无定位登记；定位、照片和任务引用都可后续补充。</span>
       </div>
 
-
-        <Tabs
-          value={tab}
-          onValueChange={(value) => chooseTab(value as 'issues' | 'survey' | 'logs')}
-          className="flex min-h-0 flex-1 flex-col gap-3"
-        >
-          <WorkspaceToolbar
-            standalone
-            compactViewsLabel={tab === 'issues' ? '现场问题' : tab === 'survey' ? '现场踏勘' : '日志与备忘录'}
-            views={
-              <WorkspaceTabs aria-label="现场服务内容">
-                <TabsTrigger value="issues" className="h-8 gap-1.5 px-3 text-control">
-                  <ShieldAlert size={14} aria-hidden="true" />
-                  现场问题
-                  <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
-                    {issues.length}
-                  </span>
-                </TabsTrigger>
-                <TabsTrigger value="survey" className="h-8 gap-1.5 px-3 text-control">
-                  <Compass size={14} aria-hidden="true" />
-                  现场踏勘
-                  <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
-                    {listSurveyAssignments(projectId, stageId).length}
-                  </span>
-                </TabsTrigger>
-                <TabsTrigger value="logs" className="h-8 gap-1.5 px-3 text-control">
-                  <NotebookPen size={14} aria-hidden="true" />
-                  日志与备忘录
-                  <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
-                    {logs.length + memos.length}
-                  </span>
-                </TabsTrigger>
-              </WorkspaceTabs>
-            }
-            search={
-              <WorkspaceSearch
-                id="field-service-search"
-                label="搜索现场记录"
-                placeholder={tab === 'issues' ? '标题、编号或地点' : tab === 'survey' ? '踏勘名称或专业' : '内容、日期或收件人'}
-                value={search}
-                onChange={setSearch}
-              />
-            }
-          />
+      <Tabs
+        value={tab}
+        onValueChange={(value) => chooseTab(value as 'issues' | 'survey' | 'logs')}
+        className="flex min-h-0 flex-1 flex-col gap-3"
+      >
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="现场服务内容">
+              <TabsTrigger value="issues" className="gap-1.5 px-3">
+                <ShieldAlert size={14} aria-hidden="true" />
+                现场问题
+                <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
+                  {issues.length}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="survey" className="gap-1.5 px-3">
+                <Compass size={14} aria-hidden="true" />
+                现场踏勘
+                <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
+                  {listSurveyAssignments(projectId, stageId).length}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="logs" className="gap-1.5 px-3">
+                <NotebookPen size={14} aria-hidden="true" />
+                日志与备忘录
+                <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
+                  {logs.length + memos.length}
+                </span>
+              </TabsTrigger>
+            </TabsList>
+          }
+          search={
+            <SearchInput
+              id="field-service-search"
+              aria-label="搜索现场记录"
+              placeholder={tab === 'issues' ? '标题、编号或地点' : tab === 'survey' ? '踏勘名称或专业' : '内容、日期或收件人'}
+              value={search}
+              onValueChange={setSearch}
+              className="w-full sm:w-64"
+            />
+          }
+        />
 
           <TabsContent value="survey" aria-label="现场踏勘" className="m-0 min-h-0 flex-1 overflow-hidden">
             <SurveyTabPanel
@@ -316,14 +319,12 @@ export function FieldService() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Select
                         label="问题类型"
-                        size="standard"
                         value={issueForm.category}
                         onChange={(value) => setIssueForm((current) => ({ ...current, category: value as FieldIssue['category'] }))}
                         options={['现场问题', '设计服务', '外业记录'].map((value) => ({ value, label: value }))}
                       />
                       <Select
                         label="责任专业"
-                        size="standard"
                         value={issueForm.disciplineId}
                         onChange={(value) => setIssueForm((current) => ({ ...current, disciplineId: value }))}
                         options={disciplines.map((item) => ({ value: item.id, label: item.name }))}
@@ -335,7 +336,6 @@ export function FieldService() {
                         value={issueForm.title}
                         onChange={(event) => setIssueForm((current) => ({ ...current, title: event.target.value }))}
                         required
-                        className="h-10 text-control"
                       />
                     </FormField>
                     <FormField label="问题描述与现场情况" htmlFor="field-issue-description" required>
@@ -350,14 +350,12 @@ export function FieldService() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Select
                         label="来源任务"
-                        size="wide"
                         value={issueForm.sourceTaskId}
                         onChange={(value) => setIssueForm((current) => ({ ...current, sourceTaskId: value }))}
                         options={[{ value: '', label: '暂不关联' }, ...tasks.map((task) => ({ value: task.id, label: task.title }))]}
                       />
                       <Select
                         label="设计代表"
-                        size="wide"
                         value={issueForm.representativeId}
                         onChange={(value) => setIssueForm((current) => ({ ...current, representativeId: value }))}
                         options={[
@@ -376,7 +374,6 @@ export function FieldService() {
                           value={issueForm.location}
                           onChange={(event) => setIssueForm((current) => ({ ...current, location: event.target.value }))}
                           placeholder="可后续补充"
-                          className="h-10 text-control"
                         />
                       </FormField>
                       <FormField label="处理期限" htmlFor="field-issue-due" required>
@@ -385,7 +382,6 @@ export function FieldService() {
                           value={issueForm.dueDate}
                           onChange={(nextDate) => setIssueForm((current) => ({ ...current, dueDate: nextDate }))}
                           required
-                          className="h-10 text-control"
                         />
                       </FormField>
                     </div>
@@ -549,7 +545,6 @@ export function FieldService() {
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Select
                             label="变更类别"
-                            size="standard"
                             value={changeForm.type}
                             onChange={(value) => setChangeForm((current) => ({ ...current, type: value as DesignChangeRecord['type'] }))}
                             options={['一般设计修改', '重大设计变更'].map((value) => ({ value, label: value }))}
@@ -560,7 +555,6 @@ export function FieldService() {
                               value={changeForm.approvalReference}
                               onChange={(event) => setChangeForm((current) => ({ ...current, approvalReference: event.target.value }))}
                               required
-                              className="h-10 text-control"
                             />
                           </FormField>
                           <FormField label="批准人" htmlFor="field-change-approver" required>
@@ -569,7 +563,6 @@ export function FieldService() {
                               value={changeForm.approvedBy}
                               onChange={(event) => setChangeForm((current) => ({ ...current, approvedBy: event.target.value }))}
                               required
-                              className="h-10 text-control"
                             />
                           </FormField>
                           <FormField label="批准日期" htmlFor="field-change-approved-at" required>
@@ -578,7 +571,6 @@ export function FieldService() {
                               value={changeForm.approvedAt}
                               onChange={(nextDate) => setChangeForm((current) => ({ ...current, approvedAt: nextDate }))}
                               required
-                              className="h-10 text-control"
                             />
                           </FormField>
                         </div>
@@ -613,7 +605,6 @@ export function FieldService() {
                         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                           <Select
                             label="成果任务"
-                            size="wide"
                             value={changeTaskId}
                             onChange={setChangeTaskId}
                             options={[
@@ -668,7 +659,6 @@ export function FieldService() {
                               value={closeNote}
                               onChange={(event) => setCloseNote(event.target.value)}
                               placeholder="记录现场复核结果"
-                              className="h-10 text-control"
                             />
                           </FormField>
                           <Button
@@ -748,13 +738,11 @@ export function FieldService() {
                         value={logForm.date}
                         onChange={(nextDate) => setLogForm((current) => ({ ...current, date: nextDate }))}
                         required
-                        className="h-10 w-full text-control"
+                        className="w-full"
                       />
                     </FormField>
                     <Select
                       label="天气"
-                      size="standard"
-                      className="w-full"
                       value={logForm.weather}
                       onChange={(value) => setLogForm((current) => ({ ...current, weather: value }))}
                       options={['晴', '阴', '雨', '雪', '雾', '风'].map((value) => ({ value, label: value }))}
@@ -819,13 +807,13 @@ export function FieldService() {
                   <FormField label="关联问题">
                     <SelectControl
                       label="备忘录关联问题"
+                      width="full"
                       value={memoForm.issueId}
                       onChange={(value) => setMemoForm((current) => ({ ...current, issueId: value }))}
                       options={[
                         { value: '', label: '选择问题记录' },
                         ...issues.map((item) => ({ value: item.id, label: `${item.issueNo} · ${item.title}` })),
                       ]}
-                      className="w-full"
                     />
                   </FormField>
                   <FormField label="收件单位" htmlFor="field-memo-recipient" required>
@@ -834,7 +822,6 @@ export function FieldService() {
                       value={memoForm.recipient}
                       onChange={(event) => setMemoForm((current) => ({ ...current, recipient: event.target.value }))}
                       required
-                      className="h-10 text-control"
                     />
                   </FormField>
                   <FormField label="备忘录正文" htmlFor="field-memo-content" required>
@@ -853,7 +840,6 @@ export function FieldService() {
                         value={memoForm.checkedBy}
                         onChange={(event) => setMemoForm((current) => ({ ...current, checkedBy: event.target.value }))}
                         required
-                        className="h-10 text-control"
                       />
                     </FormField>
                     <FormField label="签发记录" htmlFor="field-memo-issued" required>
@@ -862,7 +848,6 @@ export function FieldService() {
                         value={memoForm.issuedBy}
                         onChange={(event) => setMemoForm((current) => ({ ...current, issuedBy: event.target.value }))}
                         required
-                        className="h-10 text-control"
                       />
                     </FormField>
                   </div>
@@ -891,8 +876,6 @@ export function FieldService() {
             </ScrollArea>
           </TabsContent>
         </Tabs>
-
-
-    </PageLayout>
+    </AppPage>
   )
 }

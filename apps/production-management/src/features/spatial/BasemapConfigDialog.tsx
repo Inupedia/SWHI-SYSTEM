@@ -1,19 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { Check, RefreshCw, ShieldCheck } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Select, Status } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
+  Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Input } from '@swhi/system-ui/ui/input'
-import { notify } from '@swhi/system-ui/lib/feedback'
+  Input,
+  notify,
+} from '@swhi/system-ui'
+import { FormField, Select, Status } from '@swhi/system-ui/patterns'
 import type { BasemapConfig } from '@/types/domain'
 
 const DEFAULT_BASEMAP: BasemapConfig = {

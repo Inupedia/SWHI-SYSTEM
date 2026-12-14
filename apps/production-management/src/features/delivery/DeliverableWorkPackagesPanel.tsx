@@ -1,12 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Archive, FileText, PackageCheck, Printer, Upload } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Empty, Panel, SectionHeading, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FileInput } from '@swhi/system-ui/ui/file-input'
-import { Input } from '@swhi/system-ui/ui/input'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import { Button, FileInput, Input, Panel, ToneBadge, messageOf, notify } from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Select, Status } from '@swhi/system-ui/patterns'
 import {
   listDeliverableWorkPackages,
   operateDeliverableWorkPackage,

@@ -1,25 +1,25 @@
 import { useState, type FormEvent } from 'react'
 import { ChevronDown, FileText, Plus } from '@swhi/system-ui/icons'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { FormField } from '@swhi/system-ui/patterns/form'
 import {
-  Empty,
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DatePicker,
+  Input,
   Panel,
-  SectionHeading,
   SelectControl,
-  Status,
+  Textarea,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
 import type { RevenueBasisInput, RevenueResultInput } from '@/services/commercial'
 import type { Discipline, Person, RevenueBasis, RevenueResult, Task } from '@/types/domain'
 import { isLeafTask } from '@/app/utils'
-import { controlClass, currentMonth, formGridClass, money, personName, scrollToWorkspaceForm } from './shared'
+import { currentMonth, formGridClass, money, personName, scrollToWorkspaceForm } from './shared'
 
 export interface CommercialBasisTabProps {
   projectId: string
@@ -183,7 +183,7 @@ export function CommercialBasisTab({
         {basisDisciplineOptions.length > 0 && (
           <Collapsible open={basisFormOpen} onOpenChange={setBasisFormOpen}>
             <CollapsibleTrigger asChild>
-              <Button type="button" variant="outline" className="h-10 w-full justify-between gap-2 bg-card sm:w-auto">
+              <Button type="button" variant="outline" className="w-full justify-between gap-2 bg-card sm:w-auto">
                 <span className="inline-flex items-center gap-2">
                   <Plus size={14} />
                   {basisEditId ? '编辑生产依据' : '填写生产依据'}
@@ -213,7 +213,6 @@ export function CommercialBasisTab({
                       value={basisPeriod}
                       onChange={setBasisPeriod}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="依据类别" required>
@@ -244,7 +243,6 @@ export function CommercialBasisTab({
                       value={basisQuantity}
                       onChange={(event) => setBasisQuantity(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="计量单位" htmlFor="commercial-basis-unit" required>
@@ -254,7 +252,6 @@ export function CommercialBasisTab({
                       onChange={(event) => setBasisUnit(event.target.value)}
                       placeholder="项、米、立方米等"
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="生产依据说明" htmlFor="commercial-basis-note" required className="sm:col-span-2">
@@ -292,7 +289,7 @@ export function CommercialBasisTab({
                       <Button
                         type="button"
                         variant="ghost"
-                        className="h-10 text-muted-foreground"
+                        className="text-muted-foreground"
                         onClick={() => {
                           setBasisEditId('')
                           setBasisNote('')
@@ -303,7 +300,7 @@ export function CommercialBasisTab({
                         取消编辑
                       </Button>
                     ) : null}
-                    <Button type="submit" className="h-10 shrink-0">
+                    <Button type="submit" className="shrink-0">
                       {basisEditId ? '更新并提交依据' : '保存依据草稿'}
                     </Button>
                   </div>
@@ -450,14 +447,12 @@ export function CommercialBasisTab({
                             setReviewNotes((current) => ({ ...current, [basis.id]: event.target.value }))
                           }
                           placeholder="说明口径与依据是否满足"
-                          className={controlClass}
                         />
                       </FormField>
                       <div className="flex flex-wrap justify-end gap-2">
                         <Button
                           type="button"
                           variant="outline"
-                          className="h-10"
                           disabled={!reviewNote.trim()}
                           onClick={() => {
                             if (
@@ -474,7 +469,6 @@ export function CommercialBasisTab({
                         </Button>
                         <Button
                           type="button"
-                          className="h-10"
                           disabled={!reviewNote.trim()}
                           onClick={() => {
                             if (
@@ -502,7 +496,6 @@ export function CommercialBasisTab({
                           id={`commercial-source-result-${basis.id}`}
                           value={sourceResultId}
                           onChange={(event) => setSourceResultId(event.target.value)}
-                          className={controlClass}
                         />
                       </FormField>
                       <FormField label="来源方式">
@@ -521,7 +514,6 @@ export function CommercialBasisTab({
                           step="0.01"
                           value={amountYuan}
                           onChange={(event) => setAmountYuan(event.target.value)}
-                          className={controlClass}
                         />
                       </FormField>
                       <FormField label="确认凭据" htmlFor={`commercial-evidence-${basis.id}`}>
@@ -529,7 +521,6 @@ export function CommercialBasisTab({
                           id={`commercial-evidence-${basis.id}`}
                           value={financeEvidence}
                           onChange={(event) => setFinanceEvidence(event.target.value)}
-                          className={controlClass}
                         />
                       </FormField>
                       {correcting && (
@@ -543,19 +534,18 @@ export function CommercialBasisTab({
                             id={`commercial-correction-${basis.id}`}
                             value={correctionReason}
                             onChange={(event) => setCorrectionReason(event.target.value)}
-                            className={controlClass}
                           />
                         </FormField>
                       )}
                       <div className="flex flex-wrap justify-start gap-2 sm:col-span-2 xl:col-span-4">
-                        <Button type="button" className="h-10" onClick={() => confirmBasis(basis)}>
+                        <Button type="button" onClick={() => confirmBasis(basis)}>
                           {correcting ? '登记更正结果并替换旧版本' : '登记正式结果'}
                         </Button>
                         {correcting ? (
                           <Button
                             type="button"
                             variant="ghost"
-                            className="h-10 text-muted-foreground"
+                            className="text-muted-foreground"
                             onClick={() => {
                               setCorrectionBasisId('')
                               setCorrectionOfResultId('')

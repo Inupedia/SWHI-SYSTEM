@@ -1,11 +1,17 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowUpRight, Search, type LucideIcon } from '@swhi/system-ui/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@swhi/system-ui/ui/dialog'
-import { Input } from '@swhi/system-ui/ui/input'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { cn } from '@swhi/system-ui/lib/cn'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+  Input,
+  ScrollArea,
+  cn,
+} from '@swhi/system-ui'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { preloadRoute } from './preload'
 
@@ -82,7 +88,7 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" className="h-9 gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" title="快速导航">
+        <Button type="button" variant="ghost" size="sm" className="gap-2 px-2 text-muted-foreground" aria-label="快速导航" aria-keyshortcuts="Meta+K Control+K" title="快速导航">
           <Search aria-hidden="true" />
           <span className="hidden md:inline">快速导航</span>
           <kbd className="hidden rounded border border-border bg-muted px-1.5 text-caption lg:inline">{shortcut}</kbd>

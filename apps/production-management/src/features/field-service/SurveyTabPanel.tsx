@@ -1,26 +1,31 @@
 import { useState, type FormEvent } from 'react'
 import { BellRing, Camera, Check, Compass, FileText, Plus, Send, Users } from '@swhi/system-ui/icons'
 import {
+  Button,
+  Checkbox,
+  DatePicker,
+  FileInput,
+  Input,
+  Panel,
+  ScrollArea,
+  Textarea,
+  ToneBadge,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
   DetailPlaceholder,
   Empty,
+  FormField,
   KeyValue,
-  Panel,
   SectionHeading,
   Select,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { WorkspaceSplit } from '@swhi/system-ui/patterns/workspace'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { FileInput } from '@swhi/system-ui/ui/file-input'
-import { Input } from '@swhi/system-ui/ui/input'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+  WorkspaceSplit,
+} from '@swhi/system-ui/patterns'
 import {
   configureSurveyMembers,
   createSurveyAssignment,
@@ -335,7 +340,6 @@ export function SurveyTabPanel({
                     />
                     <Button
                       type="button"
-                      size="sm"
                       disabled={!isChiefLead || !active.memberIds.length}
                       onClick={handleOneClickSurvey}
                       className="gap-1.5"

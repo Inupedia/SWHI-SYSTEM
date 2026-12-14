@@ -1,5 +1,3 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { onTableViewportKeyDown, TableViewport } from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence } from '@swhi/system-ui/motion'
@@ -10,46 +8,50 @@ import {
   Plus,
   Save,
 } from '@swhi/system-ui/icons'
-import { useProduction } from '@/stores/production'
-import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
-import { useStandardForms } from '@/stores/standard-forms'
-import type { StandardFormDefinition } from '@/mocks/standard-forms'
-import type { StandardFormDraft } from '@/types/domain'
-import { buildStandardFormPrintLayout } from '@/utils/standard-form-layout'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
 import {
-  Empty,
-  Loading,
-  PageCanvas,
-  PageHeader,
-  PageLayout,
-  Panel,
-  PanelBody,
-  SectionHeading,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { WorkspaceSearch } from '@swhi/system-ui/patterns/workspace'
-import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
-import {
+  Alert,
+  AlertDescription,
+  AppPage,
+  Button,
+  Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from '@swhi/system-ui/ui/collapsible'
-import {
+  Input,
+  Label,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  ScrollArea,
+  SearchInput,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
+  Textarea,
+  ToneBadge,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  Empty,
+  Loading,
+  PageCanvas,
+  PanelBody,
+  RecordMotionItem,
+  SectionHeading,
+  TableViewport,
+  onTableViewportKeyDown,
+} from '@swhi/system-ui/patterns'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
+import { useProduction } from '@/stores/production'
+import { useStandardForms } from '@/stores/standard-forms'
+import type { StandardFormDefinition } from '@/mocks/standard-forms'
+import type { StandardFormDraft } from '@/types/domain'
+import { buildStandardFormPrintLayout } from '@/utils/standard-form-layout'
 
 const preferredForms = new Set(['020', '022', '023', '025'])
 
@@ -173,29 +175,29 @@ export function StandardForms() {
 
   if (!project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Empty
             title="项目阶段不可用"
             detail="请从有权项目的阶段空间重新进入标准表单目录。"
-            action={<Button asChild className="h-10"><Link to="/projects">返回全部项目</Link></Button>}
+            action={<Button asChild><Link to="/projects">返回全部项目</Link></Button>}
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (!definitions.length) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Loading />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="标准表单"
         meta={
@@ -205,17 +207,19 @@ export function StandardForms() {
         }
       />
 
-      <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <div className="w-full max-w-sm">
-          <WorkspaceSearch
+      <PageToolbar
+        variant="standalone"
+        search={
+          <SearchInput
             id="standard-form-search"
-            label="搜索标准表单"
+            aria-label="搜索标准表单"
             placeholder="搜索表号或表名"
             value={query}
-            onChange={setQuery}
+            onValueChange={setQuery}
+            className="w-full sm:w-80"
           />
-        </div>
-      </div>
+        }
+      />
 
       <ScrollArea as="section" className="min-h-0 flex-1" contentClassName="relative grid content-start gap-3 p-1 md:grid-cols-2 xl:grid-cols-3" viewportProps={{ id: "forms-directory-viewport", role: "region", tabIndex: 0, onKeyDown: onTableViewportKeyDown, "aria-label": "标准表单目录" }}>
         <AnimatePresence initial={false} mode="popLayout">
@@ -264,7 +268,7 @@ export function StandardForms() {
         )}
       </ScrollArea>
 
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -345,29 +349,29 @@ export function StandardFormDetail() {
 
   if (!project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Empty
             title="项目阶段不可用"
             detail="请从有权项目的阶段空间重新打开标准表单。"
-            action={<Button asChild className="h-10"><Link to="/projects">返回全部项目</Link></Button>}
+            action={<Button asChild><Link to="/projects">返回全部项目</Link></Button>}
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (!definitions.length) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Loading />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (!definition) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Empty
             title="没有这张标准表单"
@@ -379,12 +383,12 @@ export function StandardFormDetail() {
             }
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (error && !draft) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Empty
             title="标准表单草稿加载失败"
@@ -401,16 +405,16 @@ export function StandardFormDetail() {
             }
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
   if (!draft) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Loading />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
 
@@ -522,41 +526,42 @@ export function StandardFormDetail() {
   const repeatedColumnCount = formNo === '020' ? 6 : 4
 
   return (
-    <PageLayout contentClassName="max-lg:pb-24">
+    <AppPage layout="viewport" className="max-lg:pb-24">
       <PageHeader
         className="print:hidden"
         title={`表${definition.code} · ${definition.title}`}
-      >
-        <Button asChild variant="outline" size="sm" className="h-9">
-          <Link to={formPath(projectId, stageId, undefined, sourceId, query)}>
-            <ArrowLeft size={14} />
-            表单目录
-          </Link>
-        </Button>
-        {!isReadOnly && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 max-lg:hidden"
-            type="button"
-            disabled={busy || !draft}
-            onClick={save}
-          >
-            <Save size={14} />
-            保存草稿
-          </Button>
-        )}
-        <Button
-          size="sm"
-          className="h-9 max-lg:hidden"
-          type="button"
-          disabled={busy || !draft}
-          onClick={print}
-        >
-          <ArrowDownToLine size={14} />
-          打印 / 保存 PDF
-        </Button>
-      </PageHeader>
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link to={formPath(projectId, stageId, undefined, sourceId, query)}>
+                <ArrowLeft size={14} />
+                表单目录
+              </Link>
+            </Button>
+            {!isReadOnly && (
+              <Button
+                variant="outline"
+                className="max-lg:hidden"
+                type="button"
+                disabled={busy || !draft}
+                onClick={save}
+              >
+                <Save size={14} />
+                保存草稿
+              </Button>
+            )}
+            <Button
+              className="max-lg:hidden"
+              type="button"
+              disabled={busy || !draft}
+              onClick={print}
+            >
+              <ArrowDownToLine size={14} />
+              打印 / 保存 PDF
+            </Button>
+          </>
+        }
+      />
 
       {actionError ? (
         <Alert id="standard-form-action-error" tabIndex={-1} variant="destructive" className="shrink-0 rounded-xl bg-danger-soft py-2.5 focus:outline-none print:hidden">
@@ -635,7 +640,7 @@ export function StandardFormDetail() {
                           ) : (
                             <Input
                               id={field.id}
-                              className={cn('h-10 text-control', (disabled || notApplicable) && 'bg-muted/40')}
+                              className={cn((disabled || notApplicable) && 'bg-muted/40')}
                               disabled={!disabled && notApplicable}
                               readOnly={disabled}
                               value={fieldValue}
@@ -701,7 +706,6 @@ export function StandardFormDetail() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-9"
                             type="button"
                             disabled={repeatedRowsLocked}
                             onClick={addRow}
@@ -739,7 +743,7 @@ export function StandardFormDetail() {
                               {Array.from({ length: repeatedColumnCount }, (_, columnIndex) => (
                                 <TableCell key={columnIndex} className={cn('p-1.5', repeatedColumnClass[columnIndex])}>
                                   <Input
-                                    className="h-9 text-control"
+                                    size="sm"
                                     disabled={repeatedRowsLocked}
                                     aria-label={`${formNo === '020' ? '收发登记' : '产品发送'}第 ${rowIndex + 1} 行 ${columnIndex + 1} 列`}
                                     value={row[columnIndex] ?? ''}
@@ -753,7 +757,7 @@ export function StandardFormDetail() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-9 text-danger hover:bg-danger-soft hover:text-danger"
+                                  className="text-danger hover:bg-danger-soft hover:text-danger"
                                   type="button"
                                   disabled={repeatedRowsLocked}
                                   aria-label={`移除第 ${rowIndex + 1} 行`}
@@ -783,7 +787,7 @@ export function StandardFormDetail() {
                   <CollapsibleTrigger asChild>
                     <Button
                       variant="ghost"
-                      className="group flex h-10 w-full items-center justify-between rounded-none px-4 text-control font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      className="group flex w-full items-center justify-between rounded-none px-4 font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                     >
                       查看导出与填写规则
                       <ChevronDown
@@ -848,18 +852,18 @@ export function StandardFormDetail() {
 
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-end gap-2 border-t border-border bg-card/95 p-3 shadow-float backdrop-blur-sm lg:hidden print:hidden">
         {!isReadOnly && (
-          <Button variant="outline" size="sm" className="h-10" type="button" disabled={busy || !draft} onClick={save}>
+          <Button variant="outline" type="button" disabled={busy || !draft} onClick={save}>
             <Save size={14} />
             保存草稿
           </Button>
         )}
-        <Button size="sm" className="h-10" type="button" disabled={busy || !draft} onClick={print}>
+        <Button type="button" disabled={busy || !draft} onClick={print}>
           <ArrowDownToLine size={14} />
           打印 / 保存 PDF
         </Button>
       </div>
 
-    </PageLayout>
+    </AppPage>
   )
 }
 

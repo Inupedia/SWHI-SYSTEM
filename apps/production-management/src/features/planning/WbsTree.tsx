@@ -1,8 +1,21 @@
 import * as m from '@swhi/system-ui/motion/m'
 import { useReducedMotion } from '@swhi/system-ui/motion'
-import { motionTransitions } from '@swhi/system-ui/lib/motion'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { onTableViewportKeyDown } from '@swhi/system-ui/patterns/workspace'
+import {
+  Button,
+  Checkbox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  IconButton,
+  Input,
+  ScrollArea,
+  ToneBadge,
+  cn,
+  motionTransitions,
+} from '@swhi/system-ui'
+import { Empty, onTableViewportKeyDown } from '@swhi/system-ui/patterns'
 import { useMemo, useState } from 'react'
 import {
   ChevronRight,
@@ -26,18 +39,6 @@ import {
 } from '@swhi/system-ui/headless-tree/core'
 import { useTree } from '@swhi/system-ui/headless-tree/react'
 import { Tree, TreeDragLine, TreeItem } from '@swhi/system-ui/reui/tree'
-import { Button } from '@swhi/system-ui/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@swhi/system-ui/ui/dropdown-menu'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Empty, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { cn } from '@swhi/system-ui/lib/cn'
 import type { PlanNode } from '@/types/domain'
 import { dateText } from '@/app/utils'
 import { aggregateProgress, wbsContext } from './wbs'
@@ -93,16 +94,16 @@ function TreeNodeAction({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
+        <IconButton
           type="button"
           variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100"
+          size="xs"
+          className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100"
           aria-label={`${node.name} 目录操作`}
           onClick={(event) => event.stopPropagation()}
         >
           <MoreHorizontal size={14} aria-hidden="true" />
-        </Button>
+        </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
         <DropdownMenuItem onSelect={onRename}>
@@ -269,35 +270,35 @@ function TreeView({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="h-7 gap-1 px-2 text-control"
+            size="xs"
+            className="gap-1 px-2"
             onClick={() => onAdd(null)}
             disabled={!(canAddRoot ?? editable)}
           >
             <Plus size={13} aria-hidden="true" />一级目录
           </Button>
-          <Button
+          <IconButton
             type="button"
             variant="ghost"
-            size="icon"
-            className="size-7 text-muted-foreground"
+            size="xs"
+            className="text-muted-foreground"
             aria-label="展开全部"
             title="展开全部"
             onClick={() => onExpandedChange(new Set(nodes.filter((node) => (ctx.children.get(node.id)?.length ?? 0) > 0).map((node) => node.id)))}
           >
             <ChevronRight size={14} className="rotate-90" aria-hidden="true" />
-          </Button>
-          <Button
+          </IconButton>
+          <IconButton
             type="button"
             variant="ghost"
-            size="icon"
-            className="size-7 text-muted-foreground"
+            size="xs"
+            className="text-muted-foreground"
             aria-label="折叠全部"
             title="折叠全部"
             onClick={() => onExpandedChange(new Set())}
           >
             <ChevronRight size={14} className="-rotate-90" aria-hidden="true" />
-          </Button>
+          </IconButton>
         </div>
       </div>
 
@@ -375,6 +376,7 @@ function TreeView({
 
                     <button
                       type="button"
+                      data-ui-surface="custom-trigger"
                       className="grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/50 hover:bg-muted hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-35"
                       aria-label={`拖动 ${node.name}`}
                       title={rowEditable ? '拖动调整层级或顺序' : '无权调整此目录'}
@@ -388,6 +390,7 @@ function TreeView({
                     {children ? (
                       <button
                         type="button"
+                        data-ui-surface="custom-trigger"
                         className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                         aria-label={item.isExpanded() ? `折叠 ${node.name}` : `展开 ${node.name}`}
                         onClick={(event) => {
@@ -417,7 +420,8 @@ function TreeView({
                         {renamingId === node.id ? (
                           <Input
                             autoFocus
-                            className="h-6 min-w-0 flex-1 px-1.5 text-control"
+                            size="xs"
+                            className="min-w-0 flex-1 px-1.5"
                             value={renamingValue}
                             aria-label="目录名称"
                             onChange={(event) => setRenamingValue(event.target.value)}
@@ -431,6 +435,7 @@ function TreeView({
                         ) : (
                           <button
                             type="button"
+                            data-ui-surface="custom-trigger"
                             className="min-w-0 truncate text-left text-control font-medium text-foreground hover:text-primary"
                             onClick={(event) => { event.stopPropagation(); onSelect(node.id); item.select() }}
                             onDoubleClick={(event) => { event.stopPropagation(); startRename(node) }}

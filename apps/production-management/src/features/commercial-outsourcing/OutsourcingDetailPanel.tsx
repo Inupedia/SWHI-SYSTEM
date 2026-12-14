@@ -8,22 +8,10 @@ import {
   ReceiptText,
   ShieldCheck,
 } from '@swhi/system-ui/icons'
-import { TaskProgress } from '@swhi/system-ui/patterns/domain'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import {
-  DetailPlaceholder,
-  Empty,
-  KeyValue,
-  Panel,
-  SelectControl,
-  Status,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Input } from '@swhi/system-ui/ui/input'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Button, Input, Panel, ScrollArea, SelectControl, Textarea } from '@swhi/system-ui'
+import { DetailPlaceholder, Empty, FormField, KeyValue, Status, TaskProgress } from '@swhi/system-ui/patterns'
 import type { Discipline, OutsourcingRecord, Person } from '@/types/domain'
-import { controlClass, formGridClass, money, personName } from './shared'
+import { formGridClass, money, personName } from './shared'
 
 export interface OutsourcingDetailPanelProps {
   selected?: OutsourcingRecord
@@ -232,10 +220,10 @@ export function OutsourcingDetailPanel({
                 采购、合同及供方结果由归口岗位确认后回填引用。
               </p>
               <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" variant="outline" className="h-10" onClick={() => onStartEdit(selected)}>
+                <Button type="button" variant="outline" onClick={() => onStartEdit(selected)}>
                   {selected.status === '需求草稿' ? '编辑草稿' : '编辑退回需求'}
                 </Button>
-                <Button type="button" className="h-10" onClick={onSubmitRequest}>
+                <Button type="button" onClick={onSubmitRequest}>
                   提交归口核对
                 </Button>
               </div>
@@ -253,7 +241,6 @@ export function OutsourcingDetailPanel({
                     onChange={(event) =>
                       setProcurement((current) => ({ ...current, supplierRef: event.target.value }))
                     }
-                    className={controlClass}
                   />
                 </FormField>
                 <FormField label="合同引用" htmlFor="outsourcing-procurement-contract">
@@ -263,7 +250,6 @@ export function OutsourcingDetailPanel({
                     onChange={(event) =>
                       setProcurement((current) => ({ ...current, contractRef: event.target.value }))
                     }
-                    className={controlClass}
                   />
                 </FormField>
                 <FormField label="采购结果编号" htmlFor="outsourcing-procurement-ref">
@@ -273,7 +259,6 @@ export function OutsourcingDetailPanel({
                     onChange={(event) =>
                       setProcurement((current) => ({ ...current, procurementRef: event.target.value }))
                     }
-                    className={controlClass}
                   />
                 </FormField>
                 <FormField label="归口来源" htmlFor="outsourcing-procurement-source">
@@ -281,7 +266,6 @@ export function OutsourcingDetailPanel({
                     id="outsourcing-procurement-source"
                     value={procurement.source}
                     onChange={(event) => setProcurement((current) => ({ ...current, source: event.target.value }))}
-                    className={controlClass}
                   />
                 </FormField>
                 <FormField label="核对意见" htmlFor="outsourcing-procurement-note" className="sm:col-span-2">
@@ -298,7 +282,6 @@ export function OutsourcingDetailPanel({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   onClick={() => {
                     if (
                       run(
@@ -320,7 +303,6 @@ export function OutsourcingDetailPanel({
                 </Button>
                 <Button
                   type="button"
-                  className="h-10"
                   onClick={() => {
                     if (
                       run(
@@ -378,7 +360,6 @@ export function OutsourcingDetailPanel({
               <div className="flex justify-end">
                 <Button
                   type="button"
-                  className="h-10"
                   onClick={() => {
                     if (
                       run(
@@ -414,7 +395,6 @@ export function OutsourcingDetailPanel({
                     step="1"
                     value={progress}
                     onChange={(event) => setProgress(event.target.value)}
-                    className={controlClass}
                   />
                 </FormField>
                 <FormField label="本次进展说明" htmlFor="outsourcing-progress-note">
@@ -422,7 +402,6 @@ export function OutsourcingDetailPanel({
                     id="outsourcing-progress-note"
                     value={progressNote}
                     onChange={(event) => setProgressNote(event.target.value)}
-                    className={controlClass}
                   />
                 </FormField>
               </div>
@@ -430,7 +409,6 @@ export function OutsourcingDetailPanel({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   onClick={() => {
                     if (
                       run(
@@ -458,7 +436,6 @@ export function OutsourcingDetailPanel({
                       value={actualQuantity}
                       onChange={(event) => setActualQuantity(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="计量单位" htmlFor="outsourcing-actual-unit">
@@ -467,7 +444,6 @@ export function OutsourcingDetailPanel({
                       value={actualUnit}
                       onChange={(event) => setActualUnit(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="成果文件名 / 引用" htmlFor="outsourcing-submission-file">
@@ -476,7 +452,6 @@ export function OutsourcingDetailPanel({
                       value={submissionFile}
                       onChange={(event) => setSubmissionFile(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="提交说明" htmlFor="outsourcing-submission-note">
@@ -485,7 +460,6 @@ export function OutsourcingDetailPanel({
                       value={submissionNote}
                       onChange={(event) => setSubmissionNote(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                 </div>
@@ -493,7 +467,7 @@ export function OutsourcingDetailPanel({
                   每次提交都会生成新版本记录，验收通过后才可登记外部结算引用。
                 </small>
                 <div className="flex justify-end">
-                  <Button type="submit" className="h-10">
+                  <Button type="submit">
                     提交验收
                   </Button>
                 </div>
@@ -518,7 +492,6 @@ export function OutsourcingDetailPanel({
                       value={actualQuantity}
                       onChange={(event) => setActualQuantity(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="计量单位" htmlFor="outsourcing-rectify-unit">
@@ -527,7 +500,6 @@ export function OutsourcingDetailPanel({
                       value={actualUnit}
                       onChange={(event) => setActualUnit(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="整改成果文件引用" htmlFor="outsourcing-rectify-file">
@@ -536,7 +508,6 @@ export function OutsourcingDetailPanel({
                       value={submissionFile}
                       onChange={(event) => setSubmissionFile(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                   <FormField label="整改说明" htmlFor="outsourcing-rectify-note">
@@ -545,12 +516,11 @@ export function OutsourcingDetailPanel({
                       value={submissionNote}
                       onChange={(event) => setSubmissionNote(event.target.value)}
                       required
-                      className={controlClass}
                     />
                   </FormField>
                 </div>
                 <div className="flex justify-end">
-                  <Button type="submit" className="h-10">
+                  <Button type="submit">
                     提交新版本复验
                   </Button>
                 </div>
@@ -587,7 +557,6 @@ export function OutsourcingDetailPanel({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10"
                     disabled={!acceptanceNote.trim()}
                     onClick={() => {
                       if (
@@ -604,7 +573,6 @@ export function OutsourcingDetailPanel({
                   </Button>
                   <Button
                     type="button"
-                    className="h-10"
                     disabled={!acceptanceNote.trim()}
                     onClick={() => {
                       if (
@@ -635,7 +603,6 @@ export function OutsourcingDetailPanel({
                     id="outsourcing-settlement-ref"
                     value={settlementRef}
                     onChange={(event) => setSettlementRef(event.target.value)}
-                    className={controlClass}
                   />
                 </FormField>
                 <FormField label="核定完成量" htmlFor="outsourcing-settlement-quantity">
@@ -646,7 +613,6 @@ export function OutsourcingDetailPanel({
                     step="0.01"
                     value={settlementQuantity ?? String(selected.measuredQuantity ?? '')}
                     onChange={(event) => setSettlementQuantity(event.target.value)}
-                    className={controlClass}
                   />
                 </FormField>
               </div>
@@ -654,7 +620,6 @@ export function OutsourcingDetailPanel({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   onClick={() => {
                     const qty =
                       settlementQuantity !== null
@@ -699,7 +664,6 @@ export function OutsourcingDetailPanel({
                     id="outsourcing-performance-evidence"
                     value={performanceEvidence}
                     onChange={(event) => setPerformanceEvidence(event.target.value)}
-                    className={controlClass}
                   />
                 </FormField>
               </div>
@@ -707,7 +671,6 @@ export function OutsourcingDetailPanel({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   onClick={() => {
                     if (
                       run(

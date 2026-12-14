@@ -8,19 +8,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import {
-  Empty,
-  Panel,
-  SectionHeading,
-  SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Button, DatePicker, Input, Panel, SelectControl, Textarea, ToneBadge } from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
 import { dateText } from '@/app/utils'
 import type { PlanningData } from '@/services/planning'
 import type { PlanChangeInput, PlanChangeItemInput } from '@/services/progress'
@@ -235,7 +224,6 @@ export function ProgressChangeTab({
                                 required
                                 value={item.proposedStartDate}
                                 onChange={(nextDate) => updateChangeItem(index, 'proposedStartDate', nextDate)}
-                                className="h-10 text-control"
                                 aria-label="拟改开始"
                               />
                             </FormField>
@@ -244,7 +232,6 @@ export function ProgressChangeTab({
                                 required
                                 value={item.proposedEndDate}
                                 onChange={(nextDate) => updateChangeItem(index, 'proposedEndDate', nextDate)}
-                                className="h-10 text-control"
                                 aria-label="拟改结束"
                               />
                             </FormField>
@@ -255,7 +242,6 @@ export function ProgressChangeTab({
                             <DatePicker
                               value={item.proposedHandoffDate}
                               onChange={(nextDate) => updateChangeItem(index, 'proposedHandoffDate', nextDate)}
-                              className="h-10 text-control"
                               aria-label="拟改交接日期"
                             />
                           </FormField>
@@ -266,7 +252,6 @@ export function ProgressChangeTab({
                               onChange={(event) =>
                                 updateChangeItem(index, 'proposedOutputRequirement', event.target.value)
                               }
-                              className="h-10 text-control"
                               aria-label="拟改成果要求"
                             />
                           </FormField>
@@ -297,8 +282,8 @@ export function ProgressChangeTab({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="sm"
-                            className="h-8 justify-self-start text-danger hover:text-danger"
+                            size="xs"
+                            className="justify-self-start text-danger hover:text-danger"
                             onClick={() => setChangeItems(changeItemsValue.filter((_, row) => row !== index))}
                           >
                             移除此节点
@@ -311,7 +296,7 @@ export function ProgressChangeTab({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 justify-self-start"
+                  className="justify-self-start"
                   onClick={addChangeItem}
                   disabled={changeItemsValue.length >= packages.length}
                 >
@@ -324,7 +309,6 @@ export function ProgressChangeTab({
                   </p>
                   <Button
                     type="submit"
-                    className="h-10"
                     disabled={busy || !publishedPlan || !canEditChange || !changeItemsValue.length}
                   >
                     <Send size={14} aria-hidden="true" />
@@ -420,8 +404,8 @@ export function ProgressChangeTab({
                       />
                       <Button
                         type="button"
-                        size="sm"
-                        className="h-8 self-start"
+                        size="xs"
+                        className="self-start"
                         disabled={busy}
                         onClick={() =>
                           runAction(
@@ -441,7 +425,7 @@ export function ProgressChangeTab({
               {lead && selectedChange.status === '变更核对中' ? (
                 <Button
                   type="button"
-                  className="h-10 w-full"
+                  className="w-full"
                   disabled={busy || selectedChange.impactReviews.some((item) => item.status !== '已核对')}
                   onClick={() =>
                     runAction(
@@ -489,8 +473,7 @@ export function ProgressChangeTab({
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
-                      className="h-8"
+                      size="xs"
                       disabled={busy}
                       onClick={() =>
                         runAction(
@@ -503,8 +486,7 @@ export function ProgressChangeTab({
                     </Button>
                     <Button
                       type="button"
-                      size="sm"
-                      className="h-8"
+                      size="xs"
                       disabled={busy}
                       onClick={() =>
                         runAction(
@@ -529,7 +511,7 @@ export function ProgressChangeTab({
                   {lead ? (
                     <Button
                       type="button"
-                      className="mt-2 h-10 w-full"
+                      className="mt-2 w-full"
                       disabled={busy}
                       onClick={() => {
                         if (

@@ -30,9 +30,30 @@ import {
   Workflow,
 } from '@swhi/system-ui/icons'
 import type { LucideIcon } from '@swhi/system-ui/icons'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { motionTransitions } from '@swhi/system-ui/lib/motion'
-import { notify } from '@swhi/system-ui/lib/feedback'
+import {
+  AppShell,
+  AppShellNavGroup,
+  AppShellNavItem,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  SelectControl,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  motionTransitions,
+  notify,
+  type AppShellAuthBadge,
+} from '@swhi/system-ui'
+import { Empty } from '@swhi/system-ui/patterns'
 import { useS8 } from '@/stores/s8'
 import { defaultQuery, useProduction } from '@/stores/production'
 import { canAccessProjectStage } from '@/services/production'
@@ -41,18 +62,6 @@ import { WorkspaceTransition } from './WorkspaceTransition'
 import { preloadRoute } from './preload'
 import { QuickNavigation } from './QuickNavigation'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@swhi/system-ui/ui/breadcrumb'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@swhi/system-ui/ui/tooltip'
-import {
-  AppShell,
-  AppShellNavGroup,
-  AppShellNavItem,
-  Empty,
-  SelectControl,
-  type AppShellAuthBadge,
-} from '@swhi/system-ui/patterns'
 import { stagePath } from './utils'
 import { useSystemHostStatus } from '@/integration/host-status'
 
@@ -425,6 +434,8 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
             {authorizedStages.length > 1 ? (
               <SelectControl
                 label="切换建设阶段"
+                size="xs"
+                width="full"
                 value={currentStage.id}
                 options={authorizedStages.map((stage) => ({ value: stage.id, label: stage.name }))}
                 onChange={(nextStageId) => {
@@ -432,7 +443,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
                   navigate(`/projects/${project.id}/stages/${nextStageId}/${module}`)
                   onNavigate?.()
                 }}
-                className="mt-1 h-8 w-full"
+                className="mt-1"
               />
             ) : (
               <p className="mt-0.5 text-control font-medium text-foreground">{currentStage.name}</p>

@@ -1,12 +1,3 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import {
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceTabs,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useId, useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -21,30 +12,47 @@ import {
   X,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+import {
+  AppPage,
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DatePicker,
+  FileInput,
+  IconButton,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  ScrollArea,
+  SearchInput,
+  SegmentedControl,
+  SelectControl,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToneBadge,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
 import {
   DetailPlaceholder,
   Empty,
+  FormField,
   KeyValue,
   MetricCard,
   Notice,
-  PageHeader,
-  PageLayout,
-  Panel,
   SectionHeading,
-  SegmentedControl,
-  SelectControl,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { FileInput } from '@swhi/system-ui/ui/file-input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
+  WorkspaceSplit,
+} from '@swhi/system-ui/patterns'
+import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import { isLeafTask } from '@/app/utils'
@@ -179,13 +187,13 @@ export function Collaboration() {
     setHandoffFile(null)
   }
   if (!project || !stage) return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <Panel>
         <div className="p-4">
           <Empty title="项目或阶段不存在" detail="请从项目列表重新打开跨专业协同。" />
         </div>
       </Panel>
-    </PageLayout>
+    </AppPage>
   )
   const taskDiscipline = selectedTask?.disciplineId
   const responseDisciplines = disciplines.filter((item) => item.id !== taskDiscipline)
@@ -196,21 +204,20 @@ export function Collaboration() {
   const isProjectLead = project.leadId === actorId
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="跨专业协同"
-      >
-        <Button
-              type="button"
-              size="sm"
-              className="h-9"
-              onClick={() => {
-                setCreating((value) => !value)
-              }}
-            >
-              {tab === 'requests' ? '+ 发起协同需求' : '+ 编制提资'}
-            </Button>
-      </PageHeader>
+        actions={
+          <Button
+            type="button"
+            onClick={() => {
+              setCreating((value) => !value)
+            }}
+          >
+            {tab === 'requests' ? '+ 发起协同需求' : '+ 编制提资'}
+          </Button>
+        }
+      />
 
       <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
         <MetricCard compact label="未解决需求" value={requestTodoCount} icon={MessageCircle} tone={requestTodoCount ? 'warning' : 'neutral'} />
@@ -223,43 +230,42 @@ export function Collaboration() {
         <span>答复不等于正式交接；提资接收授权只覆盖指定版本。</span>
       </div>
 
-
-        <Tabs
-          value={tab}
-          onValueChange={(value) => chooseTab(value as 'requests' | 'handoffs')}
-          className="flex min-h-0 flex-1 flex-col gap-3"
-        >
-          <WorkspaceToolbar
-            standalone
-            compactViewsLabel={tab === 'requests' ? '协同需求' : '提资收发'}
-            views={
-              <WorkspaceTabs aria-label="协同内容">
-                <TabsTrigger value="requests" className="h-8 gap-1.5 px-3 text-control">
-                  <MessageCircle size={14} aria-hidden="true" />
-                  协同需求
-                  <span className="rounded-full bg-muted px-1.5 text-supporting font-medium tabular text-muted-foreground">
-                    {requestTodoCount}
-                  </span>
-                </TabsTrigger>
-                <TabsTrigger value="handoffs" className="h-8 gap-1.5 px-3 text-control">
-                  <FileText size={14} aria-hidden="true" />
-                  提资收发
-                  <span className="rounded-full bg-muted px-1.5 text-supporting font-medium tabular text-muted-foreground">
-                    {batches.length}
-                  </span>
-                </TabsTrigger>
-              </WorkspaceTabs>
-            }
-            search={
-              <WorkspaceSearch
-                id="collaboration-search"
-                label="搜索协同记录"
-                placeholder="标题或提资编号"
-                value={search}
-                onChange={setSearch}
-              />
-            }
-          />
+      <Tabs
+        value={tab}
+        onValueChange={(value) => chooseTab(value as 'requests' | 'handoffs')}
+        className="flex min-h-0 flex-1 flex-col gap-3"
+      >
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="协同内容">
+              <TabsTrigger value="requests" className="gap-1.5 px-3">
+                <MessageCircle size={14} aria-hidden="true" />
+                协同需求
+                <span className="rounded-full bg-muted px-1.5 text-supporting font-medium tabular text-muted-foreground">
+                  {requestTodoCount}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="handoffs" className="gap-1.5 px-3">
+                <FileText size={14} aria-hidden="true" />
+                提资收发
+                <span className="rounded-full bg-muted px-1.5 text-supporting font-medium tabular text-muted-foreground">
+                  {batches.length}
+                </span>
+              </TabsTrigger>
+            </TabsList>
+          }
+          search={
+            <SearchInput
+              id="collaboration-search"
+              aria-label="搜索协同记录"
+              placeholder="标题或提资编号"
+              value={search}
+              onValueChange={setSearch}
+              className="w-full sm:w-64"
+            />
+          }
+        />
 
           <TabsContent value="requests" aria-label="协同需求" tabIndex={0} className="m-0 min-h-0 flex-1 overflow-hidden focus-visible:outline-none">
             <WorkspaceSplit className="h-full">
@@ -316,7 +322,6 @@ export function Collaboration() {
                           id="collaboration-request-title"
                           value={requestForm.title}
                           onChange={(event) => setRequestForm((current) => ({ ...current, title: event.target.value }))}
-                          className="h-10 text-control"
                           required
                         />
                       </FormField>
@@ -344,7 +349,6 @@ export function Collaboration() {
                         id="collaboration-request-due"
                         value={requestForm.dueDate}
                         onChange={(nextDate) => setRequestForm((current) => ({ ...current, dueDate: nextDate }))}
-                        className="h-10 text-control"
                         required
                       />
                     </FormField>
@@ -446,7 +450,6 @@ export function Collaboration() {
                               value={responseForm.note}
                               onChange={(event) => setResponseForm((current) => ({ ...current, note: event.target.value }))}
                               placeholder="说明所需资料和答复范围"
-                              className="h-10 text-control"
                             />
                           </FormField>
                         </div>
@@ -519,7 +522,7 @@ export function Collaboration() {
                     {isProjectLead && ['待答复', '待确认'].includes(selectedRequest.status) ? (
                       <Collapsible className="rounded-xl border border-border">
                         <CollapsibleTrigger asChild>
-                          <Button variant="ghost" className="group h-10 w-full justify-between px-3 text-control">
+                          <Button variant="ghost" className="group w-full justify-between px-3">
                             设总升级协调
                             <ChevronDown size={14} aria-hidden="true" className="transition-transform group-data-[state=open]:rotate-180" />
                           </Button>
@@ -537,7 +540,6 @@ export function Collaboration() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-9"
                               type="button"
                               onClick={() => withError(() => { actions.escalateCoordination(selectedRequest.id, actorId, confirmNote); setConfirmNote('') }, '升级协调记录已保存。')}
                             >
@@ -599,21 +601,27 @@ export function Collaboration() {
               })
               return (
             <div className="flex h-full min-h-0 flex-col gap-3">
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
-                <SegmentedControl
-                  label="收资与提资视角"
-                  value={handoffDirection}
-                  onChange={(value) => setHandoffDirection(value)}
-                  options={[
-                    ['all', `全部交接（${visibleBatches.length}）`, UsersRound],
-                    ['send', '提资（本专业提供）', Send],
-                    ['receive', '收资（本专业接收）', FileText],
-                  ]}
-                />
-                <span className="text-supporting text-muted-foreground">
-                  同一次交接在提资与收资两侧共享同一记录、版本与签收／退回历史；文字答复不替代正式发送与签收。
-                </span>
-              </div>
+              <PageToolbar
+                variant="standalone"
+                density="compact"
+                start={
+                  <SegmentedControl
+                    ariaLabel="收资与提资视角"
+                    value={handoffDirection}
+                    onValueChange={setHandoffDirection}
+                    options={[
+                      { value: 'all', label: `全部交接（${visibleBatches.length}）`, icon: <UsersRound size={14} aria-hidden="true" /> },
+                      { value: 'send', label: '提资（本专业提供）', icon: <Send size={14} aria-hidden="true" /> },
+                      { value: 'receive', label: '收资（本专业接收）', icon: <FileText size={14} aria-hidden="true" /> },
+                    ]}
+                  />
+                }
+                end={
+                  <span className="text-supporting text-muted-foreground">
+                    同一次交接在提资与收资两侧共享同一记录、版本与签收／退回历史；文字答复不替代正式发送与签收。
+                  </span>
+                }
+              />
             <WorkspaceSplit className="min-h-0 flex-1">
               <SelectionList
                 title={handoffDirection === 'send' ? '提资清单' : handoffDirection === 'receive' ? '收资清单' : '提资收发批次'}
@@ -674,7 +682,6 @@ export function Collaboration() {
                           id="handoff-title"
                           value={handoffDraft.title ?? ''}
                           onChange={(event) => setHandoffDraft((current) => ({ ...current, title: event.target.value }))}
-                          className="h-10 text-control"
                           required
                         />
                       </FormField>
@@ -683,7 +690,6 @@ export function Collaboration() {
                           id="handoff-depth"
                           value={handoffDraft.contentDepth ?? ''}
                           onChange={(event) => setHandoffDraft((current) => ({ ...current, contentDepth: event.target.value }))}
-                          className="h-10 text-control"
                           required
                         />
                       </FormField>
@@ -692,7 +698,6 @@ export function Collaboration() {
                           id="handoff-required-date"
                           value={handoffDraft.requiredDate ?? ''}
                           onChange={(nextDate) => setHandoffDraft((current) => ({ ...current, requiredDate: nextDate }))}
-                          className="h-10 text-control"
                           required
                         />
                       </FormField>
@@ -702,7 +707,6 @@ export function Collaboration() {
                         id="handoff-effective-object"
                         value={handoffDraft.effectiveObject ?? ''}
                         onChange={(event) => setHandoffDraft((current) => ({ ...current, effectiveObject: event.target.value }))}
-                        className="h-10 text-control"
                         required
                       />
                     </FormField>
@@ -725,8 +729,7 @@ export function Collaboration() {
                         actions={
                           <Button
                             variant="ghost"
-                            size="sm"
-                            className="h-8"
+                            size="xs"
                             type="button"
                             onClick={() => setRecipientRows((current) => [...current, { disciplineId: '', personId: '' }])}
                           >
@@ -767,16 +770,14 @@ export function Collaboration() {
                             />
                           </FormField>
                           {recipientRows.length > 1 ? (
-                            <Button
+                            <IconButton
                               type="button"
                               variant="outline"
-                              size="icon"
-                              className="size-10"
                               aria-label="移除接收人"
                               onClick={() => setRecipientRows((current) => current.filter((_, i) => i !== index))}
                             >
                               <X size={14} aria-hidden="true" />
-                            </Button>
+                            </IconButton>
                           ) : null}
                         </div>
                       ))}
@@ -966,9 +967,7 @@ export function Collaboration() {
             })()}
           </TabsContent>
         </Tabs>
-
-
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -983,14 +982,13 @@ function ReceiptActions({ onDecide }: { onDecide: (decision: '已接收' | '已�
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder="退回时写明缺项或矛盾"
-          className="h-10 text-control"
         />
       </FormField>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
-        <Button variant="outline" size="sm" className="h-9" type="button" onClick={() => onDecide('已退回', note)}>
+        <Button variant="outline" size="sm" type="button" onClick={() => onDecide('已退回', note)}>
           退回补充
         </Button>
-        <Button size="sm" className="h-9" type="button" onClick={() => onDecide('已接收', note)}>
+        <Button size="sm" type="button" onClick={() => onDecide('已接收', note)}>
           <Check size={13} aria-hidden="true" />
           签收
         </Button>

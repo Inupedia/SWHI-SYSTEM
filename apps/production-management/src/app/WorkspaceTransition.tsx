@@ -26,7 +26,7 @@ export function WorkspaceTransition({ children }: { children: ReactNode }) {
   }, [pathname, navigationType])
 
   return (
-    <PageTransition ref={surfaceRef} className="h-full min-h-0 bg-card" role="region" aria-label="页面工作区">
+    <PageTransition ref={surfaceRef} className="h-full min-h-0" role="region" aria-label="页面工作区">
       {children}
     </PageTransition>
   )

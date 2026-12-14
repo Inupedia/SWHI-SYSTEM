@@ -1,12 +1,9 @@
 import type { FormEvent } from 'react'
 import { FileText, Upload } from '@swhi/system-ui/icons'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Empty, SectionHeading, Select, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FileInput } from '@swhi/system-ui/ui/file-input'
-import { Input } from '@swhi/system-ui/ui/input'
 import {
+  Button,
+  FileInput,
+  Input,
   Item,
   ItemActions,
   ItemContent,
@@ -14,7 +11,10 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
-} from '@swhi/system-ui/ui/item'
+  ToneBadge,
+  cn,
+} from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Select } from '@swhi/system-ui/patterns'
 import type { MaterialDetailResult, MaterialDirectoryEntry } from '@/services/materials'
 import type { Person } from '@/types/domain'
 import { fileAccept, formatSize, type MaterialPreviewState } from './shared'
@@ -117,8 +117,7 @@ export function MaterialDocumentsSection({
                           <ItemActions className="max-sm:w-full max-sm:justify-end max-sm:pt-2 sm:ml-auto">
                             <Button
                               variant="ghost"
-                              size="sm"
-                              className="h-8 px-2"
+                              size="xs"
                               type="button"
                               disabled={!version.hasContent}
                               onClick={() =>
@@ -130,8 +129,7 @@ export function MaterialDocumentsSection({
                             {visibleEntry.rights.includes('下载') && (
                               <Button
                                 variant="ghost"
-                                size="sm"
-                                className="h-8 px-2"
+                                size="xs"
                                 type="button"
                                 disabled={!version.hasContent}
                                 onClick={() => onDownloadVersion(document.id, version.id, version.filename)}
@@ -162,8 +160,8 @@ export function MaterialDocumentsSection({
             <h3 className="text-control font-semibold text-foreground">预览：{preview.filename}</h3>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-8 text-muted-foreground"
+              size="xs"
+              className="text-muted-foreground"
               type="button"
               onClick={onClosePreview}
             >
@@ -196,7 +194,7 @@ export function MaterialDocumentsSection({
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end">
             <Select
               label="目标文件"
-              size="wide"
+              width="wide"
               value={uploadTargetId}
               onChange={setUploadTargetId}
               options={[
@@ -219,14 +217,13 @@ export function MaterialDocumentsSection({
             <FormField label="上传／换版说明" htmlFor="material-change-note" required>
               <Input
                 id="material-change-note"
-                className="h-10 text-control"
                 required
                 maxLength={500}
                 value={changeNote}
                 onChange={(event) => setChangeNote(event.target.value)}
               />
             </FormField>
-            <Button type="submit" className="h-10" disabled={busy || !uploadFile}>
+            <Button type="submit" disabled={busy || !uploadFile}>
               <Upload size={14} />
               {busy ? '正在上传…' : '保存文件版本'}
             </Button>
