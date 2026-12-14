@@ -83,8 +83,8 @@ export function PreviewPanel({
       }
       setNotice(
         requested.stage === 'prototype' || isPrototype
-          ? '已在系统独立窗口中打开设计原型预览。完整代码实现与验收仍在后台继续。'
-          : '已在系统独立窗口中打开试用预览。关闭预览窗口不会影响当前任务。'
+          ? '已在系统窗口中打开原型预览，完整版本仍在后台生成中。'
+          : '已在系统窗口中打开试用预览，关闭窗口不影响当前任务。'
       );
     } catch (caught) {
       if (!mountedRef.current || controller.signal.aborted || isAbortError(caught)) return;
@@ -103,7 +103,7 @@ export function PreviewPanel({
   if (!canAttemptPreview && !busy && !error) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-surface-secondary/35 p-3.5 text-supporting text-muted-foreground">
-        Design 阶段完成后即可在此提前预览可交互原型；正式安装需等待双浏览器与视觉验收全部通过。
+        设计阶段完成后可在此提前预览原型，全部验收通过后即可安装。
       </div>
     );
   }
@@ -141,7 +141,7 @@ export function PreviewPanel({
 
           {isPrototype && (
             <p className="text-caption leading-relaxed text-muted-foreground">
-              可先在独立窗口体验界面布局与交互流程；正式业务实现、双浏览器 QA 与视觉验收仍在后台进行，全部通过后方可安装。
+              可先预览界面与交互流程；完整开发与验收仍在后台进行，通过后即可安装。
             </p>
           )}
 

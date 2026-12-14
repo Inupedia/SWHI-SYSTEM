@@ -24,9 +24,9 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
-  Card,
-  CardContent,
-  Spinner,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
 } from '@swhi/system-ui';
 import {
   ArrowRight,
@@ -36,9 +36,9 @@ import {
   ClipboardList,
   Cpu,
   Gamepad2,
+  Info,
   Layers,
   Package,
-  ScanEye,
   Settings,
   SlidersHorizontal,
   Sparkles,
@@ -48,8 +48,14 @@ import { ErrorNotice } from './components/ErrorNotice';
 import { StatusPill } from './components/StatusPill';
 import { FactoryGate } from './features/auth/FactoryGate';
 import { useFactorySession } from './features/auth/useFactorySession';
+import {
+  describeDraftOverwrite,
+  shouldConfirmDraftOverwrite,
+  type PendingDraftOverwrite,
+} from './features/conversation/draft-overwrite';
 import { RequirementComposer } from './features/conversation/RequirementComposer';
 import { CreationDetail } from './features/creations/CreationDetail';
+import { CreationDetailSkeleton } from './features/creations/CreationDetailSkeleton';
 import { CreationsList, type CreationFilter } from './features/creations/CreationsList';
 import { parseFactoryRoute, type FactoryRoute, type FactoryView } from './features/creations/routes';
 import { creationDisplayStatus, formatRelativeTime, isActiveJobStatus } from './features/creations/status';
@@ -66,11 +72,11 @@ const STARTER_SCENARIOS = [
   {
     id: 'mario-20',
     title: '20 关卡像素马里奥闯关游戏',
-    tag: 'Canvas 2D 游戏',
-    summary: '横版跳跃物理、金币与问号砖块、蘑菇强化、敌人踩踏与 20 关进度持久化。',
+    tag: '互动游戏',
+    summary: '横版跳跃、金币与问号砖块、强化道具、敌人踩踏与 20 关进度本地保存。',
     icon: Gamepad2,
     prompt:
-      '创建一个 20 关卡的经典横版马里奥风格闯关游戏，包含金币收集、砖块与问号方块、蘑菇强化、敌人踩踏、关卡选择界面与通关心得进度本地持久化保存。',
+      '创建一个 20 关卡的经典横版马里奥风格闯关游戏，包含金币收集、砖块与问号方块、蘑菇强化、敌人踩踏、关卡选择界面与通关进度本地保存。',
   },
   {
     id: 'inventory',
@@ -79,7 +85,7 @@ const STARTER_SCENARIOS = [
     summary: '物资出入库登记、低库存预警筛选、搜索排序与统计汇总，刷新不丢失。',
     icon: ClipboardList,
     prompt:
-      '创建一个工程物资库存台账应用，支持物资入库出库登记、低库存预警筛选、搜索排序、分类统计汇总，并将台账数据本地持久化保存。',
+      '创建一个工程物资库存台账应用，支持物资入库出库登记、低库存预警筛选、搜索排序、分类统计汇总，并将台账数据保存在本地。',
   },
   {
     id: 'calculator',
@@ -88,7 +94,7 @@ const STARTER_SCENARIOS = [
     summary: '支持四则运算、常用科学函数、完整键盘输入与可回溯的计算历史。',
     icon: Calculator,
     prompt:
-      '创建一个支持四则运算、科学函数、键盘输入与计算历史回溯的多功能桌面计算器，支持一键复制结果与历史记录持久化。',
+      '创建一个支持四则运算、科学函数、键盘输入与计算历史回溯的多功能桌面计算器，支持一键复制结果与历史记录本地保存。',
   },
   {
     id: 'unit-converter',
@@ -116,7 +122,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creationFilter, setCreationFilter] = useState<CreationFilter>('all');
   const [draft, setDraft] = useState('');
-  const [pendingRecreate, setPendingRecreate] = useState<string | null>(null);
+  const [pendingOverwrite, setPendingOverwrite] = useState<PendingDraftOverwrite | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<unknown | null>(null);
   const [refineDrafts, setRefineDrafts] = useState<Record<string, RefineDraft>>({});
@@ -341,19 +347,31 @@ export function App() {
     }
   };
 
-  const applyRecreate = (requirement: string) => {
+  const applyDraftReplacement = (requirement: string, navigateToCreate: boolean) => {
     setDraft(requirement);
     setCreateError(null);
-    changeView('create');
+    if (navigateToCreate) changeView('create');
     window.requestAnimationFrame(() => composerRef.current?.focus());
   };
 
-  const handleRecreate = (requirement: string) => {
-    if (draft.trim() && draft.trim() !== requirement.trim()) {
-      setPendingRecreate(requirement);
+  const requestDraftReplacement = (next: PendingDraftOverwrite) => {
+    if (shouldConfirmDraftOverwrite(draft, next.requirement)) {
+      setPendingOverwrite(next);
       return;
     }
-    applyRecreate(requirement);
+    applyDraftReplacement(next.requirement, next.source === 'recreate');
+  };
+
+  const handleRecreate = (requirement: string) => {
+    requestDraftReplacement({ requirement, source: 'recreate' });
+  };
+
+  const handleSelectScenario = (scenario: (typeof STARTER_SCENARIOS)[number]) => {
+    requestDraftReplacement({
+      requirement: scenario.prompt,
+      source: 'scenario',
+      label: scenario.title,
+    });
   };
 
   const updateRefineDraft = (creationId: string, patch: Partial<RefineDraft>) => {
@@ -410,7 +428,8 @@ export function App() {
             />
             <AppShellNavItem
               icon={<Layers size={18} aria-hidden="true" />}
-              label={list.creations.length > 0 ? `我的应用 (${list.creations.length})` : '我的应用'}
+              label="我的应用"
+              count={list.creations.length}
               active={view === 'apps' && (!selectedId || collapsed || !selectedInRecent)}
               collapsed={collapsed}
               onClick={() => {
@@ -512,44 +531,47 @@ export function App() {
       )}
 
       <AlertDialog
-        open={pendingRecreate !== null}
+        open={pendingOverwrite !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingRecreate(null);
+          if (!open) setPendingOverwrite(null);
         }}
       >
         <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>覆盖当前正在编写的需求？</AlertDialogTitle>
-            <AlertDialogDescription>
-              「创建应用」输入框中已有未提交的需求草稿，继续将使用原任务需求替换当前内容。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPendingRecreate(null)}>保留当前草稿</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const nextReq = pendingRecreate;
-                setPendingRecreate(null);
-                if (nextReq !== null) applyRecreate(nextReq);
-              }}
-            >
-              确认覆盖
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          {(() => {
+            const copy = pendingOverwrite
+              ? describeDraftOverwrite(pendingOverwrite)
+              : {
+                  title: '覆盖当前正在编写的需求？',
+                  description: '输入框中已有未提交的需求草稿，继续将替换当前内容。',
+                };
+            return (
+              <>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{copy.title}</AlertDialogTitle>
+                  <AlertDialogDescription>{copy.description}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel onClick={() => setPendingOverwrite(null)}>保留当前草稿</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => {
+                      const next = pendingOverwrite;
+                      setPendingOverwrite(null);
+                      if (next) applyDraftReplacement(next.requirement, next.source === 'recreate');
+                    }}
+                  >
+                    确认覆盖
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </>
+            );
+          })()}
         </AlertDialogContent>
       </AlertDialog>
 
       <div ref={stageContentRef} key={activeRouteKey} className="min-w-0">
         {selectedId ? (
           !selectedCreation && (detail.loading || !detail.error) ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center gap-2 p-8 text-control text-muted-foreground"
-            >
-              <Spinner aria-hidden="true" />
-              正在加载应用详情…
-            </div>
+            <CreationDetailSkeleton />
           ) : selectedCreation ? (
             <CreationDetail
               creation={selectedCreation}
@@ -593,91 +615,94 @@ export function App() {
             </div>
           )
         ) : view === 'create' ? (
-          <section className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-8 sm:px-8 sm:py-12">
-            {/* Studio Hero */}
-            <header className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusPill tone="brand">SWHI 原生应用工坊</StatusPill>
-                {canConfigureModels && connections && (
-                  <StatusPill tone={engineReady ? 'success' : 'warning'}>
-                    {engineReady
-                      ? '引擎就绪'
-                      : !configuredSettings
-                        ? '尚未配置模型'
-                        : '生成服务未连接'}
-                  </StatusPill>
-                )}
+          <section className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-5 sm:px-8 sm:py-7">
+            {/* Compact Studio Header */}
+            <header className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    data-view-heading
+                    tabIndex={-1}
+                    className="text-page-title font-semibold tracking-tight text-foreground focus:outline-none"
+                  >
+                    描述想法，创建桌面应用
+                  </h1>
+                  {canConfigureModels && connections && (
+                    <StatusPill tone={engineReady ? 'success' : 'warning'}>
+                      {engineReady
+                        ? '引擎就绪'
+                        : !configuredSettings
+                          ? '尚未配置模型'
+                          : '服务未连接'}
+                    </StatusPill>
+                  )}
+                </div>
+
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      data-testid="factory-scope-trigger"
+                      className="gap-1.5 text-muted-foreground hover:text-foreground"
+                    >
+                      <Info className="size-3.5" aria-hidden="true" />
+                      适用范围
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-80 space-y-2.5 p-4 text-supporting">
+                    <div className="space-y-1">
+                      <p className="font-medium text-foreground">适用场景</p>
+                      <p className="text-caption leading-relaxed text-muted-foreground">
+                        个人效率工具（计算器、单位换算、任务与记账）、本地台账与图表、小型互动游戏。
+                      </p>
+                    </div>
+                    <div className="space-y-1 border-t border-border/70 pt-2.5">
+                      <p className="font-medium text-foreground">当前边界</p>
+                      <p className="text-caption leading-relaxed text-muted-foreground">
+                        应用运行在独立本地窗口中，数据保存在本机；暂不支持多人实时协作、企业审批流或直连外部数据库。
+                      </p>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </div>
-              <h1
-                data-view-heading
-                tabIndex={-1}
-                className="text-display font-semibold tracking-tight text-foreground focus:outline-none"
-              >
-                描述想法，交付可安装桌面应用
-              </h1>
-              <p className="max-w-2xl text-body text-muted-foreground">
-                输入场景需求，Design 阶段完成后即可提前预览可交互原型，后台自动完成完整编码、双浏览器验收与视觉审查，通过后一键安装到启动台。
-              </p>
-            </header>
 
-            {/* Capability Boundary Guide */}
-            <Card className="border-border/80 bg-surface-secondary/40 shadow-none">
-              <CardContent className="grid gap-3 px-4 py-3 text-supporting sm:grid-cols-2">
-                <div className="space-y-1">
-                  <p className="font-medium text-foreground">最适合交付的场景</p>
-                  <p className="text-caption leading-relaxed text-muted-foreground">
-                    个人效率工具（计算器、单位换算、任务/记账/便签）、本地数据台账与图表可视化、小型互动游戏（隔离沙箱 + 本地持久化）。
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <p className="font-medium text-foreground">当前能力边界</p>
-                  <p className="text-caption leading-relaxed text-muted-foreground">
-                    生成应用以独立静态制品运行在浏览器沙箱中，暂不直接提供多人实时协作、企业审批流或外部数据库直连。
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Live Model Engine Strip (Admin) */}
-            {canConfigureModels && connections && (
-              <Card className="border-border bg-card/85 shadow-soft">
-                <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              {canConfigureModels && connections && (
+                <div
+                  className={
+                    configuredSettings
+                      ? 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-surface-secondary/40 px-3 py-1.5 text-supporting'
+                      : 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-soft/50 px-3 py-2 text-supporting'
+                  }
+                >
                   {configuredSettings ? (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-supporting">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
                       <span className="flex items-center gap-1.5 font-medium text-foreground">
                         <Cpu className="size-3.5 text-primary" aria-hidden="true" />
                         {FACTORY_MODEL_PROVIDERS[configuredSettings.provider].label}
                         <span className="font-mono text-muted-foreground">· {configuredSettings.model}</span>
                       </span>
-                      <span className="flex items-center gap-1.5 text-muted-foreground">
-                        <ScanEye className="size-3.5 text-primary" aria-hidden="true" />
-                        视觉验收
-                        <span className="font-mono text-foreground">{configuredSettings.visualModel}</span>
-                        {configuredSettings.visualConnection && (
-                          <Badge variant="secondary" className="text-caption">
-                            独立视觉端点
-                          </Badge>
-                        )}
+                      <span className="text-caption">
+                        视觉：<span className="font-mono text-foreground">{configuredSettings.visualModel}</span>
                       </span>
                     </div>
                   ) : (
-                    <p className="text-control text-muted-foreground">
-                      开始创建前请先连接模型服务商并实时拉取可用模型。
-                    </p>
+                    <p className="text-control text-foreground">开始创建前请先配置模型连接。</p>
                   )}
                   <Button
                     type="button"
-                    variant={configuredSettings ? 'outline' : 'default'}
-                    size="sm"
+                    variant={configuredSettings ? 'ghost' : 'default'}
+                    size="xs"
                     aria-haspopup="dialog"
                     onClick={(event) => openConnections(event.currentTarget)}
                   >
                     <Settings className="size-3.5" aria-hidden="true" />
-                    {configuredSettings ? '切换模型' : '配置模型连接'}
+                    {configuredSettings ? '切换模型' : '配置模型'}
                   </Button>
-                </CardContent>
-              </Card>
-            )}
+                </div>
+              )}
+            </header>
 
             {/* Elevated Prompt Studio */}
             <RequirementComposer
@@ -696,7 +721,7 @@ export function App() {
             <section className="space-y-3" aria-label="场景灵感模板">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-section-title font-semibold text-foreground">从精选场景快速开始</h2>
-                <span className="text-caption text-muted-foreground">点击自动填入，支持继续补充细节</span>
+                <span className="text-caption text-muted-foreground">点击填入，可继续补充细节</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {STARTER_SCENARIOS.map((scenario) => {
@@ -707,11 +732,7 @@ export function App() {
                       type="button"
                       variant="outline"
                       disabled={creating}
-                      onClick={() => {
-                        setDraft(scenario.prompt);
-                        setCreateError(null);
-                        composerRef.current?.focus();
-                      }}
+                      onClick={() => handleSelectScenario(scenario)}
                       className="h-auto flex-col items-start justify-start gap-2 rounded-2xl border-border bg-card p-4 text-left whitespace-normal shadow-soft transition-colors hover:border-primary/40 hover:bg-accent/35"
                     >
                       <div className="flex w-full items-center justify-between gap-2">
@@ -785,7 +806,7 @@ export function App() {
                   我的应用
                 </h1>
                 <p className="text-supporting text-muted-foreground">
-                  管理已生成与正在开发的应用、查看双浏览器验收报告、试用或安装到启动台。
+                  查看开发进度、试用预览并安装到启动台。
                 </p>
               </div>
               <Button type="button" onClick={() => changeView('create')}>

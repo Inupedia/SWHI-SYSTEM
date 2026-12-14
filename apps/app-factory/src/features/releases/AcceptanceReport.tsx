@@ -87,7 +87,7 @@ export function AcceptanceReport({
               <section className="space-y-2">
                 <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
                   <MonitorCheck className="size-3.5 text-primary" aria-hidden="true" />
-                  双浏览器自动化验收
+                  兼容性测试
                 </h3>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {report.qaReports.map(({ engine, passed, failed, skipped }) => (
@@ -115,7 +115,7 @@ export function AcceptanceReport({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
                     <ScanEye className="size-3.5 text-primary" aria-hidden="true" />
-                    独立视觉审查
+                    界面验收
                   </h3>
                   <StatusPill tone={gateStatusTone(report.visualReport.verdict)}>
                     {gateStatusLabel(report.visualReport.verdict)}
@@ -164,7 +164,7 @@ export function AcceptanceReport({
             )}
 
             {!report.release && !report.visualReport && report.qaReports.length === 0 && (
-              <p className="text-muted-foreground">此版本没有可查看的验收证据。</p>
+              <p className="text-muted-foreground">此版本暂无验收报告。</p>
             )}
           </div>
         ) : loading ? (

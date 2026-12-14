@@ -210,7 +210,7 @@ export function jobFailureAdvice(
       detail,
       nextStep:
         code === 'provider_auth_failed'
-          ? '需要管理员检查 Factory Provider 凭据。你可以稍后重试。'
+          ? '需要管理员检查模型服务凭据，随后可重新尝试。'
           : '请稍后重试；若持续失败，请联系管理员检查模型服务。',
       retryable,
     };
@@ -287,8 +287,8 @@ export function jobFailureAdvice(
       detail,
       nextStep:
         code === 'runner_lost'
-          ? '工作区与检查点已保留，点击「继续任务」即可从断点续跑；若持续中断，请联系管理员检查隔离 Runner。'
-          : '请联系管理员检查任务隔离配置后再试。',
+          ? '进度已保留，点击「继续任务」即可恢复；若持续中断，请联系管理员检查生成服务。'
+          : '请联系管理员检查运行环境配置后再试。',
       retryable: code === 'runner_lost' || retryable,
     };
   }

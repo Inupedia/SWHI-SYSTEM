@@ -86,7 +86,7 @@ function operationAdvice(error: OperationError): string {
       return '应用目录版本已变化，请刷新应用详情后在最新版本上重试。';
     case 'version_not_approved':
     case 'evidence_incomplete':
-      return '该版本的验收证据不完整，暂不能安装或回滚。';
+      return '该版本验收尚未完成，暂不能安装或回滚。';
     case 'health_check_failed':
       return '新版本未通过上线健康检查；已安装版本保持可用。';
     case 'catalog_unavailable':
@@ -146,10 +146,8 @@ export function ReleasesPanel({
         void refreshCatalogInHost(client).then((result) => {
           setCatalogNotice(
             result === 'ok'
-              ? '发布完成，已同步刷新启动台应用目录。'
-              : result === 'unsupported'
-                ? '发布完成。当前宿主未提供目录刷新，请重新打开 Launchpad 查看最新状态。'
-                : '发布完成，但目录刷新请求失败。请重新打开 Launchpad 查看最新状态。'
+              ? '发布完成，已同步刷新启动台应用列表。'
+              : '发布完成，请重新打开启动台查看最新状态。'
           );
         });
       }
@@ -283,8 +281,8 @@ export function ReleasesPanel({
         : '确认操作';
   const confirmDescription =
     confirmAction?.kind === 'uninstall'
-      ? '卸载会从 Launchpad 移除该应用并撤销启动授权。版本记录与证据会保留，之后可重新安装或删除记录。'
-      : '回滚会让应用引用旧的已验收版本，并产生新的目录 revision；当前数据需保持兼容。';
+      ? '卸载后将从启动台移除该应用，版本记录会保留，之后可重新安装或删除。'
+      : '回滚将切换回该历史版本，请确认与当前数据兼容。';
 
   return (
     <div className="space-y-4">
@@ -471,8 +469,8 @@ export function ReleasesPanel({
             </CollapsibleTrigger>
             <CollapsibleContent className="border-t border-border/70 p-4">
               <div className="mb-3 flex items-center justify-between text-caption text-muted-foreground">
-                <span>点击任意版本可切换上方预览与验收报告</span>
-                <span>{fallbackRevision ? '目录 revision 未知' : `目录 rev.${expectedRevision}`}</span>
+                <span>点击版本可切换预览与验收报告</span>
+                {!fallbackRevision && <span className="tabular-nums">目录 v{expectedRevision}</span>}
               </div>
               <ul className="space-y-2.5">
                 {orderedVersions.map((version) => {

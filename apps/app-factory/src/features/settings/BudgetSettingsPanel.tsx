@@ -158,7 +158,7 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
         </span>
         <div className="flex items-center gap-2">
           <StatusPill tone={data?.source === 'database' ? 'info' : 'neutral'}>
-            {data?.source === 'database' ? '管理员配置生效中' : '环境变量默认'}
+            {data?.source === 'database' ? '管理员配置生效中' : '系统默认'}
           </StatusPill>
           {data?.policy.updatedAt && (
             <span className="text-caption text-muted-foreground">
@@ -257,7 +257,7 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
                   setSavedNotice(false);
                 }}
               />
-              <FieldDescription>达到此阈值时在进度中提醒并自动收敛并行。</FieldDescription>
+              <FieldDescription>达到此阈值时在进度中提醒。</FieldDescription>
             </Field>
 
             <Field>
@@ -275,7 +275,7 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
                   setSavedNotice(false);
                 }}
               />
-              <FieldDescription>超时后保留检查点暂停；0 表示不限时。</FieldDescription>
+              <FieldDescription>超时后自动暂停并保留进度；0 表示不限时。</FieldDescription>
             </Field>
 
             <Field className="sm:col-span-2">
@@ -293,10 +293,10 @@ export function BudgetSettingsPanel({ onClose }: { onClose: () => void }) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="pause_for_approval">
-                    暂停任务并保留检查点，等待管理员审批追加配额（推荐）
+                    暂停任务并保留进度，等待管理员追加配额（推荐）
                   </SelectItem>
                   <SelectItem value="fail">
-                    直接终止为失败并保留当前证据（严格成本熔断）
+                    直接终止任务（严格控制成本）
                   </SelectItem>
                 </SelectContent>
               </Select>

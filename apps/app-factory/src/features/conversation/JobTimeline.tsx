@@ -54,9 +54,9 @@ import {
 } from '../creations/status';
 
 const STAGE_DESCRIPTIONS = {
-  design: '需求拆分 · 验收契约 · 骨架',
-  build: '业务实现 · 单元测试 · 审查',
-  ship: '双浏览器 QA · 视觉审查',
+  design: '方案设计 · 原型骨架',
+  build: '功能开发 · 自动校验',
+  ship: '兼容测试 · 界面验收',
 } as const;
 
 function failureTone(kind: string, resumable: boolean): 'destructive' | 'warning' | 'info' {
@@ -94,9 +94,9 @@ function eventTypeLabel(type: JobEvent['type']): string {
     case 'build.completed':
       return '构建完成';
     case 'test.completed':
-      return '浏览器 QA';
+      return '兼容测试';
     case 'visual.completed':
-      return '视觉审查';
+      return '界面验收';
     case 'job.rework':
       return '自动修复';
     case 'job.succeeded':
@@ -333,7 +333,7 @@ export function JobTimeline({
               className="flex flex-wrap items-center justify-between gap-2 text-control"
             >
               <span className="factory-text font-medium text-foreground">
-                {job.progress?.message ?? (active ? '工程智能体正在工作…' : jobStatusLabel(job.status))}
+                {job.progress?.message ?? (active ? '正在生成应用…' : jobStatusLabel(job.status))}
               </span>
               {(active || job.status === 'succeeded') && (
                 <span className="tabular-nums text-supporting font-semibold text-primary">
@@ -347,8 +347,8 @@ export function JobTimeline({
             {active && (
               <p className="text-caption text-muted-foreground">
                 {isReworking
-                  ? '智能体正在根据双浏览器或审查结果自动完善应用，无需重新提交需求。'
-                  : '工程进度与工作区检查点会自动落盘，即使中途暂停也可以从断点续跑。'}
+                  ? '正在根据验收结果自动优化应用，无需重新提交。'
+                  : '进度会自动保存，暂停后可随时继续。'}
               </p>
             )}
           </div>
@@ -356,7 +356,7 @@ export function JobTimeline({
           {acceptancePassed !== null && acceptanceTotal !== null && (
             <div className="space-y-1.5 border-t border-border/60 pt-2.5">
               <div className="flex items-center justify-between gap-2 text-supporting">
-                <span className="text-muted-foreground">双浏览器动态验收条件</span>
+                <span className="text-muted-foreground">功能验收通过项</span>
                 <span className="tabular-nums font-medium text-foreground">
                   已通过 {acceptancePassed} / {acceptanceTotal} 项（{acceptancePercent ?? 0}%）
                 </span>
@@ -400,14 +400,14 @@ export function JobTimeline({
 
           {nearBudgetLimit && (
             <p role="status" className="text-caption text-warning">
-              当前任务已接近预算提醒值；若触发硬上限，系统会自动保留工作区检查点，无需重头再来。
+              当前任务已接近预算上限；达到上限时将自动暂停并保留进度。
             </p>
           )}
         </div>
 
         {job.status === 'cancelling' && (
           <p role="status" aria-live="polite" className="text-control text-warning">
-            已请求取消，正在安全停止模型调用与隔离进程…
+            正在取消任务并停止后台执行…
           </p>
         )}
 
@@ -539,7 +539,7 @@ export function JobTimeline({
                   aria-hidden="true"
                   className="size-4 transition-transform group-data-[state=open]:rotate-180"
                 />
-                工程详情与实时日志
+                执行日志
                 {events.length > 0 && (
                   <span className="tabular-nums text-supporting font-normal text-muted-foreground">
                     （{events.length} 条记录）
@@ -554,7 +554,7 @@ export function JobTimeline({
           <CollapsibleContent className="space-y-2">
             {recentEvents.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border px-3.5 py-4 text-supporting text-muted-foreground">
-                暂无事件。Runner 接单后会在这里实时推送设计、编码、测试与视觉审查动态。
+                暂无执行记录，任务开始后将在此实时显示进度。
               </p>
             ) : (
               <ScrollArea className="h-64 rounded-xl border border-border bg-surface-secondary/35 p-3.5">
@@ -587,7 +587,7 @@ export function JobTimeline({
             <AlertDialogHeader>
               <AlertDialogTitle>取消这个任务？</AlertDialogTitle>
               <AlertDialogDescription>
-                取消会停止当前模型调用与执行进程，已产生的阶段证据会保留。任务取消后可以调整需求再重新创建。
+                取消后将停止当前生成任务，已完成的记录会保留，之后可调整需求重新创建。
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

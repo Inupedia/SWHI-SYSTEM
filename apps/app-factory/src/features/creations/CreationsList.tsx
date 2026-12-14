@@ -518,7 +518,7 @@ export function CreationsList({
           <AlertDialogHeader>
             <AlertDialogTitle>删除「{deleteTarget?.title}」？</AlertDialogTitle>
             <AlertDialogDescription>
-              将永久移除该应用的所有任务记录、构建产物与预览数据，此操作不可撤销。
+              将永久移除该应用的历史任务、版本与预览数据，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

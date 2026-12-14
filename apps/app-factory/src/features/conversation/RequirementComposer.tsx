@@ -7,7 +7,7 @@ const COPY = {
   create: {
     id: 'factory-requirement',
     label: '需求描述',
-    placeholder: '描述你想打造的应用场景、核心交互、界面风格或数据持久化要求…\n例如：创建一个 20 关卡的经典横版马里奥风格闯关游戏，支持关卡选择、金币收集与进度本地保存。',
+    placeholder: '描述你想创建的应用功能、界面风格或数据保存方式…\n例如：创建一个 20 关卡的横版闯关游戏，支持关卡选择、金币收集与进度本地保存。',
     action: '开始生成应用',
     error: '创建请求未完成',
     min: 1,
@@ -72,7 +72,7 @@ export const RequirementComposer = forwardRef<HTMLTextAreaElement, RequirementCo
     return (
       <div className="space-y-2.5">
         <form
-          className="overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/20"
+          className="overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/20"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
