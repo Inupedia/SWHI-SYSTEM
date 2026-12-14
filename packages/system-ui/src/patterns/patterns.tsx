@@ -16,6 +16,7 @@ import {
 import { cn } from '../lib/cn'
 import { SegmentedControl as PrimitiveSegmentedControl } from '../primitives/SegmentedControl'
 import { Button } from '../ui/button'
+import { ControlSizeProvider, type ControlSize } from '../ui/control-size'
 import { Pagination, PaginationContent, PaginationItem } from '../ui/pagination'
 import { ScrollArea } from '../ui/scroll-area'
 import { Skeleton } from '../ui/skeleton'
@@ -190,25 +191,39 @@ export function PanelBody({
   return <ScrollArea className="flex-1" contentClassName={className}>{children}</ScrollArea>
 }
 
+export interface PageHeaderProps {
+  title: string
+  transitionName?: string
+  description?: string
+  leading?: ReactNode
+  eyebrow?: ReactNode
+  meta?: ReactNode
+  /** Page-level action controls; automatically wrapped in `ControlSizeProvider value="sm"` (`36px`). */
+  actions?: ReactNode
+  /** `'default'` (`text-page-title` 26px) or `'compact'` (`text-detail-title` 18px). Always rendered outside card frames. */
+  size?: 'default' | 'compact'
+  /** Backwards-compatible slot for action buttons (prefer `actions`). */
+  children?: ReactNode
+  className?: string
+}
+
 export function PageHeader({
   title,
   transitionName,
   description,
+  leading,
   eyebrow,
   meta,
+  actions,
+  size = 'default',
   children,
   className,
-}: {
-  title: string
-  transitionName?: string
-  description?: string
-  eyebrow?: ReactNode
-  meta?: ReactNode
-  children?: ReactNode
-  className?: string
-}) {
+}: PageHeaderProps) {
+  const actionSlot = actions ?? children
   return (
     <header
+      data-slot="page-header"
+      data-size={size}
       className={cn(
         'flex shrink-0 flex-wrap items-start justify-between gap-x-6 gap-y-3',
         className,
@@ -219,7 +234,15 @@ export function PageHeader({
           <div className="flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">{eyebrow}</div>
         ) : null}
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-          <h1 className="text-page-title font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none">
+          {leading ? <div data-slot="page-header-leading" className="flex shrink-0 items-center">{leading}</div> : null}
+          <h1
+            className={cn(
+              'font-semibold wrap-anywhere text-foreground focus:outline-none',
+              size === 'compact'
+                ? 'text-detail-title tracking-[-0.01em]'
+                : 'text-page-title tracking-[-0.015em]',
+            )}
+          >
             {transitionName ? <PageTransitionShared name={transitionName}>{title}</PageTransitionShared> : title}
           </h1>
           {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
@@ -228,7 +251,18 @@ export function PageHeader({
           <p className="max-w-[48ic] text-balance text-body break-words text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {children ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div> : null}
+      {actionSlot ? (
+        <ControlSizeProvider value="sm">
+          <div
+            data-slot="page-header-actions"
+            data-control-size="sm"
+            className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
+          >
+            {actions}
+            {actions && children ? children : !actions ? children : null}
+          </div>
+        </ControlSizeProvider>
+      ) : null}
     </header>
   )
 }
@@ -482,6 +516,7 @@ export function Loading() {
 
 const selectWidth = {
   fluid: 'w-full',
+  full: 'w-full',
   compact: 'w-[152px]',
   standard: 'w-[176px]',
   wide: 'w-[240px]',
@@ -490,7 +525,14 @@ const selectWidth = {
   pager: 'w-[76px]',
 } as const
 
-export type SelectSize = keyof typeof selectWidth
+export type SelectWidth = keyof typeof selectWidth
+export type SelectSize = SelectWidth
+
+const CONTROL_SIZES = new Set<string>(['xs', 'sm', 'default'])
+
+function isControlSize(value: unknown): value is ControlSize {
+  return typeof value === 'string' && CONTROL_SIZES.has(value)
+}
 
 export function SelectControl({
   label,
@@ -499,7 +541,9 @@ export function SelectControl({
   options,
   className,
   disabled = false,
-  size = 'fluid',
+  width,
+  controlSize,
+  size,
 }: {
   label: string
   value: string
@@ -507,7 +551,16 @@ export function SelectControl({
   options: { value: string; label: string }[]
   className?: string
   disabled?: boolean
-  size?: SelectSize
+  /** Horizontal width preset (`'compact' | 'standard' | 'wide' | 'full' | 'fluid' | ...`). */
+  width?: SelectWidth
+  /** Explicit control height (`'xs' | 'sm' | 'default'`); inherits `ControlSizeContext` when omitted. */
+  controlSize?: ControlSize
+  /**
+   * Accepts `ControlSize` (`'xs' | 'sm' | 'default'`) for height, or legacy `SelectWidth`
+   * strings (`'compact' | 'standard' | 'wide' | 'fluid' | ...`) for backwards compatibility.
+   * Prefer explicit `width` + `size?: ControlSize` (or `controlSize`).
+   */
+  size?: ControlSize | SelectWidth
 }) {
   // Radix Select reserves the empty string for "no selection", so map the
   // application-level empty option to a private sentinel value only when such
@@ -518,14 +571,20 @@ export function SelectControl({
   const fromRadix = (raw: string) => (raw === EMPTY ? '' : raw)
   const radixValue = value === '' ? (hasEmptyOption ? EMPTY : undefined) : value
 
+  const resolvedControlSize: ControlSize | undefined =
+    controlSize ?? (isControlSize(size) ? size : undefined)
+  const resolvedWidth: SelectWidth =
+    width ?? (!isControlSize(size) && size ? size : 'fluid')
+
   return (
     <SelectPrimitive value={radixValue} onValueChange={(next) => onChange(fromRadix(next))} disabled={disabled}>
       <SelectTrigger
         aria-label={label}
+        size={resolvedControlSize}
         className={cn(
-          'rounded-[10px] border-input bg-card px-3 text-control shadow-none',
-          size !== 'pager' && 'max-sm:w-full',
-          selectWidth[size],
+          'border-input bg-card text-control shadow-none',
+          resolvedWidth !== 'pager' && 'max-sm:w-full',
+          selectWidth[resolvedWidth],
           className,
         )}
       >
@@ -556,6 +615,8 @@ export function Select({
   value,
   onChange,
   options,
+  width,
+  controlSize,
   size = 'standard',
   disabled = false,
   className,
@@ -565,7 +626,9 @@ export function Select({
   value: string
   onChange: (v: string) => void
   options: { value: string; label: string }[]
-  size?: Exclude<SelectSize, 'fluid'>
+  width?: Exclude<SelectWidth, 'fluid' | 'full'>
+  controlSize?: ControlSize
+  size?: ControlSize | Exclude<SelectWidth, 'fluid' | 'full'>
   disabled?: boolean
   className?: string
 }) {
@@ -577,6 +640,8 @@ export function Select({
         onChange={onChange}
         options={options}
         disabled={disabled}
+        width={width}
+        controlSize={controlSize}
         size={size}
       />
     </FormField>
@@ -666,6 +731,7 @@ export function Pager({
 /**
  * Business-app adapter over the single design-system segmented control
  * (`primitives/SegmentedControl`): same radiogroup semantics, roving focus and track border.
+ * Inherits `ControlSizeContext` when `size` is omitted.
  * `layoutId` is kept for API compatibility; the primitive scopes its own indicator id.
  */
 export function SegmentedControl<K extends string>({
@@ -673,19 +739,21 @@ export function SegmentedControl<K extends string>({
   value,
   onChange,
   options,
+  size,
   className = '',
 }: {
   label: string
   value: K
   onChange: (value: K) => void
   options: readonly [K, string, ComponentType<{ size?: number; 'aria-hidden'?: boolean }>][]
+  size?: ControlSize | 'md'
   className?: string
   layoutId?: string
 }) {
   return (
     <PrimitiveSegmentedControl<K>
       ariaLabel={label}
-      size="md"
+      size={size}
       value={value}
       onValueChange={onChange}
       className={className}

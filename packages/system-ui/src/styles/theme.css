@@ -132,6 +132,8 @@
     "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --radius: 12px;
+  --control-height-xs: 2rem;
+  --control-height-sm: 2.25rem;
   --control-height: 2.5rem;
   --z-dialog: 860;
   --z-popover: 880;
@@ -139,8 +141,8 @@
   --motion-highlight: var(--swhi-color-motion-highlight, #7ec8ff);
 
   /* shadcn/ui Adapter Layer mapped from stable `--swhi-*` Semantic Tokens */
-  --canvas: var(--swhi-color-surface-canvas, #f2f4f7);
-  --background: var(--swhi-color-surface-canvas, #f2f4f7);
+  --canvas: var(--swhi-color-surface-canvas, #ffffff);
+  --background: var(--swhi-color-surface-canvas, #ffffff);
   --foreground: var(--swhi-color-text-primary, #111827);
   --surface: var(--swhi-color-surface-base, #ffffff);
   --surface-secondary: var(--swhi-color-surface-secondary, #f8f9fc);
@@ -262,7 +264,7 @@
   --chart-5: var(--swhi-color-chart-5, #fb7185);
   --chart-grid: var(--swhi-color-chart-grid, #272e3f);
 
-  --sidebar: var(--swhi-color-sidebar-bg, #151922);
+  --sidebar: var(--swhi-color-sidebar-bg, #161a24);
   --sidebar-foreground: var(--swhi-color-sidebar-fg, #e5eaf3);
   --sidebar-primary: var(--swhi-color-sidebar-primary, #3b8bff);
   --sidebar-primary-foreground: var(--swhi-color-sidebar-on-primary, #ffffff);

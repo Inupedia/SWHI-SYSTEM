@@ -252,7 +252,7 @@ function buildModeGroup(p: ThemePaletteSpec): DtcgTokenGroup {
 }
 
 const DEFAULT_LIGHT: ThemePaletteSpec = {
-  canvas: '#f2f4f7',
+  canvas: '#ffffff',
   base: '#ffffff',
   surfaceSecondary: '#f8f9fc',
   card: '#ffffff',
@@ -300,7 +300,7 @@ const DEFAULT_LIGHT: ThemePaletteSpec = {
   dockBorder: 'rgba(255, 255, 255, 0.52)',
   windowChrome: 'rgba(247, 248, 250, 0.78)',
   windowChromeInactive: 'rgba(241, 244, 248, 0.72)',
-  windowSurface: '#f2f4f7',
+  windowSurface: '#ffffff',
   skinHairline: 'transparent',
   sidebarGlow: 'none',
   headerSheen: 'none',
@@ -327,7 +327,7 @@ const DEFAULT_DARK: ThemePaletteSpec = {
   input: '#343d52',
   ring: '#3b8bff',
   motionHighlight: '#4ea8ff',
-  sidebarBg: '#151922',
+  sidebarBg: '#161a24',
   sidebarFg: '#e5eaf3',
   sidebarPrimary: '#3b8bff',
   sidebarOnPrimary: '#ffffff',
@@ -383,7 +383,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#0a5fd6',
         secondary: '#60a5fa',
-        canvasLight: '#f2f4f7',
+        canvasLight: '#ffffff',
         canvasDark: '#12151d',
       },
     },
@@ -406,14 +406,14 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#9a4f1b',
         secondary: '#d97706',
-        canvasLight: '#f6f3ec',
+        canvasLight: '#fdfbf7',
         canvasDark: '#181613',
       },
     },
     modes: {
       light: buildModeGroup(
         extendPalette(DEFAULT_LIGHT, {
-          canvas: '#f6f3ec',
+          canvas: '#fdfbf7',
           base: '#fdfbf7',
           surfaceSecondary: '#f3efe6',
           card: '#fdfbf7',
@@ -448,7 +448,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(250, 246, 238, 0.42)',
           windowChrome: 'rgba(246, 242, 234, 0.8)',
-          windowSurface: '#f6f3ec',
+          windowSurface: '#fdfbf7',
         })
       ),
       dark: buildModeGroup(
@@ -501,14 +501,14 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#0d6e66',
         secondary: '#2dd4bf',
-        canvasLight: '#f1f6f5',
+        canvasLight: '#ffffff',
         canvasDark: '#101919',
       },
     },
     modes: {
       light: buildModeGroup(
         extendPalette(DEFAULT_LIGHT, {
-          canvas: '#f1f6f5',
+          canvas: '#ffffff',
           surfaceSecondary: '#f6faf9',
           muted: '#e7f0ee',
           textPrimary: '#102020',
@@ -540,7 +540,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(242, 249, 247, 0.4)',
           windowChrome: 'rgba(242, 248, 247, 0.8)',
-          windowSurface: '#f1f6f5',
+          windowSurface: '#ffffff',
         })
       ),
       dark: buildModeGroup(
@@ -593,14 +593,14 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#334155',
         secondary: '#64748b',
-        canvasLight: '#f4f4f5',
+        canvasLight: '#ffffff',
         canvasDark: '#121316',
       },
     },
     modes: {
       light: buildModeGroup(
         extendPalette(DEFAULT_LIGHT, {
-          canvas: '#f4f4f5',
+          canvas: '#ffffff',
           surfaceSecondary: '#f9f9fa',
           muted: '#ececee',
           textPrimary: '#18181b',
@@ -632,7 +632,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(248, 248, 250, 0.4)',
           windowChrome: 'rgba(246, 246, 248, 0.8)',
-          windowSurface: '#f4f4f5',
+          windowSurface: '#ffffff',
         })
       ),
       dark: buildModeGroup(
@@ -686,7 +686,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#be123c',
         secondary: '#f59e0b',
-        canvasLight: '#f8f4f4',
+        canvasLight: '#ffffff',
         canvasDark: '#161114',
       },
     },
@@ -708,7 +708,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(253, 243, 242, 0.42)',
           windowChrome: 'rgba(253, 246, 245, 0.8)',
-          windowSurface: '#f8f4f4',
+          windowSurface: '#ffffff',
           skinHairline:
             'linear-gradient(90deg, rgba(190, 18, 60, 0.72) 0%, rgba(217, 119, 6, 0.85) 50%, rgba(190, 18, 60, 0.72) 100%)',
           sidebarGlow:
@@ -760,7 +760,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#b45309',
         secondary: '#fbbf24',
-        canvasLight: '#f6f4ee',
+        canvasLight: '#ffffff',
         canvasDark: '#101524',
       },
     },
@@ -782,7 +782,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(248, 245, 237, 0.42)',
           windowChrome: 'rgba(249, 246, 239, 0.8)',
-          windowSurface: '#f6f4ee',
+          windowSurface: '#ffffff',
           skinHairline:
             'linear-gradient(90deg, rgba(30, 58, 138, 0.52) 0%, rgba(217, 119, 6, 0.82) 50%, rgba(30, 58, 138, 0.52) 100%)',
           sidebarGlow:
@@ -834,7 +834,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#0f766e',
         secondary: '#2dd4bf',
-        canvasLight: '#f1f7f6',
+        canvasLight: '#ffffff',
         canvasDark: '#0f191a',
       },
     },
@@ -856,7 +856,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(240, 249, 247, 0.42)',
           windowChrome: 'rgba(243, 249, 248, 0.8)',
-          windowSurface: '#f1f7f6',
+          windowSurface: '#ffffff',
           skinHairline:
             'linear-gradient(90deg, rgba(15, 118, 110, 0.65) 0%, rgba(45, 212, 191, 0.82) 50%, rgba(15, 118, 110, 0.65) 100%)',
           sidebarGlow:
@@ -908,7 +908,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#b91c1c',
         secondary: '#f59e0b',
-        canvasLight: '#f8f4f3',
+        canvasLight: '#ffffff',
         canvasDark: '#171113',
       },
     },
@@ -930,7 +930,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(251, 244, 241, 0.42)',
           windowChrome: 'rgba(251, 246, 244, 0.8)',
-          windowSurface: '#f8f4f3',
+          windowSurface: '#ffffff',
           skinHairline:
             'linear-gradient(90deg, rgba(185, 28, 28, 0.75) 0%, rgba(234, 88, 12, 0.82) 50%, rgba(217, 119, 6, 0.78) 100%)',
           sidebarGlow:
@@ -982,7 +982,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       swatches: {
         primary: '#6d28d9',
         secondary: '#c084fc',
-        canvasLight: '#f4f3fa',
+        canvasLight: '#ffffff',
         canvasDark: '#131222',
       },
     },
@@ -1004,7 +1004,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           menubarBg: 'transparent',
           dockBg: 'rgba(244, 242, 252, 0.42)',
           windowChrome: 'rgba(246, 245, 252, 0.8)',
-          windowSurface: '#f4f3fa',
+          windowSurface: '#ffffff',
           skinHairline:
             'linear-gradient(90deg, rgba(109, 40, 217, 0.7) 0%, rgba(168, 85, 247, 0.84) 50%, rgba(56, 189, 248, 0.72) 100%)',
           sidebarGlow:

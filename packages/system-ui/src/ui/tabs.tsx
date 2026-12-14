@@ -2,9 +2,10 @@
 
 import * as React from "react"
 import * as TabsPrimitive from "@animate-ui/react/primitives/radix-ui/tabs"
-import { cva, type VariantProps } from "class-variance-authority"
+import { cva } from "class-variance-authority"
 
 import { cn } from "../lib/cn"
+import { useControlSize, type ControlSize } from "./control-size"
 import { ScrollArea } from "./scroll-area"
 
 const Tabs = TabsPrimitive.Root
@@ -14,8 +15,9 @@ const tabsListVariants = cva(
   {
     variants: {
       size: {
-        default: "h-(--control-height) rounded-xl p-1",
-        sm: "h-9 rounded-[10px] p-0.5",
+        default: "h-(--control-height) rounded-md p-1",
+        sm: "h-(--control-height-sm) rounded-md p-0.5",
+        xs: "h-(--control-height-xs) rounded-sm p-0.5",
       },
     },
     defaultVariants: {
@@ -26,16 +28,21 @@ const tabsListVariants = cva(
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> &
-    VariantProps<typeof tabsListVariants>
->(({ className, size, ...props }, ref) => (
-  <TabsPrimitive.List
-    ref={ref}
-    data-slot="tabs-list"
-    className={cn(tabsListVariants({ size }), className)}
-    {...props}
-  />
-))
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> & {
+    size?: ControlSize
+  }
+>(({ className, size, ...props }, ref) => {
+  const resolvedSize = useControlSize(size)
+  return (
+    <TabsPrimitive.List
+      ref={ref}
+      data-slot="tabs-list"
+      data-control-size={resolvedSize}
+      className={cn(tabsListVariants({ size: resolvedSize }), className)}
+      {...props}
+    />
+  )
+})
 TabsList.displayName = TabsPrimitive.List.displayName
 
 const TabsTrigger = React.forwardRef<
@@ -46,7 +53,7 @@ const TabsTrigger = React.forwardRef<
     ref={ref}
     data-slot="tabs-trigger"
     className={cn(
-      "relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border data-[state=active]:border-border/60 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft",
+      "relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border data-[state=active]:border-border/60 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft",
       className
     )}
     {...props}
@@ -91,4 +98,4 @@ function ScrollableTabsContent({
   )
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, ScrollableTabsContent }
+export { Tabs, TabsList, tabsListVariants, TabsTrigger, TabsContent, ScrollableTabsContent }

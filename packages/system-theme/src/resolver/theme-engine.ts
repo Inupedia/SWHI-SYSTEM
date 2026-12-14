@@ -83,7 +83,7 @@ export class ThemeEngine {
     // 2. Apply independent Accent Color override when not following theme
     const accentHex = getAccentHex(parsed.accentColor, parsed.customAccentHex);
     if (accentHex) {
-      const surfaceBg = tokens['--swhi-color-surface-canvas'] ?? (mode === 'dark' ? '#12151d' : '#f2f4f7');
+      const surfaceBg = tokens['--swhi-color-surface-canvas'] ?? (mode === 'dark' ? '#12151d' : '#ffffff');
       const derived = deriveAccentTokens(accentHex, mode, surfaceBg);
       tokens['--swhi-color-action-primary'] = derived.primary;
       tokens['--swhi-color-action-primary-hover'] = derived.primaryHover;

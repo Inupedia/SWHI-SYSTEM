@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useRef } from 'react'
 import { cn } from '../lib/cn'
 import { Button } from './button'
-import { Input } from './input'
+import { Input, type InputProps } from './input'
 
 /**
  * 文件选择控件。原生 `input[type=file]` 没有 shadcn/ui 对应件，
@@ -12,7 +12,7 @@ import { Input } from './input'
 const fileInputClass =
   'h-auto min-h-(--control-height) cursor-pointer py-1.5 text-control file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-control file:font-medium file:text-foreground hover:file:bg-accent disabled:cursor-not-allowed'
 
-export const FileInput = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
+export const FileInput = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, ...props }, ref) => (
     <Input
       ref={ref}
@@ -31,7 +31,7 @@ export function FileButton({
   multiple = false,
   disabled = false,
   className,
-  size = 'default',
+  size,
   variant = 'outline',
   id,
 }: {

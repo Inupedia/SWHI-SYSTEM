@@ -1,7 +1,7 @@
 ---
-version: "2.4"
+version: "2.5"
 name: "InupediaOS · macOS 26 (Tahoe / Liquid Glass) 统一应用设计规范"
-description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、macOS 26 材质分层、透明菜单栏、居中启动台、Scroll Edge Effect、触控热区、排印缩放与解耦式 Theme System v1 架构规范"
+description: "全系统（含 apps/system 自身与所有独立业务应用）遵循的四层设计架构（L0–L3）、纯白工作画布与浅灰侧栏表面哲学、严格 32/36/40px 控件高度契约、标准页面骨架、macOS 26 材质分层与解耦式 Theme System v1 架构规范"
 reference_os: "macOS 26 (Tahoe · Liquid Glass)"
 shared_package: "@swhi/system-ui"
 ---
@@ -45,26 +45,30 @@ shared_package: "@swhi/system-ui"
 | `shell.menubar` | `--swhi-shell-menubar-bg` / `.swhi-menubar-glass` | 顶部菜单栏（`28px`） | 默认**全透明**悬浮于壁纸之上，按壁纸顶缘亮度自动切换 `data-menubar-tone="dark" \| "light"` 可读墨色；`frosted` 为轻磨砂；`solid` / `high-contrast` / `reduce-transparency` 退回不透明实色 |
 | `shell.glass.regular` | `--swhi-shell-glass-regular` / `.swhi-glass-regular` | Control Center、Notification Center、Intelligence Panel、悬浮 Dock（`.swhi-dock-glass` + `--swhi-shell-dock-shadow`） | 轻透柔和 Regular Glass（`blur(34px–36px) saturate(185%–190%)`）；Dock 胶囊轻薄且阴影全部 Token 化，`AppIcon` 统一柔和顶光与底影，与胶囊分离 |
 | `shell.glass.clear` | `--swhi-shell-glass-clear` / `.swhi-glass-clear` | Spotlight、App Switcher HUD、桌面小组件（`--swhi-shell-widget-*`） | 更高透明度 Clear Glass（`blur(40px) saturate(195%)`），配高对比文字与明晰内高光边 |
-| `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`）、应用浮动工具栏（`44–56px`） | 柔和导航层玻璃；浮动顶栏在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`），以柔和边缘虚化区分悬浮控件与滚动内容 |
-| `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（与当前主题 `canvas` 一致），彻底杜绝全窗毛玻璃与壁纸透色 |
-| `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **恒为实色**（`var(--background)`），无半透明宿主覆写 |
-| `surface.card` | `--swhi-color-surface-card` / `.surface-frame` | 数据卡片、表格、表单、GIS 信息面板 | 实色高对比（`var(--card)`），严禁无意义的卡片套卡片 |
+| `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`，浅色 `#f7f8fa` / 深色 `#161a24`）、应用停靠顶栏（`56px`） | 柔和导航层玻璃；`<AppShell>` 默认采用 `headerMode="docked"` 停靠纯白磨砂顶栏（带底部分隔线，不再因 `scrollStage` 隐式变为灰底浮动顶栏）；仅当显式传入 `headerMode="floating"` 时在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`） |
+| `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（与当前主题 `canvas` 一致，默认浅色 `#ffffff` / 深色 `#12151d`），彻底杜绝全窗毛玻璃与壁纸透色 |
+| `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **纯白工作画布（Option A）**：默认浅色 `#ffffff` / 深色 `#12151d`，与浅灰侧栏（`--sidebar: #f7f8fa` / `#161a24`）形成清晰 L1/L2 中性分层；应用路由根容器严禁私自覆写 `bg-card` / `bg-white` / `bg-canvas` |
+| `surface.card` | `--swhi-color-surface-card` / `<ContentSurface variant="card">` / `.surface-frame` | 数据卡片、表格、表单、GIS 信息面板 | 实色结构化细描边表面（`rounded-2xl border border-border/85 bg-card shadow-soft`），严禁无意义的卡片套卡片 |
 | `surface.popover` | `--swhi-color-surface-popover` / `.macos-popover-glass` | 下拉菜单、右键菜单、选择器浮层 | 轻微透明毛玻璃（`rounded-xl shadow-float`），`solid` 与高对比度时退回实色 |
 
 > **LightningCSS / Vite 8 强制规则**：所有手写 CSS 规则中，**`-webkit-backdrop-filter` 必须写在标准 `backdrop-filter` 之前**，否则 Vite 8 / LightningCSS 压缩时会丢弃标准 `backdrop-filter` 导致 Chromium 模糊完全失效（已由单元测试锁死）。
 
-### 2.2 标准 `<AppShell>`、启动台与跨应用布局模板
+### 2.2 标准 `<AppShell>`、统一页面骨架与跨应用布局模板
 
-- **侧栏与导航规范**：展开 `240px`（`w-60`）/ 折叠 `64px`（`w-16`），窄屏 `<1024px` 切换左侧 `<Sheet>`；Sidebar 最多两层主要层级，复杂层级交由 Split View 承载；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
-- **工具栏规范**：固定 `44–56px`，逻辑分组不超过 3 组；`<AppShell scrollStage={true}>` 自动监听 `<ScrollArea>` 滚动状态并在 `data-scrolled="true"` 时触发 **Scroll Edge Effect**。
-- **顶栏状态徽标与身份栏**：`<AuthStatusBadge>`（`h-7`）与 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异。
+- **侧栏与导航规范**：展开 `240px`（`w-60`）/ 折叠 `64px`（`w-16`），窄屏 `<1024px` 切换左侧 `<Sheet>`；侧栏采用带色差的 L1 中性面（默认 `#f7f8fa` / `#161a24`），与主画布（`#ffffff` / `#12151d`）清晰分离；Sidebar 最多两层主要层级，复杂层级交由 Split View 承载；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
+- **顶栏与状态徽标**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，与 `scrollStage` 解耦）；`<AuthStatusBadge>`（`h-7`）与 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异。
+- **统一 SDK 页面解剖（全部从 `@swhi/system-ui` 根入口导出）**：
+  - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
+  - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="sm">`（`36px`）。
+  - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供结构化细描边主容器（`rounded-2xl border border-border/85 bg-card shadow-soft overflow-hidden`）；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
+  - `<PageToolbar variant="attached" | "standalone" density="toolbar" | "comfortable" | "compact" start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarSeparator>`）：默认 `density="toolbar"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `sm`（`36px`），零手写高度覆写。
 - **启动台（Launchpad）**：固定单元宽 `140px`、自适应 `3–6` 列、网格最大宽度 `960px` 且整网格与最后一行均水平居中，与搜索栏共享同一垂直中轴。
-- **按应用类型选择页面模板**（不强制所有应用共用同一三栏模板）：
-  - **管理系统**（如生产项目管理）：`Sidebar + Toolbar + Canvas`（`<AppShell>`）
-  - **文件系统**（如文件资源）：`Navigator + File List + Inspector`（Finder 三栏工作空间）
+- **按应用类型选择页面模板**（共享同一 `<AppShell>` + `<AppPage>` + `<PageHeader>` + `<PageToolbar>` + `<ContentSurface>` 骨架）：
+  - **管理系统**（如生产项目管理）：`Sidebar + Docked Header + AppPage + PageHeader + ContentSurface(card) + PageToolbar(attached)`
+  - **文件系统**（如文件资源）：`Sidebar + Docked Header + AppPage(viewport) + PageHeader + ContentSurface(card/split) + PageToolbar(attached)`
+  - **工坊 / 卡片网格类**（如应用工厂）：`Sidebar + Docked Header + AppPage(scroll, contained/narrow) + PageHeader + PageToolbar(standalone) + ContentSurface(plain)`
   - **GIS / 图纸类**：`Map Canvas + Floating Inspector`
   - **工具类 / 轻量应用**：`Compact Workspace`（单主舞台 + 精简顶栏）
-  - **App Factory / 研发工具**：`IDE / Studio Workspace`（`<StudioLayout>`）
 
 ---
 
@@ -99,18 +103,30 @@ shared_package: "@swhi/system-ui"
 
 ## 4. 统一控件、高度、动效与触控交互矩阵
 
-### 4.1 几何尺寸与控件契约（`4px` 基础单位 / `8px` 主网格，圆角 `8 / 12 / 16 / 20 / 24px`）
+### 4.1 几何尺寸与严格外盒控件契约（`32 / 36 / 40px` 三档标尺 + `ControlSizeContext`）
 
-| 控件类型 | 默认高度 | 紧凑 / 小号 | 强制组件（严禁手写原生替代） |
-|---|---|---|---|
-| **输入框 / 搜索组合框** | `40px`（`h-(--control-height)`） | `sm: 36px` / `xs: 32px` | `<Input>` / `<InputGroup>`（`bg-card rounded-[10px]`，`InputGroupInput` `h-full` 防溢出） |
-| **下拉选择器** | `40px`（`h-(--control-height)`） | `sm: 36px` / `xs: 32px` | `<Select>`（`@animate-ui/react` + `.macos-popover-glass`） |
-| **分段切换 / 单选组** | `40px`（`md`） | `sm: 32px` | `<SegmentedControl>`（`role="radiogroup"`，无面板的切换禁止误用 `<Tabs>`） |
-| **标签页** | `40px`（`h-(--control-height)`） | `sm: 36px` | `<Tabs>` + `<TabsList>` + `<TabsTrigger>` + `<TabsContent>` |
-| **按钮** | `40px`（`h-(--control-height)`） | `sm: 36px` / `xs: 32px` | `<Button>`（含 `icon` / `icon-sm` / `icon-xs`；紧凑尺寸内置 `touch-target`） |
-| **滑块 / 开关** | 标准轨道 | — | `<Slider>` / `<Switch>`（禁止使用原生 `<input type="range">`） |
-| **滚动容器** | 自适应 | — | `<ScrollArea>`（禁止在主舞台与面板手写裸 `overflow-y-auto`） |
-| **表格与列表行** | 行 `44px`（`h-11`）/ 表头 `40px`（`h-10`） | — | `<Table>` / `<DataTable>`（支持键盘滚动与焦点管理） |
+全平台交互控件统一绑定 `theme.css` 语义高度 Token（随 `html[data-font-scale]` 等比 `rem` 缩放），严禁使用 `min-h-*` + 内部固定高度导致外盒撑爆：
+
+| 档位 (`ControlSize`) | CSS Token | 标准档 (`16px`) | 圆角 (`radius`) | 适用场景 |
+|---|---|---:|---|---|
+| **`xs`** | `--control-height-xs: 2rem` | **`32px`** | `8px` (`rounded-sm`) | 表格行内操作、分页器、窄 Inspector 面板 |
+| **`sm`** *(工具栏与页头默认)* | `--control-height-sm: 2.25rem` | **`36px`** | `10px` (`rounded-md`) | **所有 `<PageToolbar>`、`<WorkspaceToolbar>`、`<PageHeader actions>` 与卡片内筛选操作** |
+| **`default`** *(表单与主 CTA)* | `--control-height: 2.5rem` | **`40px`** | `10px` (`rounded-md`) | 表单字段（Dialog / Settings）、登录页、独立主操作按钮 |
+
+所有核心交互控件均接入 `useControlSize()` 并锁定外盒精确高度与统一 `border-input` 描边对比度；放在 `<PageToolbar>` 或 `<PageHeader actions>` 内时无需手工传入 `size` 或 `h-*`：
+
+| 控件类型 | `default` / `sm` / `xs` 外盒高度 | 强制组件（严禁手写原生替代或覆写 `h-*`） |
+|---|---|---|
+| **输入框 / 组合输入框** | `40px / 36px / 32px` | `<Input>` / `<InputGroup>`（`bg-card border-input`，`InputGroupInput` 恒 `h-full`） |
+| **业务搜索框** | `40px / 36px / 32px` | `<SearchInput>`（基于 `InputGroup`，支持清空与快捷键；**严禁在业务应用中使用深色壁纸专用的 `<GlassSearchField>` / `@deprecated <SearchField>`**） |
+| **下拉选择器** | `40px / 36px / 32px` | `<Select>` + `<SelectTrigger>` / `<SelectControl width="..." size="..." />`（`@animate-ui/react` + `.macos-popover-glass`） |
+| **日期选择器** | `40px / 36px / 32px` | `<DatePicker>`（透传 `size` 并继承 `ControlSizeContext`） |
+| **分段切换 / 单选组** | `40px / 36px / 32px` | `<SegmentedControl>`（`role="radiogroup"`，外盒定高 + 内部项恒 `h-full`，无面板的切换禁止误用 `<Tabs>`） |
+| **标签页** | `40px / 36px / 32px` | `<Tabs>` + `<TabsList>` + `<TabsTrigger>` + `<TabsContent>` |
+| **按钮 / 图标按钮 / 拆分按钮** | `40px / 36px / 32px` | `<Button>` / `<IconButton>` / `<SplitButton>`（`outline` 统一 `border-input`；紧凑尺寸内置 `touch-target`） |
+| **滑块 / 开关** | 标准轨道 | `<Slider>` / `<Switch>`（禁止使用原生 `<input type="range">`） |
+| **滚动容器** | 自适应 | `<ScrollArea>`（禁止在主舞台与面板手写裸 `overflow-y-auto`） |
+| **表格与列表行** | 行 `44px`（`h-11`）/ 表头 `40px`（`h-10`） | `<Table>` / `<DataTable>`（支持键盘滚动与焦点管理） |
 
 ### 4.2 动效与触控交互标准
 

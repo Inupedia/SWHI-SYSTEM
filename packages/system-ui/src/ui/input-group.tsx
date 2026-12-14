@@ -5,17 +5,18 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "../lib/cn"
 import { Button } from "./button"
-import { Input } from "./input"
+import { useControlSize, type ControlSize } from "./control-size"
+import { Input, type InputProps } from "./input"
 import { Textarea } from "./textarea"
 
 const inputGroupVariants = cva(
-  "group/input-group border-input bg-card relative flex w-full items-center rounded-[10px] border shadow-none outline-none transition-[color,box-shadow,border-color] has-[>textarea]:h-auto",
+  "group/input-group border-input bg-card relative flex w-full items-center rounded-md border shadow-none outline-none transition-[color,box-shadow,border-color] has-[>textarea]:h-auto",
   {
     variants: {
       size: {
-        default: "h-(--control-height)",
-        sm: "h-9",
-        xs: "h-8 rounded-lg",
+        default: "h-(--control-height) rounded-md",
+        sm: "h-(--control-height-sm) rounded-md",
+        xs: "h-(--control-height-xs) rounded-sm",
       },
     },
     defaultVariants: {
@@ -28,13 +29,15 @@ function InputGroup({
   className,
   size,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof inputGroupVariants>) {
+}: React.ComponentProps<"div"> & { size?: ControlSize }) {
+  const resolvedSize = useControlSize(size)
   return (
     <div
       data-slot="input-group"
+      data-control-size={resolvedSize}
       role="group"
       className={cn(
-        inputGroupVariants({ size }),
+        inputGroupVariants({ size: resolvedSize }),
 
         // Variants based on alignment.
         "has-[>[data-align=inline-start]]:[&>input]:pl-2",
@@ -154,7 +157,7 @@ function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
 function InputGroupInput({
   className,
   ...props
-}: React.ComponentProps<"input">) {
+}: InputProps) {
   return (
     <Input
       data-slot="input-group-control"
@@ -185,6 +188,7 @@ function InputGroupTextarea({
 
 export {
   InputGroup,
+  inputGroupVariants,
   InputGroupAddon,
   InputGroupButton,
   InputGroupText,

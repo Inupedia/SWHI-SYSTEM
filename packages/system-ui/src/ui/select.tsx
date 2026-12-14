@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import * as SelectPrimitive from "@animate-ui/react/primitives/radix-ui/select"
-import { cva, type VariantProps } from "class-variance-authority"
+import { cva } from "class-variance-authority"
 import { Check, ChevronDown, ChevronUp } from "lucide-react"
 
 import { ScrollArea } from "./scroll-area"
+import { useControlSize, type ControlSize } from "./control-size"
 import { motionTransitions } from "../lib/motion"
 import { cn } from "../lib/cn"
 
@@ -16,13 +17,13 @@ const SelectGroup = SelectPrimitive.Group
 const SelectValue = SelectPrimitive.Value
 
 const selectTriggerVariants = cva(
-  "flex w-full items-center justify-between whitespace-nowrap rounded-[10px] border border-input aria-invalid:border-destructive aria-invalid:keyboard-focus:ring-destructive bg-card px-3 py-2 text-control shadow-none transition-[border-color,box-shadow,background-color] hover:bg-surface-secondary/60 data-[placeholder]:text-muted-foreground outline-none focus:outline-none focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/15 keyboard-focus:border-ring keyboard-focus:ring-2 keyboard-focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+  "flex w-full items-center justify-between whitespace-nowrap rounded-md border border-input aria-invalid:border-destructive aria-invalid:keyboard-focus:ring-destructive bg-card px-3 py-0 text-control shadow-none transition-[border-color,box-shadow,background-color] hover:bg-surface-secondary/60 data-[placeholder]:text-muted-foreground outline-none focus:outline-none focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/15 keyboard-focus:border-ring keyboard-focus:ring-2 keyboard-focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
   {
     variants: {
       size: {
-        default: "h-(--control-height)",
-        sm: "h-9",
-        xs: "h-8 rounded-lg px-2.5",
+        default: "h-(--control-height) rounded-md",
+        sm: "h-(--control-height-sm) rounded-md",
+        xs: "h-(--control-height-xs) rounded-sm px-2.5",
       },
     },
     defaultVariants: {
@@ -33,21 +34,26 @@ const selectTriggerVariants = cva(
 
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> &
-    VariantProps<typeof selectTriggerVariants>
->(({ className, size, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    data-slot="select-trigger"
-    className={cn(selectTriggerVariants({ size }), className)}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 shrink-0 opacity-55" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-))
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
+    size?: ControlSize
+  }
+>(({ className, size, children, ...props }, ref) => {
+  const resolvedSize = useControlSize(size)
+  return (
+    <SelectPrimitive.Trigger
+      ref={ref}
+      data-slot="select-trigger"
+      data-control-size={resolvedSize}
+      className={cn(selectTriggerVariants({ size: resolvedSize }), className)}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-55" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  )
+})
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName
 
 const SelectScrollUpButton = React.forwardRef<
@@ -170,6 +176,7 @@ export {
   SelectGroup,
   SelectValue,
   SelectTrigger,
+  selectTriggerVariants,
   SelectContent,
   SelectLabel,
   SelectItem,

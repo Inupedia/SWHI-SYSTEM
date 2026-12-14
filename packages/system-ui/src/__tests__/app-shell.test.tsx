@@ -87,8 +87,8 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
     expect(warningBadge).toContain('text-warning');
   });
 
-  it('harmonizes floating (scrollStage=true) vs docked (scrollStage=false / subHeader) glass headers', () => {
-    const floatingHtml = renderWithProviders(
+  it('defaults to docked glass header regardless of scrollStage and supports explicit headerMode="floating"', () => {
+    const defaultScrollHtml = renderWithProviders(
       <AppShell
         appTitle="应用工厂"
         appIcon={<span />}
@@ -99,15 +99,13 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
         <div>scroll content</div>
       </AppShell>
     );
-    expect(floatingHtml).toContain('data-slot="app-shell-header"');
-    expect(floatingHtml).toContain('data-header-mode="floating"');
-    expect(floatingHtml).toContain('data-scrolled="false"');
-    expect(floatingHtml).toContain('macos-header-glass');
-    expect(floatingHtml).toContain('absolute inset-x-0 top-0');
-    expect(floatingHtml).toContain('pt-14');
-    expect(floatingHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+    expect(defaultScrollHtml).toContain('data-slot="app-shell-header"');
+    expect(defaultScrollHtml).toContain('data-header-mode="docked"');
+    expect(defaultScrollHtml).toContain('macos-header-glass');
+    expect(defaultScrollHtml).not.toContain('absolute inset-x-0 top-0');
+    expect(defaultScrollHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
 
-    const dockedHtml = renderWithProviders(
+    const dockedNoScrollHtml = renderWithProviders(
       <AppShell
         appTitle="文件资源"
         appIcon={<span />}
@@ -118,18 +116,37 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
         <div>split stage</div>
       </AppShell>
     );
-    expect(dockedHtml).toContain('data-slot="app-shell-header"');
-    expect(dockedHtml).toContain('data-header-mode="docked"');
-    expect(dockedHtml).toContain('macos-header-glass');
-    expect(dockedHtml).toContain('z-20');
-    expect(dockedHtml).not.toContain('absolute inset-x-0 top-0');
-    expect(dockedHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+    expect(dockedNoScrollHtml).toContain('data-slot="app-shell-header"');
+    expect(dockedNoScrollHtml).toContain('data-header-mode="docked"');
+    expect(dockedNoScrollHtml).toContain('macos-header-glass');
+    expect(dockedNoScrollHtml).toContain('z-20');
+    expect(dockedNoScrollHtml).not.toContain('absolute inset-x-0 top-0');
+    expect(dockedNoScrollHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+
+    const explicitFloatingHtml = renderWithProviders(
+      <AppShell
+        appTitle="应用工厂"
+        appIcon={<span />}
+        breadcrumb={<span>创建</span>}
+        headerMode="floating"
+        scrollStage
+        renderNavigation={() => null}
+      >
+        <div>scroll content</div>
+      </AppShell>
+    );
+    expect(explicitFloatingHtml).toContain('data-slot="app-shell-header"');
+    expect(explicitFloatingHtml).toContain('data-header-mode="floating"');
+    expect(explicitFloatingHtml).toContain('data-scrolled="false"');
+    expect(explicitFloatingHtml).toContain('absolute inset-x-0 top-0');
+    expect(explicitFloatingHtml).toContain('pt-14');
 
     const subHeaderHtml = renderWithProviders(
       <AppShell
         appTitle="生产项目管理"
         appIcon={<span />}
         breadcrumb={<span>工作台</span>}
+        headerMode="floating"
         scrollStage
         subHeader={<div data-testid="scenario-bar">场景栏</div>}
         renderNavigation={() => null}

@@ -2,13 +2,18 @@ import * as React from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from '../lib/cn.js';
 
-export interface SearchFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+export interface GlassSearchFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   value: string;
   onChange: (value: string) => void;
   onClear?: () => void;
 }
 
-export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
+/**
+ * Dark-wallpaper frosted-glass search field exclusively for `apps/system` desktop overlays
+ * (Launchpad / Spotlight). DO NOT use in business apps or light/dark workspace surfaces —
+ * white text becomes illegible on light canvases. Use `SearchInput` instead.
+ */
+export const GlassSearchField = React.forwardRef<HTMLInputElement, GlassSearchFieldProps>(
   ({ value, onChange, onClear, className, placeholder = '搜索…', ...props }, forwardedRef) => {
     const innerRef = React.useRef<HTMLInputElement>(null);
     const setRefs = React.useCallback(
@@ -21,6 +26,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
     );
     return (
       <div
+        data-slot="glass-search-field"
         className={cn(
           'flex items-center gap-2.5 rounded-full border border-white/20 bg-white/12 px-4 py-2 text-white shadow-soft backdrop-blur-md transition-[border-color,background-color] focus-within:border-white/40 focus-within:bg-white/16 focus-within:ring-2 focus-within:ring-white/30',
           className
@@ -54,4 +60,18 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
     );
   }
 );
-SearchField.displayName = 'SearchField';
+GlassSearchField.displayName = 'GlassSearchField';
+
+/**
+ * @deprecated Dark-wallpaper frosted-glass search box for `apps/system` Launchpad only.
+ * DO NOT use in business apps — white text is unreadable on light canvases.
+ * Use `SearchInput` for business apps, or `GlassSearchField` for desktop overlays.
+ */
+export type SearchFieldProps = GlassSearchFieldProps;
+
+/**
+ * @deprecated Dark-wallpaper frosted-glass search box for `apps/system` Launchpad only.
+ * DO NOT use in business apps — white text is unreadable on light canvases.
+ * Use `SearchInput` for business apps, or `GlassSearchField` for desktop overlays.
+ */
+export const SearchField = GlassSearchField;

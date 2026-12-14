@@ -25,7 +25,7 @@ export function toAntDesignThemeConfig(snapshot: ResolvedThemeSnapshot): AntDesi
       colorPrimary: t['--swhi-color-action-primary'] ?? (isDark ? '#3b8bff' : '#0a5fd6'),
       colorPrimaryHover: t['--swhi-color-action-primary-hover'] ?? (isDark ? '#5ca0ff' : '#084fb3'),
       colorBgBase: t['--swhi-color-surface-base'] ?? (isDark ? '#181c26' : '#ffffff'),
-      colorBgLayout: t['--swhi-color-surface-canvas'] ?? (isDark ? '#12151d' : '#f2f4f7'),
+      colorBgLayout: t['--swhi-color-surface-canvas'] ?? (isDark ? '#12151d' : '#ffffff'),
       colorBgContainer: t['--swhi-color-surface-card'] ?? (isDark ? '#181c26' : '#ffffff'),
       colorBgElevated: t['--swhi-color-surface-popover'] ?? (isDark ? '#1b202c' : '#ffffff'),
       colorTextBase: t['--swhi-color-text-primary'] ?? (isDark ? '#eef2f8' : '#111827'),
@@ -41,8 +41,8 @@ export function toAntDesignThemeConfig(snapshot: ResolvedThemeSnapshot): AntDesi
     },
     components: {
       Layout: {
-        bodyBg: t['--swhi-color-surface-canvas'] ?? (isDark ? '#12151d' : '#f2f4f7'),
-        siderBg: t['--swhi-color-sidebar-bg'] ?? (isDark ? '#151922' : '#f7f8fa'),
+        bodyBg: t['--swhi-color-surface-canvas'] ?? (isDark ? '#12151d' : '#ffffff'),
+        siderBg: t['--swhi-color-sidebar-bg'] ?? (isDark ? '#161a24' : '#f7f8fa'),
         headerBg: t['--swhi-color-surface-card'] ?? (isDark ? '#181c26' : '#ffffff'),
       },
       Menu: {
