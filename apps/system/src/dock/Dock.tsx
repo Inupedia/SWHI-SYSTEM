@@ -30,6 +30,7 @@ import {
 import { PauseCircle, Pin, PinOff, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
+import { isDockHiddenByAutoHide } from './dock-autohide';
 
 const DOCK_GAP = 10;
 const DOCK_PAD = 12;
@@ -106,6 +107,7 @@ export const Dock: React.FC = () => {
   );
 
   const [hovered, setHovered] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
   const [viewportSpan, setViewportSpan] = useState(() =>
     typeof window === 'undefined' ? 1280 : window.innerWidth
   );
@@ -357,7 +359,13 @@ export const Dock: React.FC = () => {
     [workspace]
   );
 
-  const hiddenByAutoHide = dockPrefs.autoHide && !hovered && !dockMenuAppId && !draggingAppId;
+  const hiddenByAutoHide = isDockHiddenByAutoHide({
+    autoHide: dockPrefs.autoHide,
+    hovered,
+    focusWithin,
+    menuOpen: Boolean(dockMenuAppId),
+    dragging: Boolean(draggingAppId),
+  });
 
   const anchorPositionClass =
     dockPrefs.position === 'left'
@@ -429,8 +437,18 @@ export const Dock: React.FC = () => {
               setHovered(false);
               resetMagnification();
             }}
+            onFocus={() => {
+              setFocusWithin(true);
+              cachedDockRectRef.current = null;
+            }}
+            onBlur={(e) => {
+              const nextTarget = e.relatedTarget as Node | null;
+              if (!nextTarget || !e.currentTarget.contains(nextTarget)) {
+                setFocusWithin(false);
+              }
+            }}
             className={`relative flex overflow-visible rounded-[22px] ${navFlexClass} ${
-              hiddenByAutoHide ? 'pointer-events-none' : 'pointer-events-auto'
+              hiddenByAutoHide ? 'pointer-events-none focus-within:pointer-events-auto' : 'pointer-events-auto'
             }`}
             style={{
               gap: `${DOCK_GAP}px`,

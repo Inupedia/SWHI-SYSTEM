@@ -4,11 +4,15 @@ import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
 import { Eye, EyeOff, Lock, LogIn } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
+import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
 
 export const LoginScreen: React.FC = () => {
   const workspace = useWorkspace();
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const reduceTransparency = useWorkspaceSnapshot(
+    (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
+  );
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
 
   const [login, setLogin] = useState('');
@@ -92,7 +96,16 @@ export const LoginScreen: React.FC = () => {
         transition={{ duration: 0.4, delay: 0.08 }}
         className="relative z-10 w-full max-w-[380px]"
       >
-        <div className="rounded-3xl border border-white/15 bg-[#12151d]/78 p-6 text-white shadow-2xl backdrop-blur-2xl">
+        <div
+          data-testid="login-card"
+          data-reduce-transparency={reduceTransparency ? 'true' : undefined}
+          style={AUTH_DARK_SURFACE_STYLE}
+          className={`dark rounded-3xl border p-6 text-white shadow-2xl ${
+            reduceTransparency
+              ? 'border-white/20 bg-[#12151d]'
+              : 'border-white/15 bg-[#12151d]/78 backdrop-blur-2xl'
+          }`}
+        >
           <div className="mb-5 flex items-center gap-3.5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-black/10">
               <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />

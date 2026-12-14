@@ -5,12 +5,16 @@ import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
 import { Eye, EyeOff, Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
+import { AUTH_DARK_SURFACE_STYLE } from './auth-surface';
 
 export const LockScreenOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const reduceTransparency = useWorkspaceSnapshot(
+    (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
+  );
 
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -77,14 +81,27 @@ export const LockScreenOverlay: React.FC = () => {
       className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
     >
       <WallpaperLayer wallpaperId={wallpaperId} />
-      <div className="pointer-events-none absolute inset-0 bg-black/45 backdrop-blur-xl" />
+      <div
+        className={`pointer-events-none absolute inset-0 ${
+          reduceTransparency ? 'bg-black/80' : 'bg-black/45 backdrop-blur-xl'
+        }`}
+      />
 
       <div className="relative z-10 mt-6 text-center">
         <div className="text-control font-medium text-white/80">{dateLabel}</div>
         <div className="tabular mt-1 text-7xl font-extralight tracking-tight text-white">{clock}</div>
       </div>
 
-      <div className="relative z-10 w-full max-w-[360px] rounded-3xl border border-white/15 bg-[#12151d]/80 p-6 text-white shadow-2xl backdrop-blur-2xl">
+      <div
+        data-testid="lock-screen-card"
+        data-reduce-transparency={reduceTransparency ? 'true' : undefined}
+        style={AUTH_DARK_SURFACE_STYLE}
+        className={`dark relative z-10 w-full max-w-[360px] rounded-3xl border p-6 text-white shadow-2xl ${
+          reduceTransparency
+            ? 'border-white/20 bg-[#12151d]'
+            : 'border-white/15 bg-[#12151d]/80 backdrop-blur-2xl'
+        }`}
+      >
         <div className="mb-4 flex flex-col items-center text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/25">
             <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />

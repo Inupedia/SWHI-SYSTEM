@@ -1,0 +1,82 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { UserPreferencesSchema, type WidgetDefinition } from '@swhi/system-contracts';
+import { describe, expect, it } from 'vitest';
+import { MissionControlProvider } from '../mission-control/MissionControlContext';
+import { withMockWorkspace } from '../test-utils/mock-workspace';
+import { SettingsWindow } from './SettingsWindow';
+import { WidgetsSettingsTab } from './WidgetsSettingsTab';
+
+describe('SettingsWindow landmark & widget keyboard reorder', () => {
+  it('does not render a nested <main> landmark and renders a single official badge with icon', () => {
+    const html = renderToStaticMarkup(
+      withMockWorkspace(
+        <MissionControlProvider>
+          <SettingsWindow />
+        </MissionControlProvider>,
+        {
+          configureCore: (core) => {
+            core.setSettingsOpen(true);
+          },
+        }
+      )
+    );
+
+    expect(html).toContain('data-testid="settings-window"');
+    expect(html).not.toMatch(/<main\b/i);
+    expect(html).toContain('aria-label="系统设置：外观与壁纸"');
+    expect(html.match(/data-testid="window-official-badge-settings"/g)?.length).toBe(1);
+  });
+
+  it('renders accessible keyboard move-up / move-down controls for active desktop widgets', () => {
+    const catalog: WidgetDefinition[] = [
+      {
+        id: 'system.clock',
+        title: '时钟',
+        description: '本地时钟',
+        source: 'system',
+        rendererKind: 'clock',
+        defaultSize: 'sm',
+        allowedSizes: ['sm'],
+        dataVersion: 1,
+      },
+      {
+        id: 'system.calendar',
+        title: '日历',
+        description: '日期',
+        source: 'system',
+        rendererKind: 'calendar',
+        defaultSize: 'sm',
+        allowedSizes: ['sm'],
+        dataVersion: 1,
+      },
+    ];
+
+    const prefs = UserPreferencesSchema.parse({
+      widgets: {
+        items: [
+          { instanceId: 'w-clock', widgetId: 'system.clock', size: 'sm', order: 0, config: {} },
+          { instanceId: 'w-cal', widgetId: 'system.calendar', size: 'sm', order: 1, config: {} },
+        ],
+      },
+    });
+
+    const html = renderToStaticMarkup(
+      <WidgetsSettingsTab
+        prefs={prefs}
+        effectiveWidgets={catalog}
+        onUpdatePreferences={() => {}}
+      />
+    );
+
+    expect(html).toContain('data-testid="settings-widget-move-up-system.clock"');
+    expect(html).toContain('data-testid="settings-widget-move-down-system.clock"');
+    expect(html).toContain('aria-label="上移 时钟"');
+    expect(html).toContain('aria-label="下移 时钟"');
+    expect(html).toContain('aria-label="上移 日历"');
+    expect(html).toContain('aria-label="下移 日历"');
+    // First item's move-up button is disabled; last item's move-down button is disabled
+    expect(html).toMatch(/disabled=""[^>]*aria-label="上移 时钟"|aria-label="上移 时钟"[^>]*disabled=""/);
+    expect(html).toMatch(/disabled=""[^>]*aria-label="下移 日历"|aria-label="下移 日历"[^>]*disabled=""/);
+  });
+});

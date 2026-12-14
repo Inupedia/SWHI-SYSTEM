@@ -27,6 +27,10 @@ import {
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
+import {
+  isReduceTransparencyActive,
+  toggleReduceTransparencyPreferences,
+} from '../settings/appearance-preset';
 
 /**
  * Real Control Center: strictly genuine workspace preferences (theme, fontScale, motion,
@@ -188,15 +192,9 @@ export const ControlCenterPanel: React.FC = () => {
               </span>
               <Switch
                 aria-label="降低毛玻璃透明度"
-                checked={prefs.accessibility.reduceTransparency || prefs.material === 'solid'}
+                checked={isReduceTransparencyActive(prefs)}
                 onCheckedChange={(checked) =>
-                  workspace.updatePreferences((p) => ({
-                    ...p,
-                    // Never overwrite the user's chosen material (e.g. 'frosted') when enabling;
-                    // only leave 'solid' when it was the reason the switch read as on.
-                    material: !checked && p.material === 'solid' ? 'liquid-glass' : p.material,
-                    accessibility: { ...p.accessibility, reduceTransparency: checked },
-                  }))
+                  workspace.updatePreferences((p) => toggleReduceTransparencyPreferences(p, checked))
                 }
               />
             </div>

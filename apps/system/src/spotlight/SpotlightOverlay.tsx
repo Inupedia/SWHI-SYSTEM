@@ -417,6 +417,8 @@ export const SpotlightOverlay: React.FC = () => {
   }, [open, activeIndex]);
 
   const activeItem = results[activeIndex] ?? null;
+  const activeOptionId = activeItem ? `spotlight-option-${activeIndex}` : undefined;
+  const listboxId = 'spotlight-results-listbox';
 
   return (
     <AnimatePresence>
@@ -478,6 +480,11 @@ export const SpotlightOverlay: React.FC = () => {
               <Search className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
                 ref={inputRef}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={results.length > 0}
+                aria-controls={listboxId}
+                aria-activedescendant={activeOptionId}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
@@ -536,101 +543,112 @@ export const SpotlightOverlay: React.FC = () => {
                         ))}
                       </div>
                     )}
-                    {results.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-control text-muted-foreground">
+                    {results.length === 0 && (
+                      <div
+                        role="status"
+                        className="px-4 py-6 text-center text-control text-muted-foreground"
+                      >
                         未找到与「{query}」匹配的应用功能或系统命令
                       </div>
-                    ) : (
-                      <ul role="listbox" aria-label="搜索结果" className="space-y-0.5">
-                        {results.map((item, idx) => {
-                          const active = idx === activeIndex;
-                          const showSectionHeader =
-                            idx === 0 || results[idx - 1]?.section !== item.section;
-                          return (
-                            <React.Fragment key={item.id}>
-                              {showSectionHeader && (
-                                <li
-                                  role="presentation"
-                                  className={`px-3 pb-1 text-caption font-semibold text-muted-foreground ${
-                                    idx === 0 ? 'pt-1' : 'pt-2.5'
-                                  }`}
-                                >
-                                  {item.section}
-                                </li>
-                              )}
-                              <li role="option" aria-selected={active} className="relative">
-                                <button
-                                  type="button"
-                                  data-testid={`spotlight-item-${item.id}`}
-                                  onMouseMove={() => {
-                                    if (keyboardNavRef.current) {
-                                      keyboardNavRef.current = false;
-                                    }
-                                    if (activeIndex !== idx) setActiveIndex(idx);
-                                  }}
-                                  onClick={() => executeItem(item)}
-                                  className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
-                                    active
-                                      ? 'text-primary-foreground'
-                                      : 'text-foreground hover:bg-secondary/60'
-                                  }`}
-                                >
-                                  {active && (
-                                    <motion.span
-                                      aria-hidden="true"
-                                      layoutId="spotlight-active-highlight"
-                                      transition={pickTransition(reduceMotion, MOTION_SPRINGS.selection)}
-                                      className="pointer-events-none absolute inset-0 rounded-xl bg-primary shadow-soft"
-                                    />
-                                  )}
-                                  <span className="relative z-10 flex w-full items-center gap-3">
-                                    {item.iconToken ? (
-                                      <AppIcon
-                                        icon={item.iconToken}
-                                        name={item.title}
-                                        size={34}
-                                        accentColor={item.accentColor}
-                                      />
-                                    ) : item.Icon ? (
-                                      <div
-                                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                          active ? 'bg-white/20' : 'bg-secondary'
-                                        }`}
-                                      >
-                                        <item.Icon className="h-4 w-4" />
-                                      </div>
-                                    ) : null}
-                                    <div className="min-w-0 flex-1">
-                                      <div className="truncate text-control font-medium">{item.title}</div>
-                                      <div
-                                        className={`truncate text-caption ${
-                                          active ? 'text-primary-foreground/80' : 'text-muted-foreground'
-                                        }`}
-                                      >
-                                        {item.subtitle}
-                                      </div>
-                                    </div>
-                                    <span
-                                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-caption ${
-                                        active
-                                          ? 'bg-white/15 text-primary-foreground/90'
-                                          : 'bg-secondary/70 text-muted-foreground'
-                                      }`}
-                                    >
-                                      {item.badge}
-                                    </span>
-                                    <ArrowRight
-                                      className={`h-4 w-4 shrink-0 ${active ? 'opacity-100' : 'opacity-0'}`}
-                                      aria-hidden="true"
-                                    />
-                                  </span>
-                                </button>
-                              </li>
-                            </React.Fragment>
-                          );
-                        })}
-                      </ul>
                     )}
+                    <ul
+                      id={listboxId}
+                      role="listbox"
+                      aria-label="搜索结果"
+                      className={results.length === 0 ? 'hidden' : 'space-y-0.5'}
+                    >
+                      {results.map((item, idx) => {
+                        const active = idx === activeIndex;
+                        const optionId = `spotlight-option-${idx}`;
+                        const showSectionHeader =
+                          idx === 0 || results[idx - 1]?.section !== item.section;
+                        return (
+                          <React.Fragment key={item.id}>
+                            {showSectionHeader && (
+                              <li
+                                role="presentation"
+                                className={`px-3 pb-1 text-caption font-semibold text-muted-foreground ${
+                                  idx === 0 ? 'pt-1' : 'pt-2.5'
+                                }`}
+                              >
+                                {item.section}
+                              </li>
+                            )}
+                            <li
+                              id={optionId}
+                              role="option"
+                              aria-selected={active}
+                              data-testid={`spotlight-item-${item.id}`}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                              }}
+                              onMouseMove={() => {
+                                if (keyboardNavRef.current) {
+                                  keyboardNavRef.current = false;
+                                }
+                                if (activeIndex !== idx) setActiveIndex(idx);
+                              }}
+                              onClick={() => executeItem(item)}
+                              className={`relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                                active
+                                  ? 'text-primary-foreground'
+                                  : 'text-foreground hover:bg-secondary/60'
+                              }`}
+                            >
+                              {active && (
+                                <motion.span
+                                  aria-hidden="true"
+                                  layoutId="spotlight-active-highlight"
+                                  transition={pickTransition(reduceMotion, MOTION_SPRINGS.selection)}
+                                  className="pointer-events-none absolute inset-0 rounded-xl bg-primary shadow-soft"
+                                />
+                              )}
+                              <span className="relative z-10 flex w-full items-center gap-3">
+                                {item.iconToken ? (
+                                  <AppIcon
+                                    icon={item.iconToken}
+                                    name={item.title}
+                                    size={34}
+                                    accentColor={item.accentColor}
+                                  />
+                                ) : item.Icon ? (
+                                  <div
+                                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                      active ? 'bg-white/20' : 'bg-secondary'
+                                    }`}
+                                  >
+                                    <item.Icon className="h-4 w-4" />
+                                  </div>
+                                ) : null}
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-control font-medium">{item.title}</div>
+                                  <div
+                                    className={`truncate text-caption ${
+                                      active ? 'text-primary-foreground/80' : 'text-muted-foreground'
+                                    }`}
+                                  >
+                                    {item.subtitle}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-caption ${
+                                    active
+                                      ? 'bg-white/15 text-primary-foreground/90'
+                                      : 'bg-secondary/70 text-muted-foreground'
+                                  }`}
+                                >
+                                  {item.badge}
+                                </span>
+                                <ArrowRight
+                                  className={`h-4 w-4 shrink-0 ${active ? 'opacity-100' : 'opacity-0'}`}
+                                  aria-hidden="true"
+                                />
+                              </span>
+                            </li>
+                          </React.Fragment>
+                        );
+                      })}
+                    </ul>
                   </div>
                 </LayoutGroup>
               </ScrollArea>

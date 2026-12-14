@@ -190,23 +190,44 @@ export const NotificationCenterPanel: React.FC = () => {
           {/* Optional Self-Reminder Composer */}
           {composeOpen && (
             <form
+              aria-label="新建提醒表单"
               onSubmit={handleCreateSelfNote}
               className="space-y-2 border-b border-border bg-secondary/40 p-3"
             >
-              <Input
-                inputSize="xs"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="提醒标题"
-                maxLength={80}
-              />
-              <Input
-                inputSize="xs"
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="提醒内容"
-                maxLength={280}
-              />
+              <div className="space-y-1">
+                <label
+                  htmlFor="notification-reminder-title"
+                  className="block text-caption font-medium text-muted-foreground"
+                >
+                  提醒标题
+                </label>
+                <Input
+                  id="notification-reminder-title"
+                  inputSize="xs"
+                  aria-label="提醒标题"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="提醒标题"
+                  maxLength={80}
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="notification-reminder-body"
+                  className="block text-caption font-medium text-muted-foreground"
+                >
+                  提醒内容
+                </label>
+                <Input
+                  id="notification-reminder-body"
+                  inputSize="xs"
+                  aria-label="提醒内容"
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder="提醒内容"
+                  maxLength={280}
+                />
+              </div>
               {composeError && (
                 <div role="alert" className="rounded-lg bg-danger-soft px-2.5 py-1.5 text-caption text-danger">
                   {composeError}
@@ -234,8 +255,23 @@ export const NotificationCenterPanel: React.FC = () => {
           {/* Notifications List */}
           <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
             {error && (
-              <div className="mb-2 rounded-xl bg-danger-soft px-3 py-2 text-supporting text-danger">
-                {error}
+              <div
+                role="alert"
+                data-testid="notifications-error-banner"
+                className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3 py-2 text-supporting text-danger"
+              >
+                <span className="min-w-0 flex-1 break-words">{error}</span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-testid="notifications-retry"
+                  onClick={() => void workspace.refreshNotifications()}
+                  className="shrink-0"
+                >
+                  <RefreshCw size={12} aria-hidden="true" />
+                  重试
+                </Button>
               </div>
             )}
 
