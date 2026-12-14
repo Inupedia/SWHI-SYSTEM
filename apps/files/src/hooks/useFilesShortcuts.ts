@@ -133,6 +133,7 @@ export function handleFilesShortcutKeyDown(
 
   if (shown.length && (isArrowNavKey || isBoundaryNavKey)) {
     if (target?.closest?.(ARROW_OWNING_WIDGET_SELECTOR)) return;
+    if (!isTargetInBrowserOrNeutral(target)) return;
     event.preventDefault();
 
     const baseIndex = selectedIndex >= 0 ? selectedIndex : focusedIndex;

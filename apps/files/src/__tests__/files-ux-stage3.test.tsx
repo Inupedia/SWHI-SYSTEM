@@ -243,6 +243,18 @@ describe('useFilesShortcuts arrow-key focus sync & Space/Enter safety', () => {
     );
     expect(pdEnd).toHaveBeenCalledOnce();
     expect(listOpts.onKeyboardNavigate).toHaveBeenLastCalledWith('n4');
+
+    // ArrowDown on a focused toolbar or sidebar button outside the browser must NOT hijack focus
+    const toolbarBtn = makeFakeElement({ matches: ['button'] });
+    const toolbarOpts = makeShortcutOptions({ selectedId: 'n1', viewMode: 'list' });
+    const pdToolbarArrow = vi.fn();
+    handleFilesShortcutKeyDown(
+      { key: 'ArrowDown', defaultPrevented: false, isComposing: false, keyCode: 40, altKey: false, metaKey: false, ctrlKey: false, shiftKey: false, target: toolbarBtn, preventDefault: pdToolbarArrow },
+      toolbarOpts
+    );
+    expect(pdToolbarArrow).not.toHaveBeenCalled();
+    expect(toolbarOpts.onToggleSelection).not.toHaveBeenCalled();
+    expect(toolbarOpts.onKeyboardNavigate).not.toHaveBeenCalled();
   });
 
   it('focusBrowserNodeElement focuses the mounted DOM row without scrolling', () => {
