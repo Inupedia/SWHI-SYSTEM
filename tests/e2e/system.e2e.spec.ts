@@ -146,11 +146,14 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await page.getByTestId('widget-add-option-system.workspace-metric').click();
     await expect(page.getByTestId('widget-card-system.workspace-metric')).toBeVisible();
 
-    await page.getByTestId('widget-add-trigger').click();
+    // Gallery drawer stays open after clicking add for continuous multi-widget addition
+    await expect(page.getByTestId('widget-add-menu')).toBeVisible();
     await page.getByTestId('widget-add-option-example.sdk-test.app-summary').click();
     const appWidgetCard = page.getByTestId('widget-card-example.sdk-test.app-summary');
     await expect(appWidgetCard).toBeVisible();
     await expect(appWidgetCard).toContainText('条应用通知', { timeout: 8000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('widget-add-menu')).toBeHidden();
     // Confirm the owning business app window was NEVER opened while fetching its authorized widget data
     expect(await page.locator('[data-testid="window-example.sdk-test"]').count()).toBe(0);
     // Wait for 500ms debounced preference save

@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import { selectIsSettingsFrontmost } from '@swhi/system-core';
-import { CloseButton, WallpaperLayer } from '@swhi/system-ui';
+import {
+  CloseButton,
+  REDUCED_OPACITY_TRANSITION,
+  WallpaperLayer,
+  motionTransitions,
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import { AlertCircle, Monitor } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -27,7 +34,9 @@ export const DesktopShell: React.FC = () => {
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const windows = useSystemSelector((s) => s.windows);
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
@@ -156,37 +165,73 @@ export const DesktopShell: React.FC = () => {
       <MenuBar />
 
       {/* Narrow viewport graceful notice (non-blocking, plan.md §8.2) */}
-      {narrowWarning && (
-        <div className="fixed left-1/2 top-9 z-[540] flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-4 py-1.5 text-supporting text-white backdrop-blur-md">
-          <Monitor className="h-3.5 w-3.5 text-primary" />
-          <span>当前视窗较窄，建议使用桌面宽屏（≥1280×720）以获得完整多窗口体验</span>
-          <CloseButton
-            size="sm"
-            tone="on-dark"
-            aria-label="关闭提示"
-            onClick={() => setNarrowWarning(false)}
-          />
-        </div>
-      )}
+      <div className="pointer-events-none fixed inset-x-0 top-9 z-[540] flex justify-center px-3">
+        <AnimatePresence>
+          {narrowWarning && (
+            <motion.div
+              key="narrow-viewport-warning"
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.97 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.stage,
+              }}
+              exit={
+                reduceMotion
+                  ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                  : { opacity: 0, y: -8, scale: 0.98, transition: motionTransitions.dismiss }
+              }
+              className="pointer-events-auto flex items-center gap-2 rounded-full bg-black/75 px-4 py-1.5 text-supporting text-white backdrop-blur-md"
+            >
+              <Monitor className="h-3.5 w-3.5 text-primary" />
+              <span>当前视窗较窄，建议使用桌面宽屏（≥1280×720）以获得完整多窗口体验</span>
+              <CloseButton
+                size="sm"
+                tone="on-dark"
+                aria-label="关闭提示"
+                onClick={() => setNarrowWarning(false)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Controlled System Banner (deep link errors, offline notices) */}
-      {banner && (
-        <div
-          role="alert"
-          data-testid="system-banner"
-          className="fixed left-1/2 top-10 z-[690] flex max-w-lg -translate-x-1/2 items-center gap-2.5 rounded-xl border border-warning/40 bg-popover px-4 py-2 text-supporting text-warning shadow-md"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0 text-warning" />
-          <span>{banner.text}</span>
-          <CloseButton
-            size="sm"
-            tone="subtle"
-            aria-label="关闭系统提示"
-            onClick={() => workspace.clearBanner()}
-            className="ml-1"
-          />
-        </div>
-      )}
+      <div className="pointer-events-none fixed inset-x-0 top-10 z-[690] flex justify-center px-3">
+        <AnimatePresence>
+          {banner && (
+            <motion.div
+              key="system-banner"
+              role="alert"
+              data-testid="system-banner"
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.97 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.stage,
+              }}
+              exit={
+                reduceMotion
+                  ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                  : { opacity: 0, y: -8, scale: 0.98, transition: motionTransitions.dismiss }
+              }
+              className="pointer-events-auto flex max-w-lg items-center gap-2.5 rounded-xl border border-warning/40 bg-popover px-4 py-2 text-supporting text-warning shadow-md"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 text-warning" />
+              <span>{banner.text}</span>
+              <CloseButton
+                size="sm"
+                tone="subtle"
+                aria-label="关闭系统提示"
+                onClick={() => workspace.clearBanner()}
+                className="ml-1"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Desktop Widget Surface (recedes smoothly with spatial depth when Launchpad or Mission Control opens) */}
       <main
@@ -231,7 +276,9 @@ export const DesktopShell: React.FC = () => {
       <Dock />
 
     </div>
-    {locked && <LockScreenOverlay />}
+    <AnimatePresence>
+      {locked && <LockScreenOverlay key="lock-screen-overlay" />}
+    </AnimatePresence>
     </>
   );
 };

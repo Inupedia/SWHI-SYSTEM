@@ -14,7 +14,6 @@ import {
   useSpring,
   type MotionValue,
 } from '@swhi/system-ui/motion';
-import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
 import { selectDockEntries, selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   AppIcon,
@@ -22,10 +21,13 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
+  SortableItem,
+  SortableList,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { PauseCircle, Pin, PinOff, X } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
@@ -64,7 +66,9 @@ export const Dock: React.FC = () => {
   const workspace = useWorkspace();
 
   const dockPrefs = useWorkspaceSnapshot((s) => s.preferences.dock);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const catalog = useSystemSelector((s) => s.catalog);
   const windows = useSystemSelector((s) => s.windows);
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
@@ -339,6 +343,13 @@ export const Dock: React.FC = () => {
     () => dockEntries.filter((e) => e.pinned).map((e) => e.app.manifest.id),
     [dockEntries]
   );
+  const dockEntryById = useMemo(() => {
+    const map = new Map<string, (typeof dockEntries)[number]>();
+    for (const entry of dockEntries) {
+      map.set(entry.app.manifest.id, entry);
+    }
+    return map;
+  }, [dockEntries]);
 
   const handleReorderPinned = useCallback(
     (nextIds: string[]) => {
@@ -521,6 +532,24 @@ export const Dock: React.FC = () => {
               items={pinnedEntryIds}
               orientation={isVertical ? 'vertical' : 'horizontal'}
               disabled={pinnedEntryIds.length < 2}
+              reduceMotion={reduceMotion}
+              overlayClassName="rounded-[22.5%]"
+              renderOverlay={(activeId) => {
+                const entry = dockEntryById.get(activeId);
+                if (!entry) return null;
+                const overlaySize = Math.max(28, Math.round(baseSize * fitScale));
+                return (
+                  <div style={{ width: overlaySize, height: overlaySize }}>
+                    <AppIcon
+                      icon={entry.app.manifest.icon}
+                      name={entry.app.manifest.name}
+                      size={overlaySize}
+                      fluid
+                      accentColor={entry.app.manifest.accentColor}
+                    />
+                  </div>
+                );
+              }}
               onDragStart={(id) => {
                 setDraggingAppId(id);
                 resetMagnification();

@@ -4,15 +4,24 @@ import {
   AnimatePresence,
   EASE_APPLE,
   EASE_LAUNCHPAD,
-  LayoutGroup,
+  MOTION_DURATIONS,
+  REDUCED_OPACITY_TRANSITION,
   SPRING_POPOVER,
-  SPRING_WINDOW,
+  SPRING_REFLOW,
   motion,
+  motionTransitions,
   pickTransition,
 } from '@swhi/system-ui/motion';
-import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
 import { selectGrantedApps } from '@swhi/system-core';
-import { AppIcon, Button, GlassSearchField, resolveSurfaceOpener } from '@swhi/system-ui';
+import {
+  AppIcon,
+  Button,
+  GlassSearchField,
+  SortableItem,
+  SortableList,
+  resolveSurfaceOpener,
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -34,7 +43,9 @@ export const LaunchpadOverlay: React.FC = () => {
   const windows = useSystemSelector((s) => s.windows);
   const pinnedIds = useWorkspaceSnapshot((s) => s.preferences.dock.pinnedAppIds);
   const appOrder = useWorkspaceSnapshot((s) => s.preferences.launchpad.appOrder);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const reduceTransparency = useWorkspaceSnapshot(
     (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
   );
@@ -319,6 +330,13 @@ export const LaunchpadOverlay: React.FC = () => {
 
   const sortable = !searching && pageItems.length > 1;
   const pageIds = pageItems.map((entry) => entry.manifest.id);
+  const pageItemById = useMemo(() => {
+    const map = new Map<string, GrantedApp>();
+    for (const entry of pageItems) {
+      map.set(entry.manifest.id, entry);
+    }
+    return map;
+  }, [pageItems]);
 
   return (
     <AnimatePresence>
@@ -334,17 +352,25 @@ export const LaunchpadOverlay: React.FC = () => {
           data-testid="launchpad-overlay"
           initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 1, pointerEvents: 'none', transition: { duration: reduceMotion ? 0.01 : 0.32 } }}
+          exit={{
+            opacity: 1,
+            pointerEvents: 'none',
+            transition: { duration: reduceMotion ? 0.08 : MOTION_DURATIONS.close },
+          }}
           onWheel={handleWheel}
           className="fixed inset-0 z-[600] overflow-hidden text-white"
         >
           {/* Layer 1: Pure opacity-only progressive blur backdrop (zero frame-1 stall) */}
           <motion.div
             aria-hidden="true"
-            initial={reduceMotion ? false : { opacity: 0 }}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={reduceMotion ? undefined : { opacity: 0 }}
-            transition={pickTransition(reduceMotion, { duration: 0.34, ease: EASE_APPLE })}
+            exit={
+              reduceMotion
+                ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                : { opacity: 0, transition: motionTransitions.dismiss }
+            }
+            transition={pickTransition(reduceMotion, { duration: 0.28, ease: EASE_APPLE })}
             onClick={() => core.setOverlay('none')}
             className="absolute inset-0"
             style={{
@@ -357,23 +383,30 @@ export const LaunchpadOverlay: React.FC = () => {
 
           {/* Layer 2: Paginated macOS-style Launchpad stage (no vertical scrollbars or white fade bars) */}
           <motion.div
-            initial={reduceMotion ? false : { opacity: 0, scale: 1.08 }}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.06 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={
               reduceMotion
-                ? undefined
-                : { opacity: 0, scale: 1.05, transition: { duration: 0.24, ease: EASE_APPLE } }
+                ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                : { opacity: 0, scale: 1.04, transition: motionTransitions.dismiss }
             }
-            transition={pickTransition(reduceMotion, { duration: 0.34, ease: EASE_LAUNCHPAD })}
+            transition={pickTransition(reduceMotion, {
+              duration: MOTION_DURATIONS.launchpad,
+              ease: EASE_LAUNCHPAD,
+            })}
             onClick={handleBackgroundClick}
             className="relative z-10 flex h-full w-full flex-col overflow-hidden px-6 pb-24 pt-12"
             style={{ willChange: 'transform, opacity' }}
           >
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: -14 }}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -10 }}
-              transition={pickTransition(reduceMotion, { duration: 0.3, ease: EASE_APPLE })}
+              exit={
+                reduceMotion
+                  ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                  : { opacity: 0, y: -8, transition: motionTransitions.dismiss }
+              }
+              transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
               className="mx-auto w-full max-w-sm shrink-0"
             >
               <GlassSearchField
@@ -418,110 +451,123 @@ export const LaunchpadOverlay: React.FC = () => {
                 </button>
               )}
 
-              <LayoutGroup id="launchpad-grid">
-                <AnimatePresence mode="wait" initial={false}>
-                  {pageItems.length === 0 ? (
-                    <motion.div
-                      key="launchpad-empty"
-                      data-testid="launchpad-empty"
-                      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
-                      transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
-                      className="my-auto flex flex-col items-center text-center text-white/75"
-                    >
-                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10">
-                        <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
-                      </div>
-                      <p className="mt-4 text-section-title font-medium text-white">
-                        {grantedApps.length === 0
-                          ? catalogError
-                            ? '应用权限目录加载失败'
-                            : '当前账号暂无已授权的业务应用'
-                          : `未找到匹配「${query}」的应用`}
-                      </p>
-                      <p className="mt-1.5 max-w-md text-caption text-white/60">
-                        {grantedApps.length === 0
-                          ? (catalogError ?? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。')
-                          : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
-                      </p>
-                      {grantedApps.length === 0 && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          data-testid="launchpad-refresh-catalog"
-                          disabled={refreshingCatalog}
-                          onClick={() => void handleRefreshCatalog()}
-                          className="mt-4 gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                        >
-                          <RefreshCw
-                            className={`size-3.5 ${refreshingCatalog ? 'animate-spin' : ''}`}
-                            aria-hidden="true"
-                          />
-                          {refreshingCatalog ? '正在刷新目录…' : '刷新应用目录'}
-                        </Button>
-                      )}
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key={`launchpad-page-${safePage}-${searching ? 'search' : 'browse'}`}
-                      data-testid={`launchpad-page-${safePage}`}
-                      initial={reduceMotion ? false : { opacity: 0, x: pageDirection * 56 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={reduceMotion ? undefined : { opacity: 0, x: pageDirection * -56 }}
-                      transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
-                      className="flex w-full justify-center pb-6"
-                    >
-                      <SortableList
-                        items={pageIds}
-                        orientation="grid"
-                        disabled={!sortable}
-                        onReorder={handlePageReorder}
+              <AnimatePresence mode="wait" initial={false}>
+                {pageItems.length === 0 ? (
+                  <motion.div
+                    key="launchpad-empty"
+                    data-testid="launchpad-empty"
+                    initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={
+                      reduceMotion
+                        ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                        : { opacity: 0, y: -8, transition: motionTransitions.dismiss }
+                    }
+                    transition={pickTransition(reduceMotion, motionTransitions.view)}
+                    className="my-auto flex flex-col items-center text-center text-white/75"
+                  >
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10">
+                      <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
+                    </div>
+                    <p className="mt-4 text-section-title font-medium text-white">
+                      {grantedApps.length === 0
+                        ? catalogError
+                          ? '应用权限目录加载失败'
+                          : '当前账号暂无已授权的业务应用'
+                        : `未找到匹配「${query}」的应用`}
+                    </p>
+                    <p className="mt-1.5 max-w-md text-caption text-white/60">
+                      {grantedApps.length === 0
+                        ? (catalogError ?? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。')
+                        : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
+                    </p>
+                    {grantedApps.length === 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="launchpad-refresh-catalog"
+                        disabled={refreshingCatalog}
+                        onClick={() => void handleRefreshCatalog()}
+                        className="mt-4 gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                       >
-                        <div
-                          data-testid="launchpad-grid"
-                          data-cols={grid.cols}
-                          data-rows={grid.rows}
-                          className="mx-auto grid w-full content-start justify-items-center gap-x-6 gap-y-7"
-                          style={{
-                            maxWidth: computeLaunchpadGridMaxWidth(grid.cols),
-                            gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
-                          }}
-                        >
-                          {pageItems.map((entry, idx) => (
-                            <SortableItem
-                              key={entry.manifest.id}
-                              id={entry.manifest.id}
-                              disabled={!sortable}
-                            >
-                              {({ setNodeRef, attributes, listeners, style, isDragging }) => (
-                                <div
-                                  ref={setNodeRef}
-                                  style={{ ...style, maxWidth: LAUNCHPAD_TILE_WIDTH }}
-                                  className="w-full"
-                                  data-launchpad-dragging={isDragging ? 'true' : undefined}
-                                  {...(sortable ? attributes : {})}
-                                  {...(sortable ? listeners : {})}
-                                >
-                                  <LaunchpadAppTile
-                                    entry={entry}
-                                    index={idx}
-                                    pinned={pinnedIds.includes(entry.manifest.id)}
-                                    reduceMotion={reduceMotion}
-                                    onOpen={openApp}
-                                    onTogglePin={workspace.togglePinApp}
-                                  />
-                                </div>
-                              )}
-                            </SortableItem>
-                          ))}
-                        </div>
-                      </SortableList>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </LayoutGroup>
+                        <RefreshCw
+                          className={`size-3.5 ${refreshingCatalog ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                        {refreshingCatalog ? '正在刷新目录…' : '刷新应用目录'}
+                      </Button>
+                    )}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key={`launchpad-page-${safePage}-${searching ? 'search' : 'browse'}`}
+                    data-testid={`launchpad-page-${safePage}`}
+                    initial={reduceMotion ? false : { opacity: 0, x: pageDirection * 56 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={
+                      reduceMotion
+                        ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                        : { opacity: 0, x: pageDirection * -48, transition: motionTransitions.dismiss }
+                    }
+                    transition={pickTransition(reduceMotion, motionTransitions.view)}
+                    className="flex w-full justify-center pb-6"
+                  >
+                    <SortableList
+                      items={pageIds}
+                      orientation="grid"
+                      disabled={!sortable}
+                      reduceMotion={reduceMotion}
+                      onReorder={handlePageReorder}
+                      overlayClassName="rounded-2xl"
+                      renderOverlay={(activeId) => {
+                        const entry = pageItemById.get(activeId);
+                        if (!entry) return null;
+                        return <LaunchpadDragOverlayTile entry={entry} />;
+                      }}
+                    >
+                      <div
+                        data-testid="launchpad-grid"
+                        data-cols={grid.cols}
+                        data-rows={grid.rows}
+                        className="mx-auto grid w-full content-start justify-items-center gap-x-6 gap-y-7"
+                        style={{
+                          maxWidth: computeLaunchpadGridMaxWidth(grid.cols),
+                          gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {pageItems.map((entry, idx) => (
+                          <SortableItem
+                            key={entry.manifest.id}
+                            id={entry.manifest.id}
+                            disabled={!sortable}
+                          >
+                            {({ setNodeRef, attributes, listeners, style, isDragging }) => (
+                              <div
+                                ref={setNodeRef}
+                                style={{ ...style, maxWidth: LAUNCHPAD_TILE_WIDTH }}
+                                className="w-full"
+                                data-launchpad-dragging={isDragging ? 'true' : undefined}
+                                {...(sortable ? attributes : {})}
+                                {...(sortable ? listeners : {})}
+                              >
+                                <LaunchpadAppTile
+                                  entry={entry}
+                                  index={idx}
+                                  pinned={pinnedIds.includes(entry.manifest.id)}
+                                  reduceMotion={reduceMotion}
+                                  onOpen={openApp}
+                                  onTogglePin={workspace.togglePinApp}
+                                />
+                              </div>
+                            )}
+                          </SortableItem>
+                        ))}
+                      </div>
+                    </SortableList>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Bottom macOS pagination indicator dots */}
@@ -563,6 +609,24 @@ export const LaunchpadOverlay: React.FC = () => {
   );
 };
 
+const LaunchpadDragOverlayTile: React.FC<{ entry: GrantedApp }> = ({ entry }) => {
+  const manifest = entry.manifest;
+  return (
+    <div
+      style={{ maxWidth: LAUNCHPAD_TILE_WIDTH }}
+      className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 p-2 text-white backdrop-blur-md"
+    >
+      <AppIcon icon={manifest.icon} name={manifest.name} size={68} accentColor={manifest.accentColor} />
+      <span className="max-w-[120px] truncate text-caption font-medium text-white drop-shadow">
+        {manifest.name}
+      </span>
+      <span className="max-w-[120px] truncate text-caption text-white/70">
+        {LAUNCHPAD_TRUST_LABEL[manifest.trustMode]}
+      </span>
+    </div>
+  );
+};
+
 const LaunchpadAppTile: React.FC<{
   entry: GrantedApp;
   index: number;
@@ -574,26 +638,22 @@ const LaunchpadAppTile: React.FC<{
   const manifest = entry.manifest;
   return (
     <motion.div
-      layout={reduceMotion ? false : 'position'}
-      initial={reduceMotion ? false : { opacity: 0, scale: 0.8, y: 14 }}
+      initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={
         reduceMotion
-          ? undefined
-          : { opacity: 0, scale: 0.85, transition: { duration: 0.16, ease: EASE_APPLE } }
+          ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+          : { opacity: 0, scale: 0.9, transition: motionTransitions.dismiss }
       }
-      transition={pickTransition(reduceMotion, {
-        ...SPRING_WINDOW,
-        delay: Math.min(index * 0.018, 0.14),
-      })}
+      transition={pickTransition(reduceMotion, SPRING_REFLOW)}
       className="group relative flex flex-col items-center"
     >
       <motion.button
         type="button"
         data-testid={`launchpad-app-${manifest.id}`}
         data-launchpad-tile-index={index}
-        whileHover={reduceMotion ? undefined : { scale: 1.09, y: -4 }}
-        whileTap={reduceMotion ? undefined : { scale: 0.93 }}
+        whileHover={reduceMotion ? undefined : { scale: 1.07, y: -3 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.94 }}
         transition={pickTransition(reduceMotion, SPRING_POPOVER)}
         onClick={() => onOpen(manifest.id)}
         className="swhi-focus-ring flex flex-col items-center gap-1.5 rounded-2xl p-2"

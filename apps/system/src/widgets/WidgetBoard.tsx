@@ -1,62 +1,66 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  LayoutGroup,
+  animate,
+  motion,
+  useMotionValue,
+} from '@swhi/system-ui/motion';
+import * as m from '@swhi/system-ui/motion/m';
 import type { WidgetDefinition, WidgetLayoutItem } from '@swhi/system-contracts';
-import { CloseButton } from '@swhi/system-ui';
+import {
+  CloseButton,
+  REDUCED_OPACITY_TRANSITION,
+  SPRING_REFLOW,
+  motionTransitions,
+  pickTransition,
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import { Plus } from '@swhi/system-ui/icons';
 import { useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 import { ProviderBackedWidgetView } from './ProviderBackedWidgetView';
+import {
+  DEFAULT_COL_GAP,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_GRID_GAP,
+  DEFAULT_ROW_HEIGHT,
+  MAX_UNITS_PER_COL,
+  computeColumnLayout,
+  findDrawerInsertIndex,
+  findHysteresisReorderIndex,
+  type BoardGridMetrics,
+} from './widget-board-layout';
 import { resolveEffectiveWidgetCatalog } from './widget-registry';
-import { WidgetGalleryDrawer, type DrawerWidgetDragState } from './WidgetGalleryDrawer';
+import {
+  WidgetGalleryDrawer,
+  type DrawerDropTargetInfo,
+  type DrawerWidgetDragState,
+} from './WidgetGalleryDrawer';
 import { CalendarWidgetView, ClockWidgetView, StandardDataWidgetView } from './WidgetRenderers';
+
+type ActiveWidgetDragPhase = 'dragging' | 'dropping';
 
 interface ActiveWidgetDrag {
   instanceId: string;
   item: WidgetLayoutItem;
   def: WidgetDefinition;
   origRect: { left: number; top: number; width: number; height: number };
+  phase: ActiveWidgetDragPhase;
 }
 
-const MAX_UNITS_PER_COL = 6;
 const DRAG_THRESHOLD_PX = 5;
-
-function computeColumnLayout(list: WidgetLayoutItem[]) {
-  const cols: Array<{ items: WidgetLayoutItem[]; units: number; lastRowUsed: 0 | 1 }> = [
-    { items: [], units: 0, lastRowUsed: 0 },
-  ];
-
-  for (const item of list) {
-    const units = item.size === 'sm' ? 1 : 2;
-    let current = cols[cols.length - 1]!;
-
-    // If a full-width (md/lg) widget arrives while current row has 1 sm widget, pad row to keep grid alignment accurate
-    const effectiveAdd = units === 2 && current.lastRowUsed === 1 ? 3 : units;
-    if (current.units > 0 && current.units + effectiveAdd > MAX_UNITS_PER_COL) {
-      current = { items: [], units: 0, lastRowUsed: 0 };
-      cols.push(current);
-    }
-
-    if (units === 1) {
-      current.items.push(item);
-      current.units += 1;
-      current.lastRowUsed = current.lastRowUsed === 0 ? 1 : 0;
-    } else {
-      current.items.push(item);
-      current.units += current.lastRowUsed === 1 ? 3 : 2;
-      current.lastRowUsed = 0;
-    }
-  }
-
-  return cols;
-}
+const FLIGHT_FALLBACK_MS = 360;
+const DRAWER_PREVIEW_INSTANCE_ID = '__drawer-widget-preview__';
 
 /**
  * Extensible Desktop Widget Host (P1-02, ADR-012):
  * - Zero hardcoded `switch(widgetId)` logic
  * - Driven dynamically by server-authorized Widget Catalog (system + granted app widgets)
- * - Direct pointer drag-and-drop positioning (replaces clunky arrow buttons) with smooth sibling reflow
+ * - Direct pointer drag-and-drop positioning with spring pickup, static-slot hysteresis reorder,
+ *   and live spring drop-flight settling across columns
+ * - Live insertion slot preview when dragging new widgets from the Gallery Drawer
  * - Adaptive in-grid `+` widget tile matching the current row's remaining space
  * - Unified CloseButton matching all other Shell surfaces
  * - Zero desktop scrollbars or clipped ambient shadows
@@ -66,24 +70,42 @@ export const WidgetBoard: React.FC = () => {
 
   const items = useWorkspaceSnapshot((s) => s.preferences.widgets.items);
   const serverCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
   const activeOverlay = useSystemSelector((s) => s.activeOverlay);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerDrag, setDrawerDrag] = useState<DrawerWidgetDragState | null>(null);
+  const [drawerDrag, setDrawerDrag] = useState<{
+    def: WidgetDefinition;
+    overDesktop: boolean;
+  } | null>(null);
+  const [drawerInsertIndex, setDrawerInsertIndex] = useState<number | null>(null);
   const [activeDrag, setActiveDrag] = useState<ActiveWidgetDrag | null>(null);
   const [previewOrder, setPreviewOrder] = useState<WidgetLayoutItem[] | null>(null);
 
+  const boardGridRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const previewOrderRef = useRef<WidgetLayoutItem[] | null>(null);
-  const lastSwapAtRef = useRef(0);
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  const dropFlightCancelRef = useRef<(() => void) | null>(null);
+  const drawerMetricsRef = useRef<BoardGridMetrics | null>(null);
+  const drawerInsertIndexRef = useRef<number | null>(null);
+  const drawerDragRef = useRef<{ def: WidgetDefinition; overDesktop: boolean } | null>(null);
+  const recentlyDroppedWidgetIdRef = useRef<string | null>(null);
+
+  const stopDropFlight = useCallback(() => {
+    dropFlightCancelRef.current?.();
+    dropFlightCancelRef.current = null;
+  }, []);
 
   useEffect(() => {
     return () => {
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
+      dropFlightCancelRef.current?.();
+      dropFlightCancelRef.current = null;
     };
   }, []);
 
@@ -119,32 +141,109 @@ export const WidgetBoard: React.FC = () => {
     [items, catalogById]
   );
 
-  const displayItems = previewOrder ?? sortedItems;
+  const measureBoardMetrics = useCallback((): BoardGridMetrics => {
+    const boardEl = boardGridRef.current;
+    const boardRect = boardEl?.getBoundingClientRect();
+    const firstColEl = boardEl?.firstElementChild as HTMLElement | null;
+    const firstColWidth = firstColEl?.getBoundingClientRect().width ?? 0;
 
-  const addWidget = (widgetId: string) => {
-    const def = catalogById.get(widgetId);
-    if (!def) return;
-    workspace.updatePreferences((prev) => {
-      if (prev.widgets.items.some((item) => item.widgetId === def.id)) {
-        return prev;
+    const heights: number[] = [];
+    for (const [id, el] of cardRefs.current.entries()) {
+      if (id === DRAWER_PREVIEW_INSTANCE_ID) continue;
+      const h = el.getBoundingClientRect().height;
+      if (h >= 100 && h <= 260) {
+        heights.push(h);
       }
-      return {
-        ...prev,
-        widgets: {
-          items: [
-            ...prev.widgets.items,
-            {
-              instanceId: `w-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`,
-              widgetId: def.id,
-              size: def.defaultSize,
-              order: prev.widgets.items.length,
-              config: {},
-            },
-          ],
-        },
+    }
+    const avgHeight =
+      heights.length > 0
+        ? heights.reduce((sum, h) => sum + h, 0) / heights.length
+        : DEFAULT_ROW_HEIGHT;
+
+    return {
+      originX: boardRect?.left ?? 24,
+      originY: boardRect?.top ?? 48,
+      colWidth: firstColWidth > 0 ? firstColWidth : DEFAULT_COL_WIDTH,
+      colGap: DEFAULT_COL_GAP,
+      cellGap: DEFAULT_GRID_GAP,
+      rowHeight: Math.round(avgHeight),
+    };
+  }, []);
+
+  const displayItems = useMemo(() => {
+    const base = previewOrder ?? sortedItems;
+    if (drawerDrag?.overDesktop && drawerInsertIndex !== null) {
+      const clampedIdx = Math.max(0, Math.min(base.length, drawerInsertIndex));
+      const previewItem: WidgetLayoutItem = {
+        instanceId: DRAWER_PREVIEW_INSTANCE_ID,
+        widgetId: drawerDrag.def.id,
+        size: drawerDrag.def.defaultSize,
+        order: clampedIdx,
+        config: {},
       };
-    });
-  };
+      return [...base.slice(0, clampedIdx), previewItem, ...base.slice(clampedIdx)];
+    }
+    return base;
+  }, [previewOrder, sortedItems, drawerDrag, drawerInsertIndex]);
+
+  const addWidget = useCallback(
+    (widgetId: string, insertIndex?: number) => {
+      const def = catalogById.get(widgetId);
+      if (!def) return;
+      if (insertIndex !== undefined) {
+        recentlyDroppedWidgetIdRef.current = def.id;
+      }
+      workspace.updatePreferences((prev) => {
+        if (prev.widgets.items.some((item) => item.widgetId === def.id)) {
+          return prev;
+        }
+        const newEntry: WidgetLayoutItem = {
+          instanceId: `w-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`,
+          widgetId: def.id,
+          size: def.defaultSize,
+          order: prev.widgets.items.length,
+          config: {},
+        };
+
+        if (insertIndex === undefined) {
+          return {
+            ...prev,
+            widgets: {
+              items: [...prev.widgets.items, newEntry].map((entry, idx) => ({
+                ...entry,
+                order: idx,
+              })),
+            },
+          };
+        }
+
+        const visible = [...prev.widgets.items]
+          .filter((item) => catalogById.has(item.widgetId))
+          .sort((a, b) => a.order - b.order);
+        const hidden = prev.widgets.items.filter((item) => !catalogById.has(item.widgetId));
+        const clampedIdx = Math.max(0, Math.min(visible.length, insertIndex));
+        visible.splice(clampedIdx, 0, newEntry);
+
+        return {
+          ...prev,
+          widgets: {
+            items: [...visible, ...hidden].map((entry, idx) => ({
+              ...entry,
+              order: idx,
+            })),
+          },
+        };
+      });
+    },
+    [catalogById, workspace]
+  );
+
+  // Clear one-shot dropped-widget skip flag after commit so future additions animate normally
+  useEffect(() => {
+    if (recentlyDroppedWidgetIdRef.current) {
+      recentlyDroppedWidgetIdRef.current = null;
+    }
+  }, [sortedItems]);
 
   const removeWidget = (instanceId: string) => {
     workspace.updatePreferences((prev) => ({
@@ -156,6 +255,69 @@ export const WidgetBoard: React.FC = () => {
       },
     }));
   };
+
+  const handleDrawerDragStateChange = useCallback(
+    (state: DrawerWidgetDragState | null) => {
+      if (!state) {
+        drawerMetricsRef.current = null;
+        drawerInsertIndexRef.current = null;
+        drawerDragRef.current = null;
+        setDrawerDrag(null);
+        setDrawerInsertIndex(null);
+        return;
+      }
+
+      const prevDrag = drawerDragRef.current;
+      if (!prevDrag || prevDrag.def.id !== state.def.id || prevDrag.overDesktop !== state.overDesktop) {
+        const nextSummary = { def: state.def, overDesktop: state.overDesktop };
+        drawerDragRef.current = nextSummary;
+        setDrawerDrag(nextSummary);
+      }
+
+      if (!state.overDesktop) {
+        if (drawerInsertIndexRef.current !== null) {
+          drawerInsertIndexRef.current = null;
+          setDrawerInsertIndex(null);
+        }
+        return;
+      }
+
+      if (!drawerMetricsRef.current) {
+        drawerMetricsRef.current = measureBoardMetrics();
+      }
+
+      const previewItem: WidgetLayoutItem = {
+        instanceId: DRAWER_PREVIEW_INSTANCE_ID,
+        widgetId: state.def.id,
+        size: state.def.defaultSize,
+        order: sortedItems.length,
+        config: {},
+      };
+
+      const nextIdx = findDrawerInsertIndex({
+        existingItems: sortedItems,
+        previewItem,
+        currentInsertIndex: drawerInsertIndexRef.current,
+        pointX: state.clientX,
+        pointY: state.clientY,
+        metrics: drawerMetricsRef.current,
+      });
+
+      if (nextIdx !== drawerInsertIndexRef.current) {
+        drawerInsertIndexRef.current = nextIdx;
+        setDrawerInsertIndex(nextIdx);
+      }
+    },
+    [measureBoardMetrics, sortedItems]
+  );
+
+  const getDrawerDropTarget = useCallback((): DrawerDropTargetInfo => {
+    const slotEl = cardRefs.current.get(DRAWER_PREVIEW_INSTANCE_ID);
+    return {
+      rect: slotEl ? slotEl.getBoundingClientRect() : null,
+      insertIndex: drawerInsertIndexRef.current,
+    };
+  }, []);
 
   const handleWidgetPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
@@ -171,10 +333,28 @@ export const WidgetBoard: React.FC = () => {
     const cardEl = cardRefs.current.get(item.instanceId);
     if (!cardEl) return;
 
+    // Cancel any settling drop-flight immediately if user grabs a widget mid-flight
+    stopDropFlight();
+
     const startX = e.clientX;
     const startY = e.clientY;
     const rect = cardEl.getBoundingClientRect();
+    const origRect = {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
     let dragStarted = false;
+    let boardMetrics: BoardGridMetrics | null = null;
+
+    const finalizeDrag = () => {
+      previewOrderRef.current = null;
+      dragX.set(0);
+      dragY.set(0);
+      setActiveDrag(null);
+      setPreviewOrder(null);
+    };
 
     const onPointerMove = (moveEvent: PointerEvent) => {
       const dx = moveEvent.clientX - startX;
@@ -183,6 +363,7 @@ export const WidgetBoard: React.FC = () => {
       if (!dragStarted) {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
         dragStarted = true;
+        boardMetrics = measureBoardMetrics();
         dragX.set(dx);
         dragY.set(dy);
         const initialOrder = [...sortedItems];
@@ -192,12 +373,8 @@ export const WidgetBoard: React.FC = () => {
           instanceId: item.instanceId,
           item,
           def,
-          origRect: {
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
-          },
+          origRect,
+          phase: 'dragging',
         });
         return;
       }
@@ -205,36 +382,28 @@ export const WidgetBoard: React.FC = () => {
       dragX.set(dx);
       dragY.set(dy);
 
-      // Hit-test pointer against sibling widget slots for live reordering
-      const now = performance.now();
-      if (now - lastSwapAtRef.current < 120) return;
       const currentList = previewOrderRef.current;
-      if (!currentList) return;
+      if (!currentList || !boardMetrics) return;
 
-      const cx = moveEvent.clientX;
-      const cy = moveEvent.clientY;
-      let targetInstanceId: string | null = null;
+      // Evaluate dragged card center against static logical slot centers with ~20% hysteresis dead-zone
+      const cardCenterX = origRect.left + origRect.width / 2 + dx;
+      const cardCenterY = origRect.top + origRect.height / 2 + dy;
 
-      for (const candidate of currentList) {
-        if (candidate.instanceId === item.instanceId) continue;
-        const el = cardRefs.current.get(candidate.instanceId);
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-          targetInstanceId = candidate.instanceId;
-          break;
-        }
-      }
+      const toIdx = findHysteresisReorderIndex({
+        list: currentList,
+        draggedInstanceId: item.instanceId,
+        pointX: cardCenterX,
+        pointY: cardCenterY,
+        metrics: boardMetrics,
+      });
 
-      if (!targetInstanceId) return;
+      if (toIdx === null) return;
       const fromIdx = currentList.findIndex((w) => w.instanceId === item.instanceId);
-      const toIdx = currentList.findIndex((w) => w.instanceId === targetInstanceId);
-      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+      if (fromIdx === -1 || fromIdx === toIdx) return;
 
       const next = [...currentList];
       const [moved] = next.splice(fromIdx, 1);
       next.splice(toIdx, 0, moved!);
-      lastSwapAtRef.current = now;
       previewOrderRef.current = next;
       setPreviewOrder(next);
     };
@@ -248,9 +417,13 @@ export const WidgetBoard: React.FC = () => {
 
     const onPointerUp = () => {
       cleanup();
-      if (dragStarted && previewOrderRef.current) {
+      if (!dragStarted) return;
+
+      if (previewOrderRef.current) {
         const committed = previewOrderRef.current;
-        const orderChanged = committed.some((w, idx) => sortedItems[idx]?.instanceId !== w.instanceId);
+        const orderChanged = committed.some(
+          (w, idx) => sortedItems[idx]?.instanceId !== w.instanceId
+        );
         if (orderChanged) {
           workspace.updatePreferences((prev) => {
             const byId = new Map(prev.widgets.items.map((w) => [w.instanceId, w]));
@@ -275,11 +448,48 @@ export const WidgetBoard: React.FC = () => {
           });
         }
       }
-      previewOrderRef.current = null;
-      dragX.set(0);
-      dragY.set(0);
-      setActiveDrag(null);
-      setPreviewOrder(null);
+
+      if (reduceMotion) {
+        finalizeDrag();
+        return;
+      }
+
+      // Spring drop-flight: measure target slot's live rect and fly overlay smoothly into place
+      const targetSlotEl = cardRefs.current.get(item.instanceId);
+      const slotRect = targetSlotEl?.getBoundingClientRect();
+      if (!slotRect || slotRect.width === 0 || slotRect.height === 0) {
+        finalizeDrag();
+        return;
+      }
+
+      const targetDx = slotRect.left - origRect.left;
+      const targetDy = slotRect.top - origRect.top;
+      setActiveDrag((prev) => (prev ? { ...prev, phase: 'dropping' } : null));
+
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(fallbackTimer);
+        dropFlightCancelRef.current = null;
+        finalizeDrag();
+      };
+
+      const animX = animate(dragX, targetDx, SPRING_REFLOW);
+      const animY = animate(dragY, targetDy, SPRING_REFLOW);
+      const fallbackTimer = window.setTimeout(finish, FLIGHT_FALLBACK_MS);
+
+      dropFlightCancelRef.current = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(fallbackTimer);
+        animX.stop();
+        animY.stop();
+        dropFlightCancelRef.current = null;
+        finalizeDrag();
+      };
+
+      void Promise.all([animX, animY]).then(finish, finish);
     };
 
     dragCleanupRef.current?.();
@@ -350,99 +560,123 @@ export const WidgetBoard: React.FC = () => {
       data-testid="widget-board"
       className="flex flex-col items-start overflow-visible"
     >
-      <div className="flex flex-wrap items-start gap-4 overflow-visible">
-        {widgetColumns.map((col, colIdx) => (
-          <div
-            key={colIdx}
-            className="grid w-[344px] max-w-[calc(100vw-48px)] grid-cols-2 gap-[14px] overflow-visible"
-          >
-            <AnimatePresence initial={false}>
-              {col.items.map((item) => {
-                const def = catalogById.get(item.widgetId)!;
-                const spanClass = item.size === 'sm' ? 'col-span-1' : 'col-span-2';
-                const isDraggingThis = activeDrag?.instanceId === item.instanceId;
+      <LayoutGroup id="desktop-widgets">
+        <div ref={boardGridRef} className="flex flex-wrap items-start gap-4 overflow-visible">
+          {widgetColumns.map((col, colIdx) => (
+            <div
+              key={colIdx}
+              className="grid w-[344px] max-w-[calc(100vw-48px)] grid-cols-2 gap-[14px] overflow-visible"
+            >
+              <AnimatePresence initial={false} mode="popLayout">
+                {col.items.map((item) => {
+                  const def = catalogById.get(item.widgetId)!;
+                  const spanClass = item.size === 'sm' ? 'col-span-1' : 'col-span-2';
+                  const isDraggingThis = activeDrag?.instanceId === item.instanceId;
+                  const isDrawerPreview = item.instanceId === DRAWER_PREVIEW_INSTANCE_ID;
+                  const skipEntryMotion =
+                    reduceMotion ||
+                    isDrawerPreview ||
+                    recentlyDroppedWidgetIdRef.current === item.widgetId;
 
-                return (
-                  <motion.div
-                    key={item.instanceId}
-                    ref={(el) => {
-                      if (el) cardRefs.current.set(item.instanceId, el);
-                      else cardRefs.current.delete(item.instanceId);
-                    }}
-                    layout={!reduceMotion && !isDraggingThis}
-                    initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 12 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={
-                      reduceMotion
-                        ? undefined
-                        : { opacity: 0, scale: 0.88, y: -8, transition: { duration: 0.18, ease: EASE_APPLE } }
-                    }
-                    transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-                    className={`${spanClass} overflow-visible`}
-                  >
-                    {isDraggingThis ? (
-                      <div
-                        data-testid={`widget-drop-slot-${item.widgetId}`}
-                        className="flex h-full min-h-[160px] w-full items-center justify-center rounded-[22px] border border-dashed border-foreground/25 bg-foreground/[0.06] backdrop-blur-sm"
-                      />
-                    ) : (
-                      <div
-                        data-testid={`widget-card-${item.widgetId}`}
-                        data-interactive="true"
-                        onPointerDown={(e) => handleWidgetPointerDown(e, item, def)}
-                        className="swhi-widget-glass group relative h-full cursor-grab select-none rounded-[22px] p-[14px] text-foreground active:cursor-grabbing"
-                      >
-                        <CloseButton
-                          size="sm"
-                          tone="surface"
-                          aria-label={`移除 ${def.title}`}
-                          data-testid={`widget-remove-${item.widgetId}`}
-                          onClick={() => removeWidget(item.instanceId)}
-                          className="absolute right-2 top-2 z-20 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-                        />
+                  return (
+                    <motion.div
+                      key={item.instanceId}
+                      ref={(el) => {
+                        if (el) cardRefs.current.set(item.instanceId, el);
+                        else cardRefs.current.delete(item.instanceId);
+                      }}
+                      layout={!reduceMotion}
+                      initial={skipEntryMotion ? false : { opacity: 0, scale: 0.92, y: 10 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={
+                        reduceMotion
+                          ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                          : {
+                              opacity: 0,
+                              scale: 0.9,
+                              y: -6,
+                              transition: motionTransitions.dismiss,
+                            }
+                      }
+                      transition={pickTransition(reduceMotion, SPRING_REFLOW)}
+                      className={`${spanClass} overflow-visible`}
+                    >
+                      {isDraggingThis || isDrawerPreview ? (
+                        <div
+                          data-testid={`widget-drop-slot-${item.widgetId}`}
+                          data-drawer-preview={isDrawerPreview ? 'true' : undefined}
+                          className={`flex h-full min-h-[160px] w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-sm ${
+                            isDrawerPreview
+                              ? 'border-primary/70 bg-primary/12 text-supporting font-medium text-primary'
+                              : 'border-foreground/25 bg-foreground/[0.06]'
+                          }`}
+                        >
+                          {isDrawerPreview ? `放置「${def.title}」` : null}
+                        </div>
+                      ) : (
+                        <div
+                          data-testid={`widget-card-${item.widgetId}`}
+                          data-interactive="true"
+                          onPointerDown={(e) => handleWidgetPointerDown(e, item, def)}
+                          className="swhi-widget-glass group relative h-full cursor-grab select-none rounded-[22px] p-[14px] text-foreground active:cursor-grabbing"
+                        >
+                          <CloseButton
+                            size="sm"
+                            tone="surface"
+                            aria-label={`移除 ${def.title}`}
+                            data-testid={`widget-remove-${item.widgetId}`}
+                            onClick={() => removeWidget(item.instanceId)}
+                            className="absolute right-2 top-2 z-20 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+                          />
 
-                        <ShellErrorBoundary areaLabel={`小组件「${def.title}」`}>
-                          {renderByDefinition(def)}
-                        </ShellErrorBoundary>
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
+                          <ShellErrorBoundary areaLabel={`小组件「${def.title}」`}>
+                            {renderByDefinition(def)}
+                          </ShellErrorBoundary>
+                        </div>
+                      )}
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
 
-            {/* Adaptive in-grid '+' Add Widget tile (opens Animate UI right-side Widget Gallery Drawer) */}
-            {colIdx === addTileColIndex && (
-              <div className={`${addTileSpanClass} relative overflow-visible`}>
-                <button
-                  type="button"
-                  aria-label="添加小组件"
-                  title="打开小组件库"
-                  aria-expanded={drawerOpen}
-                  data-testid="widget-add-trigger"
-                  onClick={() => setDrawerOpen((o) => !o)}
-                  className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-xl transition-[background-color,border-color,transform] duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    drawerDrag?.overDesktop
-                      ? 'border-primary bg-primary/20 shadow-lg ring-2 ring-primary/40'
-                      : 'border-white/40 bg-white/20 hover:bg-white/28 dark:border-white/18 dark:bg-white/[0.06] dark:hover:bg-white/[0.11]'
-                  } ${addTileHeightClass}`}
+              {/* Adaptive in-grid '+' Add Widget tile (opens Animate UI right-side Widget Gallery Drawer) */}
+              {colIdx === addTileColIndex && (
+                <m.div
+                  key="widget-add-tile"
+                  layout={!reduceMotion}
+                  transition={pickTransition(reduceMotion, SPRING_REFLOW)}
+                  className={`${addTileSpanClass} relative overflow-visible`}
                 >
-                  {drawerDrag?.overDesktop ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-supporting font-medium text-primary-foreground shadow-sm">
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      松开添加到桌面
-                    </span>
-                  ) : (
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border/50 bg-background/85 text-foreground shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-background">
-                      <Plus className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
-                    </span>
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+                  <button
+                    type="button"
+                    aria-label="添加小组件"
+                    title="打开小组件库"
+                    aria-expanded={drawerOpen}
+                    data-testid="widget-add-trigger"
+                    onClick={() => setDrawerOpen((o) => !o)}
+                    className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-xl transition-[background-color,border-color,transform] duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      drawerDrag?.overDesktop
+                        ? 'border-primary bg-primary/20 shadow-lg ring-2 ring-primary/40'
+                        : 'border-white/40 bg-white/20 hover:bg-white/28 dark:border-white/18 dark:bg-white/[0.06] dark:hover:bg-white/[0.11]'
+                    } ${addTileHeightClass}`}
+                  >
+                    {drawerDrag?.overDesktop ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-supporting font-medium text-primary-foreground shadow-sm">
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        松开添加到桌面
+                      </span>
+                    ) : (
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border/50 bg-background/85 text-foreground shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-background">
+                        <Plus className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                </m.div>
+              )}
+            </div>
+          ))}
+        </div>
+      </LayoutGroup>
 
       {/* Desktop Drop Zone Halo when dragging a widget from the Drawer */}
       <AnimatePresence>
@@ -451,10 +685,15 @@ export const WidgetBoard: React.FC = () => {
             key="desktop-dropzone-indicator"
             aria-hidden="true"
             data-testid="widget-desktop-dropzone"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0 }}
+            animate={{
+              opacity: 1,
+              transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
+            }}
+            exit={{
+              opacity: 0,
+              transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.dismiss,
+            }}
             className={`pointer-events-none fixed bottom-24 left-6 right-[420px] top-12 z-[510] flex items-end justify-center rounded-3xl border-2 border-dashed pb-6 transition-colors ${
               drawerDrag.overDesktop
                 ? 'border-primary/80 bg-primary/[0.08]'
@@ -469,31 +708,33 @@ export const WidgetBoard: React.FC = () => {
               }`}
             >
               {drawerDrag.overDesktop
-                ? `松开以添加「${drawerDrag.def.title}」到桌面`
+                ? `松开以放置「${drawerDrag.def.title}」到当前位置`
                 : `拖至左侧桌面区域添加「${drawerDrag.def.title}」`}
             </span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Animate UI Right-Side Visual Widget Gallery Drawer */}
+      {/* Animate UI Right-Side Visual Widget Gallery Drawer (stays open for continuous multi-add) */}
       <WidgetGalleryDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         availableWidgets={availableToAdd}
         reduceMotion={reduceMotion}
         renderPreview={(def) => renderByDefinition(def, { preview: true })}
-        onAddWidget={(widgetId) => {
-          addWidget(widgetId);
-          setDrawerOpen(false);
+        onAddWidget={(widgetId, insertIndex) => {
+          addWidget(widgetId, insertIndex);
         }}
-        onDragStateChange={setDrawerDrag}
+        onDragStateChange={handleDrawerDragStateChange}
+        getDropTarget={getDrawerDropTarget}
       />
 
-      {/* Floating GPU-composited dragged widget overlay (lands cleanly in drop slot with zero flash) */}
+      {/* Floating GPU-composited dragged widget overlay (spring lift + spring drop-flight settling) */}
       {activeDrag && (
         <motion.div
           aria-hidden="true"
+          data-testid="widget-board-drag-overlay"
+          data-drag-phase={activeDrag.phase}
           style={{
             position: 'fixed',
             left: activeDrag.origRect.left,
@@ -507,16 +748,24 @@ export const WidgetBoard: React.FC = () => {
             willChange: 'transform',
           }}
         >
-          <div
-            className="swhi-widget-glass h-full w-full scale-[1.03] rounded-[22px] p-3.5 text-foreground"
+          <m.div
+            initial={reduceMotion ? false : { scale: 1 }}
+            animate={{
+              scale: reduceMotion || activeDrag.phase === 'dropping' ? 1 : 1.035,
+            }}
+            transition={pickTransition(reduceMotion, SPRING_REFLOW)}
+            className="swhi-widget-glass h-full w-full rounded-[22px] p-3.5 text-foreground"
             style={{
-              boxShadow: '0 24px 56px -12px rgba(0, 0, 0, 0.45), 0 0 1px rgba(255, 255, 255, 0.25) inset',
+              boxShadow:
+                activeDrag.phase === 'dropping'
+                  ? '0 10px 24px -8px rgba(0, 0, 0, 0.24)'
+                  : '0 24px 56px -12px rgba(0, 0, 0, 0.42), 0 0 1px rgba(255, 255, 255, 0.25) inset',
             }}
           >
             <ShellErrorBoundary areaLabel={`小组件「${activeDrag.def.title}」`}>
               {renderByDefinition(activeDrag.def)}
             </ShellErrorBoundary>
-          </div>
+          </m.div>
         </motion.div>
       )}
     </section>

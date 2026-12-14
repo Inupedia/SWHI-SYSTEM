@@ -1,18 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AnimatePresence,
-  EASE_APPLE,
   LayoutGroup,
-  MOTION_SPRINGS,
-  SPRING_POPOVER,
   motion,
-  pickTransition,
 } from '@swhi/system-ui/motion';
 import {
   selectActiveAppSpotlightCommands,
   selectGrantedApps,
 } from '@swhi/system-core';
-import { AppIcon, Button, ScrollArea, resolveSurfaceOpener } from '@swhi/system-ui';
+import {
+  AppIcon,
+  Button,
+  MOTION_DURATIONS,
+  MOTION_SPRINGS,
+  REDUCED_OPACITY_TRANSITION,
+  SPRING_POPOVER,
+  ScrollArea,
+  motionTransitions,
+  pickTransition,
+  resolveSurfaceOpener,
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import {
   ArrowRight,
   Compass,
@@ -65,7 +73,9 @@ export const SpotlightOverlay: React.FC = () => {
   const focusedWindowId = useSystemSelector((s) => s.focusedWindowId);
   const windowCommands = useSystemSelector((s) => s.windowCommands);
   const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const reduceTransparency = useWorkspaceSnapshot(
     (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
   );
@@ -442,17 +452,22 @@ export const SpotlightOverlay: React.FC = () => {
           exit={{
             opacity: 1,
             pointerEvents: 'none',
-            transition: { duration: reduceMotion ? 0.01 : 0.24 },
+            transition: { duration: reduceMotion ? 0.08 : MOTION_DURATIONS.dismiss },
           }}
           className="fixed inset-0 z-[650] flex items-start justify-center px-4 pt-[13vh]"
         >
           {/* Separate opacity-only backdrop so GPU never stalls on frame 1 */}
           <motion.div
             aria-hidden="true"
-            initial={reduceMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={reduceMotion ? undefined : { opacity: 0 }}
-            transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
+            initial={{ opacity: 0 }}
+            animate={{
+              opacity: 1,
+              transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.view,
+            }}
+            exit={{
+              opacity: 0,
+              transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.dismiss,
+            }}
             onClick={() => core.setOverlay('none')}
             className="absolute inset-0"
             style={{
@@ -464,20 +479,23 @@ export const SpotlightOverlay: React.FC = () => {
           />
 
           <motion.div
-            layout={reduceMotion ? false : 'size'}
-            initial={reduceMotion ? false : { opacity: 0, y: -22, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -20, scale: 0.94 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_POPOVER,
+            }}
             exit={
               reduceMotion
-                ? undefined
+                ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
                 : {
                     opacity: 0,
                     y: -12,
-                    scale: 0.95,
-                    transition: { duration: 0.16, ease: EASE_APPLE },
+                    scale: 0.96,
+                    transition: motionTransitions.dismiss,
                   }
             }
-            transition={pickTransition(reduceMotion, SPRING_POPOVER)}
             onClick={(e) => e.stopPropagation()}
             className="swhi-glass-clear relative z-10 w-full max-w-3xl overflow-hidden rounded-[26px] text-foreground"
             style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
@@ -669,10 +687,19 @@ export const SpotlightOverlay: React.FC = () => {
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
                       key={activeItem.id}
-                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-                      transition={pickTransition(reduceMotion, { duration: 0.14, ease: EASE_APPLE })}
+                      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: reduceMotion
+                          ? REDUCED_OPACITY_TRANSITION
+                          : motionTransitions.tooltip,
+                      }}
+                      exit={
+                        reduceMotion
+                          ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                          : { opacity: 0, y: -4, transition: motionTransitions.dismiss }
+                      }
                       className="flex flex-col items-center text-center"
                     >
                       <div className="mt-2 flex size-16 items-center justify-center">

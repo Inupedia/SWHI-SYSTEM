@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import { motion } from '@swhi/system-ui/motion';
-import { BrandLogo, Button, Input, WallpaperLayer } from '@swhi/system-ui';
+import {
+  BrandLogo,
+  Button,
+  EASE_APPLE,
+  Input,
+  MOTION_DURATIONS,
+  REDUCED_OPACITY_TRANSITION,
+  WallpaperLayer,
+  motionTransitions,
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import { Eye, EyeOff, Lock, LogOut, Unlock } from '@swhi/system-ui/icons';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { PlatformApiError } from '../services/platform-api-client';
@@ -11,7 +21,9 @@ export const LockScreenOverlay: React.FC = () => {
   const workspace = useWorkspace();
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const reduceTransparency = useWorkspaceSnapshot(
     (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
   );
@@ -75,9 +87,20 @@ export const LockScreenOverlay: React.FC = () => {
       aria-modal="true"
       aria-label="应用隐私锁屏"
       tabIndex={-1}
-      initial={reduceMotion ? false : { opacity: 0, y: -24 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35 }}
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -18, scale: 1.01 }}
+      animate={{
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        transition: reduceMotion
+          ? REDUCED_OPACITY_TRANSITION
+          : { duration: MOTION_DURATIONS.view, ease: EASE_APPLE },
+      }}
+      exit={
+        reduceMotion
+          ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+          : { opacity: 0, y: -12, transition: motionTransitions.dismiss }
+      }
       className="fixed inset-0 z-[900] flex flex-col items-center justify-between overflow-hidden px-4 py-12 text-white outline-none"
     >
       <WallpaperLayer wallpaperId={wallpaperId} />

@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
-  AnimatePresence,
+  AnimatedDisclosure,
+  Button,
+  CloseButton,
+  Input,
   MOTION_SPRINGS,
+  REDUCED_OPACITY_TRANSITION,
   SPRING_DRAWER,
-  motion,
+  ScrollArea,
+  motionTransitions,
   pickTransition,
-} from '@swhi/system-ui/motion';
-import { Button, CloseButton, Input, ScrollArea } from '@swhi/system-ui';
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -20,7 +26,9 @@ export const NotificationCenterPanel: React.FC = () => {
   const notifications = useWorkspaceSnapshot((s) => s.notifications);
   const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
   const error = useWorkspaceSnapshot((s) => s.notificationsError);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
   const [composeOpen, setComposeOpen] = useState(false);
@@ -125,10 +133,18 @@ export const NotificationCenterPanel: React.FC = () => {
           aria-label="通知中心"
           tabIndex={-1}
           data-testid="notification-center-panel"
-          initial={reduceMotion ? false : { opacity: 0, x: 28, scale: 0.98 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          exit={reduceMotion ? undefined : { opacity: 0, x: 24, scale: 0.98 }}
-          transition={pickTransition(reduceMotion, SPRING_DRAWER)}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 28, scale: 0.98 }}
+          animate={{
+            opacity: 1,
+            x: 0,
+            scale: 1,
+            transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_DRAWER,
+          }}
+          exit={
+            reduceMotion
+              ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+              : { opacity: 0, x: 24, scale: 0.98, transition: motionTransitions.dismiss }
+          }
           className="swhi-glass-regular fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
@@ -188,7 +204,7 @@ export const NotificationCenterPanel: React.FC = () => {
           </div>
 
           {/* Optional Self-Reminder Composer */}
-          {composeOpen && (
+          <AnimatedDisclosure open={composeOpen} reduceMotion={reduceMotion}>
             <form
               aria-label="新建提醒表单"
               onSubmit={handleCreateSelfNote}
@@ -250,7 +266,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 </Button>
               </div>
             </form>
-          )}
+          </AnimatedDisclosure>
 
           {/* Notifications List */}
           <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
@@ -285,20 +301,26 @@ export const NotificationCenterPanel: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2">
-                <AnimatePresence initial={false}>
-                  {notifications.map((n, index) => {
+                <AnimatePresence initial={false} mode="popLayout">
+                  {notifications.map((n) => {
                     const unread = !n.readAt;
                     return (
                       <motion.article
                         key={n.id}
                         layout={reduceMotion ? false : 'position'}
-                        initial={reduceMotion ? false : { opacity: 0, x: 24, scale: 0.96 }}
+                        initial={reduceMotion ? false : { opacity: 0, x: 20, scale: 0.97 }}
                         animate={{ opacity: 1, x: 0, scale: 1 }}
-                        exit={reduceMotion ? undefined : { opacity: 0, x: 48, scale: 0.94 }}
-                        transition={pickTransition(reduceMotion, {
-                          ...MOTION_SPRINGS.notification,
-                          delay: Math.min(index * 0.025, 0.16),
-                        })}
+                        exit={
+                          reduceMotion
+                            ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                            : {
+                                opacity: 0,
+                                x: 48,
+                                scale: 0.94,
+                                transition: motionTransitions.dismiss,
+                              }
+                        }
+                        transition={pickTransition(reduceMotion, MOTION_SPRINGS.notification)}
                         drag={reduceMotion ? false : 'x'}
                         dragConstraints={{ left: 0, right: 0 }}
                         dragElastic={0.45}

@@ -2,16 +2,20 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   SHELL_ANCHOR_IDS,
-  SPRING_POPOVER,
   measureShellAnchor,
   motion,
-  pickTransition,
 } from '@swhi/system-ui/motion';
 import {
   Button,
+  REDUCED_OPACITY_TRANSITION,
+  SPRING_POPOVER,
+  SPRING_PRESS,
   SegmentedControl,
   Switch,
   WALLPAPER_CATALOG,
+  motionTransitions,
+  pickTransition,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import type { FontScale, ThemeMode } from '@swhi/system-contracts';
 import {
@@ -41,6 +45,8 @@ export const ControlCenterPanel: React.FC = () => {
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'control-center');
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefs.accessibility.reduceMotion;
   const panelRef = useRef<HTMLDivElement>(null);
   const [anchorRight, setAnchorRight] = useState(12);
   useShellPanelFocus(open, panelRef);
@@ -97,10 +103,18 @@ export const ControlCenterPanel: React.FC = () => {
           tabIndex={-1}
           data-testid="control-center-panel"
           className="swhi-glass-regular fixed top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground outline-none"
-          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.92 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.94 }}
-          transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.94 }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_POPOVER,
+          }}
+          exit={
+            reduceMotion
+              ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+              : { opacity: 0, y: -8, scale: 0.95, transition: motionTransitions.dismiss }
+          }
           style={{ right: anchorRight, transformOrigin: 'top right' }}
         >
           {/* Theme & Typography controls (unified floating panel rhythm without redundant nested cards) */}
@@ -145,20 +159,23 @@ export const ControlCenterPanel: React.FC = () => {
               {WALLPAPER_CATALOG.slice(0, 5).map((wp) => {
                 const active = prefs.wallpaperId === wp.id;
                 return (
-                  <button
+                  <motion.button
                     key={wp.id}
                     type="button"
                     title={wp.name}
                     aria-label={`切换壁纸：${wp.name}`}
                     aria-pressed={active}
                     data-testid={`cc-wallpaper-${wp.id}`}
+                    whileHover={reduceMotion ? undefined : { scale: 1.05 }}
+                    whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                    transition={pickTransition(reduceMotion, SPRING_PRESS)}
                     onClick={() =>
                       workspace.updatePreferences((p) => ({
                         ...p,
                         wallpaperId: wp.id,
                       }))
                     }
-                    className={`touch-target h-9 rounded-lg outline-offset-2 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring ${
+                    className={`touch-target h-9 rounded-lg outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring ${
                       // `outline` keeps a transparent gap on glass; ring-offset would paint an opaque page-color halo
                       active ? 'outline-2 outline-primary outline-solid' : ''
                     }`}
