@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Button,
   Input,
+  ScrollArea,
   Table,
   TableBody,
   TableCell,
@@ -13,12 +14,14 @@ import {
 import { Empty, SelectControl, ToneBadge } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
+import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import {
   requestLocalDirectoryPermission,
   type LocalEntry,
   type LocalMountState,
 } from '../../local-fs';
 import { FileGlyph } from '../browser/FileGlyph';
+import { FilesLoadingSkeleton } from '../browser/FilesLoadingSkeleton';
 import type { LocalPermissionStatus } from './useLocalLocations';
 
 export interface LocalLocationsViewProps {
@@ -33,6 +36,7 @@ export interface LocalLocationsViewProps {
   requiresPermission?: boolean;
   selectedIds: string[];
   activeId?: string | null;
+  focusNonce?: number;
   onSelectMount: (mountId?: string) => void;
   onConnectDirectory: () => void;
   onPickFallback: () => void;
@@ -56,6 +60,14 @@ function formatLocalDate(updatedAt: string): string {
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('zh-CN');
 }
 
+function focusLocalEntryElement(id: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const element = document.getElementById(`local-node-${id}`);
+  if (!element) return false;
+  element.focus({ preventScroll: true });
+  return true;
+}
+
 export function LocalLocationsView({
   directoryMode,
   showDirectoryFallback,
@@ -68,6 +80,7 @@ export function LocalLocationsView({
   requiresPermission,
   selectedIds,
   activeId,
+  focusNonce = 0,
   onSelectMount,
   onConnectDirectory,
   onPickFallback,
@@ -79,20 +92,50 @@ export function LocalLocationsView({
   onNotify,
 }: LocalLocationsViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pendingFocusIdRef = useRef<string | null>(null);
+  const lastFocusNonceRef = useRef<number>(focusNonce);
+  const rovingTabStopId = resolveRovingTabStopId(entries, activeId);
+
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 44,
+    initialRect: { width: 960, height: 480 },
     overscan: 8,
     useFlushSync: false,
   });
 
   useEffect(() => {
+    if (pendingFocusIdRef.current && pendingFocusIdRef.current !== activeId) {
+      pendingFocusIdRef.current = null;
+    }
     const viewport = scrollRef.current;
     if (!activeId || !viewport) return;
     const index = entries.findIndex((item) => item.id === activeId);
     if (index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' });
   }, [activeId, entries, virtualizer]);
+
+  useEffect(() => {
+    if (focusNonce === lastFocusNonceRef.current) return;
+    lastFocusNonceRef.current = focusNonce;
+    if (!activeId) return;
+
+    const index = entries.findIndex((item) => item.id === activeId);
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' });
+    if (focusLocalEntryElement(activeId)) {
+      pendingFocusIdRef.current = null;
+    } else {
+      pendingFocusIdRef.current = activeId;
+    }
+  }, [activeId, entries, focusNonce, virtualizer]);
+
+  useEffect(() => {
+    const pendingId = pendingFocusIdRef.current;
+    if (!pendingId) return;
+    if (focusLocalEntryElement(pendingId)) {
+      pendingFocusIdRef.current = null;
+    }
+  });
 
   const virtualRows = virtualizer.getVirtualItems();
   const end = virtualRows.at(-1)?.end ?? 0;
@@ -164,12 +207,12 @@ export function LocalLocationsView({
 
       {!mount ? (
         mounts.length > 0 ? (
-          <div className="flex flex-1 flex-col gap-4 p-5">
+          <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col gap-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-detail-title font-semibold text-foreground">已添加的本地位置</h2>
                 <p className="text-supporting text-muted-foreground">
-                  授权目录按需读取，文件原件不会自动上传至服务器。
+                  仅读取已授权目录，原件保留在本地。
                 </p>
               </div>
               <Button type="button" size="sm" data-testid="btn-authorize-local-dir" onClick={onConnectDirectory}>
@@ -196,13 +239,13 @@ export function LocalLocationsView({
                       ) : (
                         <Button type="button" size="sm" variant="outline" onClick={() => onSelectMount(item.id)}>打开目录</Button>
                       )}
-                      <Button type="button" size="sm" variant="ghost" onClick={() => onRemoveMount(item)}>取消挂载</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => onRemoveMount(item)}>移除</Button>
                     </div>
                   </li>
                 );
               })}
             </ul>
-          </div>
+          </ScrollArea>
         ) : (
           <div className="mx-auto my-12 flex max-w-lg flex-col items-center rounded-2xl border border-border bg-surface-secondary/50 p-8 text-center">
             <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
@@ -212,8 +255,8 @@ export function LocalLocationsView({
               访问本地电脑文件夹
             </h2>
             <p className="mt-2 text-body leading-relaxed text-muted-foreground">
-              仅读取您主动授权的本地目录，支持直接 Quick Look 预览本地 PDF、图片、Markdown、CSV 与 JSON，
-              <strong className="font-medium text-foreground">文件原件不会上传到服务器</strong>。
+              仅读取您主动授权的本地目录，支持直接快速预览常见文档与图片，
+              <strong className="font-medium text-foreground">原件保留在本地，不会自动上传</strong>。
             </p>
             <Button
               type="button"
@@ -242,12 +285,10 @@ export function LocalLocationsView({
         )
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-surface-secondary/60 px-4 py-2.5 text-control">
+          <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-surface-secondary/60 px-4 py-2 text-supporting">
             <span className="text-muted-foreground">
-              已载入本地目录{' '}
-              <strong className="font-medium text-foreground">{mount.rootName}</strong>（
-              {mount.mode === 'native' ? '已授权 · 只读' : '本次选择 · 只读'} ·
-              原件保留在本地）
+              本地目录 <strong className="font-medium text-foreground">{mount.rootName}</strong>（
+              {mount.mode === 'native' ? '已授权 · 只读' : '本次选择 · 只读'} · 原件保留在本地）
             </span>
             <Button
               type="button"
@@ -259,81 +300,88 @@ export function LocalLocationsView({
             </Button>
           </div>
           {loading && entries.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center py-16 text-control text-muted-foreground">
-              正在读取本地目录…
-            </div>
+            <FilesLoadingSkeleton mode="list" />
           ) : entries.length === 0 && !listingError ? (
             <Empty fill title="当前目录为空" detail="该本地目录下没有匹配的文件或子文件夹" />
           ) : (
-          <div
-            ref={scrollRef}
-            onClick={(event) => {
-              if (!onClearSelection || selectedIds.length === 0) return;
-              const target = event.target as HTMLElement | null;
-              if (!target?.closest('[data-local-item="true"], button, a, input, thead')) {
-                onClearSelection();
-              }
-            }}
-            className="min-h-0 flex-1 overflow-auto overscroll-contain"
-          >
-            <Table containerProps={null} aria-label="本地文件列表" aria-rowcount={entries.length + 1}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>名称</TableHead>
-                  <TableHead className="w-28">来源</TableHead>
-                  <TableHead className="w-28">大小</TableHead>
-                  <TableHead className="w-40">修改时间</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {!!virtualRows[0]?.start && (
-                  <TableRow aria-hidden="true">
-                    <TableCell colSpan={4} className="border-0 p-0" style={{ height: virtualRows[0].start }} />
+            <ScrollArea
+              axis="both"
+              scrollHeader="[data-slot=table] > thead"
+              data-files-browser="true"
+              className="min-h-0 flex-1"
+              viewportProps={{
+                ref: scrollRef,
+                className: 'overscroll-contain',
+                onClick: (event) => {
+                  if (!onClearSelection || selectedIds.length === 0) return;
+                  const target = event.target as HTMLElement | null;
+                  if (!target?.closest('[data-local-item="true"], button, a, input, thead')) {
+                    onClearSelection();
+                  }
+                },
+              }}
+            >
+              <Table containerProps={null} aria-label="本地文件列表" aria-rowcount={entries.length + 1}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>名称</TableHead>
+                    <TableHead className="w-28">来源</TableHead>
+                    <TableHead className="w-28">大小</TableHead>
+                    <TableHead className="w-40">修改时间</TableHead>
                   </TableRow>
-                )}
-                {virtualRows.map((row) => {
-                  const entry = entries[row.index]!;
-                  const isSelected = selectedIds.includes(entry.id);
-                  return (
-                    <TableRow
-                      key={entry.id}
-                      data-local-item="true"
-                      data-index={row.index}
-                      ref={virtualizer.measureElement}
-                      tabIndex={0}
-                      aria-selected={isSelected}
-                      data-state={isSelected ? 'selected' : undefined}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onSelectEntry(entry, event);
-                      }}
-                      onDoubleClick={() => onOpenEntry(entry)}
-                      className="cursor-pointer select-none"
-                    >
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2.5">
-                          <FileGlyph kind={entry.kind} extension={entry.extension} />
-                          <span className="truncate">{entry.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">本地</TableCell>
-                      <TableCell className="tabular font-mono text-supporting text-muted-foreground">
-                        {entry.kind === 'folder' ? '—' : formatBytes(entry.sizeBytes)}
-                      </TableCell>
-                      <TableCell className="tabular text-supporting text-muted-foreground">
-                        {formatLocalDate(entry.updatedAt)}
-                      </TableCell>
+                </TableHeader>
+                <TableBody>
+                  {!!virtualRows[0]?.start && (
+                    <TableRow aria-hidden="true">
+                      <TableCell colSpan={4} className="border-0 p-0" style={{ height: virtualRows[0].start }} />
                     </TableRow>
-                  );
-                })}
-                {end < virtualizer.getTotalSize() && (
-                  <TableRow aria-hidden="true">
-                    <TableCell colSpan={4} className="border-0 p-0" style={{ height: virtualizer.getTotalSize() - end }} />
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  )}
+                  {virtualRows.map((row) => {
+                    const entry = entries[row.index]!;
+                    const isSelected = selectedIds.includes(entry.id);
+                    const isRoving = entry.id === rovingTabStopId;
+                    return (
+                      <TableRow
+                        key={entry.id}
+                        id={`local-node-${entry.id}`}
+                        data-node-id={entry.id}
+                        data-local-item="true"
+                        data-index={row.index}
+                        ref={virtualizer.measureElement}
+                        tabIndex={isRoving ? 0 : -1}
+                        aria-selected={isSelected}
+                        data-state={isSelected ? 'selected' : undefined}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onSelectEntry(entry, event);
+                        }}
+                        onDoubleClick={() => onOpenEntry(entry)}
+                        className="h-11 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      >
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-2.5">
+                            <FileGlyph kind={entry.kind} extension={entry.extension} />
+                            <span className="truncate">{entry.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">本地</TableCell>
+                        <TableCell className="tabular font-mono text-supporting text-muted-foreground">
+                          {entry.kind === 'folder' ? '—' : formatBytes(entry.sizeBytes)}
+                        </TableCell>
+                        <TableCell className="tabular text-supporting text-muted-foreground">
+                          {formatLocalDate(entry.updatedAt)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {end < virtualizer.getTotalSize() && (
+                    <TableRow aria-hidden="true">
+                      <TableCell colSpan={4} className="border-0 p-0" style={{ height: virtualizer.getTotalSize() - end }} />
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </ScrollArea>
           )}
         </div>
       )}

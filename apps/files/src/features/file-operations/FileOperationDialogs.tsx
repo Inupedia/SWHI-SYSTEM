@@ -117,7 +117,7 @@ export function FileOperationDialogs({
         <DialogContent className="sm:max-w-sm" hideCloseButton={folderBusy}>
           <DialogHeader>
             <DialogTitle>新建文件夹</DialogTitle>
-            <DialogDescription>在当前目录创建一个新的托管文件夹。</DialogDescription>
+            <DialogDescription>在当前目录创建新文件夹。</DialogDescription>
           </DialogHeader>
           <form onSubmit={onCreateFolderSubmit} className="space-y-4">
             <Input

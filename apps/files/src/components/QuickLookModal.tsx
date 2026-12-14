@@ -526,7 +526,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               className="text-primary hover:bg-accent hover:text-accent-foreground"
             >
               {copiedRef ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copiedRef ? '已复制 ResourceRef' : '复制 ResourceRef'}
+              {copiedRef ? '已复制资源引用' : '复制资源引用'}
             </Button>
           )}
         </div>

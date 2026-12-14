@@ -116,12 +116,12 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
               {
                 value: 'persistent',
                 title: '加密保存凭据（推荐）',
-                description: '后端使用 AES-256-GCM 按个人账号隔离加密存储，下次免输，可随时解绑。',
+                description: '按个人账号加密保存，下次免重复输入，可随时解绑。',
               },
               {
                 value: 'session',
                 title: '仅本次会话记住',
-                description: '仅保存在当前服务端会话内存中，不落库，退出登录或重启后自动清除。',
+                description: '仅在本次登录期间有效，退出后自动清除。',
               },
             ]}
           />

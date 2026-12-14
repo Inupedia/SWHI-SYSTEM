@@ -12,7 +12,7 @@ export function isRemoteNetworkLocation(location: StorageLocation): boolean {
 }
 
 function backingLabel(location: StorageLocation): string {
-  if (location.mode === 'managed') return '托管存储';
+  if (location.mode === 'managed') return '企业存储';
   if (location.backing === 'synology') return '群晖 NAS';
   if (location.backing === 'smb') return 'SMB 共享';
   if (location.backing === 'mount') return '外部挂载';
@@ -79,7 +79,7 @@ export function StorageLocationsDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>存储位置</DialogTitle>
-          <DialogDescription>容量来自真实存储卷或 NAS，个人 NAS 凭据按用户隔离加密管理。</DialogDescription>
+          <DialogDescription>查看各存储空间状态与可用容量，或管理个人 NAS 账号连接。</DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[65vh]">
           <ul className="divide-y">

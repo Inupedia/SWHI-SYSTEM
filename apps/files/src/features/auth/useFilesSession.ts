@@ -16,9 +16,9 @@ import type { LocalMountState } from '../../local-fs';
 import { resolveFilesRoute, type Directory } from '../navigator/useFilesNavigation';
 
 const SPOTLIGHT_COMMANDS: SpotlightCommandItem[] = [
-  { id: 'files-personal', title: '我的文件', subtitle: '个人私有托管空间', group: '文件空间', keywords: ['文件', 'personal', '我的文件'], route: '/location/space.personal' },
+  { id: 'files-personal', title: '我的文件', subtitle: '个人文件空间', group: '文件空间', keywords: ['文件', 'personal', '我的文件'], route: '/location/space.personal' },
   { id: 'files-project', title: '项目空间', subtitle: '工程项目关联文件', group: '文件空间', keywords: ['项目', 'project', '工程'], route: '/location/space.project' },
-  { id: 'files-nas', title: '企业 NAS（只读挂载）', subtitle: '公司共享资料与设计档案', group: '存储位置', keywords: ['nas', '共享盘', '设计资料'], route: '/location/loc.nas.enterprise' },
+  { id: 'files-nas', title: '企业 NAS（只读）', subtitle: '公司共享资料与设计档案', group: '存储位置', keywords: ['nas', '共享盘', '设计资料'], route: '/location/loc.nas.enterprise' },
   { id: 'files-local', title: '本地电脑目录', subtitle: '授权浏览本地文件（原件不上传）', group: '存储位置', keywords: ['本地', 'local', '电脑'], route: '/local' },
   { id: 'files-favorites', title: '收藏的文件', subtitle: '跨空间快捷收藏夹', group: '常用位置', keywords: ['收藏', 'star', 'favorites'], route: '/view/favorites' },
   { id: 'files-shared', title: '与我共享', subtitle: '同事共享的文件资源', group: '常用位置', keywords: ['共享', 'shared'], route: '/view/shared' },
@@ -193,7 +193,7 @@ export function useFilesSession({
         .catch(() => {
           if (!ac.signal.aborted) {
             setAuthState('error');
-            setAuthMessage('无法与桌面宿主建立受控 SDK 连接。');
+            setAuthMessage('无法连接到系统桌面服务，请刷新后重试。');
           }
         });
     }

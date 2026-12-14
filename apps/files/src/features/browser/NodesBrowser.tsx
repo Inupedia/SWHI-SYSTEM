@@ -2,18 +2,30 @@ import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type Reac
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { FileNode } from '@swhi/system-contracts';
 import {
-  Button, ContextMenu, ContextMenuTrigger, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, cn,
+  Button,
+  ContextMenu,
+  ContextMenuTrigger,
+  ScrollArea,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
 } from '@swhi/system-ui';
 import { Eye, RotateCcw, Star, Trash2 } from '@swhi/system-ui/icons';
 import { ToneBadge } from '@swhi/system-ui/patterns';
 import { formatBytes } from '../../file-handlers';
+import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';
 import { FileGlyph } from './FileGlyph';
 
-interface NodesBrowserProps {
+export interface NodesBrowserProps {
   mode: 'grid' | 'list';
   nodes: FileNode[];
   activeId: string | null;
+  focusNonce?: number;
   total: number;
   selected: string[];
   onSelect: (node: FileNode, event: MouseEvent) => void;
@@ -37,14 +49,26 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 
+export function focusBrowserNodeElement(id: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const element = document.getElementById(`file-node-${id}`);
+  if (!element) return false;
+  element.focus({ preventScroll: true });
+  return true;
+}
+
 export function NodesBrowser(props: NodesBrowserProps) {
-  const { nodes, selected, mode, activeId, total, renderMenu, thumbnail, onClearSelection, onColumnsChange } = props;
+  const { nodes, selected, mode, activeId, focusNonce = 0, total, renderMenu, thumbnail, onClearSelection, onColumnsChange } = props;
   const scroll = useRef<HTMLDivElement>(null);
+  const pendingFocusIdRef = useRef<string | null>(null);
+  const lastFocusNonceRef = useRef<number>(focusNonce);
   const [columns, setColumns] = useState(2);
   const grid = mode === 'grid';
+  const rovingTabStopId = resolveRovingTabStopId(nodes, activeId);
+
   useEffect(() => {
     const element = scroll.current;
-    if (!grid || !element) return;
+    if (!grid || !element || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry) {
         const next = Math.max(2, Math.min(6, Math.floor(entry.contentRect.width / 148)));
@@ -59,12 +83,16 @@ export function NodesBrowser(props: NodesBrowserProps) {
   const virtualizer = useVirtualizer({
     count: grid ? Math.ceil(nodes.length / columns) : nodes.length,
     getScrollElement: () => scroll.current,
-    estimateSize: () => grid ? 138 : 48,
+    estimateSize: () => (grid ? 138 : 44),
+    initialRect: { width: 960, height: 480 },
     overscan: grid ? 3 : 8,
     useFlushSync: false,
   });
 
   useEffect(() => {
+    if (pendingFocusIdRef.current && pendingFocusIdRef.current !== activeId) {
+      pendingFocusIdRef.current = null;
+    }
     const viewport = scroll.current;
     if (!activeId || !viewport) return;
     const active = document.getElementById(`file-node-${activeId}`);
@@ -77,21 +105,49 @@ export function NodesBrowser(props: NodesBrowserProps) {
     if (index >= 0) virtualizer.scrollToIndex(grid ? Math.floor(index / columns) : index, { align: 'auto' });
   }, [activeId, columns, grid, nodes, virtualizer]);
 
-  const interaction = (node: FileNode) => ({
-    id: `file-node-${node.id}`,
-    'aria-selected': selected.includes(node.id),
-    tabIndex: 0,
-    draggable: node.capabilities.includes('move'),
-    onClick: (event: MouseEvent) => {
-      event.stopPropagation();
-      props.onSelect(node, event);
-    },
-    onDoubleClick: () => props.onOpen(node),
-    onContextMenu: () => props.onContextSelect(node),
-    onDragStart: (event: DragEvent) => props.onDragStart(node, event),
-    onDragEnd: props.onDragEnd,
-    ...(node.capabilities.includes('createChild') ? props.dropHandlers(node) : {}),
+  useEffect(() => {
+    if (focusNonce === lastFocusNonceRef.current) return;
+    lastFocusNonceRef.current = focusNonce;
+    if (!activeId) return;
+
+    const index = nodes.findIndex((item) => item.id === activeId);
+    if (index >= 0) {
+      virtualizer.scrollToIndex(grid ? Math.floor(index / columns) : index, { align: 'auto' });
+    }
+    if (focusBrowserNodeElement(activeId)) {
+      pendingFocusIdRef.current = null;
+    } else {
+      pendingFocusIdRef.current = activeId;
+    }
+  }, [activeId, columns, focusNonce, grid, nodes, virtualizer]);
+
+  useEffect(() => {
+    const pendingId = pendingFocusIdRef.current;
+    if (!pendingId) return;
+    if (focusBrowserNodeElement(pendingId)) {
+      pendingFocusIdRef.current = null;
+    }
   });
+
+  const interaction = (node: FileNode) => {
+    const isRoving = node.id === rovingTabStopId;
+    return {
+      id: `file-node-${node.id}`,
+      'data-node-id': node.id,
+      'aria-selected': selected.includes(node.id),
+      tabIndex: isRoving ? 0 : -1,
+      draggable: node.capabilities.includes('move'),
+      onClick: (event: MouseEvent) => {
+        event.stopPropagation();
+        props.onSelect(node, event);
+      },
+      onDoubleClick: () => props.onOpen(node),
+      onContextMenu: () => props.onContextSelect(node),
+      onDragStart: (event: DragEvent) => props.onDragStart(node, event),
+      onDragEnd: props.onDragEnd,
+      ...(node.capabilities.includes('createChild') ? props.dropHandlers(node) : {}),
+    };
+  };
 
   const handleViewportClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!onClearSelection || selected.length === 0) return;
@@ -105,50 +161,75 @@ export function NodesBrowser(props: NodesBrowserProps) {
   const end = virtualRows.at(-1)?.end ?? 0;
 
   return (
-    <div
-      ref={scroll}
-      onClick={handleViewportClick}
-      className="min-h-0 flex-1 overflow-auto overscroll-contain"
-      data-testid="files-browser-viewport"
+    <ScrollArea
+      axis={grid ? 'vertical' : 'both'}
+      scrollHeader={grid ? undefined : '[data-slot=table] > thead'}
+      data-files-browser="true"
+      className="min-h-0 flex-1"
+      viewportProps={{
+        ref: scroll,
+        onClick: handleViewportClick,
+        className: 'overscroll-contain',
+        ...({ 'data-testid': 'files-browser-viewport' } as Record<string, string>),
+      }}
     >
       {grid ? (
-        <div role="listbox" aria-label="文件图标" aria-multiselectable="true"
-          className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        <div
+          role="listbox"
+          aria-label="文件图标"
+          aria-multiselectable="true"
+          className="relative"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
           {virtualRows.map((row) => (
-            <div key={row.key} data-index={row.index} ref={virtualizer.measureElement}
+            <div
+              key={row.key}
+              data-index={row.index}
+              ref={virtualizer.measureElement}
               className="absolute inset-x-0 top-0 grid gap-3 px-4 py-1.5"
-              style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, transform: `translateY(${row.start}px)` }}>
+              style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, transform: `translateY(${row.start}px)` }}
+            >
               {nodes.slice(row.index * columns, (row.index + 1) * columns).map((node) => {
                 const image = thumbnail?.(node);
                 return (
-                <ContextMenu key={node.id}>
-                  <ContextMenuTrigger asChild>
-                    <div {...interaction(node)} data-file-item="true" role="option" data-testid={`file-item-${node.name}`}
-                      className={cn('app-lift flex min-w-0 cursor-pointer select-none flex-col items-center rounded-xl border p-3 text-center',
-                        selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:border-input')}>
-                      {image ? <img src={image} alt="" className="mb-2 h-16 w-full rounded-md object-contain" />
-                        : <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />}
-                      <span className="w-full truncate text-control font-medium">{node.name}</span>
-                      {node.tags.length > 0 && (
-                        <span className="mt-1 inline-flex items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
-                          {node.tags.slice(0, 4).map((tag) => (
-                            <span
-                              key={tag.name}
-                              title={tag.name}
-                              style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }}
-                              className="size-2 rounded-full"
-                            />
-                          ))}
+                  <ContextMenu key={node.id}>
+                    <ContextMenuTrigger asChild>
+                      <div
+                        {...interaction(node)}
+                        data-file-item="true"
+                        role="option"
+                        data-testid={`file-item-${node.name}`}
+                        className={cn(
+                          'app-lift flex min-w-0 cursor-pointer select-none flex-col items-center rounded-xl border p-3 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:border-input'
+                        )}
+                      >
+                        {image ? (
+                          <img src={image} alt="" className="mb-2 h-16 w-full rounded-md object-contain" />
+                        ) : (
+                          <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />
+                        )}
+                        <span className="w-full truncate text-control font-medium">{node.name}</span>
+                        {node.tags.length > 0 && (
+                          <span className="mt-1 inline-flex items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
+                            {node.tags.slice(0, 4).map((tag) => (
+                              <span
+                                key={tag.name}
+                                title={tag.name}
+                                style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }}
+                                className="size-2 rounded-full"
+                              />
+                            ))}
+                          </span>
+                        )}
+                        <span className="mt-1 w-full truncate text-supporting text-muted-foreground">
+                          {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
+                          {!node.capabilities.includes('rename') && node.status === 'active' ? ' · 只读' : ''}
                         </span>
-                      )}
-                      <span className="mt-1 w-full truncate text-supporting text-muted-foreground">
-                        {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
-                        {!node.capabilities.includes('rename') && node.status === 'active' ? ' · 只读' : ''}
-                      </span>
-                    </div>
-                  </ContextMenuTrigger>
-                  {renderMenu(node)}
-                </ContextMenu>
+                      </div>
+                    </ContextMenuTrigger>
+                    {renderMenu(node)}
+                  </ContextMenu>
                 );
               })}
             </div>
@@ -166,15 +247,26 @@ export function NodesBrowser(props: NodesBrowserProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {!!virtualRows[0]?.start && <TableRow aria-hidden="true"><TableCell colSpan={5} className="border-0 p-0" style={{ height: virtualRows[0].start }} /></TableRow>}
+            {!!virtualRows[0]?.start && (
+              <TableRow aria-hidden="true">
+                <TableCell colSpan={5} className="border-0 p-0" style={{ height: virtualRows[0].start }} />
+              </TableRow>
+            )}
             {virtualRows.map((row) => {
               const node = nodes[row.index]!;
+              const actionTabIndex = node.id === rovingTabStopId ? 0 : -1;
               return (
                 <ContextMenu key={node.id}>
                   <ContextMenuTrigger asChild>
-                    <TableRow {...interaction(node)} data-file-item="true" data-index={row.index} ref={virtualizer.measureElement}
-                      data-testid={`file-row-${node.name}`} data-state={selected.includes(node.id) ? 'selected' : undefined}
-                      className="h-12 cursor-pointer select-none">
+                    <TableRow
+                      {...interaction(node)}
+                      data-file-item="true"
+                      data-index={row.index}
+                      ref={virtualizer.measureElement}
+                      data-testid={`file-row-${node.name}`}
+                      data-state={selected.includes(node.id) ? 'selected' : undefined}
+                      className="h-11 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
                       <TableCell className="max-w-0 truncate font-medium">
                         <div className="flex items-center gap-2">
                           <FileGlyph kind={node.kind} extension={node.extension} className="size-4 shrink-0" />
@@ -196,14 +288,14 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           {node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>}
                         </div>
                       </TableCell>
-                      <TableCell className="hidden font-mono text-supporting text-muted-foreground md:table-cell">
+                      <TableCell className="hidden font-mono text-supporting text-muted-foreground tabular md:table-cell">
                         {node.kind === 'folder' ? '—' : formatBytes(node.sizeBytes)}
                       </TableCell>
                       <TableCell className="hidden text-supporting text-muted-foreground lg:table-cell">
                         {node.kind === 'folder' ? '文件夹' : node.extension.toUpperCase() || '文件'}
                         {!node.capabilities.includes('rename') && node.status === 'active' && <ToneBadge tone="neutral" className="ms-1">只读</ToneBadge>}
                       </TableCell>
-                      <TableCell className="hidden text-supporting text-muted-foreground sm:table-cell">
+                      <TableCell className="hidden text-supporting text-muted-foreground tabular sm:table-cell">
                         {dateFormat.format(new Date(node.updatedAt))}
                       </TableCell>
                       <TableCell
@@ -212,24 +304,72 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         onDoubleClick={(event) => event.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-0.5">
-                          {node.capabilities.includes('preview') && <Button type="button" variant="ghost" size="icon-xs"
-                            aria-label={`快速预览 ${node.name}`}
-                            title="快速预览 (Space)" onClick={() => props.onPreview(node)}><Eye className="size-4" /></Button>}
-                          {node.capabilities.includes('favorite') && <Button type="button" variant="ghost" size="icon-xs"
-                            aria-label={node.isFavorite ? `取消收藏 ${node.name}` : `收藏 ${node.name}`}
-                            aria-pressed={node.isFavorite}
-                            title={node.isFavorite ? '取消收藏' : '收藏'} onClick={() => props.onFavorite(node)}>
-                            <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
-                          </Button>}
-                          {node.capabilities.includes('trash') && <Button type="button" variant="ghost" size="icon-xs"
-                            aria-label={`移至回收站 ${node.name}`}
-                            title="移至回收站" onClick={() => props.onTrash(node)}><Trash2 className="size-4" /></Button>}
-                          {node.capabilities.includes('restore') && <Button type="button" variant="ghost" size="icon-xs"
-                            aria-label={`恢复 ${node.name}`}
-                            title="恢复" onClick={() => props.onRestore(node)}><RotateCcw className="size-4" /></Button>}
-                          {node.capabilities.includes('purge') && <Button type="button" variant="ghost" size="icon-xs"
-                            aria-label={`彻底删除 ${node.name}`}
-                            title="彻底删除" onClick={() => props.onPurge(node)}><Trash2 className="size-4 text-danger" /></Button>}
+                          {node.capabilities.includes('preview') && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              tabIndex={actionTabIndex}
+                              aria-label={`快速预览 ${node.name}`}
+                              title="快速预览 (Space)"
+                              onClick={() => props.onPreview(node)}
+                            >
+                              <Eye className="size-4" />
+                            </Button>
+                          )}
+                          {node.capabilities.includes('favorite') && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              tabIndex={actionTabIndex}
+                              aria-label={node.isFavorite ? `取消收藏 ${node.name}` : `收藏 ${node.name}`}
+                              aria-pressed={node.isFavorite}
+                              title={node.isFavorite ? '取消收藏' : '收藏'}
+                              onClick={() => props.onFavorite(node)}
+                            >
+                              <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
+                            </Button>
+                          )}
+                          {node.capabilities.includes('trash') && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              tabIndex={actionTabIndex}
+                              aria-label={`移至回收站 ${node.name}`}
+                              title="移至回收站"
+                              onClick={() => props.onTrash(node)}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          )}
+                          {node.capabilities.includes('restore') && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              tabIndex={actionTabIndex}
+                              aria-label={`恢复 ${node.name}`}
+                              title="恢复"
+                              onClick={() => props.onRestore(node)}
+                            >
+                              <RotateCcw className="size-4" />
+                            </Button>
+                          )}
+                          {node.capabilities.includes('purge') && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              tabIndex={actionTabIndex}
+                              aria-label={`彻底删除 ${node.name}`}
+                              title="彻底删除"
+                              onClick={() => props.onPurge(node)}
+                            >
+                              <Trash2 className="size-4 text-danger" />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -238,11 +378,14 @@ export function NodesBrowser(props: NodesBrowserProps) {
                 </ContextMenu>
               );
             })}
-            {end < virtualizer.getTotalSize() && <TableRow aria-hidden="true"><TableCell colSpan={5}
-              className="border-0 p-0" style={{ height: virtualizer.getTotalSize() - end }} /></TableRow>}
+            {end < virtualizer.getTotalSize() && (
+              <TableRow aria-hidden="true">
+                <TableCell colSpan={5} className="border-0 p-0" style={{ height: virtualizer.getTotalSize() - end }} />
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       )}
-    </div>
+    </ScrollArea>
   );
 }

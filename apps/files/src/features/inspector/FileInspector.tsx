@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
-import { Button, Input, ScrollArea } from '@swhi/system-ui';
+import { Button, Input, ScrollArea, Skeleton } from '@swhi/system-ui';
 import { SelectControl, ToneBadge } from '@swhi/system-ui/patterns/patterns';
 import { Download, Eye, Upload, X } from '@swhi/system-ui/icons';
 import { fetchFileVersions, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
@@ -77,7 +77,12 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
   };
 
   return (
-    <aside aria-label="文件属性" className="max-h-80 w-full shrink-0 overflow-y-auto border-t border-border bg-card p-4 text-control lg:max-h-none lg:w-72 lg:border-s lg:border-t-0">
+    <ScrollArea
+      as="aside"
+      aria-label="文件属性"
+      className="max-h-80 w-full shrink-0 border-t border-border bg-card text-control lg:max-h-none lg:w-72 lg:border-s lg:border-t-0"
+      contentClassName="p-4"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <FileGlyph kind={node.kind} extension={node.extension} className="size-7 shrink-0" />
@@ -108,8 +113,12 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
         </div>
       </dl>
 
-      {node.capabilities.includes('preview') && <Button type="button" variant="outline" size="sm" className="mt-3"
-        onClick={onPreview}><Eye className="size-4" />快速预览</Button>}
+      {node.capabilities.includes('preview') && (
+        <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onPreview}>
+          <Eye className="size-4" />
+          快速预览
+        </Button>
+      )}
 
       {(canTag || node.tags.length > 0) && (
         <section className="mt-4 space-y-2 border-t border-border pt-3">
@@ -134,40 +143,59 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
               </li>
             ))}
           </ul>
-          {canTag && <form onSubmit={addTag} className="space-y-2">
-            <Input aria-label="新标签" placeholder="输入标签名称" maxLength={40} value={newTag} onChange={(event) => setNewTag(event.target.value)} />
-            <div className="flex items-center gap-2">
-              <SelectControl
-                label="标签颜色"
-                size="compact"
-                className="min-w-0 flex-1"
-                value={color}
-                onChange={(value) => setColor(value as FileTag['color'])}
-                options={Object.entries(TAG_COLORS).map(([id, definition]) => ({ value: id, label: definition.label }))}
-              />
-              <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>添加</Button>
-            </div>
-          </form>}
+          {canTag && (
+            <form onSubmit={addTag} className="space-y-2">
+              <Input aria-label="新标签" placeholder="输入标签名称" maxLength={40} value={newTag} onChange={(event) => setNewTag(event.target.value)} />
+              <div className="flex items-center gap-2">
+                <SelectControl
+                  label="标签颜色"
+                  size="compact"
+                  className="min-w-0 flex-1"
+                  value={color}
+                  onChange={(value) => setColor(value as FileTag['color'])}
+                  options={Object.entries(TAG_COLORS).map(([id, definition]) => ({ value: id, label: definition.label }))}
+                />
+                <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>添加</Button>
+              </div>
+            </form>
+          )}
         </section>
       )}
 
       {canVersion && (
         <section className="mt-4 space-y-2 border-t border-border pt-3">
           <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="ghost" size="sm" aria-expanded={versionsOpen}
-              onClick={() => setVersionsOpen((open) => !open)}>历史版本</Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={versionsOpen}
+              onClick={() => setVersionsOpen((open) => !open)}
+            >
+              历史版本
+            </Button>
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => versionPicker.current?.click()}>
               <Upload className="size-3" />新版本
             </Button>
           </div>
-          <input type="file" className="hidden" ref={versionPicker} onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) onVersionUpload(file);
-            event.target.value = '';
-          }} />
+          <input
+            type="file"
+            className="hidden"
+            ref={versionPicker}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) onVersionUpload(file);
+              event.target.value = '';
+            }}
+          />
           {versionsOpen && (
             versionsLoading ? (
-              <p role="status" className="text-caption text-muted-foreground">正在加载历史版本…</p>
+              <div role="status" aria-busy="true" aria-label="正在加载历史版本" className="space-y-2 py-1">
+                <span className="sr-only">正在加载历史版本</span>
+                <Skeleton className="h-3.5 w-32 rounded" />
+                <Skeleton className="h-3 w-40 rounded" />
+                <Skeleton className="h-3.5 w-28 rounded" />
+              </div>
             ) : versions.length === 0 ? (
               <p className="text-caption text-muted-foreground">暂无历史版本记录</p>
             ) : (
@@ -181,8 +209,17 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
                         <Button type="button" variant="ghost" size="sm" onClick={() => onVersionDownload(revision.version)}>
                           <Download className="size-3" />下载
                         </Button>
-                        {revision.version !== node.version && <Button type="button" variant="ghost" size="sm" disabled={busy}
-                          onClick={() => void commit(() => restoreFileVersion(node.id, revision.version))}>恢复为新版本</Button>}
+                        {revision.version !== node.version && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void commit(() => restoreFileVersion(node.id, revision.version))}
+                          >
+                            恢复为新版本
+                          </Button>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -201,6 +238,6 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           {node.etag && <div><dt>ETag</dt><dd className="break-all font-mono">{node.etag}</dd></div>}
         </dl>
       </details>
-    </aside>
+    </ScrollArea>
   );
 }
