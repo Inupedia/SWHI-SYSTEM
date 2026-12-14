@@ -1,13 +1,16 @@
 import * as React from 'react';
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  defaultDropAnimationSideEffects,
   useSensor,
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  type DropAnimation,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import {
@@ -20,8 +23,24 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { cn } from '../lib/cn';
+import { useEffectiveReduceMotion } from '../provider';
 
 export type SortableOrientation = 'horizontal' | 'vertical' | 'grid';
+
+const SortableOverlayContext = React.createContext<boolean>(false);
+
+const DEFAULT_DROP_ANIMATION: DropAnimation = {
+  duration: 210,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  sideEffects: defaultDropAnimationSideEffects({
+    styles: {
+      active: {
+        opacity: '0.4',
+      },
+    },
+  }),
+};
 
 export interface SortableListProps {
   items: UniqueIdentifier[];
@@ -31,6 +50,15 @@ export interface SortableListProps {
   onDragStart?: (activeId: string) => void;
   onDragCancel?: () => void;
   onReorder: (nextIds: string[], activeId: string, overId: string) => void;
+  /**
+   * Optional lifted drag overlay renderer powered by `@dnd-kit/core`'s `DragOverlay`.
+   * Renders with tactile lift (`scale: 1.035` + `shadow-float`) and smooth drop animation.
+   */
+  renderOverlay?: (activeId: string) => React.ReactNode;
+  /** Extra classes on the lifted DragOverlay container. */
+  overlayClassName?: string;
+  /** Optional reduced-motion override; disables drop animation when active. */
+  reduceMotion?: boolean;
   children: React.ReactNode;
 }
 
@@ -52,8 +80,15 @@ export function SortableList({
   onDragStart,
   onDragCancel,
   onReorder,
+  renderOverlay,
+  overlayClassName,
+  reduceMotion,
   children,
 }: SortableListProps) {
+  const [activeId, setActiveId] = React.useState<string | null>(null);
+  const reduced = useEffectiveReduceMotion(reduceMotion);
+  const hasOverlay = typeof renderOverlay === 'function';
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: activationDistance },
@@ -64,11 +99,14 @@ export function SortableList({
   );
 
   const handleDragStart = (event: DragStartEvent) => {
-    onDragStart?.(String(event.active.id));
+    const id = String(event.active.id);
+    setActiveId(id);
+    onDragStart?.(id);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
+    setActiveId(null);
     if (!over || active.id === over.id) {
       onDragCancel?.();
       return;
@@ -87,22 +125,44 @@ export function SortableList({
     onReorder(next, String(active.id), String(over.id));
   };
 
+  const handleDragCancel = () => {
+    setActiveId(null);
+    onDragCancel?.();
+  };
+
   return (
-    <DndContext
-      sensors={disabled ? undefined : sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => onDragCancel?.()}
-    >
-      <SortableContext
-        items={items}
-        strategy={STRATEGY_BY_ORIENTATION[orientation]}
-        disabled={disabled}
+    <SortableOverlayContext.Provider value={hasOverlay}>
+      <DndContext
+        sensors={disabled ? undefined : sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
       >
-        {children}
-      </SortableContext>
-    </DndContext>
+        <SortableContext
+          items={items}
+          strategy={STRATEGY_BY_ORIENTATION[orientation]}
+          disabled={disabled}
+        >
+          {children}
+        </SortableContext>
+        {hasOverlay ? (
+          <DragOverlay dropAnimation={reduced ? null : DEFAULT_DROP_ANIMATION}>
+            {activeId ? (
+              <div
+                data-slot="sortable-drag-overlay"
+                className={cn(
+                  'pointer-events-none origin-center scale-[1.035] shadow-float',
+                  overlayClassName
+                )}
+              >
+                {renderOverlay(activeId)}
+              </div>
+            ) : null}
+          </DragOverlay>
+        ) : null}
+      </DndContext>
+    </SortableOverlayContext.Provider>
   );
 }
 
@@ -121,6 +181,7 @@ export interface SortableItemProps {
 }
 
 export function SortableItem({ id, disabled = false, children }: SortableItemProps) {
+  const hasOverlay = React.useContext(SortableOverlayContext);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled,
@@ -130,7 +191,7 @@ export function SortableItem({ id, disabled = false, children }: SortableItemPro
     transform: CSS.Translate.toString(transform),
     transition,
     zIndex: isDragging ? 40 : undefined,
-    opacity: isDragging ? 0.88 : undefined,
+    opacity: isDragging ? (hasOverlay ? 0.35 : 0.88) : undefined,
   };
 
   return (

@@ -419,7 +419,7 @@ for (const appRoot of appRoots) {
 // UX 2.2 motion & control gates: the shell and shared primitives must animate explicit
 // properties only, and single-choice switches must be a real SegmentedControl (radiogroup),
 // never a Tabs list without tab panels.
-for (const motionRoot of ['apps/system/src', 'packages/system-ui/src/ui', 'packages/system-ui/src/primitives']) {
+for (const motionRoot of ['apps/system/src', 'packages/system-ui/src/ui', 'packages/system-ui/src/primitives', 'packages/system-ui/src/magicui']) {
   walk(path.join(root, motionRoot), (file, source) => {
     if (/\btransition-all\b/.test(source)) {
       failures.push(`${path.relative(root, file)} uses transition-all; list explicit transition properties`);
@@ -468,7 +468,20 @@ requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
 ]);
 requireIncludes('apps/system/src/windows/WindowFrame.tsx', ['swhi-window-body']);
 requireIncludes('apps/system/src/menubar/MenuBar.tsx', ['getWallpaperTopTone', 'data-menubar-tone']);
-requireIncludes('apps/system/src/launchpad/LaunchpadOverlay.tsx', ['justify-center', 'computeLaunchpadGridMaxWidth']);
+const launchpadOverlaySource = read('apps/system/src/launchpad/LaunchpadOverlay.tsx');
+requireIncludes('apps/system/src/launchpad/LaunchpadOverlay.tsx', [
+  'items-start',
+  'justify-center',
+  'content-start justify-items-center',
+  'gridTemplateColumns',
+  'computeLaunchpadGridMaxWidth',
+]);
+if (/ref=\{stageRef\}[\s\S]{0,220}\bitems-center\b/.test(launchpadOverlaySource)) {
+  failures.push('apps/system/src/launchpad/LaunchpadOverlay.tsx stageRef must anchor Row-1 at top (items-start), not items-center');
+}
+if (/data-testid=\{`launchpad-page-[\s\S]{0,420}\bmy-auto\b/.test(launchpadOverlaySource)) {
+  failures.push('apps/system/src/launchpad/LaunchpadOverlay.tsx launchpad-page wrapper must not use my-auto; keep Row-1 anchored beneath search bar');
+}
 requireIncludes('apps/system/src/control-center/ControlCenterPanel.tsx', ['swhi-glass-regular']);
 requireIncludes('apps/system/src/spotlight/SpotlightOverlay.tsx', ['swhi-glass-clear']);
 requireIncludes('apps/system/src/notifications/NotificationCenterPanel.tsx', ['swhi-glass-regular']);

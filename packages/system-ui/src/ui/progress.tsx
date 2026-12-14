@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import * as ProgressPrimitive from "@radix-ui/react-progress"
+import * as ProgressPrimitive from "@animate-ui/react/primitives/radix-ui/progress"
 
 import { cn } from "../lib/cn"
+import { motionTransitions } from "../motion/tokens"
 
 const Progress = React.forwardRef<
   React.ElementRef<typeof ProgressPrimitive.Root>,
@@ -16,6 +17,7 @@ const Progress = React.forwardRef<
       ref={ref}
       value={value}
       max={safeMax}
+      data-slot="progress"
       className={cn(
         "relative h-2 w-full overflow-hidden rounded-full bg-primary/20",
         className
@@ -23,7 +25,9 @@ const Progress = React.forwardRef<
       {...props}
     >
       <ProgressPrimitive.Indicator
-        className="h-full w-full flex-1 bg-primary transition-transform duration-300"
+        data-slot="progress-indicator"
+        transition={motionTransitions.reflow}
+        className="h-full w-full flex-1 bg-primary transition-transform duration-(--motion-collapse) ease-out-soft"
         style={{ transform: `translateX(-${100 - pct}%)` }}
       />
     </ProgressPrimitive.Root>

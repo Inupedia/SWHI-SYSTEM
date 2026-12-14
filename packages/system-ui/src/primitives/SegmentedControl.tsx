@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cva } from 'class-variance-authority';
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { cn } from '../lib/cn.js';
 import { motionTransitions } from '../motion/tokens.js';
 import { useControlSize, type ControlSize } from '../ui/control-size.js';
@@ -133,7 +133,7 @@ export function SegmentedControl<T extends string>({
             )}
           >
             {active && (
-              <motion.span
+              <m.span
                 aria-hidden="true"
                 layoutId={`segmented-pill-${indicatorId}`}
                 transition={motionTransitions.selection}

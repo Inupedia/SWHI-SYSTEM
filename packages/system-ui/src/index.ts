@@ -1,5 +1,23 @@
 export { cn } from './lib/cn';
-export { motionTransitions } from './lib/motion';
+export {
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_SPRINGS,
+  EASE_APPLE,
+  EASE_LAUNCHPAD,
+  EASE_GENIE,
+  EASE_DISMISS,
+  SPRING_PRESS,
+  SPRING_WINDOW,
+  SPRING_POPOVER,
+  SPRING_DRAWER,
+  SPRING_REFLOW,
+  SPRING_DOCK_MAGNIFY,
+  INSTANT_TRANSITION,
+  REDUCED_OPACITY_TRANSITION,
+  motionTransitions,
+  pickTransition,
+} from './lib/motion';
 export { notify, messageOf, type FeedbackOptions } from './lib/feedback';
 export {
   applySystemAppearance,
@@ -15,14 +33,20 @@ export {
   type SkinBackdropPalette,
   type SkinDefinition,
 } from './lib/skins';
-export { SystemUIProvider, type SystemUIProviderProps } from './provider';
+export {
+  SystemUIProvider,
+  useEffectiveReduceMotion,
+  type SystemUIProviderProps,
+} from './provider';
 export {
   AppShell,
+  AppShellCollapsibleSection,
   AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
   AuthStatusBadge,
   type AppShellAuthBadge,
+  type AppShellCollapsibleSectionProps,
   type AppShellNavGroupProps,
   type AppShellNavItemProps,
   type AppShellProps,
@@ -316,6 +340,30 @@ export {
   type SegmentedControlProps,
   type SegmentedOption,
 } from './primitives/SegmentedControl';
+export { StageTransition, type StageTransitionProps } from './primitives/StageTransition';
+export {
+  SideInspectorPanel,
+  type SideInspectorPanelProps,
+} from './primitives/SideInspectorPanel';
+export {
+  FloatingActionBar,
+  type FloatingActionBarProps,
+} from './primitives/FloatingActionBar';
+export { PreviewModal, type PreviewModalProps } from './primitives/PreviewModal';
+export { DropOverlay, type DropOverlayProps } from './primitives/DropOverlay';
+export {
+  AnimatedDisclosure,
+  type AnimatedDisclosureProps,
+} from './primitives/AnimatedDisclosure';
+export {
+  SortableList,
+  SortableItem,
+  arrayMove,
+  type SortableOrientation,
+  type SortableListProps,
+  type SortableItemProps,
+  type SortableItemRenderState,
+} from './dnd/index';
 export { GlassPanel, type GlassPanelProps } from './components/GlassPanel';
 export { BrandLogo, type BrandLogoProps } from './components/BrandLogo';
 export { AppIcon, type AppIconProps } from './components/AppIcon';

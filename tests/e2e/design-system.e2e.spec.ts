@@ -382,22 +382,46 @@ test.describe('Design system quality gates', () => {
     expect(windowMetrics.bodyBg).not.toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
     await page.getByTestId('window-close-example.sdk-test').click();
 
-    // 3. Launchpad centers few apps horizontally along the vertical axis
+    // 3. Launchpad centers outer grid canvas horizontally and anchors icons at Row 1 Col 1 in a fixed CSS Grid
     await page.getByTestId('dock-launchpad').click();
     await expect(page.getByTestId('launchpad-grid')).toBeVisible();
     await page.waitForTimeout(300);
     const alignment = await page.evaluate(() => {
       const grid = document.querySelector('[data-testid="launchpad-grid"]') as HTMLElement | null;
+      const searchInput = document.querySelector('[data-testid="launchpad-overlay"] input') as HTMLElement | null;
       const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-launchpad-tile-index]'));
-      if (!grid || tiles.length === 0) return null;
-      const minLeft = Math.min(...tiles.map((t) => t.getBoundingClientRect().left));
-      const maxRight = Math.max(...tiles.map((t) => t.getBoundingClientRect().right));
-      const centerOfTiles = (minLeft + maxRight) / 2;
-      const centerOfViewport = window.innerWidth / 2;
-      return { diff: Math.abs(centerOfTiles - centerOfViewport), count: tiles.length };
+      if (!grid || !searchInput || tiles.length === 0) return null;
+      const gridRect = grid.getBoundingClientRect();
+      const searchRect = searchInput.getBoundingClientRect();
+      const gridCenter = gridRect.left + gridRect.width / 2;
+      const viewportCenter = window.innerWidth / 2;
+      const cols = Number(grid.dataset.cols || '0');
+      const tileRects = tiles.map((t) => t.getBoundingClientRect());
+      let maxColDrift = 0;
+      if (cols > 0) {
+        for (let i = cols; i < tileRects.length; i += 1) {
+          const drift = Math.abs(tileRects[i]!.left - tileRects[i % cols]!.left);
+          if (drift > maxColDrift) maxColDrift = drift;
+        }
+      }
+      return {
+        display: getComputedStyle(grid).display,
+        centerDiff: Math.abs(gridCenter - viewportCenter),
+        gridTop: gridRect.top,
+        searchBottom: searchRect.bottom,
+        firstTileTop: tileRects[0]!.top,
+        viewportHeight: window.innerHeight,
+        maxColDrift,
+        count: tiles.length,
+      };
     });
     expect(alignment).not.toBeNull();
-    expect(alignment!.diff).toBeLessThanOrEqual(16);
+    expect(alignment!.display).toBe('grid');
+    expect(alignment!.centerDiff).toBeLessThanOrEqual(16);
+    expect(alignment!.gridTop).toBeGreaterThanOrEqual(alignment!.searchBottom);
+    expect(alignment!.firstTileTop - alignment!.gridTop).toBeLessThanOrEqual(16);
+    expect(alignment!.gridTop).toBeLessThan(alignment!.viewportHeight * 0.45);
+    expect(alignment!.maxColDrift).toBeLessThanOrEqual(2);
     await page.keyboard.press('Escape');
   });
 

@@ -14,7 +14,7 @@ export function Sidebar({
       data-slot="sidebar"
       data-state={collapsed ? 'collapsed' : 'expanded'}
       className={cn(
-        'macos-sidebar-glass hidden w-60 shrink-0 flex-col overflow-hidden border-r border-sidebar-border transition-[width] duration-(--motion-feedback) ease-out-soft motion-reduce:transition-none data-[state=collapsed]:w-16 lg:flex',
+        'macos-sidebar-glass hidden w-60 shrink-0 flex-col overflow-hidden border-r border-sidebar-border transition-[width] duration-(--motion-collapse) ease-out-soft motion-reduce:transition-none data-[state=collapsed]:w-16 lg:flex',
         className,
       )}
     />

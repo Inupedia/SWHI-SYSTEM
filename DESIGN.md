@@ -62,7 +62,7 @@ shared_package: "@swhi/system-ui"
   - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="sm">`（`36px`）。
   - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供结构化细描边主容器（`rounded-2xl border border-border/85 bg-card shadow-soft overflow-hidden`）；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
   - `<PageToolbar variant="attached" | "standalone" density="toolbar" | "comfortable" | "compact" start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarSeparator>`）：默认 `density="toolbar"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `sm`（`36px`），零手写高度覆写。
-- **启动台（Launchpad）**：固定单元宽 `140px`、自适应 `3–6` 列、网格最大宽度 `960px` 且整网格与最后一行均水平居中，与搜索栏共享同一垂直中轴。
+- **启动台（Launchpad）**：外层网格画布最大宽度 `960px` 水平居中（与搜索栏共享同一垂直中轴），内部采用固定单元宽 `140px`、自适应 `3–6` 列 CSS Grid，严格从搜索栏正下方第 1 行第 1 列（左上锚点，`items-start` + `content-start`）起排；末行未满时严格对齐上方列轨道，保障键盘导航与拖拽槽位稳定（仅空状态容器居中展示）。
 - **按应用类型选择页面模板**（共享同一 `<AppShell>` + `<AppPage>` + `<PageHeader>` + `<PageToolbar>` + `<ContentSurface>` 骨架）：
   - **管理系统**（如生产项目管理）：`Sidebar + Docked Header + AppPage + PageHeader + ContentSurface(card) + PageToolbar(attached)`
   - **文件系统**（如文件资源）：`Sidebar + Docked Header + AppPage(viewport) + PageHeader + ContentSurface(card/split) + PageToolbar(attached)`

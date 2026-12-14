@@ -388,10 +388,10 @@ export const LaunchpadOverlay: React.FC = () => {
               />
             </motion.div>
 
-            {/* Paginated centered adaptive app grid stage (uniform vertical axis with search bar) */}
+            {/* Paginated Row-1 Col-1 CSS Grid stage inside horizontally centered canvas */}
             <div
               ref={stageRef}
-              className="relative mx-auto mt-6 flex min-h-0 w-full max-w-[1080px] flex-1 items-center justify-center overflow-hidden px-6 sm:px-14"
+              className="relative mx-auto mt-6 flex min-h-0 w-full max-w-[1080px] flex-1 items-start justify-center overflow-hidden px-6 pt-6 sm:px-14 sm:pt-8"
               onClick={handleBackgroundClick}
             >
               {totalPages > 1 && safePage > 0 && (
@@ -471,7 +471,7 @@ export const LaunchpadOverlay: React.FC = () => {
                       animate={{ opacity: 1, x: 0 }}
                       exit={reduceMotion ? undefined : { opacity: 0, x: pageDirection * -56 }}
                       transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
-                      className="my-auto flex w-full justify-center pb-6"
+                      className="flex w-full justify-center pb-6"
                     >
                       <SortableList
                         items={pageIds}
@@ -483,8 +483,11 @@ export const LaunchpadOverlay: React.FC = () => {
                           data-testid="launchpad-grid"
                           data-cols={grid.cols}
                           data-rows={grid.rows}
-                          className="mx-auto flex w-full flex-wrap justify-center gap-x-6 gap-y-7"
-                          style={{ maxWidth: computeLaunchpadGridMaxWidth(grid.cols) }}
+                          className="mx-auto grid w-full content-start justify-items-center gap-x-6 gap-y-7"
+                          style={{
+                            maxWidth: computeLaunchpadGridMaxWidth(grid.cols),
+                            gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
+                          }}
                         >
                           {pageItems.map((entry, idx) => (
                             <SortableItem
@@ -495,8 +498,8 @@ export const LaunchpadOverlay: React.FC = () => {
                               {({ setNodeRef, attributes, listeners, style, isDragging }) => (
                                 <div
                                   ref={setNodeRef}
-                                  style={{ ...style, width: LAUNCHPAD_TILE_WIDTH }}
-                                  className="shrink-0"
+                                  style={{ ...style, maxWidth: LAUNCHPAD_TILE_WIDTH }}
+                                  className="w-full"
                                   data-launchpad-dragging={isDragging ? 'true' : undefined}
                                   {...(sortable ? attributes : {})}
                                   {...(sortable ? listeners : {})}
