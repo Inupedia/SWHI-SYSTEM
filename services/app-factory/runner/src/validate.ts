@@ -247,6 +247,43 @@ async function sharedUiCompliance(
   }
 
   const nativeControls = new Set(['button', 'input', 'select', 'textarea', 'dialog', 'progress', 'table']);
+  const controlledUiComponents = new Set([
+    'Button',
+    'IconButton',
+    'Input',
+    'InputGroup',
+    'SearchInput',
+    'SelectTrigger',
+    'SelectControl',
+    'SegmentedControl',
+    'TabsList',
+    'DatePicker',
+    'SplitButton',
+  ]);
+  const forbiddenSearchComponents = new Set(['SearchField', 'GlassSearchField']);
+  const manualControlHeightRe = /(?<![a-zA-Z0-9-])(?:h-(?:6|7|8|9|10|11|12|\[\d+px\])|size-(?:7|8|9|10))\b/;
+  const canvasWrapperBgRe = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|background|surface|muted)\b/;
+  const mainCanvasBgRe = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|surface|muted)\b/;
+
+  const collectClassNameText = (node: ts.Node): string[] => {
+    const chunks: string[] = [];
+    const walkClassNode = (current: ts.Node) => {
+      if (ts.isStringLiteralLike(current) || ts.isNoSubstitutionTemplateLiteral(current)) {
+        chunks.push(current.text);
+      } else if (ts.isTemplateExpression(current)) {
+        chunks.push(current.head.text);
+        for (const span of current.templateSpans) {
+          walkClassNode(span.expression);
+          chunks.push(span.literal.text);
+        }
+        return;
+      }
+      ts.forEachChild(current, walkClassNode);
+    };
+    walkClassNode(node);
+    return chunks;
+  };
+
   let usesPublicComponent = false;
   let hardcodedUiColorFound = false;
   for (const [sourcePath, source] of sources) {
@@ -256,6 +293,8 @@ async function sharedUiCompliance(
       hardcodedUiColorFound = true;
     }
     const importedComponents = new Set<string>();
+    const localToPublic = new Map<string, string>();
+    const reportedForbiddenSearch = new Set<string>();
     for (const declaration of ast.statements) {
       if (!ts.isImportDeclaration(declaration) || !ts.isStringLiteral(declaration.moduleSpecifier)) continue;
       const moduleName = declaration.moduleSpecifier.text;
@@ -271,12 +310,24 @@ async function sharedUiCompliance(
       for (const element of clause.namedBindings.elements) {
         if (element.isTypeOnly) continue;
         const publicName = (element.propertyName ?? element.name).text;
+        localToPublic.set(element.name.text, publicName);
+        if (forbiddenSearchComponents.has(publicName)) {
+          if (!reportedForbiddenSearch.has(publicName)) {
+            reportedForbiddenSearch.add(publicName);
+            issues.push(
+              `${sourcePath} 禁止使用 ${publicName}；业务应用搜索控件请统一使用 @swhi/system-ui 的 SearchInput`
+            );
+          }
+          continue;
+        }
         if (exported.has(publicName)) importedComponents.add(element.name.text);
         else issues.push(sourcePath + ' 引入了 system-ui 未公开导出的 ' + publicName);
       }
     }
 
     const reportedControls = new Set<string>();
+    const reportedHeightOverrides = new Set<string>();
+    const reportedCanvasOverrides = new Set<string>();
     const checkNative = (name: string) => {
       if (!nativeControls.has(name) || reportedControls.has(name)) return;
       reportedControls.add(name);
@@ -284,8 +335,50 @@ async function sharedUiCompliance(
     };
     const visit = (node: ts.Node) => {
       if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
-        checkNative(node.tagName.text);
-        if (importedComponents.has(node.tagName.text)) usesPublicComponent = true;
+        const tagName = node.tagName.text;
+        const canonical = localToPublic.get(tagName) ?? tagName;
+        checkNative(tagName);
+        if (forbiddenSearchComponents.has(canonical) && !reportedForbiddenSearch.has(canonical)) {
+          reportedForbiddenSearch.add(canonical);
+          issues.push(
+            `${sourcePath} 禁止使用 ${canonical}；业务应用搜索控件请统一使用 @swhi/system-ui 的 SearchInput`
+          );
+        }
+        if (importedComponents.has(tagName)) usesPublicComponent = true;
+
+        const classNameChunks: string[] = [];
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === 'className' && prop.initializer) {
+            classNameChunks.push(...collectClassNameText(prop.initializer));
+          }
+        }
+        const classNameText = classNameChunks.join(' ');
+        if (
+          controlledUiComponents.has(canonical) &&
+          manualControlHeightRe.test(classNameText) &&
+          !reportedHeightOverrides.has(canonical)
+        ) {
+          reportedHeightOverrides.add(canonical);
+          issues.push(
+            `${sourcePath} 在 <${canonical}> 上手写了 h-6..12/h-[Npx]/size-7..10 高度覆盖；控件高度由 ControlSizeContext 或 size 属性统一管理`
+          );
+        }
+        if (
+          (canonical === 'AppPage' || canonical === 'WorkspaceTransition') &&
+          canvasWrapperBgRe.test(classNameText) &&
+          !reportedCanvasOverrides.has(canonical)
+        ) {
+          reportedCanvasOverrides.add(canonical);
+          issues.push(
+            `${sourcePath} 在 <${canonical}> 上手写了页面级画布 bg-* 覆盖；请交给 AppPage 与 theme.css 统一渲染画布`
+          );
+        }
+        if (tagName === 'main' && mainCanvasBgRe.test(classNameText) && !reportedCanvasOverrides.has('main')) {
+          reportedCanvasOverrides.add('main');
+          issues.push(
+            `${sourcePath} 在 <main> 上手写了页面级画布 bg-* 覆盖；请交给 AppPage 与 theme.css 统一渲染画布`
+          );
+        }
       }
       if (ts.isCallExpression(node) && node.arguments[0]) {
         const callee = node.expression;
@@ -314,13 +407,18 @@ async function sharedUiCompliance(
   if (/TabsTrigger/.test(appSources) && !/TabsContent/.test(appSources)) {
     issues.push('Tabs 使用了 TabsTrigger 但没有 TabsContent 面板；筛选切换应使用 SegmentedControl 或补齐 TabsContent');
   }
-  if (!/\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b/.test(appSources)) {
+  if (!/(?:\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b|<PageHeader\b)/.test(appSources)) {
     issues.push('App 未使用 DESIGN.md 定义的语义字阶');
   }
   if (!/@import\s+["']@swhi\/system-ui\/theme\.css["']\s*;/.test(css)) {
     issues.push('src/index.css 未引入共享 system-ui theme.css');
   }
   const allStyles = styles.map(([, content]) => content).join('\n');
+  const stylesWithoutComments = allStyles.replace(/\/\*[\s\S]*?\*\//g, '');
+  const bodyCssBlocks = stylesWithoutComments.match(/(?:^|[},])\s*[^{}]*\bbody\b[^{]*\{[^}]*\}/gm) ?? [];
+  if (bodyCssBlocks.some((block) => /\bbackground(?:-color)?\s*:/i.test(block))) {
+    issues.push('App 样式覆盖了 body 页面画布背景；请直接继承 @swhi/system-ui/theme.css 的统一画布 token');
+  }
   if (CSS_COLOR_LITERAL_RE.test(allStyles) || hardcodedUiColorFound) {
     issues.push('App 源码含硬编码颜色（CSS 或 JSX UI 样式中），请使用 DESIGN.md 规定的语义 token；Canvas 2D / SVG 画面调色板请放在独立 .ts 渲染模块中');
   }
@@ -334,7 +432,7 @@ async function sharedUiCompliance(
   if (/(?:^|[,{\s])--(?:swhi-[\w-]+|background|foreground|primary|primary-foreground|accent|accent-foreground|border|ring)\s*:/m.test(allStyles)) {
     issues.push('App 样式重定义了平台全局主题 token');
   }
-  if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
+  if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card)|<(?:AppPage|PageHeader|PageToolbar|ContentSurface)\b)/i.test(`${appSources}\n${css}`)) {
     issues.push('App 未引用 DESIGN.md/system-ui 语义色或表面 token');
   }
   return issues;

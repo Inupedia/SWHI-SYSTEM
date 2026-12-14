@@ -462,6 +462,19 @@ export const App: React.FC = () => {
 
   const enterpriseSpaces = locations.filter((l) => l.category !== 'location');
   const externalLocations = locations.filter((l) => l.category === 'location');
+  const sortOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [];
+    if (defaultSortLabel) opts.push({ value: 'view-default', label: defaultSortLabel });
+    if (section.kind === 'smart' && section.view === 'search') {
+      opts.push({ value: 'relevance', label: '相关性' });
+    }
+    opts.push(
+      { value: 'name', label: '按名称' },
+      { value: 'updated', label: '按更新时间' },
+      { value: 'size', label: '按大小' }
+    );
+    return opts;
+  }, [defaultSortLabel, section]);
 
   if (authState === 'connecting') {
     return (
@@ -501,19 +514,6 @@ export const App: React.FC = () => {
 
   const currentCount = section.kind === 'local' ? localVisibleEntries.length : total;
   const showInspector = Boolean(selectedNode && (viewMode === 'split' || inspectorOpen));
-  const sortOptions = useMemo(() => {
-    const opts: { value: string; label: string }[] = [];
-    if (defaultSortLabel) opts.push({ value: 'view-default', label: defaultSortLabel });
-    if (section.kind === 'smart' && section.view === 'search') {
-      opts.push({ value: 'relevance', label: '相关性' });
-    }
-    opts.push(
-      { value: 'name', label: '按名称' },
-      { value: 'updated', label: '按更新时间' },
-      { value: 'size', label: '按大小' }
-    );
-    return opts;
-  }, [defaultSortLabel, section]);
 
   return (
     <>

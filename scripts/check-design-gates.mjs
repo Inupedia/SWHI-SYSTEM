@@ -483,13 +483,276 @@ requireIncludes('packages/system-theme/src/validation/validator.ts', [
   "'--swhi-shell-dock-shadow': 'shell'",
 ]);
 
+// Phase 4 hard SDK unification guardrails across all app source trees (excluding tests).
+const businessAppRoots = [
+  'apps/files/src',
+  'apps/app-factory/src',
+  'apps/production-management/src',
+];
+const allUnifiedAppRoots = [...businessAppRoots, 'apps/system/src'];
+
+const controlledUiTags = new Set([
+  'Button',
+  'IconButton',
+  'Input',
+  'InputGroup',
+  'SearchInput',
+  'SelectTrigger',
+  'SelectControl',
+  'SegmentedControl',
+  'TabsList',
+  'DatePicker',
+  'SplitButton',
+]);
+const rawControlTags = new Set(['select', 'input', 'button']);
+const canvasWrapperTags = new Set(['WorkspaceTransition', 'AppPage']);
+const manualControlHeightRe = /(?<![a-zA-Z0-9-])(?:h-(?:6|7|8|9|10|11|12|\[\d+px\])|size-(?:7|8|9|10))\b/;
+const canvasBgOverrideRe = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|background)\b/;
+
+for (const appRoot of allUnifiedAppRoots) {
+  const isSystemApp = appRoot === 'apps/system/src';
+  walkNonTestSources(path.join(root, appRoot), (file, source) => {
+    const rel = path.relative(root, file);
+    const cleaned = stripJsComments(source);
+
+    // 3. Ban deprecated SearchField everywhere & restrict GlassSearchField to apps/system/src only.
+    if (/\bSearchField\b/.test(cleaned)) {
+      failures.push(`${rel} references deprecated SearchField; use SearchInput (or GlassSearchField in apps/system/src)`);
+    }
+    if (!isSystemApp && /\bGlassSearchField\b/.test(cleaned)) {
+      failures.push(`${rel} uses GlassSearchField outside apps/system/src; business apps must use SearchInput`);
+    }
+
+    if (isSystemApp) return;
+
+    // 4. Ban deep @swhi/system-ui/patterns/* imports in business apps.
+    if (/['"]@swhi\/system-ui\/patterns\/[^'"]+['"]/.test(cleaned)) {
+      failures.push(`${rel} imports a deep @swhi/system-ui/patterns/* subpath; import from root @swhi/system-ui`);
+    }
+
+    // Scan JSX opening tags for rules 1, 2, and 5.
+    if (file.endsWith('.tsx')) {
+      for (const tag of findJsxOpeningTags(cleaned)) {
+        // 1. Ban raw form controls in business apps.
+        if (rawControlTags.has(tag.name)) {
+          if (tag.name === 'select') {
+            failures.push(`${rel}:${tag.line} uses raw <select>; use SelectControl or Select from @swhi/system-ui`);
+          } else if (tag.name === 'input') {
+            const isAllowedInput = /\btype\s*=\s*(?:["'](?:file|hidden)["']|\{\s*["'](?:file|hidden)["']\s*\})/.test(tag.attrs);
+            if (!isAllowedInput) {
+              failures.push(`${rel}:${tag.line} uses raw <input>; use Input or SearchInput from @swhi/system-ui (only type="file"|"hidden" permitted)`);
+            }
+          } else if (tag.name === 'button') {
+            const isMarkedCustom = /\bdata-ui-surface\s*=\s*(?:["']custom-trigger["']|\{\s*["']custom-trigger["']\s*\})/.test(tag.attrs);
+            if (!isMarkedCustom) {
+              failures.push(`${rel}:${tag.line} uses raw <button>; use Button/IconButton from @swhi/system-ui or mark data-ui-surface="custom-trigger"`);
+            }
+          }
+        }
+
+        // 2. Ban manual height overrides on @swhi/system-ui controls.
+        if (controlledUiTags.has(tag.name) && manualControlHeightRe.test(tag.attrs)) {
+          failures.push(`${rel}:${tag.line} overrides <${tag.name}> height with manual h-6..12/h-[Npx]/size-7..10; use ControlSizeContext or size prop`);
+        }
+
+        // 5a. Ban page-level canvas background overrides on route/workspace wrappers.
+        if (canvasWrapperTags.has(tag.name) && canvasBgOverrideRe.test(tag.attrs)) {
+          failures.push(`${rel}:${tag.line} overrides <${tag.name}> canvas background (bg-card/bg-white/bg-canvas/bg-background); let AppShell/AppPage own the canvas surface`);
+        }
+      }
+    }
+  });
+}
+
+// 5b. Ban body { background... } overrides in business app index.css.
+for (const cssRel of [
+  'apps/files/src/index.css',
+  'apps/app-factory/src/index.css',
+  'apps/production-management/src/index.css',
+]) {
+  const cssSource = read(cssRel).replace(/\/\*[\s\S]*?\*\//g, '');
+  const bodyBlocks = cssSource.match(/(?:^|[},])\s*[^{}]*\bbody\b[^{]*\{[^}]*\}/gm) || [];
+  for (const block of bodyBlocks) {
+    if (/\bbackground(?:-color)?\s*:/i.test(block)) {
+      failures.push(`${cssRel} overrides body background; inherit unified canvas tokens from @swhi/system-ui/theme.css`);
+    }
+  }
+}
+
+// 6. Enforce standard SDK page skeleton (<AppPage>, <PageHeader>, <PageToolbar>) across all 3 business apps.
+for (const appRoot of businessAppRoots) {
+  let hasAppPage = false;
+  let hasPageHeader = false;
+  let hasPageToolbar = false;
+  walkNonTestSources(path.join(root, appRoot), (file, source) => {
+    if (!file.endsWith('.tsx')) return;
+    const cleaned = stripJsComments(source);
+    if (/<AppPage\b/.test(cleaned)) hasAppPage = true;
+    if (/<PageHeader\b/.test(cleaned)) hasPageHeader = true;
+    if (/<PageToolbar\b/.test(cleaned)) hasPageToolbar = true;
+  });
+  if (!hasAppPage) failures.push(`${appRoot} must mount route pages inside <AppPage>`);
+  if (!hasPageHeader) failures.push(`${appRoot} must render page headings via <PageHeader>`);
+  if (!hasPageToolbar) failures.push(`${appRoot} must render toolbar controls inside <PageToolbar>`);
+}
+
 if (failures.length > 0) {
   console.error('Design gates failed:');
   for (const failure of failures) console.error(`- ${failure}`);
   process.exit(1);
 }
 
-console.log('Design gates passed (tokens, domain components, shell contracts, files toolbar, plain-text rendering).');
+console.log('Design gates passed (tokens, domain components, shell contracts, unified SDK guardrails, plain-text rendering).');
+
+function stripJsComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
+
+function isTestFile(fullPath, entryName) {
+  if (/\.(?:test|spec)\.(?:ts|tsx)$/.test(entryName)) return true;
+  return /(?:^|[\\/])__tests__(?:[\\/]|$)/.test(fullPath);
+}
+
+function walkNonTestSources(directory, visit) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '__tests__') continue;
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      walkNonTestSources(fullPath, visit);
+      continue;
+    }
+    if (!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
+    if (isTestFile(fullPath, entry.name)) continue;
+    visit(fullPath, fs.readFileSync(fullPath, 'utf8'));
+  }
+}
+
+function findJsxOpeningTags(source) {
+  const tags = [];
+  const len = source.length;
+  let line = 1;
+  let i = 0;
+
+  while (i < len) {
+    const ch = source[i];
+    if (ch === '\n') {
+      line += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      i += 1;
+      while (i < len) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '\n') line += 1;
+        if (source[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '<') {
+      const prev = i > 0 ? source[i - 1] : '';
+      // Avoid matching TypeScript generic arguments like Foo<Button> or comparisons a<b.
+      const isGenericOrComparison = /[A-Za-z0-9_$)\]]/.test(prev);
+      const match = !isGenericOrComparison
+        ? source.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)(?=[\s/>])/)
+        : null;
+      if (match) {
+        const name = match[1];
+        const tagLine = line;
+        const attrsStart = i + 1 + name.length;
+        let j = attrsStart;
+        let braceDepth = 0;
+        let inQuote = null;
+        let closed = false;
+        while (j < len) {
+          const c = source[j];
+          if (inQuote) {
+            if (c === '\\') {
+              j += 2;
+              continue;
+            }
+            if (c === inQuote) inQuote = null;
+            j += 1;
+            continue;
+          }
+          if (c === "'" || c === '"' || c === '`') {
+            inQuote = c;
+            j += 1;
+            continue;
+          }
+          if (c === '{') {
+            braceDepth += 1;
+            j += 1;
+            continue;
+          }
+          if (c === '}') {
+            if (braceDepth > 0) braceDepth -= 1;
+            j += 1;
+            continue;
+          }
+          if (braceDepth === 0 && c === '>') {
+            const rawAttrs = source.slice(attrsStart, j).replace(/\/$/, '');
+            // Only keep attributes that do not themselves contain nested JSX tags,
+            // while advancing `i` to `attrsStart` so nested JSX inside props (e.g. actions={<Button />}) is also scanned.
+            const ownAttrs = stripNestedJsxProps(rawAttrs);
+            tags.push({ name, attrs: ownAttrs, line: tagLine });
+            i = attrsStart;
+            closed = true;
+            break;
+          }
+          j += 1;
+        }
+        if (closed) continue;
+      }
+    }
+    i += 1;
+  }
+  return tags;
+}
+
+function stripNestedJsxProps(attrs) {
+  // Replace `{ ... }` attribute values that contain JSX `<Tag` with `{}` so nested children
+  // inside props like `actions={<Button className="bg-card" />}` are checked on the child, not the parent.
+  let out = '';
+  let i = 0;
+  while (i < attrs.length) {
+    if (attrs[i] === '{') {
+      let depth = 1;
+      let j = i + 1;
+      let q = null;
+      while (j < attrs.length && depth > 0) {
+        const c = attrs[j];
+        if (q) {
+          if (c === '\\') { j += 2; continue; }
+          if (c === q) q = null;
+          j += 1;
+          continue;
+        }
+        if (c === "'" || c === '"' || c === '`') { q = c; j += 1; continue; }
+        if (c === '{') depth += 1;
+        else if (c === '}') depth -= 1;
+        j += 1;
+      }
+      const expr = attrs.slice(i, j);
+      out += /<[A-Za-z]/.test(expr) ? '{}' : expr;
+      i = j;
+      continue;
+    }
+    out += attrs[i];
+    i += 1;
+  }
+  return out;
+}
 
 function walk(directory, visit) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {

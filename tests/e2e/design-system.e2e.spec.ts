@@ -402,3 +402,338 @@ test.describe('Design system quality gates', () => {
   });
 
 });
+
+interface ControlMeasurement {
+  slot: string;
+  label: string;
+  height: number;
+}
+
+interface ToolbarReport {
+  ariaLabel: string;
+  controls: ControlMeasurement[];
+  minHeight: number;
+  maxHeight: number;
+  spread: number;
+}
+
+interface UnifiedGeometryReport {
+  rootFontSizePx: number;
+  toolbars: ToolbarReport[];
+  headerActions: ControlMeasurement[];
+  canvasRgb: [number, number, number];
+  sidebarTokenRgb: [number, number, number];
+  sidebarCompositedRgb: [number, number, number];
+  headerMode: string | null;
+  headerHeight: number | null;
+  headerCompositedRgb: [number, number, number] | null;
+  searchInputs: Array<{
+    textContrast: number;
+    iconContrast: number;
+    placeholderContrast: number;
+  }>;
+}
+
+async function measureUnifiedGeometry(page: Page): Promise<UnifiedGeometryReport> {
+  return page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d')!;
+
+    function parseCssColor(color: string): [number, number, number, number] {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r ?? 0, g ?? 0, b ?? 0, (a ?? 0) / 255];
+    }
+
+    function resolveTokenRgb(varExpr: string): [number, number, number] {
+      const probe = document.createElement('span');
+      probe.style.position = 'fixed';
+      probe.style.visibility = 'hidden';
+      probe.style.backgroundColor = varExpr;
+      document.body.appendChild(probe);
+      const raw = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const [r, g, b] = parseCssColor(raw);
+      return [r, g, b];
+    }
+
+    function compositeOver(
+      fg: [number, number, number, number],
+      bg: [number, number, number]
+    ): [number, number, number] {
+      const a = fg[3];
+      return [
+        Math.round(fg[0] * a + bg[0] * (1 - a)),
+        Math.round(fg[1] * a + bg[1] * (1 - a)),
+        Math.round(fg[2] * a + bg[2] * (1 - a)),
+      ];
+    }
+
+    function relativeLuminance([r, g, b]: [number, number, number]): number {
+      const toLinear = (channel: number) => {
+        const s = channel / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    }
+
+    function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+      const l1 = relativeLuminance(a);
+      const l2 = relativeLuminance(b);
+      const lighter = Math.max(l1, l2);
+      const darker = Math.min(l1, l2);
+      return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+    }
+
+    function isVisible(el: HTMLElement): boolean {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    }
+
+    const rootFontSizePx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const stageEl = document.querySelector<HTMLElement>('main.macos-stage-surface') ?? document.body;
+    const stageRgba = parseCssColor(getComputedStyle(stageEl).backgroundColor);
+    const canvasRgb: [number, number, number] = [stageRgba[0], stageRgba[1], stageRgba[2]];
+
+    const sidebarTokenRgb = resolveTokenRgb('var(--sidebar)');
+    const sidebarEl = document.querySelector<HTMLElement>('aside.macos-sidebar-glass, aside[data-slot="sidebar"]');
+    const sidebarCompositedRgb = sidebarEl
+      ? compositeOver(parseCssColor(getComputedStyle(sidebarEl).backgroundColor), canvasRgb)
+      : sidebarTokenRgb;
+
+    const headerEl = document.querySelector<HTMLElement>('[data-slot="app-shell-header"]');
+    const headerMode = headerEl?.getAttribute('data-header-mode') ?? null;
+    const headerHeight = headerEl ? Number(headerEl.getBoundingClientRect().height.toFixed(2)) : null;
+    const headerCompositedRgb = headerEl
+      ? compositeOver(parseCssColor(getComputedStyle(headerEl).backgroundColor), canvasRgb)
+      : null;
+
+    const controlSelector = [
+      '[data-slot="input-group"]',
+      '[data-slot="select-trigger"]',
+      '[data-slot="segmented-control"]',
+      '[data-slot="split-button"]',
+      '[data-slot="button"]',
+      '[data-icon-button]',
+    ].join(', ');
+
+    const toolbars: ToolbarReport[] = [];
+    for (const toolbar of document.querySelectorAll<HTMLElement>('[data-slot="page-toolbar"]')) {
+      if (!isVisible(toolbar)) continue;
+      const seen = new Set<HTMLElement>();
+      const controls: ControlMeasurement[] = [];
+      for (const el of toolbar.querySelectorAll<HTMLElement>(controlSelector)) {
+        if (seen.has(el) || !isVisible(el)) continue;
+        // Skip internal buttons nested inside composite controls (SplitButton, InputGroup, SegmentedControl).
+        if (
+          el.getAttribute('data-slot') === 'button' &&
+          (el.closest('[data-slot="split-button"]') ||
+            el.closest('[data-slot="input-group"]') ||
+            el.closest('[data-slot="segmented-control"]'))
+        ) {
+          continue;
+        }
+        seen.add(el);
+        const rect = el.getBoundingClientRect();
+        controls.push({
+          slot: el.hasAttribute('data-icon-button')
+            ? 'icon-button'
+            : (el.getAttribute('data-slot') ?? el.tagName.toLowerCase()),
+          label: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 32),
+          height: Number(rect.height.toFixed(2)),
+        });
+      }
+      if (controls.length > 0) {
+        const heights = controls.map((c) => c.height);
+        const minHeight = Math.min(...heights);
+        const maxHeight = Math.max(...heights);
+        toolbars.push({
+          ariaLabel: toolbar.getAttribute('aria-label') ?? '',
+          controls,
+          minHeight,
+          maxHeight,
+          spread: Number((maxHeight - minHeight).toFixed(2)),
+        });
+      }
+    }
+
+    const headerActions: ControlMeasurement[] = [];
+    for (const container of document.querySelectorAll<HTMLElement>('[data-slot="page-header"] [data-slot="page-header-actions"]')) {
+      if (!isVisible(container)) continue;
+      const seen = new Set<HTMLElement>();
+      for (const el of container.querySelectorAll<HTMLElement>('[data-slot="split-button"], [data-slot="button"], [data-icon-button]')) {
+        if (seen.has(el) || !isVisible(el)) continue;
+        if (el.getAttribute('data-slot') === 'button' && el.closest('[data-slot="split-button"]')) {
+          continue;
+        }
+        seen.add(el);
+        headerActions.push({
+          slot: el.hasAttribute('data-icon-button')
+            ? 'icon-button'
+            : (el.getAttribute('data-slot') ?? el.tagName.toLowerCase()),
+          label: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 32),
+          height: Number(el.getBoundingClientRect().height.toFixed(2)),
+        });
+      }
+    }
+
+    const searchInputs: UnifiedGeometryReport['searchInputs'] = [];
+    for (const group of document.querySelectorAll<HTMLElement>('[data-search-input]')) {
+      if (!isVisible(group)) continue;
+      const bgRgb = compositeOver(parseCssColor(getComputedStyle(group).backgroundColor), canvasRgb);
+      const inputEl = group.querySelector<HTMLInputElement>('input');
+      const iconEl = group.querySelector<SVGElement>('svg');
+      const textRgb = inputEl
+        ? compositeOver(parseCssColor(getComputedStyle(inputEl).color), bgRgb)
+        : canvasRgb;
+      const iconRgb = iconEl
+        ? compositeOver(parseCssColor(getComputedStyle(iconEl).color), bgRgb)
+        : textRgb;
+      const placeholderRgb = inputEl
+        ? compositeOver(parseCssColor(getComputedStyle(inputEl, '::placeholder').color), bgRgb)
+        : textRgb;
+      searchInputs.push({
+        textContrast: contrastRatio(textRgb, bgRgb),
+        iconContrast: contrastRatio(iconRgb, bgRgb),
+        placeholderContrast: contrastRatio(placeholderRgb, bgRgb),
+      });
+    }
+
+    return {
+      rootFontSizePx,
+      toolbars,
+      headerActions,
+      canvasRgb,
+      sidebarTokenRgb,
+      sidebarCompositedRgb,
+      headerMode,
+      headerHeight,
+      headerCompositedRgb,
+      searchInputs,
+    };
+  });
+}
+
+async function isReachable(url: string): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    return res.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+async function setThemeMode(page: Page, mode: 'light' | 'dark') {
+  await page.emulateMedia({ colorScheme: mode });
+  await page.waitForTimeout(150);
+  // If the page is not bound to matchMedia (e.g. static fixture), synchronize class & clear stale inline tokens.
+  const current = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  if (current !== mode) {
+    await page.evaluate((nextMode) => {
+      const html = document.documentElement;
+      for (const prop of Array.from(html.style)) {
+        if (prop.startsWith('--swhi-')) html.style.removeProperty(prop);
+      }
+      html.classList.toggle('dark', nextMode === 'dark');
+      html.setAttribute('data-theme', nextMode);
+    }, mode);
+    await page.waitForTimeout(150);
+  }
+}
+
+test.describe('Unified SDK geometry & surface gates', () => {
+  const targets = [
+    {
+      name: 'apps/files',
+      url: process.env.FILES_APP_URL ?? 'http://127.0.0.1:5176',
+      requireSearchContrast: true,
+    },
+    {
+      name: 'apps/app-factory',
+      url: process.env.FACTORY_APP_URL ?? 'http://127.0.0.1:5177',
+      requireSearchContrast: true,
+    },
+    {
+      name: 'apps/production-management',
+      url: process.env.S01_APP_URL ?? 'http://127.0.0.1:5175',
+      requireSearchContrast: false,
+    },
+  ] as const;
+
+  for (const target of targets) {
+    test(`${target.name}: toolbar & PageHeader height parity (36px), unified canvas/sidebar/header, and SearchInput WCAG contrast`, async ({
+      page,
+    }) => {
+      const reachable = await isReachable(target.url);
+      test.skip(!reachable, `${target.name} standalone server not running at ${target.url}`);
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(target.url, { waitUntil: 'networkidle' });
+      await expect(page.locator('[data-slot="app-shell-header"]')).toBeVisible({ timeout: 15_000 });
+      await setThemeMode(page, 'light');
+
+      const light = await measureUnifiedGeometry(page);
+
+      // 1. Standard 16px root font scale -> 36px toolbar & PageHeader action parity (±0.5px)
+      expect(light.rootFontSizePx).toBeCloseTo(16, 1);
+      for (const toolbar of light.toolbars) {
+        expect(
+          toolbar.spread,
+          `${target.name} toolbar (${toolbar.ariaLabel}) height mismatch: ${JSON.stringify(toolbar.controls)}`
+        ).toBeLessThanOrEqual(0.5);
+        for (const control of toolbar.controls) {
+          expect(
+            Math.abs(control.height - 36),
+            `${target.name} toolbar control ${control.slot} (${control.label}) height=${control.height}px`
+          ).toBeLessThanOrEqual(0.5);
+        }
+      }
+      for (const action of light.headerActions) {
+        expect(
+          Math.abs(action.height - 36),
+          `${target.name} PageHeader action ${action.slot} (${action.label}) height=${action.height}px`
+        ).toBeLessThanOrEqual(0.5);
+      }
+
+      // 2. Unified Light canvas (#ffffff), tinted sidebar (#f7f8fa), and docked 56px frosted-white header
+      expect(light.canvasRgb).toEqual([255, 255, 255]);
+      expect(light.sidebarTokenRgb).toEqual([247, 248, 250]);
+      expect(light.headerMode).toBe('docked');
+      expect(light.headerHeight).not.toBeNull();
+      expect(Math.abs((light.headerHeight ?? 0) - 56)).toBeLessThanOrEqual(0.5);
+      expect(light.headerCompositedRgb).toEqual([255, 255, 255]);
+
+      // 3. Light mode SearchInput WCAG AA contrast (>= 4.5:1)
+      if (target.requireSearchContrast && light.searchInputs.length > 0) {
+        for (const search of light.searchInputs) {
+          expect(search.textContrast, `${target.name} light SearchInput text contrast`).toBeGreaterThanOrEqual(4.5);
+          expect(search.iconContrast, `${target.name} light SearchInput icon contrast`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+
+      // 4. Unified Dark canvas (#12151d) and sidebar (#161a24) + Dark SearchInput contrast
+      await setThemeMode(page, 'dark');
+      const dark = await measureUnifiedGeometry(page);
+      expect(dark.canvasRgb).toEqual([18, 21, 29]);
+      expect(dark.sidebarTokenRgb).toEqual([22, 26, 36]);
+      if (target.requireSearchContrast && dark.searchInputs.length > 0) {
+        for (const search of dark.searchInputs) {
+          expect(search.textContrast, `${target.name} dark SearchInput text contrast`).toBeGreaterThanOrEqual(4.5);
+          expect(search.iconContrast, `${target.name} dark SearchInput icon contrast`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+  }
+});

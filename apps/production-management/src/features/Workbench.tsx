@@ -432,7 +432,7 @@ export function Workbench() {
                   id="workbench-search"
                   aria-label="搜索事项"
                   shortcut="/"
-                  placeholder="事项、项目或阶段"
+                  placeholder="搜索事项、项目"
                   value={search}
                   onChange={(value) => update('q', value)}
                 />
@@ -443,7 +443,7 @@ export function Workbench() {
                 <ToolbarGroup>
                   <SelectControl
                     label="项目"
-                    width="wide"
+                    width="standard"
                     value={projectId}
                     onChange={setProject}
                     options={[

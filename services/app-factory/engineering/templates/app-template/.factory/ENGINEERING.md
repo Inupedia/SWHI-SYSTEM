@@ -38,6 +38,18 @@ Do **not** run `vitest` or `vite` directly inside the Landlock sandbox: the trus
 - Import every control, icon, layout primitive, and feedback surface from the
   public `@swhi/system-ui` barrel. Never hand-write `<button>`, `<input>`,
   `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>` in JSX.
+- Build standard workspace pages with `<AppPage>`, `<PageHeader>`, `<PageToolbar>`,
+  `<ContentSurface>`, and `<SearchInput>` from `@swhi/system-ui`. Never import or
+  render deprecated `SearchField` or desktop-shell-only `GlassSearchField`.
+- Control sizing comes from `ControlSizeContext` (provided automatically by
+  `<PageToolbar>` and `<PageHeader actions>`) or component `size` props — never
+  add manual `h-6..12`, `h-[Npx]`, or `size-7..10` classes on `@swhi/system-ui`
+  controls (`Button`, `IconButton`, `Input`, `InputGroup`, `SearchInput`,
+  `SelectTrigger`, `SelectControl`, `SegmentedControl`, `TabsList`, `DatePicker`,
+  `SplitButton`).
+- Let `AppShell`/`AppPage` and `@swhi/system-ui/theme.css` own the unified page
+  canvas (`#ffffff` light / `#12151d` dark). Never add `bg-*` canvas overrides on
+  `<AppPage>`/`<WorkspaceTransition>` or override `body { background: ... }` in CSS.
 - Reuse public shared components wherever an equivalent exists. Include interactive
   controls when required by the product flows and verify those flows in acceptance.
 - Use semantic tokens/classes only for all UI chrome (`bg-background`, `bg-card`, `text-foreground`,
@@ -168,8 +180,17 @@ source or `theme.css` to rediscover them**. Typecheck (`node .factory/verify.mjs
   </AlertDialogContent>
 </AlertDialog>
 
-// Layout primitives for Workspace / Dashboard / Studio apps:
-// <AppLayout toolbar={<AppToolbar title="..." actions={...} />}>...</AppLayout>
+// Unified SDK page skeleton (preferred for workspace, list, and dashboard apps):
+// <AppPage>
+//   <PageHeader title="..." description="..." actions={<Button>新建</Button>} />
+//   <PageToolbar
+//     variant="standalone"
+//     search={<SearchInput value={query} onChange={setQuery} placeholder="搜索…" />}
+//     filters={<SelectControl value={status} onValueChange={setStatus} options={...} />}
+//     end={<SegmentedControl value={view} onValueChange={setView} options={...} />}
+//   />
+//   <ContentSurface>...</ContentSurface>
+// </AppPage>
 // <StatePanel state="empty|loading|error" title="..." description="..." />
 // Toast feedback (requires <SystemUIProvider> in src/main.tsx): notify.success('已保存')
 ```
