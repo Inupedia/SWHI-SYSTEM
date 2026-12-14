@@ -447,9 +447,41 @@ for (const primaryEmpty of [
     failures.push(`${primaryEmpty} must render its primary empty state with <Empty fill>`);
   }
 }
-requireIncludes('packages/system-ui/src/styles/theme.css', ['[data-slot="scroll-area-content"]:has(> [data-empty-fill])']);
+requireIncludes('packages/system-ui/src/styles/theme.css', [
+  '[data-slot="scroll-area-content"]:has(> [data-empty-fill])',
+  '@utility touch-target',
+  '.macos-header-glass[data-header-mode="floating"][data-scrolled="true"]',
+]);
+if (/\.macos-stage-surface\s*\{[^}]*color-mix\(/s.test(theme)) {
+  failures.push('packages/system-ui/src/styles/theme.css must keep .macos-stage-surface strictly solid (no translucent glass on business content)');
+}
 requireIncludes('packages/system-ui/src/primitives/SegmentedControl.tsx', ['role="radiogroup"', 'border border-border/80']);
-requireIncludes('packages/system-ui/src/styles/desktop-glass.css', ['[data-window-transition] .swhi-window-glass']);
+requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
+  '[data-window-transition] .swhi-window-glass',
+  '.swhi-window-body',
+  '.swhi-glass-regular',
+  '.swhi-glass-clear',
+  '.swhi-menubar-glass[data-menubar-tone="dark"]',
+  '.swhi-menubar-glass[data-menubar-tone="light"]',
+  'html[data-high-contrast="true"] .swhi-menubar-glass',
+  'box-shadow: var(--swhi-dock-shadow);',
+]);
+requireIncludes('apps/system/src/windows/WindowFrame.tsx', ['swhi-window-body']);
+requireIncludes('apps/system/src/menubar/MenuBar.tsx', ['getWallpaperTopTone', 'data-menubar-tone']);
+requireIncludes('apps/system/src/launchpad/LaunchpadOverlay.tsx', ['justify-center', 'computeLaunchpadGridMaxWidth']);
+requireIncludes('apps/system/src/control-center/ControlCenterPanel.tsx', ['swhi-glass-regular']);
+requireIncludes('apps/system/src/spotlight/SpotlightOverlay.tsx', ['swhi-glass-clear']);
+requireIncludes('apps/system/src/notifications/NotificationCenterPanel.tsx', ['swhi-glass-regular']);
+if (/boxShadow:\s*['"]0 10px 30px/.test(read('apps/system/src/dock/Dock.tsx'))) {
+  failures.push('apps/system/src/dock/Dock.tsx must not hardcode dark capsule boxShadow; consume --swhi-dock-shadow via .swhi-dock-glass');
+}
+requireIncludes('packages/system-ui/src/patterns/app-shell.tsx', ['data-scrolled=']);
+requireIncludes('packages/system-theme/src/validation/validator.ts', [
+  "'--swhi-shell-glass-regular': 'shell'",
+  "'--swhi-shell-glass-clear': 'shell'",
+  "'--swhi-shell-glass-frosted': 'shell'",
+  "'--swhi-shell-dock-shadow': 'shell'",
+]);
 
 if (failures.length > 0) {
   console.error('Design gates failed:');

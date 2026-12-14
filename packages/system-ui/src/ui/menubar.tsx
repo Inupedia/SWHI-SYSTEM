@@ -31,7 +31,7 @@ const MenubarTrigger = React.forwardRef<
   <MenubarPrimitive.Trigger
     ref={ref}
     className={cn(
-      "relative inline-flex h-full min-w-7 cursor-default select-none items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-foreground/14",
+      "swhi-menubar-btn touch-target relative inline-flex h-full min-w-7 cursor-default select-none items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
       className
     )}
     {...props}

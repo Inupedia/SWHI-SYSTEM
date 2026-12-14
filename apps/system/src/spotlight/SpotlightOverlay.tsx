@@ -360,6 +360,12 @@ export const SpotlightOverlay: React.FC = () => {
         prevFocusedRef.current.focus?.({ preventScroll: true });
       }
       prevFocusedRef.current = null;
+    } else if (
+      document.activeElement instanceof HTMLElement &&
+      rootRef.current?.contains(document.activeElement)
+    ) {
+      // Release focus immediately on close so exiting <input> never blocks global shortcuts (e.g. F3)
+      document.activeElement.blur();
     }
     return undefined;
   }, [open]);
@@ -473,7 +479,7 @@ export const SpotlightOverlay: React.FC = () => {
             }
             transition={pickTransition(reduceMotion, SPRING_POPOVER)}
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-strong relative z-10 w-full max-w-3xl overflow-hidden rounded-[26px] text-foreground"
+            className="swhi-glass-clear relative z-10 w-full max-w-3xl overflow-hidden rounded-[26px] text-foreground"
             style={{ transformOrigin: 'top center', willChange: 'transform, opacity' }}
           >
             <div className="flex h-[58px] items-center gap-3 px-5">
@@ -519,7 +525,7 @@ export const SpotlightOverlay: React.FC = () => {
               </kbd>
             </div>
 
-            <div className="flex border-t border-border">
+            <div className="flex border-t border-foreground/10">
               <ScrollArea className="max-h-[54vh] min-w-0 flex-1">
                 <LayoutGroup id="spotlight-results">
                   <div ref={listRef} className="p-2">
@@ -658,7 +664,7 @@ export const SpotlightOverlay: React.FC = () => {
                 <aside
                   aria-label="选中项预览"
                   data-testid="spotlight-preview"
-                  className="hidden w-64 shrink-0 flex-col justify-between border-l border-border bg-secondary/25 p-5 md:flex"
+                  className="hidden w-64 shrink-0 flex-col justify-between border-l border-foreground/10 bg-foreground/[0.03] p-5 md:flex"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div

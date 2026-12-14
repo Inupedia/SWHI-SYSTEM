@@ -271,8 +271,11 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                     onMaximize={() => core.maximizeWindow(win.id)}
                   />
 
-                  {/* Layer 5: Content Slot (iframe stays mounted & alive across minimize/restore/Mission Control) */}
-                  <div className="relative flex-1 overflow-hidden bg-transparent">
+                  {/* Layer 5: Solid Business Content Slot (iframe stays mounted & alive across minimize/restore/Mission Control) */}
+                  <div
+                    data-testid={`window-body-${win.appId}`}
+                    className="swhi-window-body relative flex-1 overflow-hidden rounded-b-[15px]"
+                  >
                     <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
                     {!isFocused && !isMinimized && !inLiveOverview && interaction === 'idle' && win.status === 'ready' && (
                       <div

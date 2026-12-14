@@ -65,8 +65,7 @@ const AppLaunchSplash: React.FC<{ app: GrantedApp; message: string; testId: stri
     aria-live="polite"
     className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 p-6 text-center motion-safe:animate-[swhi-splash-in_220ms_ease-out_150ms_both]"
     style={{
-      background:
-        'linear-gradient(var(--swhi-window-surface), var(--swhi-window-surface)), var(--background)',
+      background: 'var(--swhi-window-surface)',
     }}
   >
     <AppIcon

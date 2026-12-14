@@ -34,7 +34,7 @@ export const AppToolbar: React.FC<AppToolbarProps> = ({
     <header
       data-testid="app-toolbar"
       className={cn(
-        'flex h-11 items-center justify-between gap-3 border-b border-border bg-card/85 px-3 backdrop-blur-md select-none',
+        'macos-header-glass flex h-11 items-center justify-between gap-3 border-b border-border/80 px-3 select-none',
         className
       )}
     >
@@ -48,7 +48,7 @@ export const AppToolbar: React.FC<AppToolbarProps> = ({
             title={navigatorOpen ? '折叠左侧导航 (Ctrl+\\)' : '展开左侧导航 (Ctrl+\\)'}
             onClick={onToggleNavigator}
             className={cn(
-              'inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'touch-target inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               navigatorOpen
                 ? 'bg-secondary text-foreground'
                 : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
@@ -73,7 +73,7 @@ export const AppToolbar: React.FC<AppToolbarProps> = ({
             title={inspectorOpen ? '折叠检查器 (Ctrl+I)' : '展开检查器 (Ctrl+I)'}
             onClick={onToggleInspector}
             className={cn(
-              'inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'touch-target inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               inspectorOpen
                 ? 'bg-secondary text-foreground'
                 : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'

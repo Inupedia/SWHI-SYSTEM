@@ -120,13 +120,18 @@ export interface ThemePaletteSpec {
   chartGrid: string;
   shellGlass: string;
   shellGlassStrong: string;
+  shellGlassRegular: string;
+  shellGlassClear: string;
+  shellGlassFrosted: string;
   shellGlassBorder: string;
+  shellGlassClearBorder: string;
   shellGlassOutline: string;
   menubarBg: string;
   menubarFg: string;
   dockBg: string;
   dockBorder: string;
   windowChrome: string;
+  windowChromeInactive: string;
   windowSurface: string;
   skinHairline: string;
   sidebarGlow: string;
@@ -139,6 +144,12 @@ const WIDGET_SHADOW = {
     '0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.58)',
   dark:
     '0 2px 6px rgba(0, 0, 0, 0.22), 0 14px 30px -10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
+} as const;
+const DOCK_SHADOW = {
+  light:
+    '0 12px 32px -10px rgba(15, 23, 42, 0.22), 0 2px 8px -2px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.56)',
+  dark:
+    '0 14px 36px -10px rgba(0, 0, 0, 0.44), 0 2px 8px -2px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
 } as const;
 
 function channelLinear(hex: string, start: number): number {
@@ -215,16 +226,22 @@ function buildModeGroup(p: ThemePaletteSpec): DtcgTokenGroup {
     shell: {
       glass: shellToken('--swhi-shell-glass', p.shellGlass),
       glassStrong: shellToken('--swhi-shell-glass-strong', p.shellGlassStrong),
+      glassRegular: shellToken('--swhi-shell-glass-regular', p.shellGlassRegular),
+      glassClear: shellToken('--swhi-shell-glass-clear', p.shellGlassClear),
+      glassFrosted: shellToken('--swhi-shell-glass-frosted', p.shellGlassFrosted),
       glassBorder: shellToken('--swhi-shell-glass-border', p.shellGlassBorder),
+      glassClearBorder: shellToken('--swhi-shell-glass-clear-border', p.shellGlassClearBorder),
       glassOutline: shellToken('--swhi-shell-glass-outline', p.shellGlassOutline),
       menubarBg: shellToken('--swhi-shell-menubar-bg', p.menubarBg),
       menubarFg: shellToken('--swhi-shell-menubar-fg', p.menubarFg),
       dockBg: shellToken('--swhi-shell-dock-bg', p.dockBg),
       dockBorder: shellToken('--swhi-shell-dock-border', p.dockBorder),
+      dockShadow: shellToken('--swhi-shell-dock-shadow', DOCK_SHADOW[mode], 'shadow'),
       windowChrome: shellToken('--swhi-shell-window-chrome', p.windowChrome),
+      windowChromeInactive: shellToken('--swhi-shell-window-chrome-inactive', p.windowChromeInactive),
       windowSurface: shellToken('--swhi-shell-window-surface', p.windowSurface),
       widgetBg: shellToken('--swhi-shell-widget-bg', p.shellGlass),
-      widgetBorder: shellToken('--swhi-shell-widget-border', p.shellGlassBorder),
+      widgetBorder: shellToken('--swhi-shell-widget-border', p.shellGlassClearBorder),
       widgetShadow: shellToken('--swhi-shell-widget-shadow', WIDGET_SHADOW[mode], 'shadow'),
       widgetBlur: shellToken('--swhi-shell-widget-blur', WIDGET_BLUR, 'dimension'),
       skinHairline: shellToken('--swhi-shell-skin-hairline', p.skinHairline, 'gradient'),
@@ -269,16 +286,21 @@ const DEFAULT_LIGHT: ThemePaletteSpec = {
   chart4: '#a15c07',
   chart5: '#b03a5b',
   chartGrid: '#e6ebf2',
-  shellGlass: 'rgba(255, 255, 255, 0.8)',
-  shellGlassStrong: 'rgba(255, 255, 255, 0.93)',
-  shellGlassBorder: 'rgba(227, 230, 238, 0.92)',
+  shellGlass: 'rgba(255, 255, 255, 0.72)',
+  shellGlassStrong: 'rgba(250, 252, 255, 0.76)',
+  shellGlassRegular: 'rgba(250, 252, 255, 0.72)',
+  shellGlassClear: 'rgba(248, 251, 255, 0.6)',
+  shellGlassFrosted: 'rgba(247, 248, 250, 0.78)',
+  shellGlassBorder: 'rgba(255, 255, 255, 0.56)',
+  shellGlassClearBorder: 'rgba(255, 255, 255, 0.62)',
   shellGlassOutline: 'rgba(15, 23, 42, 0.08)',
-  menubarBg: 'rgba(247, 248, 250, 0.78)',
+  menubarBg: 'transparent',
   menubarFg: '#111827',
-  dockBg: 'rgba(248, 249, 252, 0.62)',
-  dockBorder: 'rgba(255, 255, 255, 0.74)',
+  dockBg: 'rgba(255, 255, 255, 0.36)',
+  dockBorder: 'rgba(255, 255, 255, 0.52)',
   windowChrome: 'rgba(247, 248, 250, 0.78)',
-  windowSurface: 'rgba(244, 246, 250, 0.8)',
+  windowChromeInactive: 'rgba(241, 244, 248, 0.72)',
+  windowSurface: '#f2f4f7',
   skinHairline: 'transparent',
   sidebarGlow: 'none',
   headerSheen: 'none',
@@ -319,16 +341,21 @@ const DEFAULT_DARK: ThemePaletteSpec = {
   chart4: '#fbbf24',
   chart5: '#fb7185',
   chartGrid: '#272e3f',
-  shellGlass: 'rgba(24, 28, 38, 0.74)',
-  shellGlassStrong: 'rgba(27, 32, 44, 0.9)',
-  shellGlassBorder: 'rgba(255, 255, 255, 0.12)',
+  shellGlass: 'rgba(24, 28, 38, 0.66)',
+  shellGlassStrong: 'rgba(24, 29, 40, 0.72)',
+  shellGlassRegular: 'rgba(24, 29, 40, 0.68)',
+  shellGlassClear: 'rgba(20, 24, 34, 0.56)',
+  shellGlassFrosted: 'rgba(21, 25, 34, 0.78)',
+  shellGlassBorder: 'rgba(255, 255, 255, 0.14)',
+  shellGlassClearBorder: 'rgba(255, 255, 255, 0.18)',
   shellGlassOutline: 'rgba(255, 255, 255, 0.1)',
-  menubarBg: 'rgba(18, 21, 29, 0.72)',
+  menubarBg: 'transparent',
   menubarFg: '#eef2f8',
-  dockBg: 'rgba(24, 28, 38, 0.56)',
-  dockBorder: 'rgba(255, 255, 255, 0.14)',
+  dockBg: 'rgba(24, 29, 40, 0.4)',
+  dockBorder: 'rgba(255, 255, 255, 0.16)',
   windowChrome: 'rgba(21, 25, 34, 0.78)',
-  windowSurface: 'rgba(18, 21, 29, 0.8)',
+  windowChromeInactive: 'rgba(18, 21, 29, 0.7)',
+  windowSurface: '#12151d',
   skinHairline: 'transparent',
   sidebarGlow: 'none',
   headerSheen: 'none',
@@ -418,10 +445,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           chart4: '#b45309',
           chart5: '#a43b57',
           chartGrid: '#e6dfd2',
-          menubarBg: 'rgba(246, 242, 234, 0.82)',
-          dockBg: 'rgba(247, 243, 236, 0.68)',
-          windowChrome: 'rgba(246, 242, 234, 0.84)',
-          windowSurface: 'rgba(245, 241, 234, 0.84)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(250, 246, 238, 0.42)',
+          windowChrome: 'rgba(246, 242, 234, 0.8)',
+          windowSurface: '#f6f3ec',
         })
       ),
       dark: buildModeGroup(
@@ -452,10 +479,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#fcd34d',
           sidebarBorder: '#312b24',
           sidebarRing: '#f59e0b',
-          menubarBg: 'rgba(24, 22, 19, 0.78)',
-          dockBg: 'rgba(32, 29, 25, 0.64)',
-          windowChrome: 'rgba(28, 25, 21, 0.82)',
-          windowSurface: 'rgba(24, 22, 19, 0.84)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(32, 29, 25, 0.44)',
+          windowChrome: 'rgba(28, 25, 21, 0.8)',
+          windowSurface: '#181613',
         })
       ),
     },
@@ -510,10 +537,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           chart4: '#a15c07',
           chart5: '#b03a5b',
           chartGrid: '#dce8e6',
-          menubarBg: 'rgba(242, 248, 247, 0.8)',
-          dockBg: 'rgba(242, 248, 247, 0.65)',
-          windowChrome: 'rgba(242, 248, 247, 0.82)',
-          windowSurface: 'rgba(241, 246, 245, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(242, 249, 247, 0.4)',
+          windowChrome: 'rgba(242, 248, 247, 0.8)',
+          windowSurface: '#f1f6f5',
         })
       ),
       dark: buildModeGroup(
@@ -544,10 +571,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#5eead4',
           sidebarBorder: '#213535',
           sidebarRing: '#2dd4bf',
-          menubarBg: 'rgba(16, 25, 25, 0.78)',
-          dockBg: 'rgba(22, 34, 34, 0.64)',
-          windowChrome: 'rgba(18, 29, 29, 0.82)',
-          windowSurface: 'rgba(16, 25, 25, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(22, 34, 34, 0.44)',
+          windowChrome: 'rgba(18, 29, 29, 0.8)',
+          windowSurface: '#101919',
         })
       ),
     },
@@ -602,10 +629,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           chart4: '#a15c07',
           chart5: '#b03a5b',
           chartGrid: '#e5e7eb',
-          menubarBg: 'rgba(246, 246, 248, 0.8)',
-          dockBg: 'rgba(246, 246, 248, 0.65)',
-          windowChrome: 'rgba(246, 246, 248, 0.82)',
-          windowSurface: 'rgba(244, 244, 246, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(248, 248, 250, 0.4)',
+          windowChrome: 'rgba(246, 246, 248, 0.8)',
+          windowSurface: '#f4f4f5',
         })
       ),
       dark: buildModeGroup(
@@ -636,10 +663,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#e2e8f0',
           sidebarBorder: '#282b34',
           sidebarRing: '#94a3b8',
-          menubarBg: 'rgba(18, 19, 22, 0.78)',
-          dockBg: 'rgba(25, 26, 31, 0.64)',
-          windowChrome: 'rgba(22, 23, 28, 0.82)',
-          windowSurface: 'rgba(18, 19, 22, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(25, 26, 31, 0.44)',
+          windowChrome: 'rgba(22, 23, 28, 0.8)',
+          windowSurface: '#121316',
         })
       ),
     },
@@ -678,10 +705,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#9f1239',
           sidebarBorder: '#f1d9dc',
           sidebarRing: '#be123c',
-          menubarBg: 'rgba(253, 245, 244, 0.8)',
-          dockBg: 'rgba(253, 243, 242, 0.66)',
-          windowChrome: 'rgba(253, 246, 245, 0.82)',
-          windowSurface: 'rgba(252, 246, 246, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(253, 243, 242, 0.42)',
+          windowChrome: 'rgba(253, 246, 245, 0.8)',
+          windowSurface: '#f8f4f4',
           skinHairline:
             'linear-gradient(90deg, rgba(190, 18, 60, 0.72) 0%, rgba(217, 119, 6, 0.85) 50%, rgba(190, 18, 60, 0.72) 100%)',
           sidebarGlow:
@@ -704,10 +731,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#fda4af',
           sidebarBorder: '#3a2029',
           sidebarRing: '#fb7185',
-          menubarBg: 'rgba(30, 16, 20, 0.78)',
-          dockBg: 'rgba(36, 18, 24, 0.64)',
-          windowChrome: 'rgba(30, 18, 22, 0.82)',
-          windowSurface: 'rgba(24, 15, 19, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(36, 18, 24, 0.44)',
+          windowChrome: 'rgba(30, 18, 22, 0.8)',
+          windowSurface: '#161114',
           skinHairline:
             'linear-gradient(90deg, rgba(244, 63, 94, 0.78) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(244, 63, 94, 0.78) 100%)',
           sidebarGlow:
@@ -752,10 +779,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#92400e',
           sidebarBorder: '#e9e1cf',
           sidebarRing: '#b45309',
-          menubarBg: 'rgba(249, 247, 241, 0.8)',
-          dockBg: 'rgba(248, 245, 237, 0.66)',
-          windowChrome: 'rgba(249, 246, 239, 0.82)',
-          windowSurface: 'rgba(248, 246, 241, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(248, 245, 237, 0.42)',
+          windowChrome: 'rgba(249, 246, 239, 0.8)',
+          windowSurface: '#f6f4ee',
           skinHairline:
             'linear-gradient(90deg, rgba(30, 58, 138, 0.52) 0%, rgba(217, 119, 6, 0.82) 50%, rgba(30, 58, 138, 0.52) 100%)',
           sidebarGlow:
@@ -778,10 +805,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#fcd34d',
           sidebarBorder: '#283049',
           sidebarRing: '#fbbf24',
-          menubarBg: 'rgba(18, 22, 38, 0.78)',
-          dockBg: 'rgba(22, 27, 46, 0.64)',
-          windowChrome: 'rgba(19, 23, 38, 0.82)',
-          windowSurface: 'rgba(16, 19, 32, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(22, 27, 46, 0.44)',
+          windowChrome: 'rgba(19, 23, 38, 0.8)',
+          windowSurface: '#101524',
           skinHairline:
             'linear-gradient(90deg, rgba(96, 165, 250, 0.55) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(96, 165, 250, 0.55) 100%)',
           sidebarGlow:
@@ -826,10 +853,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#115e59',
           sidebarBorder: '#d5e8e5',
           sidebarRing: '#0f766e',
-          menubarBg: 'rgba(243, 250, 249, 0.8)',
-          dockBg: 'rgba(240, 249, 247, 0.66)',
-          windowChrome: 'rgba(243, 249, 248, 0.82)',
-          windowSurface: 'rgba(243, 249, 248, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(240, 249, 247, 0.42)',
+          windowChrome: 'rgba(243, 249, 248, 0.8)',
+          windowSurface: '#f1f7f6',
           skinHairline:
             'linear-gradient(90deg, rgba(15, 118, 110, 0.65) 0%, rgba(45, 212, 191, 0.82) 50%, rgba(15, 118, 110, 0.65) 100%)',
           sidebarGlow:
@@ -852,10 +879,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#5eead4',
           sidebarBorder: '#1e3536',
           sidebarRing: '#2dd4bf',
-          menubarBg: 'rgba(14, 27, 28, 0.78)',
-          dockBg: 'rgba(16, 32, 33, 0.64)',
-          windowChrome: 'rgba(15, 27, 28, 0.82)',
-          windowSurface: 'rgba(13, 23, 24, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(16, 32, 33, 0.44)',
+          windowChrome: 'rgba(15, 27, 28, 0.8)',
+          windowSurface: '#0f191a',
           skinHairline:
             'linear-gradient(90deg, rgba(20, 184, 166, 0.72) 0%, rgba(94, 234, 212, 0.84) 50%, rgba(20, 184, 166, 0.72) 100%)',
           sidebarGlow:
@@ -900,10 +927,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#991b1b',
           sidebarBorder: '#eedad5',
           sidebarRing: '#b91c1c',
-          menubarBg: 'rgba(252, 246, 244, 0.8)',
-          dockBg: 'rgba(251, 244, 241, 0.66)',
-          windowChrome: 'rgba(251, 246, 244, 0.82)',
-          windowSurface: 'rgba(251, 245, 244, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(251, 244, 241, 0.42)',
+          windowChrome: 'rgba(251, 246, 244, 0.8)',
+          windowSurface: '#f8f4f3',
           skinHairline:
             'linear-gradient(90deg, rgba(185, 28, 28, 0.75) 0%, rgba(234, 88, 12, 0.82) 50%, rgba(217, 119, 6, 0.78) 100%)',
           sidebarGlow:
@@ -926,10 +953,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#fca5a5',
           sidebarBorder: '#372125',
           sidebarRing: '#f87171',
-          menubarBg: 'rgba(28, 17, 20, 0.78)',
-          dockBg: 'rgba(34, 19, 23, 0.64)',
-          windowChrome: 'rgba(28, 18, 21, 0.82)',
-          windowSurface: 'rgba(23, 15, 18, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(34, 19, 23, 0.44)',
+          windowChrome: 'rgba(28, 18, 21, 0.8)',
+          windowSurface: '#171113',
           skinHairline:
             'linear-gradient(90deg, rgba(239, 68, 68, 0.78) 0%, rgba(251, 146, 60, 0.85) 50%, rgba(251, 191, 36, 0.8) 100%)',
           sidebarGlow:
@@ -974,10 +1001,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#5b21b6',
           sidebarBorder: '#e2dcf2',
           sidebarRing: '#6d28d9',
-          menubarBg: 'rgba(246, 244, 252, 0.8)',
-          dockBg: 'rgba(244, 242, 252, 0.66)',
-          windowChrome: 'rgba(246, 245, 252, 0.82)',
-          windowSurface: 'rgba(246, 245, 252, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(244, 242, 252, 0.42)',
+          windowChrome: 'rgba(246, 245, 252, 0.8)',
+          windowSurface: '#f4f3fa',
           skinHairline:
             'linear-gradient(90deg, rgba(109, 40, 217, 0.7) 0%, rgba(168, 85, 247, 0.84) 50%, rgba(56, 189, 248, 0.72) 100%)',
           sidebarGlow:
@@ -1000,10 +1027,10 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           sidebarAccentFg: '#c4b5fd',
           sidebarBorder: '#2c2647',
           sidebarRing: '#a78bfa',
-          menubarBg: 'rgba(20, 18, 38, 0.78)',
-          dockBg: 'rgba(25, 22, 46, 0.64)',
-          windowChrome: 'rgba(21, 19, 38, 0.82)',
-          windowSurface: 'rgba(17, 16, 32, 0.82)',
+          menubarBg: 'transparent',
+          dockBg: 'rgba(25, 22, 46, 0.44)',
+          windowChrome: 'rgba(21, 19, 38, 0.8)',
+          windowSurface: '#131222',
           skinHairline:
             'linear-gradient(90deg, rgba(139, 92, 246, 0.78) 0%, rgba(192, 132, 252, 0.85) 50%, rgba(56, 189, 248, 0.75) 100%)',
           sidebarGlow:

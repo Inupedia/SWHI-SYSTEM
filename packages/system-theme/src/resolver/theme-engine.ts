@@ -117,12 +117,16 @@ export class ThemeEngine {
         tokens['--swhi-color-border-default'] = '#94a3b8';
         tokens['--swhi-color-border-input'] = '#64748b';
         tokens['--swhi-color-sidebar-border'] = '#94a3b8';
+        tokens['--swhi-shell-menubar-bg'] = '#ffffff';
+        tokens['--swhi-shell-menubar-fg'] = '#030712';
       } else {
         tokens['--swhi-color-text-primary'] = '#ffffff';
         tokens['--swhi-color-text-muted'] = '#cbd5e1';
         tokens['--swhi-color-border-default'] = '#64748b';
         tokens['--swhi-color-border-input'] = '#94a3b8';
         tokens['--swhi-color-sidebar-border'] = '#64748b';
+        tokens['--swhi-shell-menubar-bg'] = '#0b0e14';
+        tokens['--swhi-shell-menubar-fg'] = '#ffffff';
       }
     }
 

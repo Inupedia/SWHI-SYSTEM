@@ -1,31 +1,45 @@
 /* InupediaOS Desktop Shell Glass, Window Chrome & Overlay Z-Index Layer
  * Loaded alongside @swhi/system-ui/theme.css in apps/system.
+ *
+ * Material Hierarchy (macOS 26 Tahoe / SWHI Design Architecture):
+ *  - L0 Desktop Environment: Transparent MenuBar (wallpaper-adaptive ink), airy Dock capsule, Desktop Widgets
+ *  - L1 System Chrome: Liquid Glass Titlebar & Sidebar, Clear Glass (Spotlight) vs Regular Glass (Control/Notification Center)
+ *  - L2/L3 Content Surfaces: Solid high-contrast `surface.window` (`--swhi-window-surface` / `--background`) — never full-window glass
  */
 :root {
   --swhi-font-sans: var(--font-app);
   --swhi-font-mono: var(--font-mono-app);
 
   /* Desktop Glass & Window Surfaces mapped from `--swhi-shell-*` Theme Engine tokens */
-  --swhi-glass: var(--swhi-shell-glass, rgba(255, 255, 255, 0.8));
-  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(255, 255, 255, 0.93));
-  --swhi-glass-border: var(--swhi-shell-glass-border, rgba(227, 230, 238, 0.92));
+  --swhi-glass: var(--swhi-shell-glass, rgba(255, 255, 255, 0.72));
+  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(250, 252, 255, 0.76));
+  --swhi-glass-regular: var(--swhi-shell-glass-regular, rgba(250, 252, 255, 0.72));
+  --swhi-glass-clear: var(--swhi-shell-glass-clear, rgba(248, 251, 255, 0.6));
+  --swhi-glass-frosted: var(--swhi-shell-glass-frosted, rgba(247, 248, 250, 0.78));
+  --swhi-glass-border: var(--swhi-shell-glass-border, rgba(255, 255, 255, 0.56));
+  --swhi-glass-clear-border: var(--swhi-shell-glass-clear-border, rgba(255, 255, 255, 0.62));
   --swhi-glass-outline: var(--swhi-shell-glass-outline, rgba(15, 23, 42, 0.08));
-  --swhi-menubar-bg: var(--swhi-shell-menubar-bg, rgba(247, 248, 250, 0.78));
+  --swhi-menubar-bg: var(--swhi-shell-menubar-bg, transparent);
   --swhi-menubar-fg: var(--swhi-shell-menubar-fg, #111827);
-  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(248, 249, 252, 0.62));
-  --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.74));
-  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(247, 248, 250, 0.82));
-  --swhi-window-chrome-inactive: rgba(242, 244, 248, 0.72);
-  --swhi-window-surface: var(--swhi-shell-window-surface, rgba(246, 248, 252, 0.9));
+  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(255, 255, 255, 0.36));
+  --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.52));
+  --swhi-dock-shadow-fallback:
+    0 12px 32px -10px rgba(15, 23, 42, 0.22),
+    0 2px 8px -2px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.56);
+  --swhi-dock-shadow: var(--swhi-shell-dock-shadow, var(--swhi-dock-shadow-fallback));
+  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(247, 248, 250, 0.78));
+  --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(241, 244, 248, 0.72));
+  --swhi-window-surface: var(--swhi-shell-window-surface, var(--background));
   --swhi-window-shadow:
-    0 24px 56px -12px rgba(15, 23, 42, 0.24),
-    0 4px 14px -2px rgba(15, 23, 42, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    0 24px 56px -12px rgba(15, 23, 42, 0.22),
+    0 4px 14px -2px rgba(15, 23, 42, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
   --swhi-window-shadow-inactive:
-    0 12px 30px -10px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(255, 255, 255, 0.8));
-  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.56));
+    0 12px 28px -10px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(255, 255, 255, 0.72));
+  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.62));
   --swhi-widget-shadow-fallback:
     0 1px 2px rgba(15, 23, 42, 0.05),
     0 8px 24px -6px rgba(15, 23, 42, 0.14),
@@ -60,26 +74,35 @@
 
 .dark {
   /* Desktop Glass & Window Surfaces - Dark fallbacks */
-  --swhi-glass: var(--swhi-shell-glass, rgba(24, 28, 38, 0.74));
-  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(27, 32, 44, 0.9));
-  --swhi-glass-border: var(--swhi-shell-glass-border, rgba(255, 255, 255, 0.12));
+  --swhi-glass: var(--swhi-shell-glass, rgba(24, 28, 38, 0.66));
+  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(24, 29, 40, 0.72));
+  --swhi-glass-regular: var(--swhi-shell-glass-regular, rgba(24, 29, 40, 0.68));
+  --swhi-glass-clear: var(--swhi-shell-glass-clear, rgba(20, 24, 34, 0.56));
+  --swhi-glass-frosted: var(--swhi-shell-glass-frosted, rgba(21, 25, 34, 0.78));
+  --swhi-glass-border: var(--swhi-shell-glass-border, rgba(255, 255, 255, 0.14));
+  --swhi-glass-clear-border: var(--swhi-shell-glass-clear-border, rgba(255, 255, 255, 0.18));
   --swhi-glass-outline: var(--swhi-shell-glass-outline, rgba(255, 255, 255, 0.1));
-  --swhi-menubar-bg: var(--swhi-shell-menubar-bg, rgba(18, 21, 29, 0.72));
+  --swhi-menubar-bg: var(--swhi-shell-menubar-bg, transparent);
   --swhi-menubar-fg: var(--swhi-shell-menubar-fg, #eef2f8);
-  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(24, 28, 38, 0.56));
-  --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.14));
-  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(22, 26, 36, 0.82));
-  --swhi-window-chrome-inactive: rgba(18, 21, 29, 0.72);
-  --swhi-window-surface: var(--swhi-shell-window-surface, rgba(18, 21, 29, 0.88));
+  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(24, 29, 40, 0.4));
+  --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.16));
+  --swhi-dock-shadow-fallback:
+    0 14px 36px -10px rgba(0, 0, 0, 0.44),
+    0 2px 8px -2px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --swhi-dock-shadow: var(--swhi-shell-dock-shadow, var(--swhi-dock-shadow-fallback));
+  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(21, 25, 34, 0.78));
+  --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(18, 21, 29, 0.7));
+  --swhi-window-surface: var(--swhi-shell-window-surface, var(--background));
   --swhi-window-shadow:
-    0 28px 68px -12px rgba(0, 0, 0, 0.64),
+    0 28px 68px -12px rgba(0, 0, 0, 0.62),
     0 6px 18px -4px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --swhi-window-shadow-inactive:
     0 14px 34px -10px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(24, 28, 38, 0.72));
-  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.11));
+  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(24, 28, 38, 0.66));
+  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.18));
   --swhi-widget-shadow-fallback:
     0 2px 6px rgba(0, 0, 0, 0.22),
     0 14px 30px -10px rgba(0, 0, 0, 0.4),
@@ -89,34 +112,99 @@
   --swhi-traffic-inactive: rgba(255, 255, 255, 0.22);
 }
 
+/* L0 · macOS 26 Tahoe Transparent MenuBar: floats directly over wallpaper with adaptive ink */
 .swhi-menubar-glass {
   background: var(--swhi-menubar-bg);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
+  color: var(--swhi-menubar-fg);
+  --swhi-menubar-hover: color-mix(in oklab, currentColor 14%, transparent);
+  --swhi-menubar-active: color-mix(in oklab, currentColor 22%, transparent);
+  border-bottom: 1px solid transparent;
   isolation: isolate;
   transform: translateZ(0);
+  transition: background-color 200ms ease, color 180ms ease, border-color 200ms ease;
 }
 
+.swhi-menubar-glass[data-menubar-tone="dark"] {
+  color: #f8fafc;
+  --swhi-menubar-hover: rgba(255, 255, 255, 0.16);
+  --swhi-menubar-active: rgba(255, 255, 255, 0.24);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.swhi-menubar-glass[data-menubar-tone="light"] {
+  color: #0f172a;
+  --swhi-menubar-hover: rgba(15, 23, 42, 0.1);
+  --swhi-menubar-active: rgba(15, 23, 42, 0.16);
+  text-shadow: none;
+}
+
+.swhi-menubar-btn:hover,
+.swhi-menubar-btn[data-state="open"] {
+  background-color: var(--swhi-menubar-hover);
+}
+
+.swhi-menubar-btn[data-active="true"] {
+  background-color: var(--swhi-menubar-active);
+}
+
+/* L0 · Airy Liquid Glass Dock Capsule (all visual parameters driven by Theme Engine tokens) */
 .swhi-dock-glass {
   background: var(--swhi-dock-bg);
+  border: 1px solid var(--swhi-dock-border);
+  box-shadow: var(--swhi-dock-shadow);
   -webkit-backdrop-filter: blur(36px) saturate(190%);
   backdrop-filter: blur(36px) saturate(190%);
   isolation: isolate;
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
 }
 
-.swhi-glass {
-  background: var(--swhi-glass);
-  -webkit-backdrop-filter: blur(28px) saturate(175%);
-  backdrop-filter: blur(28px) saturate(175%);
+/* L0/L1 · Regular Glass: floating system panels (Control Center, Notification Center, Switcher) */
+.swhi-glass,
+.swhi-glass-regular,
+.swhi-glass-strong {
+  background: var(--swhi-glass-regular);
+  -webkit-backdrop-filter: blur(34px) saturate(185%);
+  backdrop-filter: blur(34px) saturate(185%);
   isolation: isolate;
   border: 1px solid var(--swhi-glass-border);
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 10px 26px -6px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    0 4px 14px rgba(15, 23, 42, 0.08),
+    0 22px 48px -12px rgba(15, 23, 42, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
   transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
 }
 
+.dark .swhi-glass,
+.dark .swhi-glass-regular,
+.dark .swhi-glass-strong {
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.28),
+    0 24px 52px -12px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* L1 · Clear Glass: higher-translucency floating panels over wallpaper (Spotlight, HUDs) */
+.swhi-glass-clear {
+  background: var(--swhi-glass-clear);
+  -webkit-backdrop-filter: blur(40px) saturate(195%);
+  backdrop-filter: blur(40px) saturate(195%);
+  isolation: isolate;
+  border: 1px solid var(--swhi-glass-clear-border);
+  box-shadow:
+    0 6px 18px rgba(15, 23, 42, 0.1),
+    0 28px 64px -14px rgba(15, 23, 42, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
+}
+
+.dark .swhi-glass-clear {
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    0 30px 68px -14px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* L0 · Desktop Widgets (strictly Theme Engine driven) */
 .swhi-widget-glass {
   background: var(--swhi-widget-bg);
   background-clip: padding-box;
@@ -141,48 +229,52 @@
   }
 }
 
-.swhi-glass-strong {
-  background: var(--swhi-glass-strong);
-  -webkit-backdrop-filter: blur(36px) saturate(180%);
-  backdrop-filter: blur(36px) saturate(180%);
-  isolation: isolate;
-  border: 1px solid var(--swhi-glass-border);
-  box-shadow:
-    0 4px 12px rgba(15, 23, 42, 0.1),
-    0 20px 48px -12px rgba(15, 23, 42, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
-}
-
-/* Layer 3: Window Glass — balanced blur to avoid GPU fill-rate overload across stacked windows */
+/* L1/L2 · Window Frame Container: NO full-window blur and NO isolation (Backdrop Root)!
+ * Keeping isolation off the outer wrapper lets child chrome (Titlebar / Sidebar) sample and blur
+ * the wallpaper & windows behind it in both Chromium and WebKit, while the window body stays solid. */
 .swhi-window-glass {
-  background: var(--swhi-window-surface);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  backdrop-filter: blur(24px) saturate(165%);
-  isolation: isolate;
+  background: transparent;
   transition: box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
 }
 
-/* Titlebar inherits the parent window's single backdrop-filter layer to avoid redundant nested GPU blur passes */
+/* L2 · Solid Window Body Surface (business iframes & primary content remain crisp and opaque) */
+.swhi-window-body {
+  background: var(--swhi-window-surface);
+}
+
+/* L1 · Liquid Glass Window Titlebar Chrome */
 .swhi-titlebar-glass {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  background: var(--swhi-window-chrome);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  isolation: isolate;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
   transition: background-color 180ms ease, opacity 180ms ease;
+}
+
+.dark .swhi-titlebar-glass {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.swhi-titlebar-glass[data-focused="false"] {
+  background: var(--swhi-window-chrome-inactive);
 }
 
 /* Minimize / restore flight material.
  * The flight animates `opacity` on an ancestor, which turns that ancestor into a Backdrop Root:
  * `backdrop-filter` stops sampling the wallpaper and the translucent surface reads as a flat
- * pale plate with a bright rim. During the flight we paint an opaque surface with the same
- * tint (translucent surface stacked on the opaque theme background) and skip the GPU blur. */
+ * pale plate with a bright rim. During the flight we paint solid opaque surfaces and skip GPU blur. */
 [data-window-transition] .swhi-window-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background:
-    linear-gradient(var(--swhi-window-surface), var(--swhi-window-surface)),
-    var(--background) !important;
+  background: var(--swhi-window-surface) !important;
 }
 
-[data-window-transition] .swhi-titlebar-glass {
+[data-window-transition] .swhi-titlebar-glass,
+[data-window-transition] .macos-sidebar-glass {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--background) !important;
   box-shadow: none;
 }
 
@@ -191,47 +283,73 @@
   background: var(--skin-hairline, transparent);
 }
 
-html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-window-glass {
-  background: color-mix(in oklab, var(--background) 93%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(125%);
-  backdrop-filter: blur(16px) saturate(125%);
-}
-
-html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-menubar-glass {
-  background: color-mix(in oklab, var(--background) 90%, transparent);
+/* Frosted Mode: softer matte translucency with lower saturation & blur cost */
+html[data-material="frosted"]:not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-menubar-glass {
+  background: color-mix(in oklab, var(--background) 84%, transparent);
+  color: var(--foreground);
+  --swhi-menubar-hover: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --swhi-menubar-active: color-mix(in oklab, var(--foreground) 16%, transparent);
+  text-shadow: none;
+  border-bottom-color: var(--swhi-glass-outline);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
   backdrop-filter: blur(14px) saturate(120%);
 }
 
 html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-dock-glass {
-  background: color-mix(in oklab, var(--background) 88%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  backdrop-filter: blur(18px) saturate(130%);
+  background: color-mix(in oklab, var(--background) 86%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(18px) saturate(125%);
 }
 
-html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass,
-html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-widget-glass,
-html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass-strong {
-  background: color-mix(in oklab, var(--popover) 92%, transparent);
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-titlebar-glass {
+  background: color-mix(in oklab, var(--background) 90%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
   backdrop-filter: blur(14px) saturate(120%);
 }
 
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass,
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass-regular,
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass-clear,
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-widget-glass,
+html[data-material="frosted"]:not([data-reduce-transparency="true"]) .swhi-glass-strong {
+  background: color-mix(in oklab, var(--popover) 90%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: blur(16px) saturate(120%);
+}
+
+/* Solid, Reduced Transparency & High Contrast Degradation */
 html[data-material="solid"] .swhi-menubar-glass,
 html[data-reduce-transparency="true"] .swhi-menubar-glass,
+html[data-high-contrast="true"] .swhi-menubar-glass,
 .swhi-reduce-transparency .swhi-menubar-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background: var(--background) !important;
+  color: var(--foreground) !important;
+  --swhi-menubar-hover: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --swhi-menubar-active: color-mix(in oklab, var(--foreground) 16%, transparent);
+  text-shadow: none !important;
+  border-bottom-color: var(--border) !important;
 }
 
 html[data-material="solid"] .swhi-glass,
+html[data-material="solid"] .swhi-glass-regular,
+html[data-material="solid"] .swhi-glass-clear,
 html[data-material="solid"] .swhi-widget-glass,
 html[data-material="solid"] .swhi-glass-strong,
 html[data-reduce-transparency="true"] .swhi-glass,
+html[data-reduce-transparency="true"] .swhi-glass-regular,
+html[data-reduce-transparency="true"] .swhi-glass-clear,
 html[data-reduce-transparency="true"] .swhi-widget-glass,
 html[data-reduce-transparency="true"] .swhi-glass-strong,
+html[data-high-contrast="true"] .swhi-glass,
+html[data-high-contrast="true"] .swhi-glass-regular,
+html[data-high-contrast="true"] .swhi-glass-clear,
+html[data-high-contrast="true"] .swhi-widget-glass,
+html[data-high-contrast="true"] .swhi-glass-strong,
 .swhi-reduce-transparency .swhi-glass,
+.swhi-reduce-transparency .swhi-glass-regular,
+.swhi-reduce-transparency .swhi-glass-clear,
 .swhi-reduce-transparency .swhi-widget-glass,
 .swhi-reduce-transparency .swhi-glass-strong {
   -webkit-backdrop-filter: none !important;
@@ -242,6 +360,7 @@ html[data-reduce-transparency="true"] .swhi-glass-strong,
 
 html[data-material="solid"] .swhi-dock-glass,
 html[data-reduce-transparency="true"] .swhi-dock-glass,
+html[data-high-contrast="true"] .swhi-dock-glass,
 .swhi-reduce-transparency .swhi-dock-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -251,9 +370,11 @@ html[data-reduce-transparency="true"] .swhi-dock-glass,
 
 html[data-material="solid"] .swhi-window-glass,
 html[data-reduce-transparency="true"] .swhi-window-glass,
+html[data-high-contrast="true"] .swhi-window-glass,
 .swhi-reduce-transparency .swhi-window-glass,
 html[data-material="solid"] .swhi-titlebar-glass,
 html[data-reduce-transparency="true"] .swhi-titlebar-glass,
+html[data-high-contrast="true"] .swhi-titlebar-glass,
 .swhi-reduce-transparency .swhi-titlebar-glass {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

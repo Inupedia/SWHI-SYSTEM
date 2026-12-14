@@ -20,7 +20,9 @@ import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
 import {
   buildLaunchpadSections,
   computeLaunchpadGrid,
+  computeLaunchpadGridMaxWidth,
   estimateInitialLaunchpadGrid,
+  LAUNCHPAD_TILE_WIDTH,
   LAUNCHPAD_TRUST_LABEL,
 } from './launchpad-groups';
 
@@ -200,7 +202,8 @@ export const LaunchpadOverlay: React.FC = () => {
   useEffect(() => {
     if (!open) return;
     launchedAppRef.current = false;
-    const previous = resolveSurfaceOpener(rootRef.current, '[aria-controls="launchpad-overlay"]');
+    const root = rootRef.current;
+    const previous = resolveSurfaceOpener(root, '[aria-controls="launchpad-overlay"]');
     setQuery('');
     setPage(0);
     setPageDirection(1);
@@ -209,6 +212,11 @@ export const LaunchpadOverlay: React.FC = () => {
       window.clearTimeout(id);
       if (!launchedAppRef.current && previous?.isConnected) {
         previous.focus({ preventScroll: true });
+      } else if (
+        document.activeElement instanceof HTMLElement &&
+        root?.contains(document.activeElement)
+      ) {
+        document.activeElement.blur();
       }
     };
   }, [open, core]);
@@ -227,8 +235,41 @@ export const LaunchpadOverlay: React.FC = () => {
         openApp(pageItems[0]!.manifest.id);
         return;
       }
+      const editingSearchText = document.activeElement === inputRef.current && query.length > 0;
+      const focusedTile =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement.closest<HTMLButtonElement>('[data-launchpad-tile-index]')
+          : null;
+      if (focusedTile && !editingSearchText && pageItems.length > 0) {
+        const idx = Number(focusedTile.dataset.launchpadTileIndex);
+        if (Number.isFinite(idx)) {
+          let nextIdx: number | null = null;
+          if (e.key === 'ArrowRight') nextIdx = idx + 1;
+          else if (e.key === 'ArrowLeft') nextIdx = idx - 1;
+          else if (e.key === 'ArrowDown') nextIdx = Math.min(pageItems.length - 1, idx + grid.cols);
+          else if (e.key === 'ArrowUp') nextIdx = Math.max(0, idx - grid.cols);
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = pageItems.length - 1;
+
+          if (nextIdx !== null) {
+            e.preventDefault();
+            if (nextIdx >= pageItems.length && safePage < totalPages - 1) {
+              goToPage(safePage + 1);
+              return;
+            }
+            if (nextIdx < 0 && safePage > 0) {
+              goToPage(safePage - 1);
+              return;
+            }
+            const clamped = Math.max(0, Math.min(pageItems.length - 1, nextIdx));
+            rootRef.current
+              ?.querySelector<HTMLButtonElement>(`[data-launchpad-tile-index="${clamped}"]`)
+              ?.focus();
+            return;
+          }
+        }
+      }
       if (totalPages > 1) {
-        const editingSearchText = document.activeElement === inputRef.current && query.length > 0;
         if (e.key === 'PageRight' || e.key === 'PageDown' || (!editingSearchText && e.key === 'ArrowRight')) {
           e.preventDefault();
           goToPage(safePage + 1);
@@ -242,7 +283,7 @@ export const LaunchpadOverlay: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, core, pageItems, openApp, totalPages, safePage, goToPage, query.length]);
+  }, [open, core, pageItems, openApp, totalPages, safePage, goToPage, query.length, grid.cols]);
 
   const handleBackgroundClick = (e: React.MouseEvent) => {
     const target = e.target instanceof Element ? e.target : null;
@@ -335,10 +376,10 @@ export const LaunchpadOverlay: React.FC = () => {
               />
             </motion.div>
 
-            {/* Paginated adaptive row-first app grid stage */}
+            {/* Paginated centered adaptive app grid stage (uniform vertical axis with search bar) */}
             <div
               ref={stageRef}
-              className="relative mx-auto mt-8 flex min-h-0 w-full max-w-[1280px] flex-1 items-start justify-center overflow-hidden px-6 pt-4 sm:px-14"
+              className="relative mx-auto mt-6 flex min-h-0 w-full max-w-[1080px] flex-1 items-center justify-center overflow-hidden px-6 sm:px-14"
               onClick={handleBackgroundClick}
             >
               {totalPages > 1 && safePage > 0 && (
@@ -347,7 +388,7 @@ export const LaunchpadOverlay: React.FC = () => {
                   aria-label="上一页"
                   data-testid="launchpad-prev-page"
                   onClick={() => goToPage(safePage - 1)}
-                  className="swhi-focus-ring absolute left-0 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
+                  className="swhi-focus-ring touch-target absolute left-0 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
                 >
                   <ChevronLeft className="size-5" aria-hidden="true" />
                 </button>
@@ -359,7 +400,7 @@ export const LaunchpadOverlay: React.FC = () => {
                   aria-label="下一页"
                   data-testid="launchpad-next-page"
                   onClick={() => goToPage(safePage + 1)}
-                  className="swhi-focus-ring absolute right-0 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
+                  className="swhi-focus-ring touch-target absolute right-0 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
                 >
                   <ChevronRight className="size-5" aria-hidden="true" />
                 </button>
@@ -397,7 +438,7 @@ export const LaunchpadOverlay: React.FC = () => {
                       animate={{ opacity: 1, x: 0 }}
                       exit={reduceMotion ? undefined : { opacity: 0, x: pageDirection * -56 }}
                       transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
-                      className="w-full"
+                      className="my-auto flex w-full justify-center pb-6"
                     >
                       <SortableList
                         items={pageIds}
@@ -409,8 +450,8 @@ export const LaunchpadOverlay: React.FC = () => {
                           data-testid="launchpad-grid"
                           data-cols={grid.cols}
                           data-rows={grid.rows}
-                          className="grid w-full grid-flow-row gap-6"
-                          style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}
+                          className="mx-auto flex w-full flex-wrap justify-center gap-x-6 gap-y-7"
+                          style={{ maxWidth: computeLaunchpadGridMaxWidth(grid.cols) }}
                         >
                           {pageItems.map((entry, idx) => (
                             <SortableItem
@@ -421,7 +462,8 @@ export const LaunchpadOverlay: React.FC = () => {
                               {({ setNodeRef, attributes, listeners, style, isDragging }) => (
                                 <div
                                   ref={setNodeRef}
-                                  style={style}
+                                  style={{ ...style, width: LAUNCHPAD_TILE_WIDTH }}
+                                  className="shrink-0"
                                   data-launchpad-dragging={isDragging ? 'true' : undefined}
                                   {...attributes}
                                   {...listeners}
@@ -463,7 +505,7 @@ export const LaunchpadOverlay: React.FC = () => {
                       aria-selected={i === safePage}
                       aria-label={`第 ${i + 1} 页，共 ${totalPages} 页`}
                       onClick={() => goToPage(i)}
-                      className={`swhi-focus-ring h-2 rounded-full transition-[width,background-color] ${
+                      className={`swhi-focus-ring touch-target h-2 rounded-full transition-[width,background-color] ${
                         i === safePage
                           ? 'w-5 bg-white'
                           : 'w-2 bg-white/40 hover:bg-white/75'
@@ -513,6 +555,7 @@ const LaunchpadAppTile: React.FC<{
       <motion.button
         type="button"
         data-testid={`launchpad-app-${manifest.id}`}
+        data-launchpad-tile-index={index}
         whileHover={reduceMotion ? undefined : { scale: 1.09, y: -4 }}
         whileTap={reduceMotion ? undefined : { scale: 0.93 }}
         transition={pickTransition(reduceMotion, SPRING_POPOVER)}
@@ -535,7 +578,7 @@ const LaunchpadAppTile: React.FC<{
           event.stopPropagation();
           onTogglePin(manifest.id);
         }}
-        className="absolute right-2 top-1 size-6 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
+        className="touch-target absolute right-2 top-1 size-6 rounded-full bg-black/50 p-1 text-white/75 opacity-0 transition-opacity hover:bg-black/80 hover:text-white group-focus-within:opacity-100 group-hover:opacity-100"
       >
         {pinned ? <PinOff className="size-3" /> : <Pin className="size-3" />}
       </Button>

@@ -310,6 +310,36 @@ export const SettingsWindow: React.FC = () => {
 
   const activeTabMeta = SETTINGS_TABS.find((item) => item.id === tab) ?? SETTINGS_TABS[0]!;
 
+  const handleSettingsNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const prevKey = stackedNav ? 'ArrowLeft' : 'ArrowUp';
+    const nextKey = stackedNav ? 'ArrowRight' : 'ArrowDown';
+    if (
+      event.key !== prevKey &&
+      event.key !== nextKey &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return;
+    }
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-slot="app-shell-nav-item"]')
+    );
+    const currentIndex = buttons.findIndex((btn) => btn === document.activeElement);
+    if (currentIndex < 0 || buttons.length === 0) return;
+    event.preventDefault();
+    const targetIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : event.key === nextKey
+            ? (currentIndex + 1) % buttons.length
+            : (currentIndex - 1 + buttons.length) % buttons.length;
+    const nextTab = SETTINGS_TABS[targetIndex];
+    if (nextTab) setTab(nextTab.id);
+    buttons[targetIndex]?.focus();
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -489,14 +519,15 @@ export const SettingsWindow: React.FC = () => {
                     {/* Canonical macOS 26 Sidebar (with MagicUI ProgressiveBlur) + ScrollArea Stage */}
                     <div
                       ref={settingsBodyRef}
-                      className={`flex min-h-0 flex-1 overflow-hidden ${stackedNav ? 'flex-col' : ''}`}
+                      className={`flex min-h-0 flex-1 ${stackedNav ? 'flex-col' : ''}`}
                     >
                       <aside
                         aria-label="设置分类"
+                        onKeyDown={handleSettingsNavKeyDown}
                         className={
                           stackedNav
                             ? 'macos-sidebar-glass relative shrink-0 border-b border-sidebar-border'
-                            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden border-r border-sidebar-border'
+                            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden rounded-bl-[15px] border-r border-sidebar-border'
                         }
                       >
                         {stackedNav ? (
@@ -576,7 +607,9 @@ export const SettingsWindow: React.FC = () => {
                       </aside>
 
                       <ScrollArea
-                        className="macos-stage-surface min-h-0 flex-1 [--scroll-fade-color:var(--background)]"
+                        className={`macos-stage-surface min-h-0 flex-1 overflow-hidden [--scroll-fade-color:var(--background)] ${
+                          stackedNav ? 'rounded-b-[15px]' : 'rounded-br-[15px]'
+                        }`}
                         contentClassName={stackedNav ? 'p-4' : 'p-6'}
                       >
                         <section aria-label={`系统设置：${activeTabMeta.label}`}>

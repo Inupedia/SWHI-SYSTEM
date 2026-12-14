@@ -587,7 +587,7 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
 
         const responsive: TestResult = { id: 'SYS-02', title: 'Minimum window and responsive overflow', status: 'fail', durationMs: 0, detail: '' };
         await check(page, responsive, async () => {
-          const viewports = [[400, 320], [480, 360], [960, 680], [1280, 800]] as const;
+          const viewports = [[400, 320], [480, 360], [1024, 720], [1440, 900], [1920, 1080]] as const;
           const failures: string[] = [];
           for (const [width, height] of viewports) {
             await page.setViewportSize({ width, height });
@@ -596,7 +596,7 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
           }
           await page.setViewportSize({ width: 960, height: 680 });
           if (failures.length) throw new Error(failures.join('; '));
-          return 'No horizontal overflow at 400x320, 480x360, 960x680, or 1280x800';
+          return 'No horizontal overflow at 400x320, 480x360, 1024x720, 1440x900, or 1920x1080';
         });
         results.push(responsive);
 
@@ -611,6 +611,7 @@ export async function runHiddenQa(options: QaRunOptions): Promise<QaOutcome> {
         ];
         if (engine === 'chromium') {
           captureSet.push(
+            { theme: 'light', viewport: '1440x900', material: 'frosted', fontScale: 'compact' },
             { theme: 'dark', viewport: '960x680', fontScale: 'large' },
             { theme: 'light', viewport: '960x680', highContrast: true, accent: '#0a84ff', material: 'solid' }
           );

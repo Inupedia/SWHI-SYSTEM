@@ -24,12 +24,12 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-(--control-height) px-4 py-2",
-        sm: "h-9 rounded-[10px] px-3",
-        xs: "h-8 rounded-lg px-2.5",
+        sm: "touch-target h-9 rounded-[10px] px-3",
+        xs: "touch-target h-8 rounded-lg px-2.5",
         lg: "h-11 rounded-[10px] px-6",
         icon: "size-(--control-height)",
-        "icon-sm": "size-9",
-        "icon-xs": "size-8",
+        "icon-sm": "touch-target size-9",
+        "icon-xs": "touch-target size-8",
       },
     },
     defaultVariants: {

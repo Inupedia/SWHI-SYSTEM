@@ -57,7 +57,7 @@ export const IntelligencePanel: React.FC = () => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.95 }}
           transition={pickTransition(reduceMotion, SPRING_POPOVER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] w-[360px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground outline-none"
+          className="swhi-glass-regular fixed right-3 top-9 z-[680] w-[360px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           <div className="flex items-start justify-between gap-2">
@@ -78,7 +78,7 @@ export const IntelligencePanel: React.FC = () => {
           </div>
 
           {/* Bounded Context Reference Preview */}
-          <div className="mt-3 rounded-2xl border border-border bg-card/80 p-3 text-supporting">
+          <div className="mt-3 rounded-2xl border border-foreground/10 bg-card/55 p-3 text-supporting dark:bg-white/[0.05]">
             <div className="font-semibold text-foreground">当前上下文</div>
             {activeContext ? (
               <div className="mt-1.5 space-y-0.5 text-muted-foreground" data-testid="intelligence-context-preview">

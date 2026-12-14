@@ -428,6 +428,7 @@ export function AppShell({
     }
   });
   const [internalMobileOpen, setInternalMobileOpen] = React.useState(false);
+  const [stageScrolled, setStageScrolled] = React.useState(false);
   const mobileOpen = controlledMobileOpen ?? internalMobileOpen;
   const setMobileOpen = React.useCallback(
     (next: boolean) => {
@@ -541,7 +542,7 @@ export function AppShell({
               aria-label={collapsed ? '展开导航' : '收起导航'}
               aria-expanded={!collapsed}
               onClick={toggleCollapsed}
-              className="absolute top-1/2 right-0 z-30 h-10 w-5 -translate-y-1/2 translate-x-1/2 rounded-full border border-border/80 bg-card/95 p-0 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card hover:text-foreground"
+              className="touch-target absolute top-1/2 right-0 z-30 h-10 w-5 -translate-y-1/2 translate-x-1/2 rounded-full border border-border/80 bg-card/95 p-0 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card hover:text-foreground"
             >
               {collapsed ? (
                 <ChevronRight size={14} aria-hidden="true" />
@@ -594,6 +595,7 @@ export function AppShell({
         <header
           data-slot="app-shell-header"
           data-header-mode={floatingHeader ? 'floating' : 'docked'}
+          data-scrolled={floatingHeader ? String(stageScrolled) : undefined}
           className={cn(
             'macos-header-glass z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5',
             floatingHeader ? 'absolute inset-x-0 top-0' : 'relative'
@@ -645,6 +647,14 @@ export function AppShell({
                 floatingHeader && '[--scroll-header-height:3.5rem]',
                 stageClassName
               )}
+              onScrollMetrics={
+                floatingHeader
+                  ? (metrics) => {
+                      const next = metrics.overflow && metrics.top > 0.02;
+                      setStageScrolled((prev) => (prev === next ? prev : next));
+                    }
+                  : undefined
+              }
               viewportProps={floatingHeader ? { className: 'scroll-pt-14' } : undefined}
               contentClassName={cn('flex min-h-full flex-col', floatingHeader && 'pt-14')}
             >

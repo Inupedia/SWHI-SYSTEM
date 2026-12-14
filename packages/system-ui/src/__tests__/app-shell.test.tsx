@@ -101,6 +101,7 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
     );
     expect(floatingHtml).toContain('data-slot="app-shell-header"');
     expect(floatingHtml).toContain('data-header-mode="floating"');
+    expect(floatingHtml).toContain('data-scrolled="false"');
     expect(floatingHtml).toContain('macos-header-glass');
     expect(floatingHtml).toContain('absolute inset-x-0 top-0');
     expect(floatingHtml).toContain('pt-14');

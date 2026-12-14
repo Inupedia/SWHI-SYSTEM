@@ -461,14 +461,11 @@ export const Dock: React.FC = () => {
               willChange: 'transform, opacity',
             }}
           >
-            {/* GPU-composited Liquid Glass capsule backdrop (O(n) prefix-sum driven) */}
+            {/* GPU-composited Liquid Glass capsule backdrop (O(n) prefix-sum driven, 100% Theme Engine tokenized) */}
             <motion.div
               aria-hidden="true"
               className="swhi-dock-glass pointer-events-none absolute inset-0 rounded-[22px]"
               style={{
-                border: '0.5px solid var(--swhi-dock-border)',
-                boxShadow:
-                  '0 10px 30px -6px rgba(0,0,0,0.36), 0 2px 8px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.35), inset 0 -0.5px 0 rgba(0,0,0,0.2)',
                 scaleX: isVertical ? 1 : smoothCapsuleScale,
                 scaleY: isVertical ? smoothCapsuleScale : 1,
                 transformOrigin: '50% 50%',
@@ -731,7 +728,7 @@ const DockDivider: React.FC<DockDividerProps> = ({ isVertical, baseSize, targetS
   return (
     <motion.div
       aria-hidden="true"
-      className="relative z-10 shrink-0 self-center rounded-full bg-black/15 dark:bg-white/20"
+      className="relative z-10 shrink-0 self-center rounded-full bg-foreground/20 dark:bg-white/22"
       style={
         isVertical
           ? { height: 1, width: Math.round(baseSize * 0.68), margin: '6px 0', y: smoothShift }

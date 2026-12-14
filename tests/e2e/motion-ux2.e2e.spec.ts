@@ -180,13 +180,15 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
     // Sample every frame of the real flight in the page (no screenshots needed)
     const samples = page.evaluate(async () => {
       const section = document.querySelector('[data-testid="window-example.sdk-test"]') as HTMLElement;
-      const glass = section.querySelector('.swhi-window-glass') as HTMLElement;
+      const titlebar = section.querySelector('.swhi-titlebar-glass') as HTMLElement;
+      const body = section.querySelector('.swhi-window-body') as HTMLElement;
       const flight = section.parentElement as HTMLElement; // Layer 2C (opacity + transform)
       const out: Array<{
         t: number;
         opacity: number;
         transition: string | null;
         backdrop: string;
+        bodyBackdrop: string;
         borderColor: string;
         shadow: string;
       }> = [];
@@ -198,7 +200,8 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
             t,
             opacity: Number(getComputedStyle(flight).opacity),
             transition: section.getAttribute('data-window-transition'),
-            backdrop: getComputedStyle(glass).backdropFilter,
+            backdrop: getComputedStyle(titlebar).backdropFilter,
+            bodyBackdrop: getComputedStyle(body).backdropFilter,
             borderColor: getComputedStyle(section).borderTopColor,
             shadow: getComputedStyle(section).boxShadow,
           });
@@ -232,13 +235,15 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
     const early = inFlight.filter((f) => f.t - firstFlightT < 120);
     for (const f of early) expect(f.opacity).toBeGreaterThan(0.99);
 
-    // Restore: material returns to real glass at rest
+    // Restore: titlebar chrome returns to Liquid Glass at rest while window body stays solid
     await page.getByTestId('dock-app-example.sdk-test').click();
     await expect(win).toHaveAttribute('data-window-mode', 'normal');
     await expect(win).not.toHaveAttribute('data-window-transition', /.+/);
     await expect
-      .poll(() => win.evaluate((el) => getComputedStyle(el.querySelector('.swhi-window-glass')!).backdropFilter))
+      .poll(() => win.evaluate((el) => getComputedStyle(el.querySelector('.swhi-titlebar-glass')!).backdropFilter))
       .not.toBe('none');
+    const bodyBackdrop = await win.evaluate((el) => getComputedStyle(el.querySelector('.swhi-window-body')!).backdropFilter);
+    expect(bodyBackdrop).toBe('none');
   });
 
   test('UX2.2-2. Control Center choices are bordered radiogroups and clicking into an app iframe dismisses the panel', async ({
@@ -271,6 +276,8 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
     page,
   }) => {
     const launchpadBtn = page.getByTestId('dock-launchpad');
+    // Wait until any previous test's unpinned app finishes its Dock exit animation so resting geometry is settled
+    await expect(page.locator('[data-testid^="dock-app-"]')).toHaveCount(0);
     const restBox = await launchpadBtn.boundingBox();
     const restSlot = await launchpadBtn.evaluate((el) => {
       const slot = el.parentElement?.parentElement;

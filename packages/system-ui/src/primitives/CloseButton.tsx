@@ -32,7 +32,7 @@ export const CloseButton = React.forwardRef<HTMLButtonElement, CloseButtonProps>
         type={type}
         aria-label={ariaLabel}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40',
+          'touch-target inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40',
           dim.btn,
           TONE_CLASSES[tone],
           className

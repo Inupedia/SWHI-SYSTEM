@@ -2,15 +2,19 @@ import * as React from 'react';
 import { cn } from '../lib/cn.js';
 
 export interface GlassPanelProps extends React.HTMLAttributes<HTMLDivElement> {
-  strength?: 'normal' | 'strong';
+  strength?: 'normal' | 'strong' | 'regular' | 'clear';
 }
 
 export const GlassPanel = React.forwardRef<HTMLDivElement, GlassPanelProps>(
-  ({ className, strength = 'normal', ...props }, ref) => (
+  ({ className, strength = 'regular', ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        strength === 'strong' ? 'swhi-glass-strong' : 'swhi-glass',
+        strength === 'clear'
+          ? 'swhi-glass-clear'
+          : strength === 'strong'
+            ? 'swhi-glass-strong'
+            : 'swhi-glass-regular',
         'rounded-2xl',
         className
       )}

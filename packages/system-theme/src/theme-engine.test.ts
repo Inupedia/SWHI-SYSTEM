@@ -41,6 +41,27 @@ describe('@swhi/system-theme engine', () => {
     expect(isSafeTokenValue('26px; background: url(https://evil.example)')).toBe(false);
   });
 
+  it('emits unified macOS 26 material tokens (transparent menubar, solid windowSurface, clear/regular/frosted glass, dock shadow)', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      for (const mode of ['light', 'dark'] as const) {
+        const snap = engine.resolve({ resolvedTheme: mode, themeId: pkg.manifest.id });
+        expect(snap.tokens['--swhi-shell-menubar-bg'], `${pkg.manifest.id}/${mode} menubar`).toBe('transparent');
+        expect(snap.tokens['--swhi-shell-window-surface'], `${pkg.manifest.id}/${mode} solid window surface`).toMatch(
+          /^#[0-9a-fA-F]{6}$/
+        );
+        expect(snap.tokens['--swhi-shell-glass-regular']).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-glass-clear']).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-glass-frosted']).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-dock-shadow']).toContain('rgba');
+      }
+    }
+    const hcLight = engine.resolve({ resolvedTheme: 'light', themeId: 'default', highContrast: true });
+    expect(hcLight.tokens['--swhi-shell-menubar-bg']).toBe('#ffffff');
+    const hcDark = engine.resolve({ resolvedTheme: 'dark', themeId: 'default', highContrast: true });
+    expect(hcDark.tokens['--swhi-shell-menubar-bg']).toBe('#0b0e14');
+  });
+
   it('validates all built-in DTCG theme packages cleanly', () => {
     expect(BUILTIN_THEME_PACKAGES.length).toBeGreaterThanOrEqual(9);
     for (const pkg of BUILTIN_THEME_PACKAGES) {

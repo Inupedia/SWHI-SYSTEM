@@ -104,7 +104,10 @@ test.describe('Design system quality gates', () => {
 
   test('modal overlays trap Tab and return focus to their opener', async ({ page, browserName }) => {
     const spotlightOpener = page.getByTestId('dock-spotlight');
-    await spotlightOpener.click();
+    // Activate via keyboard so :focus-visible tracks the keyboard opener (pointer clicks intentionally avoid flashing focus rings on close)
+    await page.keyboard.press('Tab');
+    await spotlightOpener.focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible();
     // WebKit only tabs through form controls (Safari full keyboard access is an OS
     // preference), so the cycling assertion runs where the platform contract applies.
@@ -122,7 +125,9 @@ test.describe('Design system quality gates', () => {
     await expect(spotlightOpener).toBeFocused();
 
     const launchpadOpener = page.getByTestId('dock-launchpad');
-    await launchpadOpener.click();
+    await page.keyboard.press('Tab');
+    await launchpadOpener.focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByTestId('launchpad-overlay')).toBeVisible();
     if (browserName === 'chromium') {
       for (let i = 0; i < 30; i += 1) await page.keyboard.press('Tab');
@@ -326,6 +331,74 @@ test.describe('Design system quality gates', () => {
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'false');
     await reduceMotion.click();
     await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'false');
+  });
+
+  test('macOS 26 material separation: transparent wallpaper-adaptive MenuBar, solid window body, and centered Launchpad', async ({
+    page,
+  }) => {
+    // 1. Default MenuBar is transparent over wallpaper and adapts ink tone to wallpaper luminance
+    const menubar = page.getByTestId('system-menubar');
+    await expect(menubar).toHaveAttribute('data-menubar-tone', 'dark');
+    const transparentBg = await menubar.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(transparentBg).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
+
+    // Switching to light wallpaper (swhi-mist) switches menubar tone to light (dark ink)
+    await page.getByTestId('menubar-control-center').click();
+    await page.getByTestId('cc-wallpaper-swhi-mist').click();
+    await expect(menubar).toHaveAttribute('data-menubar-tone', 'light');
+    // Restore default dark aurora wallpaper
+    await page.getByTestId('cc-wallpaper-swhi-aurora').click();
+    await expect(menubar).toHaveAttribute('data-menubar-tone', 'dark');
+    await page.keyboard.press('Escape');
+
+    // High Contrast forces MenuBar to an opaque background
+    await page.getByTestId('dock-settings').click();
+    await expect(page.getByTestId('settings-window')).toBeVisible();
+    await page.getByTestId('settings-high-contrast').click();
+    await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'true');
+    await expect
+      .poll(() => menubar.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .not.toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
+    await page.getByTestId('settings-high-contrast').click();
+    await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'false');
+    await page.keyboard.press('Escape');
+
+    // 2. Window body stays solid (no full-window blur) while titlebar keeps glass chrome
+    await launchFromSpotlight(page, 'yanzheng', 'example.sdk-test');
+    const windowMetrics = await page.getByTestId('window-example.sdk-test').evaluate((win) => {
+      const outer = win.querySelector('.swhi-window-glass') as HTMLElement;
+      const titlebar = win.querySelector('.swhi-titlebar-glass') as HTMLElement;
+      const body = win.querySelector('.swhi-window-body') as HTMLElement;
+      return {
+        outerBackdrop: getComputedStyle(outer).backdropFilter,
+        titlebarBackdrop: getComputedStyle(titlebar).backdropFilter,
+        bodyBackdrop: getComputedStyle(body).backdropFilter,
+        bodyBg: getComputedStyle(body).backgroundColor,
+      };
+    });
+    expect(windowMetrics.outerBackdrop).toBe('none');
+    expect(windowMetrics.titlebarBackdrop).not.toBe('none');
+    expect(windowMetrics.bodyBackdrop).toBe('none');
+    expect(windowMetrics.bodyBg).not.toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
+    await page.getByTestId('window-close-example.sdk-test').click();
+
+    // 3. Launchpad centers few apps horizontally along the vertical axis
+    await page.getByTestId('dock-launchpad').click();
+    await expect(page.getByTestId('launchpad-grid')).toBeVisible();
+    await page.waitForTimeout(300);
+    const alignment = await page.evaluate(() => {
+      const grid = document.querySelector('[data-testid="launchpad-grid"]') as HTMLElement | null;
+      const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-launchpad-tile-index]'));
+      if (!grid || tiles.length === 0) return null;
+      const minLeft = Math.min(...tiles.map((t) => t.getBoundingClientRect().left));
+      const maxRight = Math.max(...tiles.map((t) => t.getBoundingClientRect().right));
+      const centerOfTiles = (minLeft + maxRight) / 2;
+      const centerOfViewport = window.innerWidth / 2;
+      return { diff: Math.abs(centerOfTiles - centerOfViewport), count: tiles.length };
+    });
+    expect(alignment).not.toBeNull();
+    expect(alignment!.diff).toBeLessThanOrEqual(16);
+    await page.keyboard.press('Escape');
   });
 
 });

@@ -129,17 +129,17 @@ export const NotificationCenterPanel: React.FC = () => {
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0, x: 24, scale: 0.98 }}
           transition={pickTransition(reduceMotion, SPRING_DRAWER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
+          className="swhi-glass-regular fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           {/* Clock Header */}
-          <div className="border-b border-border px-5 pb-3 pt-4 text-center">
+          <div className="border-b border-foreground/10 px-5 pb-3 pt-4 text-center">
             <div className="text-supporting text-muted-foreground">{dateText}</div>
             <div className="tabular mt-0.5 text-display font-light">{clock}</div>
           </div>
 
           {/* Action Toolbar */}
-          <div className="flex items-center justify-between border-b border-border px-4 py-2 text-control">
+          <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-2 text-control">
             <span className="font-semibold">
               通知中心 {unreadCount > 0 ? `(${unreadCount})` : ''}
             </span>
@@ -312,8 +312,8 @@ export const NotificationCenterPanel: React.FC = () => {
                         data-testid={`notification-item-${n.id}`}
                         className={`rounded-2xl border p-3 transition-colors ${
                           unread
-                            ? 'border-primary/40 bg-primary/10'
-                            : 'border-border bg-secondary/40 opacity-85'
+                            ? 'border-primary/35 bg-primary/12'
+                            : 'border-foreground/8 bg-card/55 dark:bg-white/[0.05]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">

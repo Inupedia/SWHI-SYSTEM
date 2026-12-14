@@ -277,6 +277,7 @@ export {
   WallpaperLayer,
   WALLPAPER_CATALOG,
   getWallpaperById,
+  getWallpaperTopTone,
   type WallpaperDefinition,
   type WallpaperLayerProps,
 } from './components/WallpaperLayer';
