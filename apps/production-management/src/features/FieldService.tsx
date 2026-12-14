@@ -9,7 +9,9 @@ import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { Camera, Check, FileText, MapPin, NotebookPen, ShieldAlert } from '@swhi/system-ui/icons'
+import { Camera, Check, Compass, FileText, MapPin, NotebookPen, ShieldAlert } from '@swhi/system-ui/icons'
+import { SurveyTabPanel } from './field-service/SurveyTabPanel'
+import { listSurveyAssignments } from '@/services/v12-workflows'
 import { useShallow } from 'zustand/react/shallow'
 import {
   DetailPlaceholder,
@@ -45,7 +47,8 @@ export function FieldService() {
   const { projectId = '', stageId = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const requestedTab = params.get('tab')
-  const tab: 'issues' | 'logs' = requestedTab === 'logs' ? 'logs' : 'issues'
+  const tab: 'issues' | 'survey' | 'logs' =
+    requestedTab === 'logs' ? 'logs' : requestedTab === 'survey' ? 'survey' : 'issues'
   const search = params.get('q') ?? ''
   const setSearch = (value: string) => setParams((current) => {
     const next = new URLSearchParams(current)
@@ -144,7 +147,7 @@ export function FieldService() {
       setMemoForm({ issueId: '', recipient: '', content: '', checkedBy: '', issuedBy: '' })
     }, '设计服务备忘录已保存；签字效力由后续正式流程确认')
   }
-  const chooseTab = (next: 'issues' | 'logs') => {
+  const chooseTab = (next: 'issues' | 'survey' | 'logs') => {
     setCreating(false)
     setParams((current) => {
       const copy = new URLSearchParams(current)
@@ -206,12 +209,12 @@ export function FieldService() {
 
         <Tabs
           value={tab}
-          onValueChange={(value) => chooseTab(value as 'issues' | 'logs')}
+          onValueChange={(value) => chooseTab(value as 'issues' | 'survey' | 'logs')}
           className="flex min-h-0 flex-1 flex-col gap-3"
         >
           <WorkspaceToolbar
             standalone
-            compactViewsLabel={tab === 'issues' ? '现场问题' : '日志与备忘录'}
+            compactViewsLabel={tab === 'issues' ? '现场问题' : tab === 'survey' ? '现场踏勘' : '日志与备忘录'}
             views={
               <WorkspaceTabs aria-label="现场服务内容">
                 <TabsTrigger value="issues" className="h-8 gap-1.5 px-3 text-control">
@@ -219,6 +222,13 @@ export function FieldService() {
                   现场问题
                   <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
                     {issues.length}
+                  </span>
+                </TabsTrigger>
+                <TabsTrigger value="survey" className="h-8 gap-1.5 px-3 text-control">
+                  <Compass size={14} aria-hidden="true" />
+                  现场踏勘
+                  <span className="tabular rounded-full bg-muted-foreground/10 px-1.5 text-supporting text-muted-foreground">
+                    {listSurveyAssignments(projectId, stageId).length}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="logs" className="h-8 gap-1.5 px-3 text-control">
@@ -234,12 +244,24 @@ export function FieldService() {
               <WorkspaceSearch
                 id="field-service-search"
                 label="搜索现场记录"
-                placeholder={tab === 'issues' ? '标题、编号或地点' : '内容、日期或收件人'}
+                placeholder={tab === 'issues' ? '标题、编号或地点' : tab === 'survey' ? '踏勘名称或专业' : '内容、日期或收件人'}
                 value={search}
                 onChange={setSearch}
               />
             }
           />
+
+          <TabsContent value="survey" aria-label="现场踏勘" className="m-0 min-h-0 flex-1 overflow-hidden">
+            <SurveyTabPanel
+              projectId={projectId}
+              stageId={stageId}
+              projectLeadId={project.leadId}
+              actorId={actorId}
+              people={people}
+              disciplines={disciplines}
+              search={search}
+            />
+          </TabsContent>
 
           <TabsContent value="issues" aria-label="现场问题" className="m-0 min-h-0 flex-1 overflow-hidden">
             <WorkspaceSplit className="h-full">
@@ -394,15 +416,15 @@ export function FieldService() {
                   </form>
                 ) : issue ? (
                   <div className="divide-y divide-border/80">
-                    <div className="flex flex-wrap items-start justify-between gap-3 pb-4">
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-supporting text-muted-foreground">
-                          {issue.issueNo} · {disciplineById.get(issue.disciplineId)} · 期限 {issue.dueDate}
-                        </p>
-                        <h2 className="text-balance text-section-title font-semibold leading-snug text-foreground">{issue.title}</h2>
-                        <p className="max-w-3xl text-balance text-control leading-relaxed text-muted-foreground">{issue.description}</p>
+                    <div className="space-y-2 p-4">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-supporting text-muted-foreground">
+                        <span className="font-mono">{issue.issueNo}</span>
+                        <Status value={issue.status} />
+                        <span>{disciplineById.get(issue.disciplineId)}</span>
+                        <span className="tabular">期限 {issue.dueDate}</span>
                       </div>
-                      <Status value={issue.status} />
+                      <h2 className="text-section-title font-semibold leading-snug break-words text-foreground">{issue.title}</h2>
+                      <p className="text-control leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{issue.description}</p>
                     </div>
 
                     <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -712,13 +734,13 @@ export function FieldService() {
           </TabsContent>
 
           <TabsContent value="logs" aria-label="日志与备忘录" className="m-0 min-h-0 flex-1 overflow-hidden">
-            <ScrollArea className="h-full min-h-0 xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden!" }}>
-              <ScrollArea as="section" className="min-h-0 min-w-0" contentClassName="space-y-4" viewportProps={{ 'aria-label': '工程设代日志' }}>
+            <ScrollArea className="h-full min-h-0" contentClassName="grid gap-5 p-4 lg:grid-cols-2 items-start">
+              <section aria-label="工程设代日志" className="min-w-0 space-y-4">
                 <SectionHeading
                   title="工程设代日志"
-                  actions={<ToneBadge tone="brand">{logs.length} 条</ToneBadge>}
+                  badge={<ToneBadge tone="brand">{logs.length} 条</ToneBadge>}
                 />
-                <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={saveLog}>
+                <form className="space-y-4 rounded-xl border border-border bg-card p-4" onSubmit={saveLog}>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <FormField label="记录日期" htmlFor="field-log-date" required>
                       <DatePicker
@@ -726,12 +748,13 @@ export function FieldService() {
                         value={logForm.date}
                         onChange={(nextDate) => setLogForm((current) => ({ ...current, date: nextDate }))}
                         required
-                        className="h-10 text-control"
+                        className="h-10 w-full text-control"
                       />
                     </FormField>
                     <Select
                       label="天气"
                       size="standard"
+                      className="w-full"
                       value={logForm.weather}
                       onChange={(value) => setLogForm((current) => ({ ...current, weather: value }))}
                       options={['晴', '阴', '雨', '雪', '雾', '风'].map((value) => ({ value, label: value }))}
@@ -743,12 +766,12 @@ export function FieldService() {
                       value={logForm.content}
                       onChange={(event) => setLogForm((current) => ({ ...current, content: event.target.value }))}
                       required
-                      className="min-h-20 text-control"
+                      className="min-h-24 text-control"
                     />
                   </FormField>
                   <Select
                     label="关联问题"
-                    size="wide"
+                    className="w-full"
                     value={logForm.issueId}
                     onChange={(value) => setLogForm((current) => ({ ...current, issueId: value }))}
                     options={[
@@ -759,10 +782,10 @@ export function FieldService() {
                   <Button type="submit">保存设代日志</Button>
                 </form>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {visibleLogs.map((log) => (
-                    <article key={log.id} className="rounded-xl border border-border p-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                    <article key={log.id} className="rounded-xl border border-border bg-card p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <strong className="text-control font-semibold text-foreground">
                           {log.date} · {log.weather}
                         </strong>
@@ -770,8 +793,8 @@ export function FieldService() {
                           {peopleById.get(log.authorId)} · {log.issueIds.length} 个关联问题
                         </small>
                       </div>
-                      <p className="mt-1 text-control leading-relaxed text-muted-foreground">{log.content}</p>
-                      <span className="mt-1 block text-supporting text-muted-foreground">
+                      <p className="mt-1.5 text-control leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{log.content}</p>
+                      <span className="mt-1.5 block text-supporting text-muted-foreground">
                         {log.issueIds.map((id) => issues.find((item) => item.id === id)?.issueNo).filter(Boolean).join('、') || '未关联问题'}
                       </span>
                     </article>
@@ -784,14 +807,15 @@ export function FieldService() {
                     />
                   ) : null}
                 </div>
-              </ScrollArea>
+              </section>
 
-              <ScrollArea as="aside" className="min-h-0 min-w-0" contentClassName="space-y-3">
+              <aside aria-label="工程设代备忘录" className="min-w-0 space-y-4">
                 <SectionHeading
                   title="工程设代备忘录"
-                  actions={<FileText size={15} className="text-muted-foreground" aria-hidden="true" />}
+                  badge={<ToneBadge tone="neutral">{memos.length} 份</ToneBadge>}
+                  icon={FileText}
                 />
-                <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={saveMemo}>
+                <form className="space-y-4 rounded-xl border border-border bg-card p-4" onSubmit={saveMemo}>
                   <FormField label="关联问题">
                     <SelectControl
                       label="备忘录关联问题"
@@ -801,7 +825,7 @@ export function FieldService() {
                         { value: '', label: '选择问题记录' },
                         ...issues.map((item) => ({ value: item.id, label: `${item.issueNo} · ${item.title}` })),
                       ]}
-                      size="wide"
+                      className="w-full"
                     />
                   </FormField>
                   <FormField label="收件单位" htmlFor="field-memo-recipient" required>
@@ -819,7 +843,7 @@ export function FieldService() {
                       value={memoForm.content}
                       onChange={(event) => setMemoForm((current) => ({ ...current, content: event.target.value }))}
                       required
-                      className="min-h-20 text-control"
+                      className="min-h-24 text-control"
                     />
                   </FormField>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -847,12 +871,12 @@ export function FieldService() {
                   </Button>
                 </form>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {visibleMemos.map((memo) => (
-                    <article key={memo.id} className="rounded-lg border border-border bg-muted/30 p-3">
-                      <strong className="block text-control font-semibold text-foreground">{memo.recipient}</strong>
-                      <p className="mt-1 text-control leading-relaxed text-muted-foreground">{memo.content}</p>
-                      <small className="mt-1 block text-supporting text-muted-foreground">
+                    <article key={memo.id} className="rounded-xl border border-border bg-muted/30 p-3.5">
+                      <strong className="block text-control font-semibold break-words text-foreground">{memo.recipient}</strong>
+                      <p className="mt-1.5 text-control leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{memo.content}</p>
+                      <small className="mt-1.5 block text-supporting text-muted-foreground">
                         拟稿 {peopleById.get(memo.preparedBy) ?? memo.preparedBy} · 校核 {memo.checkedBy} · 签发 {memo.issuedBy}
                       </small>
                     </article>
@@ -863,7 +887,7 @@ export function FieldService() {
                     </p>
                   ) : null}
                 </div>
-              </ScrollArea>
+              </aside>
             </ScrollArea>
           </TabsContent>
         </Tabs>

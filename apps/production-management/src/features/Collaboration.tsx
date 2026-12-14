@@ -32,6 +32,7 @@ import {
   PageLayout,
   Panel,
   SectionHeading,
+  SegmentedControl,
   SelectControl,
   Status,
   ToneBadge,
@@ -70,6 +71,7 @@ export function Collaboration() {
     return next
   }, { replace: true })
   const [creating, setCreating] = useState(false)
+  const [handoffDirection, setHandoffDirection] = useState<'all' | 'send' | 'receive'>('all')
   const data = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
   const project = data?.projects.find((item) => item.id === projectId)
@@ -580,32 +582,66 @@ export function Collaboration() {
           </TabsContent>
 
           <TabsContent value="handoffs" aria-label="提资收发" tabIndex={0} className="m-0 min-h-0 flex-1 overflow-hidden focus-visible:outline-none">
-            <WorkspaceSplit className="h-full">
+            {(() => {
+              const myDisciplines = new Set(
+                appointments.filter((a) => a.personId === actorId).map((a) => a.disciplineId),
+              )
+              const directionalBatches = visibleBatches.filter((batch) => {
+                if (handoffDirection === 'send') {
+                  return batch.providerId === actorId || myDisciplines.has(batch.providerDisciplineId)
+                }
+                if (handoffDirection === 'receive') {
+                  return batch.receipts.some(
+                    (r) => r.recipientId === actorId || myDisciplines.has(r.recipientDisciplineId),
+                  )
+                }
+                return true
+              })
+              return (
+            <div className="flex h-full min-h-0 flex-col gap-3">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
+                <SegmentedControl
+                  label="收资与提资视角"
+                  value={handoffDirection}
+                  onChange={(value) => setHandoffDirection(value)}
+                  options={[
+                    ['all', `全部交接（${visibleBatches.length}）`, UsersRound],
+                    ['send', '提资（本专业提供）', Send],
+                    ['receive', '收资（本专业接收）', FileText],
+                  ]}
+                />
+                <span className="text-supporting text-muted-foreground">
+                  同一次交接在提资与收资两侧共享同一记录、版本与签收／退回历史；文字答复不替代正式发送与签收。
+                </span>
+              </div>
+            <WorkspaceSplit className="min-h-0 flex-1">
               <SelectionList
-                title="提资批次"
-                count={`${visibleBatches.length} 批`}
+                title={handoffDirection === 'send' ? '提资清单' : handoffDirection === 'receive' ? '收资清单' : '提资收发批次'}
+                count={`${directionalBatches.length} 批`}
                 icon={<UsersRound />}
                 ariaLabel="提资批次列表"
                 empty={
-                  visibleBatches.length ? undefined : (
+                  directionalBatches.length ? undefined : (
                     <SelectionListEmpty
-                      title="尚无提资批次"
-                      detail="选择成果来源并指定接收主办后会显示在这里。"
+                      title={handoffDirection === 'receive' ? '暂无待接收资料' : '尚无提资批次'}
+                      detail="策划发布收资／提资工作包或手动编制提资单后会显示在这里。"
                     />
                   )
                 }
               >
-                {visibleBatches.map((batch) => {
+                {directionalBatches.map((batch) => {
                   const active = selectedBatch?.id === batch.id && !creating
+                  const providerDisc = disciplines.find((d) => d.id === batch.providerDisciplineId)?.name ?? batch.providerDisciplineId
+                  const recvDiscs = batch.receipts.map((r) => disciplines.find((d) => d.id === r.recipientDisciplineId)?.name ?? r.recipientDisciplineId).join('、')
                   return (
                     <SelectionRow
                       key={batch.id}
                       selected={active}
                       onClick={() => { setCreating(false); setSelectedBatch(batch.id) }}
-                      overline={<span className="font-mono">{batch.versionNo}</span>}
+                      overline={<span className="font-mono">{batch.versionNo} · {providerDisc} → {recvDiscs}</span>}
                       title={batch.title}
                       status={<Status value={batch.status} />}
-                      meta={batch.file.filename}
+                      meta={batch.file.filename || '草稿（发送前需附附件或样例文件）'}
                       footer={`${batch.receipts.filter((item) => item.status === '已接收').length}/${batch.receipts.length} 人已签收`}
                     />
                   )
@@ -746,15 +782,42 @@ export function Collaboration() {
                       ))}
                     </div>
 
-                    <FormField label="受控成果文件" htmlFor="handoff-file" required>
-                      <FileInput
-                        id="handoff-file"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0]
-                          setHandoffFile(file ? { filename: file.name, size: file.size, changeNote: '' } : null)
-                        }}
-                        required
-                      />
+                    <FormField label="受控成果文件（本地文件或预置样例）" htmlFor="handoff-file" required>
+                      <div className="space-y-2">
+                        <FileInput
+                          id="handoff-file"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0]
+                            setHandoffFile(file ? { filename: file.name, size: file.size, changeNote: '' } : null)
+                          }}
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-supporting text-muted-foreground">预置样例附件：</span>
+                          {[
+                            { filename: '跨专业提资条件单_水工至地质_样例.pdf', size: 1_280_000 },
+                            { filename: '坝址地质剖面提资图_样例.dwg', size: 4_560_000 },
+                          ].map((sample) => (
+                            <Button
+                              key={sample.filename}
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setHandoffFile({ filename: sample.filename, size: sample.size, changeNote: '预置样例附件' })}
+                            >
+                              + {sample.filename}
+                            </Button>
+                          ))}
+                        </div>
+                        {handoffFile ? (
+                          <p className="text-supporting text-foreground">
+                            已选附件：{handoffFile.filename}（{Math.max(1, Math.round(handoffFile.size / 1024))} KB）
+                          </p>
+                        ) : (
+                          <p className="text-supporting text-muted-foreground">
+                            发送前必须选择本地文件或预置样例附件；收资侧将直接展示此附件版本，无需重复选择。
+                          </p>
+                        )}
+                      </div>
                     </FormField>
                     <p className="text-supporting leading-relaxed text-muted-foreground">
                       此处只保存元数据和版本引用；正式文件权限、下载控制和撤权仍由后续服务端实现。
@@ -898,6 +961,9 @@ export function Collaboration() {
                 </ScrollArea>
               </Panel>
             </WorkspaceSplit>
+            </div>
+              )
+            })()}
           </TabsContent>
         </Tabs>
 

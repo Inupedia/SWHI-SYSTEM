@@ -9,10 +9,13 @@ import {
 import { useEffect, useState } from 'react'
 import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
-import type { SpatialObject } from '@/types/domain'
+import type { BasemapConfig, SpatialObject } from '@/types/domain'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { ArrowRight, FileUp, Layers3, MapPin } from '@swhi/system-ui/icons'
+import { ArrowRight, FileUp, Layers3, MapPin, PanelLeftClose, PanelLeftOpen, Settings } from '@swhi/system-ui/icons'
+import { mockDatabase } from '@/services/production'
+import { InteractiveMapCanvas } from './spatial/InteractiveMapCanvas'
+import { BasemapConfigDialog, maskApiToken } from './spatial/BasemapConfigDialog'
 import { useS8 } from '@/stores/s8'
 import { useProduction } from '@/stores/production'
 import { GEOJSON_MAX_FILE_BYTES } from '@/services/spatial'
@@ -41,7 +44,6 @@ import { Input } from '@swhi/system-ui/ui/input'
 import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { Switch } from '@swhi/system-ui/ui/switch'
 import { Slider } from '@swhi/system-ui/ui/slider'
-import { GridPattern } from '@swhi/system-ui/magicui/grid-pattern'
 import { cn } from '@swhi/system-ui/lib/cn'
 import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
 import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
@@ -178,7 +180,19 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
     return matchesQuery && (!region || project.region === region) && (!basin || project.basin === basin) && (!statusFilter || project.status === statusFilter) && (!leadFilter || project.leadId === leadFilter) && (!stageFilter || stageName(project.id) === stageFilter) && (!projectType || project.type === projectType)
   })
   const activeProjectId = onlyProjectId ?? (filteredProjects.some((project) => project.id === selectedProjectId) ? selectedProjectId : filteredProjects[0]?.id ?? '')
-  const activeProjectName = projects.find((project) => project.id === activeProjectId)?.name
+  const activeProject = projects.find((project) => project.id === activeProjectId)
+  const activeProjectName = activeProject?.name
+  const locatedProjectCount = filteredProjects.filter((project) =>
+    (data?.objects ?? []).some((obj) => obj.projectId === project.id),
+  ).length
+  const unlocatedProjectCount = Math.max(0, filteredProjects.length - locatedProjectCount)
+  const [listCollapsed, setListCollapsed] = useState(Boolean(onlyProjectId))
+  const [basemapDialogOpen, setBasemapDialogOpen] = useState(false)
+  const [basemap, setBasemap] = useState<BasemapConfig>(() => ({ ...mockDatabase.basemapConfig }))
+  const saveBasemap = (next: BasemapConfig) => {
+    mockDatabase.basemapConfig = { ...next }
+    setBasemap(next)
+  }
   const layerProject = (onlyProjectId ?? layerProjectId) || activeProjectId
   const projectLayers = (data?.layers ?? []).filter((layer) => !layer.projectId || layer.projectId === activeProjectId)
   const objects = (data?.objects ?? []).filter((item) => item.projectId === activeProjectId && projectLayers.some((layer) => layer.id === item.layerId && layer.status === '已发布'))
@@ -233,8 +247,39 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
     <PageLayout>
       <PageHeader
         title={onlyProjectId ? '项目空间地图' : '项目一张图'}
+        meta={
+          <>
+            <ToneBadge tone="brand">筛选结果 {filteredProjects.length} 项</ToneBadge>
+            <ToneBadge tone="success">已定位 {locatedProjectCount} 项</ToneBadge>
+            {unlocatedProjectCount > 0 ? (
+              <ToneBadge tone="neutral">待定位 {unlocatedProjectCount} 项</ToneBadge>
+            ) : null}
+          </>
+        }
       >
-        <ToneBadge tone="brand">{filteredProjects.length} 个可见项目</ToneBadge>
+        {!onlyProjectId && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5"
+            aria-expanded={!listCollapsed}
+            onClick={() => setListCollapsed((v) => !v)}
+          >
+            {listCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+            {listCollapsed ? '展开项目清单' : '收起项目清单'}
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9 gap-1.5"
+          onClick={() => setBasemapDialogOpen(true)}
+        >
+          <Settings size={14} />
+          底图配置（{basemap.serviceType === '演示底图' ? '演示' : maskApiToken(basemap.token)}）
+        </Button>
       </PageHeader>
 
 
@@ -340,10 +385,11 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
       />
 
 
-      <WorkspaceSplit>
+      <WorkspaceSplit className={cn(listCollapsed && 'lg:grid-cols-[minmax(0,1fr)]!')}>
+        {!listCollapsed && (
         <SelectionList
           title="项目清单"
-          count={`${filteredProjects.length} 项`}
+          count={`筛选 ${filteredProjects.length} · 已定位 ${locatedProjectCount}`}
           icon={<MapPin />}
           ariaLabel="项目清单结果"
           empty={
@@ -364,13 +410,19 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                 selected={activeProjectId === project.id}
                 onClick={() => setSelectedProjectId(project.id)}
                 title={project.name}
-                status={<Status value={project.status} />}
+                status={
+                  objectCount ? (
+                    <ToneBadge tone="success">已定位</ToneBadge>
+                  ) : (
+                    <ToneBadge tone="neutral">待定位</ToneBadge>
+                  )
+                }
                 meta={
                   <>
                     <span className="block truncate">{project.code} · {project.region} · {project.basin}</span>
                     <span className="block truncate">
-                      {stageName(project.id)} · 设总 {production.people.find((item) => item.id === project.leadId)?.name ?? '待配置'} ·{' '}
-                      {objectCount ? `${objectCount} 个空间对象` : '位置待补充'}
+                      建设阶段：{stageName(project.id)} · 设总 {production.people.find((item) => item.id === project.leadId)?.name ?? '待配置'} ·{' '}
+                      {objectCount ? `${objectCount} 个空间对象（演示坐标）` : '待定位'}
                     </span>
                   </>
                 }
@@ -378,6 +430,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
             )
           })}
         </SelectionList>
+        )}
 
         <Panel key={activeProjectId} className="app-detail-view flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label={activeProjectName ?? '项目详情'}>
           <div className="shrink-0 border-b border-border p-4">
@@ -402,30 +455,39 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
             <Empty title="请选择项目" />
           ) : indexView === 'objects' ? (
             <ScrollArea className="min-h-0 flex-1 focus-visible:outline-none" contentClassName="flex flex-col gap-3 p-4" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '空间对象工作区' }}>
-              <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border border-border/75 bg-surface-secondary px-4 py-3">
-                <GridPattern
-                  width={28}
-                  height={28}
-                  className="pointer-events-none absolute inset-0 size-full text-primary/10 [mask-image:radial-gradient(480px_circle_at_center,white,transparent)]"
-                  aria-hidden="true"
-                />
-                <div className="relative flex min-w-0 flex-1 items-center gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-card text-muted-foreground">
-                    <MapPin size={17} strokeWidth={1.7} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-control font-semibold text-foreground">底图服务未接入（IF10 / S8）</p>
-                    <p className="text-supporting leading-snug text-muted-foreground">
-                      可查看已核对来源的 Mock 空间对象；底图、测绘精度与基础图层需由 GIS 归口接入。
-                    </p>
-                  </div>
-                </div>
-                {selectedObject ? (
-                  <p className="relative w-full rounded-lg border border-border/75 bg-card px-2.5 py-1 font-mono text-supporting tabular leading-relaxed text-foreground">
-                    {selectedObject.name} · {coordinatesFor(selectedObject.geometry)}
-                  </p>
-                ) : null}
-              </div>
+              <InteractiveMapCanvas
+                objects={visibleObjects}
+                selectedObject={selectedObject}
+                onSelectObject={setSelectedObjectId}
+                activeProject={activeProject}
+                activeStageId={activeProjectStage}
+                basemap={basemap}
+                onOpenBasemapConfig={() => setBasemapDialogOpen(true)}
+                onQuickBasemapChange={(serviceType) => {
+                  const next: BasemapConfig = {
+                    ...basemap,
+                    serviceType,
+                    serviceName: serviceType === '演示底图' ? '演示底图（离线示意）' : `${serviceType}服务`,
+                  }
+                  saveBasemap(next)
+                }}
+                layerOpacityById={
+                  new Map(
+                    projectLayers.map((layer) => [
+                      layer.id,
+                      preferences.get(layer.id)?.opacity ?? layer.opacity,
+                    ]),
+                  )
+                }
+                objectRoute={(obj) => {
+                  const to = objectSourcePath(obj, activeProjectStage)
+                  if (!to) return null
+                  return {
+                    to,
+                    label: obj.fieldIssueId ? '查看现场问题' : obj.taskId ? '查看关联任务' : '查看成果交付',
+                  }
+                }}
+              />
 
               <div className="flex shrink-0 flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -681,6 +743,12 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
       <p className="shrink-0 text-supporting leading-relaxed text-muted-foreground">
         空间对象的任务、成果和现场问题链接沿用对应 Service 权限；坐标为 Mock 演示数据，不能用作工程测量或生产定位依据。
       </p>
+      <BasemapConfigDialog
+        open={basemapDialogOpen}
+        onOpenChange={setBasemapDialogOpen}
+        value={basemap}
+        onSave={saveBasemap}
+      />
       {previewObject && (
         <RecordDrawer
           direction="bottom"

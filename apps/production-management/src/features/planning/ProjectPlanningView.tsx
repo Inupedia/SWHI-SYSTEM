@@ -26,7 +26,6 @@ import {
   Panel,
   Select,
   Status,
-  ToneBadge,
 } from '@swhi/system-ui/patterns/patterns'
 import { WorkspaceSearch, WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
 import { Button } from '@swhi/system-ui/ui/button'
@@ -218,6 +217,9 @@ export function ProjectPlanning() {
   const selectedNode = draftNodes.find((item) => item.id === activeNodeId)
   const projectPeople = production.people
   const disciplines = production.disciplines
+  const participatingDisciplines = project?.participatingDisciplineIds?.length
+    ? disciplines.filter((item) => project.participatingDisciplineIds?.includes(item.id))
+    : disciplines
   const disciplineName = (id: string | null) => disciplines.find((item) => item.id === id)?.name ?? ''
   const personName = (id: string | null) => projectPeople.find((item) => item.id === id)?.name ?? ''
 
@@ -635,7 +637,7 @@ export function ProjectPlanning() {
       node={selectedNode}
       nodes={draftNodes}
       editable={selectedNodeEditable}
-      disciplines={disciplines}
+      disciplines={participatingDisciplines}
       people={projectPeople}
       appointments={production.teamAppointments.filter(
         (item) => item.projectId === project.id && item.stageId === stage.id,
@@ -646,8 +648,7 @@ export function ProjectPlanning() {
 
   return (
     <PageLayout>
-      <PageHeader title="项目策划与计划">
-        <ToneBadge tone="neutral">演示审批配置</ToneBadge>
+      <PageHeader title="项目策划">
         {canManage && !hasActiveVersion && (
           <Button type="button" size="sm" className="h-9" disabled={busy} onClick={() => void handleCreate()}>
             <Plus size={15} />

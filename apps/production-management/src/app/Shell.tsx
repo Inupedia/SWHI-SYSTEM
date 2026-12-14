@@ -28,7 +28,6 @@ import {
   Users,
   UsersRound,
   Workflow,
-  X,
 } from '@swhi/system-ui/icons'
 import type { LucideIcon } from '@swhi/system-ui/icons'
 import { cn } from '@swhi/system-ui/lib/cn'
@@ -42,14 +41,12 @@ import { WorkspaceTransition } from './WorkspaceTransition'
 import { preloadRoute } from './preload'
 import { QuickNavigation } from './QuickNavigation'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
-import { CURRENT_PERSON, type Scenario } from '@/types/domain'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@swhi/system-ui/ui/breadcrumb'
 import { Button } from '@swhi/system-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@swhi/system-ui/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@swhi/system-ui/ui/tooltip'
 import {
   AppShell,
-  AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
   Empty,
@@ -70,9 +67,9 @@ const globalNav: [string, string, LucideIcon][] = [
 ]
 const projectNav: [string, string, LucideIcon][] = [
   ['overview', '项目概况', ChartNoAxesCombined],
-  ['planning', '立项与策划', ClipboardList],
-  ['materials', '来源材料', Layers3],
   ['team', '项目团队', Users],
+  ['planning', '项目策划', ClipboardList],
+  ['materials', '来源材料', Layers3],
   ['progress', '进度与变更', Workflow],
   ['tasks', '任务分解与派工', ListTree],
   ['execution', '任务办理', ClipboardCheck],
@@ -166,7 +163,6 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
   const hostStatus = useSystemHostStatus()
   const [collapsed, setCollapsed] = useState(() => initialCollapsed ?? readCollapsedPreference())
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine)
-  const [scenarios, setScenarios] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [pendingNavigation, setPendingNavigation] = useState<{ target: string; from: string } | null>(null)
   useEffect(() => {
@@ -237,14 +233,10 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     return () => document.removeEventListener('keydown', focusSearch)
   }, [])
   const navigate = useNavigate()
-  const scenarioBarRef = useRef<HTMLElement>(null)
-  const { data, scenario, setScenario, projectQuery, actorId, setActor, recentIds } = useProduction(useShallow((state) => ({
+  const { data, projectQuery, actorId, recentIds } = useProduction(useShallow((state) => ({
     data: state.data,
-    scenario: state.scenario,
-    setScenario: state.setScenario,
     projectQuery: state.projectQuery,
     actorId: state.actorId,
-    setActor: state.setActor,
     recentIds: state.recentIds,
   })))
   const s8Releases = useS8((state) => state.data?.releases)
@@ -257,6 +249,16 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     return Boolean(published?.adminIds.includes(actorId) || published?.auditorIds.includes(actorId))
   }, [hostStatus.hosted, s8Releases, data?.systemConfigReleases, actorId])
   const person = data?.people.find((p) => p.id === actorId)
+  const shellUser = hostStatus.hosted
+    ? hostStatus.userSummary
+      ? {
+          displayName: hostStatus.userSummary.displayName,
+          login: hostStatus.userSummary.login,
+        }
+      : null
+    : person
+      ? { displayName: person.name, subtitle: person.department }
+      : null
   const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
   const project = stageAccessible ? data?.projects.find((p) => p.id === projectId && p.accessible) : undefined
   const currentStage = data?.stages.find((s) => s.id === stageId && s.projectId === project?.id)
@@ -344,23 +346,6 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     }
   }
 
-  useEffect(() => {
-    const root = document.documentElement
-    if (!scenarios) {
-      root.style.setProperty('--app-top-inset', '0px')
-      return
-    }
-    const node = scenarioBarRef.current
-    const update = () => root.style.setProperty('--app-top-inset', `${node?.offsetHeight ?? 0}px`)
-    update()
-    const observer = new ResizeObserver(update)
-    if (node) observer.observe(node)
-    return () => {
-      observer.disconnect()
-      root.style.setProperty('--app-top-inset', '0px')
-    }
-  }, [scenarios])
-
   const closeMobile = () => setMobileNavOpen(false)
   const toggleCollapsed = () => {
     setCollapsed((current) => {
@@ -436,9 +421,10 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
             <p className="break-words text-control font-semibold text-sidebar-foreground">
               {project.name}
             </p>
+            <p className="mt-1.5 text-supporting text-muted-foreground">建设阶段</p>
             {authorizedStages.length > 1 ? (
               <SelectControl
-                label="切换项目阶段"
+                label="切换建设阶段"
                 value={currentStage.id}
                 options={authorizedStages.map((stage) => ({ value: stage.id, label: stage.name }))}
                 onChange={(nextStageId) => {
@@ -446,10 +432,10 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
                   navigate(`/projects/${project.id}/stages/${nextStageId}/${module}`)
                   onNavigate?.()
                 }}
-                className="mt-2 h-8 w-full"
+                className="mt-1 h-8 w-full"
               />
             ) : (
-              <p className="mt-0.5 text-supporting text-muted-foreground">{currentStage.name}</p>
+              <p className="mt-0.5 text-control font-medium text-foreground">{currentStage.name}</p>
             )}
           </div>
         )}
@@ -550,97 +536,8 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     )
   }
 
-  function sidebarFooter(collapsedMode: boolean) {
-    // When embedded in SWHI System, identity & permissions are centrally managed by the System host —
-    // show a read-only SWHI identity badge instead of redundant in-app role/permission switchers.
-    if (hostStatus.hosted) {
-      return (
-        <AppShellIdentityFooter
-          testId="s01-system-identity"
-          collapsed={collapsedMode}
-          user={
-            hostStatus.userSummary
-              ? {
-                  displayName: hostStatus.userSummary.displayName,
-                  login: hostStatus.userSummary.login,
-                }
-              : null
-          }
-        />
-      )
-    }
-
-    const footerButton = (
-      <Button
-        type="button"
-        variant="ghost"
-        className={cn(
-          'h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-muted',
-          collapsedMode && 'justify-center px-0',
-        )}
-        aria-label={`演示场景设置，当前身份：${person?.name ?? '陈文远'}`}
-        aria-controls={scenarios ? 'scenario-bar' : undefined}
-        aria-expanded={scenarios}
-        onClick={() => {
-          closeMobile()
-          setScenarios((x) => !x)
-        }}
-      >
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
-          {person?.name.slice(0, 1) ?? '陈'}
-        </span>
-        {collapsedMode ? null : (
-          <span className="min-w-0 flex-1">
-            <strong className="block truncate text-control font-semibold text-foreground">
-              {person?.name ?? '陈文远'}
-            </strong>
-            <small className="block truncate text-supporting text-muted-foreground">
-              {actorId === CURRENT_PERSON ? '设总' : person?.department ?? '项目成员'} · 演示身份
-            </small>
-          </span>
-        )}
-        {collapsedMode ? null : (
-          <ChevronDown
-            className={cn('shrink-0 text-muted-foreground transition-transform', scenarios ? 'rotate-180' : '')}
-            size={16}
-            aria-hidden="true"
-          />
-        )}
-      </Button>
-    )
-
-    return (
-      <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2.5" data-print-hide>
-        {collapsedMode ? (
-          <Tooltip>
-            <TooltipTrigger asChild>{footerButton}</TooltipTrigger>
-            <TooltipContent side="right">
-              演示场景设置（{person?.name ?? '陈文远'}）
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          footerButton
-        )}
-      </div>
-    )
-  }
-
-  const authBadge: AppShellAuthBadge = hostStatus.hosted
-    ? hostStatus.businessAuth === 'authenticated'
-      ? {
-          label: 'SWHI 统一认证',
-          tone: 'success',
-          testId: 's01-auth-badge',
-          dataAuthMode: 'sso',
-          className: 'hidden sm:inline-flex',
-        }
-      : {
-          label: 'SWHI 宿主同步',
-          tone: 'neutral',
-          testId: 's01-auth-badge',
-          dataAuthMode: 'hosted',
-          className: 'hidden sm:inline-flex',
-        }
+  const authBadge: AppShellAuthBadge | null = hostStatus.hosted
+    ? null
     : {
         label: '演示数据',
         tone: 'warning',
@@ -654,6 +551,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       appTitle="生产项目管理"
       appSubtitle="工程勘测与设计"
       appIcon={<Layers3 size={18} strokeWidth={2} aria-hidden="true" />}
+      user={shellUser}
       sidebarLabel="主导航"
       sidebarContentClassName=""
       collapsed={collapsed}
@@ -687,7 +585,6 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
         </Link>
       )}
       renderNavigation={(isCollapsed, onCloseMobile) => navigation(isCollapsed, onCloseMobile)}
-      renderFooter={(isCollapsed) => sidebarFooter(isCollapsed)}
       breadcrumb={(
             <Breadcrumb aria-label="面包屑" className="min-w-0">
               <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-supporting sm:gap-1.5">
@@ -800,68 +697,6 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
             )}
           </div>
       )}
-      subHeader={
-        !hostStatus.hosted ? (
-          <Collapsible open={scenarios} className="shrink-0">
-            <CollapsibleContent>
-              <section
-                id="scenario-bar"
-                ref={scenarioBarRef}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-accent/50 px-4 py-2.5"
-                aria-label="演示场景设置"
-                data-print-hide
-              >
-                <div className="min-w-0">
-                  <strong className="text-supporting font-semibold text-foreground">演示场景</strong>
-                  <span className="ml-2 text-supporting text-muted-foreground">
-                    仅切换 Mock 办理身份，不代表正式授权；刷新后恢复。
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-end gap-3">
-                  <label className="grid gap-1">
-                    <span className="text-supporting font-medium tracking-wide text-muted-foreground">模拟办理人</span>
-                    <SelectControl
-                      label="演示办理身份"
-                      value={actorId}
-                      onChange={setActor}
-                      options={(data?.people ?? []).map((item) => ({
-                        value: item.id,
-                        label: `${item.name} · ${item.department}`,
-                      }))}
-                      size="scenario"
-                    />
-                  </label>
-                  <label className="grid gap-1">
-                    <span className="text-supporting font-medium tracking-wide text-muted-foreground">数据状态</span>
-                    <SelectControl
-                      label="数据场景"
-                      value={scenario}
-                      onChange={(value) => setScenario(value as Scenario)}
-                      options={[
-                        { value: 'normal', label: '正常数据' },
-                        { value: 'empty', label: '空数据' },
-                        { value: 'error', label: '请求失败' },
-                        { value: 'forbidden', label: '无权限' },
-                        { value: 'slow', label: '慢速加载' },
-                      ]}
-                      size="scenario"
-                    />
-                  </label>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground"
-                    aria-label="关闭演示设置"
-                    onClick={() => setScenarios(false)}
-                  >
-                    <X size={16} />
-                  </Button>
-                </div>
-              </section>
-            </CollapsibleContent>
-          </Collapsible>
-        ) : null
-      }
     >
       <div className="relative flex h-full flex-col overflow-hidden" data-print-frame>
         {pendingPath ? (

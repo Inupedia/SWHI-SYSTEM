@@ -48,18 +48,13 @@ export function OutsourcingRequestDialog({
       <DialogContent
         className="max-h-[90vh] rounded-3xl sm:max-w-3xl"
         footer={
-          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-xl text-supporting leading-relaxed text-muted-foreground">
               正式供方、合同和采购结果由采购经营归口核对后引用。
             </p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" className="h-10" onClick={() => onOpenChange(false)}>
-                取消
-              </Button>
-              <Button type="submit" form="outsourcing-request-form" className="h-10">
-                保存需求
-              </Button>
-            </div>
+            <Button type="submit" form="outsourcing-request-form" className="h-10 shrink-0">
+              保存需求
+            </Button>
           </div>
         }
       >

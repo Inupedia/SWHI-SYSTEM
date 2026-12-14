@@ -43,6 +43,7 @@ import { Textarea } from '@swhi/system-ui/ui/textarea'
 import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
+import { DeliverableWorkPackagesPanel } from './delivery/DeliverableWorkPackagesPanel'
 import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { useS8 } from '@/stores/s8'
 import { canAccessProjectStage } from '@/services/production'
@@ -282,7 +283,7 @@ export function DeliveryCloseout() {
               <DialogContent
                 className="sm:max-w-3xl"
                 footer={
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-supporting leading-relaxed text-muted-foreground">
                       产品签署规则由质量归口按表022核对；未选中的岗位不会被系统擅自推定为适用。
                     </span>
@@ -380,6 +381,16 @@ export function DeliveryCloseout() {
             </Dialog>
           ) : null}
 
+
+            <div className="mb-4">
+              <DeliverableWorkPackagesPanel
+                projectId={projectId}
+                stageId={stageId}
+                actorId={actorId}
+                disciplines={production.disciplines}
+                people={people}
+              />
+            </div>
 
             <WorkspaceSplit className="min-h-0 xl:h-full">
               <SelectionList

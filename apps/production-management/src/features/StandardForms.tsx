@@ -196,9 +196,16 @@ export function StandardForms() {
 
   return (
     <PageLayout>
-      <PageHeader title="标准表单" />
+      <PageHeader
+        title="标准表单"
+        meta={
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-supporting tabular text-muted-foreground" aria-live="polite">
+            {visibleForms.length} / {ordered.length} 张表单
+          </span>
+        }
+      />
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
         <div className="w-full max-w-sm">
           <WorkspaceSearch
             id="standard-form-search"
@@ -208,21 +215,17 @@ export function StandardForms() {
             onChange={setQuery}
           />
         </div>
-        <span className="text-supporting tabular text-muted-foreground" aria-live="polite">
-          {visibleForms.length} / {ordered.length} 张表单
-        </span>
       </div>
 
-      <ScrollArea as="section" className="min-h-0 flex-1" contentClassName="relative grid content-start gap-3 md:grid-cols-2 xl:grid-cols-3" viewportProps={{ id: "forms-directory-viewport", role: "region", tabIndex: 0, onKeyDown: onTableViewportKeyDown, "aria-label": "标准表单目录" }}>
+      <ScrollArea as="section" className="min-h-0 flex-1" contentClassName="relative grid content-start gap-3 p-1 md:grid-cols-2 xl:grid-cols-3" viewportProps={{ id: "forms-directory-viewport", role: "region", tabIndex: 0, onKeyDown: onTableViewportKeyDown, "aria-label": "标准表单目录" }}>
         <AnimatePresence initial={false} mode="popLayout">
         {visibleForms.map((definition) => (
           <RecordMotionItem key={definition.code} className="h-full" animateLayout={visibleForms.length <= 24}>
             <Link
               to={formPath(projectId, stageId, definition.code, sourceId, query)}
               aria-label={`打开表${definition.code} ${definition.title}`}
-              className="app-lift block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="app-lift group block h-full rounded-xl border border-border/85 bg-card outline-none transition-[box-shadow,background-color] hover:bg-surface-secondary/35 focus:outline-none focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
             >
-            <div className="h-full rounded-xl border border-border/85 bg-card transition-colors hover:border-input">
               <article className="flex h-full flex-col gap-3 p-4">
                 <div className="flex items-start gap-3">
                   <span
@@ -232,7 +235,7 @@ export function StandardForms() {
                     {definition.code}
                   </span>
                   <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1.5">
-                    <h2 className="w-full text-balance text-control font-semibold leading-snug text-foreground">
+                    <h2 className="w-full text-balance text-control font-semibold leading-snug break-words text-foreground group-hover:text-primary">
                       表{definition.code} · {definition.title}
                     </h2>
                     {preferredForms.has(definition.code) && (
@@ -246,7 +249,6 @@ export function StandardForms() {
                   </div>
                 </div>
               </article>
-            </div>
             </Link>
           </RecordMotionItem>
         ))}

@@ -4,7 +4,6 @@ import {
   WorkspaceChoice,
   WorkspaceSearch,
   WorkspaceSplit,
-  WorkspaceToolbar,
 } from '@swhi/system-ui/patterns/workspace'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
@@ -18,7 +17,6 @@ import {
   Plus,
   Save,
   Send,
-  ShieldCheck,
   Trash2,
   Users,
   X,
@@ -105,7 +103,7 @@ function personName(
 }
 
 export function TaskDispatch() {
-  const detailRef = useRef<HTMLDivElement>(null)
+  const detailRef = useRef<HTMLElement>(null)
   const { projectId = '', stageId = '' } = useParams()
   const production = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
@@ -199,6 +197,17 @@ export function TaskDispatch() {
   const dispatchStateLabel =
     review?.status ??
     (dispatchedCount ? `${dispatchedCount} 项已有派工记录` : '本轮尚未提交负荷核对')
+  const step3Completed =
+    review?.status === '已派工' || (dispatchedCount > 0 && submittableLeafCount === 0)
+  const step2Completed = Boolean(review) || step3Completed
+  const selectedIsParent = Boolean(
+    selectedTask && tasks.some((item) => item.parentTaskId === selectedTask.id),
+  )
+  const selectedCollaborators = selectedAssignments.filter((item) => !item.isPrimary)
+  const formTotalDays = form.assignments.reduce(
+    (sum, item) => sum + (Number(item.plannedDays) || 0),
+    0,
+  )
 
   function assignmentsForNew(packageNode: PlanNode): AssignmentInput[] {
     return taskRoles.map((role) => ({
@@ -415,47 +424,33 @@ export function TaskDispatch() {
   }
 
   return (
-    <PageLayout>
+    <PageLayout stackBelow="xl">
       <PageHeader
         title="任务分解与派工"
-      >
-        <ToneBadge tone="brand">{publishedPlan.versionNo} 批准基线</ToneBadge>
-      </PageHeader>
+        description="由已发布基线驱动拆解与派工，实际投入按岗位分别填写，不自动平均分配。"
+        meta={
+          <>
+            <ToneBadge tone="brand">{publishedPlan.versionNo} 批准基线</ToneBadge>
+            <ToneBadge tone="neutral">{packages.length} 个批准工作包</ToneBadge>
+          </>
+        }
+      />
 
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-0.5 text-supporting text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-          <ShieldCheck size={14} className="text-primary" aria-hidden="true" />
-          仅显示 {packages.length} 个批准专业工作包
-        </span>
-        <span>
-          当前身份：{people.find((item) => item.id === actorId)?.name ?? '演示用户'}（{canManage ? '本工作包有效负责人' : '只读'}）
-        </span>
-        <span className="lg:ml-auto">
-          实际投入按岗位分别填写，不自动平均分配。
-        </span>
-      </div>
-
-
-        <WorkspaceToolbar
-          standalone
-          search={
-            <WorkspaceSearch
-              id="dispatch-search"
-              label="搜索工作包"
-              placeholder="工作包名称或专业"
-              value={search}
-              onChange={setSearch}
-            />
-          }
-        />
-
-
-      <WorkspaceSplit>
+      <WorkspaceSplit className="lg:grid-cols-[minmax(0,17.5rem)_minmax(0,1fr)]">
         <SelectionList
           title="批准工作包"
           count={`${visiblePackages.length} 项`}
           icon={<ListTree />}
           ariaLabel="批准专业工作包"
+          toolbar={
+            <WorkspaceSearch
+              id="dispatch-search"
+              label="搜索工作包"
+              placeholder="搜索工作包名称或专业"
+              value={search}
+              onChange={setSearch}
+            />
+          }
           empty={
             visiblePackages.length ? undefined : (
               <SelectionListEmpty
@@ -465,12 +460,12 @@ export function TaskDispatch() {
             )
           }
           footer={
-            <>
+            <div className="flex items-center justify-between gap-2">
               <span className="truncate">由 {publishedPlan.versionNo} 引用</span>
-              <span className="shrink-0 text-foreground">
+              <span className="shrink-0 font-medium text-foreground">
                 负责人 {people.find((person) => person.id === selectedPackage.ownerId)?.name ?? '待任命'}
               </span>
-            </>
+            </div>
           }
         >
           {visiblePackages.map((node) => {
@@ -516,612 +511,696 @@ export function TaskDispatch() {
           })}
         </SelectionList>
 
-        <Panel key={selectedPackage.id} className="app-detail-view min-h-0 flex flex-col">
-          <ScrollArea className="flex-1" contentClassName="flex h-full min-h-0 flex-col">
-          <div className="shrink-0 border-b border-border p-4">
-            <SectionHeading
-              title={selectedPackage.name}
-              description={`${selectedPackage.scope || '按批准专业范围拆分'} · 成果：${selectedPackage.outputRequirement || '待填写'}`}
-              actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9"
-                    type="button"
-                    disabled={!canManage || busy}
-                    onClick={() => startNew()}
-                  >
-                    <Plus size={14} />
-                    新增任务
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9"
-                    type="button"
-                    disabled={!canManage || busy || !selectedTask || selectedTask.dispatchState === '已派工'}
-                    onClick={() => selectedTask && startNew(selectedTask)}
-                  >
-                    <Plus size={14} />
-                    新增子任务
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9"
-                    type="button"
-                    disabled={!canManage || busy || !submittableLeafCount || !canSubmitReview}
-                    onClick={sendToReview}
-                  >
-                    <Send size={14} />
-                    提交负荷核对
-                  </Button>
-                  {canDispatch && (
-                    <Button
-                      size="sm"
-                      className="h-9"
-                      type="button"
-                      disabled={busy}
-                      onClick={dispatch}
-                    >
-                      <Check size={14} />
-                      正式派工
-                    </Button>
-                  )}
-                </div>
-              }
-            />
-          </div>
-
-          <div className="shrink-0 space-y-1.5 px-4 pt-3">
-            {!canManage && (
-              <p className="text-supporting leading-relaxed text-muted-foreground">
-                仅当前工作包的有效负责人可调整任务与岗位安排。
-              </p>
-            )}
-            {canManage && tasks.length > 0 && !submittableLeafCount && (
-              <p className="text-supporting leading-relaxed text-muted-foreground">
-                当前没有待核对的未派工叶任务。已有派工任务可继续在“任务办理”中处理。
-              </p>
-            )}
-            {canManage && submittableLeafCount > 0 && !canSubmitReview && (
-              <p className="text-supporting leading-relaxed text-warning">
-                当前负荷核对状态为“{review?.status}”；完成本轮处理后才能提交新安排。
-              </p>
-            )}
-          </div>
-
-          <div className="mx-4 mt-3 flex shrink-0 flex-wrap items-center gap-2 rounded-xl bg-surface-secondary px-3.5 py-2.5 text-supporting">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <b className="grid size-4 place-items-center rounded-full bg-primary text-supporting font-semibold text-primary-foreground">
-                1
-              </b>
-              专业分解
-            </span>
-            <i className="h-px w-4 shrink-0 bg-border" aria-hidden="true" />
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5',
-                review ? 'font-medium text-foreground' : 'text-muted-foreground',
-              )}
-            >
-              <b
-                className={cn(
-                  'grid size-4 place-items-center rounded-full text-supporting font-semibold',
-                  review ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                )}
-              >
-                2
-              </b>
-              跨项目核对
-            </span>
-            <i className="h-px w-4 shrink-0 bg-border" aria-hidden="true" />
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5',
-                review?.status === '已派工' || (dispatchedCount > 0 && submittableLeafCount === 0)
-                  ? 'font-medium text-foreground'
-                  : 'text-muted-foreground',
-              )}
-            >
-              <b
-                className={cn(
-                  'grid size-4 place-items-center rounded-full text-supporting font-semibold',
-                  review?.status === '已派工' || (dispatchedCount > 0 && submittableLeafCount === 0)
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground',
-                )}
-              >
-                3
-              </b>
-              正式派工
-            </span>
-            <span className="ml-auto text-muted-foreground">{dispatchStateLabel}</span>
-          </div>
-
-          <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-0 max-xl:auto-rows-max xl:grid-cols-[minmax(0,1fr)_minmax(340px,0.85fr)] xl:grid-rows-[minmax(0,1fr)]">
-            <section className="flex min-h-0 min-w-0 flex-col border-t border-border" aria-label="专业任务树">
-              <ScrollArea className="min-h-0 flex-1" viewportProps={{ role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '专业任务树滚动区域' }}>
-              {rows.length ? (
-                <div role="list" aria-label="专业任务树" className="border-b border-border">
-                  <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-2 text-supporting text-muted-foreground">
-                    <span>任务与岗位安排</span>
-                    <span>预计工日 / 状态</span>
-                  </div>
-                  {rows.map(({ task, depth }) => {
-                    const assignmentRows = dispatchData.assignments.filter(
-                      (item) => item.taskId === task.id,
-                    )
-                    const selected = task.id === selectedTaskIdForPackage
-                    const parent = tasks.some((item) => item.parentTaskId === task.id)
-                    return (
-                      <div role="listitem" key={task.id} className="border-t border-border first:border-t-0">
-                        <WorkspaceChoice
-                          className="flex w-full items-start gap-3 px-4 py-2.5"
-                          selected={selected}
-                          onClick={() => {
-                            const applyTaskSwitch = () => {
-                              setSelectedTaskId(task.id)
-                              setEditing(false)
-                              if (window.matchMedia('(max-width: 1279px)').matches) {
-                                window.setTimeout(() => detailRef.current?.scrollIntoView({
-                                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                                  block: 'start',
-                                }), 40)
-                              }
-                            }
-                            if (!editing || task.id === selectedTaskIdForPackage) {
-                              applyTaskSwitch()
-                              return
-                            }
-                            void confirm({
-                              title: '放弃当前编辑并切换任务？',
-                              description: '当前任务草稿的未保存修改将会丢失。',
-                              confirmLabel: '放弃并切换',
-                              tone: 'danger',
-                            }).then((confirmed) => {
-                              if (confirmed) applyTaskSwitch()
-                            })
-                          }}
-                        >
-                          <span
-                            className="flex min-w-0 flex-1 items-start gap-2"
-                            style={{ paddingLeft: depth * 16 }}
-                          >
-                            <span
-                              className={cn('mt-1 h-4 w-px shrink-0 bg-border', depth === 0 && 'hidden')}
-                              aria-hidden="true"
-                            />
-                            {parent ? (
-                              <ChevronDown size={14} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                            ) : (
-                              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" aria-hidden="true" />
-                            )}
-                            <span className="min-w-0">
-                              <strong className="line-clamp-2 text-control font-semibold text-foreground">{task.title}</strong>
-                              <small className="mt-0.5 block truncate text-supporting text-muted-foreground">
-                                {personName(assignmentRows, '设计主办', people)} /{' '}
-                                {personName(assignmentRows, '校核主办', people)} /{' '}
-                                {personName(assignmentRows, '审查主办', people)}
-                              </small>
-                            </span>
-                          </span>
-                          <span className="flex shrink-0 flex-col items-end gap-1">
-                            <strong className="tabular text-control text-foreground">
-                              {parent ? '汇总' : `${task.plannedDays || 0} 工日`}
-                            </strong>
-                            {parent ? (
-                              <ToneBadge tone="neutral">父任务</ToneBadge>
-                            ) : (
-                              <Status value={task.dispatchState ?? '编制中'} />
-                            )}
-                          </span>
-                        </WorkspaceChoice>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="p-4">
-                  <Empty
-                    title="还没有专业任务"
-                    detail="从批准工作包开始，先拆分可交付的专业任务；一个成果组只建立一条任务主记录。"
-                    action={
-                      <Button
-                        size="sm"
-                        type="button"
-                        disabled={!canManage}
-                        onClick={() => startNew()}
-                      >
-                        <Plus size={14} />
-                        新增任务
-                      </Button>
-                    }
-                  />
-                </div>
-              )}
-              </ScrollArea>
-              <div className="flex shrink-0 items-start gap-2 border-t border-border px-4 py-2.5 text-supporting leading-relaxed text-muted-foreground">
-                <Users size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                人员任命按岗位记录；父任务只汇总，只有叶任务进入负荷核对。
-              </div>
-            </section>
-
-            <ScrollArea
-              as="section"
-              ref={detailRef}
-              className="min-h-0 scroll-mt-4 border-t border-border xl:border-l xl:border-t-0"
-              aria-label="任务详情"
-            >
-              {editing ? (
-                <form onSubmit={save} className="min-h-0 flex-1 flex flex-col">
-                  <div className="space-y-4 p-4">
-                  <SectionHeading
-                    level={3}
-                    title={selectedTask ? '编辑任务草稿' : parentTaskId ? '新增子任务' : '新增专业任务'}
-                    actions={
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground"
-                        type="button"
-                        aria-label="取消编辑"
-                        onClick={() => setEditing(false)}
-                      >
-                        <X size={15} />
-                      </Button>
-                    }
-                  />
-
-                  <FormField label="任务名称" htmlFor="task-title" required>
-                    <Input
-                      id="task-title"
-                      className="h-10 text-control"
-                      maxLength={200}
-                      required
-                      value={form.title}
-                      onChange={(event) => patchForm({ title: event.target.value })}
-                      placeholder="例如：溢洪道闸墩结构计算与配筋图"
-                    />
-                  </FormField>
-
-                  <FormField label="任务说明" htmlFor="task-description">
-                    <Textarea
-                      id="task-description"
-                      className="min-h-20 text-control"
-                      maxLength={5000}
-                      value={form.description}
-                      onChange={(event) => patchForm({ description: event.target.value })}
-                      placeholder="说明具体工作范围、输入和边界"
-                    />
-                  </FormField>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <FormField label="工程对象／所属目录" required>
-                      <SelectControl
-                        label="工程对象或所属目录"
-                        value={form.objectRef}
-                        onChange={(value) => patchForm({ objectRef: value })}
-                        options={objectRefOptions}
-                        disabled={!canManage}
-                      />
-                    </FormField>
-                    <FormField label="优先级">
-                      <SelectControl
-                        label="任务优先级"
-                        value={form.priority}
-                        onChange={(value) =>
-                          patchForm({ priority: value as TaskDraftInput['priority'] })
-                        }
-                        options={[
-                          { value: '普通', label: '普通' },
-                          { value: '紧急', label: '紧急' },
-                        ]}
-                      />
-                    </FormField>
-                  </div>
-
-                  <FormField label="成果要求" htmlFor="task-deliverable" required>
-                    <Textarea
-                      id="task-deliverable"
-                      className="min-h-20 text-control"
-                      required
-                      maxLength={5000}
-                      value={form.deliverable}
-                      onChange={(event) => patchForm({ deliverable: event.target.value })}
-                      placeholder="明确要提交的设计成果组"
-                    />
-                  </FormField>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <FormField label="拟开始日期" htmlFor="task-planned-start">
-                      <DatePicker
-                        id="task-planned-start"
-                        className="h-10 text-control"
-                        min={selectedPackage.startDate}
-                        max={selectedPackage.endDate}
-                        value={form.plannedStart}
-                        onChange={(nextDate) => updateTaskDates('plannedStart', nextDate)}
-                      />
-                    </FormField>
-                    <FormField label="拟结束日期" htmlFor="task-planned-end">
-                      <DatePicker
-                        id="task-planned-end"
-                        className="h-10 text-control"
-                        min={form.plannedStart || selectedPackage.startDate}
-                        max={selectedPackage.endDate}
-                        value={form.plannedEnd}
-                        onChange={(nextDate) => updateTaskDates('plannedEnd', nextDate)}
-                      />
-                    </FormField>
-                  </div>
-
-                  {selectedTask && tasks.some((item) => item.parentTaskId === selectedTask.id) ? (
-                    <div className="flex items-start gap-2 rounded-lg border border-info/20 bg-info-soft px-3 py-2 text-supporting leading-relaxed text-info">
-                      <ListTree size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-                      父任务只做汇总，不能配置人员工日或进入负荷核对。
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3">
-                        <div className="min-w-0">
-                          <h4 className="text-control font-semibold text-foreground">
-                            岗位人员与拟派工日
-                          </h4>
-                          <p className="mt-1 text-supporting leading-relaxed text-muted-foreground">
-                            每个岗位一名主办；协作人按实际工日追加。工日必须由负责人逐岗位填写。
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 shrink-0 text-primary hover:bg-accent hover:text-accent-foreground"
-                          type="button"
-                          onClick={addCollaborator}
-                        >
-                          <Plus size={14} />
-                          添加协作人
-                        </Button>
-                      </div>
-
-                      <div className="space-y-2">
-                        {form.assignments.map((assignment, index) => {
-                          const options = candidatesFor(assignment.role).map((item) => ({
-                            value: item.personId,
-                            label: `${people.find((person) => person.id === item.personId)?.name ?? '未知人员'} · ${item.responsibility}`,
-                          }))
-                          return (
-                            <div
-                              className={cn(
-                                'grid gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_110px_auto] sm:items-end',
-                                assignment.isPrimary
-                                  ? 'border-border bg-muted/30'
-                                  : 'border-dashed border-border',
-                              )}
-                              key={`${assignment.role}-${index}`}
-                            >
-                              <div className="grid gap-1">
-                                {assignment.isPrimary ? (
-                                  <ToneBadge tone="brand">{assignment.role} · 主办</ToneBadge>
-                                ) : (
-                                  <SelectControl
-                                    label={`协作岗位 ${index + 1}`}
-                                    value={assignment.role}
-                                    onChange={(value) =>
-                                      patchAssignment(index, { role: value as Role, personId: '' })
-                                    }
-                                    options={taskRoles.map((role) => ({
-                                      value: role,
-                                      label: `${role} · 协作`,
-                                    }))}
-                                    disabled={!canManage}
-                                  />
-                                )}
-                                {!options.length && (
-                                  <small className="text-supporting leading-snug text-muted-foreground">
-                                    团队尚无有效任命
-                                  </small>
-                                )}
-                              </div>
-                              <SelectControl
-                                label={`${assignment.role}人员`}
-                                value={assignment.personId}
-                                onChange={(value) => patchAssignment(index, { personId: value })}
-                                options={[{ value: '', label: '选择已任命人员' }, ...options]}
-                                disabled={!canManage}
-                              />
-                              <div className="grid gap-1">
-                                <Label
-                                  htmlFor={`assignment-days-${index}`}
-                                  className="text-control font-medium text-foreground"
-                                >
-                                  拟派工日
-                                </Label>
-                                <Input
-                                  id={`assignment-days-${index}`}
-                                  className="h-10 text-control"
-                                  type="number"
-                                  min="0.01"
-                                  step="0.01"
-                                  value={assignment.plannedDays || ''}
-                                  onChange={(event) =>
-                                    patchAssignment(index, { plannedDays: Number(event.target.value) })
-                                  }
-                                />
-                              </div>
-                              {!assignment.isPrimary && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-10 text-muted-foreground hover:bg-danger-soft hover:text-danger"
-                                  type="button"
-                                  aria-label="移除协作人"
-                                  onClick={() =>
-                                    patchForm({
-                                      assignments: form.assignments.filter((_, i) => i !== index),
-                                    })
-                                  }
-                                >
-                                  <Trash2 size={15} />
-                                </Button>
-                              )}
-                            </div>
-                          )
-                        })}
-                        {!form.assignments.length && (
-                          <p className="text-supporting leading-relaxed text-muted-foreground">
-                            父任务不配置岗位人员；叶任务至少配置三个主办岗位。
-                          </p>
-                        )}
-                      </div>
-
-                      <p className="text-supporting leading-relaxed text-muted-foreground">
-                        岗位安排合计{' '}
-                        <strong className="tabular font-semibold text-foreground">
-                          {form.assignments
-                            .reduce((sum, item) => sum + (Number(item.plannedDays) || 0), 0)
-                            .toFixed(2)}
-                        </strong>{' '}
-                        工日。该值为明确录入的岗位投入之和，不从任务历时推算。
-                      </p>
-                    </>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+        <Panel key={selectedPackage.id} className="app-detail-view flex min-h-0 min-w-0 flex-col overflow-hidden">
+          {/* Unified package header band: title/actions + edge-to-edge workflow rail */}
+          <header className="shrink-0 border-b border-border">
+            <div className="px-5 py-4">
+              <SectionHeading
+                title={selectedPackage.name}
+                badge={
+                  <span className="tabular text-supporting font-normal text-muted-foreground">
+                    {dateText(selectedPackage.startDate)} – {dateText(selectedPackage.endDate)}
+                  </span>
+                }
+                description={`${selectedPackage.scope || '按批准专业范围拆分'} · 成果：${selectedPackage.outputRequirement || '待填写'}`}
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
                       className="h-9"
                       type="button"
+                      disabled={!canManage || busy}
+                      onClick={() => startNew()}
+                    >
+                      <Plus size={14} />
+                      新增任务
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9"
+                      type="button"
+                      disabled={!canManage || busy || !submittableLeafCount || !canSubmitReview}
+                      onClick={sendToReview}
+                    >
+                      <Send size={14} />
+                      提交负荷核对
+                    </Button>
+                    {canDispatch && (
+                      <Button
+                        size="sm"
+                        className="h-9"
+                        type="button"
+                        disabled={busy}
+                        onClick={dispatch}
+                      >
+                        <Check size={14} />
+                        正式派工
+                      </Button>
+                    )}
+                  </div>
+                }
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 bg-surface-secondary/45 px-5 py-2.5 text-supporting">
+              <ol className="flex flex-wrap items-center gap-2" aria-label="派工流程阶段">
+                <li className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <span className="grid size-4 place-items-center rounded-full bg-primary text-caption font-semibold text-primary-foreground">
+                    1
+                  </span>
+                  专业分解
+                </li>
+                <li aria-hidden="true" className="h-px w-4 shrink-0 bg-border" />
+                <li
+                  className={cn(
+                    'inline-flex items-center gap-1.5',
+                    step2Completed ? 'font-medium text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'grid size-4 place-items-center rounded-full text-caption font-semibold',
+                      step2Completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    2
+                  </span>
+                  跨项目核对
+                </li>
+                <li aria-hidden="true" className="h-px w-4 shrink-0 bg-border" />
+                <li
+                  className={cn(
+                    'inline-flex items-center gap-1.5',
+                    step3Completed ? 'font-medium text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'grid size-4 place-items-center rounded-full text-caption font-semibold',
+                      step3Completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    3
+                  </span>
+                  正式派工
+                </li>
+              </ol>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-supporting text-muted-foreground">
+                <span>
+                  {dispatchStateLabel}
+                  {canManage && tasks.length > 0 && !submittableLeafCount
+                    ? ' · 已派工任务可在「任务办理」继续'
+                    : ''}
+                </span>
+                {review && (
+                  <>
+                    <span className="hidden text-border sm:inline" aria-hidden="true">
+                      |
+                    </span>
+                    <span className="hidden sm:inline">
+                      快照 {review.arrangementSnapshot.length} 项 · 资源版本 {review.resourceRevision}
+                    </span>
+                    <Button
+                      asChild
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-supporting font-medium text-primary"
+                    >
+                      <Link to={`/resources?reviewId=${encodeURIComponent(review.id)}`}>查看负荷核对</Link>
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {(!canManage || (canManage && submittableLeafCount > 0 && !canSubmitReview)) && (
+              <div
+                className={cn(
+                  'border-t border-border/60 px-5 py-2 text-supporting leading-relaxed',
+                  !canManage
+                    ? 'bg-muted/30 text-muted-foreground'
+                    : 'bg-warning-soft/65 text-warning',
+                )}
+              >
+                {!canManage
+                  ? '仅当前工作包的有效负责人可调整任务与岗位安排。'
+                  : `当前负荷核对状态为“${review?.status}”；完成本轮处理后才能提交新安排。`}
+              </div>
+            )}
+          </header>
+
+          {/* Strictly aligned side-by-side task tree + task detail/editor */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 max-xl:auto-rows-max xl:grid-cols-[minmax(0,1fr)_minmax(360px,1.06fr)] xl:grid-rows-[minmax(0,1fr)]">
+            <section className="flex min-h-0 min-w-0 flex-col" aria-label="专业任务树">
+              <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-4">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="truncate text-supporting font-semibold text-foreground">
+                    任务与岗位安排
+                  </h3>
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-supporting tabular text-muted-foreground">
+                    {rows.length} 项
+                  </span>
+                </div>
+                <span className="shrink-0 text-supporting text-muted-foreground">预计工日 / 状态</span>
+              </div>
+
+              <ScrollArea
+                className="min-h-0 flex-1"
+                contentClassName="p-2.5"
+                viewportProps={{
+                  role: 'region',
+                  tabIndex: 0,
+                  onKeyDown: onTableViewportKeyDown,
+                  'aria-label': '专业任务树滚动区域',
+                }}
+              >
+                {rows.length ? (
+                  <div role="list" aria-label="专业任务树" className="space-y-1">
+                    {rows.map(({ task, depth }) => {
+                      const assignmentRows = dispatchData.assignments.filter(
+                        (item) => item.taskId === task.id,
+                      )
+                      const selected = task.id === selectedTaskIdForPackage
+                      const parent = tasks.some((item) => item.parentTaskId === task.id)
+                      return (
+                        <div role="listitem" key={task.id}>
+                          <WorkspaceChoice
+                            className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:ring-1 data-[selected=true]:ring-inset data-[selected=true]:ring-primary/20"
+                            selected={selected}
+                            onClick={() => {
+                              const applyTaskSwitch = () => {
+                                setSelectedTaskId(task.id)
+                                setEditing(false)
+                                if (window.matchMedia('(max-width: 1279px)').matches) {
+                                  window.setTimeout(() => detailRef.current?.scrollIntoView({
+                                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                                    block: 'start',
+                                  }), 40)
+                                }
+                              }
+                              if (!editing || task.id === selectedTaskIdForPackage) {
+                                applyTaskSwitch()
+                                return
+                              }
+                              void confirm({
+                                title: '放弃当前编辑并切换任务？',
+                                description: '当前任务草稿的未保存修改将会丢失。',
+                                confirmLabel: '放弃并切换',
+                                tone: 'danger',
+                              }).then((confirmed) => {
+                                if (confirmed) applyTaskSwitch()
+                              })
+                            }}
+                          >
+                            <span
+                              className="flex min-w-0 flex-1 items-start gap-2"
+                              style={{ paddingLeft: depth * 16 }}
+                            >
+                              <span
+                                className={cn('mt-1 h-4 w-px shrink-0 bg-border', depth === 0 && 'hidden')}
+                                aria-hidden="true"
+                              />
+                              {parent ? (
+                                <ChevronDown size={14} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                              ) : (
+                                <span
+                                  className={cn(
+                                    'mt-1.5 size-1.5 shrink-0 rounded-full',
+                                    selected ? 'bg-primary' : 'bg-muted-foreground/55',
+                                  )}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="min-w-0">
+                                <strong className="line-clamp-2 text-control font-semibold leading-5 text-foreground">
+                                  {task.title}
+                                </strong>
+                                <small className="mt-0.5 block truncate text-supporting text-muted-foreground">
+                                  {personName(assignmentRows, '设计主办', people)} /{' '}
+                                  {personName(assignmentRows, '校核主办', people)} /{' '}
+                                  {personName(assignmentRows, '审查主办', people)}
+                                </small>
+                              </span>
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-1">
+                              <strong className="tabular text-control font-semibold text-foreground">
+                                {parent ? '汇总' : `${task.plannedDays || 0} 工日`}
+                              </strong>
+                              {parent ? (
+                                <ToneBadge tone="neutral">父任务</ToneBadge>
+                              ) : (
+                                <Status value={task.dispatchState ?? '编制中'} />
+                              )}
+                            </span>
+                          </WorkspaceChoice>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="p-4">
+                    <Empty
+                      title="还没有专业任务"
+                      detail="从批准工作包开始，先拆分可交付的专业任务；一个成果组只建立一条任务主记录。"
+                      action={
+                        <Button
+                          size="sm"
+                          type="button"
+                          disabled={!canManage}
+                          onClick={() => startNew()}
+                        >
+                          <Plus size={14} />
+                          新增任务
+                        </Button>
+                      }
+                    />
+                  </div>
+                )}
+              </ScrollArea>
+            </section>
+
+            <section
+              ref={detailRef}
+              className="flex min-h-0 min-w-0 flex-col scroll-mt-4 border-t border-border xl:border-l xl:border-t-0"
+              aria-label="任务详情"
+            >
+              <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-5">
+                {editing ? (
+                  <>
+                    <h3 className="truncate text-supporting font-semibold text-foreground">
+                      {selectedTask ? '编辑任务草稿' : parentTaskId ? '新增子任务' : '新增专业任务'}
+                    </h3>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-muted-foreground"
+                      type="button"
+                      aria-label="取消编辑"
                       onClick={() => setEditing(false)}
                     >
-                      取消
+                      <X size={15} />
                     </Button>
+                  </>
+                ) : selectedTask ? (
+                  <>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <h3 className="truncate text-supporting font-semibold text-foreground">
+                        任务详情
+                      </h3>
+                      <span className="truncate text-supporting text-muted-foreground">
+                        {selectedTask.parentTaskId
+                          ? '子任务'
+                          : selectedIsParent
+                            ? '父任务 · 仅汇总'
+                            : '专业叶任务'}
+                      </span>
+                    </div>
+                    <Status value={selectedTask.dispatchState ?? '编制中'} />
+                  </>
+                ) : (
+                  <h3 className="truncate text-supporting font-semibold text-foreground">任务详情</h3>
+                )}
+              </div>
+
+              {editing ? (
+                <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
+                  <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-4 p-5">
+                    <FormField label="任务名称" htmlFor="task-title" required>
+                      <Input
+                        id="task-title"
+                        className="h-10 text-control"
+                        maxLength={200}
+                        required
+                        value={form.title}
+                        onChange={(event) => patchForm({ title: event.target.value })}
+                        placeholder="例如：溢洪道闸墩结构计算与配筋图"
+                      />
+                    </FormField>
+
+                    <FormField label="任务说明" htmlFor="task-description">
+                      <Textarea
+                        id="task-description"
+                        className="min-h-20 text-control"
+                        maxLength={5000}
+                        value={form.description}
+                        onChange={(event) => patchForm({ description: event.target.value })}
+                        placeholder="说明具体工作范围、输入和边界"
+                      />
+                    </FormField>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="工程对象／所属目录" required>
+                        <SelectControl
+                          label="工程对象或所属目录"
+                          value={form.objectRef}
+                          onChange={(value) => patchForm({ objectRef: value })}
+                          options={objectRefOptions}
+                          disabled={!canManage}
+                        />
+                      </FormField>
+                      <FormField label="优先级">
+                        <SelectControl
+                          label="任务优先级"
+                          value={form.priority}
+                          onChange={(value) =>
+                            patchForm({ priority: value as TaskDraftInput['priority'] })
+                          }
+                          options={[
+                            { value: '普通', label: '普通' },
+                            { value: '紧急', label: '紧急' },
+                          ]}
+                        />
+                      </FormField>
+                    </div>
+
+                    <FormField label="成果要求" htmlFor="task-deliverable" required>
+                      <Textarea
+                        id="task-deliverable"
+                        className="min-h-20 text-control"
+                        required
+                        maxLength={5000}
+                        value={form.deliverable}
+                        onChange={(event) => patchForm({ deliverable: event.target.value })}
+                        placeholder="明确要提交的设计成果组"
+                      />
+                    </FormField>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="拟开始日期" htmlFor="task-planned-start">
+                        <DatePicker
+                          id="task-planned-start"
+                          className="h-10 text-control"
+                          min={selectedPackage.startDate}
+                          max={selectedPackage.endDate}
+                          value={form.plannedStart}
+                          onChange={(nextDate) => updateTaskDates('plannedStart', nextDate)}
+                        />
+                      </FormField>
+                      <FormField label="拟结束日期" htmlFor="task-planned-end">
+                        <DatePicker
+                          id="task-planned-end"
+                          className="h-10 text-control"
+                          min={form.plannedStart || selectedPackage.startDate}
+                          max={selectedPackage.endDate}
+                          value={form.plannedEnd}
+                          onChange={(nextDate) => updateTaskDates('plannedEnd', nextDate)}
+                        />
+                      </FormField>
+                    </div>
+
+                    {selectedIsParent ? (
+                      <div className="flex items-start gap-2 rounded-xl border border-info/20 bg-info-soft px-3.5 py-2.5 text-supporting leading-relaxed text-info">
+                        <ListTree size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                        父任务只做汇总，不能配置人员工日或进入负荷核对。
+                      </div>
+                    ) : (
+                      <div className="space-y-3 border-t border-border/70 pt-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="text-control font-semibold text-foreground">
+                              岗位人员与拟派工日
+                            </h4>
+                            <p className="mt-0.5 text-supporting leading-relaxed text-muted-foreground">
+                              每个岗位一名主办；协作人按实际工日追加，不从历时推算。
+                            </p>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 shrink-0 text-primary hover:bg-accent hover:text-accent-foreground"
+                            type="button"
+                            onClick={addCollaborator}
+                          >
+                            <Plus size={14} />
+                            添加协作人
+                          </Button>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {form.assignments.map((assignment, index) => {
+                            const options = candidatesFor(assignment.role).map((item) => ({
+                              value: item.personId,
+                              label: `${people.find((person) => person.id === item.personId)?.name ?? '未知人员'} · ${item.responsibility}`,
+                            }))
+                            return (
+                              <div
+                                className={cn(
+                                  'space-y-2.5 rounded-xl border p-3',
+                                  assignment.isPrimary
+                                    ? 'border-border/80 bg-surface-secondary/45'
+                                    : 'border-dashed border-border bg-card',
+                                )}
+                                key={`${assignment.role}-${index}`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    {assignment.isPrimary ? (
+                                      <ToneBadge tone="brand">{assignment.role} · 主办</ToneBadge>
+                                    ) : (
+                                      <div className="w-40">
+                                        <SelectControl
+                                          label={`协作岗位 ${index + 1}`}
+                                          value={assignment.role}
+                                          onChange={(value) =>
+                                            patchAssignment(index, { role: value as Role, personId: '' })
+                                          }
+                                          options={taskRoles.map((role) => ({
+                                            value: role,
+                                            label: `${role} · 协作`,
+                                          }))}
+                                          disabled={!canManage}
+                                        />
+                                      </div>
+                                    )}
+                                    {!options.length && (
+                                      <small className="text-supporting text-muted-foreground">
+                                        团队尚无有效任命
+                                      </small>
+                                    )}
+                                  </div>
+                                  {!assignment.isPrimary && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="size-8 text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                                      type="button"
+                                      aria-label="移除协作人"
+                                      onClick={() =>
+                                        patchForm({
+                                          assignments: form.assignments.filter((_, i) => i !== index),
+                                        })
+                                      }
+                                    >
+                                      <Trash2 size={15} />
+                                    </Button>
+                                  )}
+                                </div>
+
+                                <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_7.5rem] sm:items-end">
+                                  <div className="grid gap-1">
+                                    <span className="text-supporting text-muted-foreground">
+                                      承接人员
+                                    </span>
+                                    <SelectControl
+                                      label={`${assignment.role}人员`}
+                                      value={assignment.personId}
+                                      onChange={(value) => patchAssignment(index, { personId: value })}
+                                      options={[{ value: '', label: '选择已任命人员' }, ...options]}
+                                      disabled={!canManage}
+                                    />
+                                  </div>
+                                  <div className="grid gap-1">
+                                    <Label
+                                      htmlFor={`assignment-days-${index}`}
+                                      className="text-supporting font-normal text-muted-foreground"
+                                    >
+                                      拟派工日
+                                    </Label>
+                                    <Input
+                                      id={`assignment-days-${index}`}
+                                      className="h-10 tabular text-control"
+                                      type="number"
+                                      min="0.01"
+                                      step="0.01"
+                                      placeholder="0.00"
+                                      value={assignment.plannedDays || ''}
+                                      onChange={(event) =>
+                                        patchAssignment(index, { plannedDays: Number(event.target.value) })
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            )
+                          })}
+                          {!form.assignments.length && (
+                            <p className="text-supporting leading-relaxed text-muted-foreground">
+                              父任务不配置岗位人员；叶任务至少配置三个主办岗位。
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </ScrollArea>
+
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-card px-5 py-3">
+                    <span className="text-supporting text-muted-foreground">
+                      岗位合计{' '}
+                      <strong className="tabular font-semibold text-foreground">
+                        {formTotalDays.toFixed(2)}
+                      </strong>{' '}
+                      工日
+                    </span>
                     <Button size="sm" className="h-9" type="submit" disabled={busy || !canManage}>
                       <Save size={14} />
                       保存草稿
                     </Button>
                   </div>
-                  </div>
                 </form>
               ) : selectedTask ? (
-                <div className="space-y-4 p-4">
-                  <SectionHeading
-                    level={3}
-                    title={selectedTask.title}
-                    description={
-                      selectedTask.parentTaskId
-                        ? '子任务'
-                        : tasks.some((item) => item.parentTaskId === selectedTask.id)
-                          ? '父任务 · 仅汇总'
-                          : '专业叶任务'
-                    }
-                    actions={
-                      <Status value={selectedTask.dispatchState ?? '编制中'} />
-                    }
-                  />
-
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    <KeyValue label="批准来源">
-                      {publishedPlan.versionNo} · {selectedPackage.name}
-                    </KeyValue>
-                    <KeyValue label="工程对象／目录">
-                      {allPlanNodes.find((node) => node.id === selectedTask.objectRef)?.name ?? '待补充'}
-                    </KeyValue>
-                    <KeyValue label="成果要求">{selectedTask.deliverable || '待补充'}</KeyValue>
-                    <KeyValue label="拟安排日期">
-                      {selectedTask.plannedStart
-                        ? `${dateText(selectedTask.plannedStart)} – ${dateText(selectedTask.plannedEnd ?? selectedTask.plannedStart)}`
-                        : '尚未设置'}
-                    </KeyValue>
-                    <KeyValue label="岗位投入合计">
-                      {selectedTask.plannedDays
-                        ? `${selectedTask.plannedDays.toFixed(2)} 工日`
-                        : '尚未配置'}
-                    </KeyValue>
-                  </dl>
-
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {taskRoles.map((role) => {
-                      const item = selectedAssignments.find(
-                        (assignment) => assignment.role === role && assignment.isPrimary,
-                      )
-                      return (
-                        <div
-                          className="rounded-lg border border-border bg-muted/30 p-3"
-                          key={role}
-                        >
-                          <span className="text-supporting font-medium text-muted-foreground">{role}</span>
-                          <strong className="mt-1 block truncate text-control font-semibold text-foreground">
-                            {people.find((person) => person.id === item?.personId)?.name ?? '待配置'}
-                          </strong>
-                          <small className="mt-0.5 block text-supporting text-muted-foreground">
-                            {item?.plannedDays ? `${item.plannedDays} 工日` : '未设工日'}
-                          </small>
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  {selectedTask.description && (
-                    <p className="text-control leading-relaxed text-muted-foreground">
-                      {selectedTask.description}
-                    </p>
-                  )}
-
-                  {selectedTask.dispatchState === '已派工' && (
-                    <div className="flex items-start gap-2 rounded-lg border border-success/20 bg-success-soft px-3 py-2 text-supporting leading-relaxed text-success">
-                      <Check size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-                      已生成任务确认待办；设计／校审办理将在 P13 阶段继续。
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-5 p-5">
+                    <div>
+                      <h4 className="text-section-title font-semibold tracking-[-0.01em] text-foreground">
+                        {selectedTask.title}
+                      </h4>
+                      {selectedTask.description && (
+                        <p className="mt-1.5 text-control leading-relaxed text-muted-foreground">
+                          {selectedTask.description}
+                        </p>
+                      )}
                     </div>
-                  )}
 
-                  <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                    {editableTask && canManage && (
+                    <dl className="grid gap-x-6 gap-y-3.5 rounded-xl bg-surface-secondary/50 p-4 sm:grid-cols-2">
+                      <KeyValue label="批准来源">
+                        {publishedPlan.versionNo} · {selectedPackage.name}
+                      </KeyValue>
+                      <KeyValue label="工程对象／目录">
+                        {allPlanNodes.find((node) => node.id === selectedTask.objectRef)?.name ?? '待补充'}
+                      </KeyValue>
+                      <KeyValue label="拟安排日期">
+                        {selectedTask.plannedStart
+                          ? `${dateText(selectedTask.plannedStart)} – ${dateText(selectedTask.plannedEnd ?? selectedTask.plannedStart)}`
+                          : '尚未设置'}
+                      </KeyValue>
+                      <KeyValue label="成果要求">{selectedTask.deliverable || '待补充'}</KeyValue>
+                    </dl>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-supporting font-semibold text-foreground">
+                          岗位人员与拟派工日
+                        </span>
+                        <span className="tabular text-supporting text-muted-foreground">
+                          合计{' '}
+                          <strong className="font-semibold text-foreground">
+                            {selectedTask.plannedDays
+                              ? `${selectedTask.plannedDays.toFixed(2)} 工日`
+                              : '尚未配置'}
+                          </strong>
+                        </span>
+                      </div>
+
+                      <div className="grid gap-2.5 sm:grid-cols-3">
+                        {taskRoles.map((role) => {
+                          const item = selectedAssignments.find(
+                            (assignment) => assignment.role === role && assignment.isPrimary,
+                          )
+                          return (
+                            <div
+                              className="rounded-xl border border-border/80 bg-card p-3"
+                              key={role}
+                            >
+                              <span className="text-supporting text-muted-foreground">{role}</span>
+                              <strong className="mt-1 block truncate text-control font-semibold text-foreground">
+                                {people.find((person) => person.id === item?.personId)?.name ?? '待配置'}
+                              </strong>
+                              <small className="mt-0.5 block tabular text-supporting text-muted-foreground">
+                                {item?.plannedDays ? `${item.plannedDays} 工日` : '未设工日'}
+                              </small>
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {selectedCollaborators.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {selectedCollaborators.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-surface-secondary/45 px-3 py-2 text-supporting"
+                            >
+                              <span className="truncate text-muted-foreground">
+                                {item.role} · 协作：
+                                <strong className="ml-1 font-medium text-foreground">
+                                  {people.find((person) => person.id === item.personId)?.name ?? '待配置'}
+                                </strong>
+                              </span>
+                              <span className="shrink-0 tabular text-muted-foreground">
+                                {item.plannedDays ? `${item.plannedDays} 工日` : '未设工日'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {selectedTask.dispatchState === '已派工' && (
+                      <div className="flex items-start gap-2 rounded-xl border border-success/20 bg-success-soft px-3.5 py-2.5 text-supporting leading-relaxed text-success">
+                        <Check size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                        已生成任务确认待办；设计／校审办理将在 P13 阶段继续。
+                      </div>
+                    )}
+                  </ScrollArea>
+
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 px-5 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {editableTask && canManage && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9"
+                          type="button"
+                          onClick={editSelected}
+                        >
+                          <Save size={14} />
+                          编辑安排
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         size="sm"
                         className="h-9"
                         type="button"
-                        onClick={editSelected}
+                        onClick={() => {
+                          setSelectedTaskId('')
+                          startNew(selectedTask)
+                        }}
+                        disabled={!canManage || selectedTask.dispatchState === '已派工'}
                       >
-                        <Save size={14} />
-                        编辑安排
+                        <Plus size={14} />
+                        新增子任务
+                      </Button>
+                    </div>
+                    {editableTask && canManage && !selectedIsParent && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 border-danger/30 text-danger hover:bg-danger-soft hover:text-danger"
+                        type="button"
+                        onClick={() => void removeTask()}
+                      >
+                        <Trash2 size={14} />
+                        删除草稿
                       </Button>
                     )}
-                    {editableTask &&
-                      canManage &&
-                      !tasks.some((item) => item.parentTaskId === selectedTask.id) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-9 border-danger/30 text-danger hover:bg-danger-soft hover:text-danger"
-                          type="button"
-                          onClick={() => void removeTask()}
-                        >
-                          <Trash2 size={14} />
-                          删除草稿
-                        </Button>
-                      )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9"
-                      type="button"
-                      onClick={() => {
-                        setSelectedTaskId('')
-                        startNew(selectedTask)
-                      }}
-                      disabled={!canManage || selectedTask.dispatchState === '已派工'}
-                    >
-                      <Plus size={14} />
-                      新增子任务
-                    </Button>
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col items-center justify-center gap-3 p-6 text-center">
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                   <span className="grid size-12 place-items-center rounded-xl border border-border bg-muted/60 text-muted-foreground">
                     <ClipboardCheck size={24} strokeWidth={1.6} aria-hidden="true" />
                   </span>
@@ -1144,35 +1223,20 @@ export function TaskDispatch() {
                   </Button>
                 </div>
               )}
-            </ScrollArea>
+            </section>
           </div>
 
-          {review && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-supporting">
-                <span className="text-muted-foreground">最近核对</span>
-                <strong className="text-control font-semibold text-foreground">{review.status}</strong>
-                <small className="text-muted-foreground">
-                  安排版本快照 {review.arrangementSnapshot.length} 项 · 资源版本 {review.resourceRevision}
-                </small>
-              </div>
-              <Button
-                asChild
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-control text-primary"
-              >
-                <Link to={`/resources?reviewId=${encodeURIComponent(review.id)}`}>查看本次负荷核对</Link>
-              </Button>
-            </div>
-          )}
-
-          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-2.5 text-supporting text-muted-foreground">
-            <CalendarDays size={14} aria-hidden="true" />
-            批准工作包：{dateText(selectedPackage.startDate)} – {dateText(selectedPackage.endDate)} ·
-            叶任务 <span className="tabular">{leafCount}</span> 项
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border bg-surface-secondary/25 px-5 py-2.5 text-supporting text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays size={14} aria-hidden="true" />
+              批准工作包：{dateText(selectedPackage.startDate)} – {dateText(selectedPackage.endDate)} ·
+              叶任务 <span className="tabular font-medium text-foreground">{leafCount}</span> 项
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Users size={14} aria-hidden="true" />
+              人员任命按岗位记录；父任务只汇总，叶任务进入负荷核对
+            </span>
           </footer>
-          </ScrollArea>
         </Panel>
       </WorkspaceSplit>
     </PageLayout>

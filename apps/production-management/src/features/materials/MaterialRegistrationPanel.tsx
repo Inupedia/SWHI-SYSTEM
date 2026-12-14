@@ -8,11 +8,18 @@ import { Input } from '@swhi/system-ui/ui/input'
 import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import { Textarea } from '@swhi/system-ui/ui/textarea'
 import type { MaterialDraftInput } from '@/services/materials'
-import type { Discipline, MaterialAccessMode, MaterialType, Person } from '@/types/domain'
+import type { Discipline, MaterialAccessMode, MaterialFolder, MaterialType, Person } from '@/types/domain'
+import {
+  MATERIAL_BUSINESS_USAGES,
+  MATERIAL_FILE_FORMATS,
+  MATERIAL_ROOT_CATEGORIES,
+  type MaterialRootCategory,
+} from '@/types/dictionaries'
 import { fileAccept, formatSize, materialTypes } from './shared'
 
 export interface MaterialRegistrationPanelProps {
   draft: MaterialDraftInput
+  folders?: MaterialFolder[]
   registrationFile: File | null
   setRegistrationFile: (file: File | null) => void
   disciplines: Discipline[]
@@ -25,6 +32,7 @@ export interface MaterialRegistrationPanelProps {
 
 export function MaterialRegistrationPanel({
   draft,
+  folders = [],
   registrationFile,
   setRegistrationFile,
   disciplines,
@@ -67,11 +75,51 @@ export function MaterialRegistrationPanel({
               />
             </FormField>
             <Select
+              label="目录归类"
+              size="standard"
+              value={draft.directoryCategory ?? '设计'}
+              onChange={(value) => {
+                updateDraft('directoryCategory', value as MaterialRootCategory)
+                updateDraft('folderId', undefined)
+              }}
+              options={MATERIAL_ROOT_CATEGORIES.map((value) => ({ value, label: `${value}类目录` }))}
+            />
+            <Select
+              label="归属子目录"
+              size="standard"
+              value={draft.folderId ?? ''}
+              onChange={(value) => {
+                const chosen = folders.find((item) => item.id === value)
+                updateDraft('folderId', value || undefined)
+                if (chosen) updateDraft('directoryCategory', chosen.rootCategory)
+              }}
+              options={[
+                { value: '', label: `${draft.directoryCategory ?? '设计'}（根目录）` },
+                ...folders
+                  .filter((item) => !draft.directoryCategory || item.rootCategory === draft.directoryCategory)
+                  .map((item) => ({ value: item.id, label: `${item.rootCategory} / ${item.name}` })),
+              ]}
+            />
+            <Select
               label="材料类型"
               size="standard"
               value={draft.type}
               onChange={(value) => updateDraft('type', value as MaterialType)}
               options={materialTypes.map((value) => ({ value, label: value }))}
+            />
+            <Select
+              label="业务用途"
+              size="standard"
+              value={draft.businessUsage ?? '基础资料'}
+              onChange={(value) => updateDraft('businessUsage', value)}
+              options={MATERIAL_BUSINESS_USAGES.map((value) => ({ value, label: value }))}
+            />
+            <Select
+              label="文件形式"
+              size="standard"
+              value={draft.fileFormat ?? '文档'}
+              onChange={(value) => updateDraft('fileFormat', value)}
+              options={MATERIAL_FILE_FORMATS.map((value) => ({ value, label: value }))}
             />
             <Select
               label="专业"

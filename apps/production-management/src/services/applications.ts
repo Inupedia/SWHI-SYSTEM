@@ -14,6 +14,10 @@ export type ApplicationDraftInput = Pick<
   | 'contractId'
   | 'projectName'
   | 'projectType'
+  | 'projectSubTypes'
+  | 'engineeringGrade'
+  | 'engineeringScale'
+  | 'constructionNature'
   | 'stageName'
   | 'leadId'
   | 'planStart'
@@ -65,7 +69,9 @@ function validateDraft(input: ApplicationDraftInput, actorId: string) {
   if (!input.projectName.trim()) throw new ServiceError('VALIDATION', '请填写项目名称。')
   if (!input.leadId || !mockDatabase.people.some((item) => item.id === input.leadId))
     throw new ServiceError('VALIDATION', '请选择有效的设总。')
-  if (!input.stageName.trim()) throw new ServiceError('VALIDATION', '请填写申请阶段。')
+  if (!input.stageName.trim()) throw new ServiceError('VALIDATION', '请填写建设阶段。')
+  if (input.projectType === '多类型组合' && (!input.projectSubTypes || input.projectSubTypes.length < 2))
+    throw new ServiceError('VALIDATION', '选择「多类型组合」时，请至少选择两个具体组成工程类型。')
   if (!input.planStart || !input.planEnd || input.planStart > input.planEnd)
     throw new ServiceError('VALIDATION', '计划起止日期不完整或顺序不正确。')
   const permittedReferences = new Set(mockDatabase.contractMaterialReferences
@@ -289,6 +295,10 @@ export async function confirmApplicationArchive(
     code,
     name: application.projectName,
     type: application.projectType,
+    ...(application.projectSubTypes?.length ? { subTypes: [...application.projectSubTypes] } : {}),
+    ...(application.engineeringGrade ? { engineeringGrade: application.engineeringGrade } : {}),
+    ...(application.engineeringScale ? { engineeringScale: application.engineeringScale } : {}),
+    ...(application.constructionNature ? { constructionNature: application.constructionNature } : {}),
     region: '待补充',
     basin: '待补充',
     owner: contract?.owner ?? '待核对',
@@ -299,7 +309,7 @@ export async function confirmApplicationArchive(
     stageIds: [stageId],
     currentStageId: stageId,
     accessible: true,
-    description: '立项建档演示记录；空间、合同和正式编码来源仍需业务系统核对。',
+    description: application.workContent.trim() || '由立项申请审批建档生成，基础属性与申请保持同步。',
   })
   const stage: Stage = {
     id: stageId,

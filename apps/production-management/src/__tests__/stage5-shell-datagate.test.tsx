@@ -316,10 +316,8 @@ describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavI
         </Route>
       </Routes>,
     )
-    expect(hostedHtml).toContain('data-slot="auth-status-badge"')
-    expect(hostedHtml).toContain('data-testid="s01-auth-badge"')
-    expect(hostedHtml).toContain('data-auth-mode="sso"')
-    expect(hostedHtml).toContain('SWHI 统一认证')
+    expect(hostedHtml).not.toContain('data-slot="auth-status-badge"')
+    expect(hostedHtml).not.toContain('SWHI 统一认证')
     expect(hostedHtml).not.toContain('演示数据')
   })
 

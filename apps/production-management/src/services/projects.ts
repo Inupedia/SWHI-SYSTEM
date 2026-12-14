@@ -4,6 +4,10 @@ import type { Stage } from '../types/domain'
 export interface ProjectBasicsInput {
   name: string
   type: string
+  subTypes?: string[]
+  engineeringGrade?: string
+  engineeringScale?: string
+  constructionNature?: string
   region: string
   basin: string
   location: string
@@ -51,9 +55,20 @@ function validDate(value: string) {
 
 export async function updateProjectBasics(projectId: string, actorId: string, input: ProjectBasicsInput) {
   const project = requireProjectLead(projectId, actorId)
+  const normalizedType = required(input.type, '工程类型', 100)
+  const normalizedSubTypes = normalizedType === '多类型组合'
+    ? [...new Set((input.subTypes ?? []).map((item) => item.trim()).filter(Boolean))]
+    : undefined
+  if (normalizedType === '多类型组合' && (!normalizedSubTypes || normalizedSubTypes.length < 2)) {
+    throw new ServiceError('VALIDATION', '选择「多类型组合」时，请至少选择两个具体组成工程类型。')
+  }
   const next: ProjectBasicsInput = {
     name: required(input.name, '项目名称', 200),
-    type: required(input.type, '工程类型', 100),
+    type: normalizedType,
+    subTypes: normalizedSubTypes,
+    engineeringGrade: optional(input.engineeringGrade ?? '', '工程等别', 50) || undefined,
+    engineeringScale: optional(input.engineeringScale ?? '', '工程规模', 50) || undefined,
+    constructionNature: optional(input.constructionNature ?? '', '建设性质', 50) || undefined,
     region: required(input.region, '行政区域', 100),
     basin: optional(input.basin, '流域', 100),
     location: required(input.location, '工程所在地', 200),

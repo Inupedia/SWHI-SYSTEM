@@ -705,7 +705,7 @@ export function Projects() {
                       {visibleProjects.map(({ project, stage, summary, node, planRoot, lead }) => (
                         <RecordMotionItem key={project.id} animateLayout={visibleProjects.length <= 24}>
                           <RecordListRow className="app-lift h-full rounded-2xl">
-                            <div className="flex h-full flex-col rounded-2xl border border-border/85 bg-card p-4 transition-colors hover:border-input">
+                            <div className="flex h-full flex-col rounded-2xl border border-border/85 bg-card p-4 transition-colors hover:bg-surface-secondary/40">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-secondary px-2 py-1 text-supporting font-medium text-muted-foreground">
                                   <ProjectTypeIcon type={project.type} size={14} />

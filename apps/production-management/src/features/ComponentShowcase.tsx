@@ -529,7 +529,21 @@ export function ComponentShowcase() {
                   打开确认对话框
                 </Button>
               </DialogTrigger>
-              <DialogContent className="rounded-3xl sm:max-w-md">
+              <DialogContent
+                className="rounded-3xl sm:max-w-md"
+                footer={
+                  <DialogFooter>
+                    <Button
+                      onClick={() => {
+                        setDialogOpen(false)
+                        notify.success('已提交审查版本')
+                      }}
+                    >
+                      确认提交
+                    </Button>
+                  </DialogFooter>
+                }
+              >
                 <DialogHeader>
                   <DialogTitle>提交审查版本</DialogTitle>
                   <DialogDescription>提交后进入校核队列，可在办理完成前撤回。</DialogDescription>
@@ -540,19 +554,6 @@ export function ComponentShowcase() {
                   </Label>
                   <Textarea id="showcase-dialog-note" className="min-h-20 text-control" placeholder="本次修改的主要范围" />
                 </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                    取消
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      setDialogOpen(false)
-                      notify.success('已提交审查版本')
-                    }}
-                  >
-                    确认提交
-                  </Button>
-                </DialogFooter>
               </DialogContent>
             </Dialog>
             <div className="rounded-lg border border-dashed border-border p-3 text-supporting text-muted-foreground">

@@ -72,6 +72,7 @@ export function createDatabase(): Database {
     contractMaterialReferences: [],
     applications: [],
     materials: [],
+    materialFolders: [],
     materialDocuments: [],
     materialGrants: [],
     materialAccessRequests: [],
@@ -83,6 +84,22 @@ export function createDatabase(): Database {
     progressReports: [],
     progressCorrections: [],
     planChanges: [],
+    timeAdjustmentSuggestions: [],
+    surveyAssignments: [],
+    deliverableWorkPackages: [],
+    workPackageExecutions: [],
+    workbenchMeetings: [],
+    basemapConfig: {
+      serviceType: '演示底图',
+      serviceName: '天地图矢量底图（待配置授权）',
+      urlTemplate: 'https://t{s}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}',
+      layerName: 'vec_w + cva_w',
+      crs: 'EPSG:3857',
+      token: '',
+      isDefault: true,
+      status: '未配置',
+      statusMessage: '尚未配置天地图 API 授权参数，当前使用演示底图维持交互。',
+    },
     people: [
       { id: 'person-chen', name: '陈文远', department: '水工设计一部' },
       { id: 'person-li', name: '李明', department: '水工设计二部' },
@@ -1076,6 +1093,38 @@ export function createDatabase(): Database {
       reviewedAt: `${closed ? stage.end : '2026-11-10'}T10:00:00+08:00`,
     })
     if (stage.id === 'project-1-preliminary') {
+      db.materialFolders.push(
+        { id: 'folder-biz-contract', projectId: project.id, stageId: stage.id, rootCategory: '商务', name: '合同与委托文件', parentId: null, createdAt: '2026-08-20T09:00:00+08:00' },
+        { id: 'folder-biz-bidding', projectId: project.id, stageId: stage.id, rootCategory: '商务', name: '招投标与中标材料', parentId: null, createdAt: '2026-08-20T09:05:00+08:00' },
+        { id: 'folder-design-base', projectId: project.id, stageId: stage.id, rootCategory: '设计', name: '基础资料与测绘', parentId: null, createdAt: '2026-08-20T09:10:00+08:00' },
+        { id: 'folder-design-owner', projectId: project.id, stageId: stage.id, rootCategory: '设计', name: '业主提供资料', parentId: null, createdAt: '2026-08-20T09:15:00+08:00' },
+      )
+      db.surveyAssignments.push({
+        id: 'survey-p1-geo',
+        projectId: project.id,
+        stageId: stage.id,
+        sourceWorkPackageId: `${stage.id}-geo-work-package`,
+        disciplineId: 'geo',
+        title: '坝址及溢洪道边坡工程地质踏勘',
+        plannedStart: '2026-11-05',
+        plannedEnd: '2026-11-12',
+        leadId: 'person-wang',
+        memberIds: ['person-wang', 'person-zhao'],
+        status: '已配置待踏勘',
+        notifications: [
+          {
+            id: 'survey-notif-1',
+            round: 1,
+            triggerLabel: '专业负责人配置踏勘人员（第一次通知）',
+            triggeredBy: 'person-wang',
+            recipientIds: ['person-wang', 'person-zhao'],
+            sentAt: '2026-11-03T10:15:00+08:00',
+            note: '请按初步设计踏勘提纲准备钻孔复核及边坡测绘设备。',
+          },
+        ],
+        createdAt: '2026-11-03T10:00:00+08:00',
+        updatedAt: '2026-11-03T10:15:00+08:00',
+      })
       for (const node of db.planNodes.filter((item) => item.planVersionId === plan.id && item.disciplineId)) {
         const hydro = node.disciplineId === 'hydro'
         db.progressReports.push({
@@ -1095,5 +1144,61 @@ export function createDatabase(): Database {
       }
     }
   }
+  // Seed V1.2 workbench meetings & default engineering classification metadata
+  const p1 = db.projects.find((item) => item.id === 'project-1')
+  if (p1) {
+    p1.engineeringGrade = 'Ⅲ等'
+    p1.engineeringScale = '中型'
+    p1.constructionNature = '除险加固'
+    p1.participatingDisciplineIds = ['hydro', 'geo', 'mech', 'env']
+  }
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  const addDaysIso = (base: string, delta: number) => {
+    const d = new Date(`${base}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + delta)
+    return d.toISOString().slice(0, 10)
+  }
+  db.workbenchMeetings.push(
+    {
+      id: 'meeting-demo-1',
+      title: '清源水库初步设计报告院内技术审查会',
+      type: '院内审会',
+      projectId: 'project-1',
+      stageId: 'project-1-preliminary',
+      startDate: addDaysIso(todayIso, 1),
+      endDate: addDaysIso(todayIso, 1),
+      startTime: '09:30',
+      endTime: '11:30',
+      organizerId: 'person-chen',
+      participantIds: ['person-chen', 'person-li', 'person-wang', 'person-zhou'],
+      location: '3号楼四层会议室',
+      description: '复核溢洪道泄洪能力计算、坝肩地质参数及概算投资边界。',
+      relatedMaterials: '清源水库初步设计报告（初稿）、坝址地质剖面图',
+      status: '已安排',
+      priority: '紧急',
+      createdAt: `${todayIso}T08:30:00+08:00`,
+      updatedAt: `${todayIso}T08:30:00+08:00`,
+    },
+    {
+      id: 'meeting-demo-2',
+      title: '清源水库跨专业收资提资协调例会',
+      type: '项目例会',
+      projectId: 'project-1',
+      stageId: 'project-1-preliminary',
+      startDate: addDaysIso(todayIso, 3),
+      endDate: addDaysIso(todayIso, 4),
+      startTime: '14:00',
+      endTime: '16:00',
+      organizerId: 'person-chen',
+      participantIds: ['person-chen', 'person-wang', 'person-zhao'],
+      location: '线上会议（水利云会议室 402）',
+      onlineLink: 'https://meeting.example.local/swhi-402',
+      description: '对齐地质补勘成果提资节点与水工结构计算接口。',
+      status: '已安排',
+      priority: '普通',
+      createdAt: `${todayIso}T09:00:00+08:00`,
+      updatedAt: `${todayIso}T09:00:00+08:00`,
+    },
+  )
   return db
 }

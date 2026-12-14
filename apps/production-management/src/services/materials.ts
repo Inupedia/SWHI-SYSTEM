@@ -1,11 +1,18 @@
 import { assertScopeOpen, mockDatabase, ServiceError } from './production'
 import { recordPermissionDenial } from './audit'
+import {
+  inferMaterialBusinessUsage,
+  inferMaterialFileFormat,
+  inferMaterialRootCategory,
+  type MaterialRootCategory,
+} from '../types/dictionaries'
 import type {
   DocumentVersion,
   Material,
   MaterialAccessMode,
   MaterialAccessRequest,
   MaterialDocument,
+  MaterialFolder,
   MaterialGrant,
   MaterialRight,
   MaterialType,
@@ -24,6 +31,10 @@ export type MaterialDraftInput = Pick<
   | 'materialNo'
   | 'name'
   | 'type'
+  | 'directoryCategory'
+  | 'folderId'
+  | 'businessUsage'
+  | 'fileFormat'
   | 'disciplineId'
   | 'receivedDate'
   | 'direction'
@@ -42,6 +53,10 @@ export interface RestrictedMaterialDirectoryEntry {
   materialNo: string
   name: string
   type: MaterialType
+  directoryCategory: MaterialRootCategory
+  folderId?: string
+  businessUsage: string
+  fileFormat: string
   ownerName: string
   restricted: true
   rights: []
@@ -52,6 +67,10 @@ export interface ReadableMaterialDirectoryEntry {
   materialNo: string
   name: string
   type: MaterialType
+  directoryCategory: MaterialRootCategory
+  folderId?: string
+  businessUsage: string
+  fileFormat: string
   ownerName: string
   restricted: false
   rights: MaterialRight[]
@@ -130,12 +149,23 @@ export function getMaterialRights(material: Material, personId: string): Materia
 export function getMaterialDirectoryEntry(material: Material, personId: string): MaterialDirectoryEntry {
   const canView = getMaterialRights(material, personId).includes('查看')
   const owner = mockDatabase.people.find((person) => person.id === material.ownerId)
+  const firstDoc = material.documentIds
+    .map((id) => mockDatabase.materialDocuments.find((doc) => doc.id === id))
+    .find(Boolean)
+  const firstFilename = firstDoc?.versions.find((v) => v.id === firstDoc.currentVersionId)?.filename
+  const directoryCategory = material.directoryCategory ?? inferMaterialRootCategory(material.type)
+  const businessUsage = material.businessUsage ?? inferMaterialBusinessUsage(material.type)
+  const fileFormat = material.fileFormat ?? inferMaterialFileFormat(firstFilename)
   if (!canView) {
     return {
       id: material.id,
       materialNo: material.materialNo,
       name: material.name,
       type: material.type,
+      directoryCategory,
+      folderId: material.folderId,
+      businessUsage,
+      fileFormat,
       ownerName: owner?.name ?? '未知人员',
       restricted: true,
       rights: [],
@@ -146,6 +176,10 @@ export function getMaterialDirectoryEntry(material: Material, personId: string):
     materialNo: material.materialNo,
     name: material.name,
     type: material.type,
+    directoryCategory,
+    folderId: material.folderId,
+    businessUsage,
+    fileFormat,
     ownerName: owner?.name ?? '未知人员',
     restricted: false,
     rights: getMaterialRights(material, personId),
@@ -238,8 +272,14 @@ export async function saveMaterialDraft(input: MaterialDraftInput, actorId: stri
   assertProjectStage(input, actorId)
   validateMaterialInput(input)
   const timestamp = now()
+  const folder = input.folderId ? mockDatabase.materialFolders.find((item) => item.id === input.folderId) : undefined
+  const directoryCategory = folder?.rootCategory ?? input.directoryCategory ?? inferMaterialRootCategory(input.type)
   const material: Material = {
     ...input,
+    directoryCategory,
+    folderId: folder?.id,
+    businessUsage: input.businessUsage || inferMaterialBusinessUsage(input.type),
+    fileFormat: input.fileFormat || '文档',
     id: makeId('material'),
     createdBy: actorId,
     materialNo: input.materialNo.trim(),
@@ -518,6 +558,168 @@ export function getPreviewUrl(materialId: string, documentId: string, versionId:
 
 export function getDownloadUrl(materialId: string, documentId: string, versionId: string, actorId: string) {
   return authorizedMockUrl(materialId, documentId, versionId, actorId, '下载')
+}
+
+export function listMaterialFolders(projectId: string, stageId: string): MaterialFolder[] {
+  const existing = mockDatabase.materialFolders.filter(
+    (item) => item.projectId === projectId && item.stageId === stageId,
+  )
+  if (existing.length) return structuredClone(existing)
+  const timestamp = now()
+  const defaults: MaterialFolder[] = [
+    { id: makeId('folder-biz-c'), projectId, stageId, rootCategory: '商务', name: '合同与委托文件', parentId: null, createdAt: timestamp },
+    { id: makeId('folder-design-b'), projectId, stageId, rootCategory: '设计', name: '基础资料', parentId: null, createdAt: timestamp },
+    { id: makeId('folder-design-o'), projectId, stageId, rootCategory: '设计', name: '业主提供资料', parentId: null, createdAt: timestamp },
+  ]
+  mockDatabase.materialFolders.push(...defaults)
+  return structuredClone(defaults)
+}
+
+export function createMaterialFolder(
+  projectId: string,
+  stageId: string,
+  rootCategory: MaterialRootCategory,
+  name: string,
+  parentId: string | null,
+  actorId: string,
+): MaterialFolder {
+  assertScopeOpen(projectId, stageId)
+  if (!isActiveStageMember(projectId, stageId, actorId)) {
+    throw new ServiceError('FORBIDDEN', '仅本阶段成员可以维护来源材料子目录。')
+  }
+  const trimmed = name.trim()
+  if (!trimmed || trimmed.length > 60) {
+    throw new ServiceError('VALIDATION', '子目录名称必填，且不超过 60 字。')
+  }
+  const duplicate = mockDatabase.materialFolders.some(
+    (item) =>
+      item.projectId === projectId &&
+      item.stageId === stageId &&
+      item.rootCategory === rootCategory &&
+      item.parentId === parentId &&
+      item.name === trimmed,
+  )
+  if (duplicate) throw new ServiceError('CONFLICT', '同级目录下已存在相同名称的子目录。')
+  const folder: MaterialFolder = {
+    id: makeId('folder'),
+    projectId,
+    stageId,
+    rootCategory,
+    name: trimmed,
+    parentId,
+    createdAt: now(),
+  }
+  mockDatabase.materialFolders.push(folder)
+  return structuredClone(folder)
+}
+
+export interface AggregatedMaterialItem {
+  id: string
+  sourceModule: '来源材料' | '跨专业协同' | '任务成果' | '成果交付归档' | '标准表单'
+  name: string
+  versionNo: string
+  disciplineId: string | null
+  businessUsage: string
+  fileFormat: string
+  status: string
+  updatedAt: string
+  routeTo: string
+  summary: string
+}
+
+export function listAggregatedMaterials(projectId: string, stageId: string, actorId: string): AggregatedMaterialItem[] {
+  const items: AggregatedMaterialItem[] = []
+  // 1. 来源材料（外部资料）
+  for (const material of mockDatabase.materials.filter((m) => m.projectId === projectId && m.stageId === stageId)) {
+    const canView = getMaterialRights(material, actorId).includes('查看')
+    const firstDoc = material.documentIds
+      .map((docId) => mockDatabase.materialDocuments.find((doc) => doc.id === docId))
+      .find(Boolean)
+    const curVer = firstDoc?.versions.find((v) => v.id === firstDoc.currentVersionId)
+    items.push({
+      id: `ref-material-${material.id}`,
+      sourceModule: '来源材料',
+      name: `${material.materialNo} · ${material.name}`,
+      versionNo: curVer ? `V${curVer.number}` : '未上传',
+      disciplineId: material.disciplineId,
+      businessUsage: material.businessUsage ?? inferMaterialBusinessUsage(material.type),
+      fileFormat: material.fileFormat ?? inferMaterialFileFormat(curVer?.filename),
+      status: canView ? material.verificationState : '受限',
+      updatedAt: material.updatedAt,
+      routeTo: `/projects/${projectId}/stages/${stageId}/materials?material=${material.id}`,
+      summary: `${material.directoryCategory ?? inferMaterialRootCategory(material.type)}类 · ${material.type}`,
+    })
+  }
+  // 2. 跨专业协同（提资/收资）
+  for (const batch of mockDatabase.handoffBatches.filter((b) => b.projectId === projectId && b.stageId === stageId)) {
+    items.push({
+      id: `ref-handoff-${batch.id}`,
+      sourceModule: '跨专业协同',
+      name: batch.title,
+      versionNo: batch.versionNo,
+      disciplineId: batch.providerDisciplineId,
+      businessUsage: '图纸',
+      fileFormat: inferMaterialFileFormat(batch.file.filename),
+      status: batch.status,
+      updatedAt: batch.sentAt ?? batch.createdAt,
+      routeTo: `/projects/${projectId}/stages/${stageId}/collaboration?tab=handoffs`,
+      summary: `提资批次 #${batch.batchNo} · ${batch.file.filename}`,
+    })
+  }
+  // 3. 任务办理成果提交
+  const stageTaskMap = new Map(
+    mockDatabase.tasks.filter((t) => t.stageId === stageId).map((t) => [t.id, t]),
+  )
+  for (const sub of mockDatabase.taskSubmissions) {
+    const task = stageTaskMap.get(sub.taskId)
+    if (!task) continue
+    items.push({
+      id: `ref-submission-${sub.id}`,
+      sourceModule: '任务成果',
+      name: `${task.title}（${sub.purpose}）`,
+      versionNo: sub.versionNo,
+      disciplineId: task.disciplineId,
+      businessUsage: '计算书',
+      fileFormat: inferMaterialFileFormat(sub.files[0]?.filename),
+      status: task.state,
+      updatedAt: sub.submittedAt,
+      routeTo: `/projects/${projectId}/stages/${stageId}/tasks/${task.id}?tab=files`,
+      summary: `${sub.files.length} 个成果文件 · ${sub.summary}`,
+    })
+  }
+  // 4. 成果交付归档
+  for (const batch of mockDatabase.deliveryBatches.filter((b) => b.projectId === projectId && b.stageId === stageId)) {
+    items.push({
+      id: `ref-delivery-${batch.id}`,
+      sourceModule: '成果交付归档',
+      name: `交付批次 #${batch.batchNo} · ${batch.recipientUnit}`,
+      versionNo: `批次#${batch.batchNo}`,
+      disciplineId: null,
+      businessUsage: '会议审查材料',
+      fileFormat: '文档',
+      status: batch.status,
+      updatedAt: batch.updatedAt,
+      routeTo: `/projects/${projectId}/stages/${stageId}/closeout?tab=delivery`,
+      summary: `${batch.items.length} 项正式交付成果 · 接收人：${batch.recipientPerson}`,
+    })
+  }
+  // 5. 标准表单
+  for (const draft of mockDatabase.standardFormDrafts.filter((d) => d.projectId === projectId && d.stageId === stageId)) {
+    items.push({
+      id: `ref-form-${draft.id}`,
+      sourceModule: '标准表单',
+      name: `标准表单 · 表${draft.formCode}`,
+      versionNo: '当前草稿',
+      disciplineId: null,
+      businessUsage: '会议审查材料',
+      fileFormat: '文档',
+      status: '可打印',
+      updatedAt: draft.updatedAt,
+      routeTo: `/projects/${projectId}/stages/${stageId}/forms/${draft.formCode}`,
+      summary: '由原业务数据生成的标准表单记录',
+    })
+  }
+  return items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 export type { MaterialAccessMode, MaterialType }

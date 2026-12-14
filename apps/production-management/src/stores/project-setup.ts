@@ -25,7 +25,7 @@ import {
   type MaterialDetailResult,
   type MaterialDraftInput,
 } from '../services/materials'
-import { addTeamAppointment, addTeamAppointments, endTeamAppointment, type TeamAppointmentInput } from '../services/team'
+import { addTeamAppointment, addTeamAppointments, endTeamAppointment, updateParticipatingDisciplines, type TeamAppointmentInput } from '../services/team'
 import { mockDatabase, productionService, ServiceError } from '../services/production'
 import { useProduction } from './production'
 import type {
@@ -77,6 +77,7 @@ interface State {
   addTeamAppointment: (input: TeamAppointmentInput) => Promise<void>
   addTeamAppointments: (inputs: TeamAppointmentInput[]) => Promise<void>
   endTeamAppointment: (appointmentId: string) => Promise<void>
+  updateParticipatingDisciplines: (projectId: string, stageId: string, disciplineIds: string[]) => Promise<void>
   setApplicationStatusFilter: (status: ApplicationStatus | '') => void
   applicationStatusFilter: ApplicationStatus | ''
 }
@@ -87,9 +88,11 @@ function syncProductionFromSetup() {
       ? {
           data: {
             ...state.data,
+            projects: structuredClone(mockDatabase.projects),
             applications: structuredClone(mockDatabase.applications),
             teamAppointments: structuredClone(mockDatabase.teamAppointments),
             materials: structuredClone(mockDatabase.materials),
+            materialFolders: structuredClone(mockDatabase.materialFolders),
             materialDocuments: structuredClone(mockDatabase.materialDocuments),
             materialGrants: structuredClone(mockDatabase.materialGrants),
             materialAccessRequests: structuredClone(mockDatabase.materialAccessRequests),
@@ -335,6 +338,15 @@ export const useProjectSetup = create<State>((set, get) => ({
   async endTeamAppointment(appointmentId) {
     try {
       await endTeamAppointment(appointmentId, useProduction.getState().actorId)
+      await get().load()
+    } catch (error) {
+      const serviceError = asServiceError(error)
+      throw serviceError
+    }
+  },
+  async updateParticipatingDisciplines(projectId, stageId, disciplineIds) {
+    try {
+      await updateParticipatingDisciplines(projectId, stageId, disciplineIds, useProduction.getState().actorId)
       await get().load()
     } catch (error) {
       const serviceError = asServiceError(error)

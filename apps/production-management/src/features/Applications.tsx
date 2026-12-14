@@ -51,6 +51,14 @@ import { useProjectSetup } from '@/stores/project-setup'
 import type { ApplicationDraftInput } from '@/services/applications'
 import type { ApplicationMaterialReference } from '@/services/applications'
 import type { ApplicationStatus, ProjectApplication } from '@/types/domain'
+import {
+  CONSTRUCTION_NATURES,
+  ENGINEERING_GRADES,
+  ENGINEERING_SCALES,
+  ENGINEERING_SUB_TYPES,
+  ENGINEERING_TYPES,
+  isGradeScaleOptionalType,
+} from '@/types/dictionaries'
 
 const fieldLabelClass = 'text-control font-medium text-foreground'
 const requiredMark = (
@@ -64,6 +72,10 @@ function blankDraft(actorId: string, defaultContractId = ''): ApplicationDraftIn
     contractId: defaultContractId,
     projectName: '',
     projectType: '水库工程',
+    projectSubTypes: [],
+    engineeringGrade: '待确定',
+    engineeringScale: '待确定',
+    constructionNature: '新建',
     stageName: '可行性研究',
     leadId: actorId,
     planStart: '',
@@ -267,10 +279,10 @@ export function Applications() {
 
   return (
     <PageLayout>
-      <PageHeader title="立项申请">
-        <ToneBadge tone="brand">
-          {applications.length} 条申请
-        </ToneBadge>
+      <PageHeader
+        title="立项申请"
+        meta={<ToneBadge tone="brand">{applications.length} 条申请</ToneBadge>}
+      >
         <Button asChild size="sm" className="h-9">
           <Link to="/applications/new" state={returnState}>
             <FilePlus2 size={14} />
@@ -323,6 +335,11 @@ export function Applications() {
                       <ItemDescription className="truncate">{application.contractSnapshot}</ItemDescription>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-supporting text-muted-foreground">
                         <span className="font-mono">{application.applicationNo}</span>
+                        <span>{application.projectType}{application.projectSubTypes?.length ? `（${application.projectSubTypes.join('、')}）` : ''}</span>
+                        <span>建设阶段：{application.stageName}</span>
+                        {application.engineeringGrade ? <span>{application.engineeringGrade}</span> : null}
+                        {application.engineeringScale ? <span>{application.engineeringScale}</span> : null}
+                        {application.constructionNature ? <span>{application.constructionNature}</span> : null}
                         <span>{people.find((person) => person.id === application.applicantId)?.name ?? '未知人员'}</span>
                         <span className="tabular">
                           {new Date(application.updatedAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}
@@ -578,9 +595,11 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
       <div className="shrink-0">
         <BackLink to={backTo} label={backLabel} />
       </div>
-      <PageHeader title={applicationName} description={application?.applicationNo}>
-        {application && <Status value={application.status} />}
-      </PageHeader>
+      <PageHeader
+        title={applicationName}
+        description={application?.applicationNo}
+        meta={application ? <Status value={application.status} /> : undefined}
+      />
 
       <ScrollArea className="min-h-0 flex-1 xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid gap-4 max-lg:pb-28 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden!" }}>
         <Panel className="flex min-h-0 min-w-0 flex-col overflow-hidden">
@@ -618,11 +637,26 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   label="工程类型"
                   value={form.projectType}
                   disabled={!editable}
-                  onChange={(projectType) => setForm((current) => ({ ...current, projectType }))}
-                  options={['水库工程', '河道治理', '灌区工程', '其他'].map((value) => ({ value, label: value }))}
+                  onChange={(projectType) =>
+                    setForm((current) => {
+                      const optional = isGradeScaleOptionalType(projectType)
+                      return {
+                        ...current,
+                        projectType,
+                        projectSubTypes: projectType === '多类型组合' ? (current.projectSubTypes ?? []) : [],
+                        engineeringGrade: optional && (!current.engineeringGrade || current.engineeringGrade === '待确定')
+                          ? '不适用'
+                          : (current.engineeringGrade ?? '待确定'),
+                        engineeringScale: optional && (!current.engineeringScale || current.engineeringScale === '待确定')
+                          ? '不适用'
+                          : (current.engineeringScale ?? '待确定'),
+                      }
+                    })
+                  }
+                  options={ENGINEERING_TYPES.map((item) => ({ value: item.label, label: `${item.code} ${item.label}` }))}
                 />
               </FormField>
-              <FormField label="申请阶段" htmlFor="application-stage-name" required>
+              <FormField label="建设阶段" htmlFor="application-stage-name" required>
                 <Input
                   id="application-stage-name"
                   required={editable}
@@ -631,6 +665,72 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   maxLength={100}
                   onChange={(event) => setForm((current) => ({ ...current, stageName: event.target.value }))}
                   className={cn('h-10 text-control', !editable && 'bg-muted/40')}
+                />
+              </FormField>
+              {form.projectType === '多类型组合' && (
+                <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3 md:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-control font-medium text-foreground">
+                      多类型组合 — 具体组成类型{editable ? requiredMark : null}
+                    </span>
+                    <span className="text-supporting text-muted-foreground">至少选择两项，便于后续分类检索</span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {ENGINEERING_SUB_TYPES.map((item) => {
+                      const checked = (form.projectSubTypes ?? []).includes(item.label)
+                      return (
+                        <label key={item.code} className="flex items-center gap-2 text-supporting text-foreground">
+                          <Checkbox
+                            checked={checked}
+                            disabled={!editable}
+                            onCheckedChange={(value) => {
+                              setForm((current) => {
+                                const list = current.projectSubTypes ?? []
+                                const next = value === true
+                                  ? [...new Set([...list, item.label])]
+                                  : list.filter((entry) => entry !== item.label)
+                                return { ...current, projectSubTypes: next }
+                              })
+                            }}
+                          />
+                          <span>{item.code} {item.label}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              <FormField
+                label="工程等别"
+                hint={isGradeScaleOptionalType(form.projectType) ? '规划/专题咨询等项目可选“不适用”或“待确定”' : undefined}
+              >
+                <SelectControl
+                  label="工程等别"
+                  value={form.engineeringGrade ?? '待确定'}
+                  disabled={!editable}
+                  onChange={(engineeringGrade) => setForm((current) => ({ ...current, engineeringGrade }))}
+                  options={ENGINEERING_GRADES.map((value) => ({ value, label: value }))}
+                />
+              </FormField>
+              <FormField
+                label="工程规模"
+                hint={isGradeScaleOptionalType(form.projectType) ? '不强制填写虚构规模，可选“不适用”或“待确定”' : undefined}
+              >
+                <SelectControl
+                  label="工程规模"
+                  value={form.engineeringScale ?? '待确定'}
+                  disabled={!editable}
+                  onChange={(engineeringScale) => setForm((current) => ({ ...current, engineeringScale }))}
+                  options={ENGINEERING_SCALES.map((value) => ({ value, label: value }))}
+                />
+              </FormField>
+              <FormField label="建设性质">
+                <SelectControl
+                  label="建设性质"
+                  value={form.constructionNature ?? '新建'}
+                  disabled={!editable}
+                  onChange={(constructionNature) => setForm((current) => ({ ...current, constructionNature }))}
+                  options={CONSTRUCTION_NATURES.map((value) => ({ value, label: value }))}
                 />
               </FormField>
               <FormField label="项目设总">
@@ -955,7 +1055,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
               )}
               {application && !canDecide && !canArchive && !editable && application.status !== '已建档' && (
                 <p className="text-supporting leading-relaxed text-muted-foreground">
-                  当前演示身份：{actor?.name ?? '未知'}；可通过顶部演示设置切换到当前流程节点的模拟办理人。
+                  当前环节由对应审批人或编码确认人办理，您当前可查看申请详情与审批记录。
                 </p>
               )}
             </div>

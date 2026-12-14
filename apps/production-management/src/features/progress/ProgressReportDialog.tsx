@@ -53,24 +53,19 @@ export function ProgressReportDialog({
       <DialogContent
         className="max-h-[90dvh] rounded-3xl border-border bg-card shadow-modal sm:max-w-2xl"
         footer={
-          <DialogFooter className="flex-col-reverse items-stretch gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between sm:space-x-0">
+          <DialogFooter className="flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between sm:space-x-0">
             <p className="max-w-[68%] text-left text-supporting leading-relaxed text-muted-foreground">
               质量状态独立于进度百分比；当前 Mock 不代替正式校审签署。
             </p>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="outline" className="h-10" onClick={() => onOpenChange(false)}>
-                取消
-              </Button>
-              <Button
-                type="submit"
-                form="progress-report-form"
-                disabled={busy || !canReportSelected || !publishedPlan}
-                className="h-10 gap-1.5 px-4"
-              >
-                <Send size={14} aria-hidden="true" />
-                提交核对
-              </Button>
-            </div>
+            <Button
+              type="submit"
+              form="progress-report-form"
+              disabled={busy || !canReportSelected || !publishedPlan}
+              className="h-10 gap-1.5 px-4"
+            >
+              <Send size={14} aria-hidden="true" />
+              提交核对
+            </Button>
           </DialogFooter>
         }
       >

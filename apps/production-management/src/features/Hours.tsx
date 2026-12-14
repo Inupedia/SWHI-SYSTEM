@@ -263,7 +263,10 @@ export function PersonalHours() {
   if (!production || !operations) return null
 
   return (
-    <PageLayout contentClassName="max-lg:pb-24">
+    <ScrollArea
+      className="h-full"
+      contentClassName="min-h-full space-y-4 p-4 sm:p-5 lg:px-6 lg:py-5 print:block"
+    >
       <PageHeader title="个人工时" />
 
       <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
@@ -283,8 +286,8 @@ export function PersonalHours() {
         <span>按项目阶段和专业负责人自动拆批；原批次意见与提交快照会保留。</span>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <Panel className="flex min-h-0 flex-col overflow-hidden">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+        <Panel className="overflow-hidden xl:sticky xl:top-5">
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border p-4">
             <SectionHeading title="新增实际工时" />
             <Popover open={chainMode !== null} onOpenChange={changeChainOpen}>
@@ -341,9 +344,8 @@ export function PersonalHours() {
               </PopoverContent>
             </Popover>
           </div>
-          <form id="hour-entry-form" className="flex min-h-0 flex-1 flex-col" onSubmit={save} noValidate>
-            <ScrollArea className="min-h-0 flex-1" contentClassName="flex min-h-full flex-col p-4 lg:p-5">
-            <div className="grid flex-1 gap-3.5 *:min-w-0 sm:grid-cols-2 lg:grid-rows-[auto_auto_auto_minmax(0,1fr)]">
+          <form id="hour-entry-form" onSubmit={save} noValidate>
+            <div className="grid gap-4 p-4 *:min-w-0 sm:grid-cols-2 lg:p-5">
               <FormField label="项目" required>
                 <SelectControl
                   label="项目"
@@ -406,29 +408,27 @@ export function PersonalHours() {
                 label="实际工作内容"
                 htmlFor="hour-entry-content"
                 required
-                className="sm:col-span-2 lg:flex lg:min-h-0 lg:flex-col"
-                contentClassName="lg:min-h-0 lg:flex-1"
+                className="sm:col-span-2"
                 error={entryError?.field === 'content' ? entryError.message : undefined}
               >
                 <Textarea
                   id="hour-entry-content"
                   aria-invalid={entryError?.field === 'content' || undefined}
-                  rows={3}
+                  rows={4}
                   maxLength={2000}
                   value={content}
                   onChange={(event) => { setContent(event.target.value); if (entryError?.field === 'content') setEntryError(null) }}
                   placeholder="描述当天实际完成的工作与对应成果"
-                  className="min-h-20 text-control lg:min-h-[120px] lg:flex-1 lg:resize-none"
+                  className="min-h-28 text-control"
                   required
                 />
               </FormField>
             </div>
-            </ScrollArea>
-            <div className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-card/95 px-4 py-3 backdrop-blur-sm max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:shadow-float print:hidden">
-              <span className="text-supporting leading-relaxed text-muted-foreground max-lg:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/25 px-4 py-3 lg:px-5 print:hidden">
+              <span className="text-supporting leading-relaxed text-muted-foreground">
                 当日跨项目合计不得超过 24 小时；未来日期和 0 小时会被拦截。
               </span>
-              <div className="flex items-center gap-2 max-lg:ml-auto">
+              <div className="ml-auto flex items-center gap-2">
                 {draftEditId ? (
                   <Button
                     type="button"
@@ -452,10 +452,11 @@ export function PersonalHours() {
           </form>
         </Panel>
 
-        <Panel className="flex min-h-0 flex-col overflow-hidden">
-          <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-border p-4">
+        <Panel className="overflow-hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
             <SectionHeading
               title="我的工时明细"
+              badge={<span className="rounded-full bg-muted px-2 py-0.5 text-supporting font-medium text-muted-foreground tabular">{entries.length} 条</span>}
               description="可多选草稿后统一提交；被退回的批次需修改后整批重提。"
             />
             <Button
@@ -467,7 +468,13 @@ export function PersonalHours() {
               提交所选 {activeSelectedDrafts.length || ''}
             </Button>
           </div>
-          <ScrollArea className="min-h-0 flex-1" contentClassName="relative divide-y divide-border/80" viewportProps={{ role: 'list', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': '我的工时明细' }}>
+          <div
+            role="list"
+            tabIndex={0}
+            onKeyDown={onTableViewportKeyDown}
+            aria-label="我的工时明细"
+            className="relative divide-y divide-border/80 focus-visible:outline-none"
+          >
           <AnimatePresence initial={false} mode="popLayout">
           {[...entries].sort((a, b) => b.workDate.localeCompare(a.workDate) || b.updatedAt.localeCompare(a.updatedAt)).map((entry) => {
             const batch = batches.find((item) => item.id === entry.batchId)
@@ -569,7 +576,7 @@ export function PersonalHours() {
               />
             </div>
           ) : null}
-          </ScrollArea>
+          </div>
 
         {batches.filter((batch) => batch.status === '更正草稿').map((batch) => (
           <div key={`correction-${batch.id}`} className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3">
@@ -621,6 +628,17 @@ export function PersonalHours() {
       <Dialog open={editOpen && Boolean(selectedEditBatch && selectedEditEntry)} onOpenChange={setEditOpen}>
         <DialogContent
           className="rounded-3xl sm:max-w-lg"
+          footer={
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-supporting leading-relaxed text-muted-foreground">
+                本次保存保留之前的明细快照；重新提交后整批回到专业核对。
+              </span>
+              <Button type="submit" form="hour-edit-form">
+                <Check size={14} aria-hidden="true" />
+                保存明细
+              </Button>
+            </div>
+          }
           onCloseAutoFocus={(event) => {
             if (editTrigger.current?.isConnected) {
               event.preventDefault()
@@ -634,7 +652,7 @@ export function PersonalHours() {
               {selectedEditBatch?.verificationNote || selectedEditBatch?.approvalNote || '更正草稿'}
             </DialogDescription>
           </DialogHeader>
-          <form className="space-y-3" onSubmit={saveEdit} noValidate>
+          <form id="hour-edit-form" className="space-y-3" onSubmit={saveEdit} noValidate>
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="工作日期" htmlFor="hour-edit-date" error={editError?.field === 'date' ? editError.message : undefined}>
                 <DatePicker
@@ -692,19 +710,10 @@ export function PersonalHours() {
                 />
               </FormField>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-              <span className="text-supporting leading-relaxed text-muted-foreground">
-                本次保存保留之前的明细快照；重新提交后整批回到专业核对。
-              </span>
-              <Button type="submit">
-                <Check size={14} aria-hidden="true" />
-                保存明细
-              </Button>
-            </div>
           </form>
         </DialogContent>
       </Dialog>
-    </PageLayout>
+    </ScrollArea>
   )
 }
 
