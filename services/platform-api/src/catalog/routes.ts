@@ -31,8 +31,9 @@ export function registerCatalogRoutes(
       enabled: boolean;
       revision: number;
       allowed_capabilities: string[];
+      granted_permissions: string[];
     }>(
-      `SELECT a.id, a.manifest, a.enabled, a.revision, g.allowed_capabilities
+      `SELECT a.id, a.manifest, a.enabled, a.revision, g.allowed_capabilities, g.granted_permissions
        FROM app_grants g
        INNER JOIN apps a ON a.id = g.app_id
        WHERE g.user_id = $1 AND a.enabled = true
@@ -52,6 +53,7 @@ export function registerCatalogRoutes(
       apps.push({
         manifest,
         grantedCapabilities: effectiveCapabilities,
+        grantedPermissions: Array.isArray(row.granted_permissions) ? row.granted_permissions : [],
         enabled: row.enabled,
         revision: row.revision,
       });

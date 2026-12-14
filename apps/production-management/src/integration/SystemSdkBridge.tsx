@@ -204,6 +204,7 @@ export function SystemSdkBridge() {
                   id: existing.user.id,
                   displayName: existing.user.displayName,
                   login: existing.user.login,
+                  ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                 },
               })
               const prod = useProduction.getState()
@@ -229,6 +230,7 @@ export function SystemSdkBridge() {
                     id: redeemed.user.id,
                     displayName: redeemed.user.displayName,
                     login: redeemed.user.login,
+                    ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                   },
                 })
                 const prod = useProduction.getState()

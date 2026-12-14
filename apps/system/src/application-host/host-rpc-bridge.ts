@@ -37,6 +37,7 @@ const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'context.publish': 'context:write',
   'session.getUserSummary': 'session:summary',
   'session.getLaunchTicket': 'session:summary',
+  'session.getPermissions': 'session:summary',
   'spotlight.setCommands': 'navigation:receive',
 };
 
@@ -559,6 +560,11 @@ export class HostRpcBridge {
           const ticket = await this.opts.handlers.getLaunchTicket();
           if (this.disposed || this.frozen) return;
           this.replyOk(requestId, ticket);
+          return;
+        }
+
+        case 'session.getPermissions': {
+          this.replyOk(requestId, this.opts.grantedApp.grantedPermissions ?? []);
           return;
         }
 

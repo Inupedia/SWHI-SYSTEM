@@ -232,9 +232,29 @@ export const AppManifestSchema = z
 
 export type AppManifest = z.infer<typeof AppManifestSchema>;
 
+export const PermissionCodeSchema = z.string().trim().min(1).max(100);
+export type PermissionCode = z.infer<typeof PermissionCodeSchema>;
+
+/**
+ * Unified permission matcher shared by Host, SDK frontend UI guards, and business BFFs.
+ * Supports exact match (`s01:tasks:dispatch`), wildcard (`*`, `*:*:*`), and prefix wildcard (`s01:*`).
+ */
+export function hasPermission(granted: readonly string[], required: string): boolean {
+  const target = required.trim();
+  if (!target) return false;
+  for (const raw of granted) {
+    const perm = raw.trim();
+    if (!perm) continue;
+    if (perm === '*' || perm === '*:*:*' || perm === target) return true;
+    if (perm.endsWith(':*') && target.startsWith(perm.slice(0, -1))) return true;
+  }
+  return false;
+}
+
 export const GrantedAppSchema = z.object({
   manifest: AppManifestSchema,
   grantedCapabilities: z.array(AppCapabilitySchema),
+  grantedPermissions: z.array(PermissionCodeSchema).optional(),
   enabled: z.boolean(),
   revision: z.number().int().min(1),
 });

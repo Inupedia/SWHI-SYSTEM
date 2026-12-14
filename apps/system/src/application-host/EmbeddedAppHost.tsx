@@ -224,7 +224,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             const snap = workspace.getSnapshot();
             if (snap.session?.status !== 'authenticated' || !snap.session.user) return null;
             const u = snap.session.user;
-            return { id: u.id, displayName: u.displayName, login: u.login };
+            return {
+              id: u.id,
+              displayName: u.displayName,
+              login: u.login,
+              ...(u.enterpriseLogin ? { enterpriseLogin: u.enterpriseLogin } : {}),
+            };
           },
           getLaunchTicket: async () => {
             if (isStale()) {

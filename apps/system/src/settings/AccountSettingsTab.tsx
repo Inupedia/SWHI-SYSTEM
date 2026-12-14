@@ -3,6 +3,16 @@ import { Button, Input, SettingsGroup, SettingsRow } from '@swhi/system-ui';
 import type { SessionInfo } from '@swhi/system-contracts';
 import { KeyRound, Lock, LogOut } from '@swhi/system-ui/icons';
 
+const ROLE_LABELS: Record<string, string> = {
+  platform_admin: '平台管理员',
+  employee: '普通员工',
+};
+
+function formatUserRoles(roles: readonly string[] | undefined): string {
+  const list = roles && roles.length > 0 ? roles : ['employee'];
+  return list.map((role) => ROLE_LABELS[role] ?? role).join('、');
+}
+
 export interface AccountSettingsTabProps {
   session: SessionInfo | null;
   onLock: () => void;
@@ -74,7 +84,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           label="账号"
           control={
             <span className="font-mono text-control text-muted-foreground">
-              {session?.user?.login}
+              {session?.user?.enterpriseLogin ?? session?.user?.login}
             </span>
           }
         />
@@ -82,7 +92,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           label="角色"
           control={
             <span className="text-control text-muted-foreground">
-              {session?.user?.roles.join(', ') || 'employee'}
+              {formatUserRoles(session?.user?.roles)}
             </span>
           }
         />
@@ -111,7 +121,12 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
         />
       </SettingsGroup>
 
-      {onChangePassword && (
+      {session?.user?.enterpriseLogin && (
+        <SettingsGroup title="登录密码">
+          <p className="p-3.5 text-control text-muted-foreground">请在企业账号系统中修改密码。</p>
+        </SettingsGroup>
+      )}
+      {!session?.user?.enterpriseLogin && onChangePassword && (
         <SettingsGroup title="修改登录密码">
           <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3 p-3.5">
             <div className="grid gap-3 sm:grid-cols-3">

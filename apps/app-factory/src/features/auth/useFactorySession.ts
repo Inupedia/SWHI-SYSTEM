@@ -12,6 +12,7 @@ import {
   exchangeFactoryTicket,
   fetchFactorySession,
   FactoryApiError,
+  logoutFactorySession,
   setFactoryAuthIssueHandler,
   setFactoryCsrfToken,
   setFactoryReauthHandler,
@@ -58,12 +59,16 @@ export interface FactorySessionController {
   retry: () => void;
 }
 
-function userFromSession(session: SessionResponse): SdkUserSummary | null {
+function userFromSession(
+  session: SessionResponse,
+  hostUser: SdkUserSummary | null = null
+): SdkUserSummary | null {
   if (!session.user) return null;
   return {
     id: session.user.id,
     login: session.user.login,
     displayName: session.user.displayName,
+    ...(hostUser?.enterpriseLogin ? { enterpriseLogin: hostUser.enterpriseLogin } : {}),
   };
 }
 
@@ -107,14 +112,27 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
     setClient(null);
     setFactoryCsrfToken('');
 
-    const establishSession = async (activeClient: WorkspaceClient): Promise<SessionResponse> => {
+    const establishSession = async (
+      activeClient: WorkspaceClient,
+      hostUser: SdkUserSummary | null
+    ): Promise<SessionResponse> => {
       const existing = await fetchFactorySession(abort.signal);
       if (existing && !existing.enabled) {
         throw new Error('应用工厂服务当前未启用，请联系系统管理员。');
       }
-      if (existing?.authenticated && existing.user) {
+      const identityMatches = Boolean(
+        existing?.authenticated &&
+          existing.user &&
+          (!hostUser || (existing.user.id === hostUser.id && existing.user.login === hostUser.login))
+      );
+      if (identityMatches && existing?.user) {
         setFactoryCsrfToken(existing.csrfToken);
         return existing;
+      }
+
+      if (existing?.authenticated) {
+        await logoutFactorySession();
+        if (abort.signal.aborted) throw new DOMException('aborted', 'AbortError');
       }
 
       const issued = await activeClient.session.getLaunchTicket();
@@ -141,6 +159,12 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
         const bootInfo = await workspace.app.getBootInfo();
         if (disposed) return;
 
+        let hostUser: SdkUserSummary | null = null;
+        if (bootInfo.capabilities.includes('session:summary')) {
+          hostUser = await workspace.session.getUserSummary().catch(() => null);
+          if (disposed) return;
+        }
+
         unsubscribeTheme = bindWorkspaceTheme(workspace, { adapter: shadcnAdapter() });
         unsubscribeRoute = workspace.navigation.onOpenRoute((route) => {
           if (route) onRouteRef.current(parseFactoryRoute(route));
@@ -150,13 +174,17 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
         setFactoryReauthHandler(async () => {
           if (disposed || !workspace) return false;
           try {
+            const latestHostUser = bootInfo.capabilities.includes('session:summary')
+              ? await workspace.session.getUserSummary().catch(() => hostUser)
+              : hostUser;
             const issued = await workspace.session.getLaunchTicket();
             if (disposed) return false;
             const exchanged = await exchangeFactoryTicket(issued.ticket);
             if (disposed) return false;
             if (!exchanged.authenticated || !exchanged.user || !exchanged.enabled) return false;
+            hostUser = latestHostUser;
             setSession(exchanged);
-            setUser(userFromSession(exchanged));
+            setUser(userFromSession(exchanged, hostUser));
             setStatus('authenticated');
             setMessage('');
             return true;
@@ -183,10 +211,10 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
           }
         });
 
-        const activeSession = await establishSession(workspace);
+        const activeSession = await establishSession(workspace, hostUser);
         if (disposed) return;
         setSession(activeSession);
-        setUser(userFromSession(activeSession));
+        setUser(userFromSession(activeSession, hostUser));
         setStatus('authenticated');
         setMessage('');
         if (!initialRouteAppliedRef.current) {

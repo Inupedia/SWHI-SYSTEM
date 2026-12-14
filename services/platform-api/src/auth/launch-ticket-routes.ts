@@ -141,7 +141,7 @@ export function registerLaunchTicketRoutes(
     const matchesIdentity = parsed.data.appId === service.appId &&
       parsed.data.audienceOrigin === service.audienceOrigin;
     const redeemed = matchesIdentity
-      ? await redeemLaunchTicket(pool, service, sha256Hex(parsed.data.ticket), request.id)
+      ? await redeemLaunchTicket(pool, service, sha256Hex(parsed.data.ticket), request.id, config.enterprise?.realm ?? 'local')
       : null;
     if (!redeemed) {
       await recordAuditEvent(pool, {
@@ -180,8 +180,8 @@ export function registerLaunchTicketRoutes(
        JOIN users u ON u.id = f.user_id AND u.status = 'active'
        JOIN apps a ON a.id = b.app_id AND a.enabled = true
        JOIN app_grants g ON g.user_id = f.user_id AND g.app_id = a.id
-       WHERE b.id = $1 AND b.app_id = $2 AND b.audience_origin = $3`,
-      [parsed.data.businessSessionId, service.appId, service.audienceOrigin]
+       WHERE b.id = $1 AND b.app_id = $2 AND b.audience_origin = $3 AND u.auth_realm = $4`,
+      [parsed.data.businessSessionId, service.appId, service.audienceOrigin, config.enterprise?.realm ?? 'local']
     );
     const row = result.rows[0];
     return reply.send(BusinessSessionStatusResponseSchema.parse(
@@ -196,7 +196,8 @@ async function redeemLaunchTicket(
   pool: Pool,
   service: ServiceIdentity,
   ticketHash: string,
-  requestId: string
+  requestId: string,
+  realm: string
 ): Promise<RedeemLaunchTicketResponse | null> {
   const client = await pool.connect();
   try {
@@ -209,6 +210,7 @@ async function redeemLaunchTicket(
       expires_at: Date;
       manifest: unknown;
       allowed_capabilities: string[];
+      granted_permissions: string[];
     }>(
       `UPDATE app_launch_tickets t SET consumed_at = now()
        FROM sessions s, session_families f, users u, apps a, app_grants g
@@ -217,12 +219,12 @@ async function redeemLaunchTicket(
          AND s.id = t.session_id AND s.user_id = t.user_id
          AND s.revoked_at IS NULL AND s.locked_at IS NULL AND s.expires_at > now()
          AND f.id = s.family_id AND f.revoked_at IS NULL
-         AND u.id = t.user_id AND u.status = 'active'
+         AND u.id = t.user_id AND u.status = 'active' AND u.auth_realm = $4
          AND a.id = t.app_id AND a.enabled = true
          AND g.user_id = t.user_id AND g.app_id = t.app_id
        RETURNING u.id AS user_id, u.login, u.display_name, s.family_id,
-                 s.expires_at, a.manifest, g.allowed_capabilities`,
-      [ticketHash, service.appId, service.audienceOrigin]
+                 s.expires_at, a.manifest, g.allowed_capabilities, g.granted_permissions`,
+      [ticketHash, service.appId, service.audienceOrigin, realm]
     );
     const row = redeemed.rows[0];
     const manifest = row && currentAudienceManifest(row.manifest, service);
@@ -253,6 +255,7 @@ async function redeemLaunchTicket(
       appId: service.appId,
       audienceOrigin: service.audienceOrigin,
       grantedCapabilities: manifest.capabilities.filter((capability) => granted.has(capability)),
+      grantedPermissions: Array.isArray(row.granted_permissions) ? row.granted_permissions : [],
       businessSessionId: binding.rows[0]!.id,
       sessionExpiresAt: row.expires_at.toISOString(),
     });

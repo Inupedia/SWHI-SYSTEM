@@ -50,22 +50,23 @@ export async function resolveActiveSession(
     expires_at: Date;
     locked_at: Date | null;
     login: string;
+    external_login: string | null;
     display_name: string;
     status: UserStatus;
     roles: UserRole[] | null;
   }>(
     `SELECT s.id AS session_id, s.family_id, s.user_id, s.csrf_hash, s.expires_at, s.locked_at,
-            u.login, u.display_name, u.status,
+            u.login, u.external_login, u.display_name, u.status,
             COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
      FROM sessions s
      INNER JOIN session_families f ON f.id = s.family_id AND f.revoked_at IS NULL
      INNER JOIN users u ON u.id = s.user_id
      LEFT JOIN user_roles ur ON ur.user_id = u.id
-     WHERE s.token_hash = $1
+     WHERE s.token_hash = $1 AND u.auth_realm = $2
        AND s.revoked_at IS NULL
        AND s.expires_at > now()
      GROUP BY s.id, u.id`,
-    [tokenHash]
+    [tokenHash, config.enterprise?.realm ?? 'local']
   );
 
   const row = res.rows[0];
@@ -89,6 +90,7 @@ export async function resolveActiveSession(
     user: {
       id: row.user_id,
       login: row.login,
+      ...(row.external_login ? { enterpriseLogin: row.external_login } : {}),
       displayName: row.display_name,
       status: row.status,
       roles: row.roles ?? [],

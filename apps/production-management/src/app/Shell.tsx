@@ -253,7 +253,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     ? hostStatus.userSummary
       ? {
           displayName: hostStatus.userSummary.displayName,
-          login: hostStatus.userSummary.login,
+          login: hostStatus.userSummary.enterpriseLogin ?? hostStatus.userSummary.login,
         }
       : null
     : person

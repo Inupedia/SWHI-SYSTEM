@@ -43,6 +43,10 @@ export type SyncState = 'idle' | 'saving' | 'unsynced' | 'conflict';
 
 export interface WorkspaceRuntimeSnapshot {
   booting: boolean;
+  /** True while post-login session services (catalog/preferences) are hydrating. */
+  sessionHydrating: boolean;
+  /** Non-null when loading or refreshing the granted app catalog failed. */
+  catalogError: string | null;
   /** Monotonic epoch incremented on every login/logout/user-switch to discard stale async replies (P0-04). */
   sessionEpoch: number;
   session: SessionInfo | null;
@@ -121,6 +125,8 @@ export class WorkspaceController {
 
     this.state = {
       booting: true,
+      sessionHydrating: false,
+      catalogError: null,
       sessionEpoch: 0,
       session: null,
       preferences: initialPrefs,
@@ -420,25 +426,52 @@ export class WorkspaceController {
   }
 
   private async hydrateAuthenticatedSession(restoreWindows: boolean, epoch: number): Promise<void> {
-    await this.core.services.disposeScope('session');
-    if (this.state.sessionEpoch !== epoch) return;
-    await this.core.services.bootScope('session');
-    if (this.state.sessionEpoch !== epoch) return;
+    this.patchState({ sessionHydrating: true, catalogError: null });
+    try {
+      await this.core.services.disposeScope('session');
+      if (this.state.sessionEpoch !== epoch) return;
+      await this.core.services.bootScope('session');
+      if (this.state.sessionEpoch !== epoch) return;
 
-    if (restoreWindows && this.state.preferences.windowRestore.length > 0) {
-      this.core.restoreWindows(this.state.preferences.windowRestore);
-    }
+      if (restoreWindows && this.state.preferences.windowRestore.length > 0) {
+        this.core.restoreWindows(this.state.preferences.windowRestore);
+      }
 
-    const pending = this.consumePendingDeepLink();
-    if (pending) {
-      this.openDeepLink(pending.appId, pending.route);
+      const pending = this.consumePendingDeepLink();
+      if (pending) {
+        this.openDeepLink(pending.appId, pending.route);
+      }
+    } catch (err) {
+      if (this.state.sessionEpoch !== epoch) return;
+      if (err instanceof PlatformApiError && (err.status === 401 || err.status === 423)) return;
+      const message = '应用权限目录加载失败，请稍后刷新目录重试';
+      this.patchState({
+        catalogError: message,
+        bannerMessage: { kind: 'error', text: message },
+      });
+    } finally {
+      if (this.state.sessionEpoch === epoch) {
+        this.patchState({ sessionHydrating: false });
+      }
     }
   }
 
   async login(login: string, password: string): Promise<void> {
     const info = await this.api.login(login, password);
     const nextEpoch = this.state.sessionEpoch + 1;
-    this.patchState({ sessionEpoch: nextEpoch, session: info, bannerMessage: null });
+    this.patchState({
+      sessionEpoch: nextEpoch,
+      session: info,
+      sessionHydrating: true,
+      catalogError: null,
+      bannerMessage: null,
+    });
+    if (info.user) {
+      const cached = this.runtime.storage.readUserPreferences(info.user.id);
+      if (cached) {
+        this.applyLoadedPreferences(cached.preferences, cached.revision);
+      }
+    }
     await this.hydrateAuthenticatedSession(true, nextEpoch);
   }
 
@@ -518,6 +551,8 @@ export class WorkspaceController {
     const cleanSnapshot = this.resolveAndApplyTheme(cleanPrefs);
     this.patchState({
       sessionEpoch: this.state.sessionEpoch + 1,
+      sessionHydrating: false,
+      catalogError: null,
       preferences: cleanPrefs,
       preferencesRevision: 1,
       preferencesSync: 'idle',
@@ -540,11 +575,19 @@ export class WorkspaceController {
       ]);
       if (this.state.sessionEpoch !== epoch) return;
       this.core.registerCatalog(apps);
-      this.patchState({ widgetCatalog: widgetRes.widgets });
+      this.patchState({
+        widgetCatalog: widgetRes.widgets,
+        catalogError: null,
+        ...(this.state.catalogError ? { bannerMessage: null } : {}),
+      });
     } catch (err) {
       if (this.state.sessionEpoch !== epoch) return;
       if (err instanceof PlatformApiError && (err.status === 401 || err.status === 423)) return;
-      this.setBanner('error', '刷新应用目录失败，请稍后重试');
+      const message = '刷新应用目录失败，请稍后重试';
+      this.patchState({
+        catalogError: message,
+        bannerMessage: { kind: 'error', text: message },
+      });
     }
   }
 

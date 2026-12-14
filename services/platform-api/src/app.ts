@@ -5,6 +5,8 @@ import type { Pool } from 'pg';
 import { HealthResponseSchema, MAX_WIDGET_ID_LENGTH } from '@swhi/system-contracts';
 import { registerAppFactoryPublisherRoutes } from './app-factory/publisher-routes.js';
 import { registerAppFactoryUserRoutes } from './app-factory/user-routes.js';
+import { IdentityUnavailable } from './auth/enterprise-client.js';
+import { EnterpriseAuthProvider } from './auth/enterprise-provider.js';
 import { LocalAuthProvider, type AuthProvider } from './auth/auth-provider.js';
 import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -48,7 +50,9 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   const { config } = options;
   const ownsPool = !options.pool;
   const pool = options.pool ?? createDbPool(config.databaseUrl);
-  const authProvider = options.authProvider ?? new LocalAuthProvider(pool);
+  const authProvider = options.authProvider ?? (config.enterprise
+    ? new EnterpriseAuthProvider(pool, config.enterprise)
+    : new LocalAuthProvider(pool));
   const authRateLimiter = new SlidingWindowRateLimiter(
     config.loginRateLimitMax,
     config.loginRateLimitWindowMs
@@ -87,6 +91,9 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   });
 
   app.setErrorHandler((err, request, reply) => {
+    if (err instanceof IdentityUnavailable) {
+      return sendApiError(reply, 503, 'IDENTITY_UNAVAILABLE', '企业认证服务暂时不可用，请稍后重试', request.id);
+    }
     const statusCode =
       typeof (err as { statusCode?: number }).statusCode === 'number'
         ? (err as { statusCode: number }).statusCode

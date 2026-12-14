@@ -15,6 +15,7 @@ export {
 } from './transport/port-transport.js';
 export {
   AppManifestSchema,
+  hasPermission,
   RPC_DEFAULT_TIMEOUT_MS,
   RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
@@ -23,8 +24,10 @@ export {
   type AppManifest,
   type AppRuntimeState,
   type BootInfo,
+  type PermissionCode,
   type RpcErrorCode,
   type SdkLaunchTicket,
+  type SdkPermissions,
   type SdkThemeState,
   type SdkUserSummary,
   type SpotlightCommandItem,

@@ -28,6 +28,7 @@
     }
   },
   "scripts": {
+    "dev:enterprise": "pnpm --parallel --filter @swhi/platform-api --filter @swhi/system run dev:enterprise",
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
     "lint": "eslint .",

@@ -33,6 +33,11 @@ services:
       - no-new-privileges:true
     environment:
       NODE_ENV: production
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
+      ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
+      ENTERPRISE_APP_ID: ${ENTERPRISE_APP_ID:-}
+      ENTERPRISE_TENANT_ID: ${ENTERPRISE_TENANT_ID:-000000}
+      ENTERPRISE_PUBLIC_KEY: ${ENTERPRISE_PUBLIC_KEY:-}
       PLATFORM_API_HOST: 0.0.0.0
       PLATFORM_API_PORT: 3001
       # Least-privilege runtime role (NO DDL/owner permissions)

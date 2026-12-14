@@ -1,8 +1,12 @@
 # SWHI System 实施进度（docs/progress.md）
 
 > **基准计划**：`plan.md` v1.0 + Phase 1.1 架构审阅整改（基于提交 `829572c`）  
-> **最后更新**：2026-12-13
+> **最后更新**：2026-12-14
 > **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）、Phase 3.2（平台级 Theme System 重构 T01–T07）与 **UX2 / UX2.1（System Motion & Desktop UX 2.1）** 已完成并完成真实 PostgreSQL + Chromium 实机验收。
+
+## AUTH-01 · 企业账号登录与菜单权限同步
+
+Platform API 已接入企业账号密码登录、可信身份建档、锁屏解锁，以及基于企业独立应用菜单树（`GET /system/menu/getRouters`）的 SWHI App 授权与 App 内细粒度权限（`app_grants.granted_permissions`，`0007_app_grant_permissions.sql`）同步；`@swhi/system-sdk` 已扩展 `session.getPermissions()` 与 `hasPermission()`，Launch Ticket 兑换同步透出 `grantedPermissions`，并完成前端登录/目录水合容错、启动台空态刷新、锁屏与子应用 `enterpriseLogin` 展示对齐。参见 [计划](sprints/AUTH-01-plan.md)、[验证记录](sprints/AUTH-01-validation.md) 和 [ADR-022](adr/ADR-022-enterprise-login.md)。
 
 ## UX2.2 · UI/UX 细节修复
 

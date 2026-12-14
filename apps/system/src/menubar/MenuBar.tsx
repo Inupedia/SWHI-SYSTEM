@@ -489,7 +489,7 @@ export const MenuBar: React.FC = () => {
           >
             <div className="px-2.5 py-1.5">
               <div className="text-control font-semibold">{user?.displayName}</div>
-              <div className="text-caption text-muted-foreground">@{user?.login}</div>
+              <div className="text-caption text-muted-foreground">@{user?.enterpriseLogin ?? user?.login}</div>
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem

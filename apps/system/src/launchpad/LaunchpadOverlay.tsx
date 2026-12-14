@@ -13,7 +13,7 @@ import {
 import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
 import { selectGrantedApps } from '@swhi/system-core';
 import { AppIcon, Button, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
-import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
+import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
@@ -38,8 +38,10 @@ export const LaunchpadOverlay: React.FC = () => {
   const reduceTransparency = useWorkspaceSnapshot(
     (s) => s.preferences.accessibility.reduceTransparency || s.preferences.material === 'solid'
   );
+  const catalogError = useWorkspaceSnapshot((s) => s.catalogError);
 
   const [query, setQuery] = useState('');
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false);
   const [page, setPage] = useState(0);
   const [pageDirection, setPageDirection] = useState<1 | -1>(1);
   const [launchCounts, setLaunchCounts] = useState<Record<string, number>>({});
@@ -285,6 +287,16 @@ export const LaunchpadOverlay: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, core, pageItems, openApp, totalPages, safePage, goToPage, query.length, grid.cols]);
 
+  const handleRefreshCatalog = useCallback(async () => {
+    if (refreshingCatalog) return;
+    setRefreshingCatalog(true);
+    try {
+      await workspace.refreshCatalog();
+    } finally {
+      setRefreshingCatalog(false);
+    }
+  }, [refreshingCatalog, workspace]);
+
   const handleBackgroundClick = (e: React.MouseEvent) => {
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('button, input, a, [role="button"]')) return;
@@ -422,13 +434,34 @@ export const LaunchpadOverlay: React.FC = () => {
                         <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
                       </div>
                       <p className="mt-4 text-section-title font-medium text-white">
-                        {grantedApps.length === 0 ? '当前账号暂无已授权的业务应用' : `未找到匹配「${query}」的应用`}
+                        {grantedApps.length === 0
+                          ? catalogError
+                            ? '应用权限目录加载失败'
+                            : '当前账号暂无已授权的业务应用'
+                          : `未找到匹配「${query}」的应用`}
                       </p>
                       <p className="mt-1.5 max-w-md text-caption text-white/60">
                         {grantedApps.length === 0
-                          ? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。'
+                          ? (catalogError ?? '应用目录由平台管理员按权限授予；如需访问业务系统，请联系管理员授权后刷新目录。')
                           : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
                       </p>
+                      {grantedApps.length === 0 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid="launchpad-refresh-catalog"
+                          disabled={refreshingCatalog}
+                          onClick={() => void handleRefreshCatalog()}
+                          className="mt-4 gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                        >
+                          <RefreshCw
+                            className={`size-3.5 ${refreshingCatalog ? 'animate-spin' : ''}`}
+                            aria-hidden="true"
+                          />
+                          {refreshingCatalog ? '正在刷新目录…' : '刷新应用目录'}
+                        </Button>
+                      )}
                     </motion.div>
                   ) : (
                     <motion.div
@@ -465,8 +498,8 @@ export const LaunchpadOverlay: React.FC = () => {
                                   style={{ ...style, width: LAUNCHPAD_TILE_WIDTH }}
                                   className="shrink-0"
                                   data-launchpad-dragging={isDragging ? 'true' : undefined}
-                                  {...attributes}
-                                  {...listeners}
+                                  {...(sortable ? attributes : {})}
+                                  {...(sortable ? listeners : {})}
                                 >
                                   <LaunchpadAppTile
                                     entry={entry}

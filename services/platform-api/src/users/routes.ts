@@ -135,12 +135,17 @@ export function registerUserAdminRoutes(
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const existing = await client.query<{ id: string }>(`SELECT id FROM users WHERE id = $1`, [
+      const existing = await client.query<{ id: string; auth_realm: string }>(`SELECT id, auth_realm FROM users WHERE id = $1`, [
         idRes.data,
       ]);
       if (existing.rowCount === 0) {
         await client.query('ROLLBACK');
         return sendApiError(reply, 404, 'NOT_FOUND', 'User not found', request.id);
+      }
+
+      if (parsed.data.password !== undefined && existing.rows[0]?.auth_realm !== 'local') {
+        await client.query('ROLLBACK');
+        return sendApiError(reply, 403, 'EXTERNAL_PASSWORD', '企业账号不支持本地重置密码', request.id);
       }
 
       const updates: string[] = ['updated_at = now()'];

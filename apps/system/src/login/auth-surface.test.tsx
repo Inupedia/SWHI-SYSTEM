@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { PROTECTED_BASE_TOKENS } from '@swhi/system-theme';
 import { describe, expect, it } from 'vitest';
 import { withMockWorkspace } from '../test-utils/mock-workspace';
+import { LaunchpadOverlay } from '../launchpad/LaunchpadOverlay';
+import { AccountSettingsTab } from '../settings/AccountSettingsTab';
 import { LockScreenOverlay } from './LockScreenOverlay';
 import { LoginScreen } from './LoginScreen';
 
@@ -50,5 +52,83 @@ describe('Auth overlay dark-card contrast scoping & reduceTransparency degradati
     expect(lockHtml).toContain(`--danger-soft:${PROTECTED_BASE_TOKENS.dark['--swhi-color-status-danger-soft']}`);
     expect(lockHtml).not.toContain('backdrop-blur-2xl');
     expect(lockHtml).not.toContain('backdrop-blur-xl');
+  });
+
+  it('displays enterpriseLogin on LockScreenOverlay and localized roles in AccountSettingsTab', () => {
+    const lockHtml = renderToStaticMarkup(
+      withMockWorkspace(<LockScreenOverlay />, {
+        snapshotOverrides: {
+          session: {
+            status: 'locked',
+            user: {
+              id: 'u-ent-1',
+              login: 'enterprise.1919d068a95ba858a2072ed5b5f377de',
+              enterpriseLogin: 'admin',
+              displayName: '超级管理员',
+              roles: ['employee'],
+              status: 'active',
+            },
+            expiresAt: '2027-01-01T00:00:00.000Z',
+            lockedAt: '2026-12-14T10:00:00.000Z',
+            csrfToken: 'test-csrf-token-123456',
+            serverTime: '2026-12-14T10:00:00.000Z',
+            timezone: 'Asia/Shanghai',
+          },
+        },
+      })
+    );
+    expect(lockHtml).toContain('超级管理员');
+    expect(lockHtml).toContain('@admin');
+    expect(lockHtml).not.toContain('enterprise.1919d068');
+
+    const accountHtml = renderToStaticMarkup(
+      <AccountSettingsTab
+        session={{
+          status: 'authenticated',
+          user: {
+            id: 'u-ent-1',
+            login: 'enterprise.1919d068a95ba858a2072ed5b5f377de',
+            enterpriseLogin: 'admin',
+            displayName: '超级管理员',
+            roles: ['platform_admin', 'employee'],
+            status: 'active',
+          },
+          expiresAt: '2027-01-01T00:00:00.000Z',
+          lockedAt: null,
+          csrfToken: 'test-csrf-token-123456',
+          serverTime: '2026-12-14T10:00:00.000Z',
+          timezone: 'Asia/Shanghai',
+        }}
+        onLock={() => {}}
+        onLogout={() => {}}
+        onChangePassword={async () => {}}
+      />
+    );
+    expect(accountHtml).toContain('admin');
+    expect(accountHtml).toContain('平台管理员、普通员工');
+    expect(accountHtml).toContain('请在企业账号系统中修改密码。');
+    expect(accountHtml).not.toContain('修改登录密码');
+  });
+
+  it('renders refresh-catalog action and error state in LaunchpadOverlay empty view', () => {
+    const emptyHtml = renderToStaticMarkup(
+      withMockWorkspace(<LaunchpadOverlay />, {
+        configureCore: (core) => core.setOverlay('launchpad'),
+      })
+    );
+    expect(emptyHtml).toContain('data-testid="launchpad-empty"');
+    expect(emptyHtml).toContain('data-testid="launchpad-refresh-catalog"');
+    expect(emptyHtml).toContain('刷新应用目录');
+
+    const errHtml = renderToStaticMarkup(
+      withMockWorkspace(<LaunchpadOverlay />, {
+        configureCore: (core) => core.setOverlay('launchpad'),
+        snapshotOverrides: {
+          catalogError: '应用权限目录加载失败，请稍后刷新目录重试',
+        },
+      })
+    );
+    expect(errHtml).toContain('应用权限目录加载失败');
+    expect(errHtml).toContain('data-testid="launchpad-refresh-catalog"');
   });
 });

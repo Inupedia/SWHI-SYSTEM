@@ -1,3 +1,4 @@
+import { loadEnterpriseConfig } from '../auth/enterprise-client.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { loadServiceCredentials } from '../auth/service-credentials.js';
@@ -27,6 +28,7 @@ const EnvSchema = z.object({
 });
 
 export interface PlatformApiConfig {
+  enterprise?: ReturnType<typeof loadEnterpriseConfig>;
   nodeEnv: 'development' | 'test' | 'production';
   host: string;
   port: number;
@@ -105,6 +107,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
   }
 
   return {
+    enterprise: loadEnterpriseConfig(env, isProd),
     nodeEnv: parsed.NODE_ENV,
     host: parsed.PLATFORM_API_HOST,
     port: parsed.PLATFORM_API_PORT,

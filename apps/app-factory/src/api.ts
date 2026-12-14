@@ -381,6 +381,16 @@ export async function exchangeFactoryTicket(ticket: string): Promise<SessionResp
   return rememberSession(data);
 }
 
+export async function logoutFactorySession(): Promise<void> {
+  try {
+    await send('/api/v1/app-factory/auth/logout', { method: 'POST' });
+  } catch {
+    // Best-effort clear before exchanging a fresh launch ticket for another user.
+  } finally {
+    csrfToken = '';
+  }
+}
+
 export interface FetchCreationsOptions {
   cursor?: string | null;
   limit?: number;

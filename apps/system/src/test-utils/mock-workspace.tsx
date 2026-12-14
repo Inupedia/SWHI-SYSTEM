@@ -56,6 +56,8 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
 
   const snapshot: WorkspaceRuntimeSnapshot = {
     booting: false,
+    sessionHydrating: false,
+    catalogError: null,
     sessionEpoch: 1,
     session: {
       status: 'authenticated',

@@ -107,6 +107,11 @@ export const LockScreenOverlay: React.FC = () => {
             <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
           </div>
           <div className="mt-2.5 text-section-title font-semibold">{user?.displayName ?? '当前用户'}</div>
+          {user && (
+            <div className="mt-0.5 text-caption text-white/60">
+              @{user.enterpriseLogin ?? user.login}
+            </div>
+          )}
           <div className="mt-0.5 flex items-center gap-1.5 text-supporting text-white/65">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
             <span>InupediaOS 隐私锁屏 · 服务端会话已锁定</span>

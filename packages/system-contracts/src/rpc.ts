@@ -50,6 +50,7 @@ export const RpcMethodSchema = z.enum([
   'context.publish',
   'session.getUserSummary',
   'session.getLaunchTicket',
+  'session.getPermissions',
   'spotlight.setCommands',
   'spotlight.open',
   'factory.refreshCatalog',
@@ -204,8 +205,12 @@ export const SdkUserSummarySchema = z.object({
   id: z.string().uuid(),
   displayName: z.string().min(1).max(80),
   login: z.string().min(2).max(64),
+  enterpriseLogin: z.string().min(1).max(64).optional(),
 });
 export type SdkUserSummary = z.infer<typeof SdkUserSummarySchema>;
+
+export const SdkPermissionsSchema = z.array(z.string().trim().min(1).max(100));
+export type SdkPermissions = z.infer<typeof SdkPermissionsSchema>;
 
 export const NavigationOpenRouteEventSchema = z.object({
   route: SafeRelativeRouteSchema,

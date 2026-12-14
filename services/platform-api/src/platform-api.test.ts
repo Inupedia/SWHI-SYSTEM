@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { generateKeyPairSync } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client } from 'pg';
 import { buildPlatformApiApp, type PlatformApiInstance } from './app.js';
 import { sha256Hex } from './auth/crypto.js';
@@ -39,6 +40,17 @@ function extractCookie(res: { headers: Record<string, unknown> }, name: string):
 }
 
 describe('Platform API configuration security (T24)', () => {
+  it('rejects incomplete enterprise configuration and insecure production endpoints', () => {
+    const env = { DATABASE_URL: APP_DB_URL, AUTH_PROVIDER: 'enterprise' };
+    expect(() => loadConfig(env)).toThrow();
+    expect(() => loadConfig({ ...env, AUTH_PROVIDER: 'unknown' })).toThrow(/AUTH_PROVIDER/);
+    expect(() => loadConfig({
+      ...env, NODE_ENV: 'production', SESSION_COOKIE_NAME: '__Host-session',
+      TRUSTED_ORIGINS: 'https://workspace.example.test', SESSION_CSRF_SECRET: 'a'.repeat(40),
+      ENTERPRISE_BASE_URL: 'http://identity.example.test', ENTERPRISE_APP_ID: 'pc', ENTERPRISE_PUBLIC_KEY: 'invalid',
+    })).toThrow(/HTTPS/);
+  });
+
   it('refuses insecure production startup configs', () => {
     expect(() =>
       loadConfig({
@@ -784,5 +796,89 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
     });
     expect(logout.statusCode).toBe(200);
     expect(await businessStatus()).toEqual({ status: 'inactive' });
+  });
+
+  it('isolates enterprise accounts, rechecks identity at unlock and never falls back to local auth', async () => {
+    const publicKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      .publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    const config = loadConfig({
+      NODE_ENV: 'test', DATABASE_URL: APP_DB_URL, AUTH_PROVIDER: 'enterprise',
+      ENTERPRISE_BASE_URL: 'https://identity.example.test', ENTERPRISE_APP_ID: 'workspace',
+      ENTERPRISE_PUBLIC_KEY: publicKey, TRUSTED_ORIGINS: ORIGIN,
+    });
+    const enterprise = buildPlatformApiApp({ config, pool: api.pool });
+    const login = 'admin.test';
+    const password = 'AdminStrongPassword!2026';
+    const subject = '9223372036854775806';
+    let userId = subject;
+    let unavailable = false;
+    let denied = false;
+    let tenantId = '000000';
+    let status = '0';
+    const token = 'upstream-token-only';
+    const upstream = vi.fn(async (url: string, _options: RequestInit) => {
+      if (unavailable) throw new Error('network error');
+      if (url.endsWith('/auth/login')) {
+        if (denied) return Response.json({ code: 500, msg: 'denied', data: null });
+        return Response.json({ code: 200, data: {
+          loginStatus: true, app_id: 'workspace', access_token: token, expire_in: 300,
+        } });
+      }
+      return Response.json({ code: 200, data: {
+        user: { userId, userName: login, tenantId, nickName: '企业用户', status },
+        roles: ['platform_admin'], permissions: ['*:*:*'],
+      } });
+    });
+    vi.stubGlobal('fetch', upstream);
+    const signIn = () => enterprise.app.inject({
+      method: 'POST', url: '/api/v1/auth/login', headers: { origin: ORIGIN }, payload: { login, password },
+    });
+    try {
+      const res = await signIn();
+      expect(res.statusCode).toBe(200);
+      const info = res.json();
+      expect(info.user).toMatchObject({ enterpriseLogin: login, roles: ['employee'] });
+      expect(info.user.login).not.toBe(login);
+      expect(Date.parse(info.expiresAt)).toBeLessThanOrEqual(Date.now() + 300_000);
+      expect(res.body).not.toContain(token);
+      expect(upstream.mock.calls[0]?.[0]).toBe('https://identity.example.test/auth/login');
+      expect(upstream.mock.calls[0]?.[1].body).not.toContain(password);
+      expect(upstream.mock.calls[0]?.[1].headers).toHaveProperty('encrypt-key');
+      expect(upstream.mock.calls[1]?.[1].headers).toEqual({
+        authorization: 'Bearer ' + token,
+        appid: 'workspace',
+      });
+      const account = await api.pool.query('SELECT external_subject, password_hash FROM users WHERE id = $1', [info.user.id]);
+      expect(account.rows[0]).toEqual({ external_subject: subject, password_hash: null });
+      const cookie = extractCookie(res, config.sessionCookieName)!;
+      const headers = { cookie, origin: ORIGIN, 'x-csrf-token': info.csrfToken };
+      const local = await api.app.inject({ method: 'GET', url: '/api/v1/auth/session', headers });
+      expect(local.json().status).toBe('unauthenticated');
+      const post = (route: string) => enterprise.app.inject({
+        method: 'POST', url: '/api/v1/auth/' + route, headers, payload: { password },
+      });
+      expect((await post('change-password')).statusCode).toBe(403);
+      expect((await post('lock')).statusCode).toBe(200);
+      userId = '123';
+      expect((await post('unlock')).statusCode).toBe(401);
+      userId = subject;
+      expect((await post('unlock')).statusCode).toBe(200);
+      expect((await signIn()).json().user.id).toBe(info.user.id);
+      tenantId = 'different-tenant';
+      expect((await signIn()).statusCode).toBe(401);
+      tenantId = '000000';
+      status = '1';
+      expect((await signIn()).statusCode).toBe(401);
+      status = '0';
+      await api.pool.query("UPDATE users SET status = 'disabled' WHERE id = $1", [info.user.id]);
+      expect((await signIn()).statusCode).toBe(401);
+      denied = true;
+      expect((await signIn()).statusCode).toBe(401);
+      unavailable = true;
+      expect((await signIn()).statusCode).toBe(503);
+    } finally {
+      vi.unstubAllGlobals();
+      await enterprise.close();
+    }
   });
 });

@@ -61,7 +61,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       );
     }
 
-    const result = await authProvider.verifyCredentials(normalizedLogin, parsed.data.password);
+    const result = await authProvider.verifyCredentials(parsed.data.login, parsed.data.password);
     if (!result.authenticated || !result.user) {
       await recordAuditEvent(pool, {
         action: 'auth.login',
@@ -84,7 +84,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     const tokenHash = sha256Hex(rawToken);
     const csrfSeed = generateOpaqueToken(32);
     const csrfHash = sha256Hex(csrfSeed);
-    const expiresAt = new Date(Date.now() + config.sessionTtlMs);
+    const expiresAt = new Date(Math.min(Date.now() + config.sessionTtlMs, result.expiresAt ?? Infinity));
 
     const inserted = await pool.query<{ id: string }>(
       `WITH family AS (
@@ -329,6 +329,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
   app.post('/api/v1/auth/change-password', async (request, reply) => {
     const session = requireUnlockedSession(request, reply, config, true);
     if (!session) return;
+
+    if (config.enterprise || session.user.enterpriseLogin) {
+      return sendApiError(reply, 403, 'EXTERNAL_PASSWORD', '请在企业账号系统中修改密码', request.id);
+    }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';

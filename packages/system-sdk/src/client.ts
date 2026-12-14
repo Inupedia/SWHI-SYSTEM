@@ -5,6 +5,7 @@ import {
   NavigationOpenRouteEventSchema,
   SdkLaunchTicketSchema,
   SdkNotificationPayloadSchema,
+  SdkPermissionsSchema,
   SdkThemePayloadSchema,
   SdkUserSummarySchema,
   SetDirtyPayloadSchema,
@@ -53,6 +54,7 @@ export interface WorkspaceClient {
   readonly session: {
     getUserSummary(): Promise<SdkUserSummary>;
     getLaunchTicket(): Promise<SdkLaunchTicket>;
+    getPermissions(): Promise<string[]>;
   };
   readonly lifecycle: {
     onStateChange(listener: (state: 'active' | 'idle') => void): () => void;
@@ -179,6 +181,10 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
       async getLaunchTicket() {
         const res = await transport.request('session.getLaunchTicket');
         return SdkLaunchTicketSchema.parse(res);
+      },
+      async getPermissions() {
+        const res = await transport.request('session.getPermissions');
+        return SdkPermissionsSchema.parse(res);
       },
     },
 

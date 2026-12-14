@@ -557,7 +557,10 @@ export const App: React.FC = () => {
         onBrandClick={() => navigate(personalRoot)}
         user={
           userSummary
-            ? { displayName: userSummary.displayName, login: userSummary.login }
+            ? {
+                displayName: userSummary.displayName,
+                login: userSummary.enterpriseLogin ?? userSummary.login,
+              }
             : null
         }
         breadcrumb={

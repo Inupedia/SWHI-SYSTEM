@@ -21,7 +21,7 @@ async function searchForSdkApp(page: Page) {
   await input.fill('yanzheng');
   await expect(page.getByRole('option')).toHaveCount(1);
   await expect(page.getByRole('option', { selected: true })
-    .getByTestId('spotlight-item-app:example.sdk-test')).toBeVisible();
+    .and(page.getByTestId('spotlight-item-app:example.sdk-test'))).toBeVisible();
 }
 
 test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hardening)', () => {
@@ -171,7 +171,9 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await expect(page.getByTestId('launchpad-overlay')).toBeVisible();
     await expect(page.getByTestId('launchpad-app-example.sdk-test')).toBeVisible();
     await expect(page.getByTestId('launchpad-app-example.sdk-test')).toContainText('内部应用');
-    await expect(page.getByRole('heading', { name: '测试' })).toBeVisible();
+    // The paginated Launchpad renders tiles directly without category headings.
+    await expect(page.getByTestId('launchpad-app-example.hang-test')).toBeVisible();
+    await expect(page.getByTestId('launchpad-overlay').getByTestId(/^launchpad-app-/)).toHaveCount(2);
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-launchpad-${browserName}-1366x768.png`) });
     await page.keyboard.press('Escape');
