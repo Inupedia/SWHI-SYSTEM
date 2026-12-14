@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Slot, Slottable } from '@radix-ui/react-slot';
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { cn } from '../lib/cn';
 import { motionTransitions } from '../lib/motion';
@@ -130,9 +130,32 @@ export function AppShellIdentityFooter({
   collapsed?: boolean;
   testId?: string;
 }) {
-  const displayName = user?.displayName || '当前登录用户';
+  if (!user?.displayName) {
+    return (
+      <div className="shrink-0 border-t border-sidebar-border p-2.5" data-print-hide>
+        <div
+          data-testid={testId}
+          aria-busy="true"
+          className={cn(
+            'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
+            collapsed && 'justify-center px-0'
+          )}
+        >
+          <span className="size-9 shrink-0 rounded-full bg-muted/80" aria-hidden="true" />
+          {!collapsed && (
+            <span className="min-w-0 flex-1 space-y-1.5" aria-hidden="true">
+              <span className="block h-3.5 w-20 rounded bg-muted/80" />
+              <span className="block h-3 w-28 rounded bg-muted/60" />
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const displayName = user.displayName;
   const subtitle =
-    user?.subtitle ?? (user?.login ? `${user.login} · 系统统一授权` : '权限由 SWHI 系统托管');
+    user.subtitle ?? (user.login ? `${user.login} · 系统统一授权` : '权限由 SWHI 系统托管');
 
   return (
     <div className="shrink-0 border-t border-sidebar-border p-2.5" data-print-hide>
@@ -497,14 +520,41 @@ export function AppShell({
         </a>
       ) : null}
 
-      {/* Desktop macOS 26 Collapsible Frosted Sidebar */}
-      <Sidebar collapsed={collapsed} aria-label={resolvedSidebarLabel} data-print-hide>
-        {customRenderBrand ? customRenderBrand(collapsed) : renderBrand(collapsed, onBrandClick)}
-        <SidebarContent className={sidebarContentClassName}>
-          {renderNavigation(collapsed)}
-        </SidebarContent>
-        {footer(collapsed)}
-      </Sidebar>
+      {/* Desktop macOS 26 Collapsible Frosted Sidebar with centered edge toggle */}
+      <div className="relative hidden shrink-0 lg:flex" data-print-hide>
+        <Sidebar collapsed={collapsed} aria-label={resolvedSidebarLabel} className="flex">
+          <div data-slot="app-shell-sidebar-header" className="w-full shrink-0">
+            {customRenderBrand ? customRenderBrand(collapsed) : renderBrand(collapsed, onBrandClick)}
+          </div>
+          <SidebarContent className={sidebarContentClassName}>
+            {renderNavigation(collapsed)}
+          </SidebarContent>
+          {footer(collapsed)}
+        </Sidebar>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              data-slot="app-shell-sidebar-toggle"
+              aria-label={collapsed ? '展开导航' : '收起导航'}
+              aria-expanded={!collapsed}
+              onClick={toggleCollapsed}
+              className="absolute top-1/2 right-0 z-30 h-10 w-5 -translate-y-1/2 translate-x-1/2 rounded-full border border-border/80 bg-card/95 p-0 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card hover:text-foreground"
+            >
+              {collapsed ? (
+                <ChevronRight size={14} aria-hidden="true" />
+              ) : (
+                <ChevronLeft size={14} aria-hidden="true" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            {collapsed ? '展开导航' : '收起导航'}
+          </TooltipContent>
+        </Tooltip>
+      </div>
 
       {/* Narrow-viewport Sheet Drawer */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -563,21 +613,6 @@ export function AppShell({
             >
               <Menu size={18} />
             </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={collapsed ? '展开导航' : '收起导航'}
-                  onClick={toggleCollapsed}
-                  className="hidden shrink-0 text-muted-foreground lg:inline-flex"
-                >
-                  {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{collapsed ? '展开导航' : '收起导航'}</TooltipContent>
-            </Tooltip>
             <div className="min-w-0">{breadcrumb}</div>
           </div>
 

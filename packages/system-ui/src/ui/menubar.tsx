@@ -31,7 +31,7 @@ const MenubarTrigger = React.forwardRef<
   <MenubarPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex h-full min-w-7 cursor-default select-none items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-foreground/14",
+      "relative inline-flex h-full min-w-7 cursor-default select-none items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-foreground/14",
       className
     )}
     {...props}
@@ -48,7 +48,7 @@ const MenubarSubTrigger = React.forwardRef<
   <MenubarPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      "flex cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-control outline-none focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground",
+      "relative flex cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-control outline-none focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground",
       inset && "pl-8",
       className
     )}

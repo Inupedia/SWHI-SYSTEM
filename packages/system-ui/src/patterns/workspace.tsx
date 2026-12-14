@@ -106,7 +106,7 @@ export function WorkspaceToolbar({
             <DialogContent
               className="sm:max-w-xl"
               footer={
-                <DialogFooter className="mt-4 shrink-0 border-t border-border pt-4">
+                <DialogFooter>
                   {onResetFilters && (
                     <Button type="button" variant="outline" onClick={onResetFilters}>清除筛选</Button>
                   )}
@@ -187,7 +187,7 @@ export function WorkspaceTabs({ className, ...props }: ComponentProps<typeof Tab
     <TabsList
       {...props}
       className={cn(
-        'h-auto min-h-(--control-height) max-w-full flex-wrap justify-start gap-0.5 rounded-xl bg-muted/85 p-1 [&>[role=tab]]:h-8 [&>[role=tab]]:flex-none [&>[role=tab]]:rounded-lg [&>[role=tab]]:px-3 [&>[role=tab][data-state=active]]:border [&>[role=tab][data-state=active]]:border-border/50 [&>[role=tab][data-state=active]]:bg-card [&>[role=tab][data-state=active]]:shadow-soft',
+        'h-auto min-h-(--control-height) max-w-full flex-wrap justify-start [&>[role=tab]]:h-8 [&>[role=tab]]:flex-none [&>[role=tab]]:rounded-lg [&>[role=tab]]:px-3',
         className,
       )}
     />

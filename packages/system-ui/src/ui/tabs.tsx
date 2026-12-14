@@ -2,64 +2,20 @@
 
 import * as React from "react"
 import * as TabsPrimitive from "@animate-ui/react/primitives/radix-ui/tabs"
-import { motion } from "motion/react"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "../lib/cn"
-import { motionTransitions } from "../motion/tokens"
 import { ScrollArea } from "./scroll-area"
 
-interface TabsHighlightContextValue {
-  layoutId: string
-  activeValue: string | undefined
-}
-
-const TabsHighlightContext = React.createContext<TabsHighlightContextValue | null>(null)
-
-const Tabs = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>
->(({ value, defaultValue, onValueChange, ...props }, ref) => {
-  const layoutId = React.useId()
-  const [uncontrolledValue, setUncontrolledValue] = React.useState<string | undefined>(defaultValue)
-  const activeValue = value !== undefined ? value : uncontrolledValue
-
-  const handleValueChange = React.useCallback(
-    (next: string) => {
-      if (value === undefined) {
-        setUncontrolledValue(next)
-      }
-      onValueChange?.(next)
-    },
-    [value, onValueChange]
-  )
-
-  const ctxValue = React.useMemo(
-    () => ({ layoutId: `tabs-indicator-${layoutId}`, activeValue }),
-    [layoutId, activeValue]
-  )
-
-  return (
-    <TabsHighlightContext.Provider value={ctxValue}>
-      <TabsPrimitive.Root
-        ref={ref}
-        value={value}
-        defaultValue={defaultValue}
-        onValueChange={handleValueChange}
-        {...props}
-      />
-    </TabsHighlightContext.Provider>
-  )
-})
-Tabs.displayName = TabsPrimitive.Root.displayName
+const Tabs = TabsPrimitive.Root
 
 const tabsListVariants = cva(
-  "inline-flex items-center justify-center rounded-[10px] bg-muted p-1 text-muted-foreground",
+  "relative inline-flex items-center justify-center gap-0.5 border border-border/80 bg-muted/80 text-muted-foreground shadow-[inset_0_1px_1px_rgb(15_23_42/0.04)]",
   {
     variants: {
       size: {
-        default: "h-(--control-height)",
-        sm: "h-9",
+        default: "h-(--control-height) rounded-xl p-1",
+        sm: "h-9 rounded-[10px] p-0.5",
       },
     },
     defaultVariants: {
@@ -85,44 +41,17 @@ TabsList.displayName = TabsPrimitive.List.displayName
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, children, asChild, value, ...props }, ref) => {
-  const ctx = React.useContext(TabsHighlightContext)
-  const useAnimatedPill = Boolean(ctx && ctx.activeValue !== undefined && !asChild)
-  const isActive = useAnimatedPill && ctx?.activeValue === value
-
-  return (
-    <TabsPrimitive.Trigger
-      ref={ref}
-      value={value}
-      asChild={asChild}
-      data-slot="tabs-trigger"
-      className={cn(
-        "relative inline-flex h-full items-center justify-center whitespace-nowrap rounded-[7px] px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground",
-        !useAnimatedPill && "data-[state=active]:bg-card data-[state=active]:shadow-soft",
-        className
-      )}
-      {...props}
-    >
-      {asChild ? (
-        children
-      ) : (
-        <>
-          {isActive && ctx && (
-            <motion.span
-              aria-hidden="true"
-              layoutId={ctx.layoutId}
-              transition={motionTransitions.selection}
-              className="pointer-events-none absolute inset-0 rounded-[7px] bg-card shadow-soft"
-            />
-          )}
-          <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
-            {children}
-          </span>
-        </>
-      )}
-    </TabsPrimitive.Trigger>
-  )
-})
+>(({ className, ...props }, ref) => (
+  <TabsPrimitive.Trigger
+    ref={ref}
+    data-slot="tabs-trigger"
+    className={cn(
+      "relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border data-[state=active]:border-border/60 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft",
+      className
+    )}
+    {...props}
+  />
+))
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName
 
 const TabsContent = React.forwardRef<

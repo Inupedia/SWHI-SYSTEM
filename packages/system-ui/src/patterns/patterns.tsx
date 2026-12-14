@@ -195,6 +195,7 @@ export function PageHeader({
   transitionName,
   description,
   eyebrow,
+  meta,
   children,
   className,
 }: {
@@ -202,6 +203,7 @@ export function PageHeader({
   transitionName?: string
   description?: string
   eyebrow?: ReactNode
+  meta?: ReactNode
   children?: ReactNode
   className?: string
 }) {
@@ -216,11 +218,14 @@ export function PageHeader({
         {eyebrow ? (
           <div className="flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">{eyebrow}</div>
         ) : null}
-        <h1 className="text-page-title font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none">
-          {transitionName ? <PageTransitionShared name={transitionName}>{title}</PageTransitionShared> : title}
-        </h1>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h1 className="text-page-title font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none">
+            {transitionName ? <PageTransitionShared name={transitionName}>{title}</PageTransitionShared> : title}
+          </h1>
+          {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
+        </div>
         {description ? (
-          <p className="max-w-[42ic] text-balance text-body break-words text-muted-foreground">{description}</p>
+          <p className="max-w-[48ic] text-balance text-body break-words text-muted-foreground">{description}</p>
         ) : null}
       </div>
       {children ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div> : null}
@@ -230,6 +235,7 @@ export function PageHeader({
 
 export function SectionHeading({
   title,
+  badge,
   description,
   actions,
   level = 2,
@@ -237,6 +243,7 @@ export function SectionHeading({
   icon: Icon,
 }: {
   title: ReactNode
+  badge?: ReactNode
   description?: ReactNode
   actions?: ReactNode
   level?: 2 | 3
@@ -247,15 +254,18 @@ export function SectionHeading({
   return (
     <div className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
       <div className="grid min-w-0 gap-1">
-        <Heading
-          className={cn(
-            'flex items-start gap-2 font-semibold wrap-anywhere text-foreground',
-            level === 2 ? 'text-section-title' : 'text-body',
-          )}
-        >
-          {Icon ? <Icon size={16} className="mt-1 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
-          {title}
-        </Heading>
+        <div className="flex flex-wrap items-center gap-2">
+          <Heading
+            className={cn(
+              'flex items-start gap-2 font-semibold wrap-anywhere text-foreground',
+              level === 2 ? 'text-section-title' : 'text-body',
+            )}
+          >
+            {Icon ? <Icon size={16} className="mt-1 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
+            {title}
+          </Heading>
+          {badge ? <span className="inline-flex shrink-0 items-center gap-1.5">{badge}</span> : null}
+        </div>
         {description ? (
           <p className="max-w-[42ic] text-control wrap-anywhere text-muted-foreground">{description}</p>
         ) : null}

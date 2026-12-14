@@ -58,18 +58,13 @@ export const QuickLook: React.FC<QuickLookProps> = ({
 
         <ScrollArea className="mt-4 max-h-[60vh]">{children}</ScrollArea>
 
-        <div className="mt-5 flex items-center justify-between border-t border-border pt-3.5">
+        <div className="mt-5 flex items-center justify-between border-t border-border/75 pt-4">
           <span className="text-caption text-muted-foreground">按 Space 或 Esc 关闭快览</span>
-          <div className="flex items-center gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => onOpenChange(false)}>
-              关闭
+          {onPrimaryAction && (
+            <Button type="button" size="sm" data-testid="quicklook-open-btn" onClick={onPrimaryAction}>
+              {primaryActionLabel}
             </Button>
-            {onPrimaryAction && (
-              <Button type="button" size="sm" data-testid="quicklook-open-btn" onClick={onPrimaryAction}>
-                {primaryActionLabel}
-              </Button>
-            )}
-          </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -34,7 +34,8 @@ describe('UX 2.0 @swhi/system-ui component rendering contracts', () => {
     );
     expect(html).toContain('浅色');
     expect(html).toContain('深色');
-    expect(html).toContain('bg-card shadow-soft');
+    expect(html).toContain('data-[state=active]:bg-card');
+    expect(html).toContain('data-[state=active]:shadow-soft');
   });
 
   it('renders SegmentedControl with sliding Motion pill and radiogroup semantics', () => {

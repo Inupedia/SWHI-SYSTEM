@@ -52,15 +52,22 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {scrollable ? (
-        <ScrollArea className="-m-1 min-h-0 flex-1" contentClassName={cn("grid gap-4 p-1", scrollContentClassName)}>
+        <ScrollArea className="-mx-1 -mt-1 min-h-0 flex-1" contentClassName={cn("grid gap-4 px-1 pt-1 pb-2", scrollContentClassName)}>
           {children}
         </ScrollArea>
       ) : (
         children
       )}
-      {footer}
+      {footer ? (
+        <div
+          data-slot="dialog-footer-bar"
+          className="mt-4 shrink-0 border-t border-border/75 pt-4"
+        >
+          {footer}
+        </div>
+      ) : null}
       {!hideCloseButton && (
-        <DialogPrimitive.Close className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full text-muted-foreground opacity-80 ring-offset-background transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+        <DialogPrimitive.Close className="absolute right-4 top-4 z-10 flex size-8 items-center justify-center rounded-full text-muted-foreground opacity-80 ring-offset-background transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
           <X className="h-4 w-4" aria-hidden="true" />
           <span className="sr-only">关闭</span>
         </DialogPrimitive.Close>
@@ -89,8 +96,10 @@ const DialogFooter = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
+    data-slot="dialog-footer"
     className={cn(
-      "flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end",
+      "mt-6 flex flex-col-reverse gap-2 border-t border-border/75 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end",
+      "[[data-slot=dialog-footer-bar]>&]:mt-0 [[data-slot=dialog-footer-bar]>&]:border-t-0 [[data-slot=dialog-footer-bar]>&]:pt-0",
       className
     )}
     {...props}

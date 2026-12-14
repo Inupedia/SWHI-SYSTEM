@@ -9,7 +9,7 @@ import { Input } from "./input"
 import { Textarea } from "./textarea"
 
 const inputGroupVariants = cva(
-  "group/input-group border-input hover:border-muted-foreground/45 bg-card relative flex w-full items-center rounded-[10px] border shadow-none outline-none transition-[color,box-shadow,border-color] has-[>textarea]:h-auto",
+  "group/input-group border-input bg-card relative flex w-full items-center rounded-[10px] border shadow-none outline-none transition-[color,box-shadow,border-color] has-[>textarea]:h-auto",
   {
     variants: {
       size: {
@@ -43,7 +43,7 @@ function InputGroup({
         "has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3",
 
         // Focus state.
-        "has-[[data-slot=input-group-control]:focus]:border-ring has-[[data-slot=input-group-control]:focus]:ring-2 has-[[data-slot=input-group-control]:focus]:ring-ring/15 forced-colors:has-[[data-slot=input-group-control]:focus]:outline",
+        "focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 has-[[data-slot=input-group-control]:focus]:border-ring has-[[data-slot=input-group-control]:focus]:ring-2 has-[[data-slot=input-group-control]:focus]:ring-ring/15",
 
         // Error state.
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive has-[[data-slot=input-group-control][aria-invalid=true]:focus]:border-destructive",
@@ -159,7 +159,7 @@ function InputGroupInput({
     <Input
       data-slot="input-group-control"
       className={cn(
-        "h-full flex-1 rounded-none border-0 bg-transparent shadow-none focus:border-0 focus:ring-0 focus:outline-none dark:bg-transparent",
+        "h-full flex-1 rounded-[inherit] border-0 bg-transparent shadow-none outline-none focus:border-0 focus:ring-0 focus:outline-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent",
         className
       )}
       {...props}
@@ -175,7 +175,7 @@ function InputGroupTextarea({
     <Textarea
       data-slot="input-group-control"
       className={cn(
-        "flex-1 resize-none rounded-none border-0 bg-transparent py-3 shadow-none focus:outline-none dark:bg-transparent",
+        "flex-1 resize-none rounded-[inherit] border-0 bg-transparent py-3 shadow-none outline-none focus:border-0 focus:ring-0 focus:outline-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent",
         className
       )}
       {...props}
