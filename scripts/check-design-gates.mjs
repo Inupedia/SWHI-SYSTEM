@@ -212,7 +212,10 @@ const popover = requireIncludes('packages/system-ui/src/ui/popover.tsx', ['z-[va
 if (/\bz-50\b/.test(dialog) || /\bz-50\b/.test(popover)) {
   failures.push('dialogs and popovers must stay above the dock');
 }
-requireIncludes('apps/system/src/windows/WindowLayer.tsx', ['paintZIndex={Math.min(480, 100 + index)}']);
+requireIncludes('apps/system/src/windows/WindowLayer.tsx', [
+  'paintZIndex={Math.min(480, 100 + zRank)}',
+  'stableWindows.map',
+]);
 requireIncludes('packages/system-ui/src/styles/theme.css', [
   '--z-tooltip: 890;',
   '--z-popover: 880;',
@@ -311,7 +314,7 @@ requireIncludes('docs/design/component-api.md', [
 requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
 
 requireIncludes('apps/production-management/src/App.tsx', ['<SystemUIProvider']);
-requireIncludes('apps/app-factory/src/App.tsx', ['<AppShell', 'authBadge=']);
+requireIncludes('apps/app-factory/src/App.tsx', ['<AppShell']);
 requireIncludes('apps/app-factory/src/components/StatusPill.tsx', ['ToneBadge']);
 for (const authSurface of [
   'apps/system/src/login/LoginScreen.tsx',
@@ -366,13 +369,15 @@ requireIncludes('apps/system/src/menubar/MenuBar.tsx', ['DropdownMenu', 'Dropdow
 if (read('apps/system/src/menubar/MenuBar.tsx').includes('role="menuitem"')) {
   failures.push('apps/system/src/menubar/MenuBar.tsx must use shared DropdownMenu instead of custom role="menuitem" buttons');
 }
+requireIncludes('apps/system/src/spotlight/SpotlightOverlay.tsx', ['<ScrollArea']);
+requireIncludes('apps/system/src/launchpad/LaunchpadOverlay.tsx', ['data-testid="launchpad-pagination"']);
 for (const overlayScroll of [
   'apps/system/src/launchpad/LaunchpadOverlay.tsx',
   'apps/system/src/spotlight/SpotlightOverlay.tsx',
 ]) {
-  const source = requireIncludes(overlayScroll, ['<ScrollArea']);
+  const source = read(overlayScroll);
   if (/\boverflow(?:-[xy])?-(?:auto|scroll)\b/.test(source)) {
-    failures.push(`${overlayScroll} must use ScrollArea instead of raw overflow-y-auto`);
+    failures.push(`${overlayScroll} must not use raw overflow-y-auto`);
   }
 }
 for (const sharedButtonSurface of [

@@ -1,6 +1,6 @@
 import type { GrantedApp } from '@swhi/system-contracts';
 import { describe, expect, it } from 'vitest';
-import { buildLaunchpadSections } from './launchpad-groups';
+import { buildLaunchpadSections, computeLaunchpadGrid, estimateInitialLaunchpadGrid } from './launchpad-groups';
 
 function app(id: string, category: GrantedApp['manifest']['category']): GrantedApp {
   return {
@@ -35,5 +35,22 @@ describe('launchpad sections', () => {
     ];
     const sections = buildLaunchpadSections(apps, [], [], [], ['app-c', 'app-a', 'app-b']);
     expect(sections[0]?.apps.map((entry) => entry.manifest.id)).toEqual(['app-c', 'app-a', 'app-b']);
+  });
+});
+
+describe('computeLaunchpadGrid', () => {
+  it('adapts column and row counts to stage dimensions within 3–7 cols and 2–5 rows', () => {
+    expect(computeLaunchpadGrid(320, 260)).toEqual({ cols: 3, rows: 2 });
+    expect(computeLaunchpadGrid(640, 480)).toEqual({ cols: 4, rows: 3 });
+    expect(computeLaunchpadGrid(880, 560)).toEqual({ cols: 5, rows: 3 });
+    expect(computeLaunchpadGrid(1040, 680)).toEqual({ cols: 6, rows: 4 });
+    expect(computeLaunchpadGrid(1184, 860)).toEqual({ cols: 7, rows: 5 });
+    expect(computeLaunchpadGrid(2400, 1800)).toEqual({ cols: 7, rows: 5 });
+  });
+
+  it('estimates sensible initial desktop and laptop grids from viewport size', () => {
+    expect(estimateInitialLaunchpadGrid(1440, 900)).toEqual({ cols: 7, rows: 3 });
+    expect(estimateInitialLaunchpadGrid(1280, 720)).toEqual({ cols: 6, rows: 2 });
+    expect(estimateInitialLaunchpadGrid(1920, 1080)).toEqual({ cols: 7, rows: 4 });
   });
 });

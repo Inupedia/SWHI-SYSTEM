@@ -143,6 +143,13 @@ export class PlatformApiClient {
     return info;
   }
 
+  async changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>('POST', '/auth/change-password', {
+      body: { currentPassword, newPassword },
+      suppressAuthHook: true,
+    });
+  }
+
   async getMyApps(signal?: AbortSignal): Promise<GrantedApp[]> {
     const res = await this.request<{ apps: GrantedApp[] }>('GET', '/me/apps', { signal });
     return res.apps;

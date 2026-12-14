@@ -642,6 +642,9 @@ export const SettingsWindow: React.FC = () => {
                                     core.setSettingsOpen(false);
                                     void workspace.logout();
                                   }}
+                                  onChangePassword={(currentPassword, newPassword) =>
+                                    workspace.changePassword(currentPassword, newPassword)
+                                  }
                                 />
                               )}
 

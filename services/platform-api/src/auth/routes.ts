@@ -7,7 +7,7 @@ import {
 } from '@swhi/system-contracts';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { AuthProvider } from './auth-provider.js';
-import { generateOpaqueToken, sha256Hex } from './crypto.js';
+import { generateOpaqueToken, hashPassword, sha256Hex } from './crypto.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import {
   sendApiError,
@@ -17,6 +17,7 @@ import {
   clearSessionCookie,
   deriveCsrfToken,
   requireMutationProtection,
+  requireUnlockedSession,
   setSessionCookie,
 } from '../middleware/session.js';
 
@@ -323,6 +324,70 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
         timezone: config.businessTimezone,
       })
     );
+  });
+
+  app.post('/api/v1/auth/change-password', async (request, reply) => {
+    const session = requireUnlockedSession(request, reply, config, true);
+    if (!session) return;
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    if (!currentPassword || !newPassword) {
+      return sendApiError(reply, 400, 'VALIDATION_ERROR', '请填写当前密码和新密码', request.id);
+    }
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return sendApiError(reply, 400, 'VALIDATION_ERROR', '新密码长度需在 8 至 128 位之间', request.id);
+    }
+    if (newPassword === currentPassword) {
+      return sendApiError(reply, 400, 'VALIDATION_ERROR', '新密码不能与当前密码相同', request.id);
+    }
+
+    const rateKey = `change-password:${request.ip}:${session.userId}`;
+    const rate = authRateLimiter.consume(rateKey);
+    if (!rate.allowed) {
+      await recordAuditEvent(pool, {
+        actorId: session.userId,
+        action: 'auth.change_password',
+        targetType: 'user',
+        targetId: session.userId,
+        outcome: 'denied',
+        requestId: request.id,
+        metadata: { reason: 'rate_limited', ip: request.ip },
+      });
+      reply.header('Retry-After', String(rate.retryAfterSec));
+      return sendApiError(reply, 429, 'RATE_LIMITED', '修改密码尝试过于频繁，请稍后再试', request.id);
+    }
+
+    const valid = await authProvider.verifyUserPassword(session.userId, currentPassword);
+    if (!valid) {
+      await recordAuditEvent(pool, {
+        actorId: session.userId,
+        action: 'auth.change_password',
+        targetType: 'user',
+        targetId: session.userId,
+        outcome: 'failure',
+        requestId: request.id,
+      });
+      return sendApiError(reply, 401, 'INVALID_CREDENTIALS', '当前密码验证失败', request.id);
+    }
+
+    const nextHash = await hashPassword(newPassword);
+    await pool.query(
+      `UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2`,
+      [nextHash, session.userId]
+    );
+
+    await recordAuditEvent(pool, {
+      actorId: session.userId,
+      action: 'auth.change_password',
+      targetType: 'user',
+      targetId: session.userId,
+      outcome: 'success',
+      requestId: request.id,
+    });
+
+    return reply.code(200).send({ ok: true });
   });
 }
 

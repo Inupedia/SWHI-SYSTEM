@@ -8,7 +8,25 @@ import { useEffect, type RefObject } from 'react';
 export function useShellPanelFocus(open: boolean, panelRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const rawPrevious = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = (() => {
+      if (!rawPrevious || rawPrevious === document.body || rawPrevious === document.documentElement) {
+        return null;
+      }
+      if (
+        rawPrevious.tagName === 'INPUT' ||
+        rawPrevious.tagName === 'TEXTAREA' ||
+        rawPrevious.tagName === 'SELECT' ||
+        rawPrevious.isContentEditable
+      ) {
+        return rawPrevious;
+      }
+      try {
+        return rawPrevious.matches(':focus-visible') ? rawPrevious : null;
+      } catch {
+        return null;
+      }
+    })();
     const panel = panelRef.current;
     const frame = window.requestAnimationFrame(() => {
       panelRef.current?.focus({ preventScroll: true });

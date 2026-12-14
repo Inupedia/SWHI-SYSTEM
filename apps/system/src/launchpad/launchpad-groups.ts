@@ -78,3 +78,32 @@ export function buildLaunchpadSections(
   }
   return sections;
 }
+
+const LAUNCHPAD_COL_GAP = 24;
+const LAUNCHPAD_ROW_GAP = 24;
+const LAUNCHPAD_TILE_MIN_WIDTH = 140;
+const LAUNCHPAD_TILE_MIN_HEIGHT = 144;
+
+/** Computes an adaptive macOS-style Launchpad grid (3–7 columns × 2–5 rows) from the usable stage box. */
+export function computeLaunchpadGrid(stageWidth: number, stageHeight: number): { cols: number; rows: number } {
+  const cols = Math.max(
+    3,
+    Math.min(7, Math.floor((stageWidth + LAUNCHPAD_COL_GAP) / (LAUNCHPAD_TILE_MIN_WIDTH + LAUNCHPAD_COL_GAP)))
+  );
+  const rows = Math.max(
+    2,
+    Math.min(5, Math.floor((stageHeight + LAUNCHPAD_ROW_GAP) / (LAUNCHPAD_TILE_MIN_HEIGHT + LAUNCHPAD_ROW_GAP)))
+  );
+  return { cols, rows };
+}
+
+export function estimateInitialLaunchpadGrid(
+  viewportWidth: number,
+  viewportHeight: number
+): { cols: number; rows: number } {
+  const stageOuterWidth = Math.min(1280, Math.max(320, viewportWidth - 48));
+  const horizontalPad = viewportWidth >= 640 ? 112 : 48;
+  const estStageWidth = Math.max(240, stageOuterWidth - horizontalPad);
+  const estStageHeight = Math.max(280, viewportHeight - 300);
+  return computeLaunchpadGrid(estStageWidth, estStageHeight);
+}

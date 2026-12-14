@@ -424,7 +424,7 @@ export const WidgetBoard: React.FC = () => {
                   className={`group flex w-full items-center justify-center rounded-[22px] border border-dashed backdrop-blur-xl transition-[background-color,border-color,transform] duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     drawerDrag?.overDesktop
                       ? 'border-primary bg-primary/20 shadow-lg ring-2 ring-primary/40'
-                      : 'border-white/45 bg-white/20 hover:border-white/70 hover:bg-white/30 dark:border-white/20 dark:bg-white/[0.06] dark:hover:border-white/35 dark:hover:bg-white/[0.12]'
+                      : 'border-white/40 bg-white/20 hover:bg-white/28 dark:border-white/18 dark:bg-white/[0.06] dark:hover:bg-white/[0.11]'
                   } ${addTileHeightClass}`}
                 >
                   {drawerDrag?.overDesktop ? (

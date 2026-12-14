@@ -12,14 +12,17 @@ import {
 } from '@swhi/system-ui/motion';
 import { SortableItem, SortableList } from '@swhi/system-ui/dnd';
 import { selectGrantedApps } from '@swhi/system-core';
-import { AppIcon, Button, ScrollArea, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
-import { LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
+import { AppIcon, Button, SearchField, resolveSurfaceOpener } from '@swhi/system-ui';
+import { ChevronLeft, ChevronRight, LayoutGrid, Pin, PinOff } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useModalFocusTrap } from '../desktop/useModalFocusTrap';
-import { buildLaunchpadSections, LAUNCHPAD_TRUST_LABEL } from './launchpad-groups';
-
-const PAGE_SIZE = 24;
+import {
+  buildLaunchpadSections,
+  computeLaunchpadGrid,
+  estimateInitialLaunchpadGrid,
+  LAUNCHPAD_TRUST_LABEL,
+} from './launchpad-groups';
 
 export const LaunchpadOverlay: React.FC = () => {
   const core = useSystemCore();
@@ -36,11 +39,50 @@ export const LaunchpadOverlay: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const [pageDirection, setPageDirection] = useState<1 | -1>(1);
   const [launchCounts, setLaunchCounts] = useState<Record<string, number>>({});
+  const [grid, setGrid] = useState(() =>
+    typeof window !== 'undefined'
+      ? estimateInitialLaunchpadGrid(window.innerWidth, window.innerHeight)
+      : { cols: 6, rows: 3 }
+  );
+
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const launchedAppRef = useRef(false);
+  const lastWheelTurnRef = useRef(0);
   useModalFocusTrap(open, rootRef);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const stage = stageRef.current;
+    const updateFromRect = (width: number, height: number) => {
+      if (width <= 0 || height <= 0) return;
+      const next = computeLaunchpadGrid(width, height);
+      setGrid((prev) => (prev.cols === next.cols && prev.rows === next.rows ? prev : next));
+    };
+    if (stage) {
+      const style = window.getComputedStyle(stage);
+      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      updateFromRect(stage.clientWidth - padX, stage.clientHeight - padY);
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          updateFromRect(entry.contentRect.width, entry.contentRect.height);
+        });
+        observer.observe(stage);
+        return () => observer.disconnect();
+      }
+    }
+    const onResize = () => {
+      setGrid(estimateInitialLaunchpadGrid(window.innerWidth, window.innerHeight));
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, [open]);
 
   const grantedApps = useMemo(
     () =>
@@ -60,25 +102,6 @@ export const LaunchpadOverlay: React.FC = () => {
     [catalog, core]
   );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return grantedApps;
-    return grantedApps.filter((entry) => {
-      const m = entry.manifest;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.aliases.some((a) => a.toLowerCase().includes(q))
-      );
-    });
-  }, [grantedApps, query]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-  const searching = query.trim().length > 0;
-
   const recentIds = useMemo(() => {
     const ids: AppId[] = [];
     for (const win of Object.values(windows).sort((a, b) => b.zIndex - a.zIndex)) {
@@ -96,56 +119,73 @@ export const LaunchpadOverlay: React.FC = () => {
     [launchCounts]
   );
 
-  const sections = useMemo(
-    () =>
-      searching
-        ? []
-        : buildLaunchpadSections(grantedApps, pinnedIds, recentIds, frequentIds, appOrder),
-    [searching, grantedApps, pinnedIds, recentIds, frequentIds, appOrder]
+  const orderedApps = useMemo(() => {
+    const sections = buildLaunchpadSections(grantedApps, pinnedIds, recentIds, frequentIds, appOrder);
+    const defaultOrdered = sections.flatMap((section) => section.apps);
+    if (appOrder.length === 0) return defaultOrdered;
+    const rank = new Map<AppId, number>();
+    appOrder.forEach((id, idx) => rank.set(id, idx));
+    return [...defaultOrdered].sort((a, b) => {
+      const ra = rank.get(a.manifest.id) ?? Number.MAX_SAFE_INTEGER;
+      const rb = rank.get(b.manifest.id) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }, [grantedApps, pinnedIds, recentIds, frequentIds, appOrder]);
+
+  const searching = query.trim().length > 0;
+  const displayApps = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return orderedApps;
+    return orderedApps.filter((entry) => {
+      const m = entry.manifest;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q) ||
+        m.description.toLowerCase().includes(q) ||
+        m.aliases.some((a) => a.toLowerCase().includes(q))
+      );
+    });
+  }, [orderedApps, query]);
+
+  const pageSize = grid.cols * grid.rows;
+  const totalPages = Math.max(1, Math.ceil(displayApps.length / pageSize));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageStart = safePage * pageSize;
+  const pageItems = displayApps.slice(pageStart, pageStart + pageSize);
+
+  useEffect(() => {
+    if (page > totalPages - 1) {
+      setPage(Math.max(0, totalPages - 1));
+    }
+  }, [page, totalPages]);
+
+  const goToPage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.max(0, Math.min(totalPages - 1, nextPage));
+      if (clamped === safePage) return;
+      setPageDirection(clamped > safePage ? 1 : -1);
+      setPage(clamped);
+    },
+    [safePage, totalPages]
   );
 
-  const handleSectionReorder = useCallback(
-    (sectionId: string, nextSectionIds: string[]) => {
-      if (sectionId === 'pinned') {
-        workspace.updatePreferences((prev) => {
-          const present = new Set(nextSectionIds);
-          const rest = prev.dock.pinnedAppIds.filter((id) => !present.has(id));
-          return {
-            ...prev,
-            dock: { ...prev.dock, pinnedAppIds: [...nextSectionIds, ...rest] },
-          };
-        });
-        return;
-      }
-
+  const handlePageReorder = useCallback(
+    (nextPageIds: string[]) => {
       workspace.updatePreferences((prev) => {
-        const merged = new Set<string>(prev.launchpad.appOrder);
-        for (const entry of grantedApps) merged.add(entry.manifest.id);
-        const currentOrder = Array.from(merged);
-        const targetSet = new Set(nextSectionIds);
-        const nextOrder: string[] = [];
-        let inserted = false;
-        for (const id of currentOrder) {
-          if (targetSet.has(id)) {
-            if (!inserted) {
-              nextOrder.push(...nextSectionIds);
-              inserted = true;
-            }
-          } else {
-            nextOrder.push(id);
-          }
-        }
-        if (!inserted) nextOrder.push(...nextSectionIds);
+        const allIds = orderedApps.map((entry) => entry.manifest.id);
+        const updated = [...allIds];
+        updated.splice(pageStart, nextPageIds.length, ...nextPageIds);
+        const deduped = Array.from(new Set(updated));
         return {
           ...prev,
           launchpad: {
             ...prev.launchpad,
-            appOrder: nextOrder.slice(0, 100),
+            appOrder: deduped.slice(0, 100),
           },
         };
       });
     },
-    [workspace, grantedApps]
+    [workspace, orderedApps, pageStart]
   );
 
   const openApp = useCallback(
@@ -163,6 +203,7 @@ export const LaunchpadOverlay: React.FC = () => {
     const previous = resolveSurfaceOpener(rootRef.current, '[aria-controls="launchpad-overlay"]');
     setQuery('');
     setPage(0);
+    setPageDirection(1);
     const id = window.setTimeout(() => inputRef.current?.focus(), 80);
     return () => {
       window.clearTimeout(id);
@@ -184,17 +225,47 @@ export const LaunchpadOverlay: React.FC = () => {
       if (e.key === 'Enter' && document.activeElement === inputRef.current && pageItems.length > 0) {
         e.preventDefault();
         openApp(pageItems[0]!.manifest.id);
+        return;
+      }
+      if (totalPages > 1) {
+        const editingSearchText = document.activeElement === inputRef.current && query.length > 0;
+        if (e.key === 'PageRight' || e.key === 'PageDown' || (!editingSearchText && e.key === 'ArrowRight')) {
+          e.preventDefault();
+          goToPage(safePage + 1);
+          return;
+        }
+        if (e.key === 'PageLeft' || e.key === 'PageUp' || (!editingSearchText && e.key === 'ArrowLeft')) {
+          e.preventDefault();
+          goToPage(safePage - 1);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, core, pageItems, openApp]);
+  }, [open, core, pageItems, openApp, totalPages, safePage, goToPage, query.length]);
 
   const handleBackgroundClick = (e: React.MouseEvent) => {
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('button, input, a, [role="button"]')) return;
     core.setOverlay('none');
   };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (totalPages <= 1) return;
+    const primaryDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(primaryDelta) < 28) return;
+    const now = performance.now();
+    if (now - lastWheelTurnRef.current < 360) return;
+    lastWheelTurnRef.current = now;
+    if (primaryDelta > 0 && safePage < totalPages - 1) {
+      goToPage(safePage + 1);
+    } else if (primaryDelta < 0 && safePage > 0) {
+      goToPage(safePage - 1);
+    }
+  };
+
+  const sortable = !searching && pageItems.length > 1;
+  const pageIds = pageItems.map((entry) => entry.manifest.id);
 
   return (
     <AnimatePresence>
@@ -211,6 +282,7 @@ export const LaunchpadOverlay: React.FC = () => {
           initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 1, pointerEvents: 'none', transition: { duration: reduceMotion ? 0.01 : 0.32 } }}
+          onWheel={handleWheel}
           className="fixed inset-0 z-[600] overflow-hidden text-white"
         >
           {/* Layer 1: Pure opacity-only progressive blur backdrop (zero frame-1 stall) */}
@@ -223,25 +295,25 @@ export const LaunchpadOverlay: React.FC = () => {
             onClick={() => core.setOverlay('none')}
             className="absolute inset-0"
             style={{
-              background: reduceTransparency ? 'rgba(8, 12, 22, 0.88)' : 'rgba(8, 12, 22, 0.5)',
+              background: reduceTransparency ? 'rgba(8, 12, 22, 0.88)' : 'rgba(8, 12, 22, 0.52)',
               WebkitBackdropFilter: reduceTransparency ? 'none' : 'blur(34px) saturate(170%)',
               backdropFilter: reduceTransparency ? 'none' : 'blur(34px) saturate(170%)',
               willChange: 'opacity',
             }}
           />
 
-          {/* Layer 2: GPU-composited spatial grid zoom + LayoutGroup smooth filtering & dnd-kit sorting */}
+          {/* Layer 2: Paginated macOS-style Launchpad stage (no vertical scrollbars or white fade bars) */}
           <motion.div
-            initial={reduceMotion ? false : { opacity: 0, scale: 1.1 }}
+            initial={reduceMotion ? false : { opacity: 0, scale: 1.08 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={
               reduceMotion
                 ? undefined
-                : { opacity: 0, scale: 1.07, transition: { duration: 0.24, ease: EASE_APPLE } }
+                : { opacity: 0, scale: 1.05, transition: { duration: 0.24, ease: EASE_APPLE } }
             }
             transition={pickTransition(reduceMotion, { duration: 0.34, ease: EASE_LAUNCHPAD })}
             onClick={handleBackgroundClick}
-            className="relative z-10 flex h-full w-full flex-col px-6 pb-28 pt-14"
+            className="relative z-10 flex h-full w-full flex-col overflow-hidden px-6 pb-24 pt-12"
             style={{ willChange: 'transform, opacity' }}
           >
             <motion.div
@@ -249,7 +321,7 @@ export const LaunchpadOverlay: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={reduceMotion ? undefined : { opacity: 0, y: -10 }}
               transition={pickTransition(reduceMotion, { duration: 0.3, ease: EASE_APPLE })}
-              className="mx-auto w-full max-w-sm"
+              className="mx-auto w-full max-w-sm shrink-0"
             >
               <SearchField
                 ref={inputRef}
@@ -263,22 +335,47 @@ export const LaunchpadOverlay: React.FC = () => {
               />
             </motion.div>
 
-            <ScrollArea
-              className="mx-auto mt-10 w-full max-w-5xl min-h-0 flex-1"
+            {/* Paginated adaptive row-first app grid stage */}
+            <div
+              ref={stageRef}
+              className="relative mx-auto mt-8 flex min-h-0 w-full max-w-[1280px] flex-1 items-start justify-center overflow-hidden px-6 pt-4 sm:px-14"
               onClick={handleBackgroundClick}
             >
-              <LayoutGroup id="launchpad-grid">
-                <div
-                  className="flex w-full flex-col items-center justify-start"
-                  onClick={handleBackgroundClick}
+              {totalPages > 1 && safePage > 0 && (
+                <button
+                  type="button"
+                  aria-label="上一页"
+                  data-testid="launchpad-prev-page"
+                  onClick={() => goToPage(safePage - 1)}
+                  className="swhi-focus-ring absolute left-0 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
                 >
+                  <ChevronLeft className="size-5" aria-hidden="true" />
+                </button>
+              )}
+
+              {totalPages > 1 && safePage < totalPages - 1 && (
+                <button
+                  type="button"
+                  aria-label="下一页"
+                  data-testid="launchpad-next-page"
+                  onClick={() => goToPage(safePage + 1)}
+                  className="swhi-focus-ring absolute right-0 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
+                >
+                  <ChevronRight className="size-5" aria-hidden="true" />
+                </button>
+              )}
+
+              <LayoutGroup id="launchpad-grid">
+                <AnimatePresence mode="wait" initial={false}>
                   {pageItems.length === 0 ? (
                     <motion.div
+                      key="launchpad-empty"
                       data-testid="launchpad-empty"
                       initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={pickTransition(reduceMotion, { duration: 0.28, ease: EASE_APPLE })}
-                      className="mt-16 flex flex-col items-center text-center text-white/75"
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+                      transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
+                      className="my-auto flex flex-col items-center text-center text-white/75"
                     >
                       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10">
                         <LayoutGrid className="h-8 w-8 text-white/60" aria-hidden="true" />
@@ -292,92 +389,95 @@ export const LaunchpadOverlay: React.FC = () => {
                           : '尝试使用其他关键词、拼音别名或应用标识进行检索。'}
                       </p>
                     </motion.div>
-                  ) : searching ? (
-                    <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                      {pageItems.map((entry, idx) => (
-                        <LaunchpadAppTile
-                          key={entry.manifest.id}
-                          entry={entry}
-                          index={idx}
-                          pinned={pinnedIds.includes(entry.manifest.id)}
-                          reduceMotion={reduceMotion}
-                          onOpen={openApp}
-                          onTogglePin={workspace.togglePinApp}
-                        />
-                      ))}
-                    </div>
                   ) : (
-                    <div className="flex w-full flex-col gap-8">
-                      {sections.map((section) => {
-                        const sectionIds = section.apps.map((entry) => entry.manifest.id);
-                        const sortable = section.apps.length > 1 && section.id !== 'recent' && section.id !== 'frequent';
-                        return (
-                          <section key={section.id} aria-label={section.title} className="w-full">
-                            <div className="mb-4 flex items-center justify-between px-2">
-                              <h2 className="text-caption font-medium text-white/75">{section.title}</h2>
-                              {sortable && (
-                                <span className="text-caption text-white/45">拖动图标调整顺序</span>
-                              )}
-                            </div>
-                            <SortableList
-                              items={sectionIds}
-                              orientation="grid"
+                    <motion.div
+                      key={`launchpad-page-${safePage}-${searching ? 'search' : 'browse'}`}
+                      data-testid={`launchpad-page-${safePage}`}
+                      initial={reduceMotion ? false : { opacity: 0, x: pageDirection * 56 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, x: pageDirection * -56 }}
+                      transition={pickTransition(reduceMotion, { duration: 0.24, ease: EASE_APPLE })}
+                      className="w-full"
+                    >
+                      <SortableList
+                        items={pageIds}
+                        orientation="grid"
+                        disabled={!sortable}
+                        onReorder={handlePageReorder}
+                      >
+                        <div
+                          data-testid="launchpad-grid"
+                          data-cols={grid.cols}
+                          data-rows={grid.rows}
+                          className="grid w-full grid-flow-row gap-6"
+                          style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}
+                        >
+                          {pageItems.map((entry, idx) => (
+                            <SortableItem
+                              key={entry.manifest.id}
+                              id={entry.manifest.id}
                               disabled={!sortable}
-                              onReorder={(nextIds) => handleSectionReorder(section.id, nextIds)}
                             >
-                              <div className="grid w-full grid-cols-3 gap-x-6 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                                {section.apps.map((entry, idx) => (
-                                  <SortableItem
-                                    key={entry.manifest.id}
-                                    id={entry.manifest.id}
-                                    disabled={!sortable}
-                                  >
-                                    {({ setNodeRef, attributes, listeners, style, isDragging }) => (
-                                      <div
-                                        ref={setNodeRef}
-                                        style={style}
-                                        data-launchpad-dragging={isDragging ? 'true' : undefined}
-                                        {...attributes}
-                                        {...listeners}
-                                      >
-                                        <LaunchpadAppTile
-                                          entry={entry}
-                                          index={idx}
-                                          pinned={pinnedIds.includes(entry.manifest.id)}
-                                          reduceMotion={reduceMotion}
-                                          onOpen={openApp}
-                                          onTogglePin={workspace.togglePinApp}
-                                        />
-                                      </div>
-                                    )}
-                                  </SortableItem>
-                                ))}
-                              </div>
-                            </SortableList>
-                          </section>
-                        );
-                      })}
-                    </div>
+                              {({ setNodeRef, attributes, listeners, style, isDragging }) => (
+                                <div
+                                  ref={setNodeRef}
+                                  style={style}
+                                  data-launchpad-dragging={isDragging ? 'true' : undefined}
+                                  {...attributes}
+                                  {...listeners}
+                                >
+                                  <LaunchpadAppTile
+                                    entry={entry}
+                                    index={idx}
+                                    pinned={pinnedIds.includes(entry.manifest.id)}
+                                    reduceMotion={reduceMotion}
+                                    onOpen={openApp}
+                                    onTogglePin={workspace.togglePinApp}
+                                  />
+                                </div>
+                              )}
+                            </SortableItem>
+                          ))}
+                        </div>
+                      </SortableList>
+                    </motion.div>
                   )}
-                </div>
+                </AnimatePresence>
               </LayoutGroup>
-            </ScrollArea>
+            </div>
 
-            {searching && totalPages > 1 && (
-              <div className="mt-4 flex justify-center gap-2">
-                {Array.from({ length: totalPages }).map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={`第 ${i + 1} 页`}
-                    onClick={() => setPage(i)}
-                    className={`h-2 w-2 rounded-full transition-[transform,background-color] ${
-                      i === safePage ? 'scale-125 bg-white' : 'bg-white/40 hover:bg-white/75'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
+            {/* Bottom macOS pagination indicator dots */}
+            <div className="mt-4 flex shrink-0 flex-col items-center gap-1.5">
+              {totalPages > 1 && (
+                <div
+                  role="tablist"
+                  aria-label="启动台页面切换"
+                  data-testid="launchpad-pagination"
+                  className="flex items-center justify-center gap-2 rounded-full bg-white/10 px-3 py-1.5 backdrop-blur-md"
+                >
+                  {Array.from({ length: totalPages }).map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      role="tab"
+                      aria-selected={i === safePage}
+                      aria-label={`第 ${i + 1} 页，共 ${totalPages} 页`}
+                      onClick={() => goToPage(i)}
+                      className={`swhi-focus-ring h-2 rounded-full transition-[width,background-color] ${
+                        i === safePage
+                          ? 'w-5 bg-white'
+                          : 'w-2 bg-white/40 hover:bg-white/75'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
+              {totalPages > 1 && (
+                <span className="text-caption text-white/55">
+                  第 {safePage + 1} / {totalPages} 页 · 支持左右键或滚轮翻页
+                </span>
+              )}
+            </div>
           </motion.div>
         </motion.div>
       )}
@@ -397,16 +497,16 @@ const LaunchpadAppTile: React.FC<{
   return (
     <motion.div
       layout={reduceMotion ? false : 'position'}
-      initial={reduceMotion ? false : { opacity: 0, scale: 0.68, y: 22 }}
+      initial={reduceMotion ? false : { opacity: 0, scale: 0.8, y: 14 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={
         reduceMotion
           ? undefined
-          : { opacity: 0, scale: 0.74, y: 18, transition: { duration: 0.2, ease: EASE_APPLE } }
+          : { opacity: 0, scale: 0.85, transition: { duration: 0.16, ease: EASE_APPLE } }
       }
       transition={pickTransition(reduceMotion, {
         ...SPRING_WINDOW,
-        delay: Math.min(index * 0.025, 0.2),
+        delay: Math.min(index * 0.018, 0.14),
       })}
       className="group relative flex flex-col items-center"
     >
@@ -420,8 +520,8 @@ const LaunchpadAppTile: React.FC<{
         className="swhi-focus-ring flex flex-col items-center gap-1.5 rounded-2xl p-2"
       >
         <AppIcon icon={manifest.icon} name={manifest.name} size={68} accentColor={manifest.accentColor} />
-        <span className="max-w-[104px] truncate text-caption font-medium text-white drop-shadow">{manifest.name}</span>
-        <span className="max-w-[104px] truncate text-caption text-white/70">
+        <span className="max-w-[120px] truncate text-caption font-medium text-white drop-shadow">{manifest.name}</span>
+        <span className="max-w-[120px] truncate text-caption text-white/70">
           {LAUNCHPAD_TRUST_LABEL[manifest.trustMode]}
         </span>
       </motion.button>

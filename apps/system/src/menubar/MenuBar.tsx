@@ -55,6 +55,8 @@ export const MenuBar: React.FC = () => {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const barRef = useRef<HTMLElement>(null);
+  const menubarPointerOpenRef = useRef(false);
+  const userMenuPointerOpenRef = useRef(false);
 
   const setControlCenterRef = useCallback((el: HTMLButtonElement | null) => {
     registerShellAnchor(SHELL_ANCHOR_IDS.menubarControlCenter, el);
@@ -108,7 +110,7 @@ export const MenuBar: React.FC = () => {
       ref={barRef}
       role="banner"
       inert={hideForLaunchpad || undefined}
-      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between px-2.5 text-caption leading-none select-none"
+      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between overflow-hidden px-2.5 text-caption leading-none select-none"
       style={{
         color: 'var(--swhi-menubar-fg)',
         borderBottom: '1px solid var(--swhi-glass-outline)',
@@ -132,11 +134,30 @@ export const MenuBar: React.FC = () => {
           }}
         >
           <MenubarMenu value="system">
-            <MenubarTrigger aria-label="InupediaOS 系统菜单" className="font-semibold">
+            <MenubarTrigger
+              aria-label="InupediaOS 系统菜单"
+              className="font-semibold"
+              onPointerDown={() => {
+                menubarPointerOpenRef.current = true;
+              }}
+              onKeyDown={() => {
+                menubarPointerOpenRef.current = false;
+              }}
+            >
               <BrandLogo className="size-3.5 shrink-0" />
               <span className="hidden leading-none sm:inline">InupediaOS</span>
             </MenubarTrigger>
-            <MenubarContent align="start" sideOffset={8} className="w-56 p-1.5">
+            <MenubarContent
+              align="start"
+              sideOffset={8}
+              className="w-56 p-1.5"
+              onCloseAutoFocus={(event) => {
+                if (menubarPointerOpenRef.current) {
+                  event.preventDefault();
+                  menubarPointerOpenRef.current = false;
+                }
+              }}
+            >
               <div className="flex items-center gap-2 px-2.5 py-1.5">
                 <BrandLogo className="size-4" />
                 <div className="min-w-0">
@@ -196,10 +217,30 @@ export const MenuBar: React.FC = () => {
           </MenubarMenu>
 
           <MenubarMenu value="window">
-            <MenubarTrigger aria-label="窗口菜单" data-testid="menubar-window-menu" className="hidden md:inline-flex">
+            <MenubarTrigger
+              aria-label="窗口菜单"
+              data-testid="menubar-window-menu"
+              className="hidden md:inline-flex"
+              onPointerDown={() => {
+                menubarPointerOpenRef.current = true;
+              }}
+              onKeyDown={() => {
+                menubarPointerOpenRef.current = false;
+              }}
+            >
               <span>窗口</span>
             </MenubarTrigger>
-            <MenubarContent align="start" sideOffset={8} className="w-56 p-1.5">
+            <MenubarContent
+              align="start"
+              sideOffset={8}
+              className="w-56 p-1.5"
+              onCloseAutoFocus={(event) => {
+                if (menubarPointerOpenRef.current) {
+                  event.preventDefault();
+                  menubarPointerOpenRef.current = false;
+                }
+              }}
+            >
               <MenubarItem
                 data-testid="menubar-mission-control-item"
                 onSelect={() => {
@@ -410,12 +451,33 @@ export const MenuBar: React.FC = () => {
           }}
         >
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="用户账户菜单" data-testid="menubar-user-menu" className={btnClass}>
+            <button
+              type="button"
+              aria-label="用户账户菜单"
+              data-testid="menubar-user-menu"
+              className={btnClass}
+              onPointerDown={() => {
+                userMenuPointerOpenRef.current = true;
+              }}
+              onKeyDown={() => {
+                userMenuPointerOpenRef.current = false;
+              }}
+            >
               <User className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden max-w-24 truncate leading-none sm:inline">{user?.displayName ?? '未登录'}</span>
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={8} className="w-52 p-1.5">
+          <DropdownMenuContent
+            align="end"
+            sideOffset={8}
+            className="w-52 p-1.5"
+            onCloseAutoFocus={(event) => {
+              if (userMenuPointerOpenRef.current) {
+                event.preventDefault();
+                userMenuPointerOpenRef.current = false;
+              }
+            }}
+          >
             <div className="px-2.5 py-1.5">
               <div className="text-control font-semibold">{user?.displayName}</div>
               <div className="text-caption text-muted-foreground">@{user?.login}</div>

@@ -460,6 +460,10 @@ export class WorkspaceController {
     }
   }
 
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await this.api.changePassword(currentPassword, newPassword);
+  }
+
   async logout(): Promise<void> {
     try {
       await this.api.logout();

@@ -746,6 +746,9 @@ else
   migrate_factory_api
   register_factory_app
   "${DC[@]}" up -d --remove-orphans
+  # Recreate Nginx frontends after API containers come up so bind-mounted
+  # nginx templates and upstream container DNS entries are always fresh.
+  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web factory-web >/dev/null 2>&1 || true
 fi
 REMOTE_DEPLOY
 

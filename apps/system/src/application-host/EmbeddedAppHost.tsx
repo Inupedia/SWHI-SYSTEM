@@ -11,11 +11,16 @@ export interface EmbeddedAppHostProps {
   grantedApp: GrantedApp;
 }
 
-function buildIframeSrc(entry: string, route: string): string {
+const HOST_BOOT_NONCE = String(Date.now());
+
+function buildIframeSrc(entry: string, route: string, cacheBust?: string): string {
   const url = new URL(entry);
   if (route && route !== '/') {
     // Preserve entry path while passing initial route cleanly via query without breaking origin
     url.searchParams.set('swhi_route', route);
+  }
+  if (cacheBust) {
+    url.searchParams.set('_swhi_v', cacheBust);
   }
   return url.toString();
 }
@@ -594,7 +599,11 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         ref={iframeRef}
         title={grantedApp.manifest.name}
         data-testid={`app-host-iframe-${grantedApp.manifest.id}`}
-        src={buildIframeSrc(accessEntry ?? grantedApp.manifest.entry, initialRouteRef.current)}
+        src={buildIframeSrc(
+          accessEntry ?? grantedApp.manifest.entry,
+          initialRouteRef.current,
+          requiresAccessEntry ? undefined : `${HOST_BOOT_NONCE}-${mountKey}`
+        )}
         sandbox={buildSandboxAttribute(grantedApp)}
         allow={
           grantedApp.manifest.id.startsWith('factory.generated.') ||

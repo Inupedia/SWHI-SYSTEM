@@ -311,7 +311,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                       data-vaul-no-drag=""
                       data-testid={`widget-drawer-card-${def.id}`}
                       onPointerDown={(e) => handleCardPointerDown(e, def)}
-                      className="group rounded-2xl border border-border/80 bg-card/65 p-3.5 transition-colors hover:border-primary/40 hover:bg-card/90 cursor-grab active:cursor-grabbing"
+                      className="group rounded-2xl border border-border/80 bg-card/65 p-3.5 transition-colors hover:bg-card/90 cursor-grab active:cursor-grabbing"
                     >
                       {/* Metadata Header + Quick Add */}
                       <div className="mb-3 flex items-center justify-between gap-2">
