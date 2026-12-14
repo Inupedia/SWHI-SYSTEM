@@ -453,7 +453,8 @@ export function ReleasesPanel({
               <Button
                 type="button"
                 variant="ghost"
-                className="group h-12 w-full justify-between rounded-none px-4 text-control font-semibold text-foreground"
+                size="lg"
+                className="group w-full justify-between rounded-none px-4 text-control font-semibold text-foreground"
               >
                 <span className="flex items-center gap-2">
                   <span>版本历史</span>

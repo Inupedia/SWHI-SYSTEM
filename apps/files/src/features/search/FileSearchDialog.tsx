@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { StorageLocation } from '@swhi/system-contracts';
-import { Button, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, SelectControl } from '@swhi/system-ui';
 import type { FileSearchFilters } from '../../api';
 
 export function FileSearchDialog({ locations, initialText, initialFilters, onClose, onApply }: {

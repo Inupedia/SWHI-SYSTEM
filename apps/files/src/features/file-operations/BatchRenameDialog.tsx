@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, ScrollArea } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, ScrollArea, SelectControl } from '@swhi/system-ui';
 
 export function BatchRenameDialog({ items, onClose, onRename }: {
   items: FileNode[];

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea, SelectControl } from '@swhi/system-ui';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import { useDirectoryListing } from '../navigator/useDirectoryListing';
 import type { TransferResult } from './useFileOperations';

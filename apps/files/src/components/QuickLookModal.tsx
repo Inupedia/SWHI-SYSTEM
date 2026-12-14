@@ -1,6 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, containTabKey } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import {
+  Button,
+  ControlSizeProvider,
+  IconButton,
+  ScrollArea,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  ToneBadge,
+  ToolbarGroup,
+  containTabKey,
+} from '@swhi/system-ui';
 import {
   Check,
   ChevronLeft,
@@ -248,28 +261,31 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
         <div className="no-print flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
           <div className="flex min-w-0 items-center gap-2.5">
             {onStepItem && (canStepPrev || canStepNext) && (
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-card px-0.5 py-0.5">
-                <Button
+              <ToolbarGroup
+                aria-label="切换预览文件"
+                className="shrink-0 gap-0.5 rounded-md border border-border bg-card p-0.5"
+              >
+                <IconButton
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="xs"
                   aria-label="上一个文件"
                   disabled={!canStepPrev}
                   onClick={() => onStepItem(-1)}
                 >
                   <ChevronLeft className="size-4" />
-                </Button>
-                <Button
+                </IconButton>
+                <IconButton
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="xs"
                   aria-label="下一个文件"
                   disabled={!canStepNext}
                   onClick={() => onStepItem(1)}
                 >
                   <ChevronRight className="size-4" />
-                </Button>
-              </div>
+                </IconButton>
+              </ToolbarGroup>
             )}
             <span className="truncate text-section-title font-semibold">{target.name}</span>
             <ToneBadge tone="brand">{target.sourceLabel}</ToneBadge>
@@ -280,92 +296,97 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {renderer === 'pdf' && (
-              <div className="mr-1 inline-flex h-9 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-supporting shadow-soft">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="上一页"
-                  disabled={pdfPage <= 1}
-                  onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
+          <ControlSizeProvider value="sm">
+            <ToolbarGroup aria-label="预览操作" className="justify-end gap-1.5">
+              {renderer === 'pdf' && (
+                <ToolbarGroup
+                  aria-label="PDF 翻页"
+                  className="mr-1 h-(--control-height-sm) gap-0.5 rounded-md border border-border bg-card px-0.5 text-supporting shadow-soft"
                 >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                <span className="tabular px-1.5 font-mono text-supporting" data-testid="quicklook-pdf-page">
-                  第 {pdfPage} / {pdfNumPages} 页
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="下一页"
-                  disabled={pdfPage >= pdfNumPages}
-                  onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="上一页"
+                    disabled={pdfPage <= 1}
+                    onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="size-4" />
+                  </IconButton>
+                  <span className="tabular px-1.5 font-mono text-supporting" data-testid="quicklook-pdf-page">
+                    第 {pdfPage} / {pdfNumPages} 页
+                  </span>
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="下一页"
+                    disabled={pdfPage >= pdfNumPages}
+                    onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
+                  >
+                    <ChevronRight className="size-4" />
+                  </IconButton>
+                </ToolbarGroup>
+              )}
+
+              {(renderer === 'pdf' || renderer === 'image') && (
+                <ToolbarGroup
+                  aria-label="缩放控制"
+                  className="mr-1 h-(--control-height-sm) gap-0.5 rounded-md border border-border bg-card px-0.5 text-supporting shadow-soft"
                 >
-                  <ChevronRight className="size-4" />
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="缩小"
+                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                  >
+                    <ZoomOut className="size-4" />
+                  </IconButton>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="重置缩放为 100%"
+                    title="点击重置为 100%"
+                    onClick={() => setZoom(1)}
+                    className="tabular w-12 justify-center px-1 font-mono text-supporting"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </Button>
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="放大"
+                    onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                  >
+                    <ZoomIn className="size-4" />
+                  </IconButton>
+                </ToolbarGroup>
+              )}
+
+              {renderer !== 'unsupported' && renderer !== 'office' && (
+                <Button type="button" variant="outline" onClick={onOpenViewer}>打开查看器</Button>
+              )}
+              {target.allowDownload && (
+                <Button type="button" variant="outline" onClick={onDownload} aria-label="下载原文件">
+                  <Download className="size-4" />
+                  <span className="hidden sm:inline">下载</span>
                 </Button>
-              </div>
-            )}
+              )}
 
-            {(renderer === 'pdf' || renderer === 'image') && (
-              <div className="mr-1 inline-flex h-9 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-supporting shadow-soft">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="缩小"
-                  onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                >
-                  <ZoomOut className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  aria-label="重置缩放为 100%"
-                  title="点击重置为 100%"
-                  onClick={() => setZoom(1)}
-                  className="tabular w-12 justify-center px-1 font-mono text-supporting"
-                >
-                  {Math.round(zoom * 100)}%
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="放大"
-                  onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-                >
-                  <ZoomIn className="size-4" />
-                </Button>
-              </div>
-            )}
-
-
-
-            {renderer !== 'unsupported' && renderer !== 'office' && (
-              <Button type="button" variant="outline" size="sm" onClick={onOpenViewer}>打开查看器</Button>
-            )}
-            {target.allowDownload && (
-              <Button type="button" variant="outline" size="sm" onClick={onDownload} aria-label="下载原文件">
-                <Download className="size-4" />
-                <span className="hidden sm:inline">下载</span>
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="关闭快速预览"
-              onClick={onClose}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-4" />
-            </Button>
-          </div>
+              <IconButton
+                type="button"
+                variant="ghost"
+                aria-label="关闭快速预览"
+                onClick={onClose}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" />
+              </IconButton>
+            </ToolbarGroup>
+          </ControlSizeProvider>
         </div>
 
         {/* Main Preview Viewport */}

@@ -390,18 +390,33 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(html).not.toContain('overflow-y-auto');
   });
 
-  it('keeps App.tsx compact single-row toolbar, overflow menu, authBadge, skeleton loading, and clean copy', () => {
+  it('keeps App.tsx on the SDK page skeleton, attached PageToolbar, SplitButton, overflow menu, skeleton loading, and clean copy', () => {
     const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
     const nasDialogSource = fs.readFileSync(
       path.resolve(import.meta.dirname, '../features/mounts/NasConnectDialog.tsx'),
       'utf8'
     );
 
-    // Compact primary toolbar + upload dropdown + overflow menu
+    // Phase 2 SDK page skeleton & attached PageToolbar
+    expect(appSource).toContain('<AppPage layout="viewport">');
+    expect(appSource).toContain('<PageHeader');
+    expect(appSource).toContain('<ContentSurface variant="card"');
+    expect(appSource).toContain('<PageToolbar');
+    expect(appSource).toContain('variant="attached"');
+    expect(appSource).toContain('<PageBody>');
+    expect(appSource).toContain('<SearchInput');
+    expect(appSource).toContain('<SelectControl');
+    expect(appSource).toContain('<SegmentedControl<ViewMode>');
+    expect(appSource).toContain('<SplitButton');
+    expect(appSource).toContain('<IconButton');
+    expect(appSource).not.toContain('@swhi/system-ui/patterns/');
+    expect(appSource).not.toContain('surface-frame');
+
+    // Primary toolbar + SplitButton upload + overflow menu
     expect(appSource).toContain('data-testid="files-primary-toolbar"');
     expect(appSource).toContain('data-testid="btn-new-folder"');
-    expect(appSource).toContain('data-testid="btn-upload-file"');
-    expect(appSource).toContain('data-testid="btn-upload-menu"');
+    expect(appSource).toContain('primaryTestId="btn-upload-file"');
+    expect(appSource).toContain('menuTestId="btn-upload-menu"');
     expect(appSource).toContain('data-testid="files-more-actions"');
     expect(appSource).toContain('<MoreHorizontal');
     expect(appSource).toContain('data-testid="menu-storage-locations"');
