@@ -1,4 +1,4 @@
-import React, { type DragEvent } from 'react';
+import React from 'react';
 import type { FileListResponse } from '@swhi/system-contracts';
 import {
   Breadcrumb,
@@ -11,6 +11,7 @@ import {
 } from '@swhi/system-ui';
 import { ChevronLeft, ChevronRight } from '@swhi/system-ui/icons';
 import type { LocalMountState } from '../../local-fs';
+import type { FileDropHandlers } from '../browser/useFileDrag';
 import type { FileDestination } from '../file-operations/DestinationDialog';
 import { personalRoot, type Directory } from './useFilesNavigation';
 
@@ -25,7 +26,7 @@ export interface FilesBreadcrumbProps {
   dropHandlers: (
     destination: FileDestination,
     parentPath?: string
-  ) => { onDragOver: (event: DragEvent) => void; onDrop: (event: DragEvent) => void };
+  ) => FileDropHandlers;
   onStepNavigation: (direction: -1 | 1) => void;
   onNavigate: (directory: Directory) => void;
   onNavigateLocal: (path?: string, mountId?: string) => void;
@@ -118,7 +119,7 @@ export function FilesBreadcrumb({
                               variant="ghost"
                               size="xs"
                               onClick={() => onNavigateLocal(targetPath)}
-                              className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
+                              className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground transition-[background-color,color,box-shadow] duration-(--motion-feedback) hover:text-foreground data-[drop-target=true]:bg-accent data-[drop-target=true]:text-accent-foreground data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
                             >
                               <span className="truncate">{seg}</span>
                             </Button>
@@ -157,7 +158,7 @@ export function FilesBreadcrumb({
                               onNavigate({ kind: 'location', locationId: section.locationId, parentId: crumb.id });
                             }
                           }}
-                          className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
+                          className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground transition-[background-color,color,box-shadow] duration-(--motion-feedback) hover:text-foreground data-[drop-target=true]:bg-accent data-[drop-target=true]:text-accent-foreground data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
                         >
                           <span className="truncate">{crumb.name}</span>
                         </Button>

@@ -9,7 +9,6 @@ import {
   WifiOff,
   BriefcaseBusiness,
   ChartNoAxesCombined,
-  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -32,6 +31,8 @@ import {
 import type { LucideIcon } from '@swhi/system-ui/icons'
 import {
   AppShell,
+  AppShellBrand,
+  AppShellCollapsibleSection,
   AppShellNavGroup,
   AppShellNavItem,
   Breadcrumb,
@@ -41,14 +42,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   SelectControl,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
   motionTransitions,
   notify,
   type AppShellAuthBadge,
@@ -425,7 +422,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
           pending={pendingPath === '/projects'}
           indicatorGroup="project-nav"
         />
-        {!collapsedMode && (
+        <AppShellCollapsibleSection collapsed={collapsedMode}>
           <div className="mt-2 border-b border-sidebar-border px-3 pb-3 pt-1">
             <p className="break-words text-control font-semibold text-sidebar-foreground">
               {project.name}
@@ -449,11 +446,29 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
               <p className="mt-0.5 text-control font-medium text-foreground">{currentStage.name}</p>
             )}
           </div>
-        )}
-        {collapsedMode ? (
-          <div className="mt-2" aria-label="项目导航" role="group">
-            {projectNavGroups.map((group) => (
-              <AppShellNavGroup key={group.key} label={group.label} collapsed first={false}>
+        </AppShellCollapsibleSection>
+        <div className="mt-2" aria-label="项目导航" role="group">
+          {projectNavGroups.map((group) => {
+            const isCurrentGroup = group.key === currentProjectGroupKey
+            const pref = projectGroupPrefs[group.key]
+            const expanded = pref
+              ? pref.open || (isCurrentGroup && pref.atPath !== location.pathname)
+              : isCurrentGroup
+            return (
+              <AppShellNavGroup
+                key={group.key}
+                label={group.label}
+                collapsed={collapsedMode}
+                first={false}
+                collapsible
+                open={expanded}
+                onOpenChange={(next) =>
+                  setProjectGroupPrefs((current) => ({
+                    ...current,
+                    [group.key]: { open: next, atPath: location.pathname },
+                  }))
+                }
+              >
                 {group.items.map(([key, label, Icon]) => {
                   const itemPath =
                     key === 'overview'
@@ -465,7 +480,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
                       to={itemPath}
                       label={label}
                       icon={Icon}
-                      collapsed
+                      collapsed={collapsedMode}
                       end={key === 'tasks'}
                       sectionCurrent={key === 'execution' && taskDetailRoute}
                       onNavigate={onNavigate}
@@ -477,72 +492,9 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
                   )
                 })}
               </AppShellNavGroup>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-2 space-y-1" aria-label="项目导航" role="group">
-            {projectNavGroups.map((group) => {
-              const isCurrentGroup = group.key === currentProjectGroupKey
-              const pref = projectGroupPrefs[group.key]
-              const expanded = pref
-                ? pref.open || (isCurrentGroup && pref.atPath !== location.pathname)
-                : isCurrentGroup
-              return (
-                <Collapsible
-                  key={group.key}
-                  open={expanded}
-                  onOpenChange={(next) =>
-                    setProjectGroupPrefs((current) => ({
-                      ...current,
-                      [group.key]: { open: next, atPath: location.pathname },
-                    }))
-                  }
-                >
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-auto min-h-11 w-full justify-between gap-2 rounded-lg px-3 py-2 text-left text-body font-normal text-sidebar-foreground hover:bg-muted lg:min-h-10"
-                    >
-                      <span>{group.label}</span>
-                      <ChevronDown
-                        className={cn('shrink-0 text-muted-foreground transition-transform', expanded ? 'rotate-0' : '-rotate-90')}
-                        size={16}
-                        aria-hidden="true"
-                      />
-                    </Button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent asChild>
-                    <nav aria-label={group.label} className="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-1">
-                      {group.items.map(([key, label, Icon]) => {
-                        const itemPath =
-                          key === 'overview'
-                            ? stagePath(project.id, currentStage.id)
-                            : `/projects/${project.id}/stages/${currentStage.id}/${key}`
-                        return (
-                          <RouterNavItem
-                            key={key}
-                            to={itemPath}
-                            label={label}
-                            icon={Icon}
-                            collapsed={false}
-                            end={key === 'tasks'}
-                            sectionCurrent={key === 'execution' && taskDetailRoute}
-                            onNavigate={onNavigate}
-                            onNavigateStart={startNavigation}
-                            pending={pendingPath === itemPath}
-                            suppressIndicator={Boolean(pendingPath)}
-                            indicatorGroup="project-nav"
-                          />
-                        )
-                      })}
-                    </nav>
-                  </CollapsibleContent>
-                </Collapsible>
-              )
-            })}
-          </div>
-        )}
+            )
+          })}
+        </div>
       </div>
     )
   }
@@ -571,29 +523,19 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
       onMobileOpenChange={setMobileNavOpen}
       scrollStage={false}
       renderBrand={(isCollapsed, onCloseMobile) => (
-        <Link
-          to="/workbench"
-          onClick={onCloseMobile}
-          aria-label="生产项目管理，返回工作台"
-          className={cn(
-            'flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-4',
-            isCollapsed && 'justify-center px-0',
-          )}
+        <AppShellBrand
+          asChild
+          title="生产项目管理"
+          subtitle="工程勘测与设计"
+          icon={<Layers3 size={18} strokeWidth={2} aria-hidden="true" />}
+          collapsed={isCollapsed}
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
-            <Layers3 size={18} strokeWidth={2} aria-hidden="true" />
-          </span>
-          {isCollapsed ? null : (
-            <span className="min-w-0">
-              <strong className="block truncate text-body font-semibold leading-tight text-foreground">
-                生产项目管理
-              </strong>
-              <small className="block truncate text-supporting leading-tight text-muted-foreground">
-                工程勘测与设计
-              </small>
-            </span>
-          )}
-        </Link>
+          <Link
+            to="/workbench"
+            onClick={onCloseMobile}
+            aria-label="生产项目管理，返回工作台"
+          />
+        </AppShellBrand>
       )}
       renderNavigation={(isCollapsed, onCloseMobile) => navigation(isCollapsed, onCloseMobile)}
       breadcrumb={(

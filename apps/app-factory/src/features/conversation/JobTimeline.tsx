@@ -24,9 +24,14 @@ import {
   Input,
   Label,
   Progress,
+  REDUCED_OPACITY_TRANSITION,
   ScrollArea,
   Spinner,
+  motionTransitions,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { AnimatePresence } from '@swhi/system-ui/motion';
+import * as m from '@swhi/system-ui/motion/m';
 import {
   Activity,
   AlertTriangle,
@@ -145,6 +150,7 @@ export function JobTimeline({
   canConfigureModels?: boolean;
 }) {
   const active = isActiveJobStatus(job.status);
+  const reduceMotion = useEffectiveReduceMotion();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const failure = jobFailureAdvice(job, events);
@@ -268,7 +274,7 @@ export function JobTimeline({
               >
                 <div
                   className={[
-                    'flex h-full flex-col justify-between gap-1.5 rounded-xl border p-3 transition-colors',
+                    'flex h-full flex-col justify-between gap-1.5 rounded-xl border p-3 transition-[background-color,border-color,color,box-shadow] duration-(--motion-feedback) ease-out-soft',
                     completed
                       ? 'border-success/25 bg-success-soft/70 text-success'
                       : failedHere
@@ -561,23 +567,28 @@ export function JobTimeline({
             ) : (
               <ScrollArea className="h-64 rounded-xl border border-border bg-surface-secondary/35 p-3.5">
                 <ol className="space-y-3">
-                  {recentEvents.map((event) => (
-                    <li
-                      key={`${event.jobId}-${event.seq}`}
-                      className="space-y-1 border-b border-border/50 pb-2.5 last:border-b-0 last:pb-0"
-                    >
-                      <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-                        <time dateTime={event.at} className="font-mono tabular-nums">
-                          {formatEventTime(event.at)}
-                        </time>
-                        <StatusPill tone={eventTypeTone(event.type)}>
-                          {eventTypeLabel(event.type)}
-                        </StatusPill>
-                        {event.stage && <span>{jobStageLabel(event.stage)}</span>}
-                      </div>
-                      <p className="factory-text text-control text-foreground">{event.message}</p>
-                    </li>
-                  ))}
+                  <AnimatePresence initial={false}>
+                    {recentEvents.map((event) => (
+                      <m.li
+                        key={`${event.jobId}-${event.seq}`}
+                        initial={reduceMotion ? { opacity: 0.9 } : { opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback}
+                        className="space-y-1 border-b border-border/50 pb-2.5 last:border-b-0 last:pb-0"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                          <time dateTime={event.at} className="font-mono tabular-nums">
+                            {formatEventTime(event.at)}
+                          </time>
+                          <StatusPill tone={eventTypeTone(event.type)}>
+                            {eventTypeLabel(event.type)}
+                          </StatusPill>
+                          {event.stage && <span>{jobStageLabel(event.stage)}</span>}
+                        </div>
+                        <p className="factory-text text-control text-foreground">{event.message}</p>
+                      </m.li>
+                    ))}
+                  </AnimatePresence>
                 </ol>
               </ScrollArea>
             )}

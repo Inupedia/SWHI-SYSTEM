@@ -34,12 +34,18 @@ import {
   Label,
   PageToolbar,
   Progress,
+  REDUCED_OPACITY_TRANSITION,
   SearchInput,
   SegmentedControl,
   Skeleton,
   Spinner,
+  StageTransition,
+  motionTransitions,
   notify,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui';
+import { AnimatePresence } from '@swhi/system-ui/motion';
+import * as m from '@swhi/system-ui/motion/m';
 import {
   ArrowRight,
   Blocks,
@@ -95,6 +101,7 @@ export function CreationsList({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [layoutMode, setLayoutMode] = useState<'grid' | 'list'>('grid');
+  const reduceMotion = useEffectiveReduceMotion();
 
   const [renameTarget, setRenameTarget] = useState<CreationSummary | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -265,37 +272,198 @@ export function CreationsList({
         </EmptyState>
       )}
 
-      {rows.length > 0 && layoutMode === 'grid' && (
-        <ul className="grid gap-4 sm:grid-cols-2 @4xl:grid-cols-3" aria-label="应用列表">
-          {rows.map((creation) => {
-            const status = creationDisplayStatus(creation);
-            const activeJob = isActiveJobStatus(creation.activeJob?.status) ? creation.activeJob : null;
-            const canDelete = !activeJob && !(creation.state === 'active' && Boolean(creation.installedVersion));
-            const actionLabel = activeJob
-              ? '查看进度'
-              : hasUninstalledVersion(creation)
-                ? '试用与安装'
-                : '打开工作台';
-            return (
-              <li key={creation.id} className="min-w-0">
-                <Card className="flex h-full flex-col justify-between border-border shadow-soft transition-colors hover:bg-surface-secondary/45">
-                  <CardContent className="flex h-full flex-col justify-between gap-4 p-4">
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-accent/60 text-primary">
-                            <Blocks className="size-4" aria-hidden="true" />
-                          </div>
-                          <div className="min-w-0">
-                            <h2 className="truncate text-control font-semibold text-foreground">
-                              {creation.title}
-                            </h2>
-                            <p className="truncate font-mono text-caption text-muted-foreground">
-                              {creation.appId}
-                            </p>
-                          </div>
-                        </div>
+      {rows.length > 0 && (
+        <StageTransition transitionKey={layoutMode} className="min-w-0">
+          {layoutMode === 'grid' ? (
+            <ul className="grid gap-4 sm:grid-cols-2 @4xl:grid-cols-3" aria-label="应用列表">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {rows.map((creation) => {
+                  const status = creationDisplayStatus(creation);
+                  const activeJob = isActiveJobStatus(creation.activeJob?.status) ? creation.activeJob : null;
+                  const canDelete = !activeJob && !(creation.state === 'active' && Boolean(creation.installedVersion));
+                  const actionLabel = activeJob
+                    ? '查看进度'
+                    : hasUninstalledVersion(creation)
+                      ? '试用与安装'
+                      : '打开工作台';
+                  return (
+                    <m.li
+                      key={creation.id}
+                      layout={reduceMotion ? false : 'position'}
+                      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                      transition={{
+                        layout: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.reflow,
+                        opacity: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
+                        scale: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
+                      }}
+                      className="min-w-0"
+                    >
+                      <Card className="app-lift flex h-full flex-col justify-between border-border shadow-soft transition-colors hover:bg-surface-secondary/45">
+                        <CardContent className="flex h-full flex-col justify-between gap-4 p-4">
+                          <div className="space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-accent/60 text-primary">
+                                  <Blocks className="size-4" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                  <h2 className="truncate text-control font-semibold text-foreground">
+                                    {creation.title}
+                                  </h2>
+                                  <p className="truncate font-mono text-caption text-muted-foreground">
+                                    {creation.appId}
+                                  </p>
+                                </div>
+                              </div>
 
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <IconButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label={`更多操作：${creation.title}`}
+                                    className="shrink-0 text-muted-foreground"
+                                  >
+                                    <MoreHorizontal className="size-4" aria-hidden="true" />
+                                  </IconButton>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onSelect={() => {
+                                      setRenameTarget(creation);
+                                      setRenameDraft(creation.title);
+                                      setRenameError(null);
+                                    }}
+                                  >
+                                    <Pencil className="size-3.5" aria-hidden="true" />
+                                    重命名
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    disabled={!canDelete}
+                                    className="text-destructive focus:text-destructive"
+                                    onSelect={() => {
+                                      if (canDelete) setDeleteTarget(creation);
+                                    }}
+                                  >
+                                    <Trash2 className="size-3.5" aria-hidden="true" />
+                                    {canDelete ? '删除记录' : '已安装或运行中不可删除'}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                              {creation.installedVersion && (
+                                <span className="font-mono text-caption text-muted-foreground">
+                                  线上 v{creation.installedVersion}
+                                </span>
+                              )}
+                              {!creation.installedVersion && creation.latestVersion && (
+                                <span className="font-mono text-caption text-muted-foreground">
+                                  v{creation.latestVersion.version}
+                                </span>
+                              )}
+                              <span className="text-caption text-muted-foreground">
+                                · {creation.versionCount} 个版本
+                              </span>
+                            </div>
+
+                            {activeJob && (
+                              <div className="space-y-1.5 rounded-xl border border-border/70 bg-surface-secondary/50 p-2.5">
+                                <div className="flex items-center justify-between gap-2 text-caption">
+                                  <span className="truncate text-muted-foreground">
+                                    {jobStageLabel(activeJob.progress?.stage ?? activeJob.stage)} ·{' '}
+                                    {activeJob.progress?.message ?? '执行中…'}
+                                  </span>
+                                  <span className="shrink-0 tabular-nums font-medium text-primary">
+                                    {activeJob.progress?.percent ?? 5}%
+                                  </span>
+                                </div>
+                                <Progress
+                                  value={activeJob.progress?.percent ?? 5}
+                                  aria-label={`${creation.title} 生成进度`}
+                                  className="h-1.5"
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+                            <time dateTime={creation.updatedAt} className="text-caption text-muted-foreground">
+                              更新于 {formatRelativeTime(creation.updatedAt)}
+                            </time>
+                            <Button
+                              type="button"
+                              variant={hasUninstalledVersion(creation) ? 'default' : 'outline'}
+                              size="sm"
+                              aria-label={`${actionLabel}：${creation.title}`}
+                              onClick={() => onSelect(creation.id)}
+                            >
+                              {actionLabel}
+                              <ArrowRight className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </m.li>
+                  );
+                })}
+              </AnimatePresence>
+            </ul>
+          ) : (
+            <Card className="overflow-hidden border-border shadow-soft">
+              <ul className="divide-y divide-border" aria-label="应用列表">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {rows.map((creation) => {
+                    const status = creationDisplayStatus(creation);
+                    const activeJob = isActiveJobStatus(creation.activeJob?.status) ? creation.activeJob : null;
+                    const canDelete = !activeJob && !(creation.state === 'active' && Boolean(creation.installedVersion));
+                    const action = activeJob
+                      ? '查看进度'
+                      : hasUninstalledVersion(creation)
+                        ? '试用与安装'
+                        : '打开详情';
+                    return (
+                      <m.li
+                        key={creation.id}
+                        layout={reduceMotion ? false : 'position'}
+                        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                        transition={{
+                          layout: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.reflow,
+                          opacity: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
+                          y: reduceMotion ? REDUCED_OPACITY_TRANSITION : motionTransitions.feedback,
+                        }}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 transition-colors hover:bg-surface-secondary/45"
+                      >
+                        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accent/50 text-primary">
+                          <Blocks className="size-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1 basis-40">
+                          <h2 className="truncate text-control font-semibold text-foreground">{creation.title}</h2>
+                          <p className="truncate text-caption text-muted-foreground">
+                            <span className="font-mono">{creation.appId}</span>
+                            {creation.installedVersion && ` · v${creation.installedVersion}`}
+                            {' · '}
+                            <time dateTime={creation.updatedAt}>{formatRelativeTime(creation.updatedAt)}</time>
+                          </p>
+                        </div>
+                        <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`${action}：${creation.title}`}
+                          onClick={() => onSelect(creation.id)}
+                        >
+                          {action}
+                        </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconButton
@@ -303,7 +471,6 @@ export function CreationsList({
                               variant="ghost"
                               size="sm"
                               aria-label={`更多操作：${creation.title}`}
-                              className="shrink-0 text-muted-foreground"
                             >
                               <MoreHorizontal className="size-4" aria-hidden="true" />
                             </IconButton>
@@ -332,147 +499,14 @@ export function CreationsList({
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusPill tone={status.tone}>{status.label}</StatusPill>
-                        {creation.installedVersion && (
-                          <span className="font-mono text-caption text-muted-foreground">
-                            线上 v{creation.installedVersion}
-                          </span>
-                        )}
-                        {!creation.installedVersion && creation.latestVersion && (
-                          <span className="font-mono text-caption text-muted-foreground">
-                            v{creation.latestVersion.version}
-                          </span>
-                        )}
-                        <span className="text-caption text-muted-foreground">
-                          · {creation.versionCount} 个版本
-                        </span>
-                      </div>
-
-                      {activeJob && (
-                        <div className="space-y-1.5 rounded-xl border border-border/70 bg-surface-secondary/50 p-2.5">
-                          <div className="flex items-center justify-between gap-2 text-caption">
-                            <span className="truncate text-muted-foreground">
-                              {jobStageLabel(activeJob.progress?.stage ?? activeJob.stage)} ·{' '}
-                              {activeJob.progress?.message ?? '执行中…'}
-                            </span>
-                            <span className="shrink-0 tabular-nums font-medium text-primary">
-                              {activeJob.progress?.percent ?? 5}%
-                            </span>
-                          </div>
-                          <Progress
-                            value={activeJob.progress?.percent ?? 5}
-                            aria-label={`${creation.title} 生成进度`}
-                            className="h-1.5"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3">
-                      <time dateTime={creation.updatedAt} className="text-caption text-muted-foreground">
-                        更新于 {formatRelativeTime(creation.updatedAt)}
-                      </time>
-                      <Button
-                        type="button"
-                        variant={hasUninstalledVersion(creation) ? 'default' : 'outline'}
-                        size="sm"
-                        aria-label={`${actionLabel}：${creation.title}`}
-                        onClick={() => onSelect(creation.id)}
-                      >
-                        {actionLabel}
-                        <ArrowRight className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {rows.length > 0 && layoutMode === 'list' && (
-        <Card className="overflow-hidden border-border shadow-soft">
-          <ul className="divide-y divide-border" aria-label="应用列表">
-            {rows.map((creation) => {
-              const status = creationDisplayStatus(creation);
-              const activeJob = isActiveJobStatus(creation.activeJob?.status) ? creation.activeJob : null;
-              const canDelete = !activeJob && !(creation.state === 'active' && Boolean(creation.installedVersion));
-              const action = activeJob
-                ? '查看进度'
-                : hasUninstalledVersion(creation)
-                  ? '试用与安装'
-                  : '打开详情';
-              return (
-                <li
-                  key={creation.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 transition-colors hover:bg-surface-secondary/45"
-                >
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accent/50 text-primary">
-                    <Blocks className="size-4" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1 basis-40">
-                    <h2 className="truncate text-control font-semibold text-foreground">{creation.title}</h2>
-                    <p className="truncate text-caption text-muted-foreground">
-                      <span className="font-mono">{creation.appId}</span>
-                      {creation.installedVersion && ` · v${creation.installedVersion}`}
-                      {' · '}
-                      <time dateTime={creation.updatedAt}>{formatRelativeTime(creation.updatedAt)}</time>
-                    </p>
-                  </div>
-                  <StatusPill tone={status.tone}>{status.label}</StatusPill>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={`${action}：${creation.title}`}
-                    onClick={() => onSelect(creation.id)}
-                  >
-                    {action}
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`更多操作：${creation.title}`}
-                      >
-                        <MoreHorizontal className="size-4" aria-hidden="true" />
-                      </IconButton>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          setRenameTarget(creation);
-                          setRenameDraft(creation.title);
-                          setRenameError(null);
-                        }}
-                      >
-                        <Pencil className="size-3.5" aria-hidden="true" />
-                        重命名
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        disabled={!canDelete}
-                        className="text-destructive focus:text-destructive"
-                        onSelect={() => {
-                          if (canDelete) setDeleteTarget(creation);
-                        }}
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                        {canDelete ? '删除记录' : '已安装或运行中不可删除'}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
+                      </m.li>
+                    );
+                  })}
+                </AnimatePresence>
+              </ul>
+            </Card>
+          )}
+        </StageTransition>
       )}
 
       {hasMore && onLoadMore && (

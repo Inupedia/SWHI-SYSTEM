@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Slot, Slottable } from '@radix-ui/react-slot';
-import { ChevronLeft, Menu } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Menu } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { cn } from '../lib/cn';
 import { motionTransitions } from '../lib/motion';
@@ -247,22 +247,138 @@ export function AppShellCollapsibleSection({
   );
 }
 
+export interface AppShellBrandProps {
+  /** Application title shown in the sidebar brand header. */
+  title: string;
+  /** Concise subtitle shown directly under title. */
+  subtitle?: string;
+  /** Square icon rendered inside the macOS 26 primary brand tile (size-9 rounded-lg). */
+  icon: React.ReactNode;
+  /** Sidebar collapsed state; keeps icon locked on the x = 32px axis (0px jump). */
+  collapsed?: boolean;
+  /** Render as a custom interactive element (e.g. React Router Link) via Radix Slot. */
+  asChild?: boolean;
+  onClick?: React.MouseEventHandler<HTMLElement>;
+  className?: string;
+  children?: React.ReactNode;
+}
+
+/**
+ * Canonical macOS 26 sidebar brand header locked to the x = 32px icon axis
+ * (14px pl-3.5 + 18px half-icon = 32px) so sidebar expand/collapse has 0px horizontal jump.
+ */
+export function AppShellBrand({
+  title,
+  subtitle,
+  icon,
+  collapsed = false,
+  asChild = false,
+  onClick,
+  className,
+  children,
+}: AppShellBrandProps) {
+  const content = (
+    <>
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
+        {icon}
+      </span>
+      <span
+        data-slot="app-shell-brand-text"
+        data-motion-opacity-confirm=""
+        aria-hidden={collapsed || undefined}
+        className={cn(
+          'min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+          collapsed
+            ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+            : 'max-w-[176px] flex-1 translate-x-0 opacity-100 delay-[90ms]'
+        )}
+      >
+        <span className="block min-w-0 pl-3">
+          <strong className="block truncate text-body font-semibold leading-tight text-foreground">
+            {title}
+          </strong>
+          {subtitle && (
+            <small className="block truncate text-supporting leading-tight text-muted-foreground">
+              {subtitle}
+            </small>
+          )}
+        </span>
+      </span>
+    </>
+  );
+
+  const cls = cn(
+    'flex h-14 w-full shrink-0 items-center overflow-hidden border-b border-sidebar-border pl-3.5 pr-3 text-left transition-colors',
+    (onClick || asChild) && 'hover:bg-muted/60',
+    className
+  );
+
+  if (asChild) {
+    return (
+      <Slot
+        data-slot="app-shell-brand"
+        onClick={onClick}
+        className={cn(
+          cls,
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+        )}
+      >
+        {content}
+        <Slottable>{children}</Slottable>
+      </Slot>
+    );
+  }
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        data-slot="app-shell-brand"
+        onClick={onClick}
+        className={cn(
+          cls,
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+        )}
+        aria-label={title}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div data-slot="app-shell-brand" className={cls}>
+      {content}
+    </div>
+  );
+}
+
 export interface AppShellNavGroupProps {
   label: string;
   collapsed?: boolean;
   first?: boolean;
+  /** When true, expanded mode renders a clickable group disclosure while collapsed mode keeps all items visible on the icon rail with zero DOM swap. */
+  collapsible?: boolean;
+  /** Controlled expanded state for `collapsible` groups (default: true). */
+  open?: boolean;
+  /** Toggle callback for `collapsible` groups. */
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   children: React.ReactNode;
 }
 
 /**
- * Canonical macOS 26 sidebar navigation group with fixed 24px header slot (0px vertical jump)
- * and smooth cross-fade between the group title and centered hairline divider when collapsed.
+ * Canonical macOS 26 sidebar navigation group with fixed header slot (0px vertical jump)
+ * and smooth cross-fade between the group title (or collapsible trigger) and centered
+ * hairline divider when collapsed.
  */
 export function AppShellNavGroup({
   label,
   collapsed = false,
   first = false,
+  collapsible = false,
+  open = true,
+  onOpenChange,
   className,
   children,
 }: AppShellNavGroupProps) {
@@ -274,20 +390,50 @@ export function AppShellNavGroup({
       data-collapsed={collapsed ? 'true' : undefined}
       className={cn(!first && 'mt-3', className)}
     >
-      <div className="relative mb-1 flex h-6 items-center">
-        <span
-          data-slot="app-shell-nav-group-label"
-          data-motion-opacity-confirm=""
-          aria-hidden={collapsed || undefined}
-          className={cn(
-            'block w-full truncate px-3 text-supporting font-medium text-muted-foreground transition-[opacity,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
-            collapsed
-              ? 'pointer-events-none -translate-x-1 opacity-0 delay-0'
-              : 'translate-x-0 opacity-100 delay-[90ms]'
-          )}
-        >
-          {label}
-        </span>
+      <div className={cn('relative mb-1 flex items-center', collapsible ? 'h-8' : 'h-6')}>
+        {collapsible ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            data-slot="app-shell-nav-group-trigger"
+            data-motion-opacity-confirm=""
+            aria-expanded={open}
+            aria-hidden={collapsed || undefined}
+            tabIndex={collapsed ? -1 : undefined}
+            onClick={() => onOpenChange?.(!open)}
+            className={cn(
+              'w-full justify-between gap-2 rounded-lg px-3 text-left text-supporting font-medium text-muted-foreground transition-[opacity,transform,background-color,color] duration-(--motion-collapse-label) ease-(--motion-ease-label) hover:bg-muted hover:text-foreground',
+              collapsed
+                ? 'pointer-events-none -translate-x-1 opacity-0 delay-0'
+                : 'translate-x-0 opacity-100 delay-[90ms]'
+            )}
+          >
+            <span className="truncate">{label}</span>
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              className={cn(
+                'shrink-0 text-muted-foreground transition-transform duration-(--motion-feedback) ease-out-soft',
+                open ? 'rotate-0' : '-rotate-90'
+              )}
+            />
+          </Button>
+        ) : (
+          <span
+            data-slot="app-shell-nav-group-label"
+            data-motion-opacity-confirm=""
+            aria-hidden={collapsed || undefined}
+            className={cn(
+              'block w-full truncate px-3 text-supporting font-medium text-muted-foreground transition-[opacity,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+              collapsed
+                ? 'pointer-events-none -translate-x-1 opacity-0 delay-0'
+                : 'translate-x-0 opacity-100 delay-[90ms]'
+            )}
+          >
+            {label}
+          </span>
+        )}
         {!first ? (
           <div
             role={collapsed ? 'separator' : undefined}
@@ -302,7 +448,13 @@ export function AppShellNavGroup({
           />
         ) : null}
       </div>
-      <div className="space-y-0.5">{children}</div>
+      {collapsible ? (
+        <AppShellCollapsibleSection collapsed={!collapsed && !open}>
+          <div className="space-y-0.5">{children}</div>
+        </AppShellCollapsibleSection>
+      ) : (
+        <div className="space-y-0.5">{children}</div>
+      )}
     </div>
   );
 }
@@ -570,56 +722,15 @@ export function AppShell({
     onCollapsedChange?.(next);
   };
 
-  const renderBrand = (isCollapsed: boolean, onClick?: () => void) => {
-    const content = (
-      <>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
-          {appIcon}
-        </span>
-        <span
-          data-slot="app-shell-brand-text"
-          data-motion-opacity-confirm=""
-          aria-hidden={isCollapsed || undefined}
-          className={cn(
-            'min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
-            isCollapsed
-              ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
-              : 'max-w-[176px] flex-1 translate-x-0 opacity-100 delay-[90ms]'
-          )}
-        >
-          <span className="block min-w-0 pl-3">
-            <strong className="block truncate text-body font-semibold leading-tight text-foreground">
-              {appTitle}
-            </strong>
-            {appSubtitle && (
-              <small className="block truncate text-supporting leading-tight text-muted-foreground">
-                {appSubtitle}
-              </small>
-            )}
-          </span>
-        </span>
-      </>
-    );
-
-    const cls = cn(
-      'flex h-14 w-full shrink-0 items-center overflow-hidden border-b border-sidebar-border pl-3.5 pr-3 text-left transition-colors',
-      onClick && 'hover:bg-muted/60'
-    );
-
-    if (onClick) {
-      return (
-        <button
-          type="button"
-          onClick={onClick}
-          className={cn(cls, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset')}
-          aria-label={appTitle}
-        >
-          {content}
-        </button>
-      );
-    }
-    return <div className={cls}>{content}</div>;
-  };
+  const renderBrand = (isCollapsed: boolean, onClick?: () => void) => (
+    <AppShellBrand
+      title={appTitle}
+      subtitle={appSubtitle}
+      icon={appIcon}
+      collapsed={isCollapsed}
+      onClick={onClick}
+    />
+  );
 
   const footer = (isCollapsed: boolean) =>
     renderFooter ? renderFooter(isCollapsed) : <AppShellIdentityFooter user={user} collapsed={isCollapsed} />;

@@ -40,12 +40,14 @@ export {
 } from './provider';
 export {
   AppShell,
+  AppShellBrand,
   AppShellCollapsibleSection,
   AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
   AuthStatusBadge,
   type AppShellAuthBadge,
+  type AppShellBrandProps,
   type AppShellCollapsibleSectionProps,
   type AppShellNavGroupProps,
   type AppShellNavItemProps,
@@ -263,7 +265,7 @@ export {
   PaginationEllipsis,
 } from './ui/pagination';
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from './ui/popover';
-export { Progress } from './ui/progress';
+export { Progress, type ProgressProps } from './ui/progress';
 export { RecordDrawer } from './ui/record-drawer';
 export { ScrollArea, ScrollBar } from './ui/scroll-area';
 export {

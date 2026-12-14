@@ -4,6 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileNode } from '@swhi/system-contracts';
+import { SystemUIProvider } from '@swhi/system-ui';
+import { QuickLookModal } from '../components/QuickLookModal';
 import { FilesLoadingSkeleton } from '../features/browser/FilesLoadingSkeleton';
 import { focusBrowserNodeElement, NodesBrowser } from '../features/browser/NodesBrowser';
 import { FileInspector } from '../features/inspector/FileInspector';
@@ -373,21 +375,67 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(gridHtml.match(/rounded-xl border border-border bg-card p-3/g)?.length).toBe(8);
   });
 
-  it('renders FileInspector with ScrollArea instead of bare overflow-y-auto', () => {
+  it('renders FileInspector with ScrollArea and AnimatedDisclosure (zero raw details)', () => {
     const html = renderToStaticMarkup(
-      <FileInspector
-        node={makeNode()}
-        location="我的文件"
-        onPreview={vi.fn()}
-        onVersionUpload={vi.fn()}
-        onVersionDownload={vi.fn()}
-        onChange={vi.fn().mockResolvedValue(undefined)}
-      />
+      <SystemUIProvider>
+        <FileInspector
+          node={makeNode()}
+          location="我的文件"
+          onPreview={vi.fn()}
+          onVersionUpload={vi.fn()}
+          onVersionDownload={vi.fn()}
+          onChange={vi.fn().mockResolvedValue(undefined)}
+        />
+      </SystemUIProvider>
     );
     expect(html).toContain('<aside');
     expect(html).toContain('aria-label="文件属性"');
     expect(html).toContain('data-scroll-area=""');
+    expect(html).toContain('data-slot="animated-disclosure"');
+    expect(html).toContain('高级属性');
+    expect(html).not.toContain('<details');
     expect(html).not.toContain('overflow-y-auto');
+  });
+
+  it('renders QuickLookModal via SDK PreviewModal and keeps App.tsx free of raw details or fixed inset-0 shells', () => {
+    const modalHtml = renderToStaticMarkup(
+      <SystemUIProvider>
+        <QuickLookModal
+          target={{
+            id: 'file-1',
+            name: 'plan.txt',
+            mimeType: 'text/plain',
+            extension: 'txt',
+            sizeBytes: 128,
+            contentUrl: '/api/files/file-1/content',
+            sourceLabel: '我的文件',
+            allowDownload: true,
+            readOnly: false,
+          }}
+          onClose={vi.fn()}
+          onDownload={vi.fn()}
+          onOpenViewer={vi.fn()}
+        />
+      </SystemUIProvider>
+    );
+    expect(modalHtml).toContain('data-slot="preview-modal"');
+    expect(modalHtml).toContain('data-testid="quicklook-modal"');
+    expect(modalHtml).toContain('快速预览 plan.txt');
+
+    const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    const quickLookSource = fs.readFileSync(path.resolve(import.meta.dirname, '../components/QuickLookModal.tsx'), 'utf8');
+    const inspectorSource = fs.readFileSync(path.resolve(import.meta.dirname, '../features/inspector/FileInspector.tsx'), 'utf8');
+    expect(appSource).toContain('<SideInspectorPanel');
+    expect(appSource).toContain('<FloatingActionBar');
+    expect(appSource).toContain('<DropOverlay');
+    expect(appSource).toContain('<StageTransition');
+    expect(appSource).toContain('<PreviewModal');
+    expect(quickLookSource).toContain('<PreviewModal');
+    expect(inspectorSource).toContain('<AnimatedDisclosure');
+    for (const source of [appSource, quickLookSource, inspectorSource]) {
+      expect(source).not.toContain('<details');
+      expect(source).not.toContain('fixed inset-0');
+    }
   });
 
   it('keeps App.tsx on the SDK page skeleton, attached PageToolbar, SplitButton, overflow menu, skeleton loading, and clean copy', () => {

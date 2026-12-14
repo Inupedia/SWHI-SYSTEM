@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
   AppPage,
   AppShell,
+  AppShellCollapsibleSection,
   AppShellNavGroup,
   AppShellNavItem,
   Badge,
@@ -29,6 +30,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  StageTransition,
 } from '@swhi/system-ui';
 import {
   ArrowRight,
@@ -445,21 +447,24 @@ export function App() {
               testId="factory-nav-apps"
             />
           </AppShellNavGroup>
-          {!collapsed && recentCreations.length > 0 && (
-            <AppShellNavGroup label="最近项目">
-              {recentCreations.map((creation) => (
-                <AppShellNavItem
-                  key={creation.id}
-                  icon={<Package size={16} aria-hidden="true" />}
-                  label={creation.title}
-                  active={selectedId === creation.id}
-                  onClick={() => {
-                    selectCreation(creation.id);
-                    closeMobile?.();
-                  }}
-                />
-              ))}
-            </AppShellNavGroup>
+          {recentCreations.length > 0 && (
+            <AppShellCollapsibleSection collapsed={collapsed}>
+              <AppShellNavGroup label="最近项目" collapsed={collapsed}>
+                {recentCreations.map((creation) => (
+                  <AppShellNavItem
+                    key={creation.id}
+                    icon={<Package size={16} aria-hidden="true" />}
+                    label={creation.title}
+                    active={!collapsed && selectedId === creation.id}
+                    collapsed={collapsed}
+                    onClick={() => {
+                      selectCreation(creation.id);
+                      closeMobile?.();
+                    }}
+                  />
+                ))}
+              </AppShellNavGroup>
+            </AppShellCollapsibleSection>
           )}
         </>
       )}
@@ -572,8 +577,9 @@ export function App() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <div ref={stageContentRef} key={activeRouteKey} className="min-w-0">
-        {selectedId ? (
+      <div ref={stageContentRef} className="min-w-0">
+        <StageTransition transitionKey={activeRouteKey} className="min-w-0">
+          {selectedId ? (
           !selectedCreation && (detail.loading || !detail.error) ? (
             <CreationDetailSkeleton />
           ) : selectedCreation ? (
@@ -781,6 +787,7 @@ export function App() {
             />
           </AppPage>
         )}
+        </StageTransition>
       </div>
     </AppShell>
   );

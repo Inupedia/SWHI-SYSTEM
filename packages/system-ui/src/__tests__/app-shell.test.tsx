@@ -7,12 +7,15 @@ import { LazyMotion, domMax } from 'motion/react';
 import {
   AppLayout,
   AppShell,
+  AppShellBrand,
   AppShellCollapsibleSection,
   AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
   Inspector,
   Navigator,
+  Progress,
+  StageTransition,
   StudioLayout,
   TooltipProvider,
 } from '../index';
@@ -363,6 +366,58 @@ describe('AppShellNavItem and AppShellNavGroup contracts', () => {
     expect(collapsed).toContain('opacity-0');
     expect(collapsed).toContain('aria-hidden="true"');
     expect(collapsed).toContain('inert=""');
+  });
+
+  it('renders AppShellBrand with asChild link composition locked to the 32px icon axis and collapsible AppShellNavGroup without DOM swap', () => {
+    const brandHtml = renderWithProviders(
+      <AppShellBrand
+        asChild
+        title="生产项目管理"
+        subtitle="工程勘测与设计"
+        icon={<span>L</span>}
+        collapsed
+      >
+        <a href="/workbench" aria-label="生产项目管理，返回工作台" />
+      </AppShellBrand>
+    );
+    expect(brandHtml).toContain('<a ');
+    expect(brandHtml).toContain('data-slot="app-shell-brand"');
+    expect(brandHtml).toContain('pl-3.5');
+    expect(brandHtml).toContain('data-slot="app-shell-brand-text"');
+    expect(brandHtml).toContain('aria-hidden="true"');
+
+    const groupClosedExpanded = renderWithProviders(
+      <AppShellNavGroup label="策划与组织" collapsible open={false} collapsed={false}>
+        <AppShellNavItem icon={<span>O</span>} label="项目概况" />
+      </AppShellNavGroup>
+    );
+    expect(groupClosedExpanded).toContain('data-slot="app-shell-nav-group-trigger"');
+    expect(groupClosedExpanded).toContain('aria-expanded="false"');
+    expect(groupClosedExpanded).toContain('data-state="collapsed"');
+
+    const groupInIconRail = renderWithProviders(
+      <AppShellNavGroup label="策划与组织" collapsible open={false} collapsed>
+        <AppShellNavItem icon={<span>O</span>} label="项目概况" collapsed />
+      </AppShellNavGroup>
+    );
+    expect(groupInIconRail).toContain('data-slot="app-shell-nav-separator"');
+    expect(groupInIconRail).toContain('data-state="expanded"');
+    expect(groupInIconRail).toContain('data-slot="app-shell-nav-item"');
+
+    const progressHtml = renderWithProviders(
+      <Progress value={100} aria-label="完成 100%" indicatorClassName="bg-success" />
+    );
+    expect(progressHtml).toContain('data-slot="progress"');
+    expect(progressHtml).toContain('bg-success');
+
+    const stageHtml = renderWithProviders(
+      <StageTransition transitionKey="v1" role="region" aria-label="页面工作区">
+        <div>stage</div>
+      </StageTransition>
+    );
+    expect(stageHtml).toContain('data-slot="stage-transition"');
+    expect(stageHtml).toContain('role="region"');
+    expect(stageHtml).toContain('aria-label="页面工作区"');
   });
 });
 

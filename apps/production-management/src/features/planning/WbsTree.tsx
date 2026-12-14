@@ -1,5 +1,4 @@
 import * as m from '@swhi/system-ui/motion/m'
-import { useReducedMotion } from '@swhi/system-ui/motion'
 import {
   Button,
   Checkbox,
@@ -10,13 +9,15 @@ import {
   DropdownMenuTrigger,
   IconButton,
   Input,
+  Progress,
   ScrollArea,
   ToneBadge,
   cn,
   motionTransitions,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui'
 import { Empty, onTableViewportKeyDown } from '@swhi/system-ui/patterns'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight,
   Copy,
@@ -131,7 +132,7 @@ function TreeNodeAction({
   )
 }
 
-function TreeView({
+export function WbsTree({
   nodes,
   selectedId,
   onSelect,
@@ -237,6 +238,13 @@ function TreeView({
     () => nodes.map((node) => `${node.id}:${node.parentId}:${node.order}`).sort().join('|'),
     [nodes],
   )
+  const lastStructureKeyRef = useRef(structureKey)
+  useLayoutEffect(() => {
+    if (lastStructureKeyRef.current === structureKey) return
+    lastStructureKeyRef.current = structureKey
+    tree.rebuildTree()
+  }, [structureKey, tree])
+
   const query = search.trim().toLowerCase()
   const matchIds = useMemo(() => new Set(nodes.filter((node) =>
     !query || `${node.name} ${node.scope} ${node.outputRequirement}`.toLowerCase().includes(query),
@@ -253,8 +261,13 @@ function TreeView({
     setRenamingId('')
   }
 
-  const rows = tree.getItems()
-  const reduceMotion = useReducedMotion()
+  const rows = useMemo(() => {
+    void structureKey
+    void effectiveExpanded
+    tree.scheduleRebuildTree()
+    return tree.getItems()
+  }, [effectiveExpanded, structureKey, tree])
+  const reduceMotion = useEffectiveReduceMotion()
   const draggedItems = tree.getState().dnd?.draggedItems
   const arrangeRows = !reduceMotion && rows.length <= 48
   const layoutKey = `${structureKey}:${rows.length}`
@@ -467,17 +480,13 @@ function TreeView({
                       </div>
                     </div>
 
-                    <div
-                      className="hidden w-20 shrink-0 items-center gap-1.5 sm:flex"
-                      role="progressbar"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={progress}
-                      aria-label={children ? `汇总完成 ${progress}%` : `完成 ${progress}%`}
-                    >
-                      <span className="h-1 flex-1 overflow-hidden rounded-full bg-info-soft">
-                        <span className={cn('block h-full rounded-full', progress >= 100 ? 'bg-success' : 'bg-info')} style={{ width: `${progress}%` }} />
-                      </span>
+                    <div className="hidden w-20 shrink-0 items-center gap-1.5 sm:flex">
+                      <Progress
+                        value={progress}
+                        aria-label={children ? `汇总完成 ${progress}%` : `完成 ${progress}%`}
+                        className="h-1 flex-1 bg-info-soft"
+                        indicatorClassName={progress >= 100 ? 'bg-success' : 'bg-info'}
+                      />
                       <span className="w-7 text-right text-supporting tabular text-muted-foreground">{progress}%</span>
                     </div>
 
@@ -502,13 +511,4 @@ function TreeView({
       )}
     </div>
   )
-}
-
-/** Remounts on structural edits so Headless Tree rebuilds from the new data. */
-export function WbsTree(props: Props) {
-  const structureKey = useMemo(
-    () => props.nodes.map((node) => `${node.id}:${node.parentId}:${node.order}`).sort().join('|'),
-    [props.nodes],
-  )
-  return <TreeView key={structureKey} {...props} />
 }

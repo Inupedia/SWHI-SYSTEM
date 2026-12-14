@@ -462,5 +462,24 @@ describe('Stage 4: decomposed ModelSettings logic and views', () => {
     expect(html).not.toContain('data-slot="glass-search-field"');
     expect(html).toContain('aria-label="筛选我的应用"');
     expect(html).toContain('aria-label="切换应用视图"');
+    expect(html).toContain('data-slot="stage-transition"');
+    expect(html).toContain('app-lift');
+
+    const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    const listSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/creations/CreationsList.tsx'),
+      'utf8'
+    );
+    const timelineSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/conversation/JobTimeline.tsx'),
+      'utf8'
+    );
+    expect(appSource).toContain('<AppShellCollapsibleSection');
+    expect(appSource).toContain('<StageTransition');
+    expect(listSource).toContain('AnimatePresence mode="popLayout"');
+    expect(listSource).toContain('motionTransitions.reflow');
+    expect(listSource).toContain('useEffectiveReduceMotion');
+    expect(timelineSource).toContain('useEffectiveReduceMotion');
+    expect(timelineSource).toContain('<Progress');
   });
 });

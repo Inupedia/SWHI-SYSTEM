@@ -20,6 +20,7 @@ import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
 import { TAG_COLORS } from '../inspector/FileInspector';
 import { FileGlyph } from './FileGlyph';
+import type { FileDropHandlers } from './useFileDrag';
 
 export interface NodesBrowserProps {
   mode: 'grid' | 'list';
@@ -35,7 +36,7 @@ export interface NodesBrowserProps {
   onContextSelect: (node: FileNode) => void;
   onDragStart: (node: FileNode, event: DragEvent) => void;
   onDragEnd: () => void;
-  dropHandlers: (node: FileNode) => { onDragOver: (event: DragEvent) => void; onDrop: (event: DragEvent) => void };
+  dropHandlers: (node: FileNode) => FileDropHandlers;
   renderMenu: (node: FileNode) => ReactNode;
   thumbnail?: (node: FileNode) => string | undefined;
   onPreview: (node: FileNode) => void;
@@ -200,7 +201,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         role="option"
                         data-testid={`file-item-${node.name}`}
                         className={cn(
-                          'app-lift flex min-w-0 cursor-pointer select-none flex-col items-center rounded-xl border p-3 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          'app-lift flex min-w-0 cursor-pointer select-none flex-col items-center rounded-xl border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
                           selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:bg-surface-secondary/50'
                         )}
                       >
@@ -265,7 +266,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                       ref={virtualizer.measureElement}
                       data-testid={`file-row-${node.name}`}
                       data-state={selected.includes(node.id) ? 'selected' : undefined}
-                      className="h-11 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      className="h-11 cursor-pointer select-none transition-[background-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[drop-target=true]:bg-accent/75 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary/45"
                     >
                       <TableCell className="max-w-0 truncate font-medium">
                         <div className="flex items-center gap-2">

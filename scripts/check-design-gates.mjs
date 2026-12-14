@@ -270,7 +270,8 @@ if (menuBar.includes('>AI<')) failures.push('menubar AI entry must not present i
 requireIncludes('apps/system/src/desktop/useShellPanelFocus.ts', ['export function useShellPanelFocus']);
 requireIncludes('packages/system-ui/src/lib/focus-trap.ts', ['export function containTabKey']);
 requireIncludes('apps/system/src/desktop/useModalFocusTrap.ts', ['export function useModalFocusTrap', 'containTabKey']);
-requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['containTabKey']);
+requireIncludes('packages/system-ui/src/primitives/PreviewModal.tsx', ['containTabKey']);
+requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['<PreviewModal']);
 requireIncludes('apps/system/src/launchpad/LaunchpadOverlay.tsx', ['useModalFocusTrap', 'id="launchpad-overlay"']);
 requireIncludes('apps/system/src/spotlight/SpotlightOverlay.tsx', ['useModalFocusTrap']);
 requireIncludes('apps/system/src/login/LockScreenOverlay.tsx', ['useModalFocusTrap', 'id="lock-screen"']);
@@ -291,8 +292,12 @@ requireIncludes('apps/system/src/spotlight/providers.ts', ['export function regi
 requireIncludes('apps/files/src/App.tsx', [
   'aria-label="页面操作"',
   'aria-label="浏览工具"',
-  'aria-label="选中项操作"',
-  'aria-label="选中项操作" className="flex min-h-12 shrink-0 flex-wrap',
+  '<FloatingActionBar',
+  'ariaLabel="选中项操作"',
+  'min-h-12 shrink-0',
+  '<SideInspectorPanel',
+  '<DropOverlay',
+  '<StageTransition',
 ]);
 requireIncludes('apps/files/src/components/QuickLookModal.tsx', ['min-h-14 shrink-0 flex-wrap']);
 requireIncludes('docs/design/design-system.md', ['ProjectStatus', 'FilterPanel', 'DataTable']);
@@ -561,6 +566,14 @@ for (const appRoot of allUnifiedAppRoots) {
               failures.push(`${rel}:${tag.line} uses raw <button>; use Button/IconButton from @swhi/system-ui or mark data-ui-surface="custom-trigger"`);
             }
           }
+        }
+
+        // 1b. Ban raw <details> and hand-rolled fixed inset-0 modal shells in business apps.
+        if (tag.name === 'details') {
+          failures.push(`${rel}:${tag.line} uses raw <details>; use AnimatedDisclosure or Collapsible from @swhi/system-ui`);
+        }
+        if (/\bfixed\s+inset-0\b/.test(tag.attrs)) {
+          failures.push(`${rel}:${tag.line} uses hand-rolled fixed inset-0 overlay; use PreviewModal, Dialog, or DropOverlay from @swhi/system-ui`);
         }
 
         // 2. Ban manual height overrides on @swhi/system-ui controls.

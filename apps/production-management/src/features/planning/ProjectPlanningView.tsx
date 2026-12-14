@@ -20,6 +20,7 @@ import {
   AppPage,
   Button,
   ControlSizeProvider,
+  FloatingActionBar,
   IconButton,
   PageHeader,
   PageToolbar,
@@ -164,6 +165,7 @@ export function ProjectPlanning() {
     planId: '',
     ids: new Set(),
   })
+  const [cachedCheckedCount, setCachedCheckedCount] = useState(0)
 
   const project = production.projects.find((item) => item.id === projectId && item.accessible)
   const stage = production.stages.find((item) => item.id === stageId && item.projectId === projectId)
@@ -263,6 +265,9 @@ export function ProjectPlanning() {
   const setExpandedIds = (next: Set<string>) =>
     setExpandedState({ planId: activePlanId, searchKey: normalizedSearch, ids: next, initialized: true })
   const checkedNodeIds = checkedState.planId === activePlanId ? checkedState.ids : new Set<string>()
+  if (checkedNodeIds.size > 0 && checkedNodeIds.size !== cachedCheckedCount) {
+    setCachedCheckedCount(checkedNodeIds.size)
+  }
   const setCheckedNodeIds = (next: Set<string> | ((current: Set<string>) => Set<string>)) =>
     setCheckedState((current) => {
       const base = current.planId === activePlanId ? current.ids : new Set<string>()
@@ -574,8 +579,15 @@ export function ProjectPlanning() {
     runAction(() => saveDraft(latestPlan.id, { ...meta, nodes: draftNodes }, actorId, latestPlan.revision), '草稿已保存。')
 
   const editableBanner = () => (
-    <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-accent/55 px-2.5 py-1.5 text-control text-accent-foreground">
-      <span className="tabular">已选 {checkedNodeIds.size} 项</span>
+    <FloatingActionBar
+      open={isEditable && checkedNodeIds.size > 0}
+      variant="docked"
+      controlSize="xs"
+      ariaLabel="WBS 批量操作"
+      testId="planning-selection-bar"
+      className="mb-2 shrink-0 rounded-lg border border-primary/20 bg-accent/55 px-2.5 py-1.5 text-accent-foreground shadow-none"
+    >
+      <span className="tabular">已选 {checkedNodeIds.size > 0 ? checkedNodeIds.size : cachedCheckedCount} 项</span>
       <div className="flex items-center gap-1">
         <Button type="button" variant="ghost" size="xs" className="gap-1 px-2" onClick={copyCheckedNodes}>
           <Copy size={12} aria-hidden="true" />
@@ -601,7 +613,7 @@ export function ProjectPlanning() {
           清除
         </Button>
       </div>
-    </div>
+    </FloatingActionBar>
   )
 
   const handleCreate = () =>
@@ -891,7 +903,7 @@ export function ProjectPlanning() {
                     viewportProps={{ className: 'xl:overflow-y-hidden!' }}
                   >
                     <div className="flex h-full min-h-[420px] min-w-0 flex-col xl:min-h-0">
-                      {isEditable && checkedNodeIds.size > 0 && editableBanner()}
+                      {editableBanner()}
                       <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden">
                         <WbsTree
                           key={latestPlan?.id ?? 'no-plan'}

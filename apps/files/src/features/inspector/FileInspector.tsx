@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
-import { Button, IconButton, Input, ScrollArea, SelectControl, Skeleton, ToneBadge } from '@swhi/system-ui';
+import {
+  AnimatedDisclosure,
+  Button,
+  IconButton,
+  Input,
+  ScrollArea,
+  SelectControl,
+  Skeleton,
+  ToneBadge,
+} from '@swhi/system-ui';
 import { Download, Eye, Upload, X } from '@swhi/system-ui/icons';
 import { fetchFileVersions, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
 import { formatBytes } from '../../file-handlers';
@@ -16,7 +25,7 @@ export const TAG_COLORS: Record<FileTag['color'], { label: string; swatch: strin
   purple: { label: '紫色', swatch: 'var(--chart-3)' },
 };
 
-export function FileInspector({ node, location, onPreview, onVersionUpload, onVersionDownload, onChange, onClose }: {
+export function FileInspector({ node, location, onPreview, onVersionUpload, onVersionDownload, onChange, onClose, embedded = false }: {
   node: FileNode;
   location: string;
   onPreview: () => void;
@@ -24,6 +33,7 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
   onVersionDownload: (version: number) => void;
   onChange: () => Promise<void>;
   onClose?: () => void;
+  embedded?: boolean;
 }) {
   const canVersion = node.capabilities.includes('version');
   const canTag = node.capabilities.includes('tag');
@@ -77,9 +87,13 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
 
   return (
     <ScrollArea
-      as="aside"
-      aria-label="文件属性"
-      className="max-h-80 w-full shrink-0 border-t border-border bg-card text-control lg:max-h-none lg:w-72 lg:border-s lg:border-t-0"
+      as={embedded ? 'div' : 'aside'}
+      aria-label={embedded ? undefined : '文件属性'}
+      className={
+        embedded
+          ? 'min-h-0 flex-1 text-control'
+          : 'max-h-80 w-full shrink-0 border-t border-border bg-card text-control lg:max-h-none lg:w-72 lg:border-s lg:border-t-0'
+      }
       contentClassName="p-4"
     >
       <div className="flex items-start justify-between gap-2">
@@ -188,8 +202,8 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
               event.target.value = '';
             }}
           />
-          {versionsOpen && (
-            versionsLoading ? (
+          <AnimatedDisclosure open={versionsOpen}>
+            {versionsLoading ? (
               <div role="status" aria-busy="true" aria-label="正在加载历史版本" className="space-y-2 py-1">
                 <span className="sr-only">正在加载历史版本</span>
                 <Skeleton className="h-3.5 w-32 rounded" />
@@ -225,19 +239,23 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
                   ))}
                 </ul>
               </ScrollArea>
-            )
-          )}
+            )}
+          </AnimatedDisclosure>
         </section>
       )}
       {message && <p className="py-2 text-control text-danger" role="alert">{message}</p>}
-      <details className="mt-4 border-t border-border pt-3">
-        <summary className="cursor-pointer text-caption text-muted-foreground">高级属性</summary>
-        <dl className="mt-2 space-y-2 text-caption">
+      <AnimatedDisclosure
+        summary="高级属性"
+        className="mt-4 border-t border-border pt-3"
+        summaryClassName="text-caption font-normal text-muted-foreground hover:text-foreground"
+        contentClassName="pt-2"
+      >
+        <dl className="space-y-2 text-caption">
           <div><dt>Resource ID</dt><dd className="break-all font-mono">{node.resourceRef.resourceId}</dd></div>
           {node.sha256 && <div><dt>SHA-256</dt><dd className="break-all font-mono">{node.sha256}</dd></div>}
           {node.etag && <div><dt>ETag</dt><dd className="break-all font-mono">{node.etag}</dd></div>}
         </dl>
-      </details>
+      </AnimatedDisclosure>
     </ScrollArea>
   );
 }

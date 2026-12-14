@@ -14,6 +14,9 @@ export interface StageTransitionProps {
   animateInitial?: boolean;
   /** Optional reduced-motion override; defaults to dual-source `useEffectiveReduceMotion()`. */
   reduceMotion?: boolean;
+  role?: React.AriaRole;
+  'aria-label'?: string;
+  testId?: string;
   className?: string;
   children: React.ReactNode;
 }
@@ -29,6 +32,9 @@ export function StageTransition({
   mode = 'sync',
   animateInitial = false,
   reduceMotion,
+  role,
+  'aria-label': ariaLabel,
+  testId,
   className,
   children,
 }: StageTransitionProps) {
@@ -38,7 +44,10 @@ export function StageTransition({
     <AnimatePresence mode={mode} initial={animateInitial}>
       <m.div
         key={transitionKey}
+        role={role}
+        aria-label={ariaLabel}
         data-slot="stage-transition"
+        data-testid={testId}
         initial={reduced ? { opacity: 0.94 } : { opacity: 0.88, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         exit={

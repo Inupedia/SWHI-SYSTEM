@@ -25,9 +25,11 @@ import { SystemUIProvider } from '@swhi/system-ui'
 import { DataGate, DomainGate } from '@/app/DataGate'
 import { resetDomainLoadTracker } from '@/app/domain-stores'
 import { Shell } from '@/app/Shell'
+import { WorkspaceTransition } from '@/app/WorkspaceTransition'
 import { Commercial, Outsourcing } from '@/features/CommercialOutsourcing'
 import { Materials } from '@/features/Materials'
 import { ProjectPlanning } from '@/features/Planning'
+import { WbsTree } from '@/features/planning/WbsTree'
 import { Progress } from '@/features/Progress'
 import { useSystemHostStatus } from '@/integration/host-status'
 import { createDatabase } from '@/mocks/database'
@@ -327,5 +329,86 @@ describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavI
     expect(typeof ProjectPlanning).toBe('function')
     expect(typeof Progress).toBe('function')
     expect(typeof Materials).toBe('function')
+  })
+
+  it('adopts unified SDK motion primitives in Shell, WorkspaceTransition, and WbsTree', () => {
+    const db = createDatabase()
+    const project = db.projects.find((item) => item.accessible)!
+    const stageId = project.currentStageId
+
+    const html = renderRoute(
+      `/projects/${project.id}/stages/${stageId}/overview`,
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="projects/:projectId/stages/:stageId/overview" element={<div>项目概况</div>} />
+        </Route>
+      </Routes>,
+    )
+    expect(html).toContain('data-slot="app-shell-brand"')
+    expect(html).toContain('pl-3.5')
+    expect(html).toContain('data-slot="app-shell-collapsible-section"')
+    expect(html).toContain('data-slot="app-shell-nav-group-trigger"')
+    expect(html).toContain('data-slot="stage-transition"')
+    expect(html).toContain('aria-label="页面工作区"')
+
+    const transitionHtml = renderRoute(
+      '/workbench',
+      <WorkspaceTransition>
+        <div data-testid="transition-body">工作区</div>
+      </WorkspaceTransition>,
+    )
+    expect(transitionHtml).toContain('data-slot="stage-transition"')
+    expect(transitionHtml).toContain('role="region"')
+    expect(transitionHtml).toContain('aria-label="页面工作区"')
+    expect(transitionHtml).toContain('data-testid="transition-body"')
+
+    const wbsHtml = renderRoute(
+      '/workbench',
+      <WbsTree
+        nodes={[
+          {
+            id: 'node-1',
+            planVersionId: 'pv-1',
+            parentId: null,
+            order: 0,
+            name: '总体勘测设计',
+            disciplineId: null,
+            ownerId: null,
+            startDate: '2026-01-01',
+            endDate: '2026-02-01',
+            progress: 100,
+            scope: '',
+            inputRefs: '',
+            outputRequirement: '',
+            predecessorIds: [],
+            isMilestone: false,
+            handoffDate: '',
+            note: '',
+            done: true,
+          },
+        ]}
+        selectedId="node-1"
+        onSelect={vi.fn()}
+        editable
+        expandedIds={new Set()}
+        expandedInitialized
+        onExpandedChange={vi.fn()}
+        checkedIds={new Set()}
+        onToggleChecked={vi.fn()}
+        onMove={vi.fn()}
+        onAdd={vi.fn()}
+        onIndent={vi.fn()}
+        onOutdent={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+        onRename={vi.fn()}
+        disciplineName={() => '水工专业'}
+        personName={() => '陈文远'}
+        search=""
+      />,
+    )
+    expect(wbsHtml).toContain('data-slot="progress"')
+    expect(wbsHtml).toContain('bg-success')
+    expect(wbsHtml).toContain('总体勘测设计')
   })
 })
