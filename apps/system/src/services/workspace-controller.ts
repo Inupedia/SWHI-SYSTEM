@@ -570,7 +570,7 @@ export class WorkspaceController {
     const epoch = this.state.sessionEpoch;
     try {
       const [apps, widgetRes] = await Promise.all([
-        this.api.getMyApps(),
+        this.api.getMyApps(undefined, { forceRefresh: true }),
         this.api.getWidgetCatalog(),
       ]);
       if (this.state.sessionEpoch !== epoch) return;

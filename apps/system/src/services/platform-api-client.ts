@@ -150,8 +150,12 @@ export class PlatformApiClient {
     });
   }
 
-  async getMyApps(signal?: AbortSignal): Promise<GrantedApp[]> {
-    const res = await this.request<{ apps: GrantedApp[] }>('GET', '/me/apps', { signal });
+  async getMyApps(
+    signal?: AbortSignal,
+    options?: { forceRefresh?: boolean }
+  ): Promise<GrantedApp[]> {
+    const query = options?.forceRefresh ? '?refresh=1' : '';
+    const res = await this.request<{ apps: GrantedApp[] }>('GET', `/me/apps${query}`, { signal });
     return res.apps;
   }
 

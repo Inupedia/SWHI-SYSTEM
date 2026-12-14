@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasPermission } from '@swhi/system-contracts';
+import { decryptUpstreamToken, encryptUpstreamToken } from './crypto.js';
 import { extractEnterpriseAuthorization } from './enterprise-client.js';
 
 describe('extractEnterpriseAuthorization & hasPermission', () => {
@@ -87,5 +88,19 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
     expect(hasPermission(s01Perms, 's01:tasks:dispatch')).toBe(false);
     expect(hasPermission(s01Perms, 'files:node:upload')).toBe(false);
     expect(hasPermission(['s01:*'], 's01:tasks:dispatch')).toBe(true);
+  });
+
+  it('encrypts and decrypts upstream tokens with AES-256-GCM and rejects tampering or wrong secrets', () => {
+    const secret = 'swhi-test-csrf-secret-at-least-32-chars';
+    const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sample.signature';
+    const enc1 = encryptUpstreamToken(secret, token);
+    const enc2 = encryptUpstreamToken(secret, token);
+
+    expect(enc1).not.toContain(token);
+    expect(enc1).not.toBe(enc2);
+    expect(decryptUpstreamToken(secret, enc1)).toBe(token);
+    expect(decryptUpstreamToken('wrong-secret-value-at-least-32-chars', enc1)).toBeNull();
+    expect(decryptUpstreamToken(secret, enc1.slice(0, -2) + 'xx')).toBeNull();
+    expect(decryptUpstreamToken(secret, 'invalid')).toBeNull();
   });
 });

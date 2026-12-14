@@ -7,12 +7,23 @@ export interface AuthVerificationResult {
   reason?: 'invalid_credentials' | 'account_disabled';
   user?: UserSummary;
   expiresAt?: number;
+  /** Optional short-lived upstream token encrypted server-side on the session; never exposed to clients. */
+  upstreamToken?: string;
 }
 
 export interface AuthProvider {
   readonly id: string;
   verifyCredentials(login: string, password: string): Promise<AuthVerificationResult>;
   verifyUserPassword(userId: string, password: string): Promise<boolean>;
+  reauthenticateUser?(
+    userId: string,
+    password: string
+  ): Promise<{ valid: boolean; user?: UserSummary; upstreamToken?: string }>;
+  refreshSessionAuthorization?(
+    sessionId: string,
+    userId: string,
+    options?: { force?: boolean }
+  ): Promise<UserSummary | null>;
 }
 
 export class LocalAuthProvider implements AuthProvider {

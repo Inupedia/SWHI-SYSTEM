@@ -7,7 +7,7 @@ import {
 } from '@swhi/system-contracts';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import type { AuthProvider } from './auth-provider.js';
-import { generateOpaqueToken, hashPassword, sha256Hex } from './crypto.js';
+import { encryptUpstreamToken, generateOpaqueToken, hashPassword, sha256Hex } from './crypto.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import {
   sendApiError,
@@ -85,13 +85,20 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     const csrfSeed = generateOpaqueToken(32);
     const csrfHash = sha256Hex(csrfSeed);
     const expiresAt = new Date(Math.min(Date.now() + config.sessionTtlMs, result.expiresAt ?? Infinity));
+    const upstreamTokenEnc = result.upstreamToken
+      ? encryptUpstreamToken(config.csrfSecret, result.upstreamToken)
+      : null;
+    const upstreamSyncedAt = upstreamTokenEnc ? new Date() : null;
 
     const inserted = await pool.query<{ id: string }>(
       `WITH family AS (
          INSERT INTO session_families (user_id) VALUES ($2) RETURNING id
        )
-       INSERT INTO sessions (token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent, family_id)
-       SELECT $1, $2, $3, $4, $5, $6, id FROM family
+       INSERT INTO sessions (
+         token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent, family_id,
+         upstream_token_enc, upstream_synced_at
+       )
+       SELECT $1, $2, $3, $4, $5, $6, id, $7, $8 FROM family
        RETURNING id`,
       [
         tokenHash,
@@ -100,6 +107,8 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
         expiresAt,
         request.ip,
         String(request.headers['user-agent'] ?? '').slice(0, 200),
+        upstreamTokenEnc,
+        upstreamSyncedAt,
       ]
     );
     const sessionId = inserted.rows[0]!.id;
@@ -146,11 +155,17 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       );
     }
 
+    let user = session.user;
+    if (!session.lockedAt && authProvider.refreshSessionAuthorization) {
+      const refreshed = await authProvider.refreshSessionAuthorization(session.sessionId, session.userId);
+      if (refreshed) user = refreshed;
+    }
+
     const csrfToken = deriveCsrfToken(config.csrfSecret, session.sessionId, session.csrfHash);
     return reply.code(200).send(
       SessionInfoSchema.parse({
         status: session.lockedAt ? 'locked' : 'authenticated',
-        user: session.user,
+        user,
         expiresAt: session.expiresAt.toISOString(),
         lockedAt: session.lockedAt ? session.lockedAt.toISOString() : null,
         csrfToken,
@@ -244,8 +259,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       return sendApiError(reply, 429, 'RATE_LIMITED', '解锁尝试过于频繁，请稍后再试', request.id);
     }
 
-    const valid = await authProvider.verifyUserPassword(session.userId, parsed.data.password);
-    if (!valid) {
+    const reauth = authProvider.reauthenticateUser
+      ? await authProvider.reauthenticateUser(session.userId, parsed.data.password)
+      : { valid: await authProvider.verifyUserPassword(session.userId, parsed.data.password) };
+    if (!reauth.valid) {
       await recordAuditEvent(pool, {
         actorId: session.userId,
         action: 'auth.unlock',
@@ -261,6 +278,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     const nextRawToken = generateOpaqueToken(32);
     const nextTokenHash = sha256Hex(nextRawToken);
     const nextCsrfHash = sha256Hex(generateOpaqueToken(32));
+    const nextUpstreamTokenEnc = reauth.upstreamToken
+      ? encryptUpstreamToken(config.csrfSecret, reauth.upstreamToken)
+      : null;
+    const nextUpstreamSyncedAt = nextUpstreamTokenEnc ? new Date() : null;
 
     const client = await pool.connect();
     let newSessionId: string;
@@ -271,7 +292,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
         [session.familyId]
       );
       const previous = family.rowCount === 1 && (await client.query(
-        `UPDATE sessions SET revoked_at = now()
+        `UPDATE sessions SET revoked_at = now(), upstream_token_enc = NULL
          WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`,
         [session.sessionId]
       )).rowCount === 1;
@@ -280,8 +301,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
         return sendApiError(reply, 401, 'UNAUTHENTICATED', 'Authentication required', request.id);
       }
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO sessions (token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent, family_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO sessions (
+           token_hash, user_id, csrf_hash, expires_at, ip_address, user_agent, family_id,
+           upstream_token_enc, upstream_synced_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id`,
         [
           nextTokenHash,
@@ -291,6 +315,8 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
           request.ip,
           String(request.headers['user-agent'] ?? '').slice(0, 200),
           session.familyId,
+          nextUpstreamTokenEnc,
+          nextUpstreamSyncedAt,
         ]
       );
       newSessionId = inserted.rows[0]!.id;
@@ -316,7 +342,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
     return reply.code(200).send(
       SessionInfoSchema.parse({
         status: 'authenticated',
-        user: session.user,
+        user: reauth.user ?? session.user,
         expiresAt: session.expiresAt.toISOString(),
         lockedAt: null,
         csrfToken: nextCsrfToken,
@@ -397,6 +423,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
 
 async function revokeSessionFamily(pool: Pool, familyId: string): Promise<void> {
   await pool.query(`UPDATE session_families SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`, [
+    familyId,
+  ]);
+  await pool.query(`UPDATE sessions SET upstream_token_enc = NULL WHERE family_id = $1 AND upstream_token_enc IS NOT NULL`, [
     familyId,
   ]);
 }

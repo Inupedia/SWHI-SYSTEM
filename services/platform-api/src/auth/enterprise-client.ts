@@ -227,6 +227,55 @@ async function request(url: string, options: RequestInit) {
   return result.data;
 }
 
+export interface EnterpriseIdentitySnapshot {
+  subject: string;
+  login: string;
+  displayName: string;
+  isPlatformAdmin: boolean;
+  appGrants: EnterpriseAppGrant[];
+}
+
+export async function fetchEnterpriseAuthorization(
+  config: EnterpriseConfig,
+  accessToken: string,
+  expected?: { login?: string; subject?: string }
+): Promise<EnterpriseIdentitySnapshot | null> {
+  try {
+    const authHeaders = {
+      authorization: 'Bearer ' + accessToken,
+      appid: config.appId,
+    };
+    const data = await request(config.baseUrl + '/system/user/getInfo', {
+      headers: authHeaders,
+    });
+    if (data === null) return null;
+    const { user, permissions } = profileData.parse(data);
+    if (
+      user.tenantId !== config.tenantId ||
+      user.status !== '0' ||
+      (expected?.login !== undefined && user.userName.toLowerCase() !== expected.login.toLowerCase()) ||
+      (expected?.subject !== undefined && user.userId !== expected.subject)
+    )
+      return null;
+    const routers = await request(config.baseUrl + '/system/menu/getRouters', {
+      headers: authHeaders,
+    });
+    if (routers === null) return null;
+    const authorization = extractEnterpriseAuthorization(routers, permissions);
+    const name = user.nickName || user.userName;
+    return {
+      subject: user.userId,
+      login: user.userName,
+      displayName: name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, ''),
+      isPlatformAdmin: authorization.isPlatformAdmin,
+      appGrants: authorization.appGrants,
+    };
+  } catch {
+    // Never propagate upstream response bodies, token headers or validation inputs.
+    throw new IdentityUnavailable();
+  }
+}
+
 export async function authenticateEnterprise(config: EnterpriseConfig, login: string, password: string) {
   const started = Date.now();
   try {
@@ -241,36 +290,14 @@ export async function authenticateEnterprise(config: EnterpriseConfig, login: st
       return null;
     const token = loginData.parse(response);
     if (token.app_id !== config.appId) throw new IdentityUnavailable();
-    const authHeaders = {
-      authorization: 'Bearer ' + token.access_token,
-      appid: config.appId,
-    };
-    const data = await request(config.baseUrl + '/system/user/getInfo', {
-      headers: authHeaders,
-    });
-    if (data === null) return null;
-    const { user, permissions } = profileData.parse(data);
-    if (
-      user.tenantId !== config.tenantId ||
-      user.status !== '0' ||
-      user.userName.toLowerCase() !== login.toLowerCase()
-    )
-      return null;
-    const routers = await request(config.baseUrl + '/system/menu/getRouters', {
-      headers: authHeaders,
-    });
-    if (routers === null) return null;
-    const authorization = extractEnterpriseAuthorization(routers, permissions);
+    const snapshot = await fetchEnterpriseAuthorization(config, token.access_token, { login });
+    if (!snapshot) return null;
     const expiresAt = started + token.expire_in * 1000;
     if (expiresAt <= Date.now()) throw new IdentityUnavailable();
-    const name = user.nickName || user.userName;
     return {
-      subject: user.userId,
-      login: user.userName,
-      displayName: name.slice(0, 80).replace(/[\uD800-\uDBFF]$/, ''),
+      ...snapshot,
       expiresAt,
-      isPlatformAdmin: authorization.isPlatformAdmin,
-      appGrants: authorization.appGrants,
+      upstreamToken: token.access_token,
     };
   } catch {
     // Never propagate upstream response bodies, token headers or validation inputs.

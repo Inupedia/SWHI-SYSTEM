@@ -51,7 +51,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   const ownsPool = !options.pool;
   const pool = options.pool ?? createDbPool(config.databaseUrl);
   const authProvider = options.authProvider ?? (config.enterprise
-    ? new EnterpriseAuthProvider(pool, config.enterprise)
+    ? new EnterpriseAuthProvider(pool, config.enterprise, config.csrfSecret)
     : new LocalAuthProvider(pool));
   const authRateLimiter = new SlidingWindowRateLimiter(
     config.loginRateLimitMax,
@@ -148,7 +148,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   registerLaunchTicketRoutes(app, pool, config);
   registerAppFactoryPublisherRoutes(app, pool, config);
   registerAppFactoryUserRoutes(app, pool, config);
-  registerCatalogRoutes(app, pool, config);
+  registerCatalogRoutes(app, pool, config, authProvider);
   registerPreferencesRoutes(app, pool, config);
   registerNotificationRoutes(app, pool, config);
   registerWidgetRoutes(app, pool, config, widgetProviders, providerRunner);

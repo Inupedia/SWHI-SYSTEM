@@ -45,3 +45,43 @@ export function timingSafeEqualHex(a: string, b: string): boolean {
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
 }
+
+const UPSTREAM_TOKEN_ENVELOPE_VERSION = 'v1';
+
+function deriveUpstreamTokenKey(secret: string): Buffer {
+  return crypto
+    .createHmac('sha256', secret)
+    .update('swhi:enterprise-upstream-token:v1')
+    .digest();
+}
+
+export function encryptUpstreamToken(secret: string, plaintext: string): string {
+  const key = deriveUpstreamTokenKey(secret);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [
+    UPSTREAM_TOKEN_ENVELOPE_VERSION,
+    iv.toString('base64url'),
+    tag.toString('base64url'),
+    encrypted.toString('base64url'),
+  ].join('.');
+}
+
+export function decryptUpstreamToken(secret: string, encoded: string): string | null {
+  const parts = encoded.split('.');
+  if (parts.length !== 4 || parts[0] !== UPSTREAM_TOKEN_ENVELOPE_VERSION) return null;
+  try {
+    const key = deriveUpstreamTokenKey(secret);
+    const iv = Buffer.from(parts[1]!, 'base64url');
+    const tag = Buffer.from(parts[2]!, 'base64url');
+    const ciphertext = Buffer.from(parts[3]!, 'base64url');
+    if (iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}

@@ -11,6 +11,7 @@ import {
   type GrantedApp,
 } from '@swhi/system-contracts';
 import { recordAuditEvent } from '../audit/audit-service.js';
+import type { AuthProvider } from '../auth/auth-provider.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireAdminSession, requireUnlockedSession } from '../middleware/session.js';
@@ -18,12 +19,18 @@ import { requireAdminSession, requireUnlockedSession } from '../middleware/sessi
 export function registerCatalogRoutes(
   app: FastifyInstance,
   pool: Pool,
-  config: PlatformApiConfig
+  config: PlatformApiConfig,
+  authProvider?: AuthProvider
 ): void {
   // Returns ONLY enabled apps explicitly granted to current user, with effective capabilities = declared ∩ granted
   app.get('/api/v1/me/apps', async (request, reply) => {
     const session = requireUnlockedSession(request, reply, config, false);
     if (!session) return;
+
+    if (authProvider?.refreshSessionAuthorization) {
+      const force = (request.query as { refresh?: string } | undefined)?.refresh === '1';
+      await authProvider.refreshSessionAuthorization(session.sessionId, session.userId, { force });
+    }
 
     const res = await pool.query<{
       id: string;
