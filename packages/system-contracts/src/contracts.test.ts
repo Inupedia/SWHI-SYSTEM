@@ -7,6 +7,13 @@ import {
   RpcRequestEnvelopeSchema,
   RPC_PROTOCOL,
   RPC_VERSION,
+  SetSpotlightCommandsPayloadSchema,
+  SpotlightCancelCommandEventSchema,
+  SpotlightCommandItemSchema,
+  SpotlightCommandResultPayloadSchema,
+  SpotlightExecuteCommandEventSchema,
+  SpotlightRegisteredCommandItemSchema,
+  type SpotlightCommandItem,
   TodoItemSchema,
   UserPreferencesSchema,
   WorkspaceContextRefSchema,
@@ -210,5 +217,133 @@ describe('@swhi/system-contracts', () => {
         updatedAt: new Date().toISOString(),
       }).success
     ).toBe(false);
+  });
+
+  it('validates Spotlight V1 static manifest commands and backward-compatible dynamic commands', () => {
+    // Manifest with static spotlightCommands
+    const manifestWithSpotlight = AppManifestSchema.safeParse({
+      ...validManifest,
+      spotlightCommands: [
+        {
+          id: 'view-unread',
+          title: '查看未读消息',
+          subtitle: '进入未读视图',
+          group: '消息',
+          keywords: ['未读', 'unread'],
+          route: '/unread',
+          requiredPermission: 'im:message:read',
+        },
+      ],
+    });
+    expect(manifestWithSpotlight.success).toBe(true);
+
+    // Duplicate static command IDs rejected
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        spotlightCommands: [
+          { id: 'dup', title: 'A', route: '/a' },
+          { id: 'dup', title: 'B', route: '/b' },
+        ],
+      }).success
+    ).toBe(false);
+
+    // external_link and restricted_external cannot declare spotlightCommands
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        trustMode: 'external_link',
+        capabilities: [],
+        spotlightCommands: [{ id: 'open', title: '打开', route: '/open' }],
+      }).success
+    ).toBe(false);
+
+    // Backward-compatible V0 TypeScript signature: `(x: SpotlightCommandItem): string => x.route`
+    const extractLegacyRoute = (x: SpotlightCommandItem): string => x.route;
+    const parsedLegacyNav = SpotlightCommandItemSchema.parse({
+      id: 'nav-1',
+      title: '项目空间',
+      route: '/projects',
+    });
+    expect(extractLegacyRoute(parsedLegacyNav)).toBe('/projects');
+
+    // Navigate command without route rejected
+    expect(
+      SpotlightCommandItemSchema.safeParse({
+        id: 'nav-bad',
+        title: '缺少路由',
+      }).success
+    ).toBe(false);
+
+    // Draft dynamic command with target & input spec validates under SpotlightRegisteredCommandItemSchema
+    expect(
+      SpotlightRegisteredCommandItemSchema.safeParse({
+        id: 'send-draft',
+        title: '发送消息',
+        mode: 'draft',
+        requiredPermission: 'im:message:send',
+        target: { id: 'group-1', type: 'project-group', label: '项目一群' },
+        input: { placeholder: '输入草稿内容…', submitLabel: '生成草稿', maxLength: 500 },
+      }).success
+    ).toBe(true);
+
+    // Legacy V0 navigate-only duplicate-ID batch is accepted and deterministically deduplicated (last entry wins)
+    const legacyDupBatch = SetSpotlightCommandsPayloadSchema.safeParse({
+      commands: [
+        { id: 'same', title: 'A', route: '/a' },
+        { id: 'same', title: 'B', route: '/b' },
+      ],
+    });
+    expect(legacyDupBatch.success).toBe(true);
+    if (legacyDupBatch.success) {
+      expect(legacyDupBatch.data.commands).toHaveLength(1);
+      expect(legacyDupBatch.data.commands[0]).toMatchObject({ id: 'same', title: 'B', route: '/b' });
+    }
+
+    // V1 draft / target-bound duplicate command IDs are strictly rejected
+    expect(
+      SetSpotlightCommandsPayloadSchema.safeParse({
+        commands: [
+          { id: 'same-draft', title: 'A', mode: 'draft' },
+          { id: 'same-draft', title: 'B', mode: 'draft' },
+        ],
+      }).success
+    ).toBe(false);
+    expect(
+      SetSpotlightCommandsPayloadSchema.safeParse({
+        commands: [
+          { id: 'mixed-dup', title: 'A', route: '/a' },
+          { id: 'mixed-dup', title: 'B', mode: 'draft' },
+        ],
+      }).success
+    ).toBe(false);
+
+    // Execution event, cancel notice, & verifiable target result schemas
+    expect(
+      SpotlightExecuteCommandEventSchema.safeParse({
+        invocationId: 'spot-1234',
+        commandId: 'send-draft',
+        mode: 'draft',
+        input: { text: '测试草稿' },
+        target: { id: 'group-1', type: 'project-group', label: '项目一群', revision: 'rev-1' },
+        liveTargetRevision: 'rev-2',
+      }).success
+    ).toBe(true);
+    expect(
+      SpotlightCancelCommandEventSchema.safeParse({
+        invocationId: 'spot-1234',
+        reason: 'aborted',
+      }).success
+    ).toBe(true);
+    expect(
+      SpotlightCommandResultPayloadSchema.safeParse({
+        invocationId: 'spot-1234',
+        status: 'draft_ready',
+        route: '/groups/group-1',
+        targetId: 'group-1',
+        targetType: 'project-group',
+        targetLabel: '项目一群',
+      }).success
+    ).toBe(true);
   });
 });

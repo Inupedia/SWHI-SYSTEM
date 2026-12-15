@@ -16,6 +16,12 @@ import {
 import { createStartingAppWindow } from './window-factory.js';
 import { clampWindowBounds, getMaximizedBounds } from '../windows/bounds.js';
 
+export interface RetryAppOptions {
+  route?: string;
+  /** Explicit user confirmation required to reload a window with unsaved (`dirty`) changes. */
+  force?: boolean;
+}
+
 export interface ApplicationCommands {
   registerCatalog(apps: GrantedApp[]): CommandResult<{ revokedAppIds: AppId[] }>;
   launchApp(appId: AppId, options?: LaunchAppOptions): CommandResult<{
@@ -25,7 +31,7 @@ export interface ApplicationCommands {
   }>;
   markAppReady(instanceId: InstanceId): CommandResult;
   markAppFailed(instanceId: InstanceId, code: string, message: string): CommandResult;
-  retryApp(instanceId: InstanceId): CommandResult<{ windowId: WindowId }>;
+  retryApp(instanceId: InstanceId, options?: RetryAppOptions): CommandResult<{ windowId: WindowId }>;
   terminateApp(instanceId: InstanceId): CommandResult;
 }
 
@@ -80,9 +86,32 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
           : null;
 
       const nextWindowCommands = { ...prev.windowCommands };
+      const nextWindowCommandEpochs = { ...(prev.windowCommandEpochs ?? {}) };
       for (const winId of Object.keys(nextWindowCommands)) {
-        if (!nextWindows[winId]) {
+        const win = nextWindows[winId];
+        if (!win) {
           delete nextWindowCommands[winId];
+          delete nextWindowCommandEpochs[winId];
+          continue;
+        }
+        if (transientIds.has(win.appId)) continue;
+        const entry = nextCatalog[win.appId];
+        const trustMode = entry?.manifest.trustMode ?? 'trusted_internal';
+        const spotlightAllowed = Boolean(
+          entry &&
+            entry.enabled &&
+            trustMode === 'trusted_internal' &&
+            entry.grantedCapabilities.includes('navigation:receive')
+        );
+        if (!spotlightAllowed) {
+          delete nextWindowCommands[winId];
+          nextWindowCommandEpochs[winId] = (nextWindowCommandEpochs[winId] ?? 0) + 1;
+        }
+      }
+      // Prune any orphan epoch keys whose windows no longer exist
+      for (const winId of Object.keys(nextWindowCommandEpochs)) {
+        if (!nextWindows[winId]) {
+          delete nextWindowCommandEpochs[winId];
         }
       }
 
@@ -94,6 +123,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
         windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
       });
 
       for (const win of closedWindows) {
@@ -154,16 +184,24 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
                     minWidth: existingWin.minWidth,
                     minHeight: existingWin.minHeight,
                   });
-            const routeChanged = launchOpts?.route !== undefined && targetRoute !== existingWin.route;
+            const hasExplicitRoute = launchOpts?.route !== undefined;
             const wasUnloaded = existingWin.runtimeState === 'unloaded';
+            const isHealthyMounted =
+              !wasUnloaded &&
+              existingInst.status !== 'failed' &&
+              existingInst.status !== 'stopping' &&
+              existingWin.status !== 'failed';
             const updatedWin: WindowInstance = {
               ...existingWin,
               mode: restoredMode,
               bounds: updatedBounds,
               zIndex,
-              route: routeChanged ? targetRoute : existingWin.route,
+              route: hasExplicitRoute ? targetRoute : existingWin.route,
               runtimeState: 'active',
               status: wasUnloaded ? 'loading' : existingWin.status,
+              mountVersion: wasUnloaded
+                ? (existingWin.mountVersion ?? 0) + 1
+                : (existingWin.mountVersion ?? 0),
             };
 
             const overlayChanged = state.activeOverlay !== 'none';
@@ -187,7 +225,10 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
                 runtimeState: 'active',
               });
             }
-            if (routeChanged) {
+            // Explicit static navigation targeting a live singleton must ALWAYS dispatch a route
+            // event (even when Host's cached route matches targetRoute, because the App may have
+            // navigated internally to another view since launch).
+            if (hasExplicitRoute && isHealthyMounted) {
               events.emit('window.routeChanged', {
                 windowId: updatedWin.id,
                 appId,
@@ -285,22 +326,28 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         errorMessage: message,
       };
       const nextWindows = { ...state.windows };
+      const nextWindowCommands = { ...state.windowCommands };
+      const nextWindowCommandEpochs = { ...(state.windowCommandEpochs ?? {}) };
       for (const win of Object.values(state.windows)) {
         if (win.instanceId === instanceId) {
           nextWindows[win.id] = { ...win, status: 'failed', errorMessage: message };
+          delete nextWindowCommands[win.id];
+          nextWindowCommandEpochs[win.id] = (nextWindowCommandEpochs[win.id] ?? 0) + 1;
         }
       }
 
       store.setState({
         instances: { ...state.instances, [instanceId]: nextInst },
         windows: nextWindows,
+        windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
       });
 
       events.emit('app.failed', { appId: inst.appId, instanceId, code, message });
       return ok(undefined);
     },
 
-    retryApp(instanceId) {
+    retryApp(instanceId, retryOpts) {
       const state = store.getState();
       const inst = state.instances[instanceId];
       if (!inst) return fail('INSTANCE_NOT_FOUND', `Instance "${instanceId}" not found`);
@@ -308,24 +355,83 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
       const win = Object.values(state.windows).find((w) => w.instanceId === instanceId);
       if (!win) return fail('WINDOW_NOT_FOUND', `Window for instance "${instanceId}" not found`);
 
+      if (win.dirty && !retryOpts?.force) {
+        return fail(
+          'WINDOW_DIRTY',
+          'Window has unsaved changes; explicit confirmation is required before reloading'
+        );
+      }
+
+      let nextRoute = win.route;
+      if (retryOpts?.route !== undefined) {
+        const routeCheck = SafeRelativeRouteSchema.safeParse(retryOpts.route);
+        if (!routeCheck.success) {
+          return fail('INVALID_ROUTE', routeCheck.error.issues[0]?.message ?? 'Invalid route');
+        }
+        nextRoute = routeCheck.data;
+      }
+
       const nextInst: AppInstance = {
         ...inst,
         status: 'starting',
         errorCode: undefined,
         errorMessage: undefined,
       };
+      const restoredMode =
+        win.mode === 'minimized' ? (win.restoreMode ?? 'normal') : win.mode;
+      const zIndex = state.nextZIndex + 1;
+      const updatedBounds =
+        restoredMode === 'maximized'
+          ? getMaximizedBounds(state.workArea)
+          : clampWindowBounds(win.bounds, state.workArea, {
+              minWidth: win.minWidth,
+              minHeight: win.minHeight,
+            });
       const nextWin: WindowInstance = {
         ...win,
+        mode: restoredMode,
+        bounds: updatedBounds,
+        zIndex,
+        route: nextRoute,
+        runtimeState: 'active',
         status: 'loading',
+        dirty: false,
+        mountVersion: (win.mountVersion ?? 0) + 1,
         errorMessage: undefined,
       };
+
+      const nextWindowCommands = { ...state.windowCommands };
+      delete nextWindowCommands[win.id];
+      const nextWindowCommandEpochs = {
+        ...(state.windowCommandEpochs ?? {}),
+        [win.id]: (state.windowCommandEpochs?.[win.id] ?? 0) + 1,
+      };
+      const overlayChanged = state.activeOverlay !== 'none';
 
       store.setState({
         instances: { ...state.instances, [instanceId]: nextInst },
         windows: { ...state.windows, [win.id]: nextWin },
+        focusedWindowId: win.id,
+        nextZIndex: zIndex,
+        activeOverlay: 'none',
+        windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
       });
 
+      if (overlayChanged) {
+        events.emit('overlay.changed', { overlay: 'none' });
+      }
+      if (win.mode === 'minimized') {
+        events.emit('window.restored', { windowId: win.id });
+      }
+      if (win.runtimeState !== 'active') {
+        events.emit('window.runtimeStateChanged', {
+          windowId: win.id,
+          runtimeState: 'active',
+        });
+      }
       events.emit('app.starting', { appId: inst.appId, instanceId, windowId: win.id });
+      events.emit('window.focused', { windowId: win.id });
       return ok({ windowId: win.id });
     },
 
@@ -357,8 +463,10 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
           : null;
 
       const nextWindowCommands = { ...state.windowCommands };
+      const nextWindowCommandEpochs = { ...(state.windowCommandEpochs ?? {}) };
       for (const win of closed) {
         delete nextWindowCommands[win.id];
+        delete nextWindowCommandEpochs[win.id];
       }
 
       const transientApps = { ...(state.transientApps ?? {}) };
@@ -371,6 +479,7 @@ export function createApplicationCommands(ctx: CoreCommandContext): ApplicationC
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
         windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
         transientApps,
       });
 

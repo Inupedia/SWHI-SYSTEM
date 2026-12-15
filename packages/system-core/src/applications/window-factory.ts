@@ -83,6 +83,7 @@ export function createStartingAppWindow(input: CreateStartingAppWindowInput): St
     runtimeState: 'active',
     dirty: false,
     route: input.route,
+    mountVersion: 0,
   };
   return { instance, window };
 }

@@ -1,10 +1,13 @@
-import type {
-  AppId,
-  GrantedApp,
-  SpotlightCommandItem,
-  WindowId,
-  WindowInstance,
-  WindowRestoreEntry,
+import {
+  hasPermission,
+  SafeRelativeRouteSchema,
+  type AppId,
+  type GrantedApp,
+  type InstanceId,
+  type SpotlightRegisteredCommandItem,
+  type WindowId,
+  type WindowInstance,
+  type WindowRestoreEntry,
 } from '@swhi/system-contracts';
 import type { SystemState } from './system-store.js';
 
@@ -156,17 +159,22 @@ export function selectSerializableRestoreEntries(state: SystemState): WindowRest
 
 export interface ActiveAppSpotlightCommands {
   windowId: WindowId;
+  instanceId: InstanceId;
   appId: AppId;
   appName: string;
   appIcon: string;
   accentColor?: string;
   focused: boolean;
-  commands: SpotlightCommandItem[];
+  commandEpoch: number;
+  commands: SpotlightRegisteredCommandItem[];
 }
 
 /**
- * Resolves live Spotlight commands registered by open, authorized app windows.
+ * Resolves live Spotlight commands registered by open, authorized app instances.
  * Focused window comes first so Cmd+K immediately surfaces the active app's features.
+ * Enforces discovery-time authorization (enabled catalog, trusted_internal trustMode,
+ * non-unloaded live instance, `navigation:receive` capability for BOTH navigate and draft,
+ * and fine-grained business permissions).
  */
 export function selectActiveAppSpotlightCommands(
   state: SystemState
@@ -180,18 +188,41 @@ export function selectActiveAppSpotlightCommands(
   const result: ActiveAppSpotlightCommands[] = [];
   for (const win of sorted) {
     if (isTransientApp(state, win.appId)) continue;
+    if (win.runtimeState === 'unloaded') continue;
     const entry = state.catalog[win.appId];
     if (!entry?.enabled) continue;
-    const cmds = state.windowCommands[win.id];
-    if (!cmds || cmds.length === 0) continue;
+    if ((entry.manifest.trustMode ?? 'trusted_internal') !== 'trusted_internal') continue;
+    if (!entry.grantedCapabilities.includes('navigation:receive')) continue;
+    const inst = state.instances[win.instanceId];
+    if (inst && (inst.status === 'failed' || inst.status === 'stopping')) continue;
+    const rawCmds = state.windowCommands[win.id];
+    if (!rawCmds || rawCmds.length === 0) continue;
+
+    const authorizedCmds = rawCmds.filter((cmd) => {
+      const mode = cmd.mode ?? 'navigate';
+      if (mode === 'navigate' && (!cmd.route || !SafeRelativeRouteSchema.safeParse(cmd.route).success)) {
+        return false;
+      }
+      if (
+        cmd.requiredPermission &&
+        !hasPermission(entry.grantedPermissions ?? [], cmd.requiredPermission)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (authorizedCmds.length === 0) continue;
+
     result.push({
       windowId: win.id,
+      instanceId: win.instanceId,
       appId: win.appId,
       appName: entry.manifest.name,
       appIcon: entry.manifest.icon,
       accentColor: entry.manifest.accentColor,
       focused: win.id === focusedId && win.mode !== 'minimized',
-      commands: cmds,
+      commandEpoch: state.windowCommandEpochs?.[win.id] ?? 0,
+      commands: authorizedCmds,
     });
   }
   return result;

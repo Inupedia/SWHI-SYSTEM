@@ -227,4 +227,362 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
     c2.dispose();
     ch2.port1.close();
   });
+
+  it('keeps spotlight.setCommands/open backward-compatible and supports onExecuteCommand draft round-trips', async () => {
+    const channel = new MessageChannel();
+    const receivedRequests: Array<{ method: string; payload?: unknown }> = [];
+
+    channel.port1.onmessage = (event: MessageEvent) => {
+      const msg = event.data as {
+        kind: string;
+        requestId: string;
+        method: string;
+        payload?: unknown;
+      };
+      if (msg.kind !== 'request') return;
+      receivedRequests.push({ method: msg.method, payload: msg.payload });
+      channel.port1.postMessage({
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'response',
+        requestId: msg.requestId,
+        ok: true,
+        result: { ok: true },
+      });
+    };
+
+    const transport = createMessagePortTransport(channel.port2, { timeoutMs: 2000 });
+    const client = await createWorkspaceClient({ transport });
+
+    // V0 navigate command + V1 draft command
+    await client.spotlight.setCommands([
+      { id: 'nav-home', title: '首页', keywords: ['home'], route: '/home' },
+      {
+        id: 'draft-send',
+        title: '发送草稿',
+        mode: 'draft',
+        requiredPermission: 'demo:send',
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+        input: { placeholder: '请输入…', submitLabel: '生成草稿' },
+      },
+    ]);
+    await client.spotlight.open();
+
+    const invocations: unknown[] = [];
+    const cancellations: unknown[] = [];
+    const unsubCancel = client.spotlight.onCancelCommand((evt) => {
+      cancellations.push(evt);
+    });
+    const unsub = client.spotlight.onExecuteCommand(async (invocation) => {
+      invocations.push(invocation);
+      return {
+        status: 'draft_ready',
+        route: '/rooms/room-1',
+        targetId: invocation.target?.id,
+        targetType: invocation.target?.type,
+        targetLabel: invocation.target?.label,
+        message: '已生成草稿待确认',
+      };
+    });
+
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-inv-1',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '下午三点开会' },
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(invocations).toHaveLength(1);
+    const resultCall = receivedRequests.find((r) => r.method === 'spotlight.commandResult');
+    expect(resultCall?.payload).toEqual({
+      invocationId: 'spot-inv-1',
+      status: 'draft_ready',
+      route: '/rooms/room-1',
+      targetId: 'room-1',
+      targetType: 'room',
+      targetLabel: '项目群 1',
+      message: '已生成草稿待确认',
+    });
+
+    // P2-4: Handler returning an object with a forged `invocationId` MUST NOT overwrite invocation.invocationId
+    unsub();
+    const unsubSpoof = client.spotlight.onExecuteCommand(async () => ({
+      invocationId: 'spoofed-other-invocation',
+      status: 'draft_ready',
+      targetId: 'room-1',
+      route: '/rooms/room-1',
+    } as unknown as { status: 'draft_ready'; targetId: string; route: string }));
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-inv-spoof-guard',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '校验 invocationId 不可覆盖' },
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    const spoofCall = receivedRequests.find(
+      (r) =>
+        r.method === 'spotlight.commandResult' &&
+        (r.payload as { invocationId?: string })?.invocationId === 'spot-inv-spoof-guard'
+    );
+    expect(spoofCall?.payload).toMatchObject({
+      invocationId: 'spot-inv-spoof-guard',
+      status: 'draft_ready',
+      targetId: 'room-1',
+    });
+    expect(
+      receivedRequests.some(
+        (r) => (r.payload as { invocationId?: string })?.invocationId === 'spoofed-other-invocation'
+      )
+    ).toBe(false);
+    unsubSpoof();
+
+    // P1-3: Best-effort cancellation event is delivered to `onCancelCommand` subscribers
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.cancelCommand',
+      payload: {
+        invocationId: 'spot-inv-cancel-1',
+        reason: 'aborted',
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(cancellations).toEqual([{ invocationId: 'spot-inv-cancel-1', reason: 'aborted' }]);
+
+    // Rejects cleanly without leaking stack trace when handler throws
+    const unsubThrow = client.spotlight.onExecuteCommand(() => {
+      throw new Error('internal secret stack');
+    });
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-inv-2',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '触发异常' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    const errCall = receivedRequests.find(
+      (r) =>
+        r.method === 'spotlight.commandResult' &&
+        (r.payload as { invocationId?: string })?.invocationId === 'spot-inv-2'
+    );
+    expect(errCall?.payload).toMatchObject({
+      invocationId: 'spot-inv-2',
+      status: 'rejected',
+      code: 'REJECTED',
+    });
+    expect(JSON.stringify(errCall?.payload)).not.toContain('internal secret stack');
+
+    unsubCancel();
+    unsubThrow();
+    client.dispose();
+    channel.port1.close();
+  });
+
+  it('P1-3 & P1-2: fails fast with HANDLER_NOT_REGISTERED without buffering/replaying cancelled invocations on late onExecuteCommand, and answers liveness ping', async () => {
+    const channel = new MessageChannel();
+    const receivedRequests: Array<{ method: string; payload?: unknown }> = [];
+    const receivedPongs: Array<{ probeId?: string }> = [];
+
+    channel.port1.onmessage = (event: MessageEvent) => {
+      const msg = event.data as {
+        kind: string;
+        requestId?: string;
+        method?: string;
+        payload?: unknown;
+        probeId?: string;
+      };
+      if (msg.kind === 'pong') {
+        receivedPongs.push({ probeId: msg.probeId });
+        return;
+      }
+      if (msg.kind !== 'request' || !msg.requestId || !msg.method) return;
+      receivedRequests.push({ method: msg.method, payload: msg.payload });
+      channel.port1.postMessage({
+        protocol: RPC_PROTOCOL,
+        version: RPC_VERSION,
+        kind: 'response',
+        requestId: msg.requestId,
+        ok: true,
+        result: { ok: true },
+      });
+    };
+
+    const transport = createMessagePortTransport(channel.port2, { timeoutMs: 2000 });
+    const client = await createWorkspaceClient({ transport });
+
+    // P1-2: Transport-level liveness ping receives immediate pong without hitting RPC handlers
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'ping',
+      probeId: 'probe-sdk-1',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(receivedPongs).toEqual([{ probeId: 'probe-sdk-1' }]);
+
+    // P1-3: Subscribe onCancelCommand + setCommands BEFORE binding onExecuteCommand
+    const cancellations: Array<{ invocationId: string; reason: string }> = [];
+    const unsubCancel = client.spotlight.onCancelCommand((evt) => cancellations.push(evt));
+    await client.spotlight.setCommands([
+      {
+        id: 'draft-send',
+        title: '发送草稿',
+        mode: 'draft',
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    ]);
+
+    // Host dispatches executeCommand ("旧输入") while NO handler is bound yet, followed by cancel
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-late-1',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '旧输入' },
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    });
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.cancelCommand',
+      payload: {
+        invocationId: 'spot-late-1',
+        reason: 'aborted',
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Must IMMEDIATELY reply HANDLER_NOT_REGISTERED (never buffered) and deliver cancel callback
+    expect(cancellations).toEqual([{ invocationId: 'spot-late-1', reason: 'aborted' }]);
+    expect(
+      receivedRequests.find(
+        (r) =>
+          r.method === 'spotlight.commandResult' &&
+          (r.payload as { invocationId?: string })?.invocationId === 'spot-late-1'
+      )?.payload
+    ).toMatchObject({
+      invocationId: 'spot-late-1',
+      status: 'rejected',
+      code: 'HANDLER_NOT_REGISTERED',
+    });
+
+    // Late-bind first onExecuteCommand -> MUST NOT replay "旧输入" (0 invocations!)
+    const handler1Texts: string[] = [];
+    const unsub1 = client.spotlight.onExecuteCommand(async (inv) => {
+      handler1Texts.push(inv.input?.text ?? '');
+      return {
+        status: 'draft_ready',
+        targetId: inv.target?.id,
+        targetType: inv.target?.type,
+        targetLabel: inv.target?.label,
+      };
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(handler1Texts).toEqual([]);
+
+    // Fresh invocation after binding succeeds cleanly
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-late-2',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '新输入' },
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(handler1Texts).toEqual(['新输入']);
+
+    // Unsubscribing handler returns to immediate HANDLER_NOT_REGISTERED; replacing invokes only handler2
+    unsub1();
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-late-3',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '卸载后输入' },
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(handler1Texts).toEqual(['新输入']);
+    expect(
+      receivedRequests.find(
+        (r) =>
+          r.method === 'spotlight.commandResult' &&
+          (r.payload as { invocationId?: string })?.invocationId === 'spot-late-3'
+      )?.payload
+    ).toMatchObject({
+      invocationId: 'spot-late-3',
+      status: 'rejected',
+      code: 'HANDLER_NOT_REGISTERED',
+    });
+
+    const handler2Texts: string[] = [];
+    const unsub2 = client.spotlight.onExecuteCommand(async (inv) => {
+      handler2Texts.push(inv.input?.text ?? '');
+      return {
+        status: 'draft_ready',
+        targetId: inv.target?.id,
+        targetType: inv.target?.type,
+      };
+    });
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'spotlight.executeCommand',
+      payload: {
+        invocationId: 'spot-late-4',
+        commandId: 'draft-send',
+        mode: 'draft',
+        input: { text: '替换后输入' },
+        target: { id: 'room-1', type: 'room', label: '项目群 1' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(handler1Texts).toEqual(['新输入']);
+    expect(handler2Texts).toEqual(['替换后输入']);
+
+    unsub2();
+    unsubCancel();
+    client.dispose();
+    channel.port1.close();
+  });
 });
