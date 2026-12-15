@@ -4,7 +4,16 @@ import { AppIcon, Button } from '@swhi/system-ui';
 import { AlertCircle, ExternalLink, Loader2, Lock, RotateCcw } from '@swhi/system-ui/icons';
 import { useSystemCore } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
-import { HostRpcBridge } from './host-rpc-bridge';
+import {
+  notifySpotlightBridgeStateChanged,
+  registerSpotlightWindowExecutor,
+  unregisterSpotlightWindowExecutor,
+} from '../spotlight/command-dispatcher';
+import {
+  HostRpcBridge,
+  resolveHandshakeReadyAction,
+  resolveIframeLoadTransition,
+} from './host-rpc-bridge';
 
 export interface EmbeddedAppHostProps {
   win: WindowInstance;
@@ -92,7 +101,6 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const sessionEpoch = useWorkspaceSnapshot((s) => s.sessionEpoch);
   const user = useWorkspaceSnapshot((s) => s.session?.user ?? null);
 
-  const [mountKey, setMountKey] = useState(0);
   const [accessEntries, setAccessEntries] = useState<Record<string, { entry: string }>>({});
   const [accessLoading, setAccessLoading] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -103,12 +111,32 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   const grantedAppRef = useRef(grantedApp);
   grantedAppRef.current = grantedApp;
   const generationRef = useRef(0);
-  const initialRouteRef = useRef(win.route);
-  const lastStatusRef = useRef(win.status);
+  // Tracks whether the current bridge generation has already observed its document `load` event.
+  // - Initial mount (Order B: fast handshake before load): first `onLoad` sees `false` -> probes liveness (new SDK) or marks UNVERIFIED (legacy SDK).
+  // - Subsequent reload without `handshake:ready`: `onLoad` sees `true` -> confirms DISCONNECTED, clears dynamic commands & rotates bridge token.
+  const loadSeenForCurrentBridgeRef = useRef(false);
+  const resetBridgeForDisconnectedRef = useRef<(() => void) | null>(null);
 
   const grantedCapabilitiesKey = [...grantedApp.grantedCapabilities].sort().join(',');
   const appConfigKey = `${grantedApp.manifest.id}@rev:${grantedApp.revision}@caps:${grantedCapabilitiesKey}@trust:${grantedApp.manifest.trustMode}`;
-  const lastAppConfigKeyRef = useRef(appConfigKey);
+  const seenConfigKeysRef = useRef<string[]>([appConfigKey]);
+  let configVersion = seenConfigKeysRef.current.indexOf(appConfigKey);
+  if (configVersion === -1) {
+    seenConfigKeysRef.current.push(appConfigKey);
+    configVersion = seenConfigKeysRef.current.length - 1;
+  }
+
+  // Synchronously derive mountKey from Core's monotonic `mountVersion` + config version so
+  // failed/unloaded recovery renders the new iframe key on the VERY FIRST render (single HTTP GET,
+  // eliminating double-GET remounts). Benign catalog refreshes with identical config keep the live port.
+  const coreMountVersion = win.mountVersion ?? 0;
+  const mountKey = configVersion === 0 ? `${coreMountVersion}` : `${coreMountVersion}-${configVersion}`;
+  const initialRouteRef = useRef(win.route);
+  const lastMountKeyRef = useRef(mountKey);
+  if (lastMountKeyRef.current !== mountKey) {
+    lastMountKeyRef.current = mountKey;
+    initialRouteRef.current = win.route;
+  }
 
   const entryOrigin = new URL(grantedApp.manifest.entry).origin;
   const hostOrigin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -116,7 +144,6 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     grantedApp.manifest.trustMode === 'trusted_internal' && entryOrigin === hostOrigin;
 
   const isUnloaded = win.runtimeState === 'unloaded';
-  const prevRuntimeStateRef = useRef(win.runtimeState);
 
   // Generated apps receive a short-lived gateway entry from the trusted backend.
   // It is kept only in memory and never persisted; the iframe is not mounted until
@@ -169,22 +196,6 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     if (isUnloaded) accessKeyRef.current = null;
   }, [isUnloaded]);
 
-  // Re-mount BOTH iframe and bridge together ONLY when retryApp transitions failed -> loading,
-  // when resuming from `unloaded` -> `active`, OR when manifest revision / granted capabilities change (P0-04, P0-03).
-  // Benign catalog refreshes with identical revision & grants must NEVER drop live MessagePorts!
-  useEffect(() => {
-    const retried = lastStatusRef.current === 'failed' && win.status === 'loading';
-    const resumedFromUnload = prevRuntimeStateRef.current === 'unloaded' && win.runtimeState !== 'unloaded';
-    const configChanged = lastAppConfigKeyRef.current !== appConfigKey;
-    if (retried || resumedFromUnload || configChanged) {
-      initialRouteRef.current = win.route;
-      setMountKey((k) => k + 1);
-    }
-    lastStatusRef.current = win.status;
-    prevRuntimeStateRef.current = win.runtimeState;
-    lastAppConfigKeyRef.current = appConfigKey;
-  }, [win.status, win.route, win.runtimeState, appConfigKey]);
-
   // Create & tear down per-mount HostRpcBridge, supporting seamless iframe reload re-handshake via Window Generation (P0-04)
   useEffect(() => {
     const activeApp = grantedAppRef.current;
@@ -197,12 +208,19 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       return;
     }
 
-    const createBridgeForGeneration = (): HostRpcBridge => {
+    const createBridgeForGeneration = (opts?: {
+      loadAlreadyObserved?: boolean;
+      initialState?: 'STARTING' | 'DISCONNECTED';
+    }): HostRpcBridge => {
       const currentApp = grantedAppRef.current;
       if (bridgeRef.current) {
+        const previousToken = bridgeRef.current.bridgeToken;
         bridgeRef.current.dispose();
+        unregisterSpotlightWindowExecutor(win.id, previousToken);
+        core.clearWindowCommands(win.id);
       }
       generationRef.current += 1;
+      loadSeenForCurrentBridgeRef.current = opts?.loadAlreadyObserved ?? false;
       const capturedGeneration = generationRef.current;
       const capturedEpoch = workspace.getSnapshot().sessionEpoch;
 
@@ -216,6 +234,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         windowId: win.id,
         generation: capturedGeneration,
         sessionEpoch: capturedEpoch,
+        initialState: opts?.initialState ?? 'STARTING',
         handshakeTimeoutMs: 25_000,
         handlers: {
           getTheme: () => workspace.getThemePayloadForApp(currentApp.manifest),
@@ -299,6 +318,18 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (isStale()) return;
             core.setOverlay('spotlight');
           },
+          onConnectionStateChange: () => {
+            if (isStale()) return;
+            notifySpotlightBridgeStateChanged(win.id, bridge.bridgeToken);
+          },
+          onLivenessRecovered: () => {
+            if (isStale() || bridgeRef.current !== bridge || bridge.isDisposed()) return;
+            loadSeenForCurrentBridgeRef.current = true;
+          },
+          onConfirmedDisconnected: () => {
+            if (isStale() || bridgeRef.current !== bridge || bridge.isDisposed()) return;
+            resetBridgeForDisconnectedRef.current?.();
+          },
           onFactoryRefreshCatalog: async () => {
             if (isStale()) {
               throw new Error('Stale window generation or session epoch');
@@ -319,11 +350,28 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       }
 
       bridgeRef.current = bridge;
+      registerSpotlightWindowExecutor(
+        win.id,
+        win.instanceId,
+        capturedGeneration,
+        (invocation, execOpts) => bridge.invokeSpotlightCommand(invocation, execOpts),
+        bridge.bridgeToken,
+        {
+          getConnectionState: () => bridge.getConnectionState(),
+          waitForProbeSettlement: (waitOpts) => bridge.waitForProbeSettlement(waitOpts),
+          deliverUnverifiedRoute: (route) =>
+            bridge.sendEvent('navigation.openRoute', { route }, { allowUnverified: true }),
+        }
+      );
       bridge.armHandshakeTimeout();
       return bridge;
     };
 
-    createBridgeForGeneration();
+    resetBridgeForDisconnectedRef.current = () => {
+      createBridgeForGeneration({ loadAlreadyObserved: true, initialState: 'DISCONNECTED' });
+    };
+
+    createBridgeForGeneration({ loadAlreadyObserved: false, initialState: 'STARTING' });
 
     // Listen for iframe SDK handshake:ready signal — handles BOTH initial mount AND iframe internal reloads (P0-04)!
     const onWindowMessage = (event: MessageEvent) => {
@@ -332,7 +380,12 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       if (!iframeWin || !current) return;
       if (!current.validateWindowMessageSource(event.source, iframeWin, event.origin)) return;
 
-      const data = event.data as { protocol?: string; version?: number; kind?: string } | null;
+      const data = event.data as {
+        protocol?: string;
+        version?: number;
+        kind?: string;
+        clientConnectionId?: string;
+      } | null;
       if (
         !data ||
         data.protocol !== RPC_PROTOCOL ||
@@ -342,21 +395,32 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         return;
       }
 
-      // Ignore duplicate handshake:ready while a handshake is already in-flight (e.g., React 18
-      // StrictMode double-mount in dev) so we do not prematurely revoke the active MessageChannel.
-      if (current.hasInitiatedHandshake() && !current.isHandshakeComplete() && !current.isDisposed()) {
+      const incomingConnectionId =
+        typeof data.clientConnectionId === 'string' &&
+        data.clientConnectionId.trim().length > 0 &&
+        data.clientConnectionId.length <= 128
+          ? data.clientConnectionId
+          : undefined;
+
+      const action = resolveHandshakeReadyAction({
+        bridgeDisposed: current.isDisposed(),
+        handshakeComplete: current.isHandshakeComplete(),
+        handshakeInitiated: current.hasInitiatedHandshake(),
+        connectionState: current.getConnectionState(),
+        currentConnectionId: current.getClientConnectionId(),
+        incomingConnectionId,
+      });
+      if (action === 'ignore_duplicate') {
         return;
       }
 
-      // If previous bridge already completed handshake (or was disposed), the iframe reloaded a
-      // fresh document: revoke old MessagePort permanently, advance Window Generation, and establish a new channel.
       const activeBridge =
-        current.isDisposed() || current.isHandshakeComplete()
-          ? createBridgeForGeneration()
+        action === 'rotate_bridge'
+          ? createBridgeForGeneration({ loadAlreadyObserved: false, initialState: 'STARTING' })
           : current;
 
       try {
-        activeBridge.initiateHandshake(iframeWin);
+        activeBridge.initiateHandshake(iframeWin, incomingConnectionId);
       } catch (err) {
         core.markAppFailed(
           win.instanceId,
@@ -376,6 +440,11 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     return () => {
       window.removeEventListener('message', onWindowMessage);
       unsubRoute();
+      resetBridgeForDisconnectedRef.current = null;
+      loadSeenForCurrentBridgeRef.current = false;
+      const previousToken = bridgeRef.current?.bridgeToken;
+      unregisterSpotlightWindowExecutor(win.id, previousToken ?? generationRef.current);
+      core.clearWindowCommands(win.id);
       generationRef.current += 1;
       bridgeRef.current?.dispose();
       bridgeRef.current = null;
@@ -435,13 +504,35 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
 
   const handleIframeLoad = () => {
     const bridge = bridgeRef.current;
-    if (!bridge || bridge.isDisposed()) return;
-    // If iframe reloaded/navigated away after a previous handshake completed, verify fresh handshake or time out!
-    if (bridge.isHandshakeComplete()) {
-      bridge.armHandshakeTimeout();
-    } else {
-      bridge.armHandshakeTimeout();
+    if (!bridge) return;
+    const transition = resolveIframeLoadTransition({
+      loadSeenForCurrentBridge: loadSeenForCurrentBridgeRef.current,
+      connectionState: bridge.getConnectionState(),
+      supportsLivenessPing: bridge.supportsLivenessPing(),
+    });
+    if (transition === 'mark_disconnected') {
+      if (bridge.getConnectionState() === 'DISCONNECTED') {
+        bridge.armHandshakeTimeout();
+      } else {
+        bridge.markDisconnected();
+      }
+      return;
     }
+    if (transition === 'probe_liveness') {
+      // Unknown first `load` on an already-handshaked new-SDK bridge:
+      // two-phase bounded liveness probe (400ms PROBING -> +900ms UNRESPONSIVE -> DISCONNECTED).
+      void bridge.startLivenessProbe();
+      return;
+    }
+    if (transition === 'mark_unverified') {
+      // Legacy SDK without liveness ping: keep port & dynamic commands alive while surfacing UNVERIFIED
+      // so Host never closes Spotlight pretending navigation succeeded on an interrupted load.
+      loadSeenForCurrentBridgeRef.current = true;
+      bridge.markUnverified();
+      return;
+    }
+    loadSeenForCurrentBridgeRef.current = true;
+    bridge.armHandshakeTimeout();
   };
 
   // P0-03: External Link trust mode (no iframe, no SDK bridge, safe noopener/noreferrer launch)
@@ -500,10 +591,10 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           <Button
             size="sm"
             data-testid={`app-host-retry-${grantedApp.manifest.id}`}
-            onClick={() => core.retryApp(win.instanceId)}
+            onClick={() => core.retryApp(win.instanceId, { force: true })}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            重试加载
+            {win.dirty ? '放弃未保存状态并重试加载' : '重试加载'}
           </Button>
           <Button
             size="sm"

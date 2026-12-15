@@ -394,6 +394,12 @@ export class WorkspaceController {
         return info;
       }
 
+      // Cross-tab lock / 423 lock must dismiss Spotlight and all other overlays uniformly
+      // just like local lock() so Spotlight cannot remain open or intercept LockScreen input.
+      if (info.status === 'locked') {
+        this.core.setOverlay('none');
+      }
+
       this.patchState({ session: info });
 
       if (info.status === 'authenticated') {
