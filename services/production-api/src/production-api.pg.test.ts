@@ -301,6 +301,8 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       payload: { ticket: 'd'.repeat(40) },
     });
     const aliceCookie = String(redeemRes.headers['set-cookie']).split(';')[0]!;
+    const aliceCsrfToken = String(redeemRes.json().csrfToken ?? '');
+    expect(aliceCsrfToken.length).toBeGreaterThanOrEqual(16);
 
     // Platform locks session -> forceVerify immediately returns 423 SESSION_LOCKED even within cache window
     sessionStatuses.set(aliceSessionId, 'locked');
@@ -315,7 +317,11 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
     const lockedValidate = await app.inject({
       method: 'POST',
       url: '/api/v1/rules/validate-plan',
-      headers: { origin: config.audienceOrigin, cookie: aliceCookie },
+      headers: {
+        origin: config.audienceOrigin,
+        cookie: aliceCookie,
+        'x-csrf-token': aliceCsrfToken,
+      },
       payload: { nodes: [] },
     });
     expect(lockedValidate.statusCode).toBe(423);

@@ -24,11 +24,12 @@ export async function bootstrapAdmin(input: BootstrapAdminInput): Promise<{ user
 
   try {
     await client.query('BEGIN');
-    const existing = await client.query<{ id: string }>(
-      `SELECT id FROM users WHERE login = $1`,
+    const existing = await client.query<{ id: string; auth_realm: string }>(
+      `SELECT id, auth_realm FROM users WHERE login = $1`,
       [parsed.login]
     );
     if (existing.rows[0]) {
+      if (existing.rows[0].auth_realm !== 'local') throw new Error('Cannot bootstrap an external account');
       const userId = existing.rows[0].id;
       await client.query(
         `INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'platform_admin'), ($1, 'employee') ON CONFLICT DO NOTHING`,

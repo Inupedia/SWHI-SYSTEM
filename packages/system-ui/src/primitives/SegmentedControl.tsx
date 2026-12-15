@@ -1,8 +1,38 @@
 import * as React from 'react';
-import { motion } from 'motion/react';
+import { cva } from 'class-variance-authority';
+import * as m from 'motion/react-m';
 import { cn } from '../lib/cn.js';
 import { motionTransitions } from '../motion/tokens.js';
+import { useControlSize, type ControlSize } from '../ui/control-size.js';
 import { nextRadioIndex } from '../ui/radio-group.js';
+
+export const segmentedControlVariants = cva(
+  'items-center gap-0.5 border border-border/80 bg-muted/80 shadow-[inset_0_1px_1px_rgb(15_23_42/0.04)]',
+  {
+    variants: {
+      size: {
+        default: 'h-(--control-height) rounded-md p-1',
+        sm: 'h-(--control-height-sm) rounded-md p-0.5',
+        xs: 'h-(--control-height-xs) rounded-sm p-0.5',
+      },
+    },
+    defaultVariants: {
+      size: 'default',
+    },
+  }
+);
+
+const INNER_RADIUS_BY_SIZE: Record<ControlSize, string> = {
+  xs: 'rounded-xs',
+  sm: 'rounded-sm',
+  default: 'rounded-xs',
+};
+
+const INNER_PADDING_BY_SIZE: Record<ControlSize, { text: string; iconOnly: string }> = {
+  xs: { text: 'px-2', iconOnly: 'w-6.5 px-0' },
+  sm: { text: 'px-2.5', iconOnly: 'w-7.5 px-0' },
+  default: { text: 'px-3', iconOnly: 'w-8 px-0' },
+};
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -17,8 +47,12 @@ export interface SegmentedControlProps<T extends string> {
   onValueChange: (value: T) => void;
   options: ReadonlyArray<SegmentedOption<T>>;
   ariaLabel: string;
-  /** `sm`: compact 32px track (shell panels, toolbars). `md`: form-control height track. */
-  size?: 'sm' | 'md';
+  /**
+   * Control height (`xs`: `32px`, `sm`: `36px`, `default`: `40px`).
+   * Inherits `ControlSizeContext` when omitted.
+   * `'md'` is accepted as a deprecated alias for `'default'`.
+   */
+  size?: ControlSize | 'md';
   /** Stretch segments evenly across the full width (panel / form rows). */
   fullWidth?: boolean;
   className?: string;
@@ -28,18 +62,22 @@ export interface SegmentedControlProps<T extends string> {
  * The single segmented (single-choice) control of the design system.
  *
  * Use this instead of `Tabs` whenever there is no tab panel: it renders a real
- * `radiogroup` with roving focus, and always draws a visible track border so it stays
- * legible on glass and on tinted cards.
+ * `radiogroup` with roving focus, fixed outer height (`32px / 36px / 40px`) aligned
+ * to `ControlSizeContext`, `h-full` inner segments, and a visible track border.
  */
 export function SegmentedControl<T extends string>({
   value,
   onValueChange,
   options,
   ariaLabel,
-  size = 'sm',
+  size,
   fullWidth = false,
   className,
 }: SegmentedControlProps<T>) {
+  const explicitSize: ControlSize | undefined = size === 'md' ? 'default' : size;
+  const resolvedSize = useControlSize(explicitSize);
+  const innerRadius = INNER_RADIUS_BY_SIZE[resolvedSize];
+  const innerPadding = INNER_PADDING_BY_SIZE[resolvedSize];
   const indicatorId = React.useId();
   const buttonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const activeIndex = Math.max(
@@ -52,11 +90,9 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       data-slot="segmented-control"
+      data-control-size={resolvedSize}
       className={cn(
-        'items-center border border-border/80 bg-muted/80 shadow-[inset_0_1px_1px_rgb(15_23_42/0.04)]',
-        size === 'md'
-          ? 'min-h-(--control-height) gap-0.5 rounded-xl p-1'
-          : 'h-8 rounded-[10px] p-0.5',
+        segmentedControlVariants({ size: resolvedSize }),
         fullWidth ? 'grid w-full auto-cols-fr grid-flow-col' : 'inline-flex',
         className
       )}
@@ -90,20 +126,20 @@ export function SegmentedControl<T extends string>({
               }
             }}
             className={cn(
-              'app-press relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              size === 'md' ? 'h-8 rounded-lg' : 'h-full rounded-[8px]',
-              opt.iconOnly ? 'w-7 px-0' : size === 'md' ? 'px-3' : 'px-2.5',
+              'app-press relative inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              innerRadius,
+              opt.iconOnly ? innerPadding.iconOnly : innerPadding.text,
               active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
             )}
           >
             {active && (
-              <motion.span
+              <m.span
                 aria-hidden="true"
                 layoutId={`segmented-pill-${indicatorId}`}
                 transition={motionTransitions.selection}
                 className={cn(
                   'pointer-events-none absolute inset-0 border border-border/60 bg-card shadow-soft',
-                  size === 'md' ? 'rounded-lg' : 'rounded-[8px]'
+                  innerRadius
                 )}
               />
             )}

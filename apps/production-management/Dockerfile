@@ -7,6 +7,7 @@ ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
+COPY packages/api-client/package.json ./packages/api-client/
 COPY packages/system-contracts/package.json ./packages/system-contracts/
 COPY packages/system-sdk/package.json ./packages/system-sdk/
 COPY packages/system-theme/package.json ./packages/system-theme/
@@ -17,6 +18,7 @@ RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --filter @swhi/production-management...
 
+COPY packages/api-client ./packages/api-client
 COPY packages/system-contracts ./packages/system-contracts
 COPY packages/system-sdk ./packages/system-sdk
 COPY packages/system-theme ./packages/system-theme

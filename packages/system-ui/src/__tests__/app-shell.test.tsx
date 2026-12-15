@@ -7,10 +7,15 @@ import { LazyMotion, domMax } from 'motion/react';
 import {
   AppLayout,
   AppShell,
+  AppShellBrand,
+  AppShellCollapsibleSection,
+  AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
   Inspector,
   Navigator,
+  Progress,
+  StageTransition,
   StudioLayout,
   TooltipProvider,
 } from '../index';
@@ -87,8 +92,8 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
     expect(warningBadge).toContain('text-warning');
   });
 
-  it('harmonizes floating (scrollStage=true) vs docked (scrollStage=false / subHeader) glass headers', () => {
-    const floatingHtml = renderWithProviders(
+  it('defaults to docked glass header regardless of scrollStage and supports explicit headerMode="floating"', () => {
+    const defaultScrollHtml = renderWithProviders(
       <AppShell
         appTitle="应用工厂"
         appIcon={<span />}
@@ -99,14 +104,13 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
         <div>scroll content</div>
       </AppShell>
     );
-    expect(floatingHtml).toContain('data-slot="app-shell-header"');
-    expect(floatingHtml).toContain('data-header-mode="floating"');
-    expect(floatingHtml).toContain('macos-header-glass');
-    expect(floatingHtml).toContain('absolute inset-x-0 top-0');
-    expect(floatingHtml).toContain('pt-14');
-    expect(floatingHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+    expect(defaultScrollHtml).toContain('data-slot="app-shell-header"');
+    expect(defaultScrollHtml).toContain('data-header-mode="docked"');
+    expect(defaultScrollHtml).toContain('macos-header-glass');
+    expect(defaultScrollHtml).not.toContain('absolute inset-x-0 top-0');
+    expect(defaultScrollHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
 
-    const dockedHtml = renderWithProviders(
+    const dockedNoScrollHtml = renderWithProviders(
       <AppShell
         appTitle="文件资源"
         appIcon={<span />}
@@ -117,18 +121,37 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
         <div>split stage</div>
       </AppShell>
     );
-    expect(dockedHtml).toContain('data-slot="app-shell-header"');
-    expect(dockedHtml).toContain('data-header-mode="docked"');
-    expect(dockedHtml).toContain('macos-header-glass');
-    expect(dockedHtml).toContain('z-20');
-    expect(dockedHtml).not.toContain('absolute inset-x-0 top-0');
-    expect(dockedHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+    expect(dockedNoScrollHtml).toContain('data-slot="app-shell-header"');
+    expect(dockedNoScrollHtml).toContain('data-header-mode="docked"');
+    expect(dockedNoScrollHtml).toContain('macos-header-glass');
+    expect(dockedNoScrollHtml).toContain('z-20');
+    expect(dockedNoScrollHtml).not.toContain('absolute inset-x-0 top-0');
+    expect(dockedNoScrollHtml).toContain('<main id="main" tabindex="-1" data-print-main="true" class="macos-stage-surface');
+
+    const explicitFloatingHtml = renderWithProviders(
+      <AppShell
+        appTitle="应用工厂"
+        appIcon={<span />}
+        breadcrumb={<span>创建</span>}
+        headerMode="floating"
+        scrollStage
+        renderNavigation={() => null}
+      >
+        <div>scroll content</div>
+      </AppShell>
+    );
+    expect(explicitFloatingHtml).toContain('data-slot="app-shell-header"');
+    expect(explicitFloatingHtml).toContain('data-header-mode="floating"');
+    expect(explicitFloatingHtml).toContain('data-scrolled="false"');
+    expect(explicitFloatingHtml).toContain('absolute inset-x-0 top-0');
+    expect(explicitFloatingHtml).toContain('pt-14');
 
     const subHeaderHtml = renderWithProviders(
       <AppShell
         appTitle="生产项目管理"
         appIcon={<span />}
         breadcrumb={<span>工作台</span>}
+        headerMode="floating"
         scrollStage
         subHeader={<div data-testid="scenario-bar">场景栏</div>}
         renderNavigation={() => null}
@@ -272,6 +295,129 @@ describe('AppShellNavItem and AppShellNavGroup contracts', () => {
     expect(html).toContain('data-slot="app-shell-nav-separator"');
     // Only the second group renders a separator; the first group does not
     expect(html.match(/data-slot="app-shell-nav-separator"/g)?.length).toBe(1);
+    // Fixed h-6 group header guarantees 0px vertical jump across collapse/expand
+    expect(html).toContain('h-6');
+  });
+
+  it('keeps icons locked on the x=32px axis with mounted labels and smooth 180deg chevron when collapsed', () => {
+    const collapsedShell = renderWithProviders(
+      <AppShell
+        appTitle="应用工厂"
+        appSubtitle="原生工坊"
+        appIcon={<span data-testid="brand-icon" />}
+        breadcrumb={<span>工作台</span>}
+        collapsed
+        user={{ displayName: '张三', login: 'zhangsan' }}
+        renderNavigation={(isCollapsed) => (
+          <AppShellNavGroup label="导航" collapsed={isCollapsed} first>
+            <AppShellNavItem
+              icon={<span data-testid="nav-icon" />}
+              label="概览"
+              collapsed={isCollapsed}
+              badge={<span>NEW</span>}
+              onClick={() => {}}
+            />
+          </AppShellNavGroup>
+        )}
+      >
+        <div>stage</div>
+      </AppShell>
+    );
+
+    // Sidebar uses 280ms collapse token and smooth 180deg chevron rotation
+    expect(collapsedShell).toContain('duration-(--motion-collapse)');
+    expect(collapsedShell).toContain('rotate-180');
+    // No frame-0 justify-center px-0 horizontal icon jumps
+    expect(collapsedShell).not.toContain('justify-center px-0');
+    // Labels remain mounted with aria-hidden + pointer-events-none for smooth two-stage fade
+    expect(collapsedShell).toContain('data-slot="app-shell-brand-text"');
+    expect(collapsedShell).toContain('data-slot="app-shell-nav-label"');
+    expect(collapsedShell).toContain('data-slot="app-shell-nav-badge"');
+    expect(collapsedShell).toContain('data-slot="app-shell-identity-text"');
+    expect(collapsedShell).toContain('aria-hidden="true"');
+    expect(collapsedShell).toContain('max-w-0');
+
+    const footerExpanded = renderWithProviders(
+      <AppShellIdentityFooter user={{ displayName: '李四', login: 'lisi' }} collapsed={false} />
+    );
+    expect(footerExpanded).toContain('pl-1');
+    expect(footerExpanded).toContain('delay-[90ms]');
+  });
+
+  it('renders AppShellCollapsibleSection with smooth grid-rows collapse and inert accessibility', () => {
+    const expanded = renderWithProviders(
+      <AppShellCollapsibleSection collapsed={false}>
+        <div>近期应用</div>
+      </AppShellCollapsibleSection>
+    );
+    expect(expanded).toContain('data-slot="app-shell-collapsible-section"');
+    expect(expanded).toContain('data-state="expanded"');
+    expect(expanded).toContain('grid-rows-[1fr]');
+    expect(expanded).toContain('opacity-100');
+    expect(expanded).not.toContain('aria-hidden="true"');
+
+    const collapsed = renderWithProviders(
+      <AppShellCollapsibleSection collapsed>
+        <div>近期应用</div>
+      </AppShellCollapsibleSection>
+    );
+    expect(collapsed).toContain('data-state="collapsed"');
+    expect(collapsed).toContain('grid-rows-[0fr]');
+    expect(collapsed).toContain('opacity-0');
+    expect(collapsed).toContain('aria-hidden="true"');
+    expect(collapsed).toContain('inert=""');
+  });
+
+  it('renders AppShellBrand with asChild link composition locked to the 32px icon axis and collapsible AppShellNavGroup without DOM swap', () => {
+    const brandHtml = renderWithProviders(
+      <AppShellBrand
+        asChild
+        title="生产项目管理"
+        subtitle="工程勘测与设计"
+        icon={<span>L</span>}
+        collapsed
+      >
+        <a href="/workbench" aria-label="生产项目管理，返回工作台" />
+      </AppShellBrand>
+    );
+    expect(brandHtml).toContain('<a ');
+    expect(brandHtml).toContain('data-slot="app-shell-brand"');
+    expect(brandHtml).toContain('pl-3.5');
+    expect(brandHtml).toContain('data-slot="app-shell-brand-text"');
+    expect(brandHtml).toContain('aria-hidden="true"');
+
+    const groupClosedExpanded = renderWithProviders(
+      <AppShellNavGroup label="策划与组织" collapsible open={false} collapsed={false}>
+        <AppShellNavItem icon={<span>O</span>} label="项目概况" />
+      </AppShellNavGroup>
+    );
+    expect(groupClosedExpanded).toContain('data-slot="app-shell-nav-group-trigger"');
+    expect(groupClosedExpanded).toContain('aria-expanded="false"');
+    expect(groupClosedExpanded).toContain('data-state="collapsed"');
+
+    const groupInIconRail = renderWithProviders(
+      <AppShellNavGroup label="策划与组织" collapsible open={false} collapsed>
+        <AppShellNavItem icon={<span>O</span>} label="项目概况" collapsed />
+      </AppShellNavGroup>
+    );
+    expect(groupInIconRail).toContain('data-slot="app-shell-nav-separator"');
+    expect(groupInIconRail).toContain('data-state="expanded"');
+    expect(groupInIconRail).toContain('data-slot="app-shell-nav-item"');
+
+    const progressHtml = renderWithProviders(
+      <Progress value={100} aria-label="完成 100%" indicatorClassName="bg-success" />
+    );
+    expect(progressHtml).toContain('data-slot="progress"');
+    expect(progressHtml).toContain('bg-success');
+
+    const stageHtml = renderWithProviders(
+      <StageTransition transitionKey="v1" role="region" aria-label="页面工作区">
+        <div>stage</div>
+      </StageTransition>
+    );
+    expect(stageHtml).toContain('data-slot="stage-transition"');
+    expect(stageHtml).toContain('role="region"');
+    expect(stageHtml).toContain('aria-label="页面工作区"');
   });
 });
 

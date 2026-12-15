@@ -56,7 +56,7 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="sm:max-w-md" data-testid="nas-connect-dialog">
+      <DialogContent className="sm:max-w-md" hideCloseButton={busy} data-testid="nas-connect-dialog">
         <DialogHeader>
           <DialogTitle>连接 {location.name}</DialogTitle>
           <DialogDescription>
@@ -133,9 +133,6 @@ export function NasConnectDialog({ location, onClose, onConnected }: NasConnectD
           )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-              取消
-            </Button>
             <Button type="submit" disabled={busy || !username.trim() || !password}>
               {busy ? '正在验证连接…' : '验证并连接'}
             </Button>

@@ -24,55 +24,55 @@ const ICON_PRESETS: Record<
 > = {
   'icon:launchpad': {
     Icon: LayoutGrid,
-    gradient: 'linear-gradient(155deg, #0A6CAF 0%, #0A5FD6 54%, #1E40AF 100%)',
+    gradient: 'linear-gradient(175deg, #2b82e8 0%, #0a5fd6 58%, #1649b0 100%)',
   },
   'icon:spotlight': {
     Icon: Search,
-    gradient: 'linear-gradient(155deg, #2589E5 0%, #0A5FD6 58%, #084FB3 100%)',
+    gradient: 'linear-gradient(175deg, #3898f2 0%, #0a5fd6 62%, #0a4aa6 100%)',
   },
   'icon:settings': {
     Icon: Settings,
-    gradient: 'linear-gradient(155deg, #64748B 0%, #475569 52%, #1E293B 100%)',
+    gradient: 'linear-gradient(175deg, #748398 0%, #526074 58%, #364152 100%)',
   },
   'icon:terminal': {
     Icon: Terminal,
-    gradient: 'linear-gradient(155deg, #334155 0%, #1E293B 54%, #0F172A 100%)',
+    gradient: 'linear-gradient(175deg, #3b4759 0%, #242d3b 58%, #151b26 100%)',
   },
   'icon:projects': {
     Icon: FolderKanban,
-    gradient: 'linear-gradient(155deg, #38bdf8 0%, #0284c7 52%, #1d4ed8 100%)',
+    gradient: 'linear-gradient(175deg, #38bdf8 0%, #0284c7 58%, #1d4ed8 100%)',
   },
   'icon:files': {
     Icon: FolderOpen,
-    gradient: 'linear-gradient(155deg, #60a5fa 0%, #0a5fd6 52%, #1e40af 100%)',
+    gradient: 'linear-gradient(175deg, #60a5fa 0%, #0a5fd6 58%, #1e40af 100%)',
   },
   'icon:analytics': {
     Icon: BarChart3,
-    gradient: 'linear-gradient(155deg, #34d399 0%, #10b981 52%, #047857 100%)',
+    gradient: 'linear-gradient(175deg, #34d399 0%, #10b981 58%, #047857 100%)',
   },
   'icon:operations': {
     Icon: Layers,
-    gradient: 'linear-gradient(155deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%)',
+    gradient: 'linear-gradient(175deg, #fbbf24 0%, #f59e0b 58%, #d97706 100%)',
   },
   'icon:compass': {
     Icon: Compass,
-    gradient: 'linear-gradient(155deg, #22d3ee 0%, #0891b2 52%, #0369a1 100%)',
+    gradient: 'linear-gradient(175deg, #22d3ee 0%, #0891b2 58%, #0369a1 100%)',
   },
   'icon:briefcase': {
     Icon: Briefcase,
-    gradient: 'linear-gradient(155deg, #818cf8 0%, #6366f1 52%, #4338ca 100%)',
+    gradient: 'linear-gradient(175deg, #818cf8 0%, #6366f1 58%, #4338ca 100%)',
   },
   'icon:shield': {
     Icon: ShieldCheck,
-    gradient: 'linear-gradient(155deg, #2dd4bf 0%, #14b8a6 52%, #0f766e 100%)',
+    gradient: 'linear-gradient(175deg, #2dd4bf 0%, #14b8a6 58%, #0f766e 100%)',
   },
   'icon:tools': {
     Icon: Wrench,
-    gradient: 'linear-gradient(155deg, #a78bfa 0%, #8b5cf6 52%, #6d28d9 100%)',
+    gradient: 'linear-gradient(175deg, #a78bfa 0%, #8b5cf6 58%, #6d28d9 100%)',
   },
   'icon:ai': {
     Icon: Sparkles,
-    gradient: 'linear-gradient(155deg, #0A6CAF 0%, #0A5FD6 50%, #4DB276 100%)',
+    gradient: 'linear-gradient(175deg, #1b85c9 0%, #0a5fd6 54%, #3aa374 100%)',
   },
 };
 
@@ -118,7 +118,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
           height: fluid ? '100%' : size,
           borderRadius: radius,
           boxShadow:
-            'inset 0 1px 0 rgba(255,255,255,0.9), inset 0 0 0 1px rgba(15,23,42,0.08), 0 4px 12px rgba(15,23,42,0.20)',
+            'inset 0 0.5px 0 rgba(255,255,255,0.8), inset 0 0 0 0.5px rgba(15,23,42,0.08), 0 4px 12px -3px rgba(15,23,42,0.22), 0 1px 2px rgba(15,23,42,0.1)',
         }}
         aria-hidden="true"
       >
@@ -140,18 +140,18 @@ export const AppIcon: React.FC<AppIconProps> = ({
         background:
           preset?.gradient ??
           (accentColor
-            ? `linear-gradient(155deg, ${accentColor}, #1e293b)`
-            : 'linear-gradient(155deg, #3b82f6 0%, #1d4ed8 100%)'),
+            ? `linear-gradient(175deg, ${accentColor}, #1e293b)`
+            : 'linear-gradient(175deg, #3b82f6 0%, #1d4ed8 100%)'),
         boxShadow:
-          'inset 0 1px 0.5px rgba(255,255,255,0.42), inset 0 -1.5px 3px rgba(0,0,0,0.28), 0 4px 12px rgba(0,0,0,0.28)',
+          'inset 0 0.5px 0 rgba(255,255,255,0.34), inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 4px 12px -3px rgba(15,23,42,0.24), 0 1px 2px rgba(15,23,42,0.14)',
       }}
       aria-hidden="true"
     >
-      {/* Subtle macOS top-glass specular sheen */}
+      {/* Unified soft top-down ambient sheen (macOS 26 icon lighting without heavy 3D button bevel) */}
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-[44%]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[34%]"
         style={{
-          background: 'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 100%)',
+          background: 'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 100%)',
         }}
       />
 
@@ -164,9 +164,9 @@ export const AppIcon: React.FC<AppIconProps> = ({
           onError={() => setFailedIcon(icon)}
         />
       ) : preset ? (
-        <preset.Icon className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]" style={glyphStyle} />
+        <preset.Icon className="relative z-10 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.22)]" style={glyphStyle} />
       ) : (
-        <AppWindow className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]" style={glyphStyle} />
+        <AppWindow className="relative z-10 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.22)]" style={glyphStyle} />
       )}
     </div>
   );

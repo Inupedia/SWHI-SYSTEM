@@ -65,78 +65,99 @@ export function ModelSettingsDialog({
         }}
       >
         <DialogContent
-          className="sm:max-w-2xl"
+          scrollable={false}
+          className="h-[min(680px,85dvh)] max-h-[85dvh] gap-0 overflow-hidden p-0 sm:max-w-2xl sm:p-0"
           hideCloseButton={saving}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             restoreFocus();
           }}
         >
-          <DialogHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-              <div>
-                <DialogTitle>模型引擎与工厂设置</DialogTitle>
+          <Tabs
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as 'models' | 'budget')}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            {/* Fixed top chrome: title + segmented switcher (stable vertical position, never scrolls) */}
+            <div className="shrink-0 space-y-4 border-b border-border/75 px-6 pb-4 pt-6">
+              <DialogHeader className="pr-10">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <DialogTitle>模型引擎与工厂设置</DialogTitle>
+                  {status && (
+                    <StatusPill tone={status.runnerReady ? 'success' : 'warning'}>
+                      {status.runnerReady ? '生成服务在线' : '生成服务未连接'}
+                    </StatusPill>
+                  )}
+                </div>
                 <DialogDescription>
                   配置模型连接与单任务生成预算。
                 </DialogDescription>
-              </div>
-              {status && (
-                <StatusPill tone={status.runnerReady ? 'success' : 'warning'}>
-                  {status.runnerReady ? '生成服务在线' : '生成服务未连接'}
-                </StatusPill>
+              </DialogHeader>
+
+              {open && (
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="models">模型与视觉连接</TabsTrigger>
+                  <TabsTrigger value="budget">生成预算与超额策略</TabsTrigger>
+                </TabsList>
               )}
             </div>
-          </DialogHeader>
 
-          {open && (
-            <Tabs
-              value={activeTab}
-              onValueChange={(value) => setActiveTab(value as 'models' | 'budget')}
-              className="space-y-4"
-            >
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="models">模型与视觉连接</TabsTrigger>
-                <TabsTrigger value="budget">生成预算与超额策略</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="models" className="mt-0 space-y-4">
-                {loadError != null && (
-                  <ErrorNotice title="无法刷新工厂设置" error={loadError} onRetry={onReload} />
-                )}
-                {status ? (
-                  <ConnectionSettings
-                    status={status}
-                    saving={saving}
-                    onSaving={setSaving}
-                    onDirtyChange={setDirty}
-                    onSaved={(nextStatus) => {
-                      setDirty(false);
-                      onSaved(nextStatus);
-                    }}
-                    onClose={requestClose}
-                  />
-                ) : loadError == null ? (
-                  <div
-                    role="status"
-                    aria-busy="true"
-                    aria-label="正在读取模型连接与服务状态"
-                    className="space-y-3 py-2"
-                  >
-                    <span className="sr-only">正在读取模型连接与服务状态…</span>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <Skeleton className="h-28 rounded-xl" />
-                      <Skeleton className="h-28 rounded-xl" />
+            {open && (
+              <>
+                <TabsContent
+                  value="models"
+                  forceMount
+                  transition={{ duration: 0 }}
+                  exitTransition={{ duration: 0 }}
+                  className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+                >
+                  {status ? (
+                    <ConnectionSettings
+                      status={status}
+                      loadError={loadError}
+                      onReload={onReload}
+                      saving={saving}
+                      onSaving={setSaving}
+                      onDirtyChange={setDirty}
+                      onSaved={(nextStatus) => {
+                        setDirty(false);
+                        onSaved(nextStatus);
+                      }}
+                      onClose={requestClose}
+                    />
+                  ) : loadError != null ? (
+                    <div className="px-6 py-5">
+                      <ErrorNotice title="无法刷新工厂设置" error={loadError} onRetry={onReload} />
                     </div>
-                    <Skeleton className="h-12 w-full rounded-xl" />
-                  </div>
-                ) : null}
-              </TabsContent>
+                  ) : (
+                    <div
+                      role="status"
+                      aria-busy="true"
+                      aria-label="正在读取模型连接与服务状态"
+                      className="space-y-3 px-6 py-5"
+                    >
+                      <span className="sr-only">正在读取模型连接与服务状态…</span>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Skeleton className="h-28 rounded-xl" />
+                        <Skeleton className="h-28 rounded-xl" />
+                      </div>
+                      <Skeleton className="h-12 w-full rounded-xl" />
+                    </div>
+                  )}
+                </TabsContent>
 
-              <TabsContent value="budget" className="mt-0">
-                <BudgetSettingsPanel onClose={requestClose} />
-              </TabsContent>
-            </Tabs>
-          )}
+                <TabsContent
+                  value="budget"
+                  forceMount
+                  transition={{ duration: 0 }}
+                  exitTransition={{ duration: 0 }}
+                  className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+                >
+                  <BudgetSettingsPanel onClose={requestClose} />
+                </TabsContent>
+              </>
+            )}
+          </Tabs>
         </DialogContent>
       </Dialog>
 
@@ -169,6 +190,8 @@ export function ModelSettingsDialog({
 
 function ConnectionSettings({
   status,
+  loadError,
+  onReload,
   saving,
   onSaving,
   onDirtyChange,
@@ -176,6 +199,8 @@ function ConnectionSettings({
   onClose,
 }: {
   status: ModelSettingsResponse;
+  loadError?: unknown;
+  onReload?: () => void;
   saving: boolean;
   onSaving: (saving: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -190,10 +215,16 @@ function ConnectionSettings({
     if (!editing && current) onDirtyChange(false);
   }, [editing, current, onDirtyChange]);
 
+  const errorBanner =
+    loadError != null ? (
+      <ErrorNotice title="无法刷新工厂设置" error={loadError} onRetry={onReload} />
+    ) : null;
+
   if (editing || !current) {
     return (
       <ConnectionForm
         current={current}
+        topNotice={errorBanner}
         saving={saving}
         onSaving={onSaving}
         onDirtyChange={onDirtyChange}
@@ -214,6 +245,7 @@ function ConnectionSettings({
   return (
     <ConnectionSummaryView
       current={current}
+      topNotice={errorBanner}
       savedNotice={savedNotice}
       onEdit={() => {
         setSavedNotice(false);

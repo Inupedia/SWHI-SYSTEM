@@ -83,7 +83,7 @@ export class ThemeEngine {
     // 2. Apply independent Accent Color override when not following theme
     const accentHex = getAccentHex(parsed.accentColor, parsed.customAccentHex);
     if (accentHex) {
-      const surfaceBg = tokens['--swhi-color-surface-canvas'] ?? (mode === 'dark' ? '#12151d' : '#f2f4f7');
+      const surfaceBg = tokens['--swhi-color-surface-canvas'] ?? (mode === 'dark' ? '#12151d' : '#ffffff');
       const derived = deriveAccentTokens(accentHex, mode, surfaceBg);
       tokens['--swhi-color-action-primary'] = derived.primary;
       tokens['--swhi-color-action-primary-hover'] = derived.primaryHover;
@@ -117,12 +117,16 @@ export class ThemeEngine {
         tokens['--swhi-color-border-default'] = '#94a3b8';
         tokens['--swhi-color-border-input'] = '#64748b';
         tokens['--swhi-color-sidebar-border'] = '#94a3b8';
+        tokens['--swhi-shell-menubar-bg'] = '#ffffff';
+        tokens['--swhi-shell-menubar-fg'] = '#030712';
       } else {
         tokens['--swhi-color-text-primary'] = '#ffffff';
         tokens['--swhi-color-text-muted'] = '#cbd5e1';
         tokens['--swhi-color-border-default'] = '#64748b';
         tokens['--swhi-color-border-input'] = '#94a3b8';
         tokens['--swhi-color-sidebar-border'] = '#64748b';
+        tokens['--swhi-shell-menubar-bg'] = '#0b0e14';
+        tokens['--swhi-shell-menubar-fg'] = '#ffffff';
       }
     }
 

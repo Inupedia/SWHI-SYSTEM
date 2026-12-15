@@ -35,6 +35,41 @@ function ScrollFeedback({
     viewportRef.current = viewport
 
     let scrollable = false
+    let headerPx = 0
+    const applyMask = (topFade: number, bottomFade: number) => {
+      if (!showFade) return
+      const topPx = Math.round(topFade * 16)
+      const bottomPx = Math.round(bottomFade * 16)
+      if (topPx <= 0 && bottomPx <= 0) {
+        viewport.style.maskImage = ""
+        viewport.style.webkitMaskImage = ""
+        return
+      }
+      const stops: string[] = []
+      if (topPx > 0) {
+        if (headerPx > 0) {
+          stops.push(
+            "black 0px",
+            `black ${headerPx}px`,
+            `rgba(0, 0, 0, 0.25) ${headerPx}px`,
+            `black ${headerPx + topPx}px`,
+          )
+        } else {
+          stops.push("transparent 0px", `black ${topPx}px`)
+        }
+      } else {
+        stops.push("black 0px")
+      }
+      if (bottomPx > 0) {
+        stops.push(`black calc(100% - ${bottomPx}px)`, "transparent 100%")
+      } else {
+        stops.push("black 100%")
+      }
+      const mask = `linear-gradient(to bottom, ${stops.join(", ")})`
+      viewport.style.webkitMaskImage = mask
+      viewport.style.maskImage = mask
+    }
+
     const update = () => {
       const max = viewport.scrollHeight - viewport.clientHeight
       const top = Math.max(0, Math.min(max, viewport.scrollTop))
@@ -45,6 +80,7 @@ function ScrollFeedback({
       feedback.style.setProperty("--scroll-progress", String(active ? top / max : 0))
       feedback.style.setProperty("--scroll-fade-top", String(topFade))
       feedback.style.setProperty("--scroll-fade-bottom", String(bottomFade))
+      applyMask(topFade, bottomFade)
 
       if (onScrollMetricsRef.current) {
         const qt = Math.round(topFade * 50) / 50
@@ -61,7 +97,10 @@ function ScrollFeedback({
       scrollable = /^(auto|scroll)$/.test(getComputedStyle(viewport).overflowY)
       if (header) {
         const stickyHeader = viewport.querySelector<HTMLElement>(header)
-        feedback.style.setProperty("--scroll-header-height", `${stickyHeader ? stickyHeader.offsetHeight : 0}px`)
+        headerPx = stickyHeader ? stickyHeader.offsetHeight : 0
+        feedback.style.setProperty("--scroll-header-height", `${headerPx}px`)
+      } else {
+        headerPx = 0
       }
       update()
     }
@@ -85,13 +124,17 @@ function ScrollFeedback({
     observeContent()
 
     return () => {
+      if (showFade) {
+        viewport.style.maskImage = ""
+        viewport.style.webkitMaskImage = ""
+      }
       viewportRef.current = null
       resize.disconnect()
       mutation.disconnect()
       viewport.removeEventListener("scroll", update)
       window.removeEventListener("resize", measure)
     }
-  }, [header])
+  }, [header, showFade])
 
   const seek = (event: React.PointerEvent<HTMLDivElement>) => {
     const viewport = viewportRef.current
@@ -104,12 +147,6 @@ function ScrollFeedback({
 
   return (
     <div ref={feedbackRef} className="app-scroll-feedback" data-orientation="vertical" aria-hidden="true">
-      {showFade && (
-        <>
-          <div className="app-scroll-fade" data-edge="top" />
-          <div className="app-scroll-fade" data-edge="bottom" />
-        </>
-      )}
       <div
         className="app-scroll-progress"
         data-slot="scroll-progress"

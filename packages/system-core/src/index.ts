@@ -10,6 +10,10 @@ export {
 } from './create-system.js';
 
 export {
+  type RetryAppOptions,
+} from './applications/commands.js';
+
+export {
   type OpenTransientAppOptions,
   type TransientAppCommands,
 } from './applications/transient.js';
@@ -42,6 +46,20 @@ export {
   type SystemStoreApi,
 } from './store/system-store.js';
 
+export {
+  evaluateDynamicSpotlightCommand,
+  selectManifestSpotlightCommands,
+  validateSpotlightCommandExecution,
+  type DynamicSpotlightCommandCheck,
+  type DynamicSpotlightCommandEvaluation,
+  type DynamicSpotlightStatusKind,
+  type InstanceSpotlightExecutionRequest,
+  type ManifestAppSpotlightCommands,
+  type ManifestSpotlightExecutionRequest,
+  type SpotlightCommandExecutionValidation,
+  type SpotlightExecutionRequest,
+  type SpotlightSessionStatus,
+} from './spotlight/index.js';
 export {
   selectActiveAppSpotlightCommands,
   selectDockEntries,

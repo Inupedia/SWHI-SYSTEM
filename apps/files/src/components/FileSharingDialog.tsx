@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, ScrollArea } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, ScrollArea, SelectControl } from '@swhi/system-ui';
 import type { FileNode } from '@swhi/system-contracts';
 import { fetchFileSharing, revokeNodeShare, shareNode, type FileSharing } from '../api';
 

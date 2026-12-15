@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Activity, Send } from '@swhi/system-ui/icons'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { AnimatedCircularProgressBar } from '@swhi/system-ui/magicui/animated-circular-progress-bar'
 import {
-  BackLink,
-  Empty,
-  PageCanvas,
+  AppPage,
+  Button,
   PageHeader,
-  PageLayout,
+  PageToolbar,
   Panel,
-  SectionHeading,
+  ScrollableTabsContent,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import { BackLink, Empty, PageCanvas, SectionHeading } from '@swhi/system-ui/patterns'
+import { AnimatedCircularProgressBar } from '@swhi/system-ui/magicui/animated-circular-progress-bar'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { dateText, today } from '@/app/utils'
 import {
@@ -219,15 +220,16 @@ export function Progress() {
 
   if (!production || !progressData || !planningData || !project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Empty
+            fill
             title="项目或阶段不可用"
             detail="请从有权限的项目空间重新进入进度与变更。"
             action={<BackLink to="/projects" label="返回项目列表" />}
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
 
@@ -304,25 +306,28 @@ export function Progress() {
   const openCorrections = corrections.filter((item) => item.status !== '已完成').length
 
   return (
-    <PageLayout>
-      <PageHeader className="pb-0" title="进度与变更">
-        <ToneBadge tone="brand">
-          {actorId === project.leadId ? '演示设总' : (personById.get(actorId)?.name ?? '演示成员')}
-        </ToneBadge>
-        <Button
-          type="button"
-          size="sm"
-          className="h-9"
-          disabled={!canReportSelected}
-          title={canReportSelected ? '提交进度报告' : '当前身份或所选专业不可提交进度报告'}
-          aria-haspopup="dialog"
-          aria-expanded={reportDialogOpen}
-          onClick={() => setReportDialogOpen(true)}
-        >
-          <Send size={14} aria-hidden="true" />
-          提交进度报告
-        </Button>
-      </PageHeader>
+    <AppPage layout="viewport">
+      <PageHeader
+        title="进度与变更"
+        meta={
+          <ToneBadge tone="brand">
+            {actorId === project.leadId ? '演示设总' : (personById.get(actorId)?.name ?? '演示成员')}
+          </ToneBadge>
+        }
+        actions={
+          <Button
+            type="button"
+            disabled={!canReportSelected}
+            title={canReportSelected ? '提交进度报告' : '当前身份或所选专业不可提交进度报告'}
+            aria-haspopup="dialog"
+            aria-expanded={reportDialogOpen}
+            onClick={() => setReportDialogOpen(true)}
+          >
+            <Send size={14} aria-hidden="true" />
+            提交进度报告
+          </Button>
+        }
+      />
 
       <Panel className="shrink-0 overflow-hidden">
         <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-2 sm:py-2.5">
@@ -381,23 +386,13 @@ export function Progress() {
             { replace: true },
           )
         }}
-        className="flex min-h-0 flex-1 flex-col gap-0"
+        className="flex min-h-0 flex-1 flex-col gap-3"
       >
-        <WorkspaceToolbar
-          standalone
-          className="mb-3"
-          compactViewsLabel={
-            workspaceView === 'feedback'
-              ? '进度反馈'
-              : workspaceView === 'correction'
-                ? '偏差与纠偏'
-                : workspaceView === 'change'
-                  ? '计划变更'
-                  : '变更历史'
-          }
-          views={
-            <WorkspaceTabs aria-label="进度工作区">
-              <TabsTrigger value="feedback" className="h-8 gap-2 px-3 text-control font-medium">
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="进度工作区" className="max-w-full flex-wrap">
+              <TabsTrigger value="feedback" className="gap-2">
                 进度反馈
                 {pendingReviews.length ? (
                   <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-supporting font-medium leading-none text-warning">
@@ -405,13 +400,13 @@ export function Progress() {
                   </span>
                 ) : null}
               </TabsTrigger>
-              <TabsTrigger value="correction" className="h-8 gap-2 px-3 text-control font-medium">
+              <TabsTrigger value="correction" className="gap-2">
                 偏差与纠偏
                 <span className="rounded-full bg-muted px-1.5 py-0.5 text-supporting font-medium leading-none text-muted-foreground">
                   {openCorrections}
                 </span>
               </TabsTrigger>
-              <TabsTrigger value="change" className="h-8 gap-2 px-3 text-control font-medium">
+              <TabsTrigger value="change" className="gap-2">
                 计划变更
                 {openChange ? (
                   <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-supporting font-medium leading-none text-warning">
@@ -419,13 +414,13 @@ export function Progress() {
                   </span>
                 ) : null}
               </TabsTrigger>
-              <TabsTrigger value="history" className="h-8 gap-2 px-3 text-control font-medium">
+              <TabsTrigger value="history" className="gap-2">
                 变更历史
                 <span className="rounded-full bg-muted px-1.5 py-0.5 text-supporting font-medium leading-none text-muted-foreground">
                   {changes.length}
                 </span>
               </TabsTrigger>
-            </WorkspaceTabs>
+            </TabsList>
           }
         />
 
@@ -556,6 +551,6 @@ export function Progress() {
         onUpdateReportForm={updateReportForm}
         onSubmit={submitReport}
       />
-    </PageLayout>
+    </AppPage>
   )
 }

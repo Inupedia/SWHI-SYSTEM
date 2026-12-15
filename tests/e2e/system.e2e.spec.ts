@@ -21,7 +21,7 @@ async function searchForSdkApp(page: Page) {
   await input.fill('yanzheng');
   await expect(page.getByRole('option')).toHaveCount(1);
   await expect(page.getByRole('option', { selected: true })
-    .getByTestId('spotlight-item-app:example.sdk-test')).toBeVisible();
+    .and(page.getByTestId('spotlight-item-app:example.sdk-test'))).toBeVisible();
 }
 
 test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hardening)', () => {
@@ -146,11 +146,14 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await page.getByTestId('widget-add-option-system.workspace-metric').click();
     await expect(page.getByTestId('widget-card-system.workspace-metric')).toBeVisible();
 
-    await page.getByTestId('widget-add-trigger').click();
+    // Gallery drawer stays open after clicking add for continuous multi-widget addition
+    await expect(page.getByTestId('widget-add-menu')).toBeVisible();
     await page.getByTestId('widget-add-option-example.sdk-test.app-summary').click();
     const appWidgetCard = page.getByTestId('widget-card-example.sdk-test.app-summary');
     await expect(appWidgetCard).toBeVisible();
     await expect(appWidgetCard).toContainText('条应用通知', { timeout: 8000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('widget-add-menu')).toBeHidden();
     // Confirm the owning business app window was NEVER opened while fetching its authorized widget data
     expect(await page.locator('[data-testid="window-example.sdk-test"]').count()).toBe(0);
     // Wait for 500ms debounced preference save
@@ -171,7 +174,9 @@ test.describe('SWHI System Full-Stack E2E Verification (T04-T22 & Phase 1.1 Hard
     await expect(page.getByTestId('launchpad-overlay')).toBeVisible();
     await expect(page.getByTestId('launchpad-app-example.sdk-test')).toBeVisible();
     await expect(page.getByTestId('launchpad-app-example.sdk-test')).toContainText('内部应用');
-    await expect(page.getByRole('heading', { name: '测试' })).toBeVisible();
+    // The paginated Launchpad renders tiles directly without category headings.
+    await expect(page.getByTestId('launchpad-app-example.hang-test')).toBeVisible();
+    await expect(page.getByTestId('launchpad-overlay').getByTestId(/^launchpad-app-/)).toHaveCount(2);
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `swhi-launchpad-${browserName}-1366x768.png`) });
     await page.keyboard.press('Escape');

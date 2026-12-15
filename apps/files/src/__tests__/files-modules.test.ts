@@ -148,12 +148,17 @@ describe('useFilesNavigation history & deep-link routing', () => {
     });
 
     // Deep link to a node inside a browsable location
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        node: makeNode({ id: 'n-9', locationId: 'space.project', parentId: 'folder-2', canBrowseLocation: true }),
-      }),
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            node: makeNode({ id: 'n-9', locationId: 'space.project', parentId: 'folder-2', canBrowseLocation: true }),
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+    );
     expect(await resolveFilesRoute('/location/space.personal?node=n-9', signal)).toEqual({
       kind: 'location',
       locationId: 'space.project',
@@ -162,12 +167,17 @@ describe('useFilesNavigation history & deep-link routing', () => {
     });
 
     // Deep link to a shared-only node (user cannot browse the source location)
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        node: makeNode({ id: 'n-shared', locationId: 'space.personal', parentId: 'folder-x', canBrowseLocation: false }),
-      }),
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            node: makeNode({ id: 'n-shared', locationId: 'space.personal', parentId: 'folder-x', canBrowseLocation: false }),
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+    );
     expect(await resolveFilesRoute('/location/space.personal?node=n-shared', signal)).toEqual({
       kind: 'smart',
       view: 'shared',

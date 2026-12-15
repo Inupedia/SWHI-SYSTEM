@@ -1,17 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Plus } from '@swhi/system-ui/icons'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import {
-  Empty,
-  Panel,
-  SectionHeading,
-  SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Input } from '@swhi/system-ui/ui/input'
+import { Button, Input, Panel, SelectControl, ToneBadge, cn } from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
 import type {
   Discipline,
   Person,
@@ -19,7 +9,7 @@ import type {
   RevenueResult,
   TeamAppointment,
 } from '@/types/domain'
-import { controlClass, money, personName, scrollToWorkspaceForm } from './shared'
+import { money, personName, scrollToWorkspaceForm } from './shared'
 
 export interface CommercialAllocationTabProps {
   actorId: string
@@ -133,7 +123,6 @@ export function CommercialAllocationTab({
                 form="allocation-editor-form"
                 variant="outline"
                 size="sm"
-                className="h-9"
                 disabled={!isProjectLead || !selectedResult}
                 title={isProjectLead ? '保存人工分配' : '仅项目设总可保存分配'}
               >
@@ -221,7 +210,6 @@ export function CommercialAllocationTab({
                             ),
                           )
                         }
-                        className={controlClass}
                       />
                     </FormField>
                     <FormField label="分配依据" htmlFor={`commercial-allocation-note-${index}`}>
@@ -233,14 +221,12 @@ export function CommercialAllocationTab({
                             current.map((item, i) => (i === index ? { ...item, note: event.target.value } : item)),
                           )
                         }
-                        className={controlClass}
                       />
                     </FormField>
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      className="h-10 justify-self-start text-muted-foreground lg:justify-self-end"
+                      className="justify-self-start text-muted-foreground lg:justify-self-end"
                       aria-label="移除分配行"
                       disabled={allocationRows.length <= 1}
                       onClick={() => setAllocationRows((current) => current.filter((_, i) => i !== index))}
@@ -255,7 +241,6 @@ export function CommercialAllocationTab({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9"
                   onClick={() =>
                     setAllocationRows((current) => [
                       ...current,
@@ -281,16 +266,14 @@ export function CommercialAllocationTab({
                   id="commercial-allocation-note"
                   value={allocationNote}
                   onChange={(event) => setAllocationNote(event.target.value)}
-                  className={controlClass}
                 />
               </FormField>
               <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-                <Button type="submit" variant="outline" className="h-10" disabled={!isProjectLead}>
+                <Button type="submit" variant="outline" disabled={!isProjectLead}>
                   保存人工分配
                 </Button>
                 <Button
                   type="button"
-                  className="h-10"
                   disabled={
                     !currentAllocation ||
                     allocationHasChanges ||
@@ -389,13 +372,11 @@ export function CommercialAllocationTab({
                             onChange={(event) =>
                               setReviewNotes((current) => ({ ...current, [allocation.id]: event.target.value }))
                             }
-                            className={controlClass}
                           />
                         </FormField>
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button
                             type="button"
-                            className="h-10"
                             disabled={!note.trim()}
                             onClick={() => {
                               if (
@@ -413,7 +394,6 @@ export function CommercialAllocationTab({
                           <Button
                             type="button"
                             variant="outline"
-                            className="h-10"
                             disabled={!note.trim()}
                             onClick={() => {
                               if (
@@ -444,12 +424,10 @@ export function CommercialAllocationTab({
                           onChange={(event) =>
                             setReviewNotes((current) => ({ ...current, [allocation.id]: event.target.value }))
                           }
-                          className={controlClass}
                         />
                       </FormField>
                       <Button
                         type="button"
-                        className="h-10"
                         disabled={!note.trim()}
                         onClick={() => {
                           if (

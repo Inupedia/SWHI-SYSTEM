@@ -43,7 +43,8 @@ const PROJECT_SECTIONS: ReadonlyArray<{
   keywords: string[]
 }> = [
   { key: 'overview', title: '项目概况', keywords: ['概况', '概览', 'overview'] },
-  { key: 'planning', title: '立项与策划', keywords: ['策划', '计划', 'wbs', '甘特图', 'gantt', 'planning'] },
+  { key: 'team', title: '项目团队', keywords: ['团队', '成员', '专业', '负责人', 'team'] },
+  { key: 'planning', title: '项目策划', keywords: ['策划', '计划', 'wbs', '甘特图', 'gantt', 'planning'] },
   { key: 'materials', title: '来源材料', keywords: ['材料', '资料', 'materials'] },
   { key: 'team', title: '项目团队', keywords: ['团队', '成员', '任命', 'team'] },
   { key: 'progress', title: '进度与变更', keywords: ['进度', '变更', 'progress'] },
@@ -149,7 +150,7 @@ export function SystemSdkBridge() {
     let unsubTheme: (() => void) | null = null
     let unsubLifecycle: (() => void) | null = null
 
-    createWorkspaceClient({ timeoutMs: 10_000, signal: ac.signal })
+    createWorkspaceClient({ timeoutMs: 10_000, signal: ac.signal, autoReady: false })
       .then(async (client) => {
         if (ac.signal.aborted) {
           client.dispose()
@@ -178,6 +179,10 @@ export function SystemSdkBridge() {
           userSummary,
         })
 
+        // Signal app.ready AFTER userSummary & theme are synchronized so the first revealed frame
+        // already displays the exact host employee identity (matching Files and App Factory).
+        await client.app.ready()
+
         // ADR-011 + Fix 3: Establish real HttpOnly S01 business session via Launch Assertion Ticket
         // Always force-verify platform status AND verify exact user.id + user.login consistency
         // so fast user switching NEVER reuses the previous user's business cookie.
@@ -199,6 +204,7 @@ export function SystemSdkBridge() {
                   id: existing.user.id,
                   displayName: existing.user.displayName,
                   login: existing.user.login,
+                  ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                 },
               })
               const prod = useProduction.getState()
@@ -224,6 +230,7 @@ export function SystemSdkBridge() {
                     id: redeemed.user.id,
                     displayName: redeemed.user.displayName,
                     login: redeemed.user.login,
+                    ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                   },
                 })
                 const prod = useProduction.getState()

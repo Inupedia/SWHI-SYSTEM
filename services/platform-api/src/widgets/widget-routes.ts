@@ -1,9 +1,8 @@
 import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import {
   AppManifestSchema,
-  WidgetCatalogResponseSchema,
-  WidgetDataResponseSchema,
   WidgetDataSchema,
   isAppWidgetId,
   type WidgetData,
@@ -13,6 +12,12 @@ import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ProviderRunner, whileClientConnected } from '../providers/provider-runner.js';
+import {
+  ApiErrorEnvelopeSchema,
+  WidgetCatalogResponseSchema,
+  WidgetDataTypedResponseSchema,
+  WidgetIdParamsSchema,
+} from '../schemas.js';
 
 export interface WidgetProviderContext {
   userId: string;
@@ -280,70 +285,110 @@ export function registerWidgetRoutes(
     return [...widgets.values()];
   }
 
-  app.get('/api/v1/me/widgets/catalog', async (request, reply) => {
-    const session = requireUnlockedSession(request, reply, config, false);
-    if (!session) return;
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
-    const widgets = await loadAuthorizedWidgetsForUser(session.userId);
-    return reply.code(200).send(WidgetCatalogResponseSchema.parse({ widgets }));
-  });
+  typedApp.get(
+    '/api/v1/me/widgets/catalog',
+    {
+      schema: {
+        tags: ['Widgets'],
+        summary: 'List system and authorized app widgets for the current user',
+        operationId: 'listMyWidgetsCatalog',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: WidgetCatalogResponseSchema,
+          401: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireUnlockedSession(request, reply, config, false)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const session = request.activeSession!;
 
-  app.get('/api/v1/me/widgets/:widgetId/data', async (request, reply) => {
-    const session = requireUnlockedSession(request, reply, config, false);
-    if (!session) return;
-
-    const widgetId = (request.params as { widgetId?: string }).widgetId ?? '';
-    const authorized = await loadAuthorizedWidgetsForUser(session.userId);
-    const widget = authorized.find((w) => w.id === widgetId);
-    if (!widget) {
-      return sendApiError(reply, 404, 'WIDGET_NOT_AUTHORIZED', '小组件未授权或不存在', request.id);
+      const widgets = await loadAuthorizedWidgetsForUser(session.userId);
+      return reply.code(200).send({ widgets });
     }
+  );
 
-    if (!widget.dataProviderKey) {
-      return sendApiError(reply, 400, 'WIDGET_NO_DATA_PROVIDER', '该小组件为纯本地系统组件', request.id);
-    }
-
-    const provider = providerRegistry.get(widget.source, widget.dataProviderKey);
-    if (!provider) {
-      return sendApiError(
-        reply,
-        502,
-        'WIDGET_PROVIDER_UNAVAILABLE',
-        `受控数据源 "${widget.dataProviderKey}" 未注册`,
-        request.id
-      );
-    }
-
-    try {
-      const rawData = await whileClientConnected(reply, (signal) => runner.run(
-        (providerSignal) => provider({
-          userId: session.userId,
-          userLogin: session.user.login,
-          userRoles: session.user.roles,
-          widgetId: widget.id,
-          sourceAppId: widget.source,
-          signal: providerSignal,
-        }),
-        signal
-      ));
-      if (reply.raw.destroyed) return;
-      const validated = WidgetDataSchema.safeParse(rawData);
-      if (!validated.success || validated.data.kind !== widget.rendererKind ||
-          (widget.source !== 'system' && validated.data.kind === 'list' &&
-            validated.data.items.some((item) => item.action && item.action.appId !== widget.source))) {
-        return sendApiError(reply, 502, 'WIDGET_DATA_INVALID', '小组件数据源返回格式非法', request.id);
+  typedApp.get(
+    '/api/v1/me/widgets/:widgetId/data',
+    {
+      schema: {
+        tags: ['Widgets'],
+        summary: 'Fetch controlled live data for an authorized desktop widget',
+        operationId: 'getMyWidgetData',
+        security: [{ sessionCookie: [] }],
+        params: WidgetIdParamsSchema,
+        response: {
+          200: WidgetDataTypedResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          502: ApiErrorEnvelopeSchema,
+          504: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireUnlockedSession(request, reply, config, false)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const session = request.activeSession!;
+      const { widgetId } = request.params;
+      const authorized = await loadAuthorizedWidgetsForUser(session.userId);
+      const widget = authorized.find((w) => w.id === widgetId);
+      if (!widget) {
+        return sendApiError(reply, 404, 'WIDGET_NOT_AUTHORIZED', '小组件未授权或不存在', request.id);
       }
 
-      return reply.code(200).send(
-        WidgetDataResponseSchema.parse({
+      if (!widget.dataProviderKey) {
+        return sendApiError(reply, 400, 'WIDGET_NO_DATA_PROVIDER', '该小组件为纯本地系统组件', request.id);
+      }
+
+      const provider = providerRegistry.get(widget.source, widget.dataProviderKey);
+      if (!provider) {
+        return sendApiError(
+          reply,
+          502,
+          'WIDGET_PROVIDER_UNAVAILABLE',
+          `受控数据源 "${widget.dataProviderKey}" 未注册`,
+          request.id
+        );
+      }
+
+      try {
+        const rawData = await whileClientConnected(reply, (signal) => runner.run(
+          (providerSignal) => provider({
+            userId: session.userId,
+            userLogin: session.user.login,
+            userRoles: session.user.roles,
+            widgetId: widget.id,
+            sourceAppId: widget.source,
+            signal: providerSignal,
+          }),
+          signal
+        ));
+        if (reply.raw.destroyed) return;
+        const validated = WidgetDataSchema.safeParse(rawData);
+        if (!validated.success || validated.data.kind !== widget.rendererKind ||
+            (widget.source !== 'system' && validated.data.kind === 'list' &&
+              validated.data.items.some((item) => item.action && item.action.appId !== widget.source))) {
+          return sendApiError(reply, 502, 'WIDGET_DATA_INVALID', '小组件数据源返回格式非法', request.id);
+        }
+
+        return reply.code(200).send({
           widgetId: widget.id,
           source: widget.source,
           data: validated.data,
-        })
-      );
-    } catch {
-      if (reply.raw.destroyed) return;
-      return sendApiError(reply, 504, 'WIDGET_PROVIDER_FAILED', '小组件数据拉取失败或超时', request.id);
+        });
+      } catch {
+        if (reply.raw.destroyed) return;
+        return sendApiError(reply, 504, 'WIDGET_PROVIDER_FAILED', '小组件数据拉取失败或超时', request.id);
+      }
     }
-  });
+  );
 }

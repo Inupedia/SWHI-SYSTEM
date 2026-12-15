@@ -201,7 +201,7 @@ export const AppSwitcherOverlay: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="swhi-glass-strong pointer-events-auto flex max-w-[90vw] flex-col items-center gap-3 rounded-3xl px-5 py-4 text-foreground"
+            className="swhi-glass-clear pointer-events-auto flex max-w-[90vw] flex-col items-center gap-3 rounded-3xl px-5 py-4 text-foreground"
           >
             <div className="flex items-center gap-2 overflow-x-auto py-1">
               {items.map((item, idx) => {

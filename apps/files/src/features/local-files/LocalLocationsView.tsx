@@ -2,16 +2,23 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Button,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   Input,
+  PageToolbar,
   ScrollArea,
+  SelectControl,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  ToneBadge,
+  ToolbarGroup,
+  ToolbarOverflowMenu,
 } from '@swhi/system-ui';
-import { Empty, SelectControl, ToneBadge } from '@swhi/system-ui/patterns';
+import { Empty } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
 import { formatBytes } from '../../file-handlers';
 import { resolveRovingTabStopId } from '../../hooks/useFilesShortcuts';
@@ -155,31 +162,62 @@ export function LocalLocationsView({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-        <SelectControl
-          label="本地位置"
-          size="wide"
-          value={mount?.id ?? ''}
-          onChange={(value) => onSelectMount(value || undefined)}
-          options={[
-            { value: '', label: '本地位置' },
-            ...mounts.map((item) => ({
-              value: item.id,
-              label: `${item.rootName}${item.mode === 'snapshot' ? '（本次选择）' : ''}`,
-            })),
-          ]}
-        />
-        <Button type="button" variant="outline" size="sm" onClick={onConnectDirectory}>添加本地目录</Button>
-        {directoryMode === 'native' && (
-          <Button type="button" variant="outline" size="sm" onClick={onPickFallback}>兼容目录选择</Button>
-        )}
-        {mount?.mode === 'native' && (
-          <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>刷新目录</Button>
-        )}
-        {mount && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => onRemoveMount(mount)}>移除位置</Button>
-        )}
-      </div>
+      <PageToolbar
+        variant="attached"
+        collapseBelow={780}
+        aria-label="本地位置操作"
+        start={
+          <SelectControl
+            label="本地位置"
+            width="wide"
+            value={mount?.id ?? ''}
+            onChange={(value) => onSelectMount(value || undefined)}
+            options={[
+              { value: '', label: '本地位置' },
+              ...mounts.map((item) => ({
+                value: item.id,
+                label: `${item.rootName}${item.mode === 'snapshot' ? '（本次选择）' : ''}`,
+              })),
+            ]}
+          />
+        }
+        end={({ isCompact }) => {
+          const hasSecondary = directoryMode === 'native' || mount?.mode === 'native' || Boolean(mount);
+          return (
+            <ToolbarGroup>
+              <Button type="button" variant="outline" onClick={onConnectDirectory}>添加本地目录</Button>
+              {!isCompact ? (
+                <>
+                  {directoryMode === 'native' && (
+                    <Button type="button" variant="outline" onClick={onPickFallback}>兼容目录选择</Button>
+                  )}
+                  {mount?.mode === 'native' && (
+                    <Button type="button" variant="ghost" onClick={onRefresh}>刷新目录</Button>
+                  )}
+                  {mount && (
+                    <Button type="button" variant="ghost" onClick={() => onRemoveMount(mount)}>移除位置</Button>
+                  )}
+                </>
+              ) : hasSecondary ? (
+                <ToolbarOverflowMenu label="更多本地位置操作">
+                  {directoryMode === 'native' && (
+                    <DropdownMenuItem onSelect={onPickFallback}>兼容目录选择</DropdownMenuItem>
+                  )}
+                  {mount?.mode === 'native' && (
+                    <DropdownMenuItem onSelect={onRefresh}>刷新目录</DropdownMenuItem>
+                  )}
+                  {mount && (
+                    <>
+                      {(directoryMode === 'native' || mount.mode === 'native') && <DropdownMenuSeparator />}
+                      <DropdownMenuItem onSelect={() => onRemoveMount(mount)}>移除位置</DropdownMenuItem>
+                    </>
+                  )}
+                </ToolbarOverflowMenu>
+              ) : null}
+            </ToolbarGroup>
+          );
+        }}
+      />
 
       {listingError && (
         <div role="alert" className="flex items-center gap-2 px-4 py-2 text-control text-danger">

@@ -1,7 +1,7 @@
 import {
   SafeRelativeRouteSchema,
   SetSpotlightCommandsPayloadSchema,
-  type SpotlightCommandItem,
+  type SpotlightCommandItemInput,
   type WindowBounds,
   type WindowId,
   type WindowInstance,
@@ -29,7 +29,8 @@ export interface WindowCommands {
   setWindowTitle(windowId: WindowId, title: string): CommandResult;
   setWindowRoute(windowId: WindowId, route: string): CommandResult;
   setWindowDirty(windowId: WindowId, dirty: boolean): CommandResult;
-  setWindowCommands(windowId: WindowId, commands: SpotlightCommandItem[]): CommandResult;
+  setWindowCommands(windowId: WindowId, commands: SpotlightCommandItemInput[]): CommandResult;
+  clearWindowCommands(windowId: WindowId): CommandResult;
   updateViewport(workArea: WorkArea): CommandResult;
   restoreWindows(entries: readonly WindowRestoreEntry[]): CommandResult<{ restoredCount: number }>;
 }
@@ -130,6 +131,8 @@ export function createWindowCommands(
           ? findHighestVisibleWindowId(nextWindows, windowId)
           : state.focusedWindowId;
 
+      // Keep windowCommands intact while the iframe remains mounted in `idle` state:
+      // legacy apps register commands once on connect and do not re-register on restore.
       store.setState({
         windows: nextWindows,
         focusedWindowId: nextFocused,
@@ -170,10 +173,18 @@ export function createWindowCommands(
         state.focusedWindowId === windowId
           ? findHighestVisibleWindowId(nextWindows, windowId)
           : state.focusedWindowId;
+      const nextWindowCommands = { ...state.windowCommands };
+      delete nextWindowCommands[windowId];
+      const nextWindowCommandEpochs = {
+        ...(state.windowCommandEpochs ?? {}),
+        [windowId]: (state.windowCommandEpochs?.[windowId] ?? 0) + 1,
+      };
 
       store.setState({
         windows: nextWindows,
         focusedWindowId: nextFocused,
+        windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
       });
 
       if (win.mode !== 'minimized') {
@@ -211,6 +222,7 @@ export function createWindowCommands(
         zIndex,
         runtimeState: 'active',
         status: wasUnloaded ? 'loading' : win.status,
+        mountVersion: wasUnloaded ? (win.mountVersion ?? 0) + 1 : (win.mountVersion ?? 0),
       };
 
       const overlayChanged = state.activeOverlay !== 'none';
@@ -277,6 +289,7 @@ export function createWindowCommands(
         zIndex,
         runtimeState: 'active',
         status: wasUnloaded ? 'loading' : win.status,
+        mountVersion: wasUnloaded ? (win.mountVersion ?? 0) + 1 : (win.mountVersion ?? 0),
       };
 
       store.setState({
@@ -327,6 +340,8 @@ export function createWindowCommands(
 
       const nextWindowCommands = { ...state.windowCommands };
       delete nextWindowCommands[windowId];
+      const nextWindowCommandEpochs = { ...(state.windowCommandEpochs ?? {}) };
+      delete nextWindowCommandEpochs[windowId];
 
       // Closing the last window of a transient preview also drops its transient definition.
       const transientApps = { ...(state.transientApps ?? {}) };
@@ -340,6 +355,7 @@ export function createWindowCommands(
         focusedWindowId: nextFocused,
         activeContext: nextActiveContext,
         windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
       });
 
       events.emit('window.closed', {
@@ -442,6 +458,23 @@ export function createWindowCommands(
       const state = store.getState();
       const win = state.windows[windowId];
       if (!win) return fail('WINDOW_NOT_FOUND', `Window "${windowId}" not found`);
+      if (win.runtimeState === 'unloaded') {
+        return fail('ACTION_NOT_ALLOWED', `Window "${windowId}" is unloaded`);
+      }
+      const catalogEntry = state.catalog[win.appId];
+      if (catalogEntry) {
+        const trustMode = catalogEntry.manifest.trustMode ?? 'trusted_internal';
+        if (
+          !catalogEntry.enabled ||
+          trustMode !== 'trusted_internal' ||
+          !catalogEntry.grantedCapabilities.includes('navigation:receive')
+        ) {
+          return fail(
+            'ACTION_NOT_ALLOWED',
+            `App "${win.appId}" is not authorized for dynamic Spotlight commands`
+          );
+        }
+      }
       const parsed = SetSpotlightCommandsPayloadSchema.safeParse({ commands });
       if (!parsed.success) {
         return fail(
@@ -454,6 +487,44 @@ export function createWindowCommands(
           ...state.windowCommands,
           [windowId]: parsed.data.commands,
         },
+      });
+      return ok(undefined);
+    },
+
+    clearWindowCommands(windowId) {
+      const state = store.getState();
+      const hasWindow = Boolean(state.windows[windowId]);
+      const hasCommands = Object.prototype.hasOwnProperty.call(state.windowCommands, windowId);
+      const hasEpoch = Object.prototype.hasOwnProperty.call(
+        state.windowCommandEpochs ?? {},
+        windowId
+      );
+
+      if (!hasWindow) {
+        // Window is already closed: idempotently purge any residual command/epoch keys and never recreate them.
+        if (!hasCommands && !hasEpoch) {
+          return ok(undefined);
+        }
+        const nextWindowCommands = { ...state.windowCommands };
+        delete nextWindowCommands[windowId];
+        const nextWindowCommandEpochs = { ...(state.windowCommandEpochs ?? {}) };
+        delete nextWindowCommandEpochs[windowId];
+        store.setState({
+          windowCommands: nextWindowCommands,
+          windowCommandEpochs: nextWindowCommandEpochs,
+        });
+        return ok(undefined);
+      }
+
+      const nextWindowCommands = { ...state.windowCommands };
+      delete nextWindowCommands[windowId];
+      const nextWindowCommandEpochs = {
+        ...(state.windowCommandEpochs ?? {}),
+        [windowId]: (state.windowCommandEpochs?.[windowId] ?? 0) + 1,
+      };
+      store.setState({
+        windowCommands: nextWindowCommands,
+        windowCommandEpochs: nextWindowCommandEpochs,
       });
       return ok(undefined);
     },

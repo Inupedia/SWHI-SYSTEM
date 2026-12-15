@@ -62,14 +62,17 @@ describe('S11 planning Mock acceptance', () => {
     expect(moved.nodes.map((node) => node.id).sort()).toEqual(nodes.map((node) => node.id).sort())
     expect(movePlanNodeAfterSibling(nodes, 'parent', 'child')).toMatchObject({ error: '不能把目录移动到自己的子目录中。' })
 
-    const tooDeep = [
+    const deeper = [
       planNode('root', null, 0),
       planNode('destination', 'root', 0),
       planNode('destination-target', 'destination', 0),
       planNode('moving-parent', 'root', 1),
       planNode('moving-child', 'moving-parent', 0),
     ]
-    expect(movePlanNodeAfterSibling(tooDeep, 'moving-parent', 'destination-target').error).toBe('移动后的目录及其子项不能超过三级。')
+    // V1.2 §6.1: WBS no longer caps hierarchy at 3 levels; deeper moves succeed cleanly.
+    const deepMoved = movePlanNodeAfterSibling(deeper, 'moving-parent', 'destination-target')
+    expect(deepMoved.error).toBeNull()
+    expect(deepMoved.nodes.find((node) => node.id === 'moving-parent')?.parentId).toBe('destination')
   })
 
   it('rejects an invalid pasted row without partially saving the plan draft', () => {

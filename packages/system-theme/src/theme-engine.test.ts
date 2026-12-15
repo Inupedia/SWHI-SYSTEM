@@ -41,6 +41,27 @@ describe('@swhi/system-theme engine', () => {
     expect(isSafeTokenValue('26px; background: url(https://evil.example)')).toBe(false);
   });
 
+  it('emits unified macOS 26 material tokens (transparent menubar, solid windowSurface, clear/regular/frosted glass, dock shadow)', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      for (const mode of ['light', 'dark'] as const) {
+        const snap = engine.resolve({ resolvedTheme: mode, themeId: pkg.manifest.id });
+        expect(snap.tokens['--swhi-shell-menubar-bg'], `${pkg.manifest.id}/${mode} menubar`).toBe('transparent');
+        expect(snap.tokens['--swhi-shell-window-surface'], `${pkg.manifest.id}/${mode} solid window surface`).toMatch(
+          /^#[0-9a-fA-F]{6}$/
+        );
+        expect(snap.tokens['--swhi-shell-glass-regular']).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-glass-clear']).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-glass-frosted']).toBeTruthy();
+        expect(snap.tokens['--swhi-shell-dock-shadow']).toContain('rgba');
+      }
+    }
+    const hcLight = engine.resolve({ resolvedTheme: 'light', themeId: 'default', highContrast: true });
+    expect(hcLight.tokens['--swhi-shell-menubar-bg']).toBe('#ffffff');
+    const hcDark = engine.resolve({ resolvedTheme: 'dark', themeId: 'default', highContrast: true });
+    expect(hcDark.tokens['--swhi-shell-menubar-bg']).toBe('#0b0e14');
+  });
+
   it('validates all built-in DTCG theme packages cleanly', () => {
     expect(BUILTIN_THEME_PACKAGES.length).toBeGreaterThanOrEqual(9);
     for (const pkg of BUILTIN_THEME_PACKAGES) {
@@ -63,6 +84,12 @@ describe('@swhi/system-theme engine', () => {
         );
         expect(textContrast, `${pkg.manifest.id}/${mode} body contrast`).toBeGreaterThanOrEqual(4.5);
 
+        const canvasTextContrast = getContrastRatio(
+          snap.tokens['--swhi-color-text-primary']!,
+          snap.tokens['--swhi-color-surface-canvas']!
+        );
+        expect(canvasTextContrast, `${pkg.manifest.id}/${mode} canvas contrast`).toBeGreaterThanOrEqual(4.5);
+
         const actionContrast = getContrastRatio(
           snap.tokens['--swhi-color-action-on-primary']!,
           snap.tokens['--swhi-color-action-primary']!
@@ -76,6 +103,19 @@ describe('@swhi/system-theme engine', () => {
         expect(accentContrast, `${pkg.manifest.id}/${mode} accent soft contrast`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it('implements Option A surface hierarchy (pure white light canvas + tinted sidebar, separated dark surfaces)', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    const light = engine.resolve({ resolvedTheme: 'light', themeId: 'default' });
+    expect(light.tokens['--swhi-color-surface-canvas']).toBe('#ffffff');
+    expect(light.tokens['--swhi-color-sidebar-bg']).toBe('#f7f8fa');
+    expect(light.tokens['--swhi-color-surface-canvas']).not.toBe(light.tokens['--swhi-color-sidebar-bg']);
+
+    const dark = engine.resolve({ resolvedTheme: 'dark', themeId: 'default' });
+    expect(dark.tokens['--swhi-color-surface-canvas']).toBe('#12151d');
+    expect(dark.tokens['--swhi-color-sidebar-bg']).toBe('#161a24');
+    expect(dark.tokens['--swhi-color-surface-canvas']).not.toBe(dark.tokens['--swhi-color-sidebar-bg']);
   });
 
   it('protects status.* and domain.* semantic tokens even under crimson/spring-festival themes and custom accents', () => {

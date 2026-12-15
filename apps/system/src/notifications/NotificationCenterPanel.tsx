@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from '@swhi/system-ui/motion';
 import {
-  AnimatePresence,
+  AnimatedDisclosure,
+  Button,
+  CloseButton,
+  Input,
   MOTION_SPRINGS,
+  REDUCED_OPACITY_TRANSITION,
   SPRING_DRAWER,
-  motion,
+  ScrollArea,
+  motionTransitions,
   pickTransition,
-} from '@swhi/system-ui/motion';
-import { Button, CloseButton, Input, ScrollArea } from '@swhi/system-ui';
+  useEffectiveReduceMotion,
+} from '@swhi/system-ui';
 import { Bell, CheckCheck, ExternalLink, Plus, RefreshCw } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -20,7 +26,9 @@ export const NotificationCenterPanel: React.FC = () => {
   const notifications = useWorkspaceSnapshot((s) => s.notifications);
   const unreadCount = useWorkspaceSnapshot((s) => s.unreadCount);
   const error = useWorkspaceSnapshot((s) => s.notificationsError);
-  const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefReduceMotion;
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
 
   const [composeOpen, setComposeOpen] = useState(false);
@@ -125,21 +133,29 @@ export const NotificationCenterPanel: React.FC = () => {
           aria-label="通知中心"
           tabIndex={-1}
           data-testid="notification-center-panel"
-          initial={reduceMotion ? false : { opacity: 0, x: 28, scale: 0.98 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          exit={reduceMotion ? undefined : { opacity: 0, x: 24, scale: 0.98 }}
-          transition={pickTransition(reduceMotion, SPRING_DRAWER)}
-          className="swhi-glass-strong fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 28, scale: 0.98 }}
+          animate={{
+            opacity: 1,
+            x: 0,
+            scale: 1,
+            transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_DRAWER,
+          }}
+          exit={
+            reduceMotion
+              ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+              : { opacity: 0, x: 24, scale: 0.98, transition: motionTransitions.dismiss }
+          }
+          className="swhi-glass-regular fixed right-3 top-9 z-[680] flex max-h-[calc(100vh-110px)] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-3xl text-foreground outline-none"
           style={{ transformOrigin: 'top right', willChange: 'transform, opacity' }}
         >
           {/* Clock Header */}
-          <div className="border-b border-border px-5 pb-3 pt-4 text-center">
+          <div className="border-b border-foreground/10 px-5 pb-3 pt-4 text-center">
             <div className="text-supporting text-muted-foreground">{dateText}</div>
             <div className="tabular mt-0.5 text-display font-light">{clock}</div>
           </div>
 
           {/* Action Toolbar */}
-          <div className="flex items-center justify-between border-b border-border px-4 py-2 text-control">
+          <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-2 text-control">
             <span className="font-semibold">
               通知中心 {unreadCount > 0 ? `(${unreadCount})` : ''}
             </span>
@@ -188,7 +204,7 @@ export const NotificationCenterPanel: React.FC = () => {
           </div>
 
           {/* Optional Self-Reminder Composer */}
-          {composeOpen && (
+          <AnimatedDisclosure open={composeOpen} reduceMotion={reduceMotion}>
             <form
               aria-label="新建提醒表单"
               onSubmit={handleCreateSelfNote}
@@ -250,7 +266,7 @@ export const NotificationCenterPanel: React.FC = () => {
                 </Button>
               </div>
             </form>
-          )}
+          </AnimatedDisclosure>
 
           {/* Notifications List */}
           <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
@@ -285,20 +301,26 @@ export const NotificationCenterPanel: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2">
-                <AnimatePresence initial={false}>
-                  {notifications.map((n, index) => {
+                <AnimatePresence initial={false} mode="popLayout">
+                  {notifications.map((n) => {
                     const unread = !n.readAt;
                     return (
                       <motion.article
                         key={n.id}
                         layout={reduceMotion ? false : 'position'}
-                        initial={reduceMotion ? false : { opacity: 0, x: 24, scale: 0.96 }}
+                        initial={reduceMotion ? false : { opacity: 0, x: 20, scale: 0.97 }}
                         animate={{ opacity: 1, x: 0, scale: 1 }}
-                        exit={reduceMotion ? undefined : { opacity: 0, x: 48, scale: 0.94 }}
-                        transition={pickTransition(reduceMotion, {
-                          ...MOTION_SPRINGS.notification,
-                          delay: Math.min(index * 0.025, 0.16),
-                        })}
+                        exit={
+                          reduceMotion
+                            ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                            : {
+                                opacity: 0,
+                                x: 48,
+                                scale: 0.94,
+                                transition: motionTransitions.dismiss,
+                              }
+                        }
+                        transition={pickTransition(reduceMotion, MOTION_SPRINGS.notification)}
                         drag={reduceMotion ? false : 'x'}
                         dragConstraints={{ left: 0, right: 0 }}
                         dragElastic={0.45}
@@ -312,8 +334,8 @@ export const NotificationCenterPanel: React.FC = () => {
                         data-testid={`notification-item-${n.id}`}
                         className={`rounded-2xl border p-3 transition-colors ${
                           unread
-                            ? 'border-primary/40 bg-primary/10'
-                            : 'border-border bg-secondary/40 opacity-85'
+                            ? 'border-primary/35 bg-primary/12'
+                            : 'border-foreground/8 bg-card/55 dark:bg-white/[0.05]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">

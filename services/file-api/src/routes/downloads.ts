@@ -1,19 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { pipeline, Transform, type Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess } from '../auth/scope.js';
-import { requireFileSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
+import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
+import {
+  ApiErrorEnvelopeSchema,
+  CancelDownloadResponseSchema,
+  CreateDownloadResponseSchema,
+  DownloadIdParamsSchema,
+  DownloadTargetBodySchema,
+  DownloadTaskStatusResponseSchema,
+} from '../schemas.js';
 import type { RemoteStorageService } from '../storage/remote/remote-service.js';
 
-const targetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('file'), id: z.uuid(), version: z.number().int().positive().optional() }),
-  z.object({ kind: z.literal('archive'), ids: z.array(z.uuid()).min(1).max(100) }),
-]);
-type Target = z.infer<typeof targetSchema>;
+type Target = z.infer<typeof DownloadTargetBodySchema>;
 type State = 'waiting' | 'downloading' | 'complete' | 'canceled' | 'failed';
 
 interface Download {
@@ -44,7 +49,11 @@ function matches(left: Target, right: Target): boolean {
 }
 
 export type TrackDownload = (
-  id: string | undefined, sessionId: string, target: Target, request: FastifyRequest, reply: FastifyReply,
+  id: string | undefined,
+  sessionId: string,
+  target: Target,
+  request: FastifyRequest,
+  reply: FastifyReply
 ) => false | { stream: (source: Readable, total: number | null, offset?: number) => Readable };
 
 export function registerDownloads(
@@ -54,6 +63,12 @@ export function registerDownloads(
   platformClient: PlatformAuthClient,
   remoteStorage?: RemoteStorageService
 ): TrackDownload {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  const requireReadSession = createFileSessionGuard(pool, config, platformClient);
+  const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
+    requireTrustedOrigin: true,
+  });
+
   const tasks = new Map<string, Download>();
   const idleLimit = 6 * 60 * 1000;
   const resultLimit = 20 * 60 * 1000;
@@ -70,63 +85,150 @@ export function registerDownloads(
     }
   }
 
-  app.post('/api/v1/downloads', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient);
-    if (!session) return;
-    const result = targetSchema.safeParse(request.body);
-    if (!result.success) return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid download request', request.id);
-    const target = result.data;
-    if (target.kind === 'archive') target.ids = [...new Set(target.ids)];
-    for (const id of target.kind === 'file' ? [target.id] : target.ids) {
-      const access = await checkNodeAccess(pool, session.user, id,
-        target.kind === 'file' && target.version ? 'write' : 'read');
-      if (access.node?.status !== 'active') {
-        if (target.kind === 'file' && !target.version && access.reason === 'NOT_FOUND' && remoteStorage) {
-          const remote = await remoteStorage.findNodeById(id, session);
-          if (remote && remote.record.kind === 'file') continue;
+  typedApp.post(
+    '/api/v1/downloads',
+    {
+      schema: {
+        tags: ['Downloads'],
+        summary: 'Create a tracked download task for a file or archive',
+        operationId: 'createDownloadTask',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        body: DownloadTargetBodySchema,
+        response: {
+          201: CreateDownloadResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          429: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireMutationSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
+      const target = request.body;
+      if (target.kind === 'archive') target.ids = [...new Set(target.ids)];
+      for (const id of target.kind === 'file' ? [target.id] : target.ids) {
+        const access = await checkNodeAccess(
+          pool,
+          session.user,
+          id,
+          target.kind === 'file' && target.version ? 'write' : 'read'
+        );
+        if (access.node?.status !== 'active') {
+          if (target.kind === 'file' && !target.version && access.reason === 'NOT_FOUND' && remoteStorage) {
+            const remote = await remoteStorage.findNodeById(id, session);
+            if (remote && remote.record.kind === 'file') continue;
+          }
+          return sendError(
+            reply,
+            access.reason === 'FORBIDDEN' ? 403 : 404,
+            access.reason ?? 'NOT_FOUND',
+            'Download source is unavailable',
+            request.id
+          );
         }
-        return sendError(reply, access.reason === 'FORBIDDEN' ? 403 : 404, access.reason ?? 'NOT_FOUND', 'Download source is unavailable', request.id);
       }
+      prune();
+      const active = [...tasks.values()].filter(
+        (task) => task.sessionId === session.id && (task.status === 'waiting' || task.status === 'downloading')
+      ).length;
+      if (tasks.size >= 1000 || active >= 4) {
+        return sendError(reply, 429, 'TOO_MANY_DOWNLOADS', 'Too many downloads are in progress', request.id);
+      }
+      const id = randomUUID();
+      tasks.set(id, {
+        sessionId: session.id,
+        target,
+        status: 'waiting',
+        transferred: 0,
+        total: null,
+        updated: Date.now(),
+      });
+      return reply.code(201).send({ id, url: route(target, id) });
     }
-    prune();
-    const active = [...tasks.values()].filter((task) => task.sessionId === session.id &&
-      (task.status === 'waiting' || task.status === 'downloading')).length;
-    if (tasks.size >= 1000 || active >= 4) {
-      return sendError(reply, 429, 'TOO_MANY_DOWNLOADS', 'Too many downloads are in progress', request.id);
-    }
-    const id = randomUUID();
-    tasks.set(id, { sessionId: session.id, target, status: 'waiting', transferred: 0, total: null, updated: Date.now() });
-    return reply.code(201).send({ id, url: route(target, id) });
-  });
+  );
 
-  const find = async (request: FastifyRequest, reply: FastifyReply) => {
-    const session = await requireFileSession(request, reply, pool, config, platformClient);
-    if (!session) return undefined;
+  const findTask = (id: string, sessionId: string, request: FastifyRequest, reply: FastifyReply) => {
     prune();
-    const id = (request.params as { id?: string }).id;
-    const task = id ? tasks.get(id) : undefined;
-    if (task?.sessionId === session.id) return task;
+    const task = tasks.get(id);
+    if (task?.sessionId === sessionId) return task;
     sendError(reply, 404, 'DOWNLOAD_EXPIRED', 'Download task is unavailable', request.id);
     return undefined;
   };
 
-  app.get('/api/v1/downloads/:id', async (request, reply) => {
-    const task = await find(request, reply);
-    if (task) return { status: task.status, transferred: task.transferred, total: task.total, failure: task.failure };
-  });
-
-  app.delete('/api/v1/downloads/:id', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const task = await find(request, reply);
-    if (!task) return;
-    if (task.status !== 'complete') {
-      task.status = 'canceled';
-      task.updated = Date.now();
-      task.stop?.();
+  typedApp.get(
+    '/api/v1/downloads/:id',
+    {
+      schema: {
+        tags: ['Downloads'],
+        summary: 'Get transfer progress and status for a tracked download task',
+        operationId: 'getDownloadTask',
+        security: [{ sessionCookie: [] }],
+        params: DownloadIdParamsSchema,
+        response: {
+          200: DownloadTaskStatusResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireReadSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
+      const task = findTask(request.params.id, session.id, request, reply);
+      if (!task) return;
+      return reply.code(200).send({
+        status: task.status,
+        transferred: task.transferred,
+        total: task.total,
+        ...(task.failure !== undefined ? { failure: task.failure } : {}),
+      });
     }
-    return { status: task.status };
-  });
+  );
+
+  typedApp.delete(
+    '/api/v1/downloads/:id',
+    {
+      schema: {
+        tags: ['Downloads'],
+        summary: 'Cancel an active or waiting download task',
+        operationId: 'cancelDownloadTask',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: DownloadIdParamsSchema,
+        response: {
+          200: CancelDownloadResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireMutationSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
+      const task = findTask(request.params.id, session.id, request, reply);
+      if (!task) return;
+      if (task.status !== 'complete') {
+        task.status = 'canceled';
+        task.updated = Date.now();
+        task.stop?.();
+      }
+      return reply.code(200).send({ status: task.status });
+    }
+  );
 
   const timer = setInterval(prune, 30_000).unref();
   app.addHook('onClose', async () => {

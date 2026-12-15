@@ -51,6 +51,26 @@ ALLOWED_APP_ORIGINS="http://127.0.0.1:5174" \
 - System Shell：`http://127.0.0.1:5173`（Vite 代理 `/api` 与 `/health` 至 `127.0.0.1:3001`）
 - 独立 Origin SDK 测试应用：`http://127.0.0.1:5174`（由管理员注册并授权后在桌面内打开）
 
+## 企业账号登录
+
+本机联调沿用上面的依赖安装、开发 PostgreSQL 和迁移步骤。首次运行先执行 `pnpm build`，在仓库根目录创建受 Git 忽略的 `.env.enterprise.local`。仅 Platform API 读取此文件。不要填写员工密码、私钥或 Token。
+
+```dotenv
+AUTH_PROVIDER=enterprise
+ENTERPRISE_BASE_URL=https://identity.example.internal
+ENTERPRISE_APP_ID=<已开通密码登录的 PC 应用 ID>
+ENTERPRISE_TENANT_ID=000000
+ENTERPRISE_PUBLIC_KEY=<前端请求加密公钥的 Base64 DER/SPKI>
+DATABASE_URL=<沿用 .env.example 的本地开发数据库连接串>
+PLATFORM_API_PORT=3018
+TRUSTED_ORIGINS=http://127.0.0.1:5188
+SESSION_COOKIE_NAME=swhi_enterprise_dev
+```
+
+执行 `pnpm dev:enterprise`，访问 [企业账号登录页](http://127.0.0.1:5188/login)。运行标准 E2E 前先停止该 Vite 实例。默认 `pnpm dev` 仍保留本地登录。容器环境需在 Platform API 的 Compose 环境中显式配置 `AUTH_PROVIDER` 和四个 `ENTERPRISE_*` 参数，生产要求 HTTPS。
+
+首次登录创建独立员工档案，不同步应用和角色。登录与解锁会访问企业认证服务，退出仅注销本工作空间。参见 [ADR-022](docs/adr/ADR-022-enterprise-login.md)。
+
 ## 一键部署与增量更新（Docker / SSH）
 
 将 [.env.deploy.example](.env.deploy.example) 复制为本地忽略的 `.env.deploy.local` 并填入目标 SSH 主机别名与远端目录（私有内网地址与目录不进入公开仓库）。配置完成后，在项目根目录运行**一条命令**即可增量同步源码、利用远端 BuildKit 缓存构建、自动同步 Nginx 动态 CSP `frame-src` 与 `ALLOWED_APP_ORIGINS`、执行幂等迁移并完成健康检查：

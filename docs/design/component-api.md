@@ -4,14 +4,33 @@
 
 ## 页面骨架
 
+所有标准页面骨架均从 `@swhi/system-ui` 根入口导出。工作画布采用纯白实色（默认 `#ffffff` / 深色 `#12151d`）+ 浅灰侧栏（`#f7f8fa` / `#161a24`）+ 停靠纯白磨砂顶栏（`<AppShell headerMode="docked">` 默认）。
+
 | 组件 | 来源 | 用途 |
 |---|---|---|
-| `PageLayout` | `@swhi/system-ui/patterns/patterns` | 页面滚动与间距 |
-| `PageHeader` | 同上 | 页面标题、说明和页级操作 |
-| `WorkspaceToolbar` | `@swhi/system-ui/patterns/workspace` | 搜索、筛选入口和视图切换 |
-| `FilterPanel` | 同上 | 筛选字段网格，由工具栏的筛选对话框使用 |
-| `DataTable` | 同上 | 与 `RecordTable` 同一实现。聚焦表格区域后，左右方向键横向滚动，Home / End / PageUp / PageDown 纵向滚动 |
-| `TableViewport` | 同上 | 另一张数据表的滚动区域，键盘与 `DataTable` 相同。工作台队列、空间对象、专题图层、立项申请、工时明细、工时批次详情、项目结果、任务看板、任务甘特、标准表单目录、专业任务树和选择列表在区域本身获得焦点时也使用这组键 |
+| `AppShell` | `@swhi/system-ui` | 应用主壳（侧栏 + `56px` 顶栏 + 实色画布舞台）；`headerMode` 默认 `'docked'`，与 `scrollStage` 解耦 |
+| `AppPage` | `@swhi/system-ui` | 统一业务页容器：`layout`（`'scroll'` / `'viewport'`）、`width`（`'full'` / `'contained'` `max-w-6xl` / `'narrow'` `max-w-4xl`），锁定 `px-5 py-4 lg:px-6 lg:py-5` 与 `gap-4` |
+| `PageHeader` | `@swhi/system-ui` | 页面主标题（始终位于卡片外顶部）、`description`、`meta`、`leading`、`size`（`'default'` `26px` / `'compact'` `18px`）与 `actions`（自动包裹 `ControlSizeProvider value="sm"` = `36px`） |
+| `PageToolbar` | `@swhi/system-ui` | 容器宽度感知工具栏（内置 `ResizeObserver` 与 `PageToolbarContext`）：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'toolbar'` -> `36px`；`'comfortable'` -> `40px`；`'compact'` -> `32px`）、`collapseBelow`（默认 `820`）、`narrowBelow`（默认 `540`）、语义插槽 `start` / `search`（锁定最小可用宽 `min-w-[10.5rem]`）/ `filters` / `end`（支持渲染函数按 `{ width, isCompact, isNarrow }` 折叠次要控件），配套 `ToolbarGroup`（默认 `flex-nowrap`）、`ToolbarButtonGroup`、`ToolbarSeparator`、`ToolbarFilterPopover`、`ToolbarOverflowMenu` |
+| `ContentSurface` / `PageBody` | `@swhi/system-ui` | 主内容表面：`variant="card"`（`rounded-2xl border-border/85 bg-card shadow-soft`）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
+| `PageLayout` / `Panel` | `@swhi/system-ui` | 兼容工作空间滚动容器与卡片面板 |
+| `WorkspaceToolbar` / `WorkspaceSearch` | `@swhi/system-ui` | 响应式筛选对话框工作区工具栏（内置 `ControlSizeProvider`，默认 `density="toolbar"` = `36px`，筛选弹窗内部自动恢复 `40px`） |
+| `FilterPanel` | `@swhi/system-ui/patterns/workspace` | 筛选字段网格，由工具栏的筛选对话框使用 |
+| `DataTable` | `@swhi/system-ui/patterns/workspace` | 与 `RecordTable` 同一实现。聚焦表格区域后，左右方向键横向滚动，Home / End / PageUp / PageDown 纵向滚动 |
+| `TableViewport` | `@swhi/system-ui/patterns/workspace` | 另一张数据表的滚动区域，键盘与 `DataTable` 相同。工作台队列、空间对象、专题图层、立项申请、工时明细、工时批次详情、项目结果、任务看板、任务甘特、标准表单目录、专业任务树和选择列表在区域本身获得焦点时也使用这组键 |
+
+## 控件高度契约与密度继承
+
+所有交互控件均通过 `ControlSizeProvider` / `useControlSize()` 对齐 `xs`（`32px` / `--control-height-xs` / `rounded-sm`）、`sm`（`36px` / `--control-height-sm` / `rounded-md`，工具栏与页头默认）、`default`（`40px` / `--control-height` / `rounded-md`，表单与主 CTA）三档严格外盒定高：
+
+| 组件 | 来源 | 说明 |
+|---|---|---|
+| `ControlSizeProvider` / `useControlSize` | `@swhi/system-ui` | 上下文尺寸继承（显式 `size` > 最近 Provider > `'default'`） |
+| `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `outline` 统一 `border-input`；`IconButton` 自动映射 `icon-xs` / `icon-sm` / `icon`；`SplitButton` 提供主操作 + 下拉菜单无缝组合 |
+| `Input` / `InputGroup` / `SearchInput` | `@swhi/system-ui` | `SearchInput` 为所有业务应用唯一标准搜索框（支持 `value` / `onChange` / `onValueChange` / `onSubmit` / `clearable` / `shortcut`）；`GlassSearchField`（旧名 `@deprecated SearchField`）仅限 `apps/system` 深色壁纸覆盖层 |
+| `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
+| `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
+| `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | 外盒精确 `32/36/40px`（`SegmentedControl` 内部选项恒 `h-full`，无 `min-h-` 溢出）；全部自动继承 `ControlSizeContext` |
 
 ## 领域组件
 

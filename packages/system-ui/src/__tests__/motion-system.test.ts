@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   INSTANT_TRANSITION,
@@ -40,6 +42,30 @@ describe('Unified Motion Design System (ADR-021 / UX 2.1)', () => {
 
     expect(pickTransition(true, MOTION_SPRINGS.window)).toEqual(INSTANT_TRANSITION);
     expect(pickTransition(false, MOTION_SPRINGS.window)).toBe(MOTION_SPRINGS.window);
+
+    // Restrained macOS desktop role tokens: exit strictly faster than enter, critically damped springs
+    expect(MOTION_DURATIONS.collapse).toBe(0.28);
+    expect(MOTION_DURATIONS.collapseLabel).toBe(0.14);
+    expect(MOTION_DURATIONS.dismiss).toBeGreaterThanOrEqual(0.14);
+    expect(MOTION_DURATIONS.dismiss).toBeLessThanOrEqual(0.16);
+    expect(MOTION_DURATIONS.dismiss).toBeLessThan(MOTION_DURATIONS.stage);
+    expect(MOTION_DURATIONS.dismiss).toBeLessThan(MOTION_DURATIONS.view);
+    expect(MOTION_DURATIONS.dismiss).toBeLessThan(MOTION_DURATIONS.collapse);
+    expect(MOTION_SPRINGS.press).toEqual({ type: 'spring', stiffness: 520, damping: 34 });
+    expect(MOTION_SPRINGS.drawer).toEqual({ type: 'spring', stiffness: 340, damping: 32, mass: 0.88 });
+    expect(MOTION_SPRINGS.reflow).toEqual({ type: 'spring', stiffness: 420, damping: 36, mass: 0.82 });
+    expect(MOTION_EASINGS.dismiss).toEqual([0.32, 0.16, 0.68, 0.52]);
+    expect(motionTransitions.collapse).toBeDefined();
+    expect(motionTransitions.collapseLabel).toBeDefined();
+    expect(motionTransitions.dismiss).toBeDefined();
+    expect(motionTransitions.drawer).toEqual(MOTION_SPRINGS.drawer);
+    expect(motionTransitions.reflow).toEqual(MOTION_SPRINGS.reflow);
+
+    // motion.css defines collapse tokens and does not duplicate Animate UI's tab content transition
+    const motionCss = fs.readFileSync(path.resolve(import.meta.dirname, '../styles/motion.css'), 'utf8');
+    expect(motionCss).toContain('--motion-collapse: 280ms;');
+    expect(motionCss).toContain('--motion-collapse-label: 140ms;');
+    expect(motionCss).not.toContain('[data-tabs-content][data-state="active"]');
   });
 
   it('defaults to aspect-preserving Scale Effect with clipPath none, and generates 14-vertex multi-stage curved Genie keyframes', () => {

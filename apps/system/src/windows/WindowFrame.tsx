@@ -12,6 +12,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   WindowResizeHandles,
   WindowTitlebar,
@@ -269,8 +271,11 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                     onMaximize={() => core.maximizeWindow(win.id)}
                   />
 
-                  {/* Layer 5: Content Slot (iframe stays mounted & alive across minimize/restore/Mission Control) */}
-                  <div className="relative flex-1 overflow-hidden bg-transparent">
+                  {/* Layer 5: Solid Business Content Slot (iframe stays mounted & alive across minimize/restore/Mission Control) */}
+                  <div
+                    data-testid={`window-body-${win.appId}`}
+                    className="swhi-window-body relative flex-1 overflow-hidden rounded-b-[15px]"
+                  >
                     <ShellErrorBoundary areaLabel={`窗口「${win.title}」`}>{children}</ShellErrorBoundary>
                     {!isFocused && !isMinimized && !inLiveOverview && interaction === 'idle' && win.status === 'ready' && (
                       <div
@@ -319,30 +324,36 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
 
       {/* Unsaved Changes Confirmation Dialog (plan.md §7.5) */}
       <Dialog open={dirtyDialogOpen} onOpenChange={setDirtyDialogOpen}>
-        <DialogContent>
-          <DialogTitle>确认关闭「{win.title}」？</DialogTitle>
-          <DialogDescription>
-            该应用当前存在未保存的编辑内容。继续关闭将丢弃未保存修改；宿主不会静默自动提交业务数据。
-          </DialogDescription>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button
-              variant="outline"
-              data-testid="dirty-close-cancel"
-              onClick={() => setDirtyDialogOpen(false)}
-            >
-              取消
-            </Button>
-            <Button
-              variant="destructive"
-              data-testid="dirty-close-confirm"
-              onClick={() => {
-                setDirtyDialogOpen(false);
-                core.closeWindow(win.id, { force: true });
-              }}
-            >
-              放弃修改并关闭
-            </Button>
-          </div>
+        <DialogContent
+          hideCloseButton
+          footer={
+            <DialogFooter>
+              <Button
+                variant="outline"
+                data-testid="dirty-close-cancel"
+                onClick={() => setDirtyDialogOpen(false)}
+              >
+                取消
+              </Button>
+              <Button
+                variant="destructive"
+                data-testid="dirty-close-confirm"
+                onClick={() => {
+                  setDirtyDialogOpen(false);
+                  core.closeWindow(win.id, { force: true });
+                }}
+              >
+                放弃修改并关闭
+              </Button>
+            </DialogFooter>
+          }
+        >
+          <DialogHeader className="pr-0">
+            <DialogTitle>确认关闭「{win.title}」？</DialogTitle>
+            <DialogDescription>
+              该应用当前存在未保存的编辑内容。继续关闭将丢弃未保存修改；宿主不会静默自动提交业务数据。
+            </DialogDescription>
+          </DialogHeader>
         </DialogContent>
       </Dialog>
     </>

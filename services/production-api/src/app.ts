@@ -1,11 +1,23 @@
+import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
-import Fastify, { type FastifyInstance } from 'fastify';
+import swagger from '@fastify/swagger';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  isResponseSerializationError,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { createPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
 import { registerAuthRoutes } from './auth/routes.js';
+import { sendError } from './auth/session.js';
 import type { ProductionApiConfig } from './config/env.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { HealthDegradedResponseSchema, HealthLiveResponseSchema } from './schemas.js';
 
 export interface BuildAppOptions {
   pool: Pool;
@@ -14,37 +26,227 @@ export interface BuildAppOptions {
   logger?: boolean;
 }
 
+function buildFieldErrors(
+  validation: ReadonlyArray<{ instancePath?: string; message?: string }>,
+  validationContext?: string
+): Record<string, string[]> {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of validation) {
+    const normalizedPath = (issue.instancePath ?? '')
+      .replace(/^\/+/, '')
+      .replaceAll('/', '.');
+    const key = normalizedPath || validationContext || '_root';
+    const message = issue.message?.trim() || 'Invalid value';
+    const bucket = fieldErrors[key];
+    if (bucket) {
+      bucket.push(message);
+    } else {
+      fieldErrors[key] = [message];
+    }
+  }
+  return fieldErrors;
+}
+
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createPlatformAuthClient(config);
+  const enableLogger = options.logger ?? config.nodeEnv !== 'test';
 
   const app = Fastify({
-    logger: options.logger ?? config.nodeEnv !== 'test',
+    logger: enableLogger
+      ? {
+          redact: [
+            'req.headers.cookie',
+            'req.headers.authorization',
+            'req.headers["x-csrf-token"]',
+          ],
+        }
+      : false,
+    genReqId: () => randomUUID(),
     bodyLimit: 256 * 1024,
   });
 
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
   await app.register(cookie);
 
-  app.addHook('onSend', async (_req, reply, payload) => {
+  await app.register(swagger, {
+    openapi: {
+      openapi: '3.1.0',
+      info: {
+        title: 'SWHI Production API',
+        version: '1.0.0',
+        description: 'Independent S01 Production Management business backend API.',
+      },
+      tags: [
+        { name: 'Health', description: 'Service liveness and readiness probes' },
+        {
+          name: 'Auth',
+          description: 'S01 Launch Ticket redemption, business session introspection, and logout',
+        },
+        {
+          name: 'Projects',
+          description: 'User-scoped project directory, export, and detail endpoints',
+        },
+        {
+          name: 'Workbench',
+          description: 'User-scoped workbench summary metrics, tasks, and milestones',
+        },
+        {
+          name: 'Rules',
+          description: 'Authoritative S01 domain rule validation endpoints',
+        },
+      ],
+      components: {
+        securitySchemes: {
+          sessionCookie: {
+            type: 'apiKey',
+            in: 'cookie',
+            name: config.sessionCookieName,
+            description:
+              'HttpOnly S01 business session cookie established via POST /api/v1/auth/redeem-ticket',
+          },
+          csrfToken: {
+            type: 'apiKey',
+            in: 'header',
+            name: 'X-CSRF-Token',
+            description:
+              'Session-bound CSRF token returned by /api/v1/auth/redeem-ticket and /api/v1/auth/me; required on state-changing requests',
+          },
+        },
+      },
+    },
+    transform: jsonSchemaTransform,
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Cache-Control', 'no-store');
+    reply.header('X-Request-Id', request.id);
     return payload;
   });
 
-  app.get('/health/live', async () => ({
-    status: 'ok',
-    service: 'production-api',
-    timestamp: new Date().toISOString(),
-  }));
-
-  app.get('/health/ready', async (_req, reply) => {
-    try {
-      await pool.query('SELECT 1');
-      return { status: 'ok', service: 'production-api', timestamp: new Date().toISOString() };
-    } catch {
-      return reply.code(503).send({ status: 'degraded', service: 'production-api' });
-    }
+  app.setNotFoundHandler((request, reply) => {
+    sendError(reply, 404, 'NOT_FOUND', 'Route not found', request.id);
   });
+
+  app.setErrorHandler((error, request, reply) => {
+    const fastifyErr = error as FastifyError & {
+      validationContext?: string;
+    };
+
+    if (
+      hasZodFastifySchemaValidationErrors(error) ||
+      (Array.isArray(fastifyErr.validation) && fastifyErr.validation.length > 0)
+    ) {
+      const validationList = hasZodFastifySchemaValidationErrors(error)
+        ? error.validation
+        : (fastifyErr.validation ?? []);
+      const fieldErrors = buildFieldErrors(validationList, fastifyErr.validationContext);
+      sendError(
+        reply,
+        400,
+        'VALIDATION_ERROR',
+        'Request validation failed',
+        request.id,
+        fieldErrors
+      );
+      return;
+    }
+
+    const statusCode =
+      typeof fastifyErr.statusCode === 'number' ? fastifyErr.statusCode : 500;
+
+    if (statusCode === 413 || fastifyErr.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      sendError(reply, 413, 'PAYLOAD_TOO_LARGE', 'Request payload too large', request.id);
+      return;
+    }
+
+    if (
+      fastifyErr.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+      fastifyErr.code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
+      (error instanceof SyntaxError && statusCode === 400)
+    ) {
+      sendError(reply, 400, 'INVALID_JSON', 'Malformed JSON request body', request.id);
+      return;
+    }
+
+    if (
+      (error !== null && typeof error === 'object' && isResponseSerializationError(error)) ||
+      statusCode >= 500
+    ) {
+      request.log.error({ err: error, reqId: request.id }, 'Unhandled production-api server error');
+      sendError(reply, 500, 'INTERNAL_ERROR', 'Internal server error', request.id);
+      return;
+    }
+
+    if (statusCode === 415) {
+      sendError(reply, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Unsupported media type', request.id);
+      return;
+    }
+
+    if (statusCode === 404) {
+      sendError(reply, 404, 'NOT_FOUND', 'Route not found', request.id);
+      return;
+    }
+
+    const safeMessage =
+      error instanceof Error && error.message.trim()
+        ? error.message.trim().slice(0, 400)
+        : 'Bad request';
+    sendError(reply, statusCode, 'BAD_REQUEST', safeMessage, request.id);
+  });
+
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.get(
+    '/health/live',
+    {
+      schema: {
+        tags: ['Health'],
+        summary: 'Liveness probe',
+        operationId: 'getHealthLive',
+        security: [],
+        response: {
+          200: HealthLiveResponseSchema,
+        },
+      },
+    },
+    async () => ({
+      status: 'ok' as const,
+      service: 'production-api' as const,
+      timestamp: new Date().toISOString(),
+    })
+  );
+
+  typedApp.get(
+    '/health/ready',
+    {
+      schema: {
+        tags: ['Health'],
+        summary: 'Readiness probe verifying PostgreSQL connectivity',
+        operationId: 'getHealthReady',
+        security: [],
+        response: {
+          200: HealthLiveResponseSchema,
+          503: HealthDegradedResponseSchema,
+        },
+      },
+    },
+    async (_req, reply) => {
+      try {
+        await pool.query('SELECT 1');
+        return reply.code(200).send({
+          status: 'ok',
+          service: 'production-api',
+          timestamp: new Date().toISOString(),
+        });
+      } catch {
+        return reply.code(503).send({ status: 'degraded', service: 'production-api' });
+      }
+    }
+  );
 
   registerAuthRoutes(app, pool, config, platformClient);
   registerProjectRoutes(app, pool, config, platformClient);

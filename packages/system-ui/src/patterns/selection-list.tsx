@@ -15,6 +15,7 @@ export function SelectionList({
   count,
   icon,
   ariaLabel,
+  toolbar,
   children,
   empty,
   footer,
@@ -26,6 +27,7 @@ export function SelectionList({
   count?: ReactNode
   icon?: ReactNode
   ariaLabel: string
+  toolbar?: ReactNode
   children: ReactNode
   empty?: ReactNode
   footer?: ReactNode
@@ -36,7 +38,7 @@ export function SelectionList({
   const titleId = useId()
   return (
     <Panel as="aside" aria-label={ariaLabel} className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden', className)}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 px-4 py-3">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border/80 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {icon ? (
             <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5" aria-hidden="true">
@@ -46,13 +48,18 @@ export function SelectionList({
           <h2 id={titleId} className="truncate text-supporting font-semibold text-foreground">
             {title}
           </h2>
+          {count !== undefined ? (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-supporting tabular text-muted-foreground" aria-live="polite">
+              {count}
+            </span>
+          ) : null}
         </div>
-        {count !== undefined ? (
-          <span className="shrink-0 text-supporting tabular text-muted-foreground" aria-live="polite">
-            {count}
-          </span>
-        ) : null}
       </div>
+      {toolbar ? (
+        <div className="shrink-0 border-b border-border/70 px-3 py-2.5">
+          {toolbar}
+        </div>
+      ) : null}
       <ScrollArea
         className={cn('min-h-0 flex-1', scrollClassName)}
         contentClassName={cn('p-2', contentClassName)}

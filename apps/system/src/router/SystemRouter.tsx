@@ -41,7 +41,8 @@ const ProtectedDesktopRoute: React.FC = () => {
 
 const LoginRoute: React.FC = () => {
   const status = useWorkspaceSnapshot((s) => s.session?.status ?? 'unauthenticated');
-  if (status === 'authenticated' || status === 'locked') {
+  const sessionHydrating = useWorkspaceSnapshot((s) => s.sessionHydrating);
+  if ((status === 'authenticated' && !sessionHydrating) || status === 'locked') {
     return <Navigate to="/desktop" replace />;
   }
   return <LoginScreen />;

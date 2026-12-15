@@ -1,10 +1,57 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { cn } from '../lib/cn';
 import { SKIN_CATALOG, getSkinById, sanitizeSkinTokens } from '../lib/skins';
-import { buttonVariants } from '../ui/button';
-import { inputVariants } from '../ui/input';
+import { getWallpaperTopTone } from '../components/WallpaperLayer';
+import {
+  AppPage,
+  Button,
+  ContentSurface,
+  ControlSizeProvider,
+  DatePicker,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  GlassSearchField,
+  IconButton,
+  Input,
+  InputGroup,
+  InputGroupInput,
+  PageBody,
+  PageHeader,
+  PageToolbar,
+  SearchField,
+  SearchInput,
+  SegmentedControl,
+  Select,
+  SelectControl,
+  SelectTrigger,
+  SelectValue,
+  SplitButton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  ToolbarButtonGroup,
+  ToolbarFilterPopover,
+  ToolbarGroup,
+  ToolbarOverflowMenu,
+  ToolbarSeparator,
+  buttonVariants,
+  inputGroupVariants,
+  inputVariants,
+  segmentedControlVariants,
+  selectTriggerVariants,
+  splitButtonVariants,
+  tabsListVariants,
+  type ControlSize,
+} from '../index';
+import { SegmentedControl as PatternSegmentedControl } from '../patterns/patterns';
 
 const CUSTOM_FONT_SIZES = [
   'text-display',
@@ -87,18 +134,302 @@ describe('@swhi/system-ui cn() token consistency', () => {
 });
 
 describe('@swhi/system-ui control height parity', () => {
-  it('keeps Button and Input aligned on identical --control-height / sm / xs scales', () => {
-    expect(buttonVariants({ size: 'default' })).toContain('h-(--control-height)');
-    expect(inputVariants({ inputSize: 'default' })).toContain('h-(--control-height)');
+  const EXPECTED_HEIGHT: Record<ControlSize, string> = {
+    xs: 'h-(--control-height-xs)',
+    sm: 'h-(--control-height-sm)',
+    default: 'h-(--control-height)',
+  };
 
-    expect(buttonVariants({ size: 'sm' })).toContain('h-9');
-    expect(inputVariants({ inputSize: 'sm' })).toContain('h-9');
+  const EXPECTED_SQUARE: Record<ControlSize, string> = {
+    xs: 'size-(--control-height-xs)',
+    sm: 'size-(--control-height-sm)',
+    default: 'size-(--control-height)',
+  };
 
-    expect(buttonVariants({ size: 'xs' })).toContain('h-8');
-    expect(inputVariants({ inputSize: 'xs' })).toContain('h-8');
+  const EXPECTED_RADIUS: Record<ControlSize, string> = {
+    xs: 'rounded-sm',
+    sm: 'rounded-md',
+    default: 'rounded-md',
+  };
+
+  it('keeps every control variant builder aligned on exact 32/36/40px height tokens and radius parity', () => {
+    for (const size of ['xs', 'sm', 'default'] as const) {
+      const expectedHeight = EXPECTED_HEIGHT[size];
+      const expectedRadius = EXPECTED_RADIUS[size];
+
+      const outputs = [
+        ['buttonVariants', buttonVariants({ size })],
+        ['inputVariants(size)', inputVariants({ size })],
+        ['inputVariants(inputSize)', inputVariants({ inputSize: size })],
+        ['inputGroupVariants', inputGroupVariants({ size })],
+        ['selectTriggerVariants', selectTriggerVariants({ size })],
+        ['segmentedControlVariants', segmentedControlVariants({ size })],
+        ['tabsListVariants', tabsListVariants({ size })],
+        ['splitButtonVariants', splitButtonVariants({ size })],
+      ] as const;
+
+      for (const [name, classStr] of outputs) {
+        const tokens = cn(classStr).split(/\s+/);
+        expect(tokens, `${name}(${size}) height`).toContain(expectedHeight);
+        expect(tokens, `${name}(${size}) radius`).toContain(expectedRadius);
+        expect(classStr, `${name}(${size}) must not use min-h-`).not.toContain('min-h-');
+      }
+
+      const iconVariant = size === 'default' ? 'icon' : (`icon-${size}` as const);
+      const iconTokens = cn(buttonVariants({ size: iconVariant })).split(/\s+/);
+      expect(iconTokens, `buttonVariants(${iconVariant}) square size`).toContain(EXPECTED_SQUARE[size]);
+      expect(iconTokens, `buttonVariants(${iconVariant}) radius`).toContain(expectedRadius);
+    }
   });
 
-  it('preserves text-control on primary and outline Buttons alongside text color variants', () => {
+  it('merges InputGroupInput h-full cleanly over Input control-height tokens via cn()', () => {
+    for (const size of ['xs', 'sm', 'default'] as const) {
+      const merged = cn(inputVariants({ size }), 'h-full').split(/\s+/);
+      expect(merged).toContain('h-full');
+      expect(merged).not.toContain(EXPECTED_HEIGHT[size]);
+    }
+  });
+
+  it('keeps SegmentedControl outer-box fixed (no min-h-, no inner h-8) with h-full radio buttons across all sizes', () => {
+    const options = [
+      { value: 'list', label: '列表' },
+      { value: 'grid', label: '网格' },
+    ] as const;
+
+    for (const [propSize, expectedSize] of [
+      ['xs', 'xs'],
+      ['sm', 'sm'],
+      ['default', 'default'],
+      ['md', 'default'],
+    ] as const) {
+      const html = renderToStaticMarkup(
+        React.createElement(SegmentedControl, {
+          ariaLabel: '视图切换',
+          value: 'list',
+          onValueChange: () => {},
+          options,
+          size: propSize,
+        })
+      );
+      expect(html).toContain(`data-control-size="${expectedSize}"`);
+      expect(html).toContain(EXPECTED_HEIGHT[expectedSize]);
+      expect(html).toContain(EXPECTED_RADIUS[expectedSize]);
+      expect(html).not.toContain('min-h-');
+      expect(html).not.toMatch(/\bh-8\b/);
+      // Every radio button uses h-full so outer height never overflows
+      const radioButtons = html.match(/<button[^>]*role="radio"[^>]*>/g) ?? [];
+      expect(radioButtons.length).toBe(2);
+      for (const btn of radioButtons) {
+        expect(btn).toContain('h-full');
+      }
+    }
+  });
+
+  it('renders every rendered control component with matching height and radius across xs / sm / default', () => {
+    for (const size of ['xs', 'sm', 'default'] as const) {
+      const expectedHeight = EXPECTED_HEIGHT[size];
+      const expectedSquare = EXPECTED_SQUARE[size];
+      const expectedRadius = EXPECTED_RADIUS[size];
+
+      const buttonHtml = renderToStaticMarkup(React.createElement(Button, { size }, '操作'));
+      expect(buttonHtml).toContain(expectedHeight);
+      expect(buttonHtml).toContain(expectedRadius);
+
+      const iconBtnHtml = renderToStaticMarkup(
+        React.createElement(IconButton, { size, 'aria-label': '刷新' }, 'R')
+      );
+      expect(iconBtnHtml).toContain(expectedSquare);
+      expect(iconBtnHtml).toContain(expectedRadius);
+
+      const inputHtml = renderToStaticMarkup(React.createElement(Input, { size, 'aria-label': '名称' }));
+      expect(inputHtml).toContain(expectedHeight);
+      expect(inputHtml).toContain(expectedRadius);
+
+      const groupHtml = renderToStaticMarkup(
+        React.createElement(
+          InputGroup,
+          { size },
+          React.createElement(InputGroupInput, { 'aria-label': '输入' })
+        )
+      );
+      expect(groupHtml).toContain(expectedHeight);
+      expect(groupHtml).toContain(expectedRadius);
+
+      const searchHtml = renderToStaticMarkup(
+        React.createElement(SearchInput, { size, value: '', onChange: () => {}, placeholder: '搜索文件' })
+      );
+      expect(searchHtml).toContain(expectedHeight);
+      expect(searchHtml).toContain(expectedRadius);
+
+      const selectHtml = renderToStaticMarkup(
+        React.createElement(
+          Select,
+          null,
+          React.createElement(SelectTrigger, { size, 'aria-label': '排序' }, React.createElement(SelectValue, { placeholder: '排序' }))
+        )
+      );
+      expect(selectHtml).toContain(expectedHeight);
+      expect(selectHtml).toContain(expectedRadius);
+
+      const tabsHtml = renderToStaticMarkup(
+        React.createElement(
+          Tabs,
+          { defaultValue: 'a' },
+          React.createElement(
+            TabsList,
+            { size },
+            React.createElement(TabsTrigger, { value: 'a' }, '标签 A')
+          )
+        )
+      );
+      expect(tabsHtml).toContain(expectedHeight);
+      expect(tabsHtml).toContain(expectedRadius);
+
+      const dateHtml = renderToStaticMarkup(
+        React.createElement(DatePicker, { size, 'aria-label': '截止日期' })
+      );
+      expect(dateHtml).toContain(expectedHeight);
+      expect(dateHtml).toContain(expectedRadius);
+
+      const splitHtml = renderToStaticMarkup(
+        React.createElement(SplitButton, {
+          size,
+          menuContent: React.createElement('div', null, '上传文件夹'),
+          children: '上传',
+        })
+      );
+      expect(splitHtml).toContain(expectedHeight);
+      expect(splitHtml).toContain(expectedRadius);
+    }
+  });
+
+  it('propagates ControlSize automatically through ControlSizeProvider, PageToolbar, and PageHeader', () => {
+    const DummyIcon = () => React.createElement('span', { 'aria-hidden': true }, 'I');
+
+    const toolbarHtml = renderToStaticMarkup(
+      React.createElement(PageToolbar, {
+        start: React.createElement(SegmentedControl, {
+          ariaLabel: '状态筛选',
+          value: 'all',
+          onValueChange: () => {},
+          options: [
+            { value: 'all', label: '全部' },
+            { value: 'done', label: '已完成' },
+          ],
+        }),
+        search: React.createElement(SearchInput, { value: '', onChange: () => {}, placeholder: '搜索…' }),
+        filters: React.createElement(
+          ToolbarGroup,
+          null,
+          React.createElement(SelectControl, {
+            label: '排序',
+            width: 'compact',
+            value: 'name',
+            onChange: () => {},
+            options: [{ value: 'name', label: '按名称' }],
+          }),
+          React.createElement(DatePicker, { 'aria-label': '日期' })
+        ),
+        end: React.createElement(
+          ToolbarGroup,
+          null,
+          React.createElement(PatternSegmentedControl, {
+            label: '视图',
+            value: 'list',
+            onChange: () => {},
+            options: [['list', '列表', DummyIcon]],
+          }),
+          React.createElement(ToolbarSeparator, null),
+          React.createElement(Button, { variant: 'outline' }, '导出'),
+          React.createElement(IconButton, { variant: 'outline', 'aria-label': '更多' }, 'M'),
+          React.createElement(SplitButton, {
+            menuContent: React.createElement('div', null, '选项'),
+            children: '上传',
+          })
+        ),
+      })
+    );
+
+    expect(toolbarHtml).toContain('data-slot="page-toolbar"');
+    expect(toolbarHtml).toContain('data-control-size="sm"');
+    // Every nested control inherited sm (36px) without manual size props
+    expect(toolbarHtml).not.toContain('data-control-size="default"');
+    expect(toolbarHtml).not.toContain('data-control-size="xs"');
+    expect(toolbarHtml).toContain('h-(--control-height-sm)');
+    expect(toolbarHtml).toContain('size-(--control-height-sm)');
+
+    // Compact & comfortable density propagation
+    const compactToolbarHtml = renderToStaticMarkup(
+      React.createElement(
+        PageToolbar,
+        { density: 'compact', variant: 'standalone' },
+        React.createElement(Button, { variant: 'outline' }, '紧凑操作')
+      )
+    );
+    expect(compactToolbarHtml).toContain('data-control-size="xs"');
+    expect(compactToolbarHtml).toContain('h-(--control-height-xs)');
+
+    // PageHeader wraps actions in ControlSizeProvider value="sm"
+    const headerHtml = renderToStaticMarkup(
+      React.createElement(PageHeader, {
+        title: '全部项目',
+        description: '查看授权项目与进度',
+        actions: React.createElement(Button, null, '发起立项'),
+      })
+    );
+    expect(headerHtml).toContain('data-slot="page-header"');
+    expect(headerHtml).toContain('data-slot="page-header-actions"');
+    expect(headerHtml).toContain('data-control-size="sm"');
+    expect(headerHtml).toContain('h-(--control-height-sm)');
+
+    // Direct ControlSizeProvider overrides default for nested Input + TabsList
+    const providerHtml = renderToStaticMarkup(
+      React.createElement(
+        ControlSizeProvider,
+        { value: 'xs' },
+        React.createElement(Input, { 'aria-label': '行内编辑' }),
+        React.createElement(
+          Tabs,
+          { defaultValue: 't1' },
+          React.createElement(TabsList, null, React.createElement(TabsTrigger, { value: 't1' }, 'T1'))
+        )
+      )
+    );
+    expect(providerHtml).toContain('h-(--control-height-xs)');
+    expect(providerHtml).toContain('rounded-sm');
+  });
+
+  it('renders unified AppPage, ContentSurface, PageBody, and GlassSearchField aliases cleanly', () => {
+    const pageHtml = renderToStaticMarkup(
+      React.createElement(
+        AppPage,
+        { layout: 'viewport', width: 'contained' },
+        React.createElement(PageHeader, { title: '我的应用', size: 'compact' }),
+        React.createElement(
+          ContentSurface,
+          { variant: 'card' },
+          React.createElement(PageBody, { padding: 'default' }, '内容区')
+        )
+      )
+    );
+    expect(pageHtml).toContain('data-slot="app-page"');
+    expect(pageHtml).toContain('data-layout="viewport"');
+    expect(pageHtml).toContain('max-w-6xl');
+    expect(pageHtml).toContain('text-detail-title');
+    expect(pageHtml).toContain('data-slot="content-surface"');
+    expect(pageHtml).toContain('rounded-2xl border border-border/85 bg-card shadow-soft');
+    expect(pageHtml).toContain('data-slot="page-body"');
+
+    expect(GlassSearchField).toBe(SearchField);
+    const themeCss = fs.readFileSync(path.resolve(__dirname, '../styles/theme.css'), 'utf8');
+    expect(themeCss).toContain('--control-height-xs: 2rem;');
+    expect(themeCss).toContain('--control-height-sm: 2.25rem;');
+    expect(themeCss).toContain('--control-height: 2.5rem;');
+    expect(themeCss).toContain('--canvas: var(--swhi-color-surface-canvas, #ffffff);');
+    expect(themeCss).toContain('--sidebar: var(--swhi-color-sidebar-bg, #161a24);');
+  });
+
+  it('preserves text-control on primary and outline Buttons alongside text color variants and unified border-input', () => {
     const primary = cn(buttonVariants({ variant: 'default' })).split(/\s+/);
     expect(primary).toContain('text-control');
     expect(primary).toContain('text-primary-foreground');
@@ -106,6 +437,85 @@ describe('@swhi/system-ui control height parity', () => {
     const outline = cn(buttonVariants({ variant: 'outline' })).split(/\s+/);
     expect(outline).toContain('text-control');
     expect(outline).toContain('text-foreground');
+    expect(outline).toContain('border-input');
+  });
+
+  it('protects PageToolbar single-row search width, non-wrapping ToolbarGroup, and renders ToolbarFilterPopover / ToolbarOverflowMenu / ToolbarButtonGroup with inherited ControlSize', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(PageToolbar, {
+        collapseBelow: 860,
+        start: () =>
+          React.createElement(
+            ToolbarButtonGroup,
+            { 'aria-label': '周期切换' },
+            React.createElement(IconButton, { variant: 'outline', 'aria-label': '上一周期' }, '<'),
+            React.createElement(Button, { variant: 'outline' }, '今天'),
+            React.createElement(IconButton, { variant: 'outline', 'aria-label': '下一周期' }, '>')
+          ),
+        search: React.createElement(SearchInput, { value: '', onChange: () => {}, placeholder: '搜索事项' }),
+        filters: () =>
+          React.createElement(
+            ToolbarGroup,
+            null,
+            React.createElement(SelectControl, {
+              label: '类型',
+              width: 'narrow',
+              value: '',
+              onChange: () => {},
+              options: [{ value: '', label: '全部类型' }],
+            }),
+            React.createElement(
+              ToolbarFilterPopover,
+              { label: '筛选', activeCount: 2, onReset: () => {} },
+              React.createElement('div', null, '筛选表单')
+            )
+          ),
+        end: () =>
+          React.createElement(
+            ToolbarOverflowMenu,
+            { label: '更多操作' },
+            React.createElement('div', null, '导出')
+          ),
+      })
+    );
+
+    expect(html).toContain('data-slot="page-toolbar-search"');
+    expect(html).toContain('min-w-[10.5rem]');
+    expect(html).toContain('data-slot="toolbar-group"');
+    expect(html).toContain('flex-nowrap');
+    expect(html).toContain('data-slot="toolbar-button-group"');
+    expect(html).toContain('data-toolbar-filter-trigger=""');
+    expect(html).toContain('筛选，已启用 2 项');
+    expect(html).toContain('data-toolbar-overflow-trigger=""');
+    expect(html).toContain('w-[124px]');
+    // All nested toolbar buttons inherit sm (36px)
+    expect(html).toContain('h-(--control-height-sm)');
+    expect(html).toContain('size-(--control-height-sm)');
+    expect(html).not.toContain('data-control-size="default"');
+  });
+
+  it('pins DialogHeader + close button strictly above DialogContent ScrollArea so scrollbar never collides with X', () => {
+    const dialogSource = fs.readFileSync(path.resolve(__dirname, '../ui/dialog.tsx'), 'utf8');
+    // Verify structural three-zone ordering inside scrollable DialogContent:
+    // 1. dialog-header-bar (with dialog-close inside) -> 2. ScrollArea -> 3. dialog-footer-bar
+    const headerBarIdx = dialogSource.indexOf('data-slot="dialog-header-bar"');
+    const headerCloseIdx = dialogSource.indexOf('data-slot="dialog-close"', headerBarIdx);
+    const scrollAreaIdx = dialogSource.indexOf('<ScrollArea', headerBarIdx);
+    const footerBarIdx = dialogSource.indexOf('data-slot="dialog-footer-bar"', scrollAreaIdx);
+
+    expect(headerBarIdx).toBeGreaterThan(-1);
+    expect(headerCloseIdx).toBeGreaterThan(headerBarIdx);
+    expect(scrollAreaIdx).toBeGreaterThan(headerCloseIdx);
+    expect(footerBarIdx).toBeGreaterThan(scrollAreaIdx);
+    // Fallback offset when no DialogHeader is provided keeps scrollbar strictly below the close button
+    expect(dialogSource).toContain('[--scroll-header-height:48px]');
+    // Exports remain valid React components
+    expect(Dialog).toBeDefined();
+    expect(DialogContent).toBeDefined();
+    expect(DialogHeader).toBeDefined();
+    expect(DialogTitle).toBeDefined();
+    expect(DialogDescription).toBeDefined();
+    expect(DialogFooter).toBeDefined();
   });
 });
 
@@ -118,6 +528,32 @@ describe('@swhi/system-ui widget material tokens', () => {
     expect(block).toContain('box-shadow: var(--swhi-widget-shadow)');
     expect(block).toContain('blur(var(--swhi-widget-blur))');
     expect(block).not.toMatch(/background:\s*rgba\(/);
+  });
+
+  it('paints dock glass shadow from theme tokens and keeps business window/stage surfaces solid', () => {
+    const desktopCss = fs.readFileSync(path.resolve(__dirname, '../styles/desktop-glass.css'), 'utf8');
+    const dockBlock = desktopCss.match(/\.swhi-dock-glass\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(dockBlock).toContain('background: var(--swhi-dock-bg)');
+    expect(dockBlock).toContain('border: 1px solid var(--swhi-dock-border)');
+    expect(dockBlock).toContain('box-shadow: var(--swhi-dock-shadow)');
+
+    const windowBlock = desktopCss.match(/\.swhi-window-glass\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(windowBlock).not.toContain('backdrop-filter');
+
+    const titlebarBlock = desktopCss.match(/\.swhi-titlebar-glass\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(titlebarBlock).toContain('backdrop-filter:');
+
+    const themeCss = fs.readFileSync(path.resolve(__dirname, '../styles/theme.css'), 'utf8');
+    expect(themeCss).toContain('@utility touch-target');
+    expect(themeCss).not.toMatch(/\.macos-stage-surface\s*\{[^}]*color-mix\(/s);
+  });
+
+  it('derives wallpaper-adaptive MenuBar ink tones from top sky luminance', () => {
+    expect(getWallpaperTopTone('swhi-aurora')).toBe('dark');
+    expect(getWallpaperTopTone('swhi-ocean')).toBe('dark');
+    expect(getWallpaperTopTone('swhi-mist')).toBe('light');
+    expect(getWallpaperTopTone({ skyTop: '#ffffff' })).toBe('light');
+    expect(getWallpaperTopTone({ skyTop: '#0b1120' })).toBe('dark');
   });
 });
 

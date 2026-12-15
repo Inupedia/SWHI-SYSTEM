@@ -1,70 +1,108 @@
 import { PageTransitionShared } from '@swhi/system-ui/ui/page-transition'
 import { AnimatePresence } from '@swhi/system-ui/motion'
-import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
+import { useScrollRestoration } from '@swhi/system-ui/lib/use-scroll-restoration'
 import {
+  AppPage,
+  Button,
+  Checkbox,
+  ContentSurface,
+  ControlSizeProvider,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  FileInput,
+  Input,
+  Label,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  RecordDrawer,
+  ScrollArea,
+  ScrollableTabsContent,
+  SearchInput,
+  SegmentedControl,
+  SelectControl,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToneBadge,
+  ToolbarGroup,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  BackLink,
+  Empty,
+  FilterPanel,
+  FormField,
+  KeyValue,
+  MetricCard,
+  Pager,
+  RecordMotionItem,
   RecordTableRow,
-  onTableViewportKeyDown,
+  SectionHeading,
+  Status,
   TableViewport,
-  WorkspaceSearch,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
+  TaskProgress,
+  onTableViewportKeyDown,
+  useConfirm,
+} from '@swhi/system-ui/patterns'
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
+  CalendarClock,
   CalendarDays,
   Check,
+  ChevronDown,
+  ChevronRight,
   Clock3,
   FileDown,
   FileText,
   History,
   List,
-  MessageSquare,
+  ListFilter,
   Paperclip,
   ShieldCheck,
+  SlidersHorizontal,
   Table2,
   TriangleAlert,
   UserRound,
   Workflow,
 } from '@swhi/system-ui/icons'
-import { useShallow } from 'zustand/react/shallow'
+import { getTaskPhaseSchedules } from '@/services/v12-workflows'
 import {
-  BackLink,
-  Empty,
-  MetricCard,
-  PageHeader,
-  PageLayout,
-  Pager,
-  Panel,
-  SectionHeading,
-  KeyValue,
-  SegmentedControl,
-  SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
+  PhaseScheduleDialog,
+  TimeAdjustmentDialog,
+  TimeAdjustmentSuggestionsPanel,
+} from './task-execution/TaskPhasedGanttExtensions'
+import { useShallow } from 'zustand/react/shallow'
 import { SavedViews } from '@/components/SavedViews'
 import { useProduction } from '@/stores/production'
 import { useWorkflow } from '@/stores/workflow'
 import type { Role, Task, TaskReviewOpinion } from '@/types/domain'
 import { dateText, exportCsvFile, isLeafTask, isOverdue, overdueText } from '@/app/utils'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
-import { useScrollRestoration } from '@swhi/system-ui/lib/use-scroll-restoration'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Input } from '@swhi/system-ui/ui/input'
-import { FileInput } from '@swhi/system-ui/ui/file-input'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Label } from '@swhi/system-ui/ui/label'
-import { TaskProgress } from '@swhi/system-ui/patterns/domain'
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
 
 type ViewMode = 'list' | 'board' | 'timeline'
 const workflowPhases: { label: string; states: Task['state'][] }[] = [
@@ -258,13 +296,14 @@ export function TaskExecution() {
   const stagePath = `/projects/${projectId}/stages/${stageId}`
   if (!project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <Empty
+          fill
           title="项目或阶段不存在"
           detail="请从项目列表重新打开任务办理。"
-          action={<Button asChild className="h-10"><Link to="/projects">返回全部项目</Link></Button>}
+          action={<Button asChild><Link to="/projects">返回全部项目</Link></Button>}
         />
-      </PageLayout>
+      </AppPage>
     )
   }
   const executionUrl = `${stagePath}/execution${searchParams.size ? `?${searchParams}` : ''}`
@@ -295,7 +334,7 @@ export function TaskExecution() {
     }
   }
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="任务办理"
       />
@@ -320,63 +359,125 @@ export function TaskExecution() {
         <span>任务质量通过与成果签署、正式交付和归档分开记录。</span>
       </p>
 
-      <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <WorkspaceToolbar
-          compactViewsLabel={
-            view === 'list' ? '列表' : view === 'board' ? '看板' : '甘特'
-          }
-          views={
-            <SegmentedControl
-              label="任务视图"
-              value={view}
-              onChange={(nextView) => updateTaskParams({ view: nextView })}
-              options={[
-                ['list', '列表', List],
-                ['board', '看板', Table2],
-                ['timeline', '甘特', CalendarDays],
-              ]}
-              layoutId="task-view-indicator"
-            />
-          }
+      <ContentSurface variant="card">
+        <PageToolbar
+          variant="attached"
+          collapseBelow={800}
+          aria-label="任务筛选与视图"
           search={
-            <WorkspaceSearch
+            <SearchInput
               id="task-search"
-              label="搜索任务"
+              aria-label="搜索任务"
+              shortcut="/"
               placeholder="任务或成果"
               value={search}
               onChange={(value) => updateTaskParams({ search: value })}
             />
           }
-          primaryFilters={
-            <SelectControl
-              label="任务筛选"
-              value={filter}
-              onChange={(value) => updateTaskParams({ filter: value })}
+          filters={({ isCompact }) => (
+            <ToolbarGroup>
+              {!isCompact ? (
+                <SelectControl
+                  label="任务筛选"
+                  value={filter}
+                  onChange={(value) => updateTaskParams({ filter: value })}
+                  options={[
+                    { value: 'all', label: '全部任务' },
+                    { value: 'mine', label: '与我相关' },
+                    ...workflowStates.map((state) => ({ value: state, label: state })),
+                  ]}
+                  width="compact"
+                />
+              ) : null}
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="relative shrink-0"
+                    aria-label={filter !== 'all' ? '更多筛选，已启用 1 项' : '更多筛选'}
+                  >
+                    <ListFilter size={16} aria-hidden="true" />
+                    {isCompact ? '筛选' : '更多筛选'}
+                    {filter !== 'all' && (
+                      <span
+                        className="app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
+                        aria-hidden="true"
+                      >
+                        1
+                      </span>
+                    )}
+                  </Button>
+                </DialogTrigger>
+                <ControlSizeProvider value="default">
+                  <DialogContent
+                    className="sm:max-w-xl"
+                    footer={
+                      <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => updateTaskParams({ filter: 'all' })}>
+                          清除筛选
+                        </Button>
+                        <DialogClose asChild>
+                          <Button type="button">完成</Button>
+                        </DialogClose>
+                      </DialogFooter>
+                    }
+                  >
+                    <DialogHeader>
+                      <DialogTitle>更多筛选</DialogTitle>
+                      <DialogDescription className="sr-only">
+                        调整筛选、排序和已保存视图，结果会随选择更新。
+                      </DialogDescription>
+                    </DialogHeader>
+                    <FilterPanel>
+                      {isCompact ? (
+                        <FormField label="任务状态">
+                          <SelectControl
+                            label="任务筛选"
+                            value={filter}
+                            onChange={(value) => updateTaskParams({ filter: value })}
+                            options={[
+                              { value: 'all', label: '全部任务' },
+                              { value: 'mine', label: '与我相关' },
+                              ...workflowStates.map((state) => ({ value: state, label: state })),
+                            ]}
+                            width="full"
+                          />
+                        </FormField>
+                      ) : null}
+                      <FormField label="任务排序">
+                        <SelectControl
+                          label="任务排序"
+                          value={sort}
+                          onChange={(value) => updateTaskParams({ sort: value })}
+                          options={taskSortOptions}
+                          width="full"
+                        />
+                      </FormField>
+                    </FilterPanel>
+                    <div className="space-y-3 border-t border-border pt-4">
+                      <SavedViews
+                        storageKey={`swhi:saved-task-views:${actorId}:${projectId}:${stageId}`}
+                        label="已保存的任务视图"
+                        current={savedParams}
+                        onApply={applySavedTaskView}
+                      />
+                    </div>
+                  </DialogContent>
+                </ControlSizeProvider>
+              </Dialog>
+            </ToolbarGroup>
+          )}
+          end={
+            <SegmentedControl
+              ariaLabel="任务视图"
+              value={view}
+              onValueChange={(nextView) => updateTaskParams({ view: nextView })}
               options={[
-                { value: 'all', label: '全部任务' },
-                { value: 'mine', label: '与我相关' },
-                ...workflowStates.map((state) => ({ value: state, label: state })),
+                { value: 'list', label: '列表', icon: <List size={14} aria-hidden="true" /> },
+                { value: 'board', label: '看板', icon: <Table2 size={14} aria-hidden="true" /> },
+                { value: 'timeline', label: '甘特', icon: <CalendarDays size={14} aria-hidden="true" /> },
               ]}
-              size="standard"
-            />
-          }
-          filters={
-            <SelectControl
-              label="任务排序"
-              value={sort}
-              onChange={(value) => updateTaskParams({ sort: value })}
-              options={taskSortOptions}
-              size="standard"
-            />
-          }
-          filterCount={filter === 'all' ? 0 : 1}
-          onResetFilters={() => updateTaskParams({ filter: 'all' })}
-          filterActions={
-            <SavedViews
-              storageKey={`swhi:saved-task-views:${actorId}:${projectId}:${stageId}`}
-              label="已保存的任务视图"
-              current={savedParams}
-              onApply={applySavedTaskView}
             />
           }
         />
@@ -384,11 +485,11 @@ export function TaskExecution() {
         {view === 'list' && selectedIds.length > 0 && (
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-muted/40 px-4 py-2" aria-live="polite">
             <strong className="text-control font-semibold text-foreground">{selectedIds.length} 项已选</strong>
-            <Button size="sm" className="h-8" type="button" onClick={exportSelectedTasks}>
+            <Button size="xs" type="button" onClick={exportSelectedTasks}>
               <FileDown size={14} />
               导出已选任务
             </Button>
-            <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
+            <Button variant="ghost" size="xs" className="text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
               清除选择
             </Button>
           </div>
@@ -562,7 +663,7 @@ export function TaskExecution() {
                                   <RecordMotionItem
                                     key={task.id}
                                     animateLayout={visibleTasks.length <= 50}
-                                    className="rounded-lg border border-border bg-card shadow-soft transition-colors hover:border-primary/30"
+                                    className="rounded-lg border border-border bg-card shadow-soft transition-colors hover:bg-surface-secondary/45"
                                   >
                                     <Link
                                       className={cn(
@@ -620,8 +721,11 @@ export function TaskExecution() {
             )}
 
             {view === 'timeline' && (
-              <ScrollArea className="flex-1" contentClassName="p-4" viewportProps={{ id: 'task-timeline-viewport', role: 'region', tabIndex: 0, 'aria-label': '任务甘特', onKeyDown: onTableViewportKeyDown }}>
+              <ScrollArea className="flex-1" contentClassName="space-y-4 p-4" viewportProps={{ id: 'task-timeline-viewport', role: 'region', tabIndex: 0, 'aria-label': '任务甘特', onKeyDown: onTableViewportKeyDown }}>
                 <TaskTimeline
+                  projectId={projectId}
+                  stageId={stageId}
+                  actorId={actorId}
                   tasks={visibleTasks}
                   onOpen={preview.openPreview}
                 />
@@ -636,7 +740,7 @@ export function TaskExecution() {
           onPage={(nextPage) => updateTaskParams({ page: nextPage }, false)}
           onSize={(nextSize) => updateTaskParams({ pageSize: nextSize })}
         />
-      </Panel>
+      </ContentSurface>
 
       <p className="flex shrink-0 items-start gap-1.5 text-supporting leading-relaxed text-muted-foreground">
         <History size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -671,14 +775,41 @@ export function TaskExecution() {
           </dl>
         </RecordDrawer>
       )}
-    </PageLayout>
+    </AppPage>
   )
 }
 
-function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (taskId: string, trigger: HTMLButtonElement) => void }) {
+function TaskTimeline({
+  projectId,
+  stageId,
+  actorId,
+  tasks,
+  onOpen,
+}: {
+  projectId: string
+  stageId: string
+  actorId: string
+  tasks: Task[]
+  onOpen: (taskId: string, trigger: HTMLButtonElement) => void
+}) {
+  const [expandedTaskIds, setExpandedTaskIds] = useState<string[]>([])
+  const [phaseTarget, setPhaseTarget] = useState<Task | null>(null)
+  const [adjustTarget, setAdjustTarget] = useState<Task | null>(null)
+  const [rev, setRev] = useState(0)
+  void rev
+
   if (!tasks.length) return <Empty title="当前没有任务" detail="已派工任务会在这里按同一任务数据展示计划日期。" />
+  const assignments = useWorkflow.getState().data?.assignments ?? []
+  const people = useProduction.getState().data?.people ?? []
+  const peopleById = new Map(people.map((p) => [p.id, p.name]))
+
   const dates = tasks
-    .flatMap((task) => [task.plannedStart, task.plannedEnd, task.deadline ? task.deadline.slice(0, 10) : undefined])
+    .flatMap((task) => [
+      task.plannedStart,
+      task.plannedEnd,
+      task.deadline ? task.deadline.slice(0, 10) : undefined,
+      ...(task.phaseSchedules ?? []).flatMap((s) => [s.plannedStart, s.plannedEnd, s.actualStart, s.actualEnd]),
+    ])
     .filter((value): value is string => Boolean(value))
     .sort()
   const min = dates[0] ?? timelineFallbackDate
@@ -686,51 +817,175 @@ function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (taskId: strin
   const rangeStart = new Date(`${min}T00:00:00Z`).getTime()
   const rangeEnd = Math.max(rangeStart + 86400000, new Date(`${max}T00:00:00Z`).getTime())
   const days = Math.max(1, Math.round((rangeEnd - rangeStart) / 86400000))
+
+  const toggleExpand = (taskId: string) => {
+    setExpandedTaskIds((prev) => (prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]))
+  }
+
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-supporting text-muted-foreground">
-        <span>任务 / 负责人</span>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-supporting text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-medium text-foreground">任务 / 设计·校核·审查分阶段甘特</span>
+          <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-info/70" />进行中/计划</span>
+          <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-warning/70" />退回修改/延期</span>
+          <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-success/70" />已完成</span>
+        </div>
         <div className="flex items-center gap-3 tabular">
           <span>{dateText(min)}</span>
+          <span>—</span>
           <span>{dateText(max)}</span>
         </div>
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {tasks.map((task) => {
           const start = new Date(`${task.plannedStart ?? min}T00:00:00Z`).getTime()
           const end = new Date(`${task.plannedEnd ?? task.deadline.slice(0, 10)}T00:00:00Z`).getTime()
           const left = Math.max(0, ((start - rangeStart) / (rangeEnd - rangeStart)) * 100)
           const width = Math.max(4, ((Math.max(start + 86400000, end) - start) / (rangeEnd - rangeStart)) * 100)
+          const expanded = expandedTaskIds.includes(task.id)
+          const phases = getTaskPhaseSchedules(task, assignments)
+          const unconfiguredCount = phases.filter((p) => !p.plannedStart || !p.plannedEnd).length
           return (
-            <button
-              type="button"
-              className="grid w-full gap-2 rounded-lg border border-border bg-card p-2.5 text-left transition-colors hover:border-primary/30 hover:bg-accent/40 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)_auto] sm:items-center"
-              key={task.id}
-              aria-haspopup="dialog"
-              aria-label={`快览任务：${task.title}`}
-              onClick={(event) => onOpen(task.id, event.currentTarget)}
-            >
-              <span className="min-w-0">
-                <strong className="block truncate text-control font-semibold text-foreground">{task.title}</strong>
-                <small className="mt-0.5 block truncate text-supporting text-muted-foreground">
-                  {taskParticipants(task, useWorkflow.getState().data?.assignments ?? [], useProduction.getState().data?.people ?? []).map((item) => `${roleTitle[item.role]} ${item.name}`).join(' · ')}
-                </small>
-              </span>
-              <span className="relative block h-6 overflow-hidden rounded-md border border-border bg-muted/50">
-                <i
-                  className={cn(
-                    'absolute inset-y-0 rounded-sm',
-                    task.state === '已完成' ? 'bg-success/70' : task.state.includes('修改') ? 'bg-warning/70' : 'bg-info/70',
-                  )}
-                  style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
-                />
-                <b className="absolute right-1.5 top-1/2 -translate-y-1/2 text-supporting font-medium text-foreground">{task.state}</b>
-              </span>
-              <span className="hidden px-1.5 text-supporting text-muted-foreground sm:inline" aria-hidden="true">快览</span>
-            </button>
+            <div key={task.id} className="rounded-xl border border-border bg-card">
+              <div className="grid gap-2 p-2.5 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)_auto] sm:items-center">
+                <div className="flex min-w-0 items-start gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="mt-0.5 shrink-0 text-muted-foreground"
+                    aria-label={expanded ? `收起 ${task.title} 分环节计划` : `展开 ${task.title} 分环节计划`}
+                    aria-expanded={expanded}
+                    onClick={() => toggleExpand(task.id)}
+                  >
+                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </Button>
+                  <button
+                    type="button"
+                    data-ui-surface="custom-trigger"
+                    className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                    aria-haspopup="dialog"
+                    aria-label={`快览任务：${task.title}`}
+                    onClick={(event) => onOpen(task.id, event.currentTarget)}
+                  >
+                    <strong className="block truncate text-control font-semibold text-foreground hover:text-primary">{task.title}</strong>
+                    <small className="mt-0.5 block truncate text-supporting text-muted-foreground">
+                      {taskParticipants(task, assignments, people).map((item) => `${roleTitle[item.role]} ${item.name}`).join(' · ')}
+                    </small>
+                  </button>
+                </div>
+                <span className="relative block h-6 overflow-hidden rounded-md border border-border bg-muted/50">
+                  <i
+                    className={cn(
+                      'absolute inset-y-0 rounded-sm',
+                      task.state === '已完成' ? 'bg-success/70' : task.state.includes('修改') ? 'bg-warning/70' : 'bg-info/70',
+                    )}
+                    style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
+                  />
+                  <b className="absolute right-1.5 top-1/2 -translate-y-1/2 text-supporting font-medium text-foreground">
+                    {task.state}{isOverdue(task) ? ' · 逾期' : ''}
+                  </b>
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="gap-1 text-muted-foreground"
+                    onClick={() => setPhaseTarget(task)}
+                  >
+                    <SlidersHorizontal size={12} />
+                    分环节{unconfiguredCount === phases.length ? '（待配置）' : ''}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="gap-1"
+                    onClick={() => setAdjustTarget(task)}
+                  >
+                    <CalendarClock size={12} />
+                    调整建议
+                  </Button>
+                </div>
+              </div>
+
+              {expanded && (
+                <div className="space-y-1.5 border-t border-border/80 bg-muted/20 px-3 py-2.5">
+                  {phases.map((phase) => {
+                    const hasRange = Boolean(phase.plannedStart && phase.plannedEnd)
+                    const pStart = hasRange ? new Date(`${phase.plannedStart}T00:00:00Z`).getTime() : rangeStart
+                    const pEnd = hasRange ? new Date(`${phase.plannedEnd}T00:00:00Z`).getTime() : rangeStart
+                    const pLeft = hasRange ? Math.max(0, ((pStart - rangeStart) / (rangeEnd - rangeStart)) * 100) : 0
+                    const pWidth = hasRange ? Math.max(4, ((Math.max(pStart + 86400000, pEnd) - pStart) / (rangeEnd - rangeStart)) * 100) : 0
+                    return (
+                      <div key={phase.phase} className="grid gap-2 text-supporting sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)_auto] sm:items-center">
+                        <div className="flex items-center gap-2 pl-6">
+                          <span className="font-medium text-foreground">{phase.phase}</span>
+                          <span className="text-muted-foreground">{phase.ownerId ? (peopleById.get(phase.ownerId) ?? phase.ownerId) : '待指定'}</span>
+                          <Status value={phase.status} />
+                        </div>
+                        {hasRange ? (
+                          <span className="relative block h-5 overflow-hidden rounded border border-border/70 bg-card">
+                            <i
+                              className={cn(
+                                'absolute inset-y-0 rounded-xs',
+                                phase.status === '已完成'
+                                  ? 'bg-success/75'
+                                  : phase.status === '退回修改'
+                                    ? 'bg-warning/80'
+                                    : 'bg-primary/65',
+                              )}
+                              style={{ left: `${pLeft}%`, width: `${Math.min(pWidth, 100 - pLeft)}%` }}
+                            />
+                            <span className="absolute right-1.5 top-1/2 -translate-y-1/2 tabular text-supporting text-foreground">
+                              {phase.plannedStart} ~ {phase.plannedEnd}
+                              {phase.actualStart ? `（实 ${phase.actualStart}）` : ''}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="rounded border border-dashed border-border px-2 py-0.5 text-supporting text-muted-foreground">
+                            待配置分环节计划（不自动均分总工期）
+                          </span>
+                        )}
+                        <Button type="button" variant="ghost" size="xs" onClick={() => setPhaseTarget(task)}>
+                          配置
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           )
         })}
       </div>
+      <TimeAdjustmentSuggestionsPanel
+        projectId={projectId}
+        stageId={stageId}
+        tasks={tasks}
+        people={people}
+        actorId={actorId}
+        onChanged={() => setRev((v) => v + 1)}
+      />
+      <PhaseScheduleDialog
+        open={Boolean(phaseTarget)}
+        onOpenChange={(open) => { if (!open) setPhaseTarget(null) }}
+        task={phaseTarget}
+        assignments={assignments}
+        people={people}
+        onSaved={() => setRev((v) => v + 1)}
+      />
+      <TimeAdjustmentDialog
+        open={Boolean(adjustTarget)}
+        onOpenChange={(open) => { if (!open) setAdjustTarget(null) }}
+        projectId={projectId}
+        stageId={stageId}
+        task={adjustTarget}
+        actorId={actorId}
+        onSubmitted={() => setRev((v) => v + 1)}
+      />
       <span className="sr-only">计划跨度 {days} 天</span>
     </div>
   )
@@ -764,6 +1019,9 @@ function TaskWorkflowDetailInner() {
   const [opinion, setOpinion] = useState({ severity: '一般' as const, location: '', content: '' })
   const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([])
   const [responseNotes, setResponseNotes] = useState<Record<string, string>>({})
+  const [adjustOpen, setAdjustOpen] = useState(false)
+  const [adjustRev, setAdjustRev] = useState(0)
+  void adjustRev
   const actions = useWorkflow(useShallow((state) => ({
     confirmAssignment: state.confirmAssignment, startDesign: state.startDesign, addDraft: state.addDraft,
     submitDesign: state.submitDesign, startReview: state.startReview, saveOpinionDraft: state.saveOpinionDraft,
@@ -775,8 +1033,9 @@ function TaskWorkflowDetailInner() {
 
   if (!project || !stage || !task) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <Empty
+          fill
           title="任务不存在"
           detail="请返回项目任务办理列表重新选择。"
           action={
@@ -785,7 +1044,7 @@ function TaskWorkflowDetailInner() {
             </Button>
           }
         />
-      </PageLayout>
+      </AppPage>
     )
   }
   const assignments = workflow?.assignments.filter((item) => item.taskId === task.id) ?? []
@@ -794,7 +1053,12 @@ function TaskWorkflowDetailInner() {
   const goToNextAction = () => {
     changeTab('overview')
     window.setTimeout(() => {
-      const target = document.getElementById('task-opinion-content')
+      const target =
+        document.getElementById('task-action-confirm')
+        ?? document.getElementById('task-action-start')
+        ?? document.getElementById('task-action-start-check')
+        ?? document.getElementById('task-action-start-review')
+        ?? document.getElementById('task-opinion-content')
         ?? document.getElementById('task-submit-summary')
         ?? document.getElementById('task-overview')
       if (!target) return
@@ -825,6 +1089,15 @@ function TaskWorkflowDetailInner() {
   const from = typeof location.state?.from === 'string' ? location.state.from : `/projects/${projectId}/stages/${stageId}/execution`
   const taskTitleView = new URLSearchParams(from.split('?')[1]?.split('#')[0]).get('view') === 'board' ? 'board' : 'list'
   const peopleById = new Map(people.map((person) => [person.id, person.name]))
+  const activeRoleOwnerName = activeRole
+    ? (peopleById.get(primaryFor(task, activeRole, assignments)?.personId ?? '') ?? roleTitle[activeRole])
+    : ''
+  const nonActionableReason =
+    task.state === '已完成'
+      ? '本任务已完成全部校审环节，可查看成果与流转记录。'
+      : activeRole
+        ? `当前处于「${task.state}」环节，由 ${activeRoleOwnerName}（${roleTitle[activeRole]}）办理。`
+        : '当前环节无需您办理，可查看任务详情与流转记录。'
   const withError = (callback: () => void, success?: string) => {
     try {
       callback()
@@ -873,50 +1146,138 @@ function TaskWorkflowDetailInner() {
   const onAction = (label: string, fn: () => unknown) => withError(() => { fn() }, label)
   const taskStep = task.state === '已完成' ? 100 : Math.max(8, Math.round((workflowStates.indexOf(task.state) / (workflowStates.length - 1)) * 100))
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <div className="shrink-0 space-y-3">
         <BackLink to={from} label="返回任务办理" />
         <PageHeader
           title={task.title}
           transitionName={`task-title-${task.id}-${taskTitleView}`}
+          meta={
+            <>
+              <Status value={task.state} />
+              <ToneBadge tone={task.priority === '紧急' ? 'warning' : 'neutral'}>{task.priority ?? '普通'}</ToneBadge>
+              <span className="inline-flex items-center gap-1 text-supporting text-muted-foreground">
+                <CalendarDays size={13} aria-hidden="true" />
+                截止 {dateText(task.deadline)}
+              </span>
+              {isOverdue(task) && (
+                <ToneBadge tone="danger">
+                  <Clock3 size={12} aria-hidden="true" />
+                  {overdueText(task)}
+                </ToneBadge>
+              )}
+            </>
+          }
           description={`${project.name} · ${stage.name} · ${disciplines.find((item) => item.id === task.disciplineId)?.name ?? task.disciplineId}专业`}
-        >
-          <Status value={task.state} />
-          {isOverdue(task) && (
-            <ToneBadge tone="danger">
-              <Clock3 size={12} aria-hidden="true" />
-              {overdueText(task)}
-            </ToneBadge>
-          )}
-        </PageHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent/60 px-3.5 py-2 xl:hidden">
-          <span className="min-w-0 text-control text-accent-foreground">
-            <span className="text-muted-foreground">我的下一步：</span>
-            <strong className="font-medium text-foreground">{next}</strong>
-          </span>
-          {nextIsActionable && (
-            <Button type="button" variant="outline" size="sm" className="h-8" onClick={goToNextAction}>
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => setAdjustOpen(true)}
+              >
+                <CalendarClock size={14} aria-hidden="true" />
+                提出时间调整建议
+              </Button>
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button type="button" variant="outline" className="gap-1.5">
+                    <UserRound size={14} aria-hidden="true" />
+                    岗位与协作（{roles.length + collaborators.length}）
+                  </Button>
+                </SheetTrigger>
+                <ControlSizeProvider value="default">
+                  <SheetContent side="right" className="w-[min(380px,calc(100vw-1rem))] gap-0 p-0">
+                    <SheetHeader className="border-b border-border px-5 py-4 pr-14">
+                      <SheetTitle>岗位任命与协作人员</SheetTitle>
+                      <SheetDescription className="sr-only">查看任务各环节主办与协作安排。</SheetDescription>
+                    </SheetHeader>
+                    <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-4 p-5 pr-6">
+                      <div className="space-y-2">
+                        <h3 className="text-supporting font-semibold text-muted-foreground">主办岗位</h3>
+                        {roles.map((role) => {
+                          const assignment = primaryFor(task, role, assignments)
+                          return (
+                            <div key={role} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+                              <span className="text-supporting text-muted-foreground">{roleTitle[role]}</span>
+                              <strong className="text-control font-semibold text-foreground">{peopleById.get(assignment?.personId ?? '') ?? '待任命'}</strong>
+                              <ToneBadge tone={assignment?.confirmed ? 'success' : 'warning'}>
+                                {assignment?.confirmed ? '已确认' : '待确认'}
+                              </ToneBadge>
+                            </div>
+                          )
+                        })}
+                      </div>
+                      {collaborators.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-supporting font-semibold text-muted-foreground">协作人员（{collaborators.length}）</h3>
+                          {collaborators.map((assignment) => (
+                            <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+                              <span className="text-supporting text-muted-foreground">{roleTitle[assignment.role]}</span>
+                              <strong className="text-control font-semibold text-foreground">{peopleById.get(assignment.personId) ?? '未知人员'}</strong>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {task.activeChangeId && (
+                        <div className="rounded-lg border border-warning/20 bg-warning-soft/40 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <strong className="text-control font-semibold text-foreground">设计变更</strong>
+                            <ToneBadge tone="warning">校审中</ToneBadge>
+                          </div>
+                          <p className="mt-1.5 text-supporting leading-relaxed text-muted-foreground">
+                            本任务当前成果引用现场问题关联的批准变更；最终审查通过后才可反馈关闭。
+                          </p>
+                        </div>
+                      )}
+                    </ScrollArea>
+                  </SheetContent>
+                </ControlSizeProvider>
+              </Sheet>
+            </>
+          }
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-accent/45 px-3.5 py-2.5">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <span className="block text-control text-accent-foreground">
+              <span className="text-muted-foreground">办理状态：</span>
+              <strong className="font-medium text-foreground">{next}</strong>
+            </span>
+            {!nextIsActionable && (
+              <span className="block text-supporting text-muted-foreground">{nonActionableReason}</span>
+            )}
+          </div>
+          {nextIsActionable ? (
+            <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={goToNextAction}>
               前往办理
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="shrink-0"
+              onClick={() => changeTab(task.state === '已完成' ? 'files' : 'history')}
+            >
+              {task.state === '已完成' ? '查看成果与意见' : '查看流转记录'}
               <ArrowRight size={14} aria-hidden="true" />
             </Button>
           )}
         </div>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1 xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid xl:grid-cols-[minmax(0,1fr)_320px] auto-rows-max gap-4 xl:grid-rows-1 xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden!" }}>
-        <div className="flex min-h-0 flex-col min-w-0 gap-4 overflow-hidden">
-          <Panel className="relative shrink-0 overflow-hidden p-4 sm:p-5">
-            <div className="relative space-y-4">
+      <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col gap-4 min-h-full">
+        <div className="flex min-h-0 flex-1 flex-col min-w-0 gap-4">
+          <Panel className="relative shrink-0 overflow-hidden p-4">
+            <div className="relative space-y-3">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-supporting text-muted-foreground">
-                <ToneBadge tone={task.priority === '紧急' ? 'warning' : 'neutral'}>{task.priority ?? '普通'}</ToneBadge>
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays size={14} aria-hidden="true" />
-                  截止 {dateText(task.deadline)}
-                </span>
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <FileText size={14} className="shrink-0" aria-hidden="true" />
-                  <span className="truncate">{task.deliverable}</span>
+                  <span className="break-words">{task.deliverable}</span>
                 </span>
+                {task.activeChangeId && <ToneBadge tone="warning">关联设计变更校审中</ToneBadge>}
               </div>
               <TaskProgress value={taskStep} />
               <div className="grid gap-2.5 sm:grid-cols-3">
@@ -927,7 +1288,7 @@ function TaskWorkflowDetailInner() {
                     <div
                       key={role}
                       className={cn(
-                        'rounded-xl p-3',
+                        'rounded-xl px-3 py-2.5',
                         isMine ? 'bg-accent/70 ring-1 ring-inset ring-primary/20' : 'bg-surface-secondary',
                       )}
                     >
@@ -936,13 +1297,14 @@ function TaskWorkflowDetailInner() {
                         {peopleById.get(assignment?.personId ?? '') ?? '待任命'}
                       </strong>
                       <small className="mt-0.5 block text-supporting text-muted-foreground">
-                        {assignment?.confirmed ? '已确认' : '待确认'}{isMine && ' · 当前身份'}
+                        {assignment?.confirmed ? '已确认' : '待确认'}
                       </small>
                       {assignment && !assignment.confirmed && isMine && (
                         <Button
+                          id="task-action-confirm"
                           variant="outline"
-                          size="sm"
-                          className="mt-2 h-7 px-2 text-control"
+                          size="xs"
+                          className="mt-2 px-2"
                           type="button"
                           onClick={() => onAction('任务安排已确认。', () => actions.confirmAssignment(task.id, actorId))}
                         >
@@ -963,6 +1325,7 @@ function TaskWorkflowDetailInner() {
                 <span className="mt-0.5 block text-supporting leading-relaxed text-muted-foreground">确认任务安排不等于开始；开始后会记录实际日期。</span>
               </div>
               <Button
+                id="task-action-start"
                 type="button"
                 disabled={!allConfirmed}
                 onClick={() => onAction('任务已进入设计中。', () => actions.startDesign(task.id, actorId))}
@@ -978,7 +1341,7 @@ function TaskWorkflowDetailInner() {
                 <strong className="block text-control font-semibold text-foreground">开始校核</strong>
                 <span className="mt-0.5 block text-supporting leading-relaxed text-muted-foreground">办理指定的最新成果批次 {latest?.versionNo ?? '—'}。</span>
               </div>
-              <Button type="button" onClick={() => onAction('校核环节已开始。', () => actions.startReview(task.id, actorId, '校核主办'))}>
+              <Button id="task-action-start-check" type="button" onClick={() => onAction('校核环节已开始。', () => actions.startReview(task.id, actorId, '校核主办'))}>
                 开始校核
               </Button>
             </Panel>
@@ -989,7 +1352,7 @@ function TaskWorkflowDetailInner() {
                 <strong className="block text-control font-semibold text-foreground">{taskWorkflowReviewedBefore(task.id, events) ? '开始审查复审' : '开始审查'}</strong>
                 <span className="mt-0.5 block text-supporting leading-relaxed text-muted-foreground">审查人员可查看全部校核意见、回复和成果版本。</span>
               </div>
-              <Button type="button" onClick={() => onAction('审查环节已开始。', () => actions.startReview(task.id, actorId, '审查主办'))}>
+              <Button id="task-action-start-review" type="button" onClick={() => onAction('审查环节已开始。', () => actions.startReview(task.id, actorId, '审查主办'))}>
                 开始审查
               </Button>
             </Panel>
@@ -1001,29 +1364,26 @@ function TaskWorkflowDetailInner() {
               onValueChange={(value) => changeTab(value as 'overview' | 'files' | 'history')}
               className="flex min-h-0 flex-1 flex-col gap-0"
             >
-              <div className="shrink-0 border-b border-border px-3 pt-2">
-                <TabsList aria-label="任务详情内容" className="h-auto w-full rounded-none bg-transparent p-0" asChild>
-                  <ScrollArea axis="horizontal" contentClassName="flex! w-max gap-1">
-                  {([
-                    ['overview', '办理', Workflow],
-                    ['files', '成果与意见', Paperclip],
-                    ['history', '流转记录', History],
-                  ] as const).map(([key, label, Icon]) => (
-                    <TabsTrigger
-                      key={key}
-                      value={key}
-                      className="h-10 gap-1.5 rounded-none border-b-2 border-transparent px-3 text-control text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                    >
-                      <Icon size={14} aria-hidden="true" />
-                      {label}
-                      {key === 'files' && submissions.length > 0 && (
-                        <span className="rounded-full bg-muted px-1.5 text-supporting tabular text-muted-foreground">{submissions.length}</span>
-                      )}
-                    </TabsTrigger>
-                  ))}
-                  </ScrollArea>
-                </TabsList>
-              </div>
+              <PageToolbar
+                variant="attached"
+                start={
+                  <TabsList aria-label="任务详情内容">
+                    {([
+                      ['overview', '办理', Workflow],
+                      ['files', '成果与意见', Paperclip],
+                      ['history', '流转记录', History],
+                    ] as const).map(([key, label, Icon]) => (
+                      <TabsTrigger key={key} value={key} className="gap-1.5">
+                        <Icon size={14} aria-hidden="true" />
+                        {label}
+                        {key === 'files' && submissions.length > 0 && (
+                          <span className="rounded-full bg-muted px-1.5 text-supporting tabular text-muted-foreground">{submissions.length}</span>
+                        )}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                }
+              />
 
               <ScrollableTabsContent id="task-overview" tabIndex={-1} value="overview" className="m-0 min-h-0 flex-1" contentClassName="space-y-4 p-4">
                 <dl className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2">
@@ -1165,7 +1525,7 @@ function TaskWorkflowDetailInner() {
                           value={opinion.severity}
                           onChange={(value) => setOpinion((current) => ({ ...current, severity: value as typeof current.severity }))}
                           options={['一般', '重要', '重大'].map((value) => ({ value, label: value }))}
-                          size="fluid"
+                          width="full"
                         />
                       </FormField>
                       <FormField label="位置 / 条款" htmlFor="task-opinion-location">
@@ -1373,69 +1733,28 @@ function TaskWorkflowDetailInner() {
               </ScrollableTabsContent>
             </Tabs>
           </Panel>
+
+          <TimeAdjustmentSuggestionsPanel
+            projectId={projectId}
+            stageId={stageId}
+            tasks={[task]}
+            people={people}
+            actorId={actorId}
+            taskIdFilter={task.id}
+            onChanged={() => setAdjustRev((v) => v + 1)}
+          />
+          <TimeAdjustmentDialog
+            open={adjustOpen}
+            onOpenChange={setAdjustOpen}
+            projectId={projectId}
+            stageId={stageId}
+            task={task}
+            actorId={actorId}
+            onSubmitted={() => setAdjustRev((v) => v + 1)}
+          />
         </div>
-
-        <ScrollArea as="aside" className="min-h-0 min-w-0" contentClassName="flex flex-col gap-4" viewportProps={{ "aria-label": "任务办理信息" }}>
-          <Panel className="shrink-0 p-4">
-            <SectionHeading title="岗位任命" icon={UserRound} />
-            <div className="mt-3 space-y-2">
-              {roles.map((role) => {
-                const assignment = primaryFor(task, role, assignments)
-                return (
-                  <div key={role} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-2">
-                    <span className="text-supporting text-muted-foreground">{roleTitle[role]}</span>
-                    <strong className="text-control font-semibold text-foreground">{peopleById.get(assignment?.personId ?? '') ?? '待任命'}</strong>
-                    <ToneBadge tone={assignment?.confirmed ? 'success' : 'warning'}>
-                      {assignment?.confirmed ? '已确认' : '待确认'}
-                    </ToneBadge>
-                  </div>
-                )
-              })}
-            </div>
-          </Panel>
-
-          {collaborators.length > 0 && (
-            <Panel className="shrink-0 p-4">
-              <SectionHeading title="协作人员" actions={<ToneBadge tone="neutral">{collaborators.length}</ToneBadge>} />
-              <div className="mt-3 space-y-2">
-                {collaborators.map((assignment) => (
-                  <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-2">
-                    <span className="text-supporting text-muted-foreground">{roleTitle[assignment.role]}</span>
-                    <strong className="text-control font-semibold text-foreground">{peopleById.get(assignment.personId) ?? '未知人员'}</strong>
-                    {assignment.personId === actorId && <ToneBadge tone="info">当前身份</ToneBadge>}
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          )}
-
-          <Panel className="shrink-0 p-4">
-            <SectionHeading title="我的下一步" icon={MessageSquare} />
-            <p className="mt-3 rounded-md border border-border bg-accent/60 px-3 py-2 text-control font-medium text-accent-foreground">
-              {next}
-            </p>
-            {nextIsActionable && (
-              <Button type="button" variant="outline" size="sm" className="mt-3 hidden w-full justify-between xl:flex" onClick={goToNextAction}>
-                前往办理
-                <ArrowRight size={14} aria-hidden="true" />
-              </Button>
-            )}
-            <small className="mt-2 block text-supporting text-muted-foreground">
-              {myRole ? `当前身份：${roleTitle[myRole]}` : '当前身份未被任命到此任务'}
-            </small>
-          </Panel>
-
-          {task.activeChangeId && (
-            <Panel className="shrink-0 border-warning/20 bg-warning-soft/40 p-4">
-              <SectionHeading title="设计变更" actions={<ToneBadge tone="warning">校审中</ToneBadge>} />
-              <p className="mt-2 text-supporting leading-relaxed text-muted-foreground">
-                本任务当前成果引用现场问题关联的批准变更；最终审查通过后才可反馈关闭。
-              </p>
-            </Panel>
-          )}
-        </ScrollArea>
       </ScrollArea>
-    </PageLayout>
+    </AppPage>
   )
 }
 

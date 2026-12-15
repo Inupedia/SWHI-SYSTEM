@@ -1,41 +1,49 @@
-import { TableViewport, WorkspaceSearch, WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
 import { Check, FileUp, Plus, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Trash2 } from '@swhi/system-ui/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import {
-  Empty,
-  KeyValue,
+  AppPage,
+  Avatar,
+  AvatarFallback,
+  Button,
+  Checkbox,
+  IconButton,
+  Input,
   PageHeader,
-  PageLayout,
+  PageToolbar,
   Panel,
-  SectionHeading,
+  ScrollableTabsContent,
+  SearchInput,
   SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { useS8 } from '@/stores/s8'
-import { useProduction } from '@/stores/production'
-import { useSystemHostStatus } from '@/integration/host-status'
-import type { ApprovalRouteConfig, DictionaryConfig, MockBackupManifestKey } from '@/types/domain'
-import type { MockPermissionProbeResult } from '@/services/security-demo'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
-import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { Input } from '@swhi/system-ui/ui/input'
-import { FileButton } from '@swhi/system-ui/ui/file-input'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
-import {
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  ToneBadge,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  Empty,
+  FormField,
+  KeyValue,
+  SectionHeading,
+  Status,
+  TableViewport,
+  useConfirm,
+} from '@swhi/system-ui/patterns'
+import { FileButton } from '@swhi/system-ui/ui/file-input'
+import { useS8 } from '@/stores/s8'
+import { useProduction } from '@/stores/production'
+import { useSystemHostStatus } from '@/integration/host-status'
+import type { ApprovalRouteConfig, DictionaryConfig, MockBackupManifestKey } from '@/types/domain'
+import type { MockPermissionProbeResult } from '@/services/security-demo'
 
 const processes: ApprovalRouteConfig['process'][] = ['项目关闭', '项目重开', '后评价审议', '产品质量核对', '计划审批']
 const modules = ['交付', '归档', '关闭', '空间', '配置', '接口', '权限']
@@ -185,23 +193,24 @@ export function SystemAdministration() {
     finally { setPeopleImporting(false) }
   }
   if (!production || !data) return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <Panel className="shrink-0 p-4">
         <Empty title="配置数据正在加载" detail="请稍后重试。" />
       </Panel>
-    </PageLayout>
+    </AppPage>
   )
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title={hostHosted ? '业务字典与审计' : '系统配置与审计'}
-      >
-        <ToneBadge tone="brand">
-          <Settings2 size={11} aria-hidden="true" />
-          {hostHosted ? '账号与权限已由 SWHI 系统统一托管' : '技术管理工作区'}
-        </ToneBadge>
-      </PageHeader>
+        actions={
+          <ToneBadge tone="brand">
+            <Settings2 size={11} aria-hidden="true" />
+            {hostHosted ? '账号与权限已由 SWHI 系统统一托管' : '技术管理工作区'}
+          </ToneBadge>
+        }
+      />
 
       {!isAdmin && !canAudit ? (
         <Panel className="shrink-0 p-4">
@@ -217,7 +226,7 @@ export function SystemAdministration() {
                 </p>
               </div>
             </div>
-            <Button asChild variant="outline" size="sm" className="h-9 self-start">
+            <Button asChild variant="outline" size="sm" className="self-start">
               <Link to="/workbench">返回我的工作台</Link>
             </Button>
           </div>
@@ -243,7 +252,7 @@ export function SystemAdministration() {
                   {activeVersion?.status === '草稿' ? (
                     <Button
                       size="sm"
-                      className="h-9 gap-1.5"
+                      className="gap-1.5"
                       type="button"
                       onClick={() => void publishActiveConfig()}
                     >
@@ -251,7 +260,7 @@ export function SystemAdministration() {
                       校验并发布配置
                     </Button>
                   ) : (
-                    <Button variant="outline" size="sm" className="h-9 gap-1.5" type="button" onClick={openDraft}>
+                    <Button variant="outline" size="sm" className="gap-1.5" type="button" onClick={openDraft}>
                       <Plus size={14} />
                       新建配置草稿
                     </Button>
@@ -274,17 +283,16 @@ export function SystemAdministration() {
             }}
             className="flex min-h-0 flex-1 flex-col gap-3"
           >
-            <WorkspaceToolbar
-              standalone
-              compactViewsLabel={visibleAdminTabs.find(([id]) => id === tab)?.[1]}
-              views={
-                <WorkspaceTabs aria-label="系统设置模块">
+            <PageToolbar
+              variant="standalone"
+              start={
+                <TabsList aria-label="系统设置模块">
                   {visibleAdminTabs.map(([id, label]) => (
-                    <TabsTrigger key={id} value={id} className="h-8 shrink-0 px-3 text-control">
+                    <TabsTrigger key={id} value={id} className="shrink-0 px-3">
                       {label}
                     </TabsTrigger>
                   ))}
-                </WorkspaceTabs>
+                </TabsList>
               }
             />
 
@@ -358,14 +366,15 @@ export function SystemAdministration() {
                     />
                     <ToneBadge tone="neutral">{activeVersion?.status ?? '只读'}</ToneBadge>
                   </div>
-                  <WorkspaceToolbar
+                  <PageToolbar
+                    variant="attached"
                     search={
-                      <WorkspaceSearch
+                      <SearchInput
                         id="admin-scope-search"
-                        label="按姓名或部门筛选技术角色人员"
+                        aria-label="按姓名或部门筛选技术角色人员"
                         placeholder="按姓名或部门筛选人员"
                         value={scopeSearch}
-                        onChange={setScopeSearch}
+                        onValueChange={setScopeSearch}
                       />
                     }
                   />
@@ -484,7 +493,6 @@ export function SystemAdministration() {
                                   disabled={!isAdmin || activeVersion?.status !== '草稿'}
                                   value={item.value}
                                   onChange={(event) => setDictionaryValues((current) => (current ?? selectedDictionary.values).map((row, i) => i === index ? { ...row, value: event.target.value } : row))}
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <FormField label="显示名称" htmlFor={`admin-dict-label-${index}`}>
@@ -493,7 +501,6 @@ export function SystemAdministration() {
                                   disabled={!isAdmin || activeVersion?.status !== '草稿'}
                                   value={item.label}
                                   onChange={(event) => setDictionaryValues((current) => (current ?? selectedDictionary.values).map((row, i) => i === index ? { ...row, label: event.target.value } : row))}
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <label className="flex h-10 items-center gap-2 text-control text-foreground">
@@ -505,16 +512,15 @@ export function SystemAdministration() {
                                 <span>启用</span>
                               </label>
                               {isAdmin && activeVersion?.status === '草稿' ? (
-                                <Button
+                                <IconButton
                                   type="button"
                                   variant="ghost"
-                                  size="icon"
-                                  className="size-10 text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                                  className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
                                   aria-label={`删除字典项 ${item.label || item.value || index + 1}`}
                                   onClick={() => setDictionaryValues((current) => (current ?? selectedDictionary.values).filter((_, i) => i !== index))}
                                 >
                                   <Trash2 size={15} />
-                                </Button>
+                                </IconButton>
                               ) : null}
                             </div>
                           ))}
@@ -528,7 +534,6 @@ export function SystemAdministration() {
                                   value={newValue.value}
                                   onChange={(event) => setNewValue((current) => ({ ...current, value: event.target.value }))}
                                   placeholder="唯一字典值"
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <FormField label="显示名称" htmlFor="admin-dict-label" className="min-w-[140px] flex-1">
@@ -537,14 +542,12 @@ export function SystemAdministration() {
                                   value={newValue.label}
                                   onChange={(event) => setNewValue((current) => ({ ...current, label: event.target.value }))}
                                   placeholder="显示名称"
-                                  className="h-10 text-control"
                                 />
                               </FormField>
                               <Button
                                 variant="outline"
-                                size="sm"
                                 type="button"
-                                className="h-10 gap-1.5"
+                                className="gap-1.5"
                                 disabled={!newValue.value.trim() || !newValue.label.trim()}
                                 onClick={() => {
                                   if (!newValue.value.trim() || !newValue.label.trim()) return
@@ -556,7 +559,7 @@ export function SystemAdministration() {
                                 添加
                               </Button>
                             </div>
-                            <Button variant="outline" size="sm" type="button" className="h-9" onClick={() => saveDictionary()}>
+                            <Button variant="outline" size="sm" type="button" onClick={() => saveDictionary()}>
                               保存字典草稿
                             </Button>
                           </>
@@ -581,7 +584,6 @@ export function SystemAdministration() {
                         disabled={!isAdmin || activeVersion?.status !== '草稿'}
                         value={templateValue ?? activeVersion?.templateVersion ?? ''}
                         onChange={(event) => setTemplateValue(event.target.value)}
-                        className="h-10 text-control"
                       />
                     </FormField>
                     {isAdmin && activeVersion?.status === '草稿' ? (
@@ -589,7 +591,6 @@ export function SystemAdministration() {
                         variant="outline"
                         size="sm"
                         type="button"
-                        className="h-9"
                         onClick={() => run(() => {
                           actions.setTemplateVersion(actorId, activeVersion.id, (templateValue ?? activeVersion.templateVersion).trim())
                           setTemplateValue(null)
@@ -639,7 +640,7 @@ export function SystemAdministration() {
                               disabled={!isAdmin || activeVersion.status !== '草稿'}
                               onChange={(value) => changeInterface(item.id, value as '接口' | '归口登记')}
                               options={['接口', '归口登记'].map((value) => ({ value, label: value }))}
-                              size="standard"
+                              width="full"
                             />
                           </FormField>
                           <FormField label="接口地址（可空）" htmlFor={`admin-endpoint-${item.id}`}>
@@ -649,7 +650,6 @@ export function SystemAdministration() {
                               value={endpointValues[item.id] ?? item.endpoint}
                               onChange={(event) => setEndpointValues((current) => ({ ...current, [item.id]: event.target.value }))}
                               placeholder="https://..."
-                              className="h-10 text-control"
                             />
                           </FormField>
                         </div>
@@ -658,7 +658,6 @@ export function SystemAdministration() {
                             variant="outline"
                             size="sm"
                             type="button"
-                            className="h-9"
                             onClick={() => changeInterface(item.id, item.mode)}
                           >
                             保存接口设置
@@ -741,9 +740,9 @@ export function SystemAdministration() {
                                     <>
                                       <Button
                                         variant="outline"
-                                        size="sm"
+                                        size="xs"
                                         type="button"
-                                        className="h-8 gap-1.5"
+                                        className="gap-1.5"
                                         onClick={() => run(() => actions.simulateDuplicateNotificationSubmission(actorId, job.id), '同一幂等键已复用原业务记录；没有新增业务记录或待办。')}
                                       >
                                         <RefreshCw size={13} />
@@ -751,9 +750,9 @@ export function SystemAdministration() {
                                       </Button>
                                       <Button
                                         variant="outline"
-                                        size="sm"
+                                        size="xs"
                                         type="button"
-                                        className="h-8 gap-1.5"
+                                        className="gap-1.5"
                                         onClick={() => run(() => actions.retryInterfaceJob(actorId, job.id), 'Mock 通知补发演练完成；业务记录和待办数量保持 1。')}
                                       >
                                         <RefreshCw size={13} />
@@ -764,9 +763,9 @@ export function SystemAdministration() {
                                   {isAdmin && job.kind !== '通知补发' && job.status === '待重试' ? (
                                     <Button
                                       variant="outline"
-                                      size="sm"
+                                      size="xs"
                                       type="button"
-                                      className="h-8 gap-1.5"
+                                      className="gap-1.5"
                                       onClick={() => run(() => actions.retryInterfaceJob(actorId, job.id), 'Mock 重试已提交，待归口确认。')}
                                     >
                                       <RefreshCw size={13} />
@@ -800,30 +799,36 @@ export function SystemAdministration() {
                   />
                   <ToneBadge tone="brand">{auditEvents.length} 条</ToneBadge>
                 </div>
-                <WorkspaceToolbar
+                <PageToolbar
+                  variant="attached"
                   search={
-                    <WorkspaceSearch
+                    <SearchInput
                       id="admin-audit-search"
-                      label="对象 / 操作搜索"
+                      aria-label="对象 / 操作搜索"
                       placeholder="输入对象 ID、动作或摘要"
                       value={auditSearch}
-                      onChange={setAuditSearch}
+                      onValueChange={setAuditSearch}
                     />
                   }
-                  primaryFilters={
-                    <SelectControl
-                      label="审计模块"
-                      value={auditModule}
-                      onChange={setAuditModule}
-                      options={[
-                        { value: '', label: '全部模块' },
-                        ...modules.map((value) => ({ value, label: value })),
-                      ]}
-                      size="standard"
-                    />
+                  filters={
+                    <>
+                      <SelectControl
+                        label="审计模块"
+                        value={auditModule}
+                        onChange={setAuditModule}
+                        options={[
+                          { value: '', label: '全部模块' },
+                          ...modules.map((value) => ({ value, label: value })),
+                        ]}
+                        width="standard"
+                      />
+                      {auditModule ? (
+                        <Button type="button" variant="ghost" onClick={() => setAuditModule('')}>
+                          重置
+                        </Button>
+                      ) : null}
+                    </>
                   }
-                  filterCount={auditModule ? 1 : 0}
-                  onResetFilters={() => setAuditModule('')}
                 />
                 {auditEvents.length ? (
                   <TableViewport
@@ -890,7 +895,7 @@ export function SystemAdministration() {
                           普通用户尝试审批他人工时、下载无权材料；技术管理员尝试代替任命人员签署。
                         </small>
                       </div>
-                      <Button type="button" className="h-10 gap-1.5" onClick={runPermissionDenialDemo}>
+                      <Button type="button" className="gap-1.5" onClick={runPermissionDenialDemo}>
                         <ShieldCheck size={14} />
                         运行 TC039 Mock 演示
                       </Button>
@@ -952,7 +957,7 @@ export function SystemAdministration() {
                         </div>
                         <Button
                           type="button"
-                          className="h-10 gap-1.5"
+                          className="gap-1.5"
                           onClick={() => run(() => actions.createMockBackup(actorId), 'Mock 快照清单已生成；没有创建真实备份文件。')}
                         >
                           <Plus size={14} />
@@ -987,7 +992,7 @@ export function SystemAdministration() {
                                   variant="outline"
                                   size="sm"
                                   type="button"
-                                  className="h-9 gap-1.5"
+                                  className="gap-1.5"
                                   onClick={() => run(() => actions.restoreMockBackup(actorId, snapshot.id), 'Mock 隔离恢复演练已完成；结果只表示清单数量一致。')}
                                 >
                                   <RefreshCw size={13} />
@@ -1072,6 +1077,6 @@ export function SystemAdministration() {
 
         </>
       ) : null}
-    </PageLayout>
+    </AppPage>
   )
 }

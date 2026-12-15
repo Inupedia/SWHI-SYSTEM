@@ -5,6 +5,7 @@ import {
   RPC_VERSION,
   RpcEventEnvelopeSchema,
   RpcHandshakeInitSchema,
+  RpcPingMessageSchema,
   RpcResponseErrorEnvelopeSchema,
   RpcResponseOkEnvelopeSchema,
   type RpcEventName,
@@ -30,6 +31,23 @@ function estimateByteLength(value: unknown): number {
   } catch {
     return Infinity;
   }
+}
+
+/**
+ * Live interactive RPC events that must NEVER be buffered for delayed replay when no
+ * subscriber is attached (e.g., an unhandled `spotlight.executeCommand` must fail fast
+ * with `HANDLER_NOT_REGISTERED` instead of replaying stale input to a late-bound handler).
+ */
+const NON_BUFFERED_EVENTS = new Set<RpcEventName>(['spotlight.executeCommand']);
+
+function createClientConnectionId(): string {
+  const bytes = new Uint8Array(8);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `sdk-conn-${Date.now().toString(36)}-${hex}`;
+  }
+  return `sdk-conn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
@@ -63,6 +81,22 @@ export function createMessagePortTransport(
     const raw = event.data;
     if (!raw || typeof raw !== 'object') return;
 
+    // Transport-level liveness ping/pong for Host reload verification (never hits RPC rate limit or event buffers)
+    const pingParsed = RpcPingMessageSchema.safeParse(raw);
+    if (pingParsed.success) {
+      try {
+        port.postMessage({
+          protocol: RPC_PROTOCOL,
+          version: RPC_VERSION,
+          kind: 'pong',
+          probeId: pingParsed.data.probeId,
+        });
+      } catch {
+        // Ignore posting to closed port
+      }
+      return;
+    }
+
     const okParsed = RpcResponseOkEnvelopeSchema.safeParse(raw);
     if (okParsed.success) {
       const entry = pending.get(okParsed.data.requestId);
@@ -91,6 +125,9 @@ export function createMessagePortTransport(
     if (evtParsed.success) {
       const handlers = eventHandlers.get(evtParsed.data.event);
       if (!handlers || handlers.size === 0) {
+        if (NON_BUFFERED_EVENTS.has(evtParsed.data.event)) {
+          return;
+        }
         // Buffer up to 5 events per type until a subscriber attaches (e.g. initial openRoute)
         const q = bufferedEvents.get(evtParsed.data.event) ?? [];
         if (q.length < 5) {
@@ -250,6 +287,7 @@ export function connectIframePortTransport(
 
   return new Promise<RpcTransport>((resolve, reject) => {
     let settled = false;
+    const clientConnectionId = createClientConnectionId();
 
     const cleanup = () => {
       window.removeEventListener('message', onWindowMessage);
@@ -292,6 +330,12 @@ export function connectIframePortTransport(
 
       const parsed = RpcHandshakeInitSchema.safeParse(event.data);
       if (!parsed.success) return;
+      if (
+        parsed.data.clientConnectionId !== undefined &&
+        parsed.data.clientConnectionId !== clientConnectionId
+      ) {
+        return;
+      }
 
       const port = event.ports?.[0];
       if (!port) return;
@@ -322,6 +366,7 @@ export function connectIframePortTransport(
         kind: 'handshake:ack',
         nonce: parsed.data.nonce,
         ok: true,
+        supportsLivenessPing: true,
       });
 
       resolve(transport);
@@ -355,6 +400,7 @@ export function connectIframePortTransport(
           protocol: RPC_PROTOCOL,
           version: RPC_VERSION,
           kind: 'handshake:ready',
+          clientConnectionId,
         },
         parentOrigin
       );

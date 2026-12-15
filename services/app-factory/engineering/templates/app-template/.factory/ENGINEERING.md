@@ -37,7 +37,23 @@ Do **not** run `vitest` or `vite` directly inside the Landlock sandbox: the trus
   create a parallel HTML/CSS/JS prototype.
 - Import every control, icon, layout primitive, and feedback surface from the
   public `@swhi/system-ui` barrel. Never hand-write `<button>`, `<input>`,
-  `<select>`, `<textarea>`, `<dialog>`, `<progress>`, or `<table>` in JSX.
+  `<select>`, `<textarea>`, `<dialog>`, `<details>`, `<progress>`, or `<table>` in JSX.
+- Never hand-roll `fixed inset-0` custom modal overlays, backdrops, or floating bars.
+  Use `@swhi/system-ui`'s `Dialog` / `PreviewModal`, `AlertDialog`, `DropOverlay`,
+  `SideInspectorPanel`, `FloatingActionBar`, `AnimatedDisclosure` / `Collapsible`,
+  and `StageTransition`.
+- Build standard workspace pages with `<AppPage>`, `<PageHeader>`, `<PageToolbar>`,
+  `<ContentSurface>`, and `<SearchInput>` from `@swhi/system-ui`. Never import or
+  render deprecated `SearchField` or desktop-shell-only `GlassSearchField`.
+- Control sizing comes from `ControlSizeContext` (provided automatically by
+  `<PageToolbar>` and `<PageHeader actions>`) or component `size` props — never
+  add manual `h-6..12`, `h-[Npx]`, or `size-7..10` classes on `@swhi/system-ui`
+  controls (`Button`, `IconButton`, `Input`, `InputGroup`, `SearchInput`,
+  `SelectTrigger`, `SelectControl`, `SegmentedControl`, `TabsList`, `DatePicker`,
+  `SplitButton`).
+- Let `AppShell`/`AppPage` and `@swhi/system-ui/theme.css` own the unified page
+  canvas (`#ffffff` light / `#12151d` dark). Never add `bg-*` canvas overrides on
+  `<AppPage>`/`<WorkspaceTransition>` or override `body { background: ... }` in CSS.
 - Reuse public shared components wherever an equivalent exists. Include interactive
   controls when required by the product flows and verify those flows in acceptance.
 - Use semantic tokens/classes only for all UI chrome (`bg-background`, `bg-card`, `text-foreground`,
@@ -49,7 +65,10 @@ Do **not** run `vitest` or `vite` directly inside the Landlock sandbox: the trus
   hook (or an equivalent shared theme binding). The app must react to `data-theme`,
   `data-font-scale`, `data-material`, and `data-high-contrast` changes without reloading.
 - Interaction consistency: use `AlertDialog` (with `AlertDialogAction variant="destructive"`)
-  for destructive confirmations (delete/clear/reset), `Dialog` for forms, `ToneBadge`
+  for destructive confirmations (delete/clear/reset), `Dialog` for forms, `PreviewModal`
+  for full-viewport previews, `AnimatedDisclosure` / `Collapsible` for expandable sections,
+  `SideInspectorPanel` for slide-in detail inspectors, `FloatingActionBar` for floating
+  multi-select action bars, `StageTransition` for view transitions, `ToneBadge`
   for semantic status pills, `ScrollArea` for scrollable panels, and `notify` from
   `@swhi/system-ui` for toast feedback (never import `sonner` directly).
 - Keep all user text plain text. No `eval`, `new Function`,
@@ -168,8 +187,23 @@ source or `theme.css` to rediscover them**. Typecheck (`node .factory/verify.mjs
   </AlertDialogContent>
 </AlertDialog>
 
-// Layout primitives for Workspace / Dashboard / Studio apps:
-// <AppLayout toolbar={<AppToolbar title="..." actions={...} />}>...</AppLayout>
+// Unified SDK page skeleton (preferred for workspace, list, and dashboard apps):
+// <AppPage>
+//   <PageHeader title="..." description="..." actions={<Button>新建</Button>} />
+//   <PageToolbar
+//     variant="standalone"
+//     search={<SearchInput value={query} onChange={setQuery} placeholder="搜索…" />}
+//     filters={<SelectControl value={status} onValueChange={setStatus} options={...} />}
+//     end={<SegmentedControl value={view} onValueChange={setView} options={...} />}
+//   />
+//   <ContentSurface>...</ContentSurface>
+// </AppPage>
+// Motion & overlay primitives from @swhi/system-ui (never hand-roll <details> or fixed inset-0):
+// <AnimatedDisclosure title="详情">...</AnimatedDisclosure>
+// <SideInspectorPanel open={open} width={360}>...</SideInspectorPanel>
+// <FloatingActionBar visible={selectedCount > 0} ariaLabel="批量操作">...</FloatingActionBar>
+// <PreviewModal open={previewOpen} onClose={close} ariaLabel="预览">...</PreviewModal>
+// <StageTransition viewKey={activeView}>...</StageTransition>
 // <StatePanel state="empty|loading|error" title="..." description="..." />
 // Toast feedback (requires <SystemUIProvider> in src/main.tsx): notify.success('已保存')
 ```

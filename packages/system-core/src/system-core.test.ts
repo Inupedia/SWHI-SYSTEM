@@ -9,6 +9,7 @@ import {
   selectFocusedWindow,
   selectGrantedApps,
   selectIsSettingsFrontmost,
+  selectManifestSpotlightCommands,
   selectMinimizedAppIds,
   selectRunningAppIds,
   selectSerializableRestoreEntries,
@@ -16,6 +17,7 @@ import {
   ServiceContainer,
   ServiceGraphError,
   SystemEventBus,
+  validateSpotlightCommandExecution,
 } from './index.js';
 
 function makeApp(id: string, overrides: Partial<GrantedApp['manifest']> = {}, enabled = true): GrantedApp {
@@ -464,9 +466,17 @@ describe('ServiceContainer — Topological boot, rollback, and reverse dispose',
     expect(() => c6.getTopologicalOrder('process')).toThrow(/cannot depend on session/);
   });
 
-  it('registers app-scoped Spotlight commands, prioritizes focused window, and cleans up on close', () => {
+  it('registers app-scoped Spotlight commands, prioritizes focused window, preserves on minimize, and cleans up on close/unload', () => {
     const sys = createSystem();
-    sys.registerCatalog([makeApp('alpha'), makeApp('beta')]);
+    const makeNavApp = (id: string): GrantedApp => ({
+      ...makeApp(id, {
+        trustMode: 'trusted_internal',
+        sandbox: { allowSameOrigin: true, allowForms: true },
+        capabilities: ['window:title', 'theme:read', 'navigation:receive'],
+      }),
+      grantedCapabilities: ['window:title', 'theme:read', 'navigation:receive'],
+    });
+    sys.registerCatalog([makeNavApp('alpha'), makeNavApp('beta')]);
     const aRes = sys.launchApp('alpha');
     const bRes = sys.launchApp('beta');
     if (!aRes.ok || !bRes.ok) throw new Error('launch failed');
@@ -486,7 +496,14 @@ describe('ServiceContainer — Topological boot, rollback, and reverse dispose',
     expect(bundles1.map((b) => b.appId)).toEqual(['beta', 'alpha']);
     expect(bundles1[0]?.focused).toBe(true);
 
-    sys.focusWindow(aRes.value.window.id);
+    // P1-4: single-window minimize transitions to idle without clearing registered dynamic commands
+    sys.minimizeWindow(aRes.value.window.id);
+    expect(sys.getState().windowCommands[aRes.value.window.id]).toHaveLength(1);
+    expect(selectActiveAppSpotlightCommands(sys.getState()).map((b) => b.appId)).toEqual([
+      'beta',
+      'alpha',
+    ]);
+    sys.restoreWindow(aRes.value.window.id);
     const bundles2 = selectActiveAppSpotlightCommands(sys.getState());
     expect(bundles2.map((b) => b.appId)).toEqual(['alpha', 'beta']);
 
@@ -635,7 +652,15 @@ describe('@swhi/system-core — Transient preview windows (AF-S4/AF-S5)', () => 
 describe('SystemCore — Desktop UX & Window Interaction Regressions', () => {
   it('cleans up windowCommands when terminateApp closes a window', () => {
     const sys = createSystem();
-    sys.registerCatalog([makeApp('editor')]);
+    const editorApp: GrantedApp = {
+      ...makeApp('editor', {
+        trustMode: 'trusted_internal',
+        sandbox: { allowSameOrigin: true, allowForms: true },
+        capabilities: ['window:title', 'navigation:receive'],
+      }),
+      grantedCapabilities: ['window:title', 'navigation:receive'],
+    };
+    sys.registerCatalog([editorApp]);
     const launched = sys.launchApp('editor');
     if (!launched.ok) throw new Error('launch failed');
 
@@ -646,6 +671,194 @@ describe('SystemCore — Desktop UX & Window Interaction Regressions', () => {
 
     sys.terminateApp(launched.value.instance.id);
     expect(sys.getState().windowCommands[launched.value.window.id]).toBeUndefined();
+  });
+
+  it('enforces navigation:receive and trustMode for both navigate & draft dynamic commands, prunes on catalog update, and re-emits explicit singleton routes (P1-5, P2-2)', () => {
+    const sys = createSystem();
+    const makeNavCapApp = (caps: GrantedApp['grantedCapabilities']): GrantedApp => ({
+      ...makeApp('im.captest', {
+        trustMode: 'trusted_internal',
+        sandbox: { allowSameOrigin: true, allowForms: true },
+        capabilities: ['window:title', 'navigation:receive'],
+      }),
+      grantedCapabilities: caps,
+    });
+
+    sys.registerCatalog([makeNavCapApp(['window:title', 'navigation:receive'])]);
+    const launched = sys.launchApp('im.captest', { route: '/unread' });
+    if (!launched.ok) throw new Error('launch failed');
+    const winId = launched.value.window.id;
+    const instId = launched.value.instance.id;
+    sys.markAppReady(instId);
+
+    // P1-5: explicit singleton launchApp with SAME route still emits window.routeChanged
+    const routeEvents: string[] = [];
+    sys.events.on('window.routeChanged', (evt) => {
+      if (evt.windowId === winId) routeEvents.push(evt.route);
+    });
+    const relaunched = sys.launchApp('im.captest', { route: '/unread' });
+    expect(relaunched.ok && relaunched.value.reused).toBe(true);
+    expect(routeEvents).toEqual(['/unread']);
+
+    // Register both dynamic navigate and draft commands
+    expect(
+      sys.setWindowCommands(winId, [
+        { id: 'nav-inbox', title: '收件箱', route: '/inbox' },
+        { id: 'draft-note', title: '快速笔记', mode: 'draft' },
+      ]).ok
+    ).toBe(true);
+    expect(selectActiveAppSpotlightCommands(sys.getState())[0]?.commands).toHaveLength(2);
+
+    // P2-2: revoking `navigation:receive` prunes dynamic commands and blocks BOTH navigate and draft
+    sys.registerCatalog([makeNavCapApp(['window:title'])]);
+    expect(sys.getState().windowCommands[winId]).toBeUndefined();
+    expect(selectActiveAppSpotlightCommands(sys.getState())).toEqual([]);
+
+    // Even if state were checked before cleanup (e.g. stale snapshot with windowCommands intact),
+    // BOTH selector and validator must reject dynamic navigate & draft with CAPABILITY_DENIED.
+    const stateWithStaleCommands = {
+      ...sys.getState(),
+      windowCommands: {
+        [winId]: [
+          { id: 'nav-inbox', title: '收件箱', keywords: [], route: '/inbox' },
+          { id: 'draft-note', title: '快速笔记', keywords: [], mode: 'draft' as const },
+        ],
+      },
+    };
+    expect(selectActiveAppSpotlightCommands(stateWithStaleCommands)).toEqual([]);
+    const navBlocked = validateSpotlightCommandExecution(stateWithStaleCommands, {
+      source: 'instance',
+      appId: 'im.captest',
+      instanceId: instId,
+      windowId: winId,
+      commandId: 'nav-inbox',
+      mode: 'navigate',
+      lockedRoute: '/inbox',
+    });
+    expect(navBlocked).toMatchObject({ ok: false, code: 'CAPABILITY_DENIED' });
+    const draftBlocked = validateSpotlightCommandExecution(stateWithStaleCommands, {
+      source: 'instance',
+      appId: 'im.captest',
+      instanceId: instId,
+      windowId: winId,
+      commandId: 'draft-note',
+      mode: 'draft',
+      inputText: 'hello',
+    });
+    expect(draftBlocked).toMatchObject({ ok: false, code: 'CAPABILITY_DENIED' });
+  });
+
+  it('discovers static manifest commands before launch, enforces permissions, and clears dynamic commands on unload/fail', () => {
+    const sys = createSystem();
+    const msgApp: GrantedApp = {
+      ...makeApp('im.demo', {
+        name: '演示协作应用',
+        trustMode: 'trusted_internal',
+        sandbox: { allowSameOrigin: true, allowForms: true },
+        capabilities: ['window:title', 'navigation:receive'],
+        spotlightCommands: [
+          {
+            id: 'view-unread',
+            title: '查看未读',
+            group: '快捷入口',
+            keywords: ['未读'],
+            route: '/unread',
+            requiredPermission: 'demo:read',
+          },
+          {
+            id: 'admin-audit',
+            title: '审计日志',
+            keywords: ['审计'],
+            route: '/audit',
+            requiredPermission: 'demo:admin',
+          },
+        ],
+      }),
+      grantedCapabilities: ['window:title', 'navigation:receive'],
+      grantedPermissions: ['demo:read', 'demo:draft'],
+    };
+    sys.registerCatalog([msgApp]);
+
+    // 1. Static discovery works while app is NOT running and filters by grantedPermissions
+    const manifestBundles = selectManifestSpotlightCommands(sys.getState());
+    expect(manifestBundles).toHaveLength(1);
+    expect(manifestBundles[0]?.running).toBe(false);
+    expect(manifestBundles[0]?.commands.map((c) => c.id)).toEqual(['view-unread']);
+
+    // Execution validation succeeds for permitted static command and blocks unpermitted one
+    expect(
+      validateSpotlightCommandExecution(sys.getState(), {
+        source: 'manifest',
+        appId: 'im.demo',
+        commandId: 'view-unread',
+      }).ok
+    ).toBe(true);
+    const deniedStatic = validateSpotlightCommandExecution(sys.getState(), {
+      source: 'manifest',
+      appId: 'im.demo',
+      commandId: 'admin-audit',
+    });
+    expect(deniedStatic.ok).toBe(false);
+    if (!deniedStatic.ok) expect(deniedStatic.code).toBe('PERMISSION_DENIED');
+
+    // 2. Dynamic draft command respects permissions and target-lock policy
+    const launched = sys.launchApp('im.demo');
+    if (!launched.ok) throw new Error('launch failed');
+    sys.markAppReady(launched.value.instance.id);
+    const setRes = sys.setWindowCommands(launched.value.window.id, [
+      {
+        id: 'compose-draft',
+        title: '新建草稿',
+        mode: 'draft',
+        requiredPermission: 'demo:draft',
+        target: { id: 'ctx-a', type: 'room', label: '上下文 A' },
+        input: { placeholder: '输入内容', maxLength: 100 },
+      },
+      {
+        id: 'forbidden-draft',
+        title: '无权草稿',
+        mode: 'draft',
+        requiredPermission: 'demo:admin',
+        target: { id: 'ctx-a', type: 'room', label: '上下文 A' },
+      },
+    ]);
+    expect(setRes.ok).toBe(true);
+
+    const active = selectActiveAppSpotlightCommands(sys.getState());
+    expect(active[0]?.commands.map((c) => c.id)).toEqual(['compose-draft']);
+
+    // Switching live target to ctx-b keeps lockedTarget ctx-a under lock-and-revalidate
+    sys.setWindowCommands(launched.value.window.id, [
+      {
+        id: 'compose-draft',
+        title: '新建草稿',
+        mode: 'draft',
+        requiredPermission: 'demo:draft',
+        target: { id: 'ctx-b', type: 'room', label: '上下文 B' },
+      },
+    ]);
+    const validated = validateSpotlightCommandExecution(sys.getState(), {
+      source: 'instance',
+      appId: 'im.demo',
+      instanceId: launched.value.instance.id,
+      windowId: launched.value.window.id,
+      commandId: 'compose-draft',
+      mode: 'draft',
+      lockedTarget: { id: 'ctx-a', type: 'room', label: '上下文 A' },
+      inputText: '草稿正文',
+    });
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.target?.id).toBe('ctx-a');
+    }
+
+    // 3. Unloading window clears dynamic commands immediately while preserving static manifest commands
+    expect(sys.unloadWindow(launched.value.window.id).ok).toBe(true);
+    expect(sys.getState().windowCommands[launched.value.window.id]).toBeUndefined();
+    expect(selectActiveAppSpotlightCommands(sys.getState())).toEqual([]);
+    expect(selectManifestSpotlightCommands(sys.getState())[0]?.commands.map((c) => c.id)).toEqual([
+      'view-unread',
+    ]);
   });
 
   it('tracks Settings z-order relative to app windows and minimizes Settings on minimizeAllWindows', () => {
@@ -715,5 +928,60 @@ describe('SystemCore — Desktop UX & Window Interaction Regressions', () => {
       width: 640,
       height: 420,
     });
+  });
+
+  it('protects dirty windows on retryApp, increments mountVersion on retry/unload-resume, and prevents windowCommandEpochs leaks', () => {
+    const sys = createSystem();
+    const app = makeApp('editor', {
+      trustMode: 'trusted_internal',
+      sandbox: { allowSameOrigin: true, allowForms: true },
+      capabilities: ['window:title', 'navigation:receive'],
+    });
+    sys.registerCatalog([{ ...app, grantedCapabilities: ['window:title', 'navigation:receive'] }]);
+
+    const launched = sys.launchApp('editor');
+    if (!launched.ok) throw new Error('launch failed');
+    const { window: win, instance: inst } = launched.value;
+    expect(win.mountVersion).toBe(0);
+    sys.markAppReady(inst.id);
+
+    // Dirty protection on retryApp
+    sys.setWindowDirty(win.id, true);
+    const blockedRetry = sys.retryApp(inst.id, { route: '/fresh' });
+    expect(blockedRetry.ok).toBe(false);
+    if (!blockedRetry.ok) expect(blockedRetry.code).toBe('WINDOW_DIRTY');
+    expect(sys.getState().windows[win.id]?.mountVersion).toBe(0);
+    expect(sys.getState().windows[win.id]?.dirty).toBe(true);
+
+    // Explicit force: true succeeds, clears dirty, and increments mountVersion synchronously
+    const forcedRetry = sys.retryApp(inst.id, { route: '/fresh', force: true });
+    expect(forcedRetry.ok).toBe(true);
+    expect(sys.getState().windows[win.id]?.mountVersion).toBe(1);
+    expect(sys.getState().windows[win.id]?.dirty).toBe(false);
+    expect(sys.getState().windows[win.id]?.route).toBe('/fresh');
+
+    // Unload -> resume increments mountVersion synchronously
+    sys.markAppReady(inst.id);
+    expect(sys.unloadWindow(win.id).ok).toBe(true);
+    expect(sys.restoreWindow(win.id).ok).toBe(true);
+    expect(sys.getState().windows[win.id]?.mountVersion).toBe(2);
+
+    // Closing window then calling clearWindowCommands (simulating React unmount after Core close)
+    // MUST NEVER recreate or leak windowCommandEpochs!
+    sys.setWindowCommands(win.id, [{ id: 'c1', title: 'Cmd', route: '/c1' }]);
+    expect(sys.closeWindow(win.id, { force: true }).ok).toBe(true);
+    expect(sys.getState().windowCommandEpochs?.[win.id]).toBeUndefined();
+    expect(sys.clearWindowCommands(win.id).ok).toBe(true);
+    expect(Object.keys(sys.getState().windowCommandEpochs ?? {})).toEqual([]);
+
+    // Catalog sync revoking an app with an epoch entry (even without windowCommands) prunes orphan epoch keys
+    const launched2 = sys.launchApp('editor');
+    if (!launched2.ok) throw new Error('launch2 failed');
+    const win2Id = launched2.value.window.id;
+    sys.clearWindowCommands(win2Id);
+    expect(sys.getState().windowCommandEpochs?.[win2Id]).toBe(1);
+    sys.registerCatalog([]);
+    expect(Object.keys(sys.getState().windows)).toEqual([]);
+    expect(Object.keys(sys.getState().windowCommandEpochs ?? {})).toEqual([]);
   });
 });

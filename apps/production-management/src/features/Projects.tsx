@@ -1,21 +1,57 @@
 import { PageTransitionShared } from '@swhi/system-ui/ui/page-transition'
 import { AnimatePresence } from '@swhi/system-ui/motion'
-import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { RecordDrawer } from '@swhi/system-ui/ui/record-drawer'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
+import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
 import {
+  AppPage,
+  Button,
+  Checkbox,
+  ContentSurface,
+  ControlSizeProvider,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  PageHeader,
+  PageToolbar,
+  RecordDrawer,
+  ScrollArea,
+  SearchInput,
+  SegmentedControl,
+  SelectControl,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  ToneBadge,
+  ToolbarGroup,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  Empty,
+  Failure,
+  FilterPanel,
+  KeyValue,
+  Loading,
+  Pager,
+  ProjectPhase,
+  ProjectStatus,
   RecordListRow,
+  RecordMotionItem,
+  RecordTable,
   RecordTableLink,
   RecordTableRow,
+  Select,
+  TaskProgress,
   onTableViewportKeyDown,
-  RecordTable,
-  WorkspaceSearch,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
+} from '@swhi/system-ui/patterns'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -27,6 +63,7 @@ import {
   FolderKanban,
   LayoutGrid,
   List,
+  ListFilter,
   MapPinned,
   RefreshCw,
   Sprout,
@@ -35,34 +72,11 @@ import {
 } from '@swhi/system-ui/icons'
 import { useProduction, defaultQuery } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
-import {
-  Empty,
-  Failure,
-  KeyValue,
-  Loading,
-  PageHeader,
-  PageLayout,
-  Pager,
-  SegmentedControl,
-  Select,
-  SelectControl,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { ProjectPhase, ProjectStatus, TaskProgress } from '@swhi/system-ui/patterns/domain'
 import { SavedViews } from '@/components/SavedViews'
 import { dateText, exportCsvFile, stagePath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
 import type { ProjectQuery } from '@/types/domain'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@swhi/system-ui/ui/table'
 
 type ProjectView = 'cards' | 'list' | 'table'
 const pageSizes = [20, 50, 100]
@@ -477,179 +491,261 @@ export function Projects() {
 
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="全部项目"
-      >
-        <ToneBadge tone="brand">
-          {listLoading ? '正在核对访问范围' : `${list.total} 个授权项目`}
-        </ToneBadge>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 max-sm:w-9 max-sm:gap-0 max-sm:px-0"
-          onClick={() => void queryProjects(query)}
-          disabled={listLoading}
-          title="刷新项目列表"
-        >
-          <RefreshCw size={14} className={listLoading ? 'animate-spin' : ''} />
-          <span className="max-sm:sr-only">刷新</span>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 max-sm:w-9 max-sm:gap-0 max-sm:px-0"
-          type="button"
-          onClick={() => void downloadProjectCsv()}
-          disabled={exporting}
-          title={exporting ? '正在导出筛选结果' : '导出筛选结果'}
-        >
-          <FileDown size={14} />
-          <span className="max-sm:sr-only">{exporting ? '正在导出' : '导出筛选结果'}</span>
-        </Button>
-        <Button asChild size="sm" className="h-9">
-          <Link to="/applications/new">
-            <FilePlus2 size={14} />
-            发起立项
-          </Link>
-        </Button>
-      </PageHeader>
+        meta={
+          <ToneBadge tone="brand">
+            {listLoading ? '正在核对访问范围' : `${list.total} 个授权项目`}
+          </ToneBadge>
+        }
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="max-sm:w-(--control-height-sm) max-sm:gap-0 max-sm:px-0"
+              onClick={() => void queryProjects(query)}
+              disabled={listLoading}
+              title="刷新项目列表"
+            >
+              <RefreshCw size={14} className={listLoading ? 'animate-spin' : ''} />
+              <span className="max-sm:sr-only">刷新</span>
+            </Button>
+            <Button
+              variant="outline"
+              className="max-sm:w-(--control-height-sm) max-sm:gap-0 max-sm:px-0"
+              type="button"
+              onClick={() => void downloadProjectCsv()}
+              disabled={exporting}
+              title={exporting ? '正在导出筛选结果' : '导出筛选结果'}
+            >
+              <FileDown size={14} />
+              <span className="max-sm:sr-only">{exporting ? '正在导出' : '导出筛选结果'}</span>
+            </Button>
+            <Button asChild>
+              <Link to="/applications/new">
+                <FilePlus2 size={14} />
+                发起立项
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-      <section
+      <ContentSurface
+        variant="card"
         data-list-source={listSource}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/90 bg-card shadow-soft"
         aria-label="项目浏览与筛选"
       >
-        <WorkspaceToolbar
-          views={
-            <SegmentedControl
-              label="项目显示方式"
-              value={view}
-              onChange={changeView}
-              options={[
-                ['cards', '卡片', LayoutGrid],
-                ['list', '列表', List],
-                ['table', '表格', Table2],
-              ]}
-              layoutId="project-view-indicator"
-            />
-          }
+        <PageToolbar
+          variant="attached"
+          collapseBelow={940}
+          aria-label="项目筛选与视图"
           search={
-            <WorkspaceSearch
+            <SearchInput
               id="project-search"
-              label="项目名称或编码"
+              aria-label="项目名称或编码"
+              shortcut="/"
               placeholder="搜索项目名称、编码"
               value={draft.search}
               onChange={(search) => updateDraft({ search })}
-              onSubmit={applySearch}
+              onSubmit={() => applySearch()}
             />
           }
-          onApplySearch={applySearch}
-          primaryFilters={
-            <>
-              <Select
-                label="状态"
-                size="compact"
-                value={draft.status}
-                onChange={(status) => {
-                  updateDraft({ status })
-                  change({ status })
-                }}
-                options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
-                  value: index ? label : '',
-                  label,
-                }))}
-              />
-              <Select
-                label="工程类型"
-                size="compact"
-                value={draft.type}
-                onChange={(type) => {
-                  updateDraft({ type })
-                  change({ type })
-                }}
-                options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
-                  value: index ? label : '',
-                  label,
-                }))}
-              />
-            </>
-          }
-          filters={
-            <>
-              <Select
-                label="区域"
-                size="standard"
-                value={draft.region}
-                onChange={(region) => updateDraft({ region })}
-                options={[
-                  { value: '', label: '全部区域' },
-                  ...regions.map((value) => ({ value, label: value })),
-                ]}
-              />
-              <Select
-                label="流域"
-                size="standard"
-                value={draft.basin}
-                onChange={(basin) => updateDraft({ basin })}
-                options={[
-                  { value: '', label: '全部流域' },
-                  ...basins.map((value) => ({ value, label: value })),
-                ]}
-              />
-              <Select
-                label="设总"
-                size="standard"
-                value={draft.leadId}
-                onChange={(leadId) => updateDraft({ leadId })}
-                options={[
-                  { value: '', label: '全部设总' },
-                  ...data.people.map((person) => ({ value: person.id, label: person.name })),
-                ]}
-              />
-              <Select
-                label="包含阶段"
-                size="standard"
-                value={draft.stage}
-                onChange={(stage) => updateDraft({ stage })}
-                options={[
-                  { value: '', label: '全部阶段' },
-                  ...stageNames.map((value) => ({ value, label: value })),
-                ]}
-              />
-            </>
-          }
-          filterCount={activeFilterCount}
-          onResetFilters={() => {
-            const cleared = { status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
-            updateDraft(cleared)
-            change(cleared)
-          }}
-          filterActions={
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <SavedViews
-                  storageKey={`swhi:saved-project-views:${actorId}`}
-                  label="已保存的项目视图"
-                  current={savedParams}
-                  onApply={applySavedView}
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-supporting font-medium text-muted-foreground">排序</span>
-                <SelectControl
-                  label="项目排序"
-                  value={draft.sort}
-                  onChange={(value) => {
-                    const nextSort = value === 'name' ? 'name' : 'updated'
-                    updateDraft({ sort: nextSort })
-                    change({ sort: nextSort })
-                  }}
-                  options={sortOptions}
-                  size="standard"
-                />
-              </div>
-            </div>
+          filters={({ isCompact }) => (
+            <ToolbarGroup>
+              {!isCompact ? (
+                <>
+                  <SelectControl
+                    label="状态"
+                    width="narrow"
+                    value={draft.status}
+                    onChange={(status) => {
+                      updateDraft({ status })
+                      change({ status })
+                    }}
+                    options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
+                      value: index ? label : '',
+                      label,
+                    }))}
+                  />
+                  <SelectControl
+                    label="工程类型"
+                    width="narrow"
+                    value={draft.type}
+                    onChange={(type) => {
+                      updateDraft({ type })
+                      change({ type })
+                    }}
+                    options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
+                      value: index ? label : '',
+                      label,
+                    }))}
+                  />
+                </>
+              ) : null}
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="relative shrink-0"
+                    aria-label={activeFilterCount ? `更多筛选，已启用 ${activeFilterCount} 项` : '更多筛选'}
+                  >
+                    <ListFilter size={16} aria-hidden="true" />
+                    {isCompact ? '筛选' : '更多筛选'}
+                    {activeFilterCount > 0 && (
+                      <span
+                        key={activeFilterCount}
+                        className="app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
+                        aria-hidden="true"
+                      >
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </Button>
+                </DialogTrigger>
+                <ControlSizeProvider value="default">
+                  <DialogContent
+                    className="sm:max-w-xl"
+                    footer={
+                      <DialogFooter>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            const cleared = { status: '', type: '', region: '', basin: '', leadId: '', stage: '' }
+                            updateDraft(cleared)
+                            change(cleared)
+                          }}
+                        >
+                          清除筛选
+                        </Button>
+                        <DialogClose asChild>
+                          <Button type="button" onClick={applySearch}>
+                            应用筛选
+                          </Button>
+                        </DialogClose>
+                      </DialogFooter>
+                    }
+                  >
+                    <DialogHeader>
+                      <DialogTitle>更多筛选</DialogTitle>
+                      <DialogDescription className="sr-only">
+                        调整筛选条件后，点击应用筛选更新结果。
+                      </DialogDescription>
+                    </DialogHeader>
+                    <FilterPanel>
+                      {isCompact ? (
+                        <>
+                          <Select
+                            label="状态"
+                            width="standard"
+                            value={draft.status}
+                            onChange={(status) => updateDraft({ status })}
+                            options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
+                              value: index ? label : '',
+                              label,
+                            }))}
+                          />
+                          <Select
+                            label="工程类型"
+                            width="standard"
+                            value={draft.type}
+                            onChange={(type) => updateDraft({ type })}
+                            options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
+                              value: index ? label : '',
+                              label,
+                            }))}
+                          />
+                        </>
+                      ) : null}
+                      <Select
+                        label="区域"
+                        width="standard"
+                        value={draft.region}
+                        onChange={(region) => updateDraft({ region })}
+                        options={[
+                          { value: '', label: '全部区域' },
+                          ...regions.map((value) => ({ value, label: value })),
+                        ]}
+                      />
+                      <Select
+                        label="流域"
+                        width="standard"
+                        value={draft.basin}
+                        onChange={(basin) => updateDraft({ basin })}
+                        options={[
+                          { value: '', label: '全部流域' },
+                          ...basins.map((value) => ({ value, label: value })),
+                        ]}
+                      />
+                      <Select
+                        label="设总"
+                        width="standard"
+                        value={draft.leadId}
+                        onChange={(leadId) => updateDraft({ leadId })}
+                        options={[
+                          { value: '', label: '全部设总' },
+                          ...data.people.map((person) => ({ value: person.id, label: person.name })),
+                        ]}
+                      />
+                      <Select
+                        label="包含阶段"
+                        width="standard"
+                        value={draft.stage}
+                        onChange={(stage) => updateDraft({ stage })}
+                        options={[
+                          { value: '', label: '全部阶段' },
+                          ...stageNames.map((value) => ({ value, label: value })),
+                        ]}
+                      />
+                    </FilterPanel>
+                    <div className="space-y-3 border-t border-border pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <SavedViews
+                            storageKey={`swhi:saved-project-views:${actorId}`}
+                            label="已保存的项目视图"
+                            current={savedParams}
+                            onApply={applySavedView}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-supporting font-medium text-muted-foreground">排序</span>
+                          <SelectControl
+                            label="项目排序"
+                            value={draft.sort}
+                            onChange={(value) => {
+                              const nextSort = value === 'name' ? 'name' : 'updated'
+                              updateDraft({ sort: nextSort })
+                              change({ sort: nextSort })
+                            }}
+                            options={sortOptions}
+                            width="standard"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </ControlSizeProvider>
+              </Dialog>
+              <Button type="button" variant="secondary" className="shrink-0" onClick={applySearch}>
+                搜索
+              </Button>
+            </ToolbarGroup>
+          )}
+          end={
+            <SegmentedControl
+              ariaLabel="项目显示方式"
+              value={view}
+              onValueChange={changeView}
+              options={[
+                { value: 'cards', label: '卡片', icon: <LayoutGrid size={14} aria-hidden="true" /> },
+                { value: 'list', label: '列表', icon: <List size={14} aria-hidden="true" /> },
+                { value: 'table', label: '表格', icon: <Table2 size={14} aria-hidden="true" /> },
+              ]}
+            />
           }
         />
 
@@ -663,8 +759,7 @@ export function Projects() {
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-muted/40 px-3 py-2" aria-live="polite">
             <strong className="text-control font-semibold text-foreground">{selectedIds.length} 个项目已选</strong>
             <Button
-              size="sm"
-              className="h-8"
+              size="xs"
               type="button"
               onClick={() => void downloadProjectCsv(true)}
               disabled={exporting}
@@ -672,7 +767,7 @@ export function Projects() {
               <FileDown size={13} />
               导出已选项目
             </Button>
-            <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
+            <Button variant="ghost" size="xs" className="text-muted-foreground" type="button" onClick={() => setSelectedIds([])}>
               清除选择
             </Button>
           </div>
@@ -705,7 +800,7 @@ export function Projects() {
                       {visibleProjects.map(({ project, stage, summary, node, planRoot, lead }) => (
                         <RecordMotionItem key={project.id} animateLayout={visibleProjects.length <= 24}>
                           <RecordListRow className="app-lift h-full rounded-2xl">
-                            <div className="flex h-full flex-col rounded-2xl border border-border/85 bg-card p-4 transition-colors hover:border-input">
+                            <div className="flex h-full flex-col rounded-2xl border border-border/85 bg-card p-4 transition-colors hover:bg-surface-secondary/40">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-secondary px-2 py-1 text-supporting font-medium text-muted-foreground">
                                   <ProjectTypeIcon type={project.type} size={14} />
@@ -945,7 +1040,7 @@ export function Projects() {
             onSize={(pageSize) => change({ pageSize })}
           />
         ) : null}
-      </section>
+      </ContentSurface>
       {previewProject && (
         <RecordDrawer
           open={preview.record.open}
@@ -976,6 +1071,6 @@ export function Projects() {
           </dl>
         </RecordDrawer>
       )}
-    </PageLayout>
+    </AppPage>
   )
 }

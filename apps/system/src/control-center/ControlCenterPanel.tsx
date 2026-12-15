@@ -2,16 +2,20 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   SHELL_ANCHOR_IDS,
-  SPRING_POPOVER,
   measureShellAnchor,
   motion,
-  pickTransition,
 } from '@swhi/system-ui/motion';
 import {
   Button,
+  REDUCED_OPACITY_TRANSITION,
+  SPRING_POPOVER,
+  SPRING_PRESS,
   SegmentedControl,
   Switch,
   WALLPAPER_CATALOG,
+  motionTransitions,
+  pickTransition,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import type { FontScale, ThemeMode } from '@swhi/system-contracts';
 import {
@@ -41,6 +45,8 @@ export const ControlCenterPanel: React.FC = () => {
   const workspace = useWorkspace();
   const open = useSystemSelector((s) => s.activeOverlay === 'control-center');
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || prefs.accessibility.reduceMotion;
   const panelRef = useRef<HTMLDivElement>(null);
   const [anchorRight, setAnchorRight] = useState(12);
   useShellPanelFocus(open, panelRef);
@@ -96,66 +102,80 @@ export const ControlCenterPanel: React.FC = () => {
           aria-label="控制中心"
           tabIndex={-1}
           data-testid="control-center-panel"
-          className="swhi-glass-strong fixed top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-3.5 text-foreground outline-none"
-          initial={prefs.accessibility.reduceMotion ? false : { opacity: 0, y: -10, scale: 0.92 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefs.accessibility.reduceMotion ? undefined : { opacity: 0, y: -8, scale: 0.94 }}
-          transition={pickTransition(prefs.accessibility.reduceMotion, SPRING_POPOVER)}
+          className="swhi-glass-regular fixed top-9 z-[680] w-[348px] max-w-[calc(100vw-24px)] rounded-3xl p-4 text-foreground outline-none"
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.94 }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            transition: reduceMotion ? REDUCED_OPACITY_TRANSITION : SPRING_POPOVER,
+          }}
+          exit={
+            reduceMotion
+              ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+              : { opacity: 0, y: -8, scale: 0.95, transition: motionTransitions.dismiss }
+          }
           style={{ right: anchorRight, transformOrigin: 'top right' }}
         >
-          {/* Theme selector */}
-          <div className="rounded-2xl bg-secondary/55 p-2.5">
-            <div className="mb-2 text-supporting font-semibold text-muted-foreground">外观主题</div>
-            <SegmentedControl<ThemeMode>
-              ariaLabel="外观主题"
-              fullWidth
-              value={prefs.theme}
-              onValueChange={(theme) => workspace.updatePreferences((p) => ({ ...p, theme }))}
-              options={[
-                { value: 'light', label: '浅色', icon: <Sun size={14} aria-hidden="true" />, testId: 'cc-theme-light' },
-                { value: 'dark', label: '深色', icon: <Moon size={14} aria-hidden="true" />, testId: 'cc-theme-dark' },
-                { value: 'system', label: '系统', icon: <Monitor size={14} aria-hidden="true" />, testId: 'cc-theme-system' },
-              ]}
-            />
+          {/* Theme & Typography controls (unified floating panel rhythm without redundant nested cards) */}
+          <div className="space-y-3">
+            <div>
+              <div className="mb-1.5 text-supporting font-semibold text-foreground/80">外观主题</div>
+              <SegmentedControl<ThemeMode>
+                ariaLabel="外观主题"
+                fullWidth
+                value={prefs.theme}
+                onValueChange={(theme) => workspace.updatePreferences((p) => ({ ...p, theme }))}
+                options={[
+                  { value: 'light', label: '浅色', icon: <Sun size={14} aria-hidden="true" />, testId: 'cc-theme-light' },
+                  { value: 'dark', label: '深色', icon: <Moon size={14} aria-hidden="true" />, testId: 'cc-theme-dark' },
+                  { value: 'system', label: '系统', icon: <Monitor size={14} aria-hidden="true" />, testId: 'cc-theme-system' },
+                ]}
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-supporting font-semibold text-foreground/80">字体大小</div>
+              <SegmentedControl<FontScale>
+                ariaLabel="字体大小"
+                fullWidth
+                value={prefs.fontScale}
+                onValueChange={(fontScale) => workspace.updatePreferences((p) => ({ ...p, fontScale }))}
+                options={[
+                  { value: 'compact', label: '紧凑', testId: 'cc-font-scale-compact' },
+                  { value: 'default', label: '标准', testId: 'cc-font-scale-default' },
+                  { value: 'large', label: '大号', testId: 'cc-font-scale-large' },
+                ]}
+              />
+            </div>
           </div>
 
-          {/* Font Scale selector */}
-          <div className="mt-2.5 rounded-2xl bg-secondary/55 p-2.5">
-            <div className="mb-2 text-supporting font-semibold text-muted-foreground">字体大小</div>
-            <SegmentedControl<FontScale>
-              ariaLabel="字体大小"
-              fullWidth
-              value={prefs.fontScale}
-              onValueChange={(fontScale) => workspace.updatePreferences((p) => ({ ...p, fontScale }))}
-              options={[
-                { value: 'compact', label: '紧凑', testId: 'cc-font-scale-compact' },
-                { value: 'default', label: '标准', testId: 'cc-font-scale-default' },
-                { value: 'large', label: '大号', testId: 'cc-font-scale-large' },
-              ]}
-            />
-          </div>
+          <div className="my-3.5 h-px bg-foreground/10" aria-hidden="true" />
 
           {/* Quick Wallpapers (decoupled from active theme) */}
-          <div className="mt-2.5 rounded-2xl bg-secondary/55 p-2.5">
-            <div className="mb-2 text-supporting font-semibold text-muted-foreground">桌面壁纸</div>
+          <div>
+            <div className="mb-2 text-supporting font-semibold text-foreground/80">桌面壁纸</div>
             <div className="grid grid-cols-5 gap-2">
               {WALLPAPER_CATALOG.slice(0, 5).map((wp) => {
                 const active = prefs.wallpaperId === wp.id;
                 return (
-                  <button
+                  <motion.button
                     key={wp.id}
                     type="button"
                     title={wp.name}
                     aria-label={`切换壁纸：${wp.name}`}
                     aria-pressed={active}
                     data-testid={`cc-wallpaper-${wp.id}`}
+                    whileHover={reduceMotion ? undefined : { scale: 1.05 }}
+                    whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                    transition={pickTransition(reduceMotion, SPRING_PRESS)}
                     onClick={() =>
                       workspace.updatePreferences((p) => ({
                         ...p,
                         wallpaperId: wp.id,
                       }))
                     }
-                    className={`h-9 rounded-lg outline-offset-2 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring ${
+                    className={`touch-target h-9 rounded-lg outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring ${
                       // `outline` keeps a transparent gap on glass; ring-offset would paint an opaque page-color halo
                       active ? 'outline-2 outline-primary outline-solid' : ''
                     }`}
@@ -166,11 +186,13 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
+          <div className="my-3.5 h-px bg-foreground/10" aria-hidden="true" />
+
           {/* Accessibility & Dock Switches */}
-          <div className="mt-2.5 space-y-2.5 rounded-2xl bg-secondary/55 p-3 text-control">
+          <div className="space-y-2.5 text-control">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium">
-                <Sparkles className="size-4 text-muted-foreground" />
+                <Sparkles className="size-4 text-foreground/65" />
                 减弱动态效果
               </span>
               <Switch
@@ -187,7 +209,7 @@ export const ControlCenterPanel: React.FC = () => {
 
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium">
-                <Eye className="size-4 text-muted-foreground" />
+                <Eye className="size-4 text-foreground/65" />
                 降低毛玻璃透明度
               </span>
               <Switch
@@ -201,7 +223,7 @@ export const ControlCenterPanel: React.FC = () => {
 
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-medium">
-                <PanelBottom className="size-4 text-muted-foreground" />
+                <PanelBottom className="size-4 text-foreground/65" />
                 自动隐藏程序坞
               </span>
               <Switch
@@ -217,12 +239,15 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
+          <div className="my-3.5 h-px bg-foreground/10" aria-hidden="true" />
+
           {/* Quick System Actions */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
               variant="secondary"
               size="sm"
+              className="border border-foreground/8 bg-card/65 hover:bg-card/90 dark:bg-white/8 dark:hover:bg-white/14"
               onClick={() => {
                 core.setOverlay('none');
                 core.setSettingsOpen(true);
@@ -235,6 +260,7 @@ export const ControlCenterPanel: React.FC = () => {
               type="button"
               variant="secondary"
               size="sm"
+              className="border border-foreground/8 bg-card/65 hover:bg-card/90 dark:bg-white/8 dark:hover:bg-white/14"
               onClick={() => {
                 core.setOverlay('none');
                 void workspace.lock();

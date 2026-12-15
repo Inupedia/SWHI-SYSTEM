@@ -57,8 +57,8 @@ export function AcceptanceReport({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="group h-10 w-full justify-between rounded-xl px-3 text-control font-medium text-foreground"
+          size="default"
+          className="group w-full justify-between rounded-xl px-3 text-control font-medium text-foreground"
         >
           <span className="flex items-center gap-2">
             <FileCheck2 className="size-4 text-primary" aria-hidden="true" />

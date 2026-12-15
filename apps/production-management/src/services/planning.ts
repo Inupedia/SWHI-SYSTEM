@@ -1,4 +1,6 @@
 import { assertScopeOpen, hasProjectScopePermission, mockDatabase, ServiceError, simulate } from './production'
+import { findTimeControlConflicts, isWorkPackageLeaf, wbsContext } from '../features/planning/wbs'
+import { dispatchPublishedPlanWorkPackages } from './v12-workflows'
 import type {
   PlanApprovalStep,
   PlanHandoff,
@@ -243,6 +245,8 @@ function normalizeParentDates(nodes: PlanNode[]) {
     seen.add(node.id)
     const childNodes = children.get(node.id) ?? []
     childNodes.forEach(visit)
+    // V1.2 §6.2: time-control nodes keep lead-set boundaries; do NOT auto-overwrite from children.
+    if (node.nodeKind === 'time-control') return
     const dated = childNodes.filter((child) => child.startDate && child.endDate)
     if (!dated.length) return
     node.startDate = dated.map((child) => child.startDate).sort()[0]
@@ -290,9 +294,17 @@ function validateForSubmission(plan: PlanVersion, nodes: PlanNode[]) {
     }
   })
   leaves.forEach((node) => {
+    // V1.2 §6.1: an empty time-control node may configure only dates without business details
+    if (node.nodeKind === 'time-control') {
+      if (!node.startDate || !node.endDate) errors.push(`时间控制节点「${node.name}」请填写起止日期。`)
+      return
+    }
     if (!node.startDate || !node.endDate) errors.push(`「${node.name}」是末级目录，请填写计划起止日期。`)
     if (!node.outputRequirement.trim()) errors.push(`「${node.name}」是末级目录，请填写成果要求。`)
   })
+  for (const conflict of findTimeControlConflicts(nodes)) {
+    errors.push(`${conflict.message}，请由设总调整明细或时间控制节点。`)
+  }
   return [...new Set(errors)]
 }
 
@@ -607,8 +619,9 @@ export const planningService = {
     plan.publishedAt = capturedAt
     plan.publishedBy = actorId
     plan.snapshotRevision = plan.revision
+    const ctx = wbsContext(nodes)
     plan.workPackageSourceIds = nodes
-      .filter((node) => node.disciplineId && (!node.parentId || nodes.find((parent) => parent.id === node.parentId)?.disciplineId !== node.disciplineId))
+      .filter((node) => isWorkPackageLeaf(ctx, node))
       .map((node) => node.id)
     plan.publishedSnapshot = {
       revision: plan.revision,
@@ -626,6 +639,8 @@ export const planningService = {
         assignmentId: '', action: `查看${project.name} ${plan.versionNo}批准计划`,
       })
     }
+    // V1.2 §7.2: Idempotently generate per-discipline work-package records into target modules
+    dispatchPublishedPlanWorkPackages(plan, nodes, actorId)
     return structuredClone(plan)
   },
 

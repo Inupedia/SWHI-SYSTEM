@@ -52,6 +52,10 @@ jobs:
         run: pnpm build
       - name: Verify production artifacts (T24)
         run: node scripts/verify-prod-artifacts.mjs
+      - name: Check OpenAPI contracts (offline, zero-DB drift check)
+        run: pnpm check:openapi
+      - name: Check OpenAPI TypeScript types (offline drift check)
+        run: pnpm check:api-types
       - name: Provision isolated test databases and the Platform API runtime role
         run: |
           psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 <<'SQL'

@@ -1,8 +1,13 @@
 :root {
-  --motion-press: 90ms;
-  --motion-feedback: 150ms;
+  --motion-press: 100ms;
+  --motion-feedback: 160ms;
+  --motion-dismiss: 150ms;
   --motion-enter: 180ms;
-  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-collapse: 280ms;
+  --motion-collapse-label: 140ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-label: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease-dismiss: cubic-bezier(0.32, 0.16, 0.68, 0.52);
   --app-top-inset: 0px;
 }
 
@@ -11,25 +16,6 @@
   inset: 0;
   z-index: 19;
   pointer-events: none;
-}
-
-.app-scroll-fade {
-  position: absolute;
-  inset-inline: 0;
-  height: min(16px, 25%);
-  background: linear-gradient(var(--scroll-fade-direction), var(--scroll-fade-color, var(--card)), transparent);
-}
-
-.app-scroll-fade[data-edge="top"] {
-  top: var(--scroll-header-height, 0px);
-  opacity: var(--scroll-fade-top, 0);
-  --scroll-fade-direction: to bottom;
-}
-
-.app-scroll-fade[data-edge="bottom"] {
-  bottom: var(--scroll-footer-height, 0px);
-  opacity: var(--scroll-fade-bottom, 0);
-  --scroll-fade-direction: to top;
 }
 
 .app-scroll-progress {
@@ -77,7 +63,7 @@
 }
 
 .app-scroll-progress:hover::after {
-  background: var(--primary);
+  background: color-mix(in oklab, var(--foreground) 46%, transparent);
 }
 
 @media (forced-colors: active) {
@@ -211,24 +197,22 @@ body [data-sonner-toaster][data-y-position="top"] {
   }
 }
 
-[data-tabs-content][data-state="active"],
 .app-detail-view {
   animation: app-view-in var(--motion-enter) var(--motion-ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-tabs-content][data-state="active"],
   .app-detail-view { animation: app-view-in 80ms var(--motion-ease) both; }
 }
 
-@keyframes app-view-in { from { opacity: 0.84; } }
+@keyframes app-view-in { from { opacity: 0.88; } }
 
 .app-dialog-fade[data-state="open"] {
   animation: app-dialog-in var(--motion-feedback) var(--motion-ease) both;
 }
 
 .app-dialog-fade[data-state="closed"] {
-  animation: app-dialog-out 100ms ease-out both;
+  animation: app-dialog-out var(--motion-dismiss) var(--motion-ease-dismiss) both;
   pointer-events: none;
 }
 
@@ -236,7 +220,8 @@ body [data-sonner-toaster][data-y-position="top"] {
 @keyframes app-dialog-out { to { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-dialog-fade[data-state] { animation: none; }
+  .app-dialog-fade[data-state="open"] { animation: app-dialog-in 80ms var(--motion-ease) both; }
+  .app-dialog-fade[data-state="closed"] { animation: app-dialog-out 60ms var(--motion-ease-dismiss) both; }
 }
 
 /* Mirror reduced-motion preference toggled in InupediaOS Settings / Control Center */
@@ -258,9 +243,17 @@ html[data-reduce-motion="true"] .app-highlight,
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
-html[data-reduce-motion="true"] .app-dialog-fade[data-state],
-.swhi-reduce-motion .app-dialog-fade[data-state] {
-  animation: none;
+html[data-reduce-motion="true"] .app-detail-view,
+.swhi-reduce-motion .app-detail-view {
+  animation: app-view-in 80ms var(--motion-ease) both;
+}
+html[data-reduce-motion="true"] .app-dialog-fade[data-state="open"],
+.swhi-reduce-motion .app-dialog-fade[data-state="open"] {
+  animation: app-dialog-in 80ms var(--motion-ease) both;
+}
+html[data-reduce-motion="true"] .app-dialog-fade[data-state="closed"],
+.swhi-reduce-motion .app-dialog-fade[data-state="closed"] {
+  animation: app-dialog-out 60ms var(--motion-ease-dismiss) both;
 }
 
 @media print {

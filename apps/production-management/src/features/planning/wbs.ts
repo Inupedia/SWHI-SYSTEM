@@ -277,9 +277,68 @@ export function aggregateProgress(ctx: WbsContext, node: PlanNode): number {
 }
 
 export function parentDateRange(node: PlanNode, ctx: WbsContext): [string, string] {
+  // V1.2 §6.2: time-control nodes keep lead-configured dates; regular summary nodes roll up child dates.
+  if (node.nodeKind === 'time-control' && (node.startDate || node.endDate)) {
+    return [node.startDate, node.endDate]
+  }
   const children = ctx.children.get(node.id) ?? []
   if (!children.length) return [node.startDate, node.endDate]
   const ranges = children.map((child) => parentDateRange(child, ctx)).filter(([start, end]) => start && end)
   if (!ranges.length) return [node.startDate, node.endDate]
   return [ranges.map(([start]) => start).sort()[0], ranges.map(([, end]) => end).sort().at(-1) ?? '']
+}
+
+export interface TimeControlConflict {
+  controlNodeId: string
+  controlName: string
+  childNodeId: string
+  childName: string
+  message: string
+}
+
+/**
+ * V1.2 §6.2: detect any descendant whose dates overflow its enclosing time-control node
+ * without auto-mutating the time-control node's lead-configured dates.
+ */
+export function findTimeControlConflicts(nodes: PlanNode[]): TimeControlConflict[] {
+  const ctx = wbsContext(nodes)
+  const conflicts: TimeControlConflict[] = []
+  for (const node of nodes) {
+    if (node.nodeKind !== 'time-control') continue
+    if (!node.startDate && !node.endDate) continue
+    for (const descId of descendantIds(ctx, node.id)) {
+      const child = ctx.byId.get(descId)
+      if (!child) continue
+      if (node.startDate && child.startDate && child.startDate < node.startDate) {
+        conflicts.push({
+          controlNodeId: node.id,
+          controlName: node.name,
+          childNodeId: child.id,
+          childName: child.name,
+          message: `明细「${child.name}」开始日期（${child.startDate}）早于时间控制节点「${node.name}」起始日期（${node.startDate}）`,
+        })
+      }
+      if (node.endDate && child.endDate && child.endDate > node.endDate) {
+        conflicts.push({
+          controlNodeId: node.id,
+          controlName: node.name,
+          childNodeId: child.id,
+          childName: child.name,
+          message: `明细「${child.name}」结束日期（${child.endDate}）晚于时间控制节点「${node.name}」截止日期（${node.endDate}）`,
+        })
+      }
+    }
+  }
+  return conflicts
+}
+
+/**
+ * V1.2 §6.2: work packages are extracted only from business detail leaf nodes
+ * (never from upper discipline root folders or empty time-control nodes).
+ */
+export function isWorkPackageLeaf(ctx: WbsContext, node: PlanNode): boolean {
+  const hasChildren = (ctx.children.get(node.id)?.length ?? 0) > 0
+  if (hasChildren) return false
+  if (node.isMilestone || node.nodeKind === 'time-control' || node.nodeKind === 'milestone') return false
+  return Boolean(node.disciplineId || node.disciplineIds?.length)
 }

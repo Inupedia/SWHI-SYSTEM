@@ -1,5 +1,23 @@
 export { cn } from './lib/cn';
-export { motionTransitions } from './lib/motion';
+export {
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_SPRINGS,
+  EASE_APPLE,
+  EASE_LAUNCHPAD,
+  EASE_GENIE,
+  EASE_DISMISS,
+  SPRING_PRESS,
+  SPRING_WINDOW,
+  SPRING_POPOVER,
+  SPRING_DRAWER,
+  SPRING_REFLOW,
+  SPRING_DOCK_MAGNIFY,
+  INSTANT_TRANSITION,
+  REDUCED_OPACITY_TRANSITION,
+  motionTransitions,
+  pickTransition,
+} from './lib/motion';
 export { notify, messageOf, type FeedbackOptions } from './lib/feedback';
 export {
   applySystemAppearance,
@@ -15,19 +33,72 @@ export {
   type SkinBackdropPalette,
   type SkinDefinition,
 } from './lib/skins';
-export { SystemUIProvider, type SystemUIProviderProps } from './provider';
+export {
+  SystemUIProvider,
+  useEffectiveReduceMotion,
+  type SystemUIProviderProps,
+} from './provider';
 export {
   AppShell,
+  AppShellBrand,
+  AppShellCollapsibleSection,
   AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
   AuthStatusBadge,
   type AppShellAuthBadge,
+  type AppShellBrandProps,
+  type AppShellCollapsibleSectionProps,
   type AppShellNavGroupProps,
   type AppShellNavItemProps,
   type AppShellProps,
   type AppShellUserInfo,
 } from './patterns/app-shell';
+export {
+  ControlSizeContext,
+  ControlSizeProvider,
+  useControlSize,
+  type ControlSize,
+  type ControlSizeProviderProps,
+} from './ui/control-size';
+export {
+  AppPage,
+  PageHeader,
+  PageToolbar,
+  PageToolbarContext,
+  usePageToolbarContext,
+  ToolbarGroup,
+  ToolbarButtonGroup,
+  ToolbarSeparator,
+  ToolbarFilterPopover,
+  ToolbarOverflowMenu,
+  ContentSurface,
+  PageBody,
+  PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE,
+  type AppPageLayout,
+  type AppPageWidth,
+  type AppPageProps,
+  type PageHeaderProps,
+  type PageToolbarVariant,
+  type PageToolbarDensity,
+  type PageToolbarContextValue,
+  type PageToolbarSlot,
+  type PageToolbarProps,
+  type ToolbarGroupProps,
+  type ToolbarFilterPopoverProps,
+  type ToolbarOverflowMenuProps,
+  type ContentSurfaceVariant,
+  type ContentSurfaceProps,
+  type PageBodyProps,
+} from './patterns/page';
+export {
+  PageLayout,
+  Panel,
+  SelectControl,
+  type SelectSize,
+  type SelectWidth,
+} from './patterns/patterns';
+export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
 /* Canonical S01 shadcn / Animate UI / Radix primitives */
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './ui/accordion';
@@ -57,7 +128,13 @@ export {
   BreadcrumbSeparator,
   BreadcrumbEllipsis,
 } from './ui/breadcrumb';
-export { Button, buttonVariants, type ButtonProps } from './ui/button';
+export {
+  Button,
+  IconButton,
+  buttonVariants,
+  type ButtonProps,
+  type IconButtonProps,
+} from './ui/button';
 export { Calendar } from './ui/calendar';
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './ui/card';
 export { Checkbox } from './ui/checkbox';
@@ -79,7 +156,7 @@ export {
   ContextMenuSubTrigger,
   ContextMenuRadioGroup,
 } from './ui/context-menu';
-export { DatePicker } from './ui/date-picker';
+export { DatePicker, type DatePickerProps } from './ui/date-picker';
 export { RadioGroup, nextRadioIndex, type RadioOption } from './ui/radio-group';
 export {
   Dialog,
@@ -162,15 +239,18 @@ export {
   FieldTitle,
 } from './ui/field';
 export { FileInput } from './ui/file-input';
-export { Input } from './ui/input';
+export { Input, inputVariants, type InputProps, type InputVariantOptions } from './ui/input';
 export {
   InputGroup,
+  inputGroupVariants,
   InputGroupAddon,
   InputGroupButton,
   InputGroupText,
   InputGroupInput,
   InputGroupTextarea,
 } from './ui/input-group';
+export { SearchInput, type SearchInputProps } from './ui/search-input';
+export { SplitButton, splitButtonVariants, type SplitButtonProps } from './ui/split-button';
 export {
   Item,
   ItemMedia,
@@ -195,7 +275,7 @@ export {
   PaginationEllipsis,
 } from './ui/pagination';
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from './ui/popover';
-export { Progress } from './ui/progress';
+export { Progress, type ProgressProps } from './ui/progress';
 export { RecordDrawer } from './ui/record-drawer';
 export { ScrollArea, ScrollBar } from './ui/scroll-area';
 export {
@@ -203,6 +283,7 @@ export {
   SelectGroup,
   SelectValue,
   SelectTrigger,
+  selectTriggerVariants,
   SelectContent,
   SelectLabel,
   SelectItem,
@@ -240,7 +321,14 @@ export {
   TableCell,
   TableCaption,
 } from './ui/table';
-export { Tabs, TabsList, TabsTrigger, TabsContent, ScrollableTabsContent } from './ui/tabs';
+export {
+  Tabs,
+  TabsList,
+  tabsListVariants,
+  TabsTrigger,
+  TabsContent,
+  ScrollableTabsContent,
+} from './ui/tabs';
 export { Textarea } from './ui/textarea';
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 
@@ -260,13 +348,43 @@ export { containTabKey, resolveSurfaceOpener } from './lib/focus-trap';
 export { CloseButton, type CloseButtonProps } from './primitives/CloseButton';
 export {
   SegmentedControl,
+  segmentedControlVariants,
   type SegmentedControlProps,
   type SegmentedOption,
 } from './primitives/SegmentedControl';
+export { StageTransition, type StageTransitionProps } from './primitives/StageTransition';
+export {
+  SideInspectorPanel,
+  type SideInspectorPanelProps,
+} from './primitives/SideInspectorPanel';
+export {
+  FloatingActionBar,
+  type FloatingActionBarProps,
+} from './primitives/FloatingActionBar';
+export { PreviewModal, type PreviewModalProps } from './primitives/PreviewModal';
+export { DropOverlay, type DropOverlayProps } from './primitives/DropOverlay';
+export {
+  AnimatedDisclosure,
+  type AnimatedDisclosureProps,
+} from './primitives/AnimatedDisclosure';
+export {
+  SortableList,
+  SortableItem,
+  arrayMove,
+  type SortableOrientation,
+  type SortableListProps,
+  type SortableItemProps,
+  type SortableItemRenderState,
+} from './dnd/index';
 export { GlassPanel, type GlassPanelProps } from './components/GlassPanel';
 export { BrandLogo, type BrandLogoProps } from './components/BrandLogo';
 export { AppIcon, type AppIconProps } from './components/AppIcon';
-export { SearchField, type SearchFieldProps } from './components/SearchField';
+export {
+  GlassSearchField,
+  SearchField,
+  type GlassSearchFieldProps,
+  type SearchFieldProps,
+} from './components/SearchField';
 export {
   SettingsGroup,
   SettingsRow,
@@ -277,6 +395,7 @@ export {
   WallpaperLayer,
   WALLPAPER_CATALOG,
   getWallpaperById,
+  getWallpaperTopTone,
   type WallpaperDefinition,
   type WallpaperLayerProps,
 } from './components/WallpaperLayer';

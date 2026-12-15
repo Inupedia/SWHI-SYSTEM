@@ -4,17 +4,19 @@ set -euo pipefail
 # One-command incremental Docker deployment to a configured SSH target (P1-04).
 # Reads private host/dir settings from `.env.deploy.local` (gitignored; see `.env.deploy.example`).
 # Usage:
-#   pnpm deploy:local                # Sync changed files, rebuild & update API + Web + S01, run migrations
-#   pnpm deploy:local:web            # Ultra-fast System shell frontend-only rebuild & hot swap
-#   pnpm deploy:local:s01            # Ultra-fast S01 app-only rebuild & hot swap
-#   pnpm deploy:local:files          # Files + Office preview and required System host / Platform updates
-#   pnpm deploy:local -- --filesystem # File System app (filesystem-api/web) + Catalog register
-#   pnpm deploy:local:api            # Ultra-fast API-only rebuild, migrate & hot swap
-#   pnpm deploy:local -- --factory   # App Factory V1 stack (DB, BFF, Runner, Gateway, UI, origins/CSP)
-#   pnpm deploy:local:sdk            # Deploy with optional independent-origin SDK test app
-#   pnpm deploy:local -- --status    # Show container status and health
-#   pnpm deploy:local -- --logs      # Tail recent container logs (optional service name)
-#   pnpm deploy:local -- --down      # Stop containers (preserves PostgreSQL data volume)
+#   pnpm deploy:local                       # Sync changed files, rebuild & update full stack, run migrations
+#   pnpm deploy:local:production-management # Ultra-fast production-management frontend hotfix (no API/DB)
+#   pnpm deploy:local:frontends             # Fast frontends-only hotfix (system + production-management + files + factory)
+#   pnpm deploy:local:web                   # Ultra-fast System shell frontend-only rebuild & hot swap
+#   pnpm deploy:local:s01                   # Ultra-fast S01 app-only rebuild & hot swap
+#   pnpm deploy:local:files                 # Files + Office preview and required System host / Platform updates
+#   pnpm deploy:local -- --filesystem       # File System app (filesystem-api/web) + Catalog register
+#   pnpm deploy:local:api                   # Ultra-fast API-only rebuild, migrate & hot swap
+#   pnpm deploy:local -- --factory          # App Factory V1 stack (DB, BFF, Runner, Gateway, UI, origins/CSP)
+#   pnpm deploy:local:sdk                   # Deploy with optional independent-origin SDK test app
+#   pnpm deploy:local -- --status           # Show container status and health
+#   pnpm deploy:local -- --logs             # Tail recent container logs (optional service name)
+#   pnpm deploy:local -- --down             # Stop containers (preserves PostgreSQL data volume)
 #
 # Configure the provider in the Factory workspace after deploy. An optional
 # DEEPSEEK_API_KEY preserves the existing Runner environment fallback.
@@ -69,6 +71,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --web)
       MODE="web"
+      shift
+      ;;
+    --production-management|--pm)
+      MODE="production-management"
+      shift
+      ;;
+    --frontends)
+      MODE="frontends"
       shift
       ;;
     --s01)
@@ -220,7 +230,7 @@ FACTORY_OFFICIAL_PORT_BASE="${11}"
 FACTORY_OFFICIAL_PORT_COUNT="${12}"
 FACTORY_PREVIEW_PORT_BASE="${13}"
 FACTORY_PREVIEW_PORT_COUNT="${14}"
-FACTORY_KEY_FILE="${15}"
+FACTORY_KEY_FILE="${15:-}"
 cd "$REMOTE_DIR"
 
 cleanup_factory_key() {
@@ -727,6 +737,12 @@ register_filesystem_app() {
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
+elif [[ "$MODE" == "production-management" ]]; then
+  "${DC[@]}" build s01-production
+  "${DC[@]}" up -d --no-deps --force-recreate s01-production
+elif [[ "$MODE" == "frontends" ]]; then
+  "${DC[@]}" build system-web s01-production files-web factory-web
+  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web factory-web
 elif [[ "$MODE" == "s01" ]]; then
   "${DC[@]}" build production-api s01-production
   migrate_production_api
@@ -783,6 +799,9 @@ else
   register_factory_app
   register_filesystem_app || true
   "${DC[@]}" up -d --remove-orphans
+  # Recreate Nginx frontends after API containers come up so bind-mounted
+  # nginx templates and upstream container DNS entries are always fresh.
+  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web factory-web >/dev/null 2>&1 || true
 fi
 REMOTE_DEPLOY
 
@@ -871,10 +890,10 @@ REMOTE_HEALTH
 echo ""
 echo "=========================================================="
 echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP})"
-echo " Web System URL : http://${REMOTE_IP}:${SYSTEM_PORT}"
-echo " S01 App URL    : http://${REMOTE_IP}:${S01_PORT}"
-echo " Files App URL  : http://${REMOTE_IP}:${FILES_PORT}"
-echo " Factory UI URL : http://${REMOTE_IP}:${FACTORY_PORT}"
+echo " Web System URL            : http://${REMOTE_IP}:${SYSTEM_PORT}"
+echo " Production Management URL : http://${REMOTE_IP}:${S01_PORT}"
+echo " Files App URL             : http://${REMOTE_IP}:${FILES_PORT}"
+echo " Factory UI URL            : http://${REMOTE_IP}:${FACTORY_PORT}"
 echo " Factory official gateway Origins : http://${REMOTE_IP}:${FACTORY_OFFICIAL_PORT_BASE}-$((FACTORY_OFFICIAL_PORT_BASE + FACTORY_OFFICIAL_PORT_COUNT - 1))"
 echo " Factory preview  gateway Origins : http://${REMOTE_IP}:${FACTORY_PREVIEW_PORT_BASE}-$((FACTORY_PREVIEW_PORT_BASE + FACTORY_PREVIEW_PORT_COUNT - 1))"
 echo " Factory BFF    : internal :${FACTORY_API_PORT} (not published)"
@@ -882,10 +901,11 @@ echo " Factory Runner : internal :${FACTORY_RUNNER_PORT} (not published)"
 if [[ "$WITH_SDK_DEMO" -eq 1 ]]; then
   echo " SDK Test App   : http://${REMOTE_IP}:${SDK_PORT}"
 fi
-echo " Quick Updates  : pnpm deploy:local              (all, includes Factory)"
-echo "                  pnpm deploy:local:web          (system shell)"
-echo "                  pnpm deploy:local:s01          (S01 app only)"
-echo "                  pnpm deploy:local:files        (Files)"
-echo "                  pnpm deploy:local:api          (API + migrate)"
-echo "                  pnpm deploy:local -- --factory (Factory stack)"
+echo " Quick Updates  : pnpm deploy:local                       (full stack)"
+echo "                  pnpm deploy:local:production-management (production-management frontend hotfix)"
+echo "                  pnpm deploy:local:frontends             (all frontends hotfix, zero API downtime)"
+echo "                  pnpm deploy:local:web                   (system shell hotfix)"
+echo "                  pnpm deploy:local:files                 (Files)"
+echo "                  pnpm deploy:local:api                   (API + migrate)"
+echo "                  pnpm deploy:local -- --factory          (Factory stack)"
 echo "=========================================================="

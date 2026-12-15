@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { ChevronDown, LayoutGrid, ListFilter, MoreHorizontal, Search, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Button } from '../ui/button'
+import { Button, IconButton } from '../ui/button'
+import { ControlSizeProvider, useControlSize, type ControlSize } from '../ui/control-size'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../ui/input-group'
@@ -10,6 +11,7 @@ import { ScrollArea } from '../ui/scroll-area'
 import { TabsList } from '../ui/tabs'
 import { Table, TableRow } from '../ui/table'
 import { cn } from '../lib/cn'
+import { PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE, type PageToolbarDensity } from './page'
 
 export function WorkspaceToolbar({
   search,
@@ -23,6 +25,7 @@ export function WorkspaceToolbar({
   compactViewsLabel,
   className,
   standalone = false,
+  density = 'toolbar',
 }: {
   search?: ReactNode
   primaryFilters?: ReactNode
@@ -35,7 +38,10 @@ export function WorkspaceToolbar({
   compactViewsLabel?: string
   className?: string
   standalone?: boolean
+  /** Control height density (`'toolbar'` = `36px` default, `'comfortable'` = `40px`, `'compact'` = `32px`). */
+  density?: PageToolbarDensity
 }) {
+  const controlSize = PAGE_TOOLBAR_DENSITY_TO_CONTROL_SIZE[density]
   const rowRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [viewsOpen, setViewsOpen] = useState(false)
@@ -63,131 +69,173 @@ export function WorkspaceToolbar({
   }, [compactViewWidth])
 
   return (
-    <div
-      data-slot="workspace-toolbar"
-      className={cn(
-        'shrink-0',
-        standalone ? 'p-0' : 'border-b border-border/80 px-4 py-3',
-        className,
-      )}
-    >
-      <div ref={rowRef} data-slot="workspace-toolbar-row" className="flex min-w-0 flex-wrap items-center gap-2">
-        {search && (
-          <div className={cn('min-w-0 max-w-80 flex-1', iconOnly && 'max-w-none basis-full')}>{search}</div>
+    <ControlSizeProvider value={controlSize}>
+      <div
+        data-slot="workspace-toolbar"
+        data-control-size={controlSize}
+        className={cn(
+          'shrink-0',
+          standalone ? 'p-0' : 'border-b border-border/80 px-4 py-2.5',
+          className,
         )}
-        {inlineFilters && primaryFilters && (
-          <div className="flex shrink-0 items-center gap-2 [&_[data-slot=field-label]]:sr-only">
-            {primaryFilters}
-          </div>
-        )}
-        {showFilterDialog && (
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size={iconOnly ? 'icon' : 'default'}
-                className="relative shrink-0"
-                aria-label={filterCount ? `更多筛选，已启用 ${filterCount} 项` : '更多筛选'}
-              >
-                <ListFilter size={16} aria-hidden="true" />
-                {!iconOnly && '更多筛选'}
-                {filterCount > 0 && (
-                  <span
-                    key={filterCount}
-                    className={cn('app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground', iconOnly && 'absolute -right-1 -top-1')}
-                    aria-hidden="true"
+      >
+        <div ref={rowRef} data-slot="workspace-toolbar-row" className="flex min-w-0 flex-wrap items-center gap-2">
+          {search && (
+            <div className={cn('min-w-0 max-w-80 flex-1', iconOnly && 'max-w-none basis-full')}>{search}</div>
+          )}
+          {inlineFilters && primaryFilters && (
+            <div className="flex shrink-0 items-center gap-2 [&_[data-slot=field-label]]:sr-only">
+              {primaryFilters}
+            </div>
+          )}
+          {showFilterDialog && (
+            <Dialog>
+              <DialogTrigger asChild>
+                {iconOnly ? (
+                  <IconButton
+                    type="button"
+                    variant="outline"
+                    className="relative shrink-0"
+                    aria-label={filterCount ? `更多筛选，已启用 ${filterCount} 项` : '更多筛选'}
                   >
-                    {filterCount}
-                  </span>
-                )}
-              </Button>
-            </DialogTrigger>
-            <DialogContent
-              className="sm:max-w-xl"
-              footer={
-                <DialogFooter className="mt-4 shrink-0 border-t border-border pt-4">
-                  {onResetFilters && (
-                    <Button type="button" variant="outline" onClick={onResetFilters}>清除筛选</Button>
-                  )}
-                  <DialogClose asChild>
-                    <Button type="button" onClick={onApplySearch}>{onApplySearch ? '应用筛选' : '完成'}</Button>
-                  </DialogClose>
-                </DialogFooter>
-              }
-            >
-              <DialogHeader>
-                <DialogTitle>更多筛选</DialogTitle>
-                <DialogDescription className="sr-only">
-                  {onApplySearch ? '调整筛选条件后，点击应用筛选更新结果。' : '调整筛选条件，结果会随选择更新。'}
-                </DialogDescription>
-              </DialogHeader>
-              {(filtersInDialog || filters) && (
-                <FilterPanel>
-                  {filtersInDialog}
-                  {filters}
-                </FilterPanel>
-              )}
-              {filterActions && <div className="space-y-3 border-t border-border pt-4">{filterActions}</div>}
-            </DialogContent>
-          </Dialog>
-        )}
-        {onApplySearch && (
-          <Button type="button" variant="secondary" className="shrink-0 px-3 font-medium" onClick={onApplySearch}>
-            搜索
-          </Button>
-        )}
-        {views && (
-          <div data-slot="workspace-views" className={cn('shrink-0', hasLeadingContent && 'ml-auto')}>
-            {compactViews ? (
-              <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
-                <PopoverTrigger asChild>
+                    <ListFilter size={16} aria-hidden="true" />
+                    {filterCount > 0 && (
+                      <span
+                        key={filterCount}
+                        className="app-view absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
+                        aria-hidden="true"
+                      >
+                        {filterCount}
+                      </span>
+                    )}
+                  </IconButton>
+                ) : (
                   <Button
                     type="button"
                     variant="outline"
-                    size={iconOnly && !compactViewsLabel ? 'icon' : 'default'}
-                    className={compactViewsLabel ? 'gap-1.5' : undefined}
-                    aria-label={compactViewsLabel ? `切换视图，当前${compactViewsLabel}` : '切换视图'}
+                    className="relative shrink-0"
+                    aria-label={filterCount ? `更多筛选，已启用 ${filterCount} 项` : '更多筛选'}
                   >
-                    <LayoutGrid size={16} aria-hidden="true" />
-                    {compactViewsLabel ? <span>{compactViewsLabel}</span> : !iconOnly ? '切换视图' : null}
-                    {compactViewsLabel ? <ChevronDown size={14} aria-hidden="true" /> : null}
+                    <ListFilter size={16} aria-hidden="true" />
+                    更多筛选
+                    {filterCount > 0 && (
+                      <span
+                        key={filterCount}
+                        className="app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
+                        aria-hidden="true"
+                      >
+                        {filterCount}
+                      </span>
+                    )}
                   </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align={hasLeadingContent ? 'end' : 'start'}
-                  aria-label="切换视图"
-                  className="w-fit max-w-[calc(100vw-2rem)] p-1 [&_[role=group]]:flex-wrap"
-                  onCloseAutoFocus={(event) => {
-                    const active = document.activeElement
-                    const content = event.currentTarget
-                    if (active && active !== document.body && content instanceof Element && !content.contains(active)) {
-                      event.preventDefault()
-                    }
-                  }}
-                  onClick={(event) => {
-                    if (event.target instanceof Element && event.target.closest('[role=tab], button[aria-pressed]')) {
-                      setViewsOpen(false)
-                    }
-                  }}
+                )}
+              </DialogTrigger>
+              <ControlSizeProvider value="default">
+                <DialogContent
+                  className="sm:max-w-xl"
+                  footer={
+                    <DialogFooter>
+                      {onResetFilters && (
+                        <Button type="button" variant="outline" onClick={onResetFilters}>清除筛选</Button>
+                      )}
+                      <DialogClose asChild>
+                        <Button type="button" onClick={onApplySearch}>{onApplySearch ? '应用筛选' : '完成'}</Button>
+                      </DialogClose>
+                    </DialogFooter>
+                  }
                 >
-                  {views}
-                </PopoverContent>
-              </Popover>
-            ) : views}
-          </div>
-        )}
+                  <DialogHeader>
+                    <DialogTitle>更多筛选</DialogTitle>
+                    <DialogDescription className="sr-only">
+                      {onApplySearch ? '调整筛选条件后，点击应用筛选更新结果。' : '调整筛选条件，结果会随选择更新。'}
+                    </DialogDescription>
+                  </DialogHeader>
+                  {(filtersInDialog || filters) && (
+                    <FilterPanel>
+                      {filtersInDialog}
+                      {filters}
+                    </FilterPanel>
+                  )}
+                  {filterActions && <div className="space-y-3 border-t border-border pt-4">{filterActions}</div>}
+                </DialogContent>
+              </ControlSizeProvider>
+            </Dialog>
+          )}
+          {onApplySearch && (
+            <Button type="button" variant="secondary" className="shrink-0 px-3 font-medium" onClick={onApplySearch}>
+              搜索
+            </Button>
+          )}
+          {views && (
+            <div data-slot="workspace-views" className={cn('shrink-0', hasLeadingContent && 'ml-auto')}>
+              {compactViews ? (
+                <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
+                  <PopoverTrigger asChild>
+                    {iconOnly && !compactViewsLabel ? (
+                      <IconButton
+                        type="button"
+                        variant="outline"
+                        aria-label="切换视图"
+                      >
+                        <LayoutGrid size={16} aria-hidden="true" />
+                      </IconButton>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={compactViewsLabel ? 'gap-1.5' : undefined}
+                        aria-label={compactViewsLabel ? `切换视图，当前${compactViewsLabel}` : '切换视图'}
+                      >
+                        <LayoutGrid size={16} aria-hidden="true" />
+                        {compactViewsLabel ? <span>{compactViewsLabel}</span> : !iconOnly ? '切换视图' : null}
+                        {compactViewsLabel ? <ChevronDown size={14} aria-hidden="true" /> : null}
+                      </Button>
+                    )}
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align={hasLeadingContent ? 'end' : 'start'}
+                    aria-label="切换视图"
+                    className="w-fit max-w-[calc(100vw-2rem)] p-1 [&_[role=group]]:flex-wrap"
+                    onCloseAutoFocus={(event) => {
+                      const active = document.activeElement
+                      const content = event.currentTarget
+                      if (active && active !== document.body && content instanceof Element && !content.contains(active)) {
+                        event.preventDefault()
+                      }
+                    }}
+                    onClick={(event) => {
+                      if (event.target instanceof Element && event.target.closest('[role=tab], button[aria-pressed]')) {
+                        setViewsOpen(false)
+                      }
+                    }}
+                  >
+                    {views}
+                  </PopoverContent>
+                </Popover>
+              ) : views}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </ControlSizeProvider>
   )
 }
 
-export function WorkspaceTabs({ className, ...props }: ComponentProps<typeof TabsList>) {
+const WORKSPACE_TABS_SIZE_CLASSES: Record<ControlSize, string> = {
+  xs: 'min-h-(--control-height-xs) [&>[role=tab]]:h-[calc(var(--control-height-xs)-6px)]',
+  sm: 'min-h-(--control-height-sm) [&>[role=tab]]:h-[calc(var(--control-height-sm)-6px)]',
+  default: 'min-h-(--control-height) [&>[role=tab]]:h-[calc(var(--control-height)-10px)]',
+}
+
+export function WorkspaceTabs({ className, size, ...props }: ComponentProps<typeof TabsList>) {
+  const resolvedSize = useControlSize(size)
   return (
     <TabsList
+      size={resolvedSize}
       {...props}
       className={cn(
-        'h-auto min-h-(--control-height) max-w-full flex-wrap justify-start gap-0.5 rounded-xl bg-muted/85 p-1 [&>[role=tab]]:h-8 [&>[role=tab]]:flex-none [&>[role=tab]]:rounded-lg [&>[role=tab]]:px-3 [&>[role=tab][data-state=active]]:border [&>[role=tab][data-state=active]]:border-border/50 [&>[role=tab][data-state=active]]:bg-card [&>[role=tab][data-state=active]]:shadow-soft',
+        'h-auto max-w-full flex-wrap justify-start [&>[role=tab]]:flex-none [&>[role=tab]]:rounded-sm [&>[role=tab]]:px-3',
+        WORKSPACE_TABS_SIZE_CLASSES[resolvedSize],
         className,
       )}
     />
@@ -201,6 +249,7 @@ export function WorkspaceSearch({
   value,
   onChange,
   onSubmit,
+  size,
   className,
 }: {
   id: string
@@ -209,8 +258,10 @@ export function WorkspaceSearch({
   value: string
   onChange: (value: string) => void
   onSubmit?: () => void
+  size?: ControlSize
   className?: string
 }) {
+  const resolvedSize = useControlSize(size)
   const inputRef = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(value)
   const prevPropValueRef = useRef(value)
@@ -229,7 +280,11 @@ export function WorkspaceSearch({
   }
 
   return (
-    <InputGroup data-slot="workspace-search" className={cn('h-(--control-height) min-w-0 bg-card shadow-none', className)}>
+    <InputGroup
+      size={resolvedSize}
+      data-slot="workspace-search"
+      className={cn('min-w-0 bg-card shadow-none', className)}
+    >
       <InputGroupAddon>
         <Search aria-hidden="true" />
       </InputGroupAddon>

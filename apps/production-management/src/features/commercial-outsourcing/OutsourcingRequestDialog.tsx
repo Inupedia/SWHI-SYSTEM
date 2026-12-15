@@ -1,20 +1,20 @@
 import type { FormEvent } from 'react'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { SelectControl } from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
 import {
+  Button,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+  Input,
+  SelectControl,
+  Textarea,
+} from '@swhi/system-ui'
+import { FormField } from '@swhi/system-ui/patterns'
 import type { OutsourcingDraftInput } from '@/services/outsourcing'
 import type { Discipline, Person, Task, TeamAppointment } from '@/types/domain'
-import { controlClass, formGridClass } from './shared'
+import { formGridClass } from './shared'
 
 export interface OutsourcingRequestDialogProps {
   open: boolean
@@ -48,18 +48,13 @@ export function OutsourcingRequestDialog({
       <DialogContent
         className="max-h-[90vh] rounded-3xl sm:max-w-3xl"
         footer={
-          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-xl text-supporting leading-relaxed text-muted-foreground">
               正式供方、合同和采购结果由采购经营归口核对后引用。
             </p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" className="h-10" onClick={() => onOpenChange(false)}>
-                取消
-              </Button>
-              <Button type="submit" form="outsourcing-request-form" className="h-10">
-                保存需求
-              </Button>
-            </div>
+            <Button type="submit" form="outsourcing-request-form" className="shrink-0">
+              保存需求
+            </Button>
           </div>
         }
       >
@@ -67,7 +62,7 @@ export function OutsourcingRequestDialog({
           <DialogTitle className="text-detail-title">
             {editingDraftId ? '修订外协需求' : '新建外协需求'}
           </DialogTitle>
-          <DialogDescription>填写生产外协范围、预算与验收责任人。</DialogDescription>
+          <DialogDescription className="sr-only">填写生产外协范围、预算与验收责任人。</DialogDescription>
         </DialogHeader>
         <form id="outsourcing-request-form" className="space-y-4" onSubmit={onSubmit}>
           <div className={formGridClass}>
@@ -77,7 +72,6 @@ export function OutsourcingRequestDialog({
                 value={draft.name}
                 onChange={(event) => onChangeDraft((current) => ({ ...current, name: event.target.value }))}
                 required
-                className={controlClass}
               />
             </FormField>
             <FormField label="责任专业" required>
@@ -110,7 +104,6 @@ export function OutsourcingRequestDialog({
                   onChangeDraft((current) => ({ ...current, budgetYuan: Number(event.target.value) }))
                 }
                 required
-                className={controlClass}
               />
             </FormField>
             <FormField label="联系人" htmlFor="outsourcing-contact" required>
@@ -119,7 +112,6 @@ export function OutsourcingRequestDialog({
                 value={draft.contact}
                 onChange={(event) => onChangeDraft((current) => ({ ...current, contact: event.target.value }))}
                 required
-                className={controlClass}
               />
             </FormField>
             <FormField label="采购方式" required>
@@ -167,7 +159,6 @@ export function OutsourcingRequestDialog({
                 value={draft.dueDate}
                 onChange={(nextDate) => onChangeDraft((current) => ({ ...current, dueDate: nextDate }))}
                 required
-                className={controlClass}
               />
             </FormField>
             <FormField label="关联质量任务">
@@ -191,7 +182,6 @@ export function OutsourcingRequestDialog({
                   onChangeDraft((current) => ({ ...current, customerConsentEvidence: event.target.value }))
                 }
                 placeholder="适用时需填写文件编号或证据"
-                className={controlClass}
               />
             </FormField>
             <FormField label="外协范围 / 技术要求" htmlFor="outsourcing-scope" required className="sm:col-span-2">

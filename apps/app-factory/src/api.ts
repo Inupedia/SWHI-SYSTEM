@@ -1,4 +1,15 @@
 import {
+  SwhiApiError,
+  toSwhiApiError,
+  unwrapApiResponse,
+  type ExtractFetchData,
+  type SwhiApiErrorInit,
+} from '@swhi/api-client';
+import {
+  createAppFactoryApiClient,
+  type AppFactoryApiOperations,
+} from '@swhi/api-client/app-factory';
+import {
   BudgetSettingsResponseSchema,
   CancelJobResponseSchema,
   CreateCreationResponseSchema,
@@ -23,15 +34,24 @@ import {
   type JobSnapshot,
   type ListCreationsResponse,
   type ModelSettingsResponse,
-  type SaveBudgetSettings,
-  type SaveModelSettings,
   type OperationAcceptedResponse,
   type PreviewResponse,
-  type ResumeJobRequest,
   type ReleaseOperation,
+  type ResumeJobRequest,
+  type SaveBudgetSettings,
+  type SaveModelSettings,
   type SessionResponse,
   type VersionAcceptance,
 } from '@swhi/app-factory-contracts';
+
+export type FactoryRefinementResponse =
+  AppFactoryApiOperations['createCreationRefinement']['responses'][202]['content']['application/json'];
+
+export type FactoryRenameCreationResponse =
+  AppFactoryApiOperations['renameCreation']['responses'][200]['content']['application/json'];
+
+export type FactoryDeleteCreationResponse =
+  AppFactoryApiOperations['deleteCreation']['responses'][200]['content']['application/json'];
 
 export interface FactoryCreationDetail extends CreationDetail {
   /**
@@ -47,21 +67,22 @@ export interface FactoryJobSnapshot extends JobSnapshot {
   previewExpiresAt: string | null;
 }
 
-export interface FactoryRequestSpec {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
-  body?: unknown;
-  signal?: AbortSignal;
-}
-
-export class FactoryApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
+export class FactoryApiError extends SwhiApiError {
+  constructor(
+    statusOrInit: number | SwhiApiErrorInit,
+    code?: string,
+    message?: string
+  ) {
+    if (typeof statusOrInit === 'number') {
+      super({
+        status: statusOrInit,
+        code: code ?? `HTTP_${statusOrInit}`,
+        message: message ?? defaultMessage(statusOrInit),
+      });
+    } else {
+      super(statusOrInit);
+    }
     this.name = 'FactoryApiError';
-    this.status = status;
-    this.code = code;
   }
 
   get recoverable(): boolean {
@@ -73,15 +94,59 @@ export class FactoryApiError extends Error {
       this.status >= 500
     );
   }
+
+  static fromSwhiApiError(error: SwhiApiError): FactoryApiError {
+    if (error instanceof FactoryApiError) {
+      return error;
+    }
+    return new FactoryApiError({
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      requestId: error.requestId,
+      fieldErrors: error.fieldErrors,
+      details: error.details,
+      rawBody: error.rawBody,
+      cause: error.cause,
+    });
+  }
 }
 
-let csrfToken = '';
 let reauthHandler: (() => Promise<boolean>) | null = null;
-let reauthPromise: Promise<boolean> | null = null;
 let authIssueHandler: ((issue: 'unauthorized' | 'locked') => void) | null = null;
+let reauthThrewLocked = false;
+
+function shouldSkipFactoryReauth(request: Request): boolean {
+  try {
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    return /(?:^|\/)(?:auth(?:\/|$)|session$)/i.test(pathname);
+  } catch {
+    return /\/(?:auth(?:\/|$)|session$)/i.test(request.url);
+  }
+}
+
+export const factoryApiClient = createAppFactoryApiClient({
+  onUnauthorized: async () => {
+    reauthThrewLocked = false;
+    if (!reauthHandler) return false;
+    try {
+      return await reauthHandler();
+    } catch (error) {
+      if (error instanceof FactoryApiError && error.status === 423) {
+        reauthThrewLocked = true;
+      }
+      return false;
+    }
+  },
+  shouldSkipReauth: shouldSkipFactoryReauth,
+});
 
 export function setFactoryCsrfToken(token: string | null | undefined): void {
-  csrfToken = token ?? '';
+  factoryApiClient.csrf.set(token);
+}
+
+export function getFactoryCsrfToken(): string | null {
+  return factoryApiClient.csrf.get();
 }
 
 export function setFactoryReauthHandler(handler: (() => Promise<boolean>) | null): void {
@@ -92,34 +157,6 @@ export function setFactoryAuthIssueHandler(
   handler: ((issue: 'unauthorized' | 'locked') => void) | null
 ): void {
   authIssueHandler = handler;
-}
-
-function isMutation(method: string): boolean {
-  return method !== 'GET' && method !== 'HEAD';
-}
-
-/**
- * Builds the fetch options used by every Factory Browser API call.
- * CSRF is only attached to mutations and cookies are always included.
- */
-export function buildRequestInit(spec: FactoryRequestSpec, token: string): RequestInit {
-  const method = spec.method ?? 'GET';
-  const headers: Record<string, string> = {};
-  let body: string | undefined;
-  if (spec.body !== undefined) {
-    headers['content-type'] = 'application/json';
-    body = JSON.stringify(spec.body);
-  }
-  if (isMutation(method) && token) {
-    headers['x-csrf-token'] = token;
-  }
-  return {
-    method,
-    credentials: 'include',
-    headers,
-    body,
-    signal: spec.signal,
-  };
 }
 
 export function newIdempotencyKey(): string {
@@ -139,14 +176,6 @@ export function isAbortError(error: unknown): boolean {
 export function toFactoryError(error: unknown): Error {
   if (error instanceof Error) return error;
   return new Error(typeof error === 'string' ? error : '操作失败，请稍后重试。');
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
-}
-
-function readNonNegativeInt(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
 function defaultMessage(status: number): string {
@@ -174,112 +203,63 @@ function defaultMessage(status: number): string {
   }
 }
 
-async function parseError(response: Response): Promise<FactoryApiError> {
-  let body: unknown = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  const record = asRecord(body);
-  const errorRecord = asRecord(record?.error);
-  const code = typeof errorRecord?.code === 'string' ? errorRecord.code : `HTTP_${response.status}`;
-  const message =
-    typeof errorRecord?.message === 'string' && errorRecord.message.trim()
-      ? errorRecord.message
-      : defaultMessage(response.status);
-  return new FactoryApiError(response.status, code, message);
-}
+const NETWORK_ERROR_MESSAGE = '无法连接应用工厂服务，请确认 Factory BFF 已启动后重试。';
 
-async function send(path: string, spec: FactoryRequestSpec): Promise<Response> {
+async function runTransport<T>(fn: () => Promise<T>): Promise<T> {
   try {
-    return await fetch(path, buildRequestInit(spec, csrfToken));
+    return await fn();
   } catch (error) {
     if (isAbortError(error)) throw error;
-    throw new FactoryApiError(
-      0,
-      'NETWORK_ERROR',
-      '无法连接应用工厂服务，请确认 Factory BFF 已启动后重试。'
+    throw FactoryApiError.fromSwhiApiError(
+      toSwhiApiError(error, undefined, { networkMessage: NETWORK_ERROR_MESSAGE })
     );
   }
 }
 
-async function recoverSession(): Promise<boolean> {
-  if (!reauthHandler) return false;
-  if (!reauthPromise) {
-    reauthPromise = reauthHandler().finally(() => {
-      reauthPromise = null;
-    });
-  }
-  return reauthPromise;
-}
-
-async function requestRaw(
-  path: string,
-  spec: FactoryRequestSpec,
-  allowReauth = true
-): Promise<Response> {
-  const response = await send(path, spec);
-
-  if (response.status === 423) {
-    authIssueHandler?.('locked');
-    throw await parseError(response);
-  }
-
-  if (response.status === 401) {
-    if (allowReauth && reauthHandler) {
-      const recovered = await recoverSession();
-      if (recovered) {
-        const retried = await send(path, spec);
-        if (retried.status === 423) {
-          authIssueHandler?.('locked');
-          throw await parseError(retried);
-        }
-        if (retried.status === 401) {
+function unwrapFactoryResult<TResult extends { data?: unknown; error?: unknown; response: Response }>(
+  result: TResult,
+  options?: { notifyAuthIssue?: boolean }
+): ExtractFetchData<TResult> {
+  const notifyAuthIssue = options?.notifyAuthIssue ?? true;
+  const data = unwrapApiResponse(result, {
+    fallbackMessage: (response) => defaultMessage(response.status),
+    mapError: (apiError, response) => {
+      if (response.status === 423) {
+        if (notifyAuthIssue) authIssueHandler?.('locked');
+      } else if (response.status === 401) {
+        factoryApiClient.csrf.clear();
+        if (notifyAuthIssue && !reauthThrewLocked) {
           authIssueHandler?.('unauthorized');
-          throw await parseError(retried);
         }
-        if (!retried.ok) throw await parseError(retried);
-        return retried;
+        reauthThrewLocked = false;
       }
-    }
-    authIssueHandler?.('unauthorized');
-    throw await parseError(response);
+      return FactoryApiError.fromSwhiApiError(apiError);
+    },
+  });
+
+  const contentType = result.response.headers.get('content-type') ?? '';
+  if (data === undefined || (contentType && !contentType.includes('application/json'))) {
+    throw new FactoryApiError(
+      result.response.status,
+      'INVALID_RESPONSE',
+      '应用工厂接口返回了非 JSON 内容，请确认后端 factory-api 服务已启动并正常代理。'
+    );
   }
 
-  if (!response.ok) throw await parseError(response);
-  return response;
+  return data;
 }
 
 interface ParseSchema<T> {
   parse(value: unknown): T;
 }
 
-async function parseResponse<T>(
-  response: Response,
-  schema: ParseSchema<T>
-): Promise<{ data: T; raw: unknown }> {
-  let raw: unknown = null;
-  let jsonFailed = false;
+function parseContract<T>(raw: unknown, schema: ParseSchema<T>, status = 200): T {
   try {
-    raw = await response.json();
-  } catch {
-    raw = null;
-    jsonFailed = true;
-  }
-  if (jsonFailed) {
-    throw new FactoryApiError(
-      response.status,
-      'INVALID_RESPONSE',
-      '应用工厂接口返回了非 JSON 内容，请确认后端 factory-api 服务已启动并正常代理。'
-    );
-  }
-  try {
-    return { data: schema.parse(raw), raw };
+    return schema.parse(raw);
   } catch (caught) {
     console.warn('[app-factory] API response schema mismatch:', caught);
     throw new FactoryApiError(
-      response.status,
+      status,
       'INVALID_RESPONSE',
       '应用工厂服务返回的数据格式与当前前端版本不匹配，请重启并同步升级后端 factory-api 服务后重试。'
     );
@@ -287,98 +267,102 @@ async function parseResponse<T>(
 }
 
 function rememberSession(session: SessionResponse): SessionResponse {
-  if (session.csrfToken) csrfToken = session.csrfToken;
+  if (session.csrfToken) {
+    factoryApiClient.csrf.set(session.csrfToken);
+  }
   return session;
 }
 
-function findExpectedRevision(record: Record<string, unknown> | null): number | null {
-  if (!record) return null;
-  const direct =
-    readNonNegativeInt(record.expectedRevision) ?? readNonNegativeInt(record.catalogRevision);
-  if (direct !== null) return direct;
-
-  const latestVersion = asRecord(record.latestVersion);
-  const fromLatest =
-    readNonNegativeInt(latestVersion?.catalogRevision) ?? readNonNegativeInt(latestVersion?.expectedRevision);
-  if (fromLatest !== null) return fromLatest;
-
-  const versions = Array.isArray(record.versions) ? record.versions : [];
-  for (const version of versions) {
-    const fromVersion = readNonNegativeInt(asRecord(version)?.catalogRevision);
-    if (fromVersion !== null) return fromVersion;
-  }
-  return null;
-}
-
 export async function fetchFactorySession(signal?: AbortSignal): Promise<SessionResponse | null> {
-  const response = await send('/api/v1/app-factory/session', { method: 'GET', signal });
-  if (response.status === 401) return null;
-  if (response.status === 423) {
-    authIssueHandler?.('locked');
-    throw await parseError(response);
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/session', { signal })
+  );
+  if (result.response.status === 401) {
+    factoryApiClient.csrf.clear();
+    return null;
   }
-  if (!response.ok) throw await parseError(response);
-  const { data } = await parseResponse(response, SessionResponseSchema);
-  return rememberSession(data);
+  const raw = unwrapFactoryResult(result, { notifyAuthIssue: true });
+  return rememberSession(parseContract(raw, SessionResponseSchema, result.response.status));
 }
 
 export async function fetchModelSettings(signal?: AbortSignal): Promise<ModelSettingsResponse> {
-  const response = await requestRaw('/api/v1/app-factory/model-settings', { signal });
-  return (await parseResponse(response, ModelSettingsResponseSchema)).data;
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/model-settings', { signal })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, ModelSettingsResponseSchema, result.response.status);
 }
 
 export async function discoverProviderModels(
   body: DiscoverModelsRequest,
   signal?: AbortSignal
 ): Promise<DiscoverModelsResponse> {
-  const response = await requestRaw('/api/v1/app-factory/model-settings/models', {
-    method: 'POST',
-    body,
-    signal,
-  });
-  return (await parseResponse(response, DiscoverModelsResponseSchema)).data;
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/model-settings/models', {
+      body,
+      signal,
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, DiscoverModelsResponseSchema, result.response.status);
 }
 
 export async function saveModelSettings(
   body: SaveModelSettings,
   signal?: AbortSignal
 ): Promise<ModelSettingsResponse> {
-  const response = await requestRaw('/api/v1/app-factory/model-settings', {
-    method: 'POST',
-    body,
-    signal,
-  });
-  return (await parseResponse(response, ModelSettingsResponseSchema)).data;
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/model-settings', {
+      body,
+      signal,
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, ModelSettingsResponseSchema, result.response.status);
 }
 
 export async function fetchBudgetSettings(signal?: AbortSignal): Promise<BudgetSettingsResponse> {
-  const response = await requestRaw('/api/v1/app-factory/budget-settings', { signal });
-  return (await parseResponse(response, BudgetSettingsResponseSchema)).data;
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/budget-settings', { signal })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, BudgetSettingsResponseSchema, result.response.status);
 }
 
 export async function saveBudgetSettings(
   body: SaveBudgetSettings,
   signal?: AbortSignal
 ): Promise<BudgetSettingsResponse> {
-  const response = await requestRaw('/api/v1/app-factory/budget-settings', {
-    method: 'POST',
-    body,
-    signal,
-  });
-  return (await parseResponse(response, BudgetSettingsResponseSchema)).data;
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/budget-settings', {
+      body,
+      signal,
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, BudgetSettingsResponseSchema, result.response.status);
 }
 
 export async function exchangeFactoryTicket(ticket: string): Promise<SessionResponse> {
   // A new launch ticket establishes a fresh session; do not leak a stale CSRF token.
-  csrfToken = '';
-  const response = await send('/api/v1/app-factory/auth/exchange', {
-    method: 'POST',
-    body: { ticket },
-  });
-  if (response.status === 423) authIssueHandler?.('locked');
-  if (!response.ok) throw await parseError(response);
-  const { data } = await parseResponse(response, SessionResponseSchema);
-  return rememberSession(data);
+  factoryApiClient.csrf.clear();
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/auth/exchange', {
+      body: { ticket },
+    })
+  );
+  const raw = unwrapFactoryResult(result, { notifyAuthIssue: result.response.status === 423 });
+  return rememberSession(parseContract(raw, SessionResponseSchema, result.response.status));
+}
+
+export async function logoutFactorySession(): Promise<void> {
+  try {
+    await factoryApiClient.POST('/api/v1/app-factory/auth/logout');
+  } catch {
+    // Best-effort clear before exchanging a fresh launch ticket for another user.
+  } finally {
+    factoryApiClient.csrf.clear();
+  }
 }
 
 export interface FetchCreationsOptions {
@@ -390,27 +374,32 @@ export interface FetchCreationsOptions {
 export async function fetchCreations(
   options: FetchCreationsOptions = {}
 ): Promise<ListCreationsResponse> {
-  const query = new URLSearchParams();
-  query.set('limit', String(options.limit ?? 30));
-  if (options.cursor) query.set('cursor', options.cursor);
-  const response = await requestRaw(`/api/v1/app-factory/creations?${query.toString()}`, {
-    method: 'GET',
-    signal: options.signal,
-  });
-  const { data } = await parseResponse(response, ListCreationsResponseSchema);
-  return data;
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/creations', {
+      params: {
+        query: {
+          limit: options.limit ?? 30,
+          ...(options.cursor ? { cursor: options.cursor } : {}),
+        },
+      },
+      signal: options.signal,
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, ListCreationsResponseSchema, result.response.status);
 }
 
 export async function createCreation(
   requirement: string,
   idempotencyKey: string
 ): Promise<CreateCreationResponse> {
-  const response = await requestRaw('/api/v1/app-factory/creations', {
-    method: 'POST',
-    body: { requirement, idempotencyKey },
-  });
-  const { data } = await parseResponse(response, CreateCreationResponseSchema);
-  return data;
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/creations', {
+      body: { requirement, idempotencyKey },
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, CreateCreationResponseSchema, result.response.status);
 }
 
 export async function createRefinement(
@@ -418,75 +407,75 @@ export async function createRefinement(
   feedback: string,
   baseVersionId: string,
   idempotencyKey: string
-): Promise<{ jobId: string }> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/refinements`,
-    {
-      method: 'POST',
+): Promise<FactoryRefinementResponse> {
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/creations/{id}/refinements', {
+      params: { path: { id: creationId } },
       body: { feedback, baseVersionId, idempotencyKey },
-    }
+    })
   );
-  const raw = (await response.json().catch(() => null)) as { jobId?: unknown } | null;
-  if (!raw || typeof raw.jobId !== 'string' || raw.jobId.length < 8) {
-    throw new FactoryApiError(502, 'INVALID_RESPONSE', '应用工厂返回了无法识别的修改任务。');
-  }
-  return { jobId: raw.jobId };
+  return unwrapFactoryResult(result);
 }
 
 export async function renameCreation(
   creationId: string,
   title: string
-): Promise<{ id: string; title: string; updatedAt: string }> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}`,
-    { method: 'PATCH', body: { title } }
+): Promise<FactoryRenameCreationResponse> {
+  const result = await runTransport(() =>
+    factoryApiClient.PATCH('/api/v1/app-factory/creations/{id}', {
+      params: { path: { id: creationId } },
+      body: { title },
+    })
   );
-  const raw = (await response.json().catch(() => null)) as
-    | { id?: unknown; title?: unknown; updatedAt?: unknown }
-    | null;
-  if (!raw || typeof raw.id !== 'string' || typeof raw.title !== 'string') {
-    throw new FactoryApiError(502, 'INVALID_RESPONSE', '应用工厂返回了无法识别的重命名结果。');
-  }
-  return {
-    id: raw.id,
-    title: raw.title,
-    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
-  };
+  return unwrapFactoryResult(result);
 }
 
-export async function deleteCreation(creationId: string): Promise<{ deleted: true }> {
-  await requestRaw(`/api/v1/app-factory/creations/${encodeURIComponent(creationId)}`, {
-    method: 'DELETE',
-  });
-  return { deleted: true };
+export async function deleteCreation(creationId: string): Promise<FactoryDeleteCreationResponse> {
+  const result = await runTransport(() =>
+    factoryApiClient.DELETE('/api/v1/app-factory/creations/{id}', {
+      params: { path: { id: creationId } },
+    })
+  );
+  return unwrapFactoryResult(result);
 }
 
 export async function fetchCreation(
   creationId: string,
   signal?: AbortSignal
 ): Promise<FactoryCreationDetail> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}`,
-    { method: 'GET', signal }
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/creations/{id}', {
+      params: { path: { id: creationId } },
+      signal,
+    })
   );
-  const { data, raw } = await parseResponse(response, CreationDetailSchema);
+  const raw = unwrapFactoryResult(result);
+  const data = parseContract(raw, CreationDetailSchema, result.response.status);
+  const expectedRevision =
+    typeof data.catalogRevision === 'number' &&
+    Number.isInteger(data.catalogRevision) &&
+    data.catalogRevision >= 0
+      ? data.catalogRevision
+      : null;
   return {
     ...data,
-    expectedRevision: findExpectedRevision(asRecord(raw)),
+    expectedRevision,
   };
 }
 
 export async function fetchJob(jobId: string, signal?: AbortSignal): Promise<FactoryJobSnapshot> {
-  const response = await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'GET',
-    signal,
-  });
-  const { data, raw } = await parseResponse(response, JobSnapshotSchema);
-  const preview = asRecord(asRecord(raw)?.preview);
-  const previewExpiresAt =
-    data.preview.expiresAt ??
-    (typeof preview?.expiresAt === 'string' && preview.expiresAt ? preview.expiresAt : null);
-  return { ...data, previewExpiresAt };
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/jobs/{id}', {
+      params: { path: { id: jobId } },
+      signal,
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  const data = parseContract(raw, JobSnapshotSchema, result.response.status);
+  return {
+    ...data,
+    previewExpiresAt: data.preview.expiresAt ?? null,
+  };
 }
 
 export async function fetchVersionAcceptance(
@@ -494,11 +483,14 @@ export async function fetchVersionAcceptance(
   versionId: string,
   signal?: AbortSignal
 ): Promise<VersionAcceptance> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/versions/${encodeURIComponent(versionId)}/acceptance`,
-    { signal }
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/creations/{id}/versions/{versionId}/acceptance', {
+      params: { path: { id: creationId, versionId } },
+      signal,
+    })
   );
-  return (await parseResponse(response, VersionAcceptanceSchema)).data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, VersionAcceptanceSchema, result.response.status);
 }
 
 export const DEFAULT_JOB_EVENT_PAGE_LIMIT = 200;
@@ -509,13 +501,17 @@ export async function fetchJobEvents(
   signal?: AbortSignal,
   limit: number = DEFAULT_JOB_EVENT_PAGE_LIMIT
 ): Promise<JobEventPage> {
-  const query = new URLSearchParams({ after: String(after), limit: String(limit) });
-  const response = await requestRaw(
-    `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/events?${query.toString()}`,
-    { method: 'GET', signal }
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/jobs/{id}/events', {
+      params: {
+        path: { id: jobId },
+        query: { after, limit },
+      },
+      signal,
+    })
   );
-  const { data } = await parseResponse(response, JobEventPageSchema);
-  return data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, JobEventPageSchema, result.response.status);
 }
 
 export async function fetchJobEventsToTail(
@@ -552,31 +548,39 @@ export async function requestJobPreview(
   versionId?: string,
   signal?: AbortSignal
 ): Promise<PreviewResponse> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/preview`,
-    { method: 'POST', body: versionId ? { versionId } : {}, signal }
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/jobs/{id}/preview', {
+      params: { path: { id: jobId } },
+      body: versionId ? { versionId } : {},
+      signal,
+    })
   );
-  const { data } = await parseResponse(response, PreviewResponseSchema);
-  return data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, PreviewResponseSchema, result.response.status);
 }
 
 export async function resumeJob(jobId: string, options?: ResumeJobRequest): Promise<void> {
-  await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/resume`, {
-    method: 'POST',
-    body: options ?? {},
-  });
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/jobs/{id}/resume', {
+      params: { path: { id: jobId } },
+      body: options ?? {},
+    })
+  );
+  unwrapFactoryResult(result);
 }
 
 export async function cancelJob(
   jobId: string,
   idempotencyKey: string
 ): Promise<CancelJobResponse> {
-  const response = await requestRaw(`/api/v1/app-factory/jobs/${encodeURIComponent(jobId)}/cancel`, {
-    method: 'POST',
-    body: { idempotencyKey },
-  });
-  const { data } = await parseResponse(response, CancelJobResponseSchema);
-  return data;
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/jobs/{id}/cancel', {
+      params: { path: { id: jobId } },
+      body: { idempotencyKey },
+    })
+  );
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, CancelJobResponseSchema, result.response.status);
 }
 
 export async function installRelease(
@@ -585,12 +589,14 @@ export async function installRelease(
   expectedRevision: number,
   idempotencyKey: string
 ): Promise<OperationAcceptedResponse> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/releases/${encodeURIComponent(version)}/install`,
-    { method: 'POST', body: { expectedRevision, idempotencyKey } }
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/creations/{id}/releases/{version}/install', {
+      params: { path: { id: creationId, version } },
+      body: { expectedRevision, idempotencyKey },
+    })
   );
-  const { data } = await parseResponse(response, OperationAcceptedResponseSchema);
-  return data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, OperationAcceptedResponseSchema, result.response.status);
 }
 
 export async function rollbackRelease(
@@ -599,12 +605,14 @@ export async function rollbackRelease(
   expectedRevision: number,
   idempotencyKey: string
 ): Promise<OperationAcceptedResponse> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/rollback`,
-    { method: 'POST', body: { versionId, expectedRevision, idempotencyKey } }
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/creations/{id}/rollback', {
+      params: { path: { id: creationId } },
+      body: { versionId, expectedRevision, idempotencyKey },
+    })
   );
-  const { data } = await parseResponse(response, OperationAcceptedResponseSchema);
-  return data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, OperationAcceptedResponseSchema, result.response.status);
 }
 
 export async function uninstallCreation(
@@ -612,24 +620,28 @@ export async function uninstallCreation(
   expectedRevision: number,
   idempotencyKey: string
 ): Promise<OperationAcceptedResponse> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/creations/${encodeURIComponent(creationId)}/uninstall`,
-    { method: 'POST', body: { expectedRevision, idempotencyKey } }
+  const result = await runTransport(() =>
+    factoryApiClient.POST('/api/v1/app-factory/creations/{id}/uninstall', {
+      params: { path: { id: creationId } },
+      body: { expectedRevision, idempotencyKey },
+    })
   );
-  const { data } = await parseResponse(response, OperationAcceptedResponseSchema);
-  return data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, OperationAcceptedResponseSchema, result.response.status);
 }
 
 export async function fetchOperation(
   operationId: string,
   signal?: AbortSignal
 ): Promise<ReleaseOperation> {
-  const response = await requestRaw(
-    `/api/v1/app-factory/operations/${encodeURIComponent(operationId)}`,
-    { method: 'GET', signal }
+  const result = await runTransport(() =>
+    factoryApiClient.GET('/api/v1/app-factory/operations/{id}', {
+      params: { path: { id: operationId } },
+      signal,
+    })
   );
-  const { data } = await parseResponse(response, ReleaseOperationSchema);
-  return data;
+  const raw = unwrapFactoryResult(result);
+  return parseContract(raw, ReleaseOperationSchema, result.response.status);
 }
 
 function hasCustomDomainMessage(error: FactoryApiError): boolean {

@@ -8,23 +8,25 @@ import {
   ShieldCheck,
   Upload,
 } from '@swhi/system-ui/icons'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { TaskProgress } from '@swhi/system-ui/patterns/domain'
-import { FormField } from '@swhi/system-ui/patterns/form'
+import {
+  Button,
+  Checkbox,
+  Input,
+  Label,
+  ScrollArea,
+  Textarea,
+  ToneBadge,
+  cn,
+} from '@swhi/system-ui'
 import {
   Empty,
+  FormField,
   SectionHeading,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { WorkspaceChoice } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
+  TaskProgress,
+  WorkspaceChoice,
+} from '@swhi/system-ui/patterns'
 import { FileButton } from '@swhi/system-ui/ui/file-input'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
 import { dateText } from '@/app/utils'
 import type { PlanNode, PlanReview, PlanVersion, Project, Stage, TeamAppointment } from '@/types/domain'
 import { personName, todayDate, type PlanDiffItem, type PlanMeta } from './planning-helpers'
@@ -292,7 +294,7 @@ export function PlanWorkflowPanel({
                   {!handoff && editable && actorMayConfirm && (
                     <div className="flex w-full items-center gap-2 sm:w-auto">
                       <Input
-                        className="h-10 min-w-[140px] flex-1 text-control"
+                        className="min-w-[140px] flex-1"
                         aria-label={`${discipline?.name}交接确认意见`}
                         placeholder="确认本专业交接安排"
                         value={handoffDrafts[disciplineId] ?? ''}
@@ -303,7 +305,7 @@ export function PlanWorkflowPanel({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-10 shrink-0"
+                        className="shrink-0"
                         disabled={busy || !(handoffDrafts[disciplineId] ?? '').trim()}
                         onClick={() =>
                           void runAction(
@@ -371,7 +373,7 @@ export function PlanWorkflowPanel({
                 </div>
                 <Button
                   type="button"
-                  className="h-10 shrink-0"
+                  className="shrink-0"
                   disabled={isStale || !isProjectLead || busy || unsaved}
                   onClick={() =>
                     void runAction(
@@ -425,9 +427,7 @@ export function PlanWorkflowPanel({
                             <div className="flex flex-wrap gap-2">
                               <Button
                                 variant="outline"
-                                size="sm"
                                 type="button"
-                                className="h-10"
                                 disabled={busy || !(reviewDrafts[review.id] ?? '').trim()}
                                 onClick={() =>
                                   void runAction(
@@ -448,9 +448,7 @@ export function PlanWorkflowPanel({
                               </Button>
                               <Button
                                 variant="outline"
-                                size="sm"
                                 type="button"
-                                className="h-10"
                                 disabled={busy || !(reviewDrafts[review.id] ?? '').trim()}
                                 onClick={() =>
                                   void runAction(
@@ -497,7 +495,6 @@ export function PlanWorkflowPanel({
                             </FormField>
                             <Button
                               type="button"
-                              className="h-10"
                               disabled={busy || !(resolutionDrafts[review.id] ?? '').trim()}
                               onClick={() =>
                                 void runAction(
@@ -552,7 +549,7 @@ export function PlanWorkflowPanel({
                 </div>
                 <Button
                   type="button"
-                  className="h-10 shrink-0"
+                  className="shrink-0"
                   disabled={isStale || !isProjectLead || !allReviewsResolved || busy}
                   onClick={() =>
                     void runAction(() => actions.finishReview(plan.id, actorId), '评审完成，已进入演示审批。')
@@ -611,7 +608,6 @@ export function PlanWorkflowPanel({
                     <Button
                       variant="outline"
                       type="button"
-                      className="h-10"
                       disabled={busy || !approvalOpinion.trim()}
                       onClick={() =>
                         void runAction(
@@ -624,7 +620,6 @@ export function PlanWorkflowPanel({
                     </Button>
                     <Button
                       type="button"
-                      className="h-10"
                       disabled={busy || !approvalOpinion.trim()}
                       onClick={() =>
                         void runAction(
@@ -667,7 +662,7 @@ export function PlanWorkflowPanel({
                         '批准计划已发布，工作包来源已生成。',
                       )
                     }
-                    className="h-10 shrink-0 gap-1.5 px-4"
+                    className="shrink-0 gap-1.5 px-4"
                   >
                     <Upload size={14} />
                     发布批准计划
@@ -734,8 +729,6 @@ export function PlanWorkflowPanel({
                 {isProjectLead && (
                   <FileButton
                     variant="outline"
-                    size="sm"
-                    className="h-10"
                     accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls"
                     onSelect={(files) => onUploadSignIn(files[0])}
                   >
@@ -782,8 +775,8 @@ export function PlanWorkflowPanel({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="h-7 px-1.5 text-primary"
+              size="xs"
+              className="px-1.5 text-primary"
               disabled={!baseVersion}
               onClick={() => setShowDiff(!showDiff)}
             >

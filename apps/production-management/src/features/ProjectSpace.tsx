@@ -1,9 +1,3 @@
-import {
-  RecordTableRow,
-  TableViewport,
-  WorkspaceTabs,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -16,44 +10,71 @@ import {
   Save,
   Shield,
   UserRound,
-  X,
 } from '@swhi/system-ui/icons'
-import { usePlanning } from '@/stores/planning'
-import { useProduction } from '@/stores/production'
-import { useProgress } from '@/stores/progress'
+import {
+  Alert,
+  AlertDescription,
+  AppPage,
+  Button,
+  Checkbox,
+  DatePicker,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  ScrollableTabsContent,
+  SelectControl,
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToneBadge,
+  cn,
+  notify,
+} from '@swhi/system-ui'
 import {
   BackLink,
   Empty,
+  FormField,
   KeyValue,
   PageCanvas,
-  PageHeader,
-  PageLayout,
-  Panel,
   PanelBody,
+  RecordTableRow,
   SectionHeading,
-  SelectControl,
   Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
+  TableViewport,
+  TaskProgress,
+} from '@swhi/system-ui/patterns'
+import { usePlanning } from '@/stores/planning'
+import { useProduction } from '@/stores/production'
+import { useProgress } from '@/stores/progress'
 import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { getLatestStageProgress } from '@/services/progress'
 import { canAccessProjectStage, canManageProject } from '@/services/production'
 import type { NewStageInput, ProjectBasicsInput } from '@/services/projects'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify } from '@swhi/system-ui/lib/feedback'
-import { Alert, AlertDescription } from '@swhi/system-ui/ui/alert'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@swhi/system-ui/ui/dialog'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { TaskProgress } from '@swhi/system-ui/patterns/domain'
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { ScrollableTabsContent, Tabs, TabsTrigger } from '@swhi/system-ui/ui/tabs'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
 import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
 import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from '@swhi/system-ui/reui/timeline'
+import {
+  CONSTRUCTION_NATURES,
+  ENGINEERING_GRADES,
+  ENGINEERING_SCALES,
+  ENGINEERING_SUB_TYPES,
+  ENGINEERING_TYPES,
+} from '@/types/dictionaries'
 
 type OverviewView = 'overview' | 'basics' | 'team' | 'nodes' | 'tasks'
 
@@ -69,9 +90,11 @@ function useContext() {
 
 function InvalidContext({ forbidden = false }: { forbidden?: boolean }) {
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageCanvas>
         <Empty
+          fill
+          variant={forbidden ? 'locked' : 'empty'}
           title={forbidden ? '没有该项目的访问权限' : '记录不存在或不属于当前项目阶段'}
           detail={
             forbidden
@@ -85,7 +108,7 @@ function InvalidContext({ forbidden = false }: { forbidden?: boolean }) {
           }
         />
       </PageCanvas>
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -119,7 +142,8 @@ export function ProjectOverview() {
   const basicsFormRef = useRef<HTMLFormElement>(null)
   const [stageEditor, setStageEditor] = useState<'add' | 'rename' | null>(null)
   const [basicsForm, setBasicsForm] = useState<ProjectBasicsInput>({
-    name: '', type: '', region: '', basin: '', location: '', customerContactName: '',
+    name: '', type: '', subTypes: [], engineeringGrade: '待确定', engineeringScale: '待确定', constructionNature: '新建',
+    region: '', basin: '', location: '', customerContactName: '',
     customerContactPhone: '', projectScope: '', managementGoals: '', engineeringTraits: '',
   })
   const [stageForm, setStageForm] = useState<NewStageInput>({ name: '', plannedStart: '', plannedEnd: '' })
@@ -166,6 +190,10 @@ export function ProjectOverview() {
     setBasicsForm({
       name: project.name,
       type: project.type,
+      subTypes: project.subTypes ?? [],
+      engineeringGrade: project.engineeringGrade ?? '待确定',
+      engineeringScale: project.engineeringScale ?? '待确定',
+      constructionNature: project.constructionNature ?? '新建',
       region: project.region,
       basin: project.basin,
       location: project.location ?? '',
@@ -229,46 +257,50 @@ export function ProjectOverview() {
     }
   }
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <div className="shrink-0 space-y-2">
         {from.startsWith('/workbench') && <BackLink to={from} label="返回工作台" />}
         <PageHeader
           title={project.name}
           transitionName={`project-title-${project.id}-${projectTitleView}`}
+          meta={
+            <>
+              <Status value={project.status} />
+              <ToneBadge tone="neutral">{stage.name}</ToneBadge>
+              {stage.status !== project.status && <Status value={stage.status} />}
+            </>
+          }
           description={`${project.type} · ${project.code} · ${project.basin} · ${publishedPlan ? `批准计划\u00A0${publishedPlan.versionNo}`.split('').join('\u2060') : '尚未发布批准基线'}`}
-        >
-          <Status value={project.status} />
-          {canEditProject && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9"
-              type="button"
-              onClick={(event) => {
-                stageDialogReturnFocusRef.current = event.currentTarget
-                setStageForm({ name: '', plannedStart: '', plannedEnd: '' })
-                setStageEditor('add')
-                setActionError('')
-              }}
-            >
-              <Plus size={15} />
-              新增阶段
-            </Button>
-          )}
-        </PageHeader>
+          actions={
+            canEditProject ? (
+              <Button
+                variant="outline"
+                type="button"
+                onClick={(event) => {
+                  stageDialogReturnFocusRef.current = event.currentTarget
+                  setStageForm({ name: '', plannedStart: '', plannedEnd: '' })
+                  setStageEditor('add')
+                  setActionError('')
+                }}
+              >
+                <Plus size={15} />
+                新增阶段
+              </Button>
+            ) : undefined
+          }
+        />
       </div>
 
       <Tabs
         value={overviewView}
         onValueChange={(value) => chooseOverviewView(value as OverviewView)}
-        className="flex min-h-0 flex-1 flex-col gap-0"
+        className="flex min-h-0 flex-1 flex-col gap-3"
       >
-        <div className="mb-3 flex shrink-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <WorkspaceToolbar
-            standalone
-            className="min-w-0 sm:flex-1"
-            compactViewsLabel={
-              (
+        <PageToolbar
+          variant="standalone"
+          start={
+            <TabsList aria-label="项目概况内容" className="max-w-full flex-wrap">
+              {(
                 [
                   ['overview', '阶段概览'],
                   ['basics', '基础属性'],
@@ -276,51 +308,20 @@ export function ProjectOverview() {
                   ['nodes', '关键节点'],
                   ['tasks', '阶段任务'],
                 ] as const
-              ).find(([value]) => value === overviewView)?.[1]
-            }
-            views={
-              <WorkspaceTabs aria-label="项目概况内容">
-                {(
-                  [
-                    ['overview', '阶段概览'],
-                    ['basics', '基础属性'],
-                    ['team', '参与团队'],
-                    ['nodes', '关键节点'],
-                    ['tasks', '阶段任务'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <TabsTrigger
-                    key={value}
-                    value={value}
-                    className="h-8 shrink-0 px-3 text-control"
-                  >
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </WorkspaceTabs>
-            }
-          />
-
-          <div className="flex items-center gap-1.5">
-            <span className="shrink-0 whitespace-nowrap text-supporting text-muted-foreground">阶段</span>
-            <SelectControl
-              label="当前阶段"
-              value={stage.id}
-              onChange={(id) => navigate(stagePath(project.id, id), { state: { from } })}
-              options={data.stages
-                .filter((item) => item.projectId === project.id && canAccessProjectStage(project.id, item.id, actorId))
-                .map((item) => ({ value: item.id, label: item.name }))}
-              className="h-9 min-w-0 flex-1 sm:w-[144px] sm:flex-none"
-            />
-            {stage.status !== project.status && <Status value={stage.status} />}
-            {canEditProject && (
+              ).map(([value, label]) => (
+                <TabsTrigger key={value} value={value}>
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          }
+          end={
+            canEditProject ? (
               <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground"
+                variant="outline"
+                className="gap-1.5 text-muted-foreground"
                 type="button"
-                aria-label="修改当前阶段名称"
-                title="修改当前阶段名称"
+                aria-label="修改当前建设阶段名称"
                 onClick={(event) => {
                   stageDialogReturnFocusRef.current = event.currentTarget
                   setRenameValue(stage.name)
@@ -329,10 +330,11 @@ export function ProjectOverview() {
                 }}
               >
                 <Pencil size={14} />
+                重命名阶段
               </Button>
-            )}
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
 
         <ScrollableTabsContent value="overview" aria-label="阶段概览" className="m-0 min-h-0 flex-1" contentClassName="space-y-4">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -483,6 +485,14 @@ export function ProjectOverview() {
             />
             <p className="mt-3 text-control leading-relaxed text-muted-foreground">{project.description}</p>
             <dl className="mt-4 grid gap-x-6 gap-y-4 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-3">
+              <KeyValue label="工程类型">
+                {project.type}
+                {project.type === '多类型组合' && project.subTypes?.length ? `（${project.subTypes.join('、')}）` : ''}
+              </KeyValue>
+              <KeyValue label="建设阶段">{stage.name}</KeyValue>
+              <KeyValue label="工程等别">{fact(project.engineeringGrade)}</KeyValue>
+              <KeyValue label="工程规模">{fact(project.engineeringScale)}</KeyValue>
+              <KeyValue label="建设性质">{fact(project.constructionNature)}</KeyValue>
               <KeyValue label="项目设总">{data.people.find((p) => p.id === project.leadId)?.name}</KeyValue>
               <KeyValue label="顾客名称">{project.owner}</KeyValue>
               <KeyValue label="顾客联系人">
@@ -515,8 +525,9 @@ export function ProjectOverview() {
               <KeyValue label="项目管理目标" className="sm:col-span-2 xl:col-span-3">
                 {fact(project.managementGoals)}
               </KeyValue>
-              <KeyValue label="来源记录" className="sm:col-span-2 xl:col-span-3">
-                {fact(project.sourceSystem)} · {fact(project.sourceRecordId)}
+              <KeyValue label="立项与业务来源" className="sm:col-span-2 xl:col-span-3">
+                {project.contract ? `合同 / 委托依据：${project.contract}` : '立项审批建档'}
+                {project.owner ? ` · 委托单位：${project.owner}` : ''}
               </KeyValue>
             </dl>
 
@@ -530,9 +541,66 @@ export function ProjectOverview() {
                   <FormField label="项目名称" htmlFor="project-basics-name" required>
                     <Input id="project-basics-name" required maxLength={200} value={basicsForm.name} onChange={(event) => setBasicsForm({ ...basicsForm, name: event.target.value })} />
                   </FormField>
-                  <FormField label="工程类型" htmlFor="project-basics-type" required>
-                    <Input id="project-basics-type" required maxLength={100} value={basicsForm.type} onChange={(event) => setBasicsForm({ ...basicsForm, type: event.target.value })} />
+                  <FormField label="工程类型">
+                    <SelectControl
+                      label="工程类型"
+                      value={basicsForm.type}
+                      onChange={(type) => setBasicsForm({ ...basicsForm, type, subTypes: type === '多类型组合' ? (basicsForm.subTypes ?? []) : [] })}
+                      options={ENGINEERING_TYPES.map((item) => ({ value: item.label, label: `${item.code} ${item.label}` }))}
+                    />
                   </FormField>
+                  <FormField label="工程等别">
+                    <SelectControl
+                      label="工程等别"
+                      value={basicsForm.engineeringGrade ?? '待确定'}
+                      onChange={(engineeringGrade) => setBasicsForm({ ...basicsForm, engineeringGrade })}
+                      options={ENGINEERING_GRADES.map((value) => ({ value, label: value }))}
+                    />
+                  </FormField>
+                  <FormField label="工程规模">
+                    <SelectControl
+                      label="工程规模"
+                      value={basicsForm.engineeringScale ?? '待确定'}
+                      onChange={(engineeringScale) => setBasicsForm({ ...basicsForm, engineeringScale })}
+                      options={ENGINEERING_SCALES.map((value) => ({ value, label: value }))}
+                    />
+                  </FormField>
+                  <FormField label="建设性质">
+                    <SelectControl
+                      label="建设性质"
+                      value={basicsForm.constructionNature ?? '新建'}
+                      onChange={(constructionNature) => setBasicsForm({ ...basicsForm, constructionNature })}
+                      options={CONSTRUCTION_NATURES.map((value) => ({ value, label: value }))}
+                    />
+                  </FormField>
+                  <FormField label="建设阶段（只读）">
+                    <Input value={stage.name} readOnly className="bg-muted/40" />
+                  </FormField>
+                  {basicsForm.type === '多类型组合' && (
+                    <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3 sm:col-span-2 xl:col-span-3">
+                      <span className="block text-control font-medium text-foreground">多类型组合 — 具体组成类型</span>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {ENGINEERING_SUB_TYPES.map((item) => {
+                          const checked = (basicsForm.subTypes ?? []).includes(item.label)
+                          return (
+                            <label key={item.code} className="flex items-center gap-2 text-supporting text-foreground">
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={(value) => {
+                                  const list = basicsForm.subTypes ?? []
+                                  setBasicsForm({
+                                    ...basicsForm,
+                                    subTypes: value === true ? [...new Set([...list, item.label])] : list.filter((e) => e !== item.label),
+                                  })
+                                }}
+                              />
+                              <span>{item.code} {item.label}</span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <FormField label="行政区域" htmlFor="project-basics-region" required>
                     <Input id="project-basics-region" required maxLength={100} value={basicsForm.region} onChange={(event) => setBasicsForm({ ...basicsForm, region: event.target.value })} />
                   </FormField>
@@ -722,29 +790,28 @@ export function ProjectOverview() {
           if (!open && !actionBusy) closeStageEditor()
         }}
       >
-        <DialogContent className="rounded-3xl border-border bg-card shadow-modal sm:max-w-xl [&>button:last-child]:hidden">
-          <DialogHeader className="pr-8">
+        <DialogContent
+          className="rounded-3xl border-border bg-card shadow-modal sm:max-w-xl"
+          hideCloseButton={actionBusy}
+          footer={
+            <DialogFooter>
+              <Button type="submit" form="project-stage-editor-form" disabled={actionBusy}>
+                <Save size={15} />
+                {actionBusy ? '正在保存…' : stageEditor === 'add' ? '创建阶段' : '保存名称'}
+              </Button>
+            </DialogFooter>
+          }
+        >
+          <DialogHeader>
             <DialogTitle className="text-section-title font-semibold">
               {stageEditor === 'add' ? '新增项目阶段' : '修改阶段名称'}
             </DialogTitle>
-            <DialogDescription className="text-supporting leading-relaxed text-muted-foreground">
-              {stageEditor === 'add'
-                ? `创建后将进入新阶段；工程编码 ${project.code} 保持不变。`
-                : `工程编码 ${project.code} 保持不变；阶段使用独立标识。`}
+            <DialogDescription className="sr-only">
+              {stageEditor === 'add' ? '输入新项目阶段名称。' : '输入更新后的阶段名称。'}
             </DialogDescription>
           </DialogHeader>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute right-4 top-4 size-8 text-muted-foreground"
-            type="button"
-            aria-label="关闭阶段编辑"
-            disabled={actionBusy}
-            onClick={closeStageEditor}
-          >
-            <X size={16} />
-          </Button>
           <form
+            id="project-stage-editor-form"
             className="grid gap-4"
             onSubmit={(event) => (stageEditor === 'add' ? void saveNewStage(event) : void saveStageName(event))}
           >
@@ -783,15 +850,6 @@ export function ProjectOverview() {
                 </FormField>
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button variant="outline" type="button" disabled={actionBusy} onClick={closeStageEditor}>
-                取消
-              </Button>
-              <Button type="submit" disabled={actionBusy}>
-                <Save size={15} />
-                {actionBusy ? '正在保存…' : stageEditor === 'add' ? '创建阶段' : '保存名称'}
-              </Button>
-            </div>
             {actionError && (
               <Alert variant="destructive" className="border-danger/20 bg-danger-soft py-2">
                 <AlertDescription className="text-supporting text-danger">{actionError}</AlertDescription>
@@ -800,7 +858,7 @@ export function ProjectOverview() {
           </form>
         </DialogContent>
       </Dialog>
-    </PageLayout>
+    </AppPage>
   )
 }
 
@@ -821,15 +879,14 @@ export function TaskPreview() {
     (a) => a.taskId === task.id && ['设计主办', '校核主办', '审查主办'].includes(a.role),
   )
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <div className="shrink-0 space-y-3">
         {from.startsWith('/workbench') && <BackLink to={from} label="返回工作台" />}
         <PageHeader
           title={task.title}
           description={`${project.name} · ${stage.name} · ${data.disciplines.find((d) => d.id === task.disciplineId)?.name}专业`}
-        >
-          <Status value={task.state} />
-        </PageHeader>
+          meta={<Status value={task.state} />}
+        />
       </div>
 
       <div className="flex shrink-0 items-start gap-2.5 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-2.5 text-supporting text-muted-foreground">
@@ -920,6 +977,6 @@ export function TaskPreview() {
         </Panel>
 
       </PageCanvas>
-    </PageLayout>
+    </AppPage>
   )
 }

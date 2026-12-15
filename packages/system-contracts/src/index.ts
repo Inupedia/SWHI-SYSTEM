@@ -4,6 +4,7 @@ export * from './session.js';
 export * from './theme.js';
 export * from './preferences.js';
 export * from './rpc.js';
+export * from './spotlight.js';
 export * from './widget.js';
 export * from './notification.js';
 export * from './context.js';

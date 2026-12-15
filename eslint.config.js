@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       'infra/app-factory/ms-playwright/**',
+      // Auto-generated OpenAPI TypeScript definitions
+      'packages/api-client/src/generated/**',
       // Independent-origin S01 app maintains its own oxlint + TypeScript 7 toolchain
       'apps/production-management/**',
       // Repo-external App Factory runtime state, tool caches and generated apps
@@ -63,7 +65,13 @@ export default tseslint.config(
   },
   // Node scripts and config files
   {
-    files: ['scripts/**/*.{js,mjs,ts}', '*.config.{js,mjs,ts}', 'apps/*/vite.config.ts', 'examples/*/vite.config.ts'],
+    files: [
+      'scripts/**/*.{js,mjs,ts}',
+      'packages/*/scripts/**/*.{js,mjs,ts}',
+      '*.config.{js,mjs,ts}',
+      'apps/*/vite.config.ts',
+      'examples/*/vite.config.ts',
+    ],
     languageOptions: {
       globals: {
         ...globals.node,
@@ -104,6 +112,34 @@ export default tseslint.config(
         { name: 'document', message: 'DOM globals are forbidden in system-core/contracts.' },
         { name: 'localStorage', message: 'Browser storage is forbidden in system-core/contracts.' },
         { name: 'sessionStorage', message: 'Browser storage is forbidden in system-core/contracts.' },
+      ],
+    },
+  },
+  // Shared OpenAPI client package: framework-agnostic, headless-pure, zero internal workspace deps
+  {
+    files: ['packages/api-client/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'api-client must be framework-agnostic.' },
+            { name: 'react-dom', message: 'api-client must be framework-agnostic.' },
+          ],
+          patterns: [
+            {
+              group: ['@swhi/*', '@tauri-apps/*'],
+              message: 'api-client must remain a leaf package with zero internal workspace dependencies.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'window', message: 'DOM globals are forbidden in api-client.' },
+        { name: 'document', message: 'DOM globals are forbidden in api-client.' },
+        { name: 'localStorage', message: 'Browser storage is forbidden in api-client.' },
+        { name: 'sessionStorage', message: 'Browser storage is forbidden in api-client.' },
       ],
     },
   },
@@ -156,7 +192,12 @@ export default tseslint.config(
   },
   // React apps
   {
-    files: ['apps/system/src/**/*.{ts,tsx}', 'examples/sdk-test-app/src/**/*.{ts,tsx}'],
+    files: [
+      'apps/system/src/**/*.{ts,tsx}',
+      'apps/files/src/**/*.{ts,tsx}',
+      'apps/app-factory/src/**/*.{ts,tsx}',
+      'examples/sdk-test-app/src/**/*.{ts,tsx}',
+    ],
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -190,9 +231,43 @@ export default tseslint.config(
   },
   // First-party apps compose @swhi/system-ui. Third-party UI libraries stay inside that package.
   {
+    files: ['apps/system/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'antd', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'element-plus', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'lucide-react', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'sonner', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            { name: 'framer-motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            {
+              name: '@swhi/system-ui',
+              importNames: ['SearchField'],
+              message: 'SearchField is deprecated; use SearchInput or GlassSearchField.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['../../*/src/*', '../../../*/src/*', '**/packages/*/src/*', '**/apps/*/src/*'],
+              message: 'Cross-package deep src imports are forbidden; use package public exports.',
+            },
+            {
+              group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
+              message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Business apps: compose @swhi/system-ui root barrel only; forbid deep pattern imports, SearchField, and GlassSearchField.
+  {
     files: [
-      'apps/system/src/**/*.{ts,tsx}',
       'apps/files/src/**/*.{ts,tsx}',
+      'apps/app-factory/src/**/*.{ts,tsx}',
       'apps/production-management/src/**/*.{ts,tsx}',
     ],
     rules: {
@@ -206,6 +281,11 @@ export default tseslint.config(
             { name: 'sonner', message: 'First-party apps must consume UI through @swhi/system-ui.' },
             { name: 'motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
             { name: 'framer-motion', message: 'First-party apps must consume UI through @swhi/system-ui.' },
+            {
+              name: '@swhi/system-ui',
+              importNames: ['SearchField', 'GlassSearchField'],
+              message: 'Business apps must use SearchInput from @swhi/system-ui (SearchField is deprecated; GlassSearchField is desktop-shell only).',
+            },
           ],
           patterns: [
             {
@@ -215,6 +295,10 @@ export default tseslint.config(
             {
               group: ['@mui/*', '@tauri-apps/*', '@radix-ui/*', '@animate-ui/*', '@base-ui/*', '@dnd-kit/*'],
               message: 'First-party apps must consume UI through @swhi/system-ui, not third-party UI packages.',
+            },
+            {
+              group: ['@swhi/system-ui/patterns/*'],
+              message: 'Deep @swhi/system-ui/patterns/* imports are forbidden in business apps; import from root @swhi/system-ui.',
             },
           ],
         },

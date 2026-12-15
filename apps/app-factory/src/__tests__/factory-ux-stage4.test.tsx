@@ -15,6 +15,7 @@ import {
   shouldConfirmDraftOverwrite,
 } from '../features/conversation/draft-overwrite';
 import { CreationDetailSkeleton } from '../features/creations/CreationDetailSkeleton';
+import { CreationsList } from '../features/creations/CreationsList';
 import { ApiKeyField } from '../features/settings/ApiKeyField';
 import { ConnectionForm } from '../features/settings/ConnectionForm';
 import { ConnectionSummaryView } from '../features/settings/ConnectionSummaryView';
@@ -159,14 +160,36 @@ describe('Stage 4: sidebar count prop, authBadge, and detail loading skeleton', 
       path.resolve(import.meta.dirname, '../features/conversation/JobTimeline.tsx'),
       'utf8'
     );
+    const listSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/creations/CreationsList.tsx'),
+      'utf8'
+    );
+    const detailSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/creations/CreationDetail.tsx'),
+      'utf8'
+    );
+
+    // Phase 2 SDK page skeleton & PageToolbar contracts
+    expect(appSource).toContain('<AppPage layout="scroll" width="narrow">');
+    expect(appSource).toContain('<AppPage layout="scroll" width="contained">');
+    expect(appSource).toContain('<PageHeader');
+    expect(appSource).toContain('<ContentSurface variant="plain"');
+    expect(listSource).toContain('<PageToolbar');
+    expect(listSource).toContain('variant="standalone"');
+    expect(listSource).toContain('<SearchInput');
+    expect(listSource).toContain("<SegmentedControl<'grid' | 'list'>");
+    expect(listSource).not.toContain('SearchField');
+    expect(detailSource).toContain('<AppPage layout="scroll" width="contained"');
+    expect(detailSource).toContain('<PageHeader');
+    expect(detailSource).toContain('<ContentSurface variant="plain"');
 
     // Sidebar uses AppShellNavItem count prop instead of hardcoded label string
     expect(appSource).toContain('label="我的应用"');
     expect(appSource).toContain('count={list.creations.length}');
     expect(appSource).not.toContain('我的应用 (${list.creations.length})');
 
-    // AuthBadge remains intact
-    expect(appSource).toContain("authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}");
+    // AuthBadge omitted in normal hosted mode
+    expect(appSource).not.toContain('SWHI 统一认证');
 
     // Detail loading state uses Skeleton instead of single-line Spinner
     expect(appSource).toContain('<CreationDetailSkeleton />');
@@ -392,5 +415,71 @@ describe('Stage 4: decomposed ModelSettings logic and views', () => {
     );
     expect(formHtml).toContain('请先填写 API Key 后再测试连通并保存。');
     expect(formHtml).toContain('测试连通并保存');
+  });
+
+  it('renders CreationsList PageToolbar with uniform 36px (sm) SearchInput and SegmentedControls', () => {
+    const html = renderWithProvider(
+      <CreationsList
+        creations={[
+          {
+            id: 'c-1',
+            appId: 'app.calc',
+            title: '科学计算器',
+            state: 'active',
+            installedVersion: '1.0.0',
+            versionCount: 1,
+            latestVersion: {
+              id: 'v-1',
+              version: '1.0.0',
+              status: 'approved',
+              sourceSha256: null,
+              artifactSha256: null,
+              origin: null,
+              gates: null,
+              createdAt: '2026-12-12T10:00:00.000Z',
+              approvedAt: null,
+              installedAt: null,
+              rollbackEligible: false,
+            },
+            activeJob: null,
+            catalogRevision: 1,
+            createdAt: '2026-12-12T10:00:00.000Z',
+            updatedAt: '2026-12-12T10:00:00.000Z',
+          },
+        ]}
+        loading={false}
+        error={null}
+        onSelect={vi.fn()}
+        onRefresh={vi.fn()}
+        filter="all"
+        onFilterChange={vi.fn()}
+      />
+    );
+    expect(html).toContain('data-slot="page-toolbar"');
+    expect(html).toContain('data-variant="standalone"');
+    expect(html).toContain('data-control-size="sm"');
+    expect(html).toContain('data-search-input=""');
+    expect(html).not.toContain('data-slot="glass-search-field"');
+    expect(html).toContain('aria-label="筛选我的应用"');
+    expect(html).toContain('aria-label="切换应用视图"');
+    expect(html).toContain('data-slot="stage-transition"');
+    expect(html).toContain('app-lift');
+
+    const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    const listSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/creations/CreationsList.tsx'),
+      'utf8'
+    );
+    const timelineSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/conversation/JobTimeline.tsx'),
+      'utf8'
+    );
+    expect(appSource).toContain('<AppShellCollapsibleSection');
+    expect(appSource).toContain('<StageTransition');
+    expect(listSource).toContain('AnimatePresence mode="popLayout"');
+    expect(listSource).toContain('motionTransitions.reflow');
+    expect(listSource).toContain('useEffectiveReduceMotion');
+    expect(timelineSource).toContain('useEffectiveReduceMotion');
+    expect(timelineSource).toContain('<Progress');
   });
 });

@@ -1,10 +1,3 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import {
-  TableViewport,
-  WorkspaceSearch,
-  WorkspaceSplit,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -17,32 +10,56 @@ import {
   Layers3,
   Users,
 } from '@swhi/system-ui/icons'
-import { DetailPlaceholder, Empty, MetricCard, Notice, PageHeader, PageLayout, Panel, SectionHeading, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { SelectionList, SelectionListEmpty, SelectionRow } from '@swhi/system-ui/patterns/selection-list'
-import { useDispatch } from '@/stores/dispatch'
-import { usePlanning } from '@/stores/planning'
-import { useProduction } from '@/stores/production'
-import type { WorkloadPersonEvidence, WorkloadReview } from '@/types/domain'
-import type { WorkloadReviewDetail } from '@/services/dispatch'
-import { dateText } from '@/app/utils'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Progress } from '@swhi/system-ui/ui/progress'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
 import {
+  AppPage,
+  Avatar,
+  AvatarFallback,
+  Button,
+  Checkbox,
+  DatePicker,
+  Input,
+  PageHeader,
+  PageToolbar,
+  Panel,
+  Progress,
+  ScrollArea,
+  SearchInput,
+  SelectControl,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
+  Textarea,
+  ToneBadge,
+  ToolbarFilterPopover,
+  ToolbarGroup,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  DetailPlaceholder,
+  Empty,
+  FormField,
+  MetricCard,
+  Notice,
+  SectionHeading,
+  Select,
+  SelectionList,
+  SelectionListEmpty,
+  SelectionRow,
+  Status,
+  TableViewport,
+  WorkspaceSplit,
+} from '@swhi/system-ui/patterns'
+import { useDispatch } from '@/stores/dispatch'
+import { usePlanning } from '@/stores/planning'
+import { useProduction } from '@/stores/production'
+import type { WorkloadPersonEvidence, WorkloadReview } from '@/types/domain'
+import type { WorkloadReviewDetail } from '@/services/dispatch'
+import { dateText } from '@/app/utils'
 
 const isoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
 const EMPTY_REVIEWS: WorkloadReview[] = []
@@ -183,14 +200,24 @@ export function Workload() {
       )
     : []
 
+  const extraFilterCount = [personFilter !== 'all', dateFrom, dateTo].filter(Boolean).length
+  const totalFilterCount = [statusFilter !== 'active', personFilter !== 'all', dateFrom, dateTo].filter(Boolean).length
+  const resetFilters = () => setParams((current) => {
+    const next = new URLSearchParams(current)
+    next.set('status', 'active')
+    next.delete('person')
+    next.delete('from')
+    next.delete('to')
+    return next
+  }, { replace: true })
+
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <PageHeader
         title="跨项目负荷核对"
         description="系统只提示已知任务日期重叠；最终负荷结论由核对人按来源和协调情况确认，不推算负荷率。"
-      >
-        <ToneBadge tone="brand">{productionManager ? '生产管理核对人' : '只读演示身份'}</ToneBadge>
-      </PageHeader>
+        actions={<ToneBadge tone="brand">{productionManager ? '生产管理核对人' : '只读演示身份'}</ToneBadge>}
+      />
 
       <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <MetricCard compact
@@ -216,32 +243,47 @@ export function Workload() {
         />
       </div>
 
-
-        <WorkspaceToolbar
-          standalone
-          search={
-            <WorkspaceSearch
-              id="workload-search"
-              label="搜索安排"
-              placeholder="项目、工作包或人员"
-              value={search}
-              onChange={setSearch}
-            />
-          }
-          primaryFilters={
-            <Select
-              label="核对状态"
-              size="compact"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={statusOptions}
-            />
-          }
-          filters={
-            <>
+      <PageToolbar
+        variant="standalone"
+        collapseBelow={720}
+        aria-label="安排批次筛选"
+        search={
+          <SearchInput
+            id="workload-search"
+            aria-label="搜索安排"
+            placeholder="项目、工作包或人员"
+            value={search}
+            onValueChange={setSearch}
+          />
+        }
+        filters={({ isCompact }) => (
+          <ToolbarGroup>
+            {!isCompact ? (
+              <SelectControl
+                label="核对状态"
+                width="narrow"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={statusOptions}
+              />
+            ) : null}
+            <ToolbarFilterPopover
+              label={isCompact ? '筛选' : '更多筛选'}
+              title="筛选安排批次"
+              activeCount={isCompact ? totalFilterCount : extraFilterCount}
+              onReset={resetFilters}
+              resetLabel="重置筛选"
+            >
+              {isCompact ? (
+                <Select
+                  label="核对状态"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={statusOptions}
+                />
+              ) : null}
               <Select
                 label="拟派人员"
-                size="wide"
                 value={personFilter}
                 onChange={setPersonFilter}
                 options={[
@@ -249,38 +291,28 @@ export function Workload() {
                   ...people.map((person) => ({ value: person.id, label: person.name })),
                 ]}
               />
-              <FormField label="开始" htmlFor="workload-date-from" className="w-auto">
-                <DatePicker
-                  id="workload-date-from"
-                  aria-label="拟派日期开始"
-                  value={dateFrom}
-                  onChange={setDateFrom}
-                  className="h-10 w-[152px] text-control"
-                />
-              </FormField>
-              <FormField label="结束" htmlFor="workload-date-to" className="w-auto">
-                <DatePicker
-                  id="workload-date-to"
-                  aria-label="拟派日期结束"
-                  value={dateTo}
-                  onChange={setDateTo}
-                  className="h-10 w-[152px] text-control"
-                />
-              </FormField>
-            </>
-          }
-          filterCount={
-            [statusFilter !== 'active', personFilter !== 'all', dateFrom, dateTo].filter(Boolean).length
-          }
-          onResetFilters={() => setParams((current) => {
-            const next = new URLSearchParams(current)
-            next.set('status', 'active')
-            next.delete('person')
-            next.delete('from')
-            next.delete('to')
-            return next
-          }, { replace: true })}
-        />
+              <div className="grid grid-cols-2 gap-2">
+                <FormField label="开始" htmlFor="workload-date-from">
+                  <DatePicker
+                    id="workload-date-from"
+                    aria-label="拟派日期开始"
+                    value={dateFrom}
+                    onChange={setDateFrom}
+                  />
+                </FormField>
+                <FormField label="结束" htmlFor="workload-date-to">
+                  <DatePicker
+                    id="workload-date-to"
+                    aria-label="拟派日期结束"
+                    value={dateTo}
+                    onChange={setDateTo}
+                  />
+                </FormField>
+              </div>
+            </ToolbarFilterPopover>
+          </ToolbarGroup>
+        )}
+      />
 
 
       <WorkspaceSplit>
@@ -472,7 +504,6 @@ export function Workload() {
                                       })
                                     }
                                     placeholder="人工核对后填写"
-                                    className="h-10 text-control"
                                   />
                                 </FormField>
                                 <FormField label="数据日期" htmlFor={`workload-asof-${person.personId}`} required>
@@ -482,7 +513,6 @@ export function Workload() {
                                     onChange={(nextDate) =>
                                       updateEvidence(person.personId, { asOfDate: nextDate })
                                     }
-                                    className="h-10 text-control"
                                   />
                                 </FormField>
                                 <FormField label="可用时间来源" htmlFor={`workload-source-${person.personId}`} required className="sm:col-span-2">
@@ -492,7 +522,6 @@ export function Workload() {
                                     value={personEvidence.source}
                                     onChange={(event) => updateEvidence(person.personId, { source: event.target.value })}
                                     placeholder="例如：生产管理部核实的驻场计划"
-                                    className="h-10 text-control"
                                   />
                                 </FormField>
                               </div>
@@ -681,6 +710,6 @@ export function Workload() {
 
         </Panel>
       </WorkspaceSplit>
-    </PageLayout>
+    </AppPage>
   )
 }

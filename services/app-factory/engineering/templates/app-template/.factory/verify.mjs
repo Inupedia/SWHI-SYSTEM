@@ -237,7 +237,100 @@ function validateStatic(designOnly = false, staticOnly = false) {
   const used = new Set();
   let themeBound = false;
   const CSS_COLOR_RE = /(?:#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?)\s*\()/i;
+  const CONTROLLED_UI_TAGS = new Set([
+    'Button', 'IconButton', 'Input', 'InputGroup', 'SearchInput',
+    'SelectTrigger', 'SelectControl', 'SegmentedControl', 'TabsList', 'DatePicker', 'SplitButton',
+  ]);
+  const MANUAL_CONTROL_HEIGHT_RE = /(?<![a-zA-Z0-9-])(?:h-(?:6|7|8|9|10|11|12|\[\d+px\])|size-(?:7|8|9|10))\b/;
+  const CANVAS_WRAPPER_BG_RE = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|background|surface|muted)\b/;
+  const MAIN_CANVAS_BG_RE = /(?<![a-zA-Z0-9-])bg-(?:card|white|canvas|surface|muted)\b/;
+  const FIXED_OVERLAY_RE = /(?:\bfixed\b[^"'`]*\binset-0\b|\binset-0\b[^"'`]*\bfixed\b)/;
   const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const stripNestedJsxProps = (attrs) => {
+    let out = '';
+    let i = 0;
+    while (i < attrs.length) {
+      if (attrs[i] === '{') {
+        let depth = 1;
+        let j = i + 1;
+        let q = null;
+        while (j < attrs.length && depth > 0) {
+          const c = attrs[j];
+          if (q) {
+            if (c === '\\') { j += 2; continue; }
+            if (c === q) q = null;
+            j += 1;
+            continue;
+          }
+          if (c === "'" || c === '"' || c === '`') { q = c; j += 1; continue; }
+          if (c === '{') depth += 1;
+          else if (c === '}') depth -= 1;
+          j += 1;
+        }
+        const expr = attrs.slice(i, j);
+        out += /<[A-Za-z]/.test(expr) ? '{}' : expr;
+        i = j;
+        continue;
+      }
+      out += attrs[i];
+      i += 1;
+    }
+    return out;
+  };
+  const findJsxOpeningTags = (code) => {
+    const tags = [];
+    const len = code.length;
+    let i = 0;
+    while (i < len) {
+      const ch = code[i];
+      if (ch === "'" || ch === '"' || ch === '`') {
+        const quote = ch;
+        i += 1;
+        while (i < len) {
+          if (code[i] === '\\') { i += 2; continue; }
+          if (code[i] === quote) { i += 1; break; }
+          i += 1;
+        }
+        continue;
+      }
+      if (ch === '<') {
+        const prev = i > 0 ? code[i - 1] : '';
+        const isGeneric = /[A-Za-z0-9_$)\]]/.test(prev);
+        const match = !isGeneric ? code.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)(?=[\s/>])/) : null;
+        if (match) {
+          const name = match[1];
+          const attrsStart = i + 1 + name.length;
+          let j = attrsStart;
+          let braceDepth = 0;
+          let inQuote = null;
+          let closed = false;
+          while (j < len) {
+            const c = code[j];
+            if (inQuote) {
+              if (c === '\\') { j += 2; continue; }
+              if (c === inQuote) inQuote = null;
+              j += 1;
+              continue;
+            }
+            if (c === "'" || c === '"' || c === '`') { inQuote = c; j += 1; continue; }
+            if (c === '{') { braceDepth += 1; j += 1; continue; }
+            if (c === '}') { if (braceDepth > 0) braceDepth -= 1; j += 1; continue; }
+            if (braceDepth === 0 && c === '>') {
+              const rawAttrs = code.slice(attrsStart, j).replace(/\/$/, '');
+              tags.push({ name, attrs: stripNestedJsxProps(rawAttrs) });
+              i = attrsStart;
+              closed = true;
+              break;
+            }
+            j += 1;
+          }
+          if (closed) continue;
+        }
+      }
+      i += 1;
+    }
+    return tags;
+  };
   const hasJsxHardcodedColor = (code) => {
     const clean = stripComments(code);
     for (const match of clean.matchAll(/\b(?:className|style)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\{([\s\S]*?)\}\}|\{`([^`]*)`\})/g)) {
@@ -250,17 +343,22 @@ function validateStatic(designOnly = false, staticOnly = false) {
     const content = read(file);
     const isSource = sourceFiles.includes(file);
     const isJsx = /\.(?:tsx|jsx)$/.test(file);
+    const cleaned = stripComments(content);
     if (FORBIDDEN_IMPORT.test(content)) error(`${file} imports an unapproved UI library`);
     if (isSource && /['"]@swhi\/system-ui\/(?!theme\.css['"])[^'"\s]+['"]/.test(content)) {
       error(`${file} imports a private system-ui subpath`);
     }
     if (isSource) {
       for (const [pattern, label] of FORBIDDEN_CODE) if (pattern.test(content)) error(`${file} uses forbidden ${label}`);
+      if (/\b(?:SearchField|GlassSearchField)\b/.test(cleaned)) {
+        error(`${file} uses forbidden SearchField/GlassSearchField; use SearchInput from @swhi/system-ui`);
+      }
       if (isJsx) {
-        const native = stripComments(content).match(/<(button|input|select|textarea|dialog|progress|table)\b/);
+        const native = cleaned.match(/<(button|input|select|textarea|dialog|progress|table)\b/);
         if (native) error(`${file} hand-writes native <${native[1]}>; use @swhi/system-ui`);
       }
       if (/useWorkspaceSession|bindWorkspaceTheme|bindStandaloneTheme/.test(content)) themeBound = true;
+      const localToPublic = new Map();
       for (const declaration of content.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@swhi\/system-ui['"]/g)) {
         for (const raw of declaration[1].split(',')) {
           const specifier = raw.trim();
@@ -268,13 +366,46 @@ function validateStatic(designOnly = false, staticOnly = false) {
           const match = specifier.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
           if (!match) continue;
           const local = match[2] || match[1];
+          localToPublic.set(local, match[1]);
           if (!exports.has(match[1])) error(`${file} imports ${match[1]}, which is not exported by the system-ui barrel`);
           else if (new RegExp(`<\\s*${local}\\b|createElement\\(\\s*${local}\\b`).test(content)) used.add(match[1]);
+        }
+      }
+      if (isJsx) {
+        let reportedRawDetails = false;
+        let reportedFixedOverlay = false;
+        for (const tag of findJsxOpeningTags(cleaned)) {
+          const canonical = localToPublic.get(tag.name) || tag.name;
+          if (tag.name === 'details' && !reportedRawDetails) {
+            reportedRawDetails = true;
+            error(`${file} hand-writes raw <details>; use AnimatedDisclosure or Collapsible from @swhi/system-ui`);
+          }
+          if (FIXED_OVERLAY_RE.test(tag.attrs) && !reportedFixedOverlay) {
+            reportedFixedOverlay = true;
+            error(`${file} hand-writes a fixed inset-0 overlay; use Dialog, PreviewModal, DropOverlay, SideInspectorPanel, or FloatingActionBar from @swhi/system-ui`);
+          }
+          if (CONTROLLED_UI_TAGS.has(canonical) && MANUAL_CONTROL_HEIGHT_RE.test(tag.attrs)) {
+            error(`${file} overrides <${canonical}> height with manual h-6..12/h-[Npx]/size-7..10; use ControlSizeContext or size prop`);
+          }
+          if ((canonical === 'AppPage' || canonical === 'WorkspaceTransition') && CANVAS_WRAPPER_BG_RE.test(tag.attrs)) {
+            error(`${file} adds page-level canvas bg-* override on <${canonical}>; let AppPage/theme.css own the canvas surface`);
+          }
+          if (tag.name === 'main' && MAIN_CANVAS_BG_RE.test(tag.attrs)) {
+            error(`${file} adds page-level canvas bg-* override on <main>; let AppPage/theme.css own the canvas surface`);
+          }
         }
       }
     }
     if (styleFiles.includes(file) && CSS_COLOR_RE.test(content)) {
       error(`${file} contains a hardcoded colour; use semantic tokens`);
+    }
+    if (styleFiles.includes(file)) {
+      const bodyBlocks = cleaned.match(/(?:^|[},])\s*[^{}]*\bbody\b[^{]*\{[^}]*\}/gm) || [];
+      for (const block of bodyBlocks) {
+        if (/\bbackground(?:-color)?\s*:/i.test(block)) {
+          error(`${file} overrides body background; inherit unified canvas surface from @swhi/system-ui/theme.css`);
+        }
+      }
     }
     if (isJsx && hasJsxHardcodedColor(content)) {
       error(`${file} contains a hardcoded colour in UI JSX className/style; use semantic tokens (put Canvas 2D palettes in pure .ts render modules)`);
@@ -293,10 +424,10 @@ function validateStatic(designOnly = false, staticOnly = false) {
   if (/TabsTrigger/.test(appSources) && !/TabsContent/.test(appSources)) {
     error('TabsTrigger is used without TabsContent panels; use SegmentedControl or add TabsContent');
   }
-  if (!/\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b/.test(appSources)) {
+  if (!/(?:\btext-(?:display|page-title|detail-title|section-title|body|control|supporting|caption|metric)\b|<PageHeader\b)/.test(appSources)) {
     error('app does not use DESIGN.md semantic typography scale classes');
   }
-  if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card))/i.test(`${appSources}\n${css}`)) {
+  if (!/(?:bg-(?:background|card|surface)|text-(?:foreground|muted-foreground)|var\(--(?:swhi-|background|foreground|primary|card)|<(?:AppPage|PageHeader|PageToolbar|ContentSurface)\b)/i.test(`${appSources}\n${css}`)) {
     error('app does not reference DESIGN.md/system-ui semantic surface or colour tokens');
   }
   const mainEntry = read('src/main.tsx');

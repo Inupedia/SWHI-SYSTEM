@@ -1,32 +1,58 @@
 import { AnimatePresence } from '@swhi/system-ui/motion'
-import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { onTableViewportKeyDown, WorkspaceSearch, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
-import { Item, ItemActions, ItemContent, ItemMedia, ItemSeparator, ItemTitle } from '@swhi/system-ui/ui/item'
+import {
+  AppPage,
+  Button,
+  ContentSurface,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+  PageToolbar,
+  Panel,
+  ScrollArea,
+  ScrollableTabsContent,
+  SearchInput,
+  SegmentedControl,
+  SelectControl,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  ToneBadge,
+  ToolbarFilterPopover,
+  ToolbarGroup,
+  cn,
+} from '@swhi/system-ui'
+import {
+  Empty,
+  RecordMotionItem,
+  Select,
+  Status,
+  onTableViewportKeyDown,
+} from '@swhi/system-ui/patterns'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useEffect, useState, type ReactNode } from 'react'
 import { matchesWorkspaceSearch } from '@swhi/system-ui/lib/workspace-search'
 import { useScrollRestoration } from '@swhi/system-ui/lib/use-scroll-restoration'
 import {
   CalendarClock,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
   FolderKanban,
   ListChecks,
 } from '@swhi/system-ui/icons'
+import { WorkbenchCalendarPanel } from './workbench/WorkbenchCalendarPanel'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
 import { useSystemHostStatus } from '@/integration/host-status'
-import { Empty, PageLayout, Panel, SegmentedControl, Select, Status, ToneBadge } from '@swhi/system-ui/patterns/patterns'
 import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary, today } from '@/app/utils'
 import { currentPublishedPlan, planMilestones } from '@/app/planning-utils'
 import { listHandledWorkbenchRecords } from '@/app/workbench-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
 import type { Task } from '@/types/domain'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { Button } from '@swhi/system-ui/ui/button'
-import { ScrollableTabsContent, Tabs, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
 import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
 import { BentoGrid } from '@swhi/system-ui/magicui/bento-grid'
 
@@ -76,8 +102,9 @@ function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClas
     <div className="w-full md:col-span-1 xl:col-span-2">
       <button
         type="button"
+        data-ui-surface="custom-trigger"
         className={cn(
-          'group flex h-full min-h-0 w-full flex-col justify-between gap-2.5 rounded-2xl border border-border/85 bg-card px-4 py-3.5 text-left app-press hover:border-input hover:bg-surface-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'group flex h-full min-h-0 w-full flex-col justify-between gap-2.5 rounded-2xl border border-border/85 bg-card px-4 py-3.5 text-left app-press hover:bg-surface-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           'max-md:gap-1 max-md:p-3',
           active && metricTone[tone].active,
         )}
@@ -123,7 +150,12 @@ export function Workbench() {
   const projectId = params.get('project') ?? ''
   const role = params.get('role') ?? ''
   const period = params.get('period') ?? ''
-  const view = params.get('view') === 'handled' ? 'handled' : 'pending'
+  const view: 'pending' | 'handled' | 'calendar' =
+    params.get('view') === 'handled'
+      ? 'handled'
+      : params.get('view') === 'calendar'
+        ? 'calendar'
+        : 'pending'
 
   function update(key: string, value: string) {
     setParams(
@@ -144,7 +176,7 @@ export function Workbench() {
     setParams(
       (old) => {
         const next = new URLSearchParams(old)
-        if (value === 'handled') next.set('view', value)
+        if (value === 'handled' || value === 'calendar') next.set('view', value)
         else next.delete('view')
         if (nextPeriod !== undefined) {
           if (nextPeriod) next.set('period', nextPeriod)
@@ -208,8 +240,7 @@ export function Workbench() {
   const itemIsOverdue = (item: WorkbenchRow) =>
     item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
   const itemOverdueText = (item: WorkbenchRow) => (item.task ? overdueText(item.task) : '已超过要求日期')
-  const overdueItems = pendingItems.filter(itemIsOverdue).sort((a, b) => a.deadline.localeCompare(b.deadline))
-  const overdueCount = overdueItems.length
+  const overdueCount = pendingItems.filter(itemIsOverdue).length
   const currentDay = today()
   const dayStart = new Date(`${currentDay}T00:00:00+08:00`).getTime()
   const sevenDayEnd = dayStart + 7 * 86400000
@@ -222,8 +253,6 @@ export function Workbench() {
     return Number.isFinite(deadline) && deadline >= dayStart && deadline < sevenDayEnd
   }
   const dueThisWeekCount = pendingItems.filter((item) => itemDueThisWeek(item) && !itemIsOverdue(item)).length
-  const focusItem = overdueItems[0] ?? [...pendingItems].sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'))[0]
-  const focusOverdue = focusItem ? itemIsOverdue(focusItem) : false
 
   const filtered = all
     .filter(
@@ -291,14 +320,52 @@ export function Workbench() {
     ))
     .slice(0, 30)
 
+  const secondaryFilterCount = view === 'calendar' ? 0 : [role, view === 'pending' && period].filter(Boolean).length
+  const activeFilterCount = view === 'calendar' ? 0 : [projectId, role, view === 'pending' && period].filter(Boolean).length
+  const projectFilterOptions = [
+    { value: '', label: '全部项目' },
+    ...data.projects
+      .filter((project) => all.some((item) => item.projectId === project.id))
+      .map((project) => ({ value: project.id, label: project.name })),
+  ]
+  const roleFilterOptions = [
+    { value: '', label: '全部岗位' },
+    ...[...new Set(all.map((item) => item.role))].sort().map((itemRole) => ({
+      value: itemRole,
+      label: itemRole,
+    })),
+  ]
+  const resetQueueFilters = () =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+        for (const key of ['project', 'role', 'period']) next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
+  const viewSwitcher = (
+    <SegmentedControl
+      ariaLabel="事项视图"
+      value={view}
+      onValueChange={(value) => setView(value)}
+      options={[
+        { value: 'pending', label: `待办 ${pendingItems.length}`, icon: <ListChecks size={14} aria-hidden="true" /> },
+        { value: 'handled', label: `已办 ${handledItems.length}`, icon: <CheckCircle2 size={14} aria-hidden="true" /> },
+        { value: 'calendar', label: '日历', icon: <CalendarDays size={14} aria-hidden="true" /> },
+      ]}
+    />
+  )
+
   return (
-    <PageLayout stackBelow="xl">
+    <ScrollArea className="h-full" contentClassName="min-h-full xl:h-full">
+    <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
       <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
       <section
-        className="relative flex flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
+        className="relative flex flex-col justify-center gap-3 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
         aria-labelledby="workbench-greeting"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 id="workbench-greeting" className="text-page-title font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none">
               {greeting}，{greetingName}
@@ -329,20 +396,6 @@ export function Workbench() {
             </Button>
           ) : null}
         </div>
-        {focusItem ? (
-          <Link
-            to={focusItem.route}
-            state={{ from: location.pathname + location.search }}
-            className="group/focus flex min-w-0 items-center gap-2 rounded-xl bg-surface-secondary px-3 py-2 text-supporting text-muted-foreground transition-colors hover:bg-accent/55 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-          >
-            <span className="shrink-0 font-medium">{focusOverdue ? '最紧急' : '下一项'}</span>
-            <strong className="min-w-0 truncate font-medium text-foreground">{focusItem.title}</strong>
-            {focusOverdue ? <span className="shrink-0 font-medium text-danger">逾期</span> : null}
-            <ChevronRight size={14} className="ml-auto shrink-0 transition-transform group-hover/focus:translate-x-0.5" aria-hidden="true" />
-          </Link>
-        ) : (
-          <p className="text-supporting text-muted-foreground">今天没有待办；可以从全部项目进入新的工作。</p>
-        )}
       </section>
 
       <div className="grid grid-cols-3 gap-2 md:contents">
@@ -378,88 +431,84 @@ export function Workbench() {
         />
       </div>
 
-      <Panel id="workbench-queue" tabIndex={-1} aria-label={view === 'handled' ? '已办记录' : '待办队列'} className="col-span-1 row-span-4 flex h-[32rem] min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl md:col-span-3 xl:h-auto xl:col-span-8">
-          <WorkspaceToolbar
-            views={
-              <SegmentedControl
-                label="事项状态"
-                value={view as 'pending' | 'handled'}
-                onChange={(value) => setView(value)}
-                options={[
-                  ['pending', `待办 ${pendingItems.length}`, ListChecks],
-                  ['handled', `已办 ${handledItems.length}`, CheckCircle2],
-                ]}
-                layoutId="workbench-view-indicator"
-              />
-            }
+      <ContentSurface variant="card" id="workbench-queue" tabIndex={-1} aria-label={view === 'calendar' ? '工作日历与会议' : view === 'handled' ? '已办记录' : '待办队列'} className="col-span-1 row-span-4 h-[32rem] md:col-span-3 xl:h-auto xl:col-span-8">
+          {view === 'calendar' ? (
+            <WorkbenchCalendarPanel
+              pendingItems={pendingItems}
+              handledItems={handledItems}
+              projects={data.projects}
+              stages={data.stages}
+              people={data.people}
+              actorId={actorId}
+              projectIdFilter={projectId}
+              onProjectFilterChange={setProject}
+              viewSwitcher={viewSwitcher}
+            />
+          ) : (
+          <>
+          <PageToolbar
+            variant="attached"
+            collapseBelow={800}
+            aria-label="待办事项筛选与视图"
             search={
-              <WorkspaceSearch
+              <SearchInput
                 id="workbench-search"
-                label="搜索事项"
-                placeholder="事项、项目或阶段"
+                aria-label="搜索事项"
+                shortcut="/"
+                placeholder="搜索事项、项目"
                 value={search}
                 onChange={(value) => update('q', value)}
               />
             }
-            primaryFilters={
-              <Select
-                label="项目"
-                size="wide"
-                value={projectId}
-                onChange={setProject}
-                options={[
-                  { value: '', label: '全部项目' },
-                  ...data.projects
-                    .filter((project) => all.some((item) => item.projectId === project.id))
-                    .map((project) => ({ value: project.id, label: project.name })),
-                ]}
-                className="max-w-full"
-              />
-            }
-            filters={
-              <>
-                <Select
-                  label="岗位"
-                  size="compact"
-                  value={role}
-                  onChange={setRole}
-                  options={[
-                    { value: '', label: '全部岗位' },
-                    ...[...new Set(all.map((item) => item.role))].sort().map((itemRole) => ({
-                      value: itemRole,
-                      label: itemRole,
-                    })),
-                  ]}
-                />
-                {view === 'pending' ? (
-                  <Select
-                    label="期限"
-                    size="compact"
-                    value={period}
-                    onChange={setPeriod}
-                    options={[
-                      { value: '', label: '全部期限' },
-                      { value: 'overdue', label: '已逾期' },
-                      { value: 'today', label: '今天到期' },
-                      { value: 'week', label: '未来 7 天' },
-                    ]}
+            filters={({ isCompact }) => (
+              <ToolbarGroup>
+                {!isCompact ? (
+                  <SelectControl
+                    label="项目"
+                    width="compact"
+                    value={projectId}
+                    onChange={setProject}
+                    options={projectFilterOptions}
                   />
                 ) : null}
-              </>
-            }
-            filterCount={[projectId, role, view === 'pending' && period].filter(Boolean).length}
-            onResetFilters={() =>
-              setParams(
-                (previous) => {
-                  const next = new URLSearchParams(previous)
-                  for (const key of ['project', 'role', 'period']) next.delete(key)
-                  return next
-                },
-                { replace: true },
-              )
-            }
+                <ToolbarFilterPopover
+                  label="筛选"
+                  title="筛选事项"
+                  activeCount={isCompact ? activeFilterCount : secondaryFilterCount}
+                  onReset={resetQueueFilters}
+                >
+                  {isCompact ? (
+                    <Select
+                      label="项目"
+                      value={projectId}
+                      onChange={setProject}
+                      options={projectFilterOptions}
+                    />
+                  ) : null}
+                  <Select
+                    label="岗位"
+                    value={role}
+                    onChange={setRole}
+                    options={roleFilterOptions}
+                  />
+                  {view === 'pending' ? (
+                    <Select
+                      label="期限"
+                      value={period}
+                      onChange={setPeriod}
+                      options={[
+                        { value: '', label: '全部期限' },
+                        { value: 'overdue', label: '已逾期' },
+                        { value: 'today', label: '今天到期' },
+                        { value: 'week', label: '未来 7 天' },
+                      ]}
+                    />
+                  ) : null}
+                </ToolbarFilterPopover>
+              </ToolbarGroup>
+            )}
+            end={viewSwitcher}
           />
-
           {filtered.length > 0 ? (
             <ScrollArea className="min-h-0 flex-1" contentClassName="p-0" viewportProps={{ id: 'workbench-queue-viewport', role: 'region', tabIndex: 0, onKeyDown: onTableViewportKeyDown, 'aria-label': view === 'handled' ? '已办事项列表' : '按期限排列的待办事项' }}>
               {Array.from(queueGroups, ([label, rows]) => (
@@ -574,7 +623,9 @@ export function Workbench() {
                 </div>
               )
             })() : null}
-        </Panel>
+          </>
+          )}
+        </ContentSurface>
 
         <aside className="col-span-1 row-span-4 flex h-[32rem] min-h-0 min-w-0 flex-col gap-3 md:col-span-3 xl:h-auto xl:col-span-4" aria-label="项目动态">
           <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
@@ -583,12 +634,12 @@ export function Workbench() {
               onValueChange={(value) => setSidebarView(value as 'milestones' | 'recent')}
               className="flex min-h-0 flex-1 flex-col gap-0"
             >
-              <div className="shrink-0 border-b border-border/80 px-4 py-3">
-                <TabsList className="grid h-10 w-full grid-cols-2 rounded-xl border border-border/90 bg-muted/75 p-1">
-                  <TabsTrigger value="milestones" className="h-8 rounded-lg text-control">
+              <div className="shrink-0 border-b border-border/80 px-4 py-2.5">
+                <TabsList size="sm" className="grid w-full grid-cols-2">
+                  <TabsTrigger value="milestones">
                     计划节点
                   </TabsTrigger>
-                  <TabsTrigger value="recent" className="h-8 rounded-lg text-control">
+                  <TabsTrigger value="recent">
                     最近访问
                   </TabsTrigger>
                 </TabsList>
@@ -674,6 +725,7 @@ export function Workbench() {
           </Panel>
         </aside>
       </BentoGrid>
-    </PageLayout>
+    </AppPage>
+    </ScrollArea>
   )
 }

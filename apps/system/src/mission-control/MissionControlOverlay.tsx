@@ -277,7 +277,7 @@ export const MissionControlOverlay: React.FC = () => {
                   key={item.id}
                   data-mission-card="true"
                   data-testid={`mission-control-card-${item.appId}`}
-                  className="group relative flex shrink-0 items-center gap-2.5 rounded-xl border border-white/15 bg-white/10 pr-2 transition-colors hover:border-white/35 hover:bg-white/16"
+                  className="group relative flex shrink-0 items-center gap-2.5 rounded-xl border border-white/15 bg-white/10 pr-2 transition-colors hover:bg-white/18"
                 >
                   <button
                     type="button"

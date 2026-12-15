@@ -47,6 +47,8 @@ export const WindowInstanceSchema = z.object({
   runtimeState: AppRuntimeStateSchema.default('active'),
   dirty: z.boolean().default(false),
   route: SafeRelativeRouteSchema.default('/'),
+  /** Monotonic per-window mount version incremented on retry/resume from unloaded for single-GET remounts. */
+  mountVersion: z.number().int().min(0).optional(),
   errorMessage: z.string().optional(),
 });
 export type WindowInstance = z.infer<typeof WindowInstanceSchema>;

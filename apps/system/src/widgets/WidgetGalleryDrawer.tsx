@@ -1,5 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue } from '@swhi/system-ui/motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+} from '@swhi/system-ui/motion';
+import * as m from '@swhi/system-ui/motion/m';
 import type { WidgetDefinition } from '@swhi/system-contracts';
 import {
   Button,
@@ -11,35 +17,51 @@ import {
   DrawerHeader,
   DrawerTitle,
   Input,
+  REDUCED_OPACITY_TRANSITION,
+  SPRING_REFLOW,
   ScrollArea,
+  motionTransitions,
+  pickTransition,
+  useEffectiveReduceMotion,
 } from '@swhi/system-ui';
 import { GripVertical, LayoutGrid, Plus, Search, X } from '@swhi/system-ui/icons';
 import { useSystemSelector } from '../bindings/useSystemCore';
-import { EASE_APPLE, SPRING_POPOVER, pickTransition } from '../motion/tokens';
 import { ShellErrorBoundary } from '../shell/ShellErrorBoundary';
 
 export interface DrawerWidgetDragState {
   def: WidgetDefinition;
   overDesktop: boolean;
+  clientX: number;
+  clientY: number;
+}
+
+export interface DrawerDropTargetInfo {
+  rect: DOMRect | null;
+  insertIndex: number | null;
 }
 
 export interface WidgetGalleryDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   availableWidgets: WidgetDefinition[];
-  reduceMotion: boolean;
+  reduceMotion?: boolean;
   renderPreview: (def: WidgetDefinition) => React.ReactNode;
-  onAddWidget: (widgetId: string) => void;
+  onAddWidget: (widgetId: string, insertIndex?: number) => void;
   onDragStateChange?: (state: DrawerWidgetDragState | null) => void;
+  getDropTarget?: () => DrawerDropTargetInfo;
 }
+
+type DrawerDragPhase = 'dragging' | 'dropping' | 'returning';
 
 interface ActiveDrawerDrag {
   def: WidgetDefinition;
   origRect: { left: number; top: number; width: number; height: number };
   overDesktop: boolean;
+  phase: DrawerDragPhase;
 }
 
 const DRAG_THRESHOLD_PX = 6;
+const FLIGHT_FALLBACK_MS = 360;
 
 function formatSourceLabel(
   source: string,
@@ -60,26 +82,73 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
   open,
   onOpenChange,
   availableWidgets,
-  reduceMotion,
+  reduceMotion: reduceMotionProp,
   renderPreview,
   onAddWidget,
   onDragStateChange,
+  getDropTarget,
 }) => {
   const catalog = useSystemSelector((s) => s.catalog);
+  const systemReduceMotion = useEffectiveReduceMotion();
+  const reduceMotion = systemReduceMotion || Boolean(reduceMotionProp);
+
   const [query, setQuery] = useState('');
   const [activeDrag, setActiveDrag] = useState<ActiveDrawerDrag | null>(null);
 
   const drawerContentRef = useRef<HTMLDivElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  const flightCancelRef = useRef<(() => void) | null>(null);
+  const activeDragRef = useRef<ActiveDrawerDrag | null>(null);
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
+
+  activeDragRef.current = activeDrag;
+
+  const stopFlight = useCallback(() => {
+    flightCancelRef.current?.();
+    flightCancelRef.current = null;
+  }, []);
 
   useEffect(() => {
     return () => {
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
+      flightCancelRef.current?.();
+      flightCancelRef.current = null;
     };
   }, []);
+
+  // Keyboard Escape and outside-backdrop dismissal while drawer stays open for continuous adding
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !activeDragRef.current) {
+        event.preventDefault();
+        onOpenChange(false);
+      }
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (activeDragRef.current) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (drawerContentRef.current?.contains(target)) return;
+      if (target.closest('[data-testid="widget-add-trigger"]')) return;
+      onOpenChange(false);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    const timer = window.setTimeout(() => {
+      document.addEventListener('pointerdown', onPointerDown);
+    }, 0);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [open, onOpenChange]);
 
   const filteredWidgets = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -93,6 +162,37 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
     );
   }, [availableWidgets, query]);
 
+  const runSpringFlight = (
+    targetX: number,
+    targetY: number,
+    onDone: () => void
+  ) => {
+    stopFlight();
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      flightCancelRef.current = null;
+      onDone();
+    };
+
+    const animX = animate(dragX, targetX, SPRING_REFLOW);
+    const animY = animate(dragY, targetY, SPRING_REFLOW);
+    const fallbackTimer = window.setTimeout(finish, FLIGHT_FALLBACK_MS);
+
+    flightCancelRef.current = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      animX.stop();
+      animY.stop();
+      flightCancelRef.current = null;
+    };
+
+    void Promise.all([animX, animY]).then(finish, finish);
+  };
+
   const handleCardPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     def: WidgetDefinition
@@ -101,9 +201,17 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, input, [role="button"]')) return;
 
+    stopFlight();
+
     const previewEl =
       e.currentTarget.querySelector<HTMLElement>('[data-widget-preview-box]') ?? e.currentTarget;
     const rect = previewEl.getBoundingClientRect();
+    const origRect = {
+      left: rect.left,
+      top: rect.top,
+      width: Math.min(rect.width || (def.defaultSize === 'sm' ? 168 : 344), def.defaultSize === 'sm' ? 168 : 344),
+      height: rect.height || 160,
+    };
     const startX = e.clientX;
     const startY = e.clientY;
     let dragStarted = false;
@@ -111,7 +219,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
 
     const getDrawerLeft = () => {
       const box = drawerContentRef.current?.getBoundingClientRect();
-      return box ? box.left : window.innerWidth - 400;
+      return box && box.width > 0 ? box.left : window.innerWidth - 400;
     };
 
     const onPointerMove = (moveEvent: PointerEvent) => {
@@ -127,15 +235,16 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
         lastOverDesktop = overDesktop;
         setActiveDrag({
           def,
-          origRect: {
-            left: rect.left,
-            top: rect.top,
-            width: Math.min(rect.width, def.defaultSize === 'sm' ? 168 : 344),
-            height: rect.height,
-          },
+          origRect,
           overDesktop,
+          phase: 'dragging',
         });
-        onDragStateChange?.({ def, overDesktop });
+        onDragStateChange?.({
+          def,
+          overDesktop,
+          clientX: moveEvent.clientX,
+          clientY: moveEvent.clientY,
+        });
         return;
       }
 
@@ -146,7 +255,19 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
       if (overDesktop !== lastOverDesktop) {
         lastOverDesktop = overDesktop;
         setActiveDrag((prev) => (prev ? { ...prev, overDesktop } : null));
-        onDragStateChange?.({ def, overDesktop });
+        onDragStateChange?.({
+          def,
+          overDesktop,
+          clientX: moveEvent.clientX,
+          clientY: moveEvent.clientY,
+        });
+      } else if (overDesktop) {
+        onDragStateChange?.({
+          def,
+          overDesktop: true,
+          clientX: moveEvent.clientX,
+          clientY: moveEvent.clientY,
+        });
       }
     };
 
@@ -159,16 +280,53 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
 
     const onPointerUp = (upEvent: PointerEvent) => {
       cleanup();
-      if (dragStarted) {
-        const droppedOnDesktop = upEvent.clientX < getDrawerLeft() - 12;
-        if (droppedOnDesktop) {
-          onAddWidget(def.id);
+      if (!dragStarted) return;
+
+      const droppedOnDesktop =
+        upEvent.type !== 'pointercancel' && upEvent.clientX < getDrawerLeft() - 12;
+
+      if (droppedOnDesktop) {
+        const dropTarget = getDropTarget?.();
+        const insertIndex = dropTarget?.insertIndex ?? undefined;
+        const targetRect = dropTarget?.rect ?? null;
+
+        if (!reduceMotion && targetRect && targetRect.width > 0 && targetRect.height > 0) {
+          const targetDx = targetRect.left - origRect.left;
+          const targetDy = targetRect.top - origRect.top;
+          setActiveDrag((prev) => (prev ? { ...prev, phase: 'dropping', overDesktop: true } : null));
+          runSpringFlight(targetDx, targetDy, () => {
+            onAddWidget(def.id, insertIndex);
+            dragX.set(0);
+            dragY.set(0);
+            setActiveDrag(null);
+            onDragStateChange?.(null);
+          });
+          return;
         }
+
+        onAddWidget(def.id, insertIndex);
+        dragX.set(0);
+        dragY.set(0);
+        setActiveDrag(null);
+        onDragStateChange?.(null);
+        return;
       }
+
+      // Canceled drag: clear desktop preview immediately and spring ghost back to origin drawer card
+      onDragStateChange?.(null);
+      if (!reduceMotion) {
+        setActiveDrag((prev) => (prev ? { ...prev, phase: 'returning', overDesktop: false } : null));
+        runSpringFlight(0, 0, () => {
+          dragX.set(0);
+          dragY.set(0);
+          setActiveDrag(null);
+        });
+        return;
+      }
+
       dragX.set(0);
       dragY.set(0);
       setActiveDrag(null);
-      onDragStateChange?.(null);
     };
 
     dragCleanupRef.current?.();
@@ -217,7 +375,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                   </span>
                 </div>
                 <DrawerDescription className="mt-1 text-supporting text-muted-foreground">
-                  将小组件拖拽到左侧桌面，或点击直接添加
+                  将小组件拖拽到左侧桌面指定位置，或连续点击直接添加
                 </DrawerDescription>
               </div>
               <DrawerClose asChild>
@@ -300,18 +458,23 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
                     <motion.div
                       key={def.id}
                       layout={!reduceMotion}
-                      initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.96 }}
+                      initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.97 }}
                       animate={{ opacity: isBeingDragged ? 0.35 : 1, y: 0, scale: 1 }}
                       exit={
                         reduceMotion
-                          ? undefined
-                          : { opacity: 0, scale: 0.92, x: -24, transition: { duration: 0.18, ease: EASE_APPLE } }
+                          ? { opacity: 0, transition: REDUCED_OPACITY_TRANSITION }
+                          : {
+                              opacity: 0,
+                              scale: 0.94,
+                              x: -20,
+                              transition: motionTransitions.dismiss,
+                            }
                       }
-                      transition={pickTransition(reduceMotion, SPRING_POPOVER)}
+                      transition={pickTransition(reduceMotion, SPRING_REFLOW)}
                       data-vaul-no-drag=""
                       data-testid={`widget-drawer-card-${def.id}`}
                       onPointerDown={(e) => handleCardPointerDown(e, def)}
-                      className="group rounded-2xl border border-border/80 bg-card/65 p-3.5 transition-colors hover:border-primary/40 hover:bg-card/90 cursor-grab active:cursor-grabbing"
+                      className="group cursor-grab rounded-2xl border border-border/80 bg-card/65 p-3.5 transition-colors hover:bg-card/90 active:cursor-grabbing"
                     >
                       {/* Metadata Header + Quick Add */}
                       <div className="mb-3 flex items-center justify-between gap-2">
@@ -375,6 +538,7 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
         <motion.div
           aria-hidden="true"
           data-testid="widget-drawer-drag-ghost"
+          data-drag-phase={activeDrag.phase}
           style={{
             position: 'fixed',
             left: activeDrag.origRect.left,
@@ -387,18 +551,32 @@ export const WidgetGalleryDrawer: React.FC<WidgetGalleryDrawerProps> = ({
             willChange: 'transform',
           }}
         >
-          <div
-            className={`swhi-widget-glass rounded-[22px] p-3.5 text-foreground transition-transform duration-150 ${
-              activeDrag.overDesktop ? 'scale-[1.04] ring-2 ring-primary' : 'scale-[0.98] opacity-90'
+          <m.div
+            initial={reduceMotion ? false : { scale: 1 }}
+            animate={{
+              scale:
+                reduceMotion || activeDrag.phase !== 'dragging'
+                  ? 1
+                  : activeDrag.overDesktop
+                    ? 1.035
+                    : 1.01,
+              opacity: activeDrag.phase === 'dragging' && !activeDrag.overDesktop ? 0.92 : 1,
+            }}
+            transition={pickTransition(reduceMotion, SPRING_REFLOW)}
+            className={`swhi-widget-glass rounded-[22px] p-3.5 text-foreground ${
+              activeDrag.phase === 'dragging' && activeDrag.overDesktop ? 'ring-2 ring-primary' : ''
             }`}
             style={{
-              boxShadow: '0 24px 56px -12px rgba(0, 0, 0, 0.42)',
+              boxShadow:
+                activeDrag.phase === 'dragging'
+                  ? '0 24px 56px -12px rgba(0, 0, 0, 0.42), 0 0 1px rgba(255, 255, 255, 0.25) inset'
+                  : '0 10px 24px -8px rgba(0, 0, 0, 0.22)',
             }}
           >
             <ShellErrorBoundary areaLabel={`拖拽小组件「${activeDrag.def.title}」`}>
               {renderPreview(activeDrag.def)}
             </ShellErrorBoundary>
-          </div>
+          </m.div>
         </motion.div>
       )}
     </>

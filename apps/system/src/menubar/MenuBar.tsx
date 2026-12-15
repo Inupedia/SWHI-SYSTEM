@@ -14,6 +14,7 @@ import {
   MenubarSeparator,
   MenubarShortcut,
   MenubarTrigger,
+  getWallpaperTopTone,
 } from '@swhi/system-ui';
 import {
   AlertCircle,
@@ -49,12 +50,16 @@ export const MenuBar: React.FC = () => {
   const online = useWorkspaceSnapshot((s) => s.online);
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
   const timezone = useWorkspaceSnapshot((s) => s.session?.timezone ?? 'Asia/Shanghai');
+  const menubarTone = getWallpaperTopTone(wallpaperId);
 
   const [menubarValue, setMenubarValue] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const barRef = useRef<HTMLElement>(null);
+  const menubarPointerOpenRef = useRef(false);
+  const userMenuPointerOpenRef = useRef(false);
 
   const setControlCenterRef = useCallback((el: HTMLButtonElement | null) => {
     registerShellAnchor(SHELL_ANCHOR_IDS.menubarControlCenter, el);
@@ -99,7 +104,7 @@ export const MenuBar: React.FC = () => {
   });
 
   const btnClass =
-    'inline-flex h-full min-w-7 items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none transition-colors hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'swhi-menubar-btn touch-target inline-flex h-full min-w-7 items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   const hideForLaunchpad = activeOverlay === 'launchpad';
 
@@ -107,16 +112,16 @@ export const MenuBar: React.FC = () => {
     <header
       ref={barRef}
       role="banner"
+      data-testid="system-menubar"
+      data-menubar-tone={menubarTone}
       inert={hideForLaunchpad || undefined}
-      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between px-2.5 text-caption leading-none select-none"
+      className="swhi-menubar-glass fixed left-0 right-0 top-0 z-[500] flex h-7 items-center justify-between overflow-hidden px-2.5 text-caption leading-none select-none"
       style={{
-        color: 'var(--swhi-menubar-fg)',
-        borderBottom: '1px solid var(--swhi-glass-outline)',
         transform: hideForLaunchpad ? 'translateY(-100%)' : undefined,
         opacity: hideForLaunchpad ? 0 : 1,
         transition: reduceMotion
           ? undefined
-          : 'transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 240ms ease',
+          : 'transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 240ms ease, background-color 200ms ease, color 180ms ease',
       }}
     >
       {/* Left: Animate UI Menubar (supports continuous horizontal hover-across switching) */}
@@ -132,11 +137,30 @@ export const MenuBar: React.FC = () => {
           }}
         >
           <MenubarMenu value="system">
-            <MenubarTrigger aria-label="InupediaOS 系统菜单" className="font-semibold">
+            <MenubarTrigger
+              aria-label="InupediaOS 系统菜单"
+              className="font-semibold"
+              onPointerDown={() => {
+                menubarPointerOpenRef.current = true;
+              }}
+              onKeyDown={() => {
+                menubarPointerOpenRef.current = false;
+              }}
+            >
               <BrandLogo className="size-3.5 shrink-0" />
               <span className="hidden leading-none sm:inline">InupediaOS</span>
             </MenubarTrigger>
-            <MenubarContent align="start" sideOffset={8} className="w-56 p-1.5">
+            <MenubarContent
+              align="start"
+              sideOffset={8}
+              className="w-56 p-1.5"
+              onCloseAutoFocus={(event) => {
+                if (menubarPointerOpenRef.current) {
+                  event.preventDefault();
+                  menubarPointerOpenRef.current = false;
+                }
+              }}
+            >
               <div className="flex items-center gap-2 px-2.5 py-1.5">
                 <BrandLogo className="size-4" />
                 <div className="min-w-0">
@@ -196,10 +220,30 @@ export const MenuBar: React.FC = () => {
           </MenubarMenu>
 
           <MenubarMenu value="window">
-            <MenubarTrigger aria-label="窗口菜单" data-testid="menubar-window-menu" className="hidden md:inline-flex">
+            <MenubarTrigger
+              aria-label="窗口菜单"
+              data-testid="menubar-window-menu"
+              className="hidden md:inline-flex"
+              onPointerDown={() => {
+                menubarPointerOpenRef.current = true;
+              }}
+              onKeyDown={() => {
+                menubarPointerOpenRef.current = false;
+              }}
+            >
               <span>窗口</span>
             </MenubarTrigger>
-            <MenubarContent align="start" sideOffset={8} className="w-56 p-1.5">
+            <MenubarContent
+              align="start"
+              sideOffset={8}
+              className="w-56 p-1.5"
+              onCloseAutoFocus={(event) => {
+                if (menubarPointerOpenRef.current) {
+                  event.preventDefault();
+                  menubarPointerOpenRef.current = false;
+                }
+              }}
+            >
               <MenubarItem
                 data-testid="menubar-mission-control-item"
                 onSelect={() => {
@@ -313,7 +357,8 @@ export const MenuBar: React.FC = () => {
           data-testid="menubar-mission-control"
           title="调度中心 (F3 / Ctrl+↑)"
           onClick={() => core.toggleOverlay('mission-control')}
-          className={`${btnClass} ${activeOverlay === 'mission-control' ? 'bg-foreground/15' : ''}`}
+          data-active={activeOverlay === 'mission-control' ? 'true' : undefined}
+          className={btnClass}
         >
           <LayoutGrid className="size-3.5" aria-hidden="true" />
         </button>
@@ -327,7 +372,8 @@ export const MenuBar: React.FC = () => {
           data-overlay-trigger="spotlight"
           title="全局搜索"
           onClick={() => core.toggleOverlay('spotlight')}
-          className={`${btnClass} ${activeOverlay === 'spotlight' ? 'bg-foreground/15' : ''}`}
+          data-active={activeOverlay === 'spotlight' ? 'true' : undefined}
+          className={btnClass}
         >
           <Search className="size-3.5" aria-hidden="true" />
         </button>
@@ -341,7 +387,8 @@ export const MenuBar: React.FC = () => {
           title="尚未开放"
           data-testid="menubar-ai-entry"
           onClick={() => core.toggleOverlay('intelligence')}
-          className={`${btnClass} text-muted-foreground ${activeOverlay === 'intelligence' ? 'bg-foreground/10' : ''}`}
+          data-active={activeOverlay === 'intelligence' ? 'true' : undefined}
+          className={`${btnClass} opacity-75 hover:opacity-100`}
         >
           <Sparkles className="size-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">未开放</span>
@@ -357,7 +404,8 @@ export const MenuBar: React.FC = () => {
           title="控制中心"
           data-testid="menubar-control-center"
           onClick={() => core.toggleOverlay('control-center')}
-          className={`${btnClass} ${activeOverlay === 'control-center' ? 'bg-foreground/15' : ''}`}
+          data-active={activeOverlay === 'control-center' ? 'true' : undefined}
+          className={btnClass}
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
         </button>
@@ -372,7 +420,8 @@ export const MenuBar: React.FC = () => {
           title="通知中心"
           data-testid="menubar-notifications"
           onClick={() => core.toggleOverlay('notifications')}
-          className={`${btnClass} ${activeOverlay === 'notifications' ? 'bg-foreground/15' : ''}`}
+          data-active={activeOverlay === 'notifications' ? 'true' : undefined}
+          className={btnClass}
         >
           <Bell className="size-3.5" aria-hidden="true" />
           {unreadCount > 0 && (
@@ -393,7 +442,8 @@ export const MenuBar: React.FC = () => {
           data-overlay-trigger="control-center"
           data-testid="menubar-clock"
           onClick={() => core.toggleOverlay('control-center')}
-          className={`${btnClass} tabular ${activeOverlay === 'control-center' ? 'bg-foreground/15' : ''}`}
+          data-active={activeOverlay === 'control-center' ? 'true' : undefined}
+          className={`${btnClass} tabular`}
         >
           <span className="sm:hidden">{clockTime}</span>
           <span className="hidden sm:inline">{timeString}</span>
@@ -410,15 +460,36 @@ export const MenuBar: React.FC = () => {
           }}
         >
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="用户账户菜单" data-testid="menubar-user-menu" className={btnClass}>
+            <button
+              type="button"
+              aria-label="用户账户菜单"
+              data-testid="menubar-user-menu"
+              className={btnClass}
+              onPointerDown={() => {
+                userMenuPointerOpenRef.current = true;
+              }}
+              onKeyDown={() => {
+                userMenuPointerOpenRef.current = false;
+              }}
+            >
               <User className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden max-w-24 truncate leading-none sm:inline">{user?.displayName ?? '未登录'}</span>
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={8} className="w-52 p-1.5">
+          <DropdownMenuContent
+            align="end"
+            sideOffset={8}
+            className="w-52 p-1.5"
+            onCloseAutoFocus={(event) => {
+              if (userMenuPointerOpenRef.current) {
+                event.preventDefault();
+                userMenuPointerOpenRef.current = false;
+              }
+            }}
+          >
             <div className="px-2.5 py-1.5">
               <div className="text-control font-semibold">{user?.displayName}</div>
-              <div className="text-caption text-muted-foreground">@{user?.login}</div>
+              <div className="text-caption text-muted-foreground">@{user?.enterpriseLogin ?? user?.login}</div>
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem

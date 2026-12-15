@@ -75,7 +75,15 @@ async function makeWorkspace(options = {}) {
   );
   await writeFile(
     path.join(workspace, 'vendor/@swhi/system-ui/src/index.ts'),
-    "export { Button } from './ui/button';\nexport { Input } from './ui/input';\nexport { Card, CardHeader, CardTitle } from './ui/card';\nexport { Empty as EmptyState } from './ui/empty';\n",
+    [
+      "export { Button, IconButton } from './ui/button';",
+      "export { Input } from './ui/input';",
+      "export { SearchInput } from './ui/search-input';",
+      "export { SearchField, GlassSearchField } from './components/SearchField';",
+      "export { AppPage, PageHeader, PageToolbar, ContentSurface } from './patterns/page';",
+      "export { Card, CardHeader, CardTitle } from './ui/card';",
+      "export { Empty as EmptyState } from './ui/empty';",
+    ].join('\n') + '\n',
     'utf8'
   );
   return workspace;
@@ -416,5 +424,175 @@ test('prepareFormalManifest normalizes unsupported categories like games into ut
   } finally {
     await rm(workspace, { recursive: true, force: true });
     await rm(artifactDir, { recursive: true, force: true });
+  }
+});
+
+test('shared UI gate and workspace verifier accept unified AppPage + PageHeader + PageToolbar + SearchInput skeleton', async () => {
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { AppPage, Button, ContentSurface, PageHeader, PageToolbar, SearchInput } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      "  return (",
+      "    <AppPage>",
+      "      <PageHeader title=\"Items\" actions={<Button data-testid=\"save\">Save</Button>} />",
+      "      <PageToolbar variant=\"standalone\" search={<SearchInput value=\"\" onChange={() => undefined} placeholder=\"搜索\" />} />",
+      "      <ContentSurface><p data-testid=\"total\" className=\"text-body\">0</p></ContentSurface>",
+      "    </AppPage>",
+      "  );",
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'pass', gate?.detail);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI gate and workspace verifier reject deprecated SearchField and desktop-only GlassSearchField', async () => {
+  for (const banned of ['SearchField', 'GlassSearchField']) {
+    const workspace = await makeWorkspace({
+      appSource: [
+        `import { AppPage, PageHeader, PageToolbar, ${banned} } from '@swhi/system-ui';`,
+        "export function App() {",
+        "  useWorkspaceSession({ appTitle: 'Items' });",
+        `  return <AppPage><PageHeader title="Items" /><PageToolbar search={<${banned} value="" onChange={() => undefined} />} /></AppPage>;`,
+        "}",
+      ].join('\n'),
+    });
+    try {
+      const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+      const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+      assert.equal(gate?.status, 'fail', `${banned} must fail runner validator`);
+      assert.match(gate?.detail ?? '', /SearchInput/);
+
+      await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+      const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+      const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+      assert.equal(verified.status, 1, `${banned} must fail verify.mjs`);
+      assert.ok(verified.stdout.includes('SearchInput'), verified.stdout);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  }
+});
+
+test('shared UI gate and workspace verifier reject manual h-6..12 height overrides on system-ui controls', async () => {
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { AppPage, Button, PageHeader, PageToolbar, SearchInput } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      "  return (",
+      "    <AppPage>",
+      "      <PageHeader title=\"Items\" actions={<Button className=\"h-8\">Save</Button>} />",
+      "      <PageToolbar search={<SearchInput value=\"\" onChange={() => undefined} className=\"h-10\" />} />",
+      "    </AppPage>",
+      "  );",
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /ControlSizeContext/);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('ControlSizeContext'), verified.stdout);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI gate and workspace verifier reject page-level canvas bg-* overrides and body background CSS', async () => {
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { AppPage, PageHeader } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      '  return <AppPage className="bg-card"><PageHeader title="Items" /></AppPage>;',
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /画布 bg-\*/);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('canvas bg-* override'), verified.stdout);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+
+  const cssWorkspace = await makeWorkspace();
+  try {
+    await writeFile(
+      path.join(cssWorkspace, 'src/index.css'),
+      '@import "@swhi/system-ui/theme.css";\nbody { background: var(--card); }\n',
+      'utf8'
+    );
+    const result = await validateDesign(cssWorkspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /body 页面画布背景/);
+
+    await writeFile(path.join(cssWorkspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: cssWorkspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('overrides body background'), verified.stdout);
+  } finally {
+    await rm(cssWorkspace, { recursive: true, force: true });
+  }
+});
+
+test('shared UI gate and workspace verifier reject raw <details> and hand-rolled fixed inset-0 overlays', async () => {
+  const workspace = await makeWorkspace({
+    appSource: [
+      "import { AppPage, PageHeader } from '@swhi/system-ui';",
+      "export function App() {",
+      "  useWorkspaceSession({ appTitle: 'Items' });",
+      "  return (",
+      "    <AppPage>",
+      "      <PageHeader title=\"Items\" />",
+      "      <details><summary>More</summary><p className=\"text-body\">Details</p></details>",
+      "      <div className=\"fixed inset-0 z-50\">Custom Overlay</div>",
+      "    </AppPage>",
+      "  );",
+      "}",
+    ].join('\n'),
+  });
+  try {
+    const result = await validateDesign(workspace, { jobId, requirementSha256, requirement: 'Create items' }, path.resolve('../../..'));
+    const gate = result.gates.find((g) => g.id === 'SYS-UI-01');
+    assert.equal(gate?.status, 'fail');
+    assert.match(gate?.detail ?? '', /AnimatedDisclosure/);
+    assert.match(gate?.detail ?? '', /fixed inset-0/);
+
+    await writeFile(path.join(workspace, '.factory/job-context.json'), JSON.stringify({ jobId, requirementSha256 }));
+    const verifier = path.resolve('../engineering/templates/app-template/.factory/verify.mjs');
+    const verified = spawnSync(process.execPath, [verifier, '--design'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(verified.status, 1, verified.stdout + verified.stderr);
+    assert.ok(verified.stdout.includes('AnimatedDisclosure'), verified.stdout);
+    assert.ok(verified.stdout.includes('fixed inset-0'), verified.stdout);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
   }
 });

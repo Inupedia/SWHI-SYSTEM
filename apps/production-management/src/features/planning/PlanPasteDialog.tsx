@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Check, X } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { TableViewport } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
+import { Check } from '@swhi/system-ui/icons'
 import {
+  Button,
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@swhi/system-ui/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from '@swhi/system-ui'
+import { FormField, TableViewport } from '@swhi/system-ui/patterns'
 import type { PlanNode, PlanVersion } from '@/types/domain'
 import { blankNode, childrenOf, isValidIsoDate } from './planning-helpers'
 
@@ -122,15 +126,11 @@ export function PlanPasteDialog({
     >
       <DialogContent
         scrollContentClassName="gap-0"
-        className="max-h-[90vh] rounded-3xl border-border bg-card p-5 shadow-modal sm:max-w-2xl [&>button]:hidden"
+        className="max-h-[90vh] rounded-3xl border-border bg-card shadow-modal sm:max-w-2xl"
         footer={
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-            <Button variant="outline" type="button" className="h-10" onClick={close}>
-              取消
-            </Button>
+          <DialogFooter>
             <Button
               type="button"
-              className="h-10"
               disabled={!preview.length || hasErrors}
               onClick={() => {
                 onApply(preview.map((item) => item.node))
@@ -139,27 +139,16 @@ export function PlanPasteDialog({
             >
               应用 {preview.length} 行
             </Button>
-          </div>
+          </DialogFooter>
         }
       >
-        <DialogHeader className="relative space-y-1 pr-10 text-left">
+        <DialogHeader>
           <DialogTitle id="paste-dialog-title" className="text-detail-title font-semibold">
             从 Excel 粘贴目录
           </DialogTitle>
           <DialogDescription className="text-supporting leading-relaxed text-muted-foreground">
             按“目录名称、工程对象、专业、负责人、开始日期、结束日期、所需输入、成果要求”排列 8 列。
           </DialogDescription>
-          <DialogClose asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-0 top-0 size-8 text-muted-foreground"
-              aria-label="关闭粘贴窗口"
-            >
-              <X size={17} />
-            </Button>
-          </DialogClose>
         </DialogHeader>
 
         <FormField label="粘贴单元格内容" htmlFor="planning-paste-area" className="mt-4">
@@ -181,11 +170,11 @@ export function PlanPasteDialog({
             <Table containerProps={null} className="min-w-[560px] text-supporting">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="h-9 px-3">行</TableHead>
-                  <TableHead className="h-9 px-3">目录名称</TableHead>
-                  <TableHead className="h-9 px-3">专业／负责人</TableHead>
-                  <TableHead className="h-9 px-3">计划日期</TableHead>
-                  <TableHead className="h-9 px-3">校验</TableHead>
+                  <TableHead className="px-3">行</TableHead>
+                  <TableHead className="px-3">目录名称</TableHead>
+                  <TableHead className="px-3">专业／负责人</TableHead>
+                  <TableHead className="px-3">计划日期</TableHead>
+                  <TableHead className="px-3">校验</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

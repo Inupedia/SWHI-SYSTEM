@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom'
-import { Empty, Panel, SectionHeading, ToneBadge } from '@swhi/system-ui/patterns/patterns'
-import { RecordTableRow, TableViewport } from '@swhi/system-ui/patterns/workspace'
 import {
+  Panel,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
+  ToneBadge,
+} from '@swhi/system-ui'
+import { Empty, RecordTableRow, SectionHeading, TableViewport } from '@swhi/system-ui/patterns'
 import type { Project } from '@/types/domain'
 import { money } from './shared'
 

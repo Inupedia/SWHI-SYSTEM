@@ -6,12 +6,24 @@ export interface AuthVerificationResult {
   authenticated: boolean;
   reason?: 'invalid_credentials' | 'account_disabled';
   user?: UserSummary;
+  expiresAt?: number;
+  /** Optional short-lived upstream token encrypted server-side on the session; never exposed to clients. */
+  upstreamToken?: string;
 }
 
 export interface AuthProvider {
   readonly id: string;
   verifyCredentials(login: string, password: string): Promise<AuthVerificationResult>;
   verifyUserPassword(userId: string, password: string): Promise<boolean>;
+  reauthenticateUser?(
+    userId: string,
+    password: string
+  ): Promise<{ valid: boolean; user?: UserSummary; upstreamToken?: string }>;
+  refreshSessionAuthorization?(
+    sessionId: string,
+    userId: string,
+    options?: { force?: boolean }
+  ): Promise<UserSummary | null>;
 }
 
 export class LocalAuthProvider implements AuthProvider {
@@ -36,7 +48,7 @@ export class LocalAuthProvider implements AuthProvider {
               COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id
-       WHERE u.login = $1
+       WHERE u.login = $1 AND u.auth_realm = 'local'
        GROUP BY u.id`,
       [normalized]
     );
@@ -70,7 +82,7 @@ export class LocalAuthProvider implements AuthProvider {
 
   async verifyUserPassword(userId: string, password: string): Promise<boolean> {
     const res = await this.pool.query<{ password_hash: string; status: UserStatus }>(
-      `SELECT password_hash, status FROM users WHERE id = $1`,
+      `SELECT password_hash, status FROM users WHERE id = $1 AND auth_realm = 'local'`,
       [userId]
     );
     const row = res.rows[0];

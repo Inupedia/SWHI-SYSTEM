@@ -53,7 +53,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             aria-label="左侧导航"
             data-testid="app-navigator"
             className={cn(
-              'hidden shrink-0 flex-col overflow-hidden border-r border-border bg-muted/35 md:flex',
+              'macos-sidebar-glass hidden shrink-0 flex-col overflow-hidden border-r border-sidebar-border md:flex',
               navigatorWidthClass
             )}
           >
@@ -74,7 +74,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             aria-label="对象检查器"
             data-testid="app-inspector"
             className={cn(
-              'hidden shrink-0 flex-col overflow-hidden border-l border-border bg-card/60 lg:flex',
+              'hidden shrink-0 flex-col overflow-hidden border-l border-border bg-surface-secondary lg:flex',
               inspectorWidthClass
             )}
           >

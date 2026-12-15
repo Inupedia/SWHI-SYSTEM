@@ -6,6 +6,68 @@ import { TooltipProvider } from './ui/tooltip';
 import { Toaster } from './ui/sonner';
 import { ConfirmProvider } from './patterns/confirm-dialog';
 
+function readOsReduceMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function readDomReduceMotion(): boolean {
+  if (typeof document === 'undefined' || !document.documentElement) {
+    return false;
+  }
+  const root = document.documentElement;
+  return (
+    root.dataset?.reduceMotion === 'true' ||
+    root.classList?.contains('swhi-reduce-motion') === true
+  );
+}
+
+/**
+ * Dual-source reduced-motion hook combining:
+ * 1. OS media query `(prefers-reduced-motion: reduce)`
+ * 2. InupediaOS Settings / SDK DOM flag (`html[data-reduce-motion="true"]` or `.swhi-reduce-motion`)
+ * 3. Optional explicit boolean prop override
+ */
+export function useEffectiveReduceMotion(override?: boolean): boolean {
+  const [osReduced, setOsReduced] = React.useState<boolean>(() => readOsReduceMotion());
+  const [domReduced, setDomReduced] = React.useState<boolean>(() => readDomReduceMotion());
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updateOs = () => setOsReduced(mq.matches);
+    updateOs();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', updateOs);
+      return () => mq.removeEventListener('change', updateOs);
+    }
+    if (typeof mq.addListener === 'function') {
+      mq.addListener(updateOs);
+      return () => mq.removeListener(updateOs);
+    }
+    return undefined;
+  }, []);
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    const updateDom = () => setDomReduced(readDomReduceMotion());
+    updateDom();
+    if (typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(updateDom);
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ['data-reduce-motion', 'class'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  if (typeof override === 'boolean') return override;
+  return osReduced || domReduced;
+}
+
 export interface SystemUIProviderProps {
   children: React.ReactNode;
   /** Render the shared Sonner toaster (default: true). */
@@ -16,12 +78,15 @@ export interface SystemUIProviderProps {
   tooltipDelayDuration?: number;
   /** AnimateUI animation tempo multiplier (default: 0.8, matches S01 DESIGN.md). */
   tempo?: number;
+  /** Optional explicit reduced-motion override; omits to inherit OS + InupediaOS DOM flags. */
+  reducedMotion?: boolean;
 }
 
 /**
  * Shared root provider for all InupediaOS apps (S01, Files, System, and future apps).
- * Provides MotionConfig, AnimateUIProvider, LazyMotion, TooltipProvider, ConfirmProvider,
- * pointer-vs-keyboard focus ring tracking, and Sonner Toaster in one consistent wrapper.
+ * Provides dual-source reduced-motion synchronization into MotionConfig and AnimateUIProvider,
+ * LazyMotion, TooltipProvider, ConfirmProvider, pointer-vs-keyboard focus ring tracking,
+ * and Sonner Toaster in one consistent wrapper.
  */
 export function SystemUIProvider({
   children,
@@ -29,7 +94,11 @@ export function SystemUIProvider({
   toasterTopOffset = 68,
   tooltipDelayDuration = 240,
   tempo = 0.8,
+  reducedMotion,
 }: SystemUIProviderProps) {
+  const effectiveReduce = useEffectiveReduceMotion(reducedMotion);
+  const reducedMotionMode = effectiveReduce ? 'always' : 'user';
+
   React.useEffect(() => {
     const root = document.documentElement;
     const markPointerInput = () => root.setAttribute('data-pointer-input', '');
@@ -48,8 +117,8 @@ export function SystemUIProvider({
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user" transition={motionTransitions.feedback}>
-      <AnimateUIProvider reducedMotion="user" tempo={tempo}>
+    <MotionConfig reducedMotion={reducedMotionMode} transition={motionTransitions.feedback}>
+      <AnimateUIProvider reducedMotion={reducedMotionMode} tempo={tempo}>
         <LazyMotion features={domMax}>
           <TooltipProvider delayDuration={tooltipDelayDuration}>
             <ConfirmProvider>

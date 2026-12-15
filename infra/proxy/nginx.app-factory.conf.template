@@ -60,6 +60,7 @@ server {
 
     # SPA fallback for /creations, /settings, ... (server-level CSP applies).
     location / {
+        expires -1;
         try_files $uri $uri/ /index.html;
     }
 }

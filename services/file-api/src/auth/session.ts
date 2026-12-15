@@ -20,6 +20,12 @@ export interface AuthenticatedFileSession {
   csrfToken: string;
 }
 
+declare module 'fastify' {
+  interface FastifyRequest {
+    fileSession: AuthenticatedFileSession | null;
+  }
+}
+
 export function generateOpaqueToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
 }
@@ -40,10 +46,16 @@ export function sendError(
   statusCode: number,
   code: string,
   message: string,
-  requestId: string
+  requestId: string,
+  fieldErrors?: Record<string, string[]>
 ): void {
   void reply.code(statusCode).send({
-    error: { code, message, requestId },
+    error: {
+      code,
+      message,
+      requestId,
+      ...(fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
+    },
   });
 }
 
@@ -143,6 +155,22 @@ export async function requireFileSession(
     grantedCapabilities: Array.isArray(row.granted_capabilities) ? row.granted_capabilities : [],
     expiresAt: row.expires_at.toISOString(),
     csrfToken,
+  };
+}
+
+export function createFileSessionGuard(
+  pool: Pool,
+  config: FileApiConfig,
+  platformClient: PlatformAuthClient,
+  options?: { requireTrustedOrigin?: boolean }
+) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    if (options?.requireTrustedOrigin && !verifyTrustedOrigin(request, reply, config)) {
+      return reply;
+    }
+    const session = await requireFileSession(request, reply, pool, config, platformClient);
+    if (!session) return reply;
+    request.fileSession = session;
   };
 }
 

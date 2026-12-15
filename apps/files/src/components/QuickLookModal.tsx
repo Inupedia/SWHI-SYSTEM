@@ -1,6 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, containTabKey } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Button,
+  ControlSizeProvider,
+  IconButton,
+  PreviewModal,
+  ScrollArea,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  ToneBadge,
+  ToolbarGroup,
+} from '@swhi/system-ui';
 import {
   Check,
   ChevronLeft,
@@ -79,19 +92,24 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfNumPages, setPdfNumPages] = useState(1);
   const [copiedRef, setCopiedRef] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const [cachedTarget, setCachedTarget] = useState<PreviewTarget | null>(target);
+
+  if (target && target !== cachedTarget) {
+    setCachedTarget(target);
+  }
+  const activeTarget = target ?? cachedTarget;
 
   const resolved = useMemo(
     () => {
-      if (!target || (!target.localFile && target.extension === 'svg')) return null;
-      return resolveFileHandler(target.extension, target.mimeType);
+      if (!activeTarget || (!activeTarget.localFile && activeTarget.extension === 'svg')) return null;
+      return resolveFileHandler(activeTarget.extension, activeTarget.mimeType);
     },
-    [target]
+    [activeTarget]
   );
 
   const kind = resolved?.renderer;
-  const renderer = target
-    ? target.officePreviewUrl && (kind === 'office' || kind === 'worksheet')
+  const renderer = activeTarget
+    ? activeTarget.officePreviewUrl && (kind === 'office' || kind === 'worksheet')
       ? 'pdf'
       : kind === 'worksheet'
         ? 'office'
@@ -109,34 +127,9 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
     setCopiedRef(false);
   }, [target]);
 
-  const wasOpenRef = useRef(false);
-  const openerRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const isOpen = Boolean(target);
-    if (isOpen && !wasOpenRef.current) {
-      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialogRef.current?.focus();
-    } else if (!isOpen && wasOpenRef.current) {
-      openerRef.current?.focus();
-      openerRef.current = null;
-    }
-    wasOpenRef.current = isOpen;
-  }, [target]);
-
-  useEffect(() => {
-    if (!target) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Tab' && dialogRef.current) {
-        containTabKey(e, dialogRef.current);
-        return;
-      }
+  const handleModalKeyDown = useCallback(
+    (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
       if (e.key === ' ') {
         if (el?.closest('input, textarea, select, button, a, video, audio, [contenteditable="true"], [role="button"]')) return;
         e.preventDefault();
@@ -160,10 +153,9 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
           }
         }
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [target, onClose, onStepItem, canStepPrev, canStepNext, renderer, pdfNumPages]);
+    },
+    [onClose, onStepItem, canStepPrev, canStepNext, renderer, pdfNumPages]
+  );
 
   useEffect(() => {
     if (!target || !resolved) return;
@@ -212,16 +204,16 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
     }
   }, [resolved, textContent]);
 
-  if (!target) return null;
+  if (!activeTarget) return null;
 
-  const officePdf = target.officePreviewUrl ? {
-    ...target, contentUrl: target.officePreviewUrl, extension: 'pdf', mimeType: 'application/pdf',
-  } : target;
+  const officePdf = activeTarget.officePreviewUrl ? {
+    ...activeTarget, contentUrl: activeTarget.officePreviewUrl, extension: 'pdf', mimeType: 'application/pdf',
+  } : activeTarget;
 
   const handleCopyRef = async () => {
-    if (!target.resourceRefJson) return;
+    if (!activeTarget.resourceRefJson) return;
     try {
-      await navigator.clipboard.writeText(target.resourceRefJson);
+      await navigator.clipboard.writeText(activeTarget.resourceRefJson);
       setCopiedRef(true);
       window.setTimeout(() => setCopiedRef(false), 1800);
     } catch {
@@ -229,148 +221,182 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`快速预览 ${target.name}`}
-      data-testid="quicklook-modal"
-      ref={dialogRef}
-      tabIndex={-1}
-      onClick={onClose}
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/40 p-4 outline-none sm:p-6"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(86vh,780px)] w-[min(92vw,1060px)] flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-modal sm:rounded-3xl"
-      >
-        {/* Quick Look Top Bar */}
-        <div className="no-print flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {onStepItem && (canStepPrev || canStepNext) && (
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-card px-0.5 py-0.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="上一个文件"
-                  disabled={!canStepPrev}
-                  onClick={() => onStepItem(-1)}
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="下一个文件"
-                  disabled={!canStepNext}
-                  onClick={() => onStepItem(1)}
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            )}
-            <span className="truncate text-section-title font-semibold">{target.name}</span>
-            <ToneBadge tone="brand">{target.sourceLabel}</ToneBadge>
-            {resolved && (
-              <span className="hidden shrink-0 text-supporting text-muted-foreground sm:inline">
-                {resolved.handler.label}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {renderer === 'pdf' && (
-              <div className="mr-1 inline-flex h-9 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-supporting shadow-soft">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="上一页"
-                  disabled={pdfPage <= 1}
-                  onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                <span className="tabular px-1.5 font-mono text-supporting" data-testid="quicklook-pdf-page">
-                  第 {pdfPage} / {pdfNumPages} 页
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="下一页"
-                  disabled={pdfPage >= pdfNumPages}
-                  onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            )}
-
-            {(renderer === 'pdf' || renderer === 'image') && (
-              <div className="mr-1 inline-flex h-9 items-center gap-0.5 rounded-[10px] border border-border bg-card px-1 text-supporting shadow-soft">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="缩小"
-                  onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                >
-                  <ZoomOut className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  aria-label="重置缩放为 100%"
-                  title="点击重置为 100%"
-                  onClick={() => setZoom(1)}
-                  className="tabular w-12 justify-center px-1 font-mono text-supporting"
-                >
-                  {Math.round(zoom * 100)}%
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="放大"
-                  onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-                >
-                  <ZoomIn className="size-4" />
-                </Button>
-              </div>
-            )}
-
-
-
-            {renderer !== 'unsupported' && renderer !== 'office' && (
-              <Button type="button" variant="outline" size="sm" onClick={onOpenViewer}>打开查看器</Button>
-            )}
-            {target.allowDownload && (
-              <Button type="button" variant="outline" size="sm" onClick={onDownload} aria-label="下载原文件">
-                <Download className="size-4" />
-                <span className="hidden sm:inline">下载</span>
-              </Button>
-            )}
-
-            <Button
+  const header = (
+    <div className="no-print flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {onStepItem && (canStepPrev || canStepNext) && (
+          <ToolbarGroup
+            aria-label="切换预览文件"
+            className="shrink-0 gap-0.5 rounded-md border border-border bg-card p-0.5"
+          >
+            <IconButton
               type="button"
               variant="ghost"
-              size="icon-sm"
-              aria-label="关闭快速预览"
-              onClick={onClose}
-              className="text-muted-foreground hover:text-foreground"
+              size="xs"
+              aria-label="上一个文件"
+              disabled={!canStepPrev}
+              onClick={() => onStepItem(-1)}
             >
-              <X className="size-4" />
-            </Button>
-          </div>
-        </div>
+              <ChevronLeft className="size-4" />
+            </IconButton>
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label="下一个文件"
+              disabled={!canStepNext}
+              onClick={() => onStepItem(1)}
+            >
+              <ChevronRight className="size-4" />
+            </IconButton>
+          </ToolbarGroup>
+        )}
+        <span className="truncate text-section-title font-semibold">{activeTarget.name}</span>
+        <ToneBadge tone="brand">{activeTarget.sourceLabel}</ToneBadge>
+        {resolved && (
+          <span className="hidden shrink-0 text-supporting text-muted-foreground sm:inline">
+            {resolved.handler.label}
+          </span>
+        )}
+      </div>
 
-        {/* Main Preview Viewport */}
-        {renderer === 'cad' || renderer === 'bim' ? <EngineeringViewer kind={renderer} target={target} compact onFrame={onFrame} /> : (
-          <ScrollArea axis="both" className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
+      <ControlSizeProvider value="sm">
+        <ToolbarGroup aria-label="预览操作" className="justify-end gap-1.5">
+          {renderer === 'pdf' && (
+            <ToolbarGroup
+              aria-label="PDF 翻页"
+              className="mr-1 h-(--control-height-sm) gap-0.5 rounded-md border border-border bg-card px-0.5 text-supporting shadow-soft"
+            >
+              <IconButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="上一页"
+                disabled={pdfPage <= 1}
+                onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="size-4" />
+              </IconButton>
+              <span className="tabular px-1.5 font-mono text-supporting" data-testid="quicklook-pdf-page">
+                第 {pdfPage} / {pdfNumPages} 页
+              </span>
+              <IconButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="下一页"
+                disabled={pdfPage >= pdfNumPages}
+                onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
+              >
+                <ChevronRight className="size-4" />
+              </IconButton>
+            </ToolbarGroup>
+          )}
+
+          {(renderer === 'pdf' || renderer === 'image') && (
+            <ToolbarGroup
+              aria-label="缩放控制"
+              className="mr-1 h-(--control-height-sm) gap-0.5 rounded-md border border-border bg-card px-0.5 text-supporting shadow-soft"
+            >
+              <IconButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="缩小"
+                onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+              >
+                <ZoomOut className="size-4" />
+              </IconButton>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="重置缩放为 100%"
+                title="点击重置为 100%"
+                onClick={() => setZoom(1)}
+                className="tabular w-12 justify-center px-1 font-mono text-supporting"
+              >
+                {Math.round(zoom * 100)}%
+              </Button>
+              <IconButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="放大"
+                onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+              >
+                <ZoomIn className="size-4" />
+              </IconButton>
+            </ToolbarGroup>
+          )}
+
+          {renderer !== 'unsupported' && renderer !== 'office' && (
+            <Button type="button" variant="outline" onClick={onOpenViewer}>打开查看器</Button>
+          )}
+          {activeTarget.allowDownload && (
+            <Button type="button" variant="outline" onClick={onDownload} aria-label="下载原文件">
+              <Download className="size-4" />
+              <span className="hidden sm:inline">下载</span>
+            </Button>
+          )}
+
+          <IconButton
+            type="button"
+            variant="ghost"
+            aria-label="关闭快速预览"
+            onClick={onClose}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" />
+          </IconButton>
+        </ToolbarGroup>
+      </ControlSizeProvider>
+    </div>
+  );
+
+  const footer = (
+    <div className="no-print flex h-11 shrink-0 items-center justify-between border-t border-border/80 bg-sidebar px-4 text-supporting text-muted-foreground">
+      <div className="tabular flex items-center gap-3 truncate">
+        <span>大小：{formatBytes(activeTarget.sizeBytes)}</span>
+        <span>MIME：{activeTarget.mimeType}</span>
+        {activeTarget.sha256 && (
+          <span className="hidden font-mono md:inline">
+            SHA-256：{activeTarget.sha256.slice(0, 12)}…
+          </span>
+        )}
+      </div>
+      {activeTarget.resourceRefJson && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => void handleCopyRef()}
+          className="text-primary hover:bg-accent hover:text-accent-foreground"
+        >
+          {copiedRef ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          {copiedRef ? '已复制资源引用' : '复制资源引用'}
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <PreviewModal
+      open={Boolean(target)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      ariaLabel={`快速预览 ${activeTarget.name}`}
+      testId="quicklook-modal"
+      onKeyDown={handleModalKeyDown}
+      header={header}
+      footer={footer}
+    >
+      {/* Main Preview Viewport */}
+      {renderer === 'cad' || renderer === 'bim' ? (
+        <EngineeringViewer kind={renderer} target={activeTarget} compact onFrame={onFrame} />
+      ) : (
+        <ScrollArea axis="both" className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
           {renderer === 'pdf' && (
             <PdfCanvasPreview
               target={officePdf}
@@ -389,8 +415,8 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
                 </div>
               ) : (
                 <img
-                  src={target.contentUrl}
-                  alt={target.name}
+                  src={activeTarget.contentUrl}
+                  alt={activeTarget.name}
                   data-testid="quicklook-image"
                   onLoad={(e) => {
                     setImageError(false);
@@ -474,7 +500,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
           {renderer === 'video' && (
             <div className="flex min-h-full items-center justify-center p-6">
               <video
-                src={target.contentUrl}
+                src={activeTarget.contentUrl}
                 controls
                 className="max-h-[68vh] max-w-full rounded-2xl bg-black shadow-card"
               />
@@ -483,19 +509,19 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
 
           {renderer === 'audio' && (
             <div className="flex min-h-full items-center justify-center p-8">
-              <audio src={target.contentUrl} controls className="w-full max-w-md" />
+              <audio src={activeTarget.contentUrl} controls className="w-full max-w-md" />
             </div>
           )}
 
           {(renderer === 'unsupported' || renderer === 'office') && (
             <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center">
               <FileWarning className="size-10 text-muted-foreground" />
-              <div className="text-section-title font-semibold text-foreground">{target.name}</div>
+              <div className="text-section-title font-semibold text-foreground">{activeTarget.name}</div>
               <p className="max-w-md text-control text-muted-foreground">
                 {resolved?.note ??
                   '当前文件格式暂不支持网页内直接预览，您可以下载到本地使用专业软件打开。'}
               </p>
-              {target.allowDownload && (
+              {activeTarget.allowDownload && (
                 <Button type="button" size="sm" onClick={onDownload}>
                   <Download className="size-4" />
                   下载到本地
@@ -503,34 +529,8 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
               )}
             </div>
           )}
-          </ScrollArea>
-        )}
-
-        {/* Footer Metadata & ResourceRef Bar */}
-        <div className="no-print flex h-11 shrink-0 items-center justify-between border-t border-border/80 bg-sidebar px-4 text-supporting text-muted-foreground">
-          <div className="tabular flex items-center gap-3 truncate">
-            <span>大小：{formatBytes(target.sizeBytes)}</span>
-            <span>MIME：{target.mimeType}</span>
-            {target.sha256 && (
-              <span className="hidden font-mono md:inline">
-                SHA-256：{target.sha256.slice(0, 12)}…
-              </span>
-            )}
-          </div>
-          {target.resourceRefJson && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => void handleCopyRef()}
-              className="text-primary hover:bg-accent hover:text-accent-foreground"
-            >
-              {copiedRef ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copiedRef ? '已复制资源引用' : '复制资源引用'}
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+        </ScrollArea>
+      )}
+    </PreviewModal>
   );
 };

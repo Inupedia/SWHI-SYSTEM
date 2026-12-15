@@ -54,7 +54,7 @@ function TrafficButton({
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
-      className="relative flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+      className="touch-target relative flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
     >
       <span
         aria-hidden="true"
@@ -148,10 +148,7 @@ export function WindowTitlebar({
       data-focused={String(focused)}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
-      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 select-none"
-      style={{
-        background: focused ? 'var(--swhi-window-chrome)' : 'var(--swhi-window-chrome-inactive)',
-      }}
+      className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-t-[15px] border-b border-border/80 px-3 select-none"
     >
       <div aria-hidden="true" className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
       <WindowControls title={title} {...controls} />
@@ -210,7 +207,9 @@ export function WindowResizeHandles({
 }
 
 export function windowSurfaceClassName(className?: string): string {
-  return cn('swhi-window-glass flex h-full w-full flex-col overflow-hidden rounded-2xl', className);
+  // Keep `overflow-hidden` OFF the outer rounded container so WebKit/Safari does not turn it
+  // into a Backdrop Root mask that disables `backdrop-filter` on child Titlebar & Sidebar chrome.
+  return cn('swhi-window-glass flex h-full w-full flex-col rounded-2xl', className);
 }
 
 export interface WindowSurfaceStyleOptions {

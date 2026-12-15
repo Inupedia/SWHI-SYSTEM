@@ -1,6 +1,5 @@
 import type { StorageLocation } from '@swhi/system-contracts';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea, ToneBadge } from '@swhi/system-ui';
 import { formatBytes } from '../../file-handlers';
 
 export function scanInProgress(location: StorageLocation): boolean {

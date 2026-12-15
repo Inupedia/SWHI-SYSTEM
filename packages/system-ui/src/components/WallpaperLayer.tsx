@@ -202,6 +202,33 @@ export function getWallpaperById(id: WallpaperId): WallpaperDefinition {
   return WALLPAPER_CATALOG.find((w) => w.id === id) ?? WALLPAPER_CATALOG[0]!;
 }
 
+function srgbToLinear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * Determines whether the top edge of a wallpaper (behind the transparent MenuBar)
+ * is visually `'light'` or `'dark'` using WCAG relative luminance so MenuBar text
+ * and icons automatically maintain high legibility across all wallpapers.
+ */
+export function getWallpaperTopTone(
+  wallpaperOrId: WallpaperId | Pick<WallpaperDefinition, 'skyTop'>
+): 'light' | 'dark' {
+  const skyTop =
+    typeof wallpaperOrId === 'string'
+      ? getWallpaperById(wallpaperOrId).skyTop
+      : wallpaperOrId.skyTop;
+  const hex = skyTop.trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return 'dark';
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  const luminance =
+    0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+  return luminance > 0.36 ? 'light' : 'dark';
+}
+
 export interface WallpaperLayerProps {
   wallpaperId: WallpaperId;
   /** @deprecated Wallpapers are now decoupled from themes/skins; kept only for source compatibility. */

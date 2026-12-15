@@ -4,7 +4,7 @@ import type {
   AppInstance,
   GrantedApp,
   InstanceId,
-  SpotlightCommandItem,
+  SpotlightRegisteredCommandItem,
   WindowId,
   WindowInstance,
   WorkArea,
@@ -39,7 +39,14 @@ export interface SystemState {
   /** Shared z-order slot so Settings interleaves naturally with app windows. */
   settingsZIndex?: number;
   activeContext: ActiveContextRecord | null;
-  windowCommands: Record<WindowId, SpotlightCommandItem[]>;
+  windowCommands: Record<WindowId, SpotlightRegisteredCommandItem[]>;
+  /**
+   * Monotonic per-window command epoch incremented whenever a window's command registration
+   * is cleared or reset (clearWindowCommands, unloadWindow, markAppFailed, retryApp, or
+   * capability revocation in registerCatalog). Optional so partial selector fixtures remain
+   * structurally compatible; the store always initializes it.
+   */
+  windowCommandEpochs?: Record<WindowId, number>;
 }
 
 export const DEFAULT_WORK_AREA: WorkArea = {
@@ -64,6 +71,7 @@ export function createInitialSystemState(workArea: WorkArea = DEFAULT_WORK_AREA)
     settingsZIndex: 0,
     activeContext: null,
     windowCommands: {},
+    windowCommandEpochs: {},
   };
 }
 

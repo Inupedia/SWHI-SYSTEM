@@ -1,16 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SwhiApiError } from '@swhi/api-client';
 import {
-  buildRequestInit,
+  createRefinement,
   deleteCreation,
   describeFactoryError,
   discoverProviderModels,
   FactoryApiError,
   fetchBudgetSettings,
   fetchCreation,
+  fetchCreations,
+  fetchFactorySession,
+  getFactoryCsrfToken,
   newIdempotencyKey,
   renameCreation,
   saveBudgetSettings,
+  setFactoryAuthIssueHandler,
   setFactoryCsrfToken,
+  setFactoryReauthHandler,
 } from '../api';
 import {
   creationDisplayStatus,
@@ -23,29 +29,168 @@ import {
 } from '../features/creations/status';
 import { parseFactoryRoute } from '../features/creations/routes';
 
-describe('buildRequestInit', () => {
-  it('sends credentials on reads and never attaches CSRF to GET', () => {
-    const init = buildRequestInit({ method: 'GET' }, 'csrf-token');
-    expect(init.credentials).toBe('include');
-    expect(init.method).toBe('GET');
-    expect(init.headers).toEqual({});
-    expect(init.body).toBeUndefined();
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+describe('factoryApiClient CSRF & single-flight 401 reauth', () => {
+  afterEach(() => {
+    setFactoryCsrfToken(null);
+    setFactoryReauthHandler(null);
+    setFactoryAuthIssueHandler(null);
+    vi.restoreAllMocks();
   });
 
-  it('attaches CSRF and JSON headers to mutations only', () => {
-    const init = buildRequestInit({ method: 'POST', body: { ticket: 'abc' } }, 'csrf-token');
-    expect(init.credentials).toBe('include');
-    expect(init.method).toBe('POST');
-    expect(init.headers).toMatchObject({
-      'content-type': 'application/json',
-      'x-csrf-token': 'csrf-token',
+  it('sends credentials on reads without CSRF and attaches X-CSRF-Token on mutations only', async () => {
+    const seen: Array<{ method: string; path: string; csrf: string | null; credentials: RequestCredentials }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        seen.push({
+          method: request.method,
+          path: new URL(request.url).pathname,
+          csrf: request.headers.get('x-csrf-token'),
+          credentials: request.credentials,
+        });
+        if (request.method === 'GET') {
+          return jsonResponse({ creations: [], nextCursor: null });
+        }
+        return jsonResponse({ jobId: '11111111-1111-4111-8111-111111111111' }, 202);
+      })
+    );
+
+    setFactoryCsrfToken('csrf-factory-token-123456');
+    await fetchCreations();
+    const refinement = await createRefinement(
+      '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
+      '增加导出按钮',
+      '22222222-2222-4222-8222-222222222222',
+      'idem-refine-001'
+    );
+    expect(refinement.jobId).toBe('11111111-1111-4111-8111-111111111111');
+
+    setFactoryCsrfToken('');
+    await createRefinement(
+      '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
+      '再次微调',
+      '22222222-2222-4222-8222-222222222222',
+      'idem-refine-002'
+    );
+
+    expect(seen).toEqual([
+      {
+        method: 'GET',
+        path: '/api/v1/app-factory/creations',
+        csrf: null,
+        credentials: 'include',
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/app-factory/creations/3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c/refinements',
+        csrf: 'csrf-factory-token-123456',
+        credentials: 'include',
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/app-factory/creations/3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c/refinements',
+        csrf: null,
+        credentials: 'include',
+      },
+    ]);
+  });
+
+  it('deduplicates concurrent 401 reauth calls, refreshes CSRF token, and replays mutations once', async () => {
+    let attempt = 0;
+    const seenPatches: Array<{ body: string; csrf: string | null }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        attempt += 1;
+        if (request.method === 'PATCH') {
+          seenPatches.push({
+            body: await request.text(),
+            csrf: request.headers.get('x-csrf-token'),
+          });
+        }
+        if (attempt <= 2) {
+          return jsonResponse(
+            { error: { code: 'UNAUTHENTICATED', message: 'Expired', requestId: `r-${attempt}` } },
+            401
+          );
+        }
+        if (request.method === 'PATCH') {
+          return jsonResponse({
+            id: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
+            title: '重试重命名成功',
+            updatedAt: '2026-12-15T10:00:00.000Z',
+          });
+        }
+        return jsonResponse({ creations: [], nextCursor: null });
+      })
+    );
+
+    setFactoryCsrfToken('stale-factory-csrf');
+    const reauthMock = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      setFactoryCsrfToken('fresh-factory-csrf-999');
+      return true;
     });
-    expect(init.body).toBe('{"ticket":"abc"}');
+    const authIssueMock = vi.fn();
+    setFactoryReauthHandler(reauthMock);
+    setFactoryAuthIssueHandler(authIssueMock);
+
+    const [list, renamed] = await Promise.all([
+      fetchCreations(),
+      renameCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c', '重试重命名成功'),
+    ]);
+
+    expect(reauthMock).toHaveBeenCalledTimes(1);
+    expect(authIssueMock).not.toHaveBeenCalled();
+    expect(list.creations).toEqual([]);
+    expect(renamed.title).toBe('重试重命名成功');
+    expect(getFactoryCsrfToken()).toBe('fresh-factory-csrf-999');
+    expect(seenPatches).toEqual([
+      { body: JSON.stringify({ title: '重试重命名成功' }), csrf: 'stale-factory-csrf' },
+      { body: JSON.stringify({ title: '重试重命名成功' }), csrf: 'fresh-factory-csrf-999' },
+    ]);
   });
 
-  it('omits the CSRF header when no token is available', () => {
-    const init = buildRequestInit({ method: 'POST', body: {} }, '');
-    expect(init.headers).toEqual({ 'content-type': 'application/json' });
+  it('skips reauth for /session 401, returns null, and surfaces FactoryApiError (SwhiApiError) on 423', async () => {
+    const reauthMock = vi.fn(async () => true);
+    const authIssueMock = vi.fn();
+    setFactoryReauthHandler(reauthMock);
+    setFactoryAuthIssueHandler(authIssueMock);
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse({ error: { code: 'UNAUTHENTICATED', message: 'No session', requestId: 'r1' } }, 401)
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({ error: { code: 'SESSION_LOCKED', message: 'Locked', requestId: 'r2' } }, 423)
+        )
+    );
+
+    const session = await fetchFactorySession();
+    expect(session).toBeNull();
+    expect(reauthMock).not.toHaveBeenCalled();
+    expect(authIssueMock).not.toHaveBeenCalled();
+
+    let caught: unknown;
+    try {
+      await fetchCreations();
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(FactoryApiError);
+    expect(caught).toBeInstanceOf(SwhiApiError);
+    expect((caught as FactoryApiError).status).toBe(423);
+    expect(authIssueMock).toHaveBeenCalledWith('locked');
   });
 });
 
@@ -186,6 +331,9 @@ describe('api helpers', () => {
   });
 
   afterEach(() => {
+    setFactoryCsrfToken(null);
+    setFactoryReauthHandler(null);
+    setFactoryAuthIssueHandler(null);
     vi.restoreAllMocks();
   });
 
@@ -193,10 +341,8 @@ describe('api helpers', () => {
     const now = '2026-12-10T10:00:00.000Z';
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({
+      vi.fn().mockResolvedValue(
+        jsonResponse({
           id: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
           appId: 'factory.demo.app',
           title: '演示应用',
@@ -213,8 +359,8 @@ describe('api helpers', () => {
           refinementHistory: [],
           createdAt: now,
           updatedAt: now,
-        }),
-      })
+        })
+      )
     );
     const detail = await fetchCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c');
     expect(detail.expectedRevision).toBe(0);
@@ -223,11 +369,9 @@ describe('api helpers', () => {
   it('supports dynamic model discovery, renameCreation (PATCH), and deleteCreation (DELETE) with CSRF', async () => {
     setFactoryCsrfToken('csrf-test-token');
     const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
+      .fn<(_: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        jsonResponse({
           provider: 'qwen',
           baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
           source: 'remote',
@@ -235,52 +379,42 @@ describe('api helpers', () => {
             { id: 'qwen-plus', supportsVisionHint: false, supportsReasoningHint: false },
             { id: 'qwen3-vl-plus', supportsVisionHint: true, supportsReasoningHint: false },
           ],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
           id: '3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c',
           title: '马里奥20关',
           updatedAt: '2026-12-10T10:00:00.000Z',
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ deleted: true }),
-      });
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ deleted: true }));
     vi.stubGlobal('fetch', fetchMock);
 
     const discovered = await discoverProviderModels({ provider: 'qwen', useSavedKey: true, target: 'primary' });
     expect(discovered.models).toHaveLength(2);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/app-factory/model-settings/models');
+    expect(new URL(fetchMock.mock.calls[0]![0].url).pathname).toBe(
+      '/api/v1/app-factory/model-settings/models'
+    );
 
     const renamed = await renameCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c', '马里奥20关');
     expect(renamed.title).toBe('马里奥20关');
-    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('PATCH');
-    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).toMatchObject({
-      'x-csrf-token': 'csrf-test-token',
-    });
+    expect(fetchMock.mock.calls[1]![0].method).toBe('PATCH');
+    expect(fetchMock.mock.calls[1]![0].headers.get('x-csrf-token')).toBe('csrf-test-token');
 
     const deleted = await deleteCreation('3f0d5f66-2a1e-4a1c-9f2e-2a1c9f2e2a1c');
     expect(deleted.deleted).toBe(true);
-    expect((fetchMock.mock.calls[2]?.[1] as RequestInit).method).toBe('DELETE');
-    expect((fetchMock.mock.calls[2]?.[1] as RequestInit).headers).toMatchObject({
-      'x-csrf-token': 'csrf-test-token',
-    });
+    expect(fetchMock.mock.calls[2]![0].method).toBe('DELETE');
+    expect(fetchMock.mock.calls[2]![0].headers.get('x-csrf-token')).toBe('csrf-test-token');
   });
 
   it('fetches and saves budget settings with CSRF protection and supports prototype preview status', async () => {
     expect(previewStatusLabel('prototype')).toBe('原型');
     setFactoryCsrfToken('csrf-budget-token');
     const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
+      .fn<(_: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        jsonResponse({
           policy: {
             maxModelCalls: 150,
             maxTokens: 4_000_000,
@@ -290,12 +424,10 @@ describe('api helpers', () => {
             updatedAt: null,
           },
           source: 'env',
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
           policy: {
             maxModelCalls: 80,
             maxTokens: 2_000_000,
@@ -305,8 +437,8 @@ describe('api helpers', () => {
             updatedAt: '2026-12-12T12:00:00.000Z',
           },
           source: 'database',
-        }),
-      });
+        })
+      );
     vi.stubGlobal('fetch', fetchMock);
 
     const loaded = await fetchBudgetSettings();
@@ -322,8 +454,6 @@ describe('api helpers', () => {
     });
     expect(saved.source).toBe('database');
     expect(saved.policy.onBudgetExceeded).toBe('fail');
-    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).toMatchObject({
-      'x-csrf-token': 'csrf-budget-token',
-    });
+    expect(fetchMock.mock.calls[1]![0].headers.get('x-csrf-token')).toBe('csrf-budget-token');
   });
 });

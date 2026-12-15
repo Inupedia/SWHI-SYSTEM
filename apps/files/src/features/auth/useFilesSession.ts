@@ -162,6 +162,7 @@ export function useFilesSession({
               id: existing.user.id,
               displayName: existing.user.displayName,
               login: existing.user.login,
+              ...(hostUser?.enterpriseLogin ? { enterpriseLogin: hostUser.enterpriseLogin } : {}),
             });
             setAuthState('authenticated');
             activateRoute();
@@ -182,6 +183,7 @@ export function useFilesSession({
               id: redeemed.user.id,
               displayName: redeemed.user.displayName,
               login: redeemed.user.login,
+              ...(hostUser?.enterpriseLogin ? { enterpriseLogin: hostUser.enterpriseLogin } : {}),
             });
             setAuthState('authenticated');
             activateRoute();

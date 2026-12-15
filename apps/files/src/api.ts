@@ -1,178 +1,276 @@
+import {
+  DEFAULT_CSRF_HEADER_NAME,
+  SwhiApiError,
+  toSwhiApiError,
+  unwrapApiResponse,
+  type ExtractFetchData,
+  type SwhiApiErrorInit,
+} from '@swhi/api-client';
+import {
+  createFileApiClient,
+  type FileApiOperations,
+} from '@swhi/api-client/files';
 import type { FileListResponse, FileNode, FileTag, StorageLocation } from '@swhi/system-contracts';
 
-export interface FileAuthMeResponse {
-  authenticated: boolean;
-  user: {
-    id: string;
-    login: string;
-    displayName: string;
-    roles: string[];
-  } | null;
-  businessSessionId?: string;
-  sessionExpiresAt?: string;
-  csrfToken?: string;
+export type FileAuthMeResponse =
+  FileApiOperations['getFileAuthMe']['responses'][200]['content']['application/json'];
+
+export type FileAuthAuthenticatedResponse =
+  FileApiOperations['redeemFileLaunchTicket']['responses'][200]['content']['application/json'];
+
+export type DownloadTarget =
+  FileApiOperations['createDownloadTask']['requestBody']['content']['application/json'];
+
+export type DownloadStatus =
+  FileApiOperations['getDownloadTask']['responses'][200]['content']['application/json'];
+
+export type FileSharing =
+  FileApiOperations['getNodeShares']['responses'][200]['content']['application/json'];
+
+export type FileVersion =
+  FileApiOperations['listNodeVersions']['responses'][200]['content']['application/json']['versions'][number];
+
+export type FolderShortcut =
+  FileApiOperations['listFolderShortcuts']['responses'][200]['content']['application/json']['shortcuts'][number];
+
+export type FilePreviewRepresentation =
+  FileApiOperations['getFilePreview']['parameters']['path']['representation'];
+
+type ListNodesQuery = NonNullable<FileApiOperations['listNodes']['parameters']['query']>;
+
+export type FileSearchFilters = Pick<
+  ListNodesQuery,
+  'locationId' | 'extension' | 'kind' | 'modifiedFrom' | 'modifiedTo' | 'minSize' | 'maxSize' | 'owner' | 'tag'
+>;
+
+export interface ListNodesParams extends FileSearchFilters {
+  view: NonNullable<ListNodesQuery['view']>;
+  locationId?: string;
+  parentId?: string | null;
+  focusId?: string;
+  imageStep?: ListNodesQuery['imageStep'];
+  foldersOnly?: boolean;
+  search?: string;
+  sort?: ListNodesQuery['sort'];
+  page?: number;
+  pageSize?: number;
 }
 
-export class FileApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = 'FileApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-async function ensureOk<T>(res: Response, fallback: string): Promise<T> {
-  if (!res.ok) {
-    try {
-      const body = (await res.json()) as { error?: { code?: string; message?: string } };
-      throw new FileApiError(
-        res.status,
-        body.error?.code ?? `HTTP_${res.status}`,
-        body.error?.message ?? fallback
-      );
-    } catch (err) {
-      if (err instanceof FileApiError) throw err;
-      throw new FileApiError(res.status, `HTTP_${res.status}`, fallback);
+export class FileApiError extends SwhiApiError {
+  constructor(
+    statusOrInit: number | SwhiApiErrorInit,
+    code?: string,
+    message?: string
+  ) {
+    if (typeof statusOrInit === 'number') {
+      super({
+        status: statusOrInit,
+        code: code ?? `HTTP_${statusOrInit}`,
+        message: message ?? `请求失败 (${statusOrInit})`,
+      });
+    } else {
+      super(statusOrInit);
     }
+    this.name = 'FileApiError';
   }
-  return (await res.json()) as T;
+
+  static fromSwhiApiError(error: SwhiApiError): FileApiError {
+    if (error instanceof FileApiError) {
+      return error;
+    }
+    return new FileApiError({
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      requestId: error.requestId,
+      fieldErrors: error.fieldErrors,
+      details: error.details,
+      rawBody: error.rawBody,
+      cause: error.cause,
+    });
+  }
 }
 
-let fileCsrfToken = '';
+export const fileApiClient = createFileApiClient();
 
-async function readFileSession(res: Response): Promise<FileAuthMeResponse | null> {
-  if (!res.ok) return null;
-  const session = (await res.json()) as FileAuthMeResponse;
-  fileCsrfToken = session.csrfToken ?? '';
-  return session;
+export function getFileCsrfToken(): string | null {
+  return fileApiClient.csrf.get();
 }
 
-function writeHeaders(json = false): Record<string, string> {
-  return json
-    ? { 'x-csrf-token': fileCsrfToken, 'content-type': 'application/json' }
-    : { 'x-csrf-token': fileCsrfToken };
+export function setFileCsrfToken(token: string | null | undefined): void {
+  fileApiClient.csrf.set(token);
+}
+
+export function clearFileCsrfToken(): void {
+  fileApiClient.csrf.clear();
+}
+
+function clearCsrfOnUnauthorized(status: number): void {
+  if (status === 401) {
+    fileApiClient.csrf.clear();
+  }
+}
+
+function unwrapFileResult<TResult extends { data?: unknown; error?: unknown; response: Response }>(
+  result: TResult,
+  fallbackMessage: string
+): ExtractFetchData<TResult> {
+  return unwrapApiResponse(result, {
+    fallbackMessage,
+    mapError: (apiError, response) => {
+      clearCsrfOnUnauthorized(response.status);
+      return FileApiError.fromSwhiApiError(apiError);
+    },
+  });
+}
+
+async function ensureBinaryJsonOk<T>(res: Response, fallbackMessage: string): Promise<T> {
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    clearCsrfOnUnauthorized(res.status);
+    throw FileApiError.fromSwhiApiError(
+      toSwhiApiError(body, res, { fallbackMessage })
+    );
+  }
+  return body as T;
+}
+
+function buildBinaryWriteHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const token = fileApiClient.csrf.get();
+  if (token) {
+    headers[DEFAULT_CSRF_HEADER_NAME] = token;
+  }
+  return headers;
 }
 
 export async function checkFileSession(): Promise<FileAuthMeResponse | null> {
   try {
-    const res = await fetch('/api/v1/auth/me', {
-      method: 'GET',
-      credentials: 'include',
-    });
-    return await readFileSession(res);
+    const result = await fileApiClient.GET('/api/v1/auth/me');
+    if (result.error !== undefined || !result.response.ok || !result.data) {
+      clearCsrfOnUnauthorized(result.response.status);
+      return null;
+    }
+    if (result.data.authenticated) {
+      fileApiClient.csrf.set(result.data.csrfToken);
+      return result.data;
+    }
+    fileApiClient.csrf.clear();
+    return { authenticated: false, user: null };
   } catch {
     return null;
   }
 }
 
 export async function logoutFileSession(): Promise<void> {
-  await fetch('/api/v1/auth/logout', {
-    method: 'POST', credentials: 'include', headers: writeHeaders(),
-  }).catch(() => {});
-  fileCsrfToken = '';
+  try {
+    await fileApiClient.POST('/api/v1/auth/logout');
+  } catch {
+    // Best-effort clear before redeeming a fresh launch ticket
+  } finally {
+    fileApiClient.csrf.clear();
+  }
 }
 
-export async function redeemFileLaunchTicket(ticket: string): Promise<FileAuthMeResponse | null> {
+export async function redeemFileLaunchTicket(
+  ticket: string
+): Promise<FileAuthAuthenticatedResponse | null> {
   try {
-    const res = await fetch('/api/v1/auth/redeem-ticket', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ticket }),
+    fileApiClient.csrf.clear();
+    const result = await fileApiClient.POST('/api/v1/auth/redeem-ticket', {
+      body: { ticket },
     });
-    return await readFileSession(res);
+    if (result.error !== undefined || !result.response.ok || !result.data) {
+      clearCsrfOnUnauthorized(result.response.status);
+      return null;
+    }
+    fileApiClient.csrf.set(result.data.csrfToken);
+    return result.data;
   } catch {
     return null;
   }
 }
 
 export async function fetchLocations(): Promise<StorageLocation[]> {
-  const res = await fetch('/api/v1/locations', { credentials: 'include' });
-  const data = await ensureOk<{ locations: StorageLocation[] }>(res, '无法加载存储位置列表');
+  const data = unwrapFileResult(
+    await fileApiClient.GET('/api/v1/locations'),
+    '无法加载存储位置列表'
+  );
   return data.locations;
 }
 
 export async function syncExternalLocation(
   locationId: string
 ): Promise<{ accepted: boolean }> {
-  const res = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/sync`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(),
-  });
-  return ensureOk<{ accepted: boolean }>(res, '刷新外部存储失败');
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/locations/{locationId}/sync', {
+      params: { path: { locationId } },
+    }),
+    '刷新外部存储失败'
+  );
 }
 
-export interface FileSearchFilters {
-  locationId?: string;
-  extension?: string;
-  kind?: 'file' | 'folder';
-  modifiedFrom?: string;
-  modifiedTo?: string;
-  minSize?: number;
-  maxSize?: number;
-  owner?: string;
-  tag?: string;
-}
+export async function fetchNodes(
+  params: ListNodesParams,
+  signal?: AbortSignal
+): Promise<FileListResponse> {
+  const query: ListNodesQuery = {
+    view: params.view,
+    page: params.page ?? 1,
+    pageSize: params.pageSize ?? 50,
+  };
+  if (params.locationId) query.locationId = params.locationId;
+  if (params.parentId) query.parentId = params.parentId;
+  if (params.focusId) query.focusId = params.focusId;
+  if (params.imageStep) query.imageStep = params.imageStep;
+  if (params.foldersOnly) query.foldersOnly = '1';
+  if (params.search?.trim()) query.search = params.search.trim();
+  if (params.sort) query.sort = params.sort;
+  if (params.extension) query.extension = params.extension;
+  if (params.kind) query.kind = params.kind;
+  if (params.modifiedFrom) query.modifiedFrom = params.modifiedFrom;
+  if (params.modifiedTo) query.modifiedTo = params.modifiedTo;
+  if (params.minSize !== undefined) query.minSize = params.minSize;
+  if (params.maxSize !== undefined) query.maxSize = params.maxSize;
+  if (params.owner) query.owner = params.owner;
+  if (params.tag) query.tag = params.tag;
 
-export interface ListNodesParams extends FileSearchFilters {
-  view: 'browse' | 'search' | 'recent' | 'favorites' | 'shared' | 'trash';
-  locationId?: string;
-  parentId?: string | null;
-  focusId?: string;
-  imageStep?: 'previous' | 'next';
-  foldersOnly?: boolean;
-  search?: string;
-  sort?: 'name' | 'updated' | 'size' | 'relevance';
-  page?: number;
-  pageSize?: number;
-}
-
-export async function fetchNodes(params: ListNodesParams, signal?: AbortSignal): Promise<FileListResponse> {
-  const q = new URLSearchParams();
-  q.set('view', params.view);
-  if (params.locationId) q.set('locationId', params.locationId);
-  if (params.parentId) q.set('parentId', params.parentId);
-  if (params.focusId) q.set('focusId', params.focusId);
-  if (params.imageStep) q.set('imageStep', params.imageStep);
-  if (params.foldersOnly) q.set('foldersOnly', '1');
-  if (params.search?.trim()) q.set('search', params.search.trim());
-  if (params.sort) q.set('sort', params.sort);
-  for (const field of ['extension', 'kind', 'modifiedFrom', 'modifiedTo', 'minSize', 'maxSize', 'owner', 'tag'] as const) {
-    const value = params[field];
-    if (value !== undefined && value !== '') q.set(field, String(value));
-  }
-  q.set('page', String(params.page ?? 1));
-  q.set('pageSize', String(params.pageSize ?? 50));
-
-  const res = await fetch(`/api/v1/nodes?${q.toString()}`, { credentials: 'include', signal });
-  return ensureOk<FileListResponse>(res, '加载文件目录失败');
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes', {
+      params: { query },
+      signal,
+    }),
+    '加载文件目录失败'
+  );
 }
 
 export async function fetchNode(id: string, signal?: AbortSignal): Promise<FileNode> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}`, { credentials: 'include', signal });
-  const data = await ensureOk<{ node: FileNode }>(res, '无法打开文件链接');
+  const data = unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}', {
+      params: { path: { id } },
+      signal,
+    }),
+    '无法打开文件链接'
+  );
   return data.node;
 }
 
-export async function createFolder(input: {
-  locationId: string;
-  parentId?: string | null;
-  name: string;
-  reuse?: boolean;
-}, signal?: AbortSignal): Promise<FileNode> {
-  const res = await fetch('/api/v1/folders', {
-    signal,
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(true),
-    body: JSON.stringify(input),
-  });
-  const data = await ensureOk<{ node: FileNode }>(res, '新建文件夹失败');
+export async function createFolder(
+  input: FileApiOperations['createFolder']['requestBody']['content']['application/json'],
+  signal?: AbortSignal
+): Promise<FileNode> {
+  const data = unwrapFileResult(
+    await fileApiClient.POST('/api/v1/folders', {
+      body: input,
+      signal,
+    }),
+    '新建文件夹失败'
+  );
   return data.node;
 }
 
@@ -184,7 +282,15 @@ interface UploadInput {
   replaceId?: string;
 }
 
-export async function uploadFile(input: UploadInput, signal: AbortSignal, onProgress: (bytes: number) => void): Promise<FileNode> {
+/**
+ * Native XHR multipart/form-data upload with byte-level upload progress events.
+ * Reads `X-CSRF-Token` from the shared `fileApiClient.csrf` store.
+ */
+export async function uploadFile(
+  input: UploadInput,
+  signal: AbortSignal,
+  onProgress: (bytes: number) => void
+): Promise<FileNode> {
   const q = new URLSearchParams({ locationId: input.locationId });
   if (input.parentId) q.set('parentId', input.parentId);
   if (input.conflict) q.set('conflict', input.conflict);
@@ -201,21 +307,34 @@ export async function uploadFile(input: UploadInput, signal: AbortSignal, onProg
     const abort = () => xhr.abort();
     xhr.open('POST', `/api/v1/files/upload?${q.toString()}`);
     xhr.withCredentials = true;
-    for (const [name, value] of Object.entries(writeHeaders())) xhr.setRequestHeader(name, value);
+    for (const [name, value] of Object.entries(buildBinaryWriteHeaders())) {
+      xhr.setRequestHeader(name, value);
+    }
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round(input.file.size * event.loaded / event.total));
+      if (event.lengthComputable) onProgress(Math.round((input.file.size * event.loaded) / event.total));
     };
-    xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+    xhr.onload = () =>
+      resolve(
+        new Response(xhr.responseText, {
+          status: xhr.status,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
     xhr.onerror = () => reject(new Error('上传连接中断'));
     xhr.onabort = () => reject(signal.reason ?? new DOMException('上传已取消', 'AbortError'));
     xhr.onloadend = () => signal.removeEventListener('abort', abort);
     signal.addEventListener('abort', abort, { once: true });
     xhr.send(form);
   });
-  const data = await ensureOk<{ node: FileNode }>(res, '上传文件失败');
+  const data = await ensureBinaryJsonOk<{ node: FileNode }>(res, '上传文件失败');
   return data.node;
 }
 
+/**
+ * Resumable chunked upload: uses typed `fileApiClient` for JSON session lifecycle
+ * (`GET/POST /api/v1/uploads`, `POST /api/v1/uploads/{id}/complete`) and preserves
+ * native `fetch` `application/octet-stream` streaming for `PATCH /api/v1/uploads/{id}`.
+ */
 export async function uploadFileInChunks(
   input: UploadInput,
   options: {
@@ -228,258 +347,356 @@ export async function uploadFileInChunks(
   type UploadPosition = { id: string; offset: number; nodeId?: string | null };
   const { file, locationId, replaceId, parentId, conflict = 'fail' } = input;
   const { signal, uploadId, onSession, onProgress } = options;
-  const root = '/api/v1/uploads';
   const chunkSize = 4 * 1024 * 1024;
-  const state = async (id: string) => {
-    const response = await fetch(`${root}/${encodeURIComponent(id)}`, { credentials: 'include', signal });
-    return ensureOk<UploadPosition>(response, '无法读取上传进度');
-  };
 
   let position: UploadPosition | undefined;
   if (uploadId) {
     try {
-      position = await state(uploadId);
+      position = unwrapFileResult(
+        await fileApiClient.GET('/api/v1/uploads/{id}', {
+          params: { path: { id: uploadId } },
+          signal,
+        }),
+        '无法读取上传进度'
+      );
     } catch (error) {
       if (!(error instanceof FileApiError && error.code === 'UPLOAD_EXPIRED')) throw error;
     }
   }
   if (!position) {
-    const response = await fetch(root, {
-      method: 'POST', credentials: 'include', signal, headers: writeHeaders(true),
-      body: JSON.stringify({ locationId, parentId: parentId ?? null, replaceId, name: file.name, mime: file.type, sizeBytes: file.size }),
-    });
-    position = await ensureOk<UploadPosition>(response, '无法创建上传任务');
+    position = unwrapFileResult(
+      await fileApiClient.POST('/api/v1/uploads', {
+        body: {
+          locationId,
+          parentId: parentId ?? null,
+          replaceId,
+          name: file.name,
+          mime: file.type,
+          sizeBytes: file.size,
+        },
+        signal,
+      }),
+      '无法创建上传任务'
+    );
   }
   onSession(position.id);
   onProgress(position.offset);
   if (position.nodeId) return;
 
-  const url = `${root}/${encodeURIComponent(position.id)}`;
+  const chunkEndpoint = `/api/v1/uploads/${encodeURIComponent(position.id)}`;
   let offset = position.offset;
   while (offset < file.size) {
     const end = Math.min(offset + chunkSize, file.size);
-    const response = await fetch(`${url}?offset=${offset}`, {
-      method: 'PATCH', credentials: 'include', signal,
-      headers: { ...writeHeaders(), 'content-type': 'application/octet-stream' }, body: file.slice(offset, end),
+    const response = await fetch(`${chunkEndpoint}?offset=${offset}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      signal,
+      headers: buildBinaryWriteHeaders({ 'content-type': 'application/octet-stream' }),
+      body: file.slice(offset, end),
     });
-    const result = await ensureOk<{ offset: number }>(response, '分片上传失败，可从已上传位置重试');
+    const result = await ensureBinaryJsonOk<{ offset: number }>(
+      response,
+      '分片上传失败，可从已上传位置重试'
+    );
     if (result.offset !== end) throw new Error('服务端返回的分片位置不一致，请重试');
     offset = result.offset;
     onProgress(offset);
   }
 
-  const response = await fetch(`${url}/complete`, {
-    method: 'POST', credentials: 'include', signal, headers: writeHeaders(true), body: JSON.stringify({ conflict }),
-  });
-  await ensureOk(response, '无法保存已上传文件');
+  unwrapFileResult(
+    await fileApiClient.POST('/api/v1/uploads/{id}/complete', {
+      params: { path: { id: position.id } },
+      body: { conflict },
+      signal,
+    }),
+    '无法保存已上传文件'
+  );
 }
 
-export type DownloadTarget = { kind: 'file'; id: string; version?: number } | { kind: 'archive'; ids: string[] };
-
-export interface DownloadStatus {
-  status: 'waiting' | 'downloading' | 'complete' | 'canceled' | 'failed';
-  transferred: number;
-  total: number | null;
-  failure?: number;
-}
-
-export async function startDownload(target: DownloadTarget, signal: AbortSignal): Promise<{ id: string; url: string }> {
-  const response = await fetch('/api/v1/downloads', {
-    method: 'POST', credentials: 'include', signal, headers: writeHeaders(true), body: JSON.stringify(target),
-  });
-  return ensureOk(response, '无法创建下载任务');
+export async function startDownload(
+  target: DownloadTarget,
+  signal: AbortSignal
+): Promise<{ id: string; url: string }> {
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/downloads', {
+      body: target,
+      signal,
+    }),
+    '无法创建下载任务'
+  );
 }
 
 export async function readDownload(id: string, signal: AbortSignal): Promise<DownloadStatus> {
-  const response = await fetch(`/api/v1/downloads/${encodeURIComponent(id)}`, { credentials: 'include', signal });
-  return ensureOk(response, '无法查询下载进度');
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/downloads/{id}', {
+      params: { path: { id } },
+      signal,
+    }),
+    '无法查询下载进度'
+  );
 }
 
 export async function stopDownload(id: string): Promise<{ status: DownloadStatus['status'] }> {
-  const response = await fetch(`/api/v1/downloads/${encodeURIComponent(id)}`, {
-    method: 'DELETE', credentials: 'include', headers: writeHeaders(),
-  });
-  return ensureOk(response, '无法取消下载');
+  return unwrapFileResult(
+    await fileApiClient.DELETE('/api/v1/downloads/{id}', {
+      params: { path: { id } },
+    }),
+    '无法取消下载'
+  );
 }
 
 export type ArchiveAction = { kind: 'compress'; ids: string[] } | { kind: 'extract'; id: string };
 
-export async function organizeArchive(action: ArchiveAction, destination: {
-  locationId: string;
-  parentId: string | null;
-  name: string;
-  conflict: 'fail' | 'keepBoth';
-}, signal: AbortSignal): Promise<{ nodeId: string }> {
-  const url = action.kind === 'compress' ? '/api/v1/files/archive' : `/api/v1/files/${encodeURIComponent(action.id)}/extract`;
-  const payload = action.kind === 'compress' ? { ...destination, ids: action.ids } : destination;
-  const response = await fetch(url, {
-    method: 'POST', credentials: 'include', signal, headers: writeHeaders(true), body: JSON.stringify(payload),
-  });
-  return ensureOk(response, '无法整理 ZIP 归档');
+export async function organizeArchive(
+  action: ArchiveAction,
+  destination: {
+    locationId: string;
+    parentId: string | null;
+    name: string;
+    conflict: 'fail' | 'keepBoth';
+  },
+  signal: AbortSignal
+): Promise<{ nodeId: string }> {
+  if (action.kind === 'compress') {
+    return unwrapFileResult(
+      await fileApiClient.POST('/api/v1/files/archive', {
+        body: { ...destination, ids: action.ids },
+        signal,
+      }),
+      '无法整理 ZIP 归档'
+    );
+  }
+  const result = unwrapFileResult(
+    await fileApiClient.POST('/api/v1/files/{id}/extract', {
+      params: { path: { id: action.id } },
+      body: destination,
+      signal,
+    }),
+    '无法整理 ZIP 归档'
+  );
+  return { nodeId: result.nodeId };
 }
 
 export async function copyNode(
-  id: string, destination: { locationId: string; parentId: string | null }, conflict: 'fail' | 'keepBoth' = 'fail'
+  id: string,
+  destination: { locationId: string; parentId: string | null },
+  conflict: 'fail' | 'keepBoth' = 'fail'
 ): Promise<{ nodeId: string; name: string }> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/copy`, {
-    method: 'POST', credentials: 'include', headers: writeHeaders(true),
-    body: JSON.stringify({ ...destination, conflict }),
-  });
-  return ensureOk(res, '复制文件失败');
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/copy', {
+      params: { path: { id } },
+      body: { ...destination, conflict },
+    }),
+    '复制文件失败'
+  );
 }
 
 export async function relocateNode(
-  id: string, destination: { locationId: string; parentId: string | null }, conflict: 'fail' | 'keepBoth'
+  id: string,
+  destination: { locationId: string; parentId: string | null },
+  conflict: 'fail' | 'keepBoth'
 ): Promise<void> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/relocate`, {
-    method: 'POST', credentials: 'include', headers: writeHeaders(true),
-    body: JSON.stringify({ ...destination, conflict }),
-  });
-  await ensureOk(res, '移动文件失败');
+  unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/relocate', {
+      params: { path: { id } },
+      body: { ...destination, conflict },
+    }),
+    '移动文件失败'
+  );
 }
 
 export async function patchNode(
   id: string,
   patch: { name?: string; parentId?: string | null; isFavorite?: boolean; conflict?: 'fail' | 'keepBoth' }
 ): Promise<FileNode> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    credentials: 'include',
-    headers: writeHeaders(true),
-    body: JSON.stringify(patch),
-  });
-  const data = await ensureOk<{ node: FileNode }>(res, '更新文件属性失败');
+  const data = unwrapFileResult(
+    await fileApiClient.PATCH('/api/v1/nodes/{id}', {
+      params: { path: { id } },
+      body: patch,
+    }),
+    '更新文件属性失败'
+  );
   return data.node;
 }
 
-export interface FileSharing {
-  recipients: { id: string; login: string; displayName: string }[];
-  grants: { id: string; login: string; sharedBy: string; active: boolean }[];
-}
-
-export async function fetchFileSharing(id: string, query: string, signal: AbortSignal): Promise<FileSharing> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/share?${new URLSearchParams({ q: query })}`, {
-    credentials: 'include', signal,
-  });
-  return ensureOk<FileSharing>(res, '无法读取共享权限');
+export async function fetchFileSharing(
+  id: string,
+  query: string,
+  signal: AbortSignal
+): Promise<FileSharing> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/share', {
+      params: {
+        path: { id },
+        query: { q: query },
+      },
+      signal,
+    }),
+    '无法读取共享权限'
+  );
 }
 
 export async function shareNode(id: string, recipientId: string): Promise<void> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/share`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(true),
-    body: JSON.stringify({ recipientId }),
-  });
-  await ensureOk(res, '共享文件失败');
+  unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/share', {
+      params: { path: { id } },
+      body: { recipientId },
+    }),
+    '共享文件失败'
+  );
 }
 
 export async function revokeNodeShare(id: string, grantId: string): Promise<void> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/share/${encodeURIComponent(grantId)}`, {
-    method: 'DELETE', credentials: 'include', headers: writeHeaders(),
-  });
-  await ensureOk(res, '撤销共享失败');
+  unwrapFileResult(
+    await fileApiClient.DELETE('/api/v1/nodes/{id}/share/{grantId}', {
+      params: { path: { id, grantId } },
+    }),
+    '撤销共享失败'
+  );
 }
 
 export async function deleteNode(id: string, permanent = false): Promise<void> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}${permanent ? '?permanent=1' : ''}`, {
-    method: 'DELETE',
-    credentials: 'include',
-    headers: writeHeaders(),
-  });
-  await ensureOk(res, permanent ? '彻底删除失败' : '移至回收站失败');
+  unwrapFileResult(
+    await fileApiClient.DELETE('/api/v1/nodes/{id}', {
+      params: {
+        path: { id },
+        query: permanent ? { permanent: '1' } : undefined,
+      },
+    }),
+    permanent ? '彻底删除失败' : '移至回收站失败'
+  );
 }
 
 export async function restoreNode(id: string): Promise<void> {
-  const res = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/restore`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(),
-  });
-  await ensureOk(res, '恢复文件失败');
-}
-
-export interface FileVersion {
-  version: number;
-  sizeBytes: number;
-  authorLogin: string;
-  createdAt: string;
+  unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/restore', {
+      params: { path: { id } },
+    }),
+    '恢复文件失败'
+  );
 }
 
 export async function fetchFileVersions(id: string, signal: AbortSignal): Promise<FileVersion[]> {
-  const response = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/versions`, { credentials: 'include', signal });
-  return (await ensureOk<{ versions: FileVersion[] }>(response, '无法读取文件版本')).versions;
+  const data = unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/versions', {
+      params: { path: { id } },
+      signal,
+    }),
+    '无法读取文件版本'
+  );
+  return data.versions;
 }
 
 export async function restoreFileVersion(id: string, version: number): Promise<void> {
-  const response = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/versions/${version}/restore`, {
-    method: 'POST', credentials: 'include', headers: writeHeaders(),
-  });
-  await ensureOk(response, '无法恢复文件版本');
+  unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/versions/{version}/restore', {
+      params: { path: { id, version } },
+    }),
+    '无法恢复文件版本'
+  );
 }
 
 export async function updateFileTags(id: string, tags: FileTag[]): Promise<void> {
-  const response = await fetch(`/api/v1/nodes/${encodeURIComponent(id)}/tags`, {
-    method: 'PUT', credentials: 'include', headers: writeHeaders(true), body: JSON.stringify({ tags }),
-  });
-  await ensureOk(response, '无法保存文件标签');
+  unwrapFileResult(
+    await fileApiClient.PUT('/api/v1/nodes/{id}/tags', {
+      params: { path: { id } },
+      body: { tags },
+    }),
+    '无法保存文件标签'
+  );
 }
 
-export function getFileContentUrl(nodeId: string, options: { download?: boolean; version?: number; recordRecent?: boolean } = {}): string {
-  const { download, version, recordRecent = true } = options;
+/** Binary/streaming URL builder for `GET /api/v1/files/{id}/content` (`200`/`206` `application/octet-stream`). */
+export function getFileContentUrl(
+  nodeId: string,
+  options: { download?: boolean; version?: number; recordRecent?: boolean; transfer?: string } = {}
+): string {
+  const { download, version, recordRecent = true, transfer } = options;
   const params = new URLSearchParams();
   if (download) params.set('download', '1');
   if (version !== undefined) params.set('version', String(version));
   if (!recordRecent) params.set('recordRecent', '0');
-  return `/api/v1/files/${encodeURIComponent(nodeId)}/content${params.size ? '?' + params : ''}`;
+  if (transfer) params.set('transfer', transfer);
+  return `/api/v1/files/${encodeURIComponent(nodeId)}/content${params.size ? `?${params.toString()}` : ''}`;
 }
 
-export interface FolderShortcut {
-  id: string;
-  name: string;
-  locationId: string;
-  virtualPath: string;
+/** Binary/streaming URL builder for `GET /api/v1/files/archive` (`application/zip`). */
+export function getFileArchiveDownloadUrl(
+  ids: string[],
+  options: { transfer?: string } = {}
+): string {
+  const params = new URLSearchParams();
+  params.set('ids', ids.join(','));
+  if (options.transfer) params.set('transfer', options.transfer);
+  return `/api/v1/files/archive?${params.toString()}`;
+}
+
+/**
+ * Polymorphic preview stream URL builder for `GET /api/v1/files/{id}/preview/{representation}`
+ * (`office` -> `application/pdf`, `drawing` -> `application/dxf`, `worksheet` -> `application/json`).
+ */
+export function getFilePreviewUrl(
+  nodeId: string,
+  representation: FilePreviewRepresentation
+): string {
+  return `/api/v1/files/${encodeURIComponent(nodeId)}/preview/${encodeURIComponent(representation)}`;
 }
 
 export async function fetchFolderShortcuts(): Promise<FolderShortcut[]> {
-  const response = await fetch('/api/v1/folder-shortcuts', { credentials: 'include' });
-  return (await ensureOk<{ shortcuts: FolderShortcut[] }>(response, '无法读取文件夹快捷方式')).shortcuts;
+  const data = unwrapFileResult(
+    await fileApiClient.GET('/api/v1/folder-shortcuts'),
+    '无法读取文件夹快捷方式'
+  );
+  return data.shortcuts;
 }
 
 export async function updateFolderShortcut(id: string, enabled: boolean): Promise<void> {
-  const response = await fetch(`/api/v1/folder-shortcuts/${encodeURIComponent(id)}`, {
-    method: enabled ? 'PUT' : 'DELETE', credentials: 'include', headers: writeHeaders(),
-  });
-  await ensureOk(response, '无法更新文件夹快捷方式');
+  if (enabled) {
+    unwrapFileResult(
+      await fileApiClient.PUT('/api/v1/folder-shortcuts/{id}', {
+        params: { path: { id } },
+      }),
+      '无法更新文件夹快捷方式'
+    );
+    return;
+  }
+  unwrapFileResult(
+    await fileApiClient.DELETE('/api/v1/folder-shortcuts/{id}', {
+      params: { path: { id } },
+    }),
+    '无法更新文件夹快捷方式'
+  );
 }
 
 export async function connectRemoteLocation(
   locationId: string,
-  payload: { username: string; password: string; domain?: string; persistence: 'persistent' | 'session' }
+  payload: FileApiOperations['connectRemoteLocation']['requestBody']['content']['application/json']
 ): Promise<StorageLocation> {
-  const response = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/connect`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(true),
-    body: JSON.stringify(payload),
-  });
-  return (await ensureOk<{ location: StorageLocation }>(response, '连接远程 NAS 失败')).location;
+  const data = unwrapFileResult(
+    await fileApiClient.POST('/api/v1/locations/{locationId}/connect', {
+      params: { path: { locationId } },
+      body: payload,
+    }),
+    '连接远程 NAS 失败'
+  );
+  return data.location;
 }
 
 export async function disconnectRemoteLocation(locationId: string): Promise<void> {
-  const response = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/connect`, {
-    method: 'DELETE',
-    credentials: 'include',
-    headers: writeHeaders(),
-  });
-  await ensureOk(response, '解绑远程 NAS 失败');
+  unwrapFileResult(
+    await fileApiClient.DELETE('/api/v1/locations/{locationId}/connect', {
+      params: { path: { locationId } },
+    }),
+    '解绑远程 NAS 失败'
+  );
 }
 
 export async function testRemoteLocation(locationId: string): Promise<StorageLocation> {
-  const response = await fetch(`/api/v1/locations/${encodeURIComponent(locationId)}/test`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: writeHeaders(),
-  });
-  return (await ensureOk<{ location: StorageLocation }>(response, '检测远程存储连接失败')).location;
+  const data = unwrapFileResult(
+    await fileApiClient.POST('/api/v1/locations/{locationId}/test', {
+      params: { path: { locationId } },
+    }),
+    '检测远程存储连接失败'
+  );
+  return data.location;
 }

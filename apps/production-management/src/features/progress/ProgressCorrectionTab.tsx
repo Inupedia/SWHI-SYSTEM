@@ -1,21 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, RefreshCw } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
 import {
-  Empty,
+  Button,
+  DatePicker,
+  Input,
+  Label,
   Panel,
-  SectionHeading,
   SelectControl,
-  Status,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { TableViewport } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+} from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Status, TableViewport } from '@swhi/system-ui/patterns'
 import { dateText } from '@/app/utils'
 import type { PlanningData } from '@/services/planning'
 import type {
@@ -160,7 +161,6 @@ export function ProgressCorrectionTab({
                 required
                 value={correctionDue}
                 onChange={setCorrectionDue}
-                className="h-10 text-control"
                 aria-label="完成期限"
               />
             </FormField>
@@ -181,7 +181,7 @@ export function ProgressCorrectionTab({
               </p>
               <Button
                 type="submit"
-                className="h-10 self-start"
+                className="self-start"
                 disabled={busy || !canManageCorrections || !packages.length || !ownersForCorrection.length}
               >
                 <Plus size={14} aria-hidden="true" />
@@ -255,20 +255,19 @@ export function ProgressCorrectionTab({
                               </Label>
                               <Input
                                 id={`correction-result-${item.id}`}
+                                size="sm"
                                 value={correctionResults[item.id] ?? ''}
                                 onChange={(event) =>
                                   setCorrectionResults((results) => ({ ...results, [item.id]: event.target.value }))
                                 }
                                 placeholder="填写实施结果后完成"
-                                className="h-10 text-control"
                               />
                               <div className="flex flex-wrap gap-2">
                                 {item.status === '待办理' ? (
                                   <Button
                                     type="button"
                                     variant="outline"
-                                    size="sm"
-                                    className="h-8"
+                                    size="xs"
                                     disabled={busy}
                                     onClick={() =>
                                       runAction(
@@ -288,8 +287,7 @@ export function ProgressCorrectionTab({
                                 ) : null}
                                 <Button
                                   type="button"
-                                  size="sm"
-                                  className="h-8"
+                                  size="xs"
                                   disabled={busy || !(correctionResults[item.id] ?? '').trim()}
                                   onClick={() =>
                                     runAction(

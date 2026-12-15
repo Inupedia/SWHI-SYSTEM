@@ -1,9 +1,10 @@
 # SWHI System 设计体系规范
 
-## 1. 视觉语言与材质分层
+## 1. 视觉语言与材质分层（L0 – L3）
 
-- **Liquid Glass（受控毛玻璃）**：仅用于 MenuBar、悬浮 Dock、Control Center、Notification Center、Spotlight、Launchpad、窗口标题栏与桌面小组件。小组件颜色、边框、阴影与模糊读取 `--swhi-shell-widget-*`，不在组件里写死色值。
-- **高对比实色正文**：文件列表、数据表格、复杂表单、GIS 信息面板与业务 iframe 内容区使用实色背景（`--background` / `--card`）。状态与领域语义色不随强调色改变。
+- **L0 桌面与透明菜单栏**：顶部菜单栏默认完全透明悬浮于壁纸之上，依据壁纸顶缘亮度自动切换明暗文字墨色（`data-menubar-tone="dark" | "light"`），在 `frosted` 下转为轻磨砂，在 `solid` / `high-contrast` / `reduce-transparency` 下退回不透明实色。程序坞胶囊轻薄通透，背景、边框与阴影全部读取 `--swhi-shell-dock-*`，应用图标采用统一柔和顶光与底影，不渲染厚重立体按钮感。
+- **L1 导航与浮层玻璃（Regular vs Clear vs Frosted）**：仅用于窗口标题栏（`.swhi-titlebar-glass`）、侧栏（`.macos-sidebar-glass`）、浮动应用工具栏（`.macos-header-glass`，带滚动触发的 Scroll Edge Effect）、控制中心/通知中心（Regular Glass `.swhi-glass-regular`）、Spotlight/应用切换器（Clear Glass `.swhi-glass-clear`）、启动台（居中自适应网格，最大宽 `960px`）与桌面小组件（读取 `--swhi-shell-widget-*`）。
+- **L2/L3 高对比实色正文**：应用窗口内容主体（`.swhi-window-body`）、主舞台画布（`.macos-stage-surface`）、文件列表、数据表格、复杂表单、GIS 信息面板与业务 iframe 内容区恒为实色背景（`--swhi-window-surface` / `--background` / `--card`），严禁全窗毛玻璃与多层无意义嵌套卡片。状态与领域语义色不随强调色改变。
 - **排印**：只使用 `text-display`、`text-page-title`、`text-detail-title`、`text-section-title`、`text-body`、`text-control`、`text-supporting`、`text-caption`、`text-metric`。密度由系统 `fontScale` 控制。详见根目录 `DESIGN.md`。
 - **字体栈**：完全自托管系统字体栈（`-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif`），零外部 Google Fonts CDN 请求。数字使用 `.tabular`。
 
@@ -40,5 +41,5 @@
 - **主题**：支持 `light`、`dark`、`system` 三态持久化与即时同步至已连接 SDK 应用。
 - **减弱动态效果**：响应操作系统 `prefers-reduced-motion: reduce` 及用户偏好开关 `.swhi-reduce-motion`。
 - **降低透明度**：用户可开启 `.swhi-reduce-transparency`，立即关闭 `backdrop-filter` 改为高对比实色表面。
-- **键盘可达性**：所有菜单、Dock 图标、窗口交通灯、Spotlight、Launchpad 与小组件排序均提供按钮与键盘操作替代，不依赖双击或右键作为唯一入口。聚焦窗口支持 Ctrl/⌘W 关闭、Ctrl/⌘M 最小化、Ctrl/⌘⌥F 缩放、Ctrl/⌘` 切换。有未保存内容时关闭会先确认。
+- **键盘与触控可达性**：所有菜单、Dock 图标、窗口交通灯、Spotlight、Launchpad 与设置分类均提供按钮与键盘方向键/快捷键操作，不依赖双击或右键作为唯一入口；紧凑控制项通过 `touch-target` 在粗指针触控屏上提供至少 `44×44px` 不可见点击区而不破坏桌面端视觉尺寸。聚焦窗口支持 Ctrl/⌘W 关闭、Ctrl/⌘M 最小化、Ctrl/⌘⌥F 缩放、Ctrl/⌘` 切换。有未保存内容时关闭会先确认。
 - **质量门禁**：`pnpm check:design` 校验领域色不跟随强调色、外壳点击区分立、文件三层工具栏、领域组件导出，以及第一方应用纯文本渲染。端到端测试在隔离数据库中截取登录、桌面、程序坞、启动台、Spotlight 与窗口的明暗基线。

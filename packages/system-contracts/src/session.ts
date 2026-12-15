@@ -8,6 +8,7 @@ export type UserStatus = z.infer<typeof UserStatusSchema>;
 
 export const UserSummarySchema = z.object({
   id: z.string().uuid(),
+  enterpriseLogin: z.string().min(1).max(64).optional(),
   login: z.string().min(2).max(64),
   displayName: z.string().min(1).max(80),
   roles: z.array(UserRoleSchema),

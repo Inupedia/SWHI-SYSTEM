@@ -16,22 +16,29 @@ import {
   ShieldCheck,
   Trash2,
 } from '@swhi/system-ui/icons'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
 import {
-  Empty,
+  AppPage,
+  Button,
+  ControlSizeProvider,
+  FloatingActionBar,
+  IconButton,
   PageHeader,
-  PageLayout,
+  PageToolbar,
   Panel,
-  Select,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { WorkspaceSearch, WorkspaceTabs, WorkspaceToolbar } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Tabs, TabsContent, TabsTrigger } from '@swhi/system-ui/ui/tabs'
+  ScrollArea,
+  SearchInput,
+  SelectControl,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  ToolbarFilterPopover,
+  ToolbarGroup,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import { Empty, Select, Status, useConfirm } from '@swhi/system-ui/patterns'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { dateText, exportCsvFile } from '@/app/utils'
 import { hasProjectScopePermission } from '@/services/production'
@@ -159,6 +166,7 @@ export function ProjectPlanning() {
     planId: '',
     ids: new Set(),
   })
+  const [cachedCheckedCount, setCachedCheckedCount] = useState(0)
 
   const project = production.projects.find((item) => item.id === projectId && item.accessible)
   const stage = production.stages.find((item) => item.id === stageId && item.projectId === projectId)
@@ -218,6 +226,9 @@ export function ProjectPlanning() {
   const selectedNode = draftNodes.find((item) => item.id === activeNodeId)
   const projectPeople = production.people
   const disciplines = production.disciplines
+  const participatingDisciplines = project?.participatingDisciplineIds?.length
+    ? disciplines.filter((item) => project.participatingDisciplineIds?.includes(item.id))
+    : disciplines
   const disciplineName = (id: string | null) => disciplines.find((item) => item.id === id)?.name ?? ''
   const personName = (id: string | null) => projectPeople.find((item) => item.id === id)?.name ?? ''
 
@@ -255,6 +266,9 @@ export function ProjectPlanning() {
   const setExpandedIds = (next: Set<string>) =>
     setExpandedState({ planId: activePlanId, searchKey: normalizedSearch, ids: next, initialized: true })
   const checkedNodeIds = checkedState.planId === activePlanId ? checkedState.ids : new Set<string>()
+  if (checkedNodeIds.size > 0 && checkedNodeIds.size !== cachedCheckedCount) {
+    setCachedCheckedCount(checkedNodeIds.size)
+  }
   const setCheckedNodeIds = (next: Set<string> | ((current: Set<string>) => Set<string>)) =>
     setCheckedState((current) => {
       const base = current.planId === activePlanId ? current.ids : new Set<string>()
@@ -263,17 +277,18 @@ export function ProjectPlanning() {
 
   if (!project || !stage) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <Empty
+          fill
           title="项目或阶段不存在"
           detail="请从有权限的项目空间重新进入。"
           action={
-            <Button asChild className="h-10">
+            <Button asChild>
               <Link to="/projects">返回全部项目</Link>
             </Button>
           }
         />
-      </PageLayout>
+      </AppPage>
     )
   }
 
@@ -565,18 +580,25 @@ export function ProjectPlanning() {
     runAction(() => saveDraft(latestPlan.id, { ...meta, nodes: draftNodes }, actorId, latestPlan.revision), '草稿已保存。')
 
   const editableBanner = () => (
-    <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-accent/55 px-2.5 py-1.5 text-control text-accent-foreground">
-      <span className="tabular">已选 {checkedNodeIds.size} 项</span>
+    <FloatingActionBar
+      open={isEditable && checkedNodeIds.size > 0}
+      variant="docked"
+      controlSize="xs"
+      ariaLabel="WBS 批量操作"
+      testId="planning-selection-bar"
+      className="mb-2 shrink-0 rounded-lg border border-primary/20 bg-accent/55 px-2.5 py-1.5 text-accent-foreground shadow-none"
+    >
+      <span className="tabular">已选 {checkedNodeIds.size > 0 ? checkedNodeIds.size : cachedCheckedCount} 项</span>
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-control" onClick={copyCheckedNodes}>
+        <Button type="button" variant="ghost" size="xs" className="gap-1 px-2" onClick={copyCheckedNodes}>
           <Copy size={12} aria-hidden="true" />
           复制
         </Button>
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-7 gap-1 px-2 text-control text-danger hover:bg-danger-soft hover:text-danger"
+          size="xs"
+          className="gap-1 px-2 text-danger hover:bg-danger-soft hover:text-danger"
           onClick={() => requestDeleteWbsNodes(checkedRoots())}
         >
           <Trash2 size={12} aria-hidden="true" />
@@ -585,14 +607,14 @@ export function ProjectPlanning() {
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-control"
+          size="xs"
+          className="px-2"
           onClick={() => setCheckedNodeIds(new Set())}
         >
           清除
         </Button>
       </div>
-    </div>
+    </FloatingActionBar>
   )
 
   const handleCreate = () =>
@@ -635,7 +657,7 @@ export function ProjectPlanning() {
       node={selectedNode}
       nodes={draftNodes}
       editable={selectedNodeEditable}
-      disciplines={disciplines}
+      disciplines={participatingDisciplines}
       people={projectPeople}
       appointments={production.teamAppointments.filter(
         (item) => item.projectId === project.id && item.stageId === stage.id,
@@ -645,16 +667,24 @@ export function ProjectPlanning() {
   )
 
   return (
-    <PageLayout>
-      <PageHeader title="项目策划与计划">
-        <ToneBadge tone="neutral">演示审批配置</ToneBadge>
-        {canManage && !hasActiveVersion && (
-          <Button type="button" size="sm" className="h-9" disabled={busy} onClick={() => void handleCreate()}>
-            <Plus size={15} />
-            新建策划版本
-          </Button>
-        )}
-      </PageHeader>
+    <AppPage layout="viewport">
+      <PageHeader
+        title="项目策划"
+        actions={
+          <>
+            <Button type="button" variant="outline" onClick={openCsv} disabled={!latestPlan}>
+              <Download size={14} aria-hidden="true" />
+              导出 CSV
+            </Button>
+            {canManage && !hasActiveVersion ? (
+              <Button type="button" disabled={busy} onClick={() => void handleCreate()}>
+                <Plus size={15} />
+                新建策划版本
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <div className={cn('shrink-0', !latestPlanStale && '[@media(max-height:840px)]:hidden')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-0.5 text-supporting text-muted-foreground">
@@ -694,171 +724,177 @@ export function ProjectPlanning() {
             onValueChange={(value) => chooseMode(value as ViewMode)}
             className="flex min-h-0 flex-1 flex-col gap-3"
           >
-            <WorkspaceToolbar
-              standalone
-              compactViewsLabel={mode === '目录编制' ? 'WBS 目录' : mode === '甘特视图' ? '甘特图' : '编审发布'}
-              views={
-                <WorkspaceTabs aria-label="策划计划视图">
-                  <TabsTrigger value="目录编制" className="h-8 gap-1.5 px-3 text-control">
+            <PageToolbar
+              variant="standalone"
+              collapseBelow={920}
+              aria-label="策划计划筛选与视图"
+              start={
+                <TabsList aria-label="策划计划视图">
+                  <TabsTrigger value="目录编制" className="gap-1.5">
                     <ListTree size={14} aria-hidden="true" />
                     WBS 目录
                   </TabsTrigger>
-                  <TabsTrigger value="甘特视图" className="h-8 gap-1.5 px-3 text-control">
+                  <TabsTrigger value="甘特视图" className="gap-1.5">
                     <GanttChart size={14} aria-hidden="true" />
                     甘特图
                   </TabsTrigger>
-                  <TabsTrigger value="编审发布" className="h-8 gap-1.5 px-3 text-control">
+                  <TabsTrigger value="编审发布" className="gap-1.5">
                     <MessageSquareText size={14} aria-hidden="true" />
                     编审发布
                   </TabsTrigger>
-                </WorkspaceTabs>
+                </TabsList>
               }
               search={
-                mode !== '编审发布' && (
-                  <WorkspaceSearch
+                mode !== '编审发布' ? (
+                  <SearchInput
                     id="planning-search"
-                    label="搜索计划目录"
+                    aria-label="搜索计划目录"
+                    shortcut="/"
                     placeholder="目录、成果或负责人"
                     value={search}
                     onChange={setSearch}
                   />
-                )
+                ) : undefined
               }
-              filters={
-                <>
-                  <Select
-                    label="版本状态"
-                    size="compact"
-                    value={versionFilter}
-                    onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
-                    options={statusChoices.map((status) => ({ value: status, label: status }))}
-                  />
-                  {!!filteredVersions.length && (
-                    <Select
-                      label="查看版本"
-                      size="wide"
-                      value={plan?.id ?? ''}
-                      onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
-                      options={versionChoices}
-                      className="max-w-full"
+              end={({ isCompact }) =>
+                !isCompact ? (
+                  <ToolbarGroup>
+                    <SelectControl
+                      label="版本状态"
+                      width="narrow"
+                      value={versionFilter}
+                      onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
+                      options={statusChoices.map((status) => ({ value: status, label: status }))}
                     />
-                  )}
-                </>
-              }
-              filterCount={versionFilter === '全部版本' ? 0 : 1}
-              onResetFilters={() => setVersionFilter('全部版本')}
-              filterActions={
-                <Button type="button" variant="outline" onClick={openCsv} disabled={!latestPlan}>
-                  <Download size={14} aria-hidden="true" />
-                  导出 CSV
-                </Button>
+                    {!!filteredVersions.length && (
+                      <SelectControl
+                        label="查看版本"
+                        width="standard"
+                        value={plan?.id ?? ''}
+                        onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
+                        options={versionChoices}
+                      />
+                    )}
+                  </ToolbarGroup>
+                ) : (
+                  <ToolbarFilterPopover
+                    label={plan?.versionNo ? `版本 · ${plan.versionNo}` : '版本'}
+                    title="策划版本切换"
+                    activeCount={versionFilter !== '全部版本' ? 1 : 0}
+                    onReset={() => void guardUnsavedSwitch(() => setVersionFilter('全部版本'))}
+                  >
+                    <Select
+                      label="版本状态"
+                      value={versionFilter}
+                      onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
+                      options={statusChoices.map((status) => ({ value: status, label: status }))}
+                    />
+                    {!!filteredVersions.length && (
+                      <Select
+                        label="查看版本"
+                        value={plan?.id ?? ''}
+                        onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
+                        options={versionChoices}
+                      />
+                    )}
+                  </ToolbarFilterPopover>
+                )
               }
             />
 
-            <div className="empty:hidden flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-1.5">
-              <div className="empty:hidden flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
-                {isEditable && mode !== '编审发布' ? (
-                  <div className="flex items-center gap-0.5" role="group" aria-label="WBS 结构操作">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      aria-label="新增同级目录"
-                      title="新增同级"
-                      onClick={() => addWbsNode(selectedNode?.parentId ?? null)}
-                    >
-                      <Plus size={14} aria-hidden="true" />
+            <ControlSizeProvider value="xs">
+              <div className="empty:hidden flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-1.5">
+                <div className="empty:hidden flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
+                  {isEditable && mode !== '编审发布' ? (
+                    <div className="flex items-center gap-0.5" role="group" aria-label="WBS 结构操作">
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        aria-label="新增同级目录"
+                        title="新增同级"
+                        onClick={() => addWbsNode(selectedNode?.parentId ?? null)}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        aria-label="新增子级目录"
+                        title="新增子级"
+                        disabled={!selectedNode || selectedNode.isMilestone}
+                        onClick={() => addWbsNode(selectedNode?.id ?? null)}
+                      >
+                        <CopyPlus size={14} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        aria-label="缩进一级"
+                        title="缩进一级"
+                        disabled={!selectedNode}
+                        onClick={() => selectedNode && indentWbsNode(selectedNode.id)}
+                      >
+                        <IndentIncrease size={14} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        aria-label="提升一级"
+                        title="提升一级"
+                        disabled={!selectedNode?.parentId}
+                        onClick={() => selectedNode && outdentWbsNode(selectedNode.id)}
+                      >
+                        <IndentDecrease size={14} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        aria-label="复制目录及子树"
+                        title="复制目录及子树"
+                        disabled={!selectedNode}
+                        onClick={() => selectedNode && duplicateWbsNode(selectedNode.id)}
+                      >
+                        <Copy size={14} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                        aria-label="删除目录及子树"
+                        title="删除目录及子树"
+                        disabled={!selectedNode}
+                        onClick={() => selectedNode && requestDeleteWbsNode(selectedNode.id)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  ) : null}
+                  {latestPlan && (
+                    <>
+                      <Status value={latestPlan.status} />
+                      <span className="inline-flex items-center gap-1 tabular">{draftNodes.length} 个目录</span>
+                      <span className="inline-flex items-center gap-1 tabular">{milestoneCount} 个里程碑</span>
+                    </>
+                  )}
+                </div>
+                {isEditable && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" type="button" onClick={() => setPasteOpen(true)}>
+                      <FileSpreadsheet size={14} />
+                      批量粘贴
                     </Button>
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      aria-label="新增子级目录"
-                      title="新增子级"
-                      disabled={!selectedNode || selectedNode.isMilestone}
-                      onClick={() => addWbsNode(selectedNode?.id ?? null)}
+                      disabled={busy || !unsaved}
+                      onClick={() => void handleSave()}
                     >
-                      <CopyPlus size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      aria-label="缩进一级"
-                      title="缩进一级"
-                      disabled={!selectedNode}
-                      onClick={() => selectedNode && indentWbsNode(selectedNode.id)}
-                    >
-                      <IndentIncrease size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      aria-label="提升一级"
-                      title="提升一级"
-                      disabled={!selectedNode?.parentId}
-                      onClick={() => selectedNode && outdentWbsNode(selectedNode.id)}
-                    >
-                      <IndentDecrease size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      aria-label="复制目录及子树"
-                      title="复制目录及子树"
-                      disabled={!selectedNode}
-                      onClick={() => selectedNode && duplicateWbsNode(selectedNode.id)}
-                    >
-                      <Copy size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 text-muted-foreground hover:bg-danger-soft hover:text-danger"
-                      aria-label="删除目录及子树"
-                      title="删除目录及子树"
-                      disabled={!selectedNode}
-                      onClick={() => selectedNode && requestDeleteWbsNode(selectedNode.id)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
+                      <Save size={14} />
+                      {busy ? '保存中…' : '保存草稿'}
                     </Button>
                   </div>
-                ) : null}
-                {latestPlan && (
-                  <>
-                    <Status value={latestPlan.status} />
-                    <span className="inline-flex items-center gap-1 tabular">{draftNodes.length} 个目录</span>
-                    <span className="inline-flex items-center gap-1 tabular">{milestoneCount} 个里程碑</span>
-                  </>
                 )}
               </div>
-              {isEditable && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="outline" size="sm" type="button" className="h-8" onClick={() => setPasteOpen(true)}>
-                    <FileSpreadsheet size={14} />
-                    批量粘贴
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8"
-                    disabled={busy || !unsaved}
-                    onClick={() => void handleSave()}
-                  >
-                    <Save size={14} />
-                    {busy ? '保存中…' : '保存草稿'}
-                  </Button>
-                </div>
-              )}
-            </div>
+            </ControlSizeProvider>
 
             {!filteredVersions.length ? (
               <ScrollArea className="min-h-0 flex-1" contentClassName="p-4">
@@ -872,7 +908,7 @@ export function ProjectPlanning() {
                   }
                   action={
                     versionFilter === '全部版本' && canManage ? (
-                      <Button type="button" className="h-10" disabled={busy} onClick={() => void handleCreate()}>
+                      <Button type="button" disabled={busy} onClick={() => void handleCreate()}>
                         <Plus size={15} />
                         创建第一份策划
                       </Button>
@@ -893,7 +929,7 @@ export function ProjectPlanning() {
                     viewportProps={{ className: 'xl:overflow-y-hidden!' }}
                   >
                     <div className="flex h-full min-h-[420px] min-w-0 flex-col xl:min-h-0">
-                      {isEditable && checkedNodeIds.size > 0 && editableBanner()}
+                      {editableBanner()}
                       <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden">
                         <WbsTree
                           key={latestPlan?.id ?? 'no-plan'}
@@ -1073,6 +1109,6 @@ export function ProjectPlanning() {
           notify.success(`已加入 ${newNodes.length} 行`, { description: '保存草稿后写入版本。' })
         }}
       />
-    </PageLayout>
+    </AppPage>
   )
 }

@@ -49,15 +49,17 @@ import {
   EmptyState, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent,
   Badge, ToneBadge, Progress, Separator, ScrollArea, Alert, AlertTitle, AlertDescription,
   Field, FieldLabel, FieldDescription, FieldError, FieldGroup,
-  SegmentedControl, SearchField, AppLayout, AppToolbar, StudioLayout, StatePanel, notify,
+  AppPage, PageHeader, PageToolbar, ContentSurface, SearchInput, IconButton, SplitButton,
+  SegmentedControl, AppLayout, AppToolbar, StudioLayout, StatePanel, notify,
 } from '@swhi/system-ui';
 \`\`\`
 
 - 表单：\`Field\` + \`FieldLabel\` + \`Input\`/\`Textarea\`/\`Select\`；错误用 \`FieldError\`，不要手写原生 \`<input>\`/\`<select>\`/\`<textarea>\`。
 - 列表与滚动：\`Card\` 或 \`Item\`；长列表或局部滚动区用 \`ScrollArea\`；空态用 \`EmptyState\` 或 \`StatePanel\`；语义状态用 \`ToneBadge\`（neutral/success/warning/danger/info/brand）；进度用 \`Progress\`。
 - 数据表：使用 \`Table\` + \`TableHeader\`/\`TableBody\`/\`TableRow\`/\`TableHead\`/\`TableCell\`，不要手写原生 \`<table>\`。
-- 模式切换与反馈：\`Tabs\`（必须配 \`TabsContent\`）或 \`SegmentedControl\`；搜索用 \`SearchField\`；破坏性/二次确认必须用 \`AlertDialog\`（支持 \`AlertDialogAction variant="destructive"\`）；表单弹窗用 \`Dialog\`；轻量提示用 \`notify.success/info/error\`（不要引入 \`sonner\`）。
-- 页面骨架：工作区/仪表盘优先用 \`AppLayout\` + \`AppToolbar\` + \`StatePanel\`；画布/编辑器优先用 \`StudioLayout\` + \`Navigator\` + \`Inspector\` + \`ActionBar\`。
+- 模式切换与反馈：\`Tabs\`（必须配 \`TabsContent\`）或 \`SegmentedControl\`；搜索一律用 \`SearchInput\`（禁止使用已废弃的 \`SearchField\` 或桌面壳专属 \`GlassSearchField\`）；破坏性/二次确认必须用 \`AlertDialog\`（支持 \`AlertDialogAction variant="destructive"\`）；表单弹窗用 \`Dialog\`；轻量提示用 \`notify.success/info/error\`（不要引入 \`sonner\`）。
+- 页面骨架与控件高度：业务工作区统一使用 \`AppPage\` + \`PageHeader\` + \`PageToolbar\` + \`ContentSurface\`；工具栏控件高度由 \`ControlSizeContext\` 统一驱动，禁止在 \`Button\`/\`IconButton\`/\`Input\`/\`SearchInput\`/\`SelectTrigger\`/\`SelectControl\`/\`SegmentedControl\`/\`TabsList\`/\`DatePicker\`/\`SplitButton\` 上手写 \`h-6..12\`/\`h-[Npx]\`/\`size-7..10\`，禁止在 \`AppPage\`/\`WorkspaceTransition\` 或 \`body\` 上覆盖画布背景色。
+- 画布/编辑器优先用 \`StudioLayout\` + \`Navigator\` + \`Inspector\` + \`ActionBar\`。
 - 颜色与排印：严禁硬编码 hex/rgb/hsl 或 Tailwind 原始色板类（如 \`bg-blue-500\`、\`text-gray-500\`、\`bg-white\`），必须使用语义 token 与语义字阶（\`text-page-title\`、\`text-section-title\`、\`text-body\`、\`text-control\`、\`text-supporting\`、\`text-metric\`）。
 - 所有交互控件必须有可访问名称；仅图标按钮用 \`aria-label\`。稳定测试点用 \`data-testid\`。
 

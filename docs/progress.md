@@ -8,6 +8,10 @@
 
 落地共享 `file-service-core` + 薄 Facade、`resource.*` Intent Session、双点 `allowFileActions` 白名单、`@swhi/file-system-*` 包、`apps/file-system`（`:5177`/`:3086`）与 `services/filesystem-api`（`:3005`）。增量：demo 企业目录列表 / Journal SSE；Host→Picker Intent；nginx + deploy-local Origins/凭证/`--filesystem`；Playwright smoke（服务未起则 skip）；**FS-S4.7–S5 / HF / UI-align / geom-lookalike**；**FS-arke-assets**（授权引入 Arke files/icons SVG、近直角、无底栏、顶栏对齐）。详见 [FS-validation](sprints/FS-validation.md)、[FS-gap-arke](sprints/FS-gap-arke.md)。
 
+## AUTH-01 · 企业账号登录与菜单权限同步
+
+Platform API 已接入企业账号密码登录、可信身份建档、锁屏解锁，以及基于企业独立应用菜单树（`GET /system/menu/getRouters`）的 SWHI App 授权与 App 内细粒度权限（`app_grants.granted_permissions`，`0007_app_grant_permissions.sql`）同步；`@swhi/system-sdk` 已扩展 `session.getPermissions()` 与 `hasPermission()`，Launch Ticket 兑换同步透出 `grantedPermissions`，并完成前端登录/目录水合容错、启动台空态刷新、锁屏与子应用 `enterpriseLogin` 展示对齐。参见 [计划](sprints/AUTH-01-plan.md)、[验证记录](sprints/AUTH-01-validation.md) 和 [ADR-022](adr/ADR-022-enterprise-login.md)。
+
 ## UX2.2 · UI/UX 细节修复
 
 基于 `a500be3` 的代码级 UI/UX 审查完成修复（[计划](sprints/UX2.2-plan.md)、[验证记录](sprints/UX2.2-validation.md)、ADR-021 §4.1）：最小化飞行期改用不透明无描边材质（修复“未到图标先出白边”）、Genie 裁剪上移、透明度后移、最大化态最小化不再跳 6px；统一为单一 `SegmentedControl`（替换系统内 7 处无面板 Tabs，修复控制中心选项无边框）；`Projects` 空状态在结果区居中且 0 条隐藏分页（第二版：`Empty fill` + `theme.css` 拉伸规则，主结果区为空时平铺整块区域，覆盖生产管理 14 处、文件应用 2 处、应用工厂 1 处与 `SelectionListEmpty`）；Dock 几何缓存失效与加载期持续弹跳；清零 `transition-all` 并新增门禁；合并应用启动两段加载画面；Mission Control 悬停改为轻微放大。门禁、lint、typecheck、27/27 测试、构建、产物扫描 PASS；Chromium E2E 新增 2 例 PASS，Mission Control 帧数断言在 15 例整套连跑中 **FLAKY**（单独/子集与基线一致），`Projects` 空状态 E2E 与 WebKit **NOT RUN**。

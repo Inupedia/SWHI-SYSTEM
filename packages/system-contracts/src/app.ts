@@ -146,6 +146,41 @@ export function isAppWidgetId(appId: string, widgetId: string): boolean {
   return /^[a-z0-9_-]{1,64}$/.test(widgetId.slice(appId.length + 1));
 }
 
+export const PermissionCodeSchema = z.string().trim().min(1).max(100);
+export type PermissionCode = z.infer<typeof PermissionCodeSchema>;
+
+/**
+ * Unified permission matcher shared by Host, SDK frontend UI guards, and business BFFs.
+ * Supports exact match (`s01:tasks:dispatch`), wildcard (`*`, `*:*:*`), and prefix wildcard (`s01:*`).
+ */
+export function hasPermission(granted: readonly string[], required: string): boolean {
+  const target = required.trim();
+  if (!target) return false;
+  for (const raw of granted) {
+    const perm = raw.trim();
+    if (!perm) continue;
+    if (perm === '*' || perm === '*:*:*' || perm === target) return true;
+    if (perm.endsWith(':*') && target.startsWith(perm.slice(0, -1))) return true;
+  }
+  return false;
+}
+
+export const SpotlightCommandIdSchema = z.string().trim().min(1).max(64);
+export type SpotlightCommandId = z.infer<typeof SpotlightCommandIdSchema>;
+
+export const AppSpotlightCommandDeclarationSchema = z.object({
+  id: SpotlightCommandIdSchema,
+  title: z.string().trim().min(1).max(80),
+  subtitle: z.string().trim().max(120).optional(),
+  group: z.string().trim().min(1).max(40).optional(),
+  keywords: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  mode: z.literal('navigate').optional(),
+  route: SafeRelativeRouteSchema,
+  requiredPermission: PermissionCodeSchema.optional(),
+  requiredCapability: AppCapabilitySchema.optional(),
+});
+export type AppSpotlightCommandDeclaration = z.infer<typeof AppSpotlightCommandDeclarationSchema>;
+
 export const AppSandboxPolicySchema = z.object({
   // P0-03: Default true because `trusted_internal` independent-origin iframes MUST retain
   // their real origin (SOP-isolated from Host) to complete exact-origin MessageChannel handshake.
@@ -175,6 +210,7 @@ export const AppManifestSchema = z
     appearance: AppAppearanceCapabilitySchema.prefault({}),
     capabilities: z.array(AppCapabilitySchema).max(16).default([]),
     widgets: z.array(AppWidgetDeclarationSchema).max(6).default([]),
+    spotlightCommands: z.array(AppSpotlightCommandDeclarationSchema).max(16).optional(),
     sdkVersion: z
       .object({
         min: z.number().int().min(1).max(1),
@@ -237,13 +273,43 @@ export const AppManifestSchema = z
           path: ['capabilities'],
         });
       }
+      if (manifest.spotlightCommands && manifest.spotlightCommands.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'restricted_external apps cannot declare Spotlight commands',
+          path: ['spotlightCommands'],
+        });
+      }
     }
 
-    if (manifest.trustMode === 'external_link' && manifest.capabilities.length > 0) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'external_link apps open outside iframe host and cannot declare SDK capabilities',
-        path: ['capabilities'],
+    if (manifest.trustMode === 'external_link') {
+      if (manifest.capabilities.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'external_link apps open outside iframe host and cannot declare SDK capabilities',
+          path: ['capabilities'],
+        });
+      }
+      if (manifest.spotlightCommands && manifest.spotlightCommands.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'external_link apps cannot declare Spotlight commands',
+          path: ['spotlightCommands'],
+        });
+      }
+    }
+
+    if (manifest.spotlightCommands && manifest.spotlightCommands.length > 0) {
+      const seenIds = new Set<string>();
+      manifest.spotlightCommands.forEach((cmd, index) => {
+        if (seenIds.has(cmd.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Duplicate static Spotlight command id "${cmd.id}"`,
+            path: ['spotlightCommands', index, 'id'],
+          });
+        }
+        seenIds.add(cmd.id);
       });
     }
   });
@@ -253,6 +319,7 @@ export type AppManifest = z.infer<typeof AppManifestSchema>;
 export const GrantedAppSchema = z.object({
   manifest: AppManifestSchema,
   grantedCapabilities: z.array(AppCapabilitySchema),
+  grantedPermissions: z.array(PermissionCodeSchema).optional(),
   enabled: z.boolean(),
   revision: z.number().int().min(1),
 });

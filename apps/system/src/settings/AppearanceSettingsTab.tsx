@@ -93,10 +93,10 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                 onClick={() =>
                   onUpdatePreferences((current) => applyPresetPreferences(current, preset))
                 }
-                className={`app-press overflow-hidden rounded-xl border text-left transition-colors ${
+                className={`app-press overflow-hidden rounded-xl border text-left transition-[box-shadow,filter,transform] ${
                   matched
                     ? 'border-primary ring-2 ring-primary'
-                    : 'border-border hover:border-foreground/35'
+                    : 'border-border hover:brightness-[1.03]'
                 }`}
               >
                 <div
@@ -194,10 +194,10 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                             skinId: toLegacySkinId(pkg.manifest.id),
                           }))
                         }
-                        className={`app-press overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] ${
+                        className={`app-press overflow-hidden rounded-xl border text-left transition-[box-shadow,filter,transform] ${
                           active
                             ? 'border-primary ring-2 ring-primary'
-                            : 'border-border hover:border-foreground/35'
+                            : 'border-border hover:brightness-[1.03]'
                         }`}
                       >
                         <div
@@ -257,12 +257,14 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                         accentColor: opt.id as AccentColorId,
                       }))
                     }
-                    className={`inline-flex h-7 items-center justify-center rounded-full border transition-[background-color,border-color,box-shadow,color] ${
+                    className={`inline-flex h-7 items-center justify-center rounded-full border transition-[background-color,box-shadow,color,transform] ${
                       opt.swatch ? 'w-7' : 'gap-1 px-2.5 text-supporting font-medium'
                     } ${
                       active
                         ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
-                        : 'border-border hover:border-foreground/40'
+                        : opt.swatch
+                          ? 'border-border hover:scale-105'
+                          : 'border-border hover:bg-surface-secondary'
                     }`}
                     style={opt.swatch ? { backgroundColor: opt.swatch } : undefined}
                   >
@@ -279,10 +281,10 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
               })}
               <label
                 title="自定义强调色"
-                className={`relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium transition-[background-color,border-color,box-shadow,color] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card ${
+                className={`relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium transition-[background-color,box-shadow,color] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card ${
                   prefs.accentColor === 'custom'
                     ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
-                    : 'border-border hover:border-foreground/40'
+                    : 'border-border hover:bg-surface-secondary'
                 }`}
               >
                 <span
@@ -375,10 +377,10 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                             wallpaperId: wp.id,
                           }))
                         }
-                        className={`app-press overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] ${
+                        className={`app-press overflow-hidden rounded-xl border text-left transition-[box-shadow,filter,transform] ${
                           active
                             ? 'border-primary ring-2 ring-primary'
-                            : 'border-border hover:border-foreground/35'
+                            : 'border-border hover:brightness-[1.03]'
                         }`}
                       >
                         <div className="h-16 w-full" style={{ background: wp.previewGradient }} />

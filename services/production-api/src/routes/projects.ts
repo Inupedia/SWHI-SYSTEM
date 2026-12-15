@@ -1,32 +1,27 @@
 import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { z } from 'zod';
-import {
-  PlanNodeSchema,
-  computeTaskCompletionRate,
-  validateWbsTree,
-} from '@swhi/production-domain';
+import type { z } from 'zod';
+import { computeTaskCompletionRate, validateWbsTree } from '@swhi/production-domain';
 import type { ProductionApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireBusinessSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
-import { buildProjectAuthPredicate, checkProjectAccess, isPrivilegedBusinessRole } from '../auth/scope.js';
-
-const ProjectListQuerySchema = z.object({
-  search: z.string().max(120).optional(),
-  status: z.enum(['', '进行中', '已关闭']).optional(),
-  type: z.string().max(40).optional(),
-  region: z.string().max(40).optional(),
-  basin: z.string().max(40).optional(),
-  leadId: z.string().max(64).optional(),
-  stage: z.string().max(40).optional(),
-  sort: z.enum(['updated', 'name']).default('updated'),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-});
-
-const ValidatePlanBodySchema = z.object({
-  nodes: z.array(PlanNodeSchema).max(500),
-});
+import {
+  buildProjectAuthPredicate,
+  checkProjectAccess,
+  isPrivilegedBusinessRole,
+} from '../auth/scope.js';
+import {
+  ApiErrorEnvelopeSchema,
+  ProjectDetailParamsSchema,
+  ProjectDetailResponseSchema,
+  ProjectExportResponseSchema,
+  ProjectListQuerySchema,
+  ProjectListResponseSchema,
+  ValidatePlanBodySchema,
+  ValidatePlanResponseSchema,
+  WorkbenchSummaryResponseSchema,
+} from '../schemas.js';
 
 interface ProjectSummaryRow {
   id: string;
@@ -50,6 +45,45 @@ interface ProjectSummaryRow {
   completed_task_count: string;
   next_milestone_title: string | null;
   next_milestone_date: Date | null;
+}
+
+interface ProjectDetailRow {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  region: string;
+  basin: string;
+  owner_name: string;
+  contract_ref: string;
+  lead_id: string;
+  lead_name: string;
+  status: '进行中' | '已关闭';
+  current_stage_id: string;
+  description: string;
+  updated_at: Date | string;
+}
+
+interface ProjectStageRow {
+  id: string;
+  project_id: string;
+  name: string;
+  status: '进行中' | '未开始' | '已关闭';
+  start_date: Date | string;
+  end_date: Date | string;
+  approved_hours: number;
+}
+
+interface ProjectMilestoneRow {
+  id: string;
+  stage_id: string;
+  title: string;
+  target_date: Date | string;
+  done: boolean;
+}
+
+function toIsoString(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
 function buildFilteredProjectWhere(
@@ -164,240 +198,342 @@ export function registerProjectRoutes(
   config: ProductionApiConfig,
   platformClient: PlatformAuthClient
 ): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
   // P0-01 + Fix 1: Server-side user-scoped, filtered, sorted, paginated project directory
-  app.get('/api/v1/projects', async (request, reply) => {
-    const session = await requireBusinessSession(request, reply, pool, config, platformClient);
-    if (!session) return;
+  typedApp.get(
+    '/api/v1/projects',
+    {
+      schema: {
+        tags: ['Projects'],
+        summary: 'List authorized projects with filtering, sorting, and pagination',
+        operationId: 'listProjects',
+        security: [{ sessionCookie: [] }],
+        querystring: ProjectListQuerySchema,
+        response: {
+          200: ProjectListResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = await requireBusinessSession(request, reply, pool, config, platformClient);
+      if (!session) return;
 
-    const parsed = ProjectListQuerySchema.safeParse(request.query);
-    if (!parsed.success) {
-      return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid project query parameters', request.id);
+      const q = request.query;
+      const { whereSql, params } = buildFilteredProjectWhere(q, session.user);
+      const orderSql = q.sort === 'name' ? 'p.name ASC' : 'p.updated_at DESC, p.id ASC';
+
+      const countRes = await pool.query<{ total: string }>(
+        `SELECT COUNT(*)::text AS total FROM s01_projects p WHERE ${whereSql}`,
+        params
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
+
+      const offset = (q.page - 1) * q.pageSize;
+      const queryParams = [...params, q.pageSize, offset];
+      const limitIdx = queryParams.length - 1;
+      const offsetIdx = queryParams.length;
+
+      const rowsRes = await pool.query<ProjectSummaryRow>(
+        `${PROJECT_SELECT_BODY}
+         WHERE ${whereSql}
+         ORDER BY ${orderSql}
+         LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+        queryParams
+      );
+
+      const items = rowsRes.rows.map(mapProjectRow);
+
+      return reply.code(200).send({
+        items,
+        ids: items.map((item) => item.id),
+        total,
+        page: q.page,
+        pageSize: q.pageSize,
+      });
     }
-
-    const q = parsed.data;
-    const { whereSql, params } = buildFilteredProjectWhere(q, session.user);
-    const orderSql = q.sort === 'name' ? 'p.name ASC' : 'p.updated_at DESC, p.id ASC';
-
-    const countRes = await pool.query<{ total: string }>(
-      `SELECT COUNT(*)::text AS total FROM s01_projects p WHERE ${whereSql}`,
-      params
-    );
-    const total = Number(countRes.rows[0]?.total ?? 0);
-
-    const offset = (q.page - 1) * q.pageSize;
-    const queryParams = [...params, q.pageSize, offset];
-    const limitIdx = queryParams.length - 1;
-    const offsetIdx = queryParams.length;
-
-    const rowsRes = await pool.query<ProjectSummaryRow>(
-      `${PROJECT_SELECT_BODY}
-       WHERE ${whereSql}
-       ORDER BY ${orderSql}
-       LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
-      queryParams
-    );
-
-    const items = rowsRes.rows.map(mapProjectRow);
-
-    return reply.send({
-      items,
-      ids: items.map((item) => item.id),
-      total,
-      page: q.page,
-      pageSize: q.pageSize,
-    });
-  });
+  );
 
   // Fix 2: Server-side authorized project export (strictly same user scope & filter criteria)
-  app.get('/api/v1/projects/export', async (request, reply) => {
-    const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
-      forceVerify: true,
-    });
-    if (!session) return;
+  typedApp.get(
+    '/api/v1/projects/export',
+    {
+      schema: {
+        tags: ['Projects'],
+        summary: 'Export authorized projects matching the active filter criteria (up to 500 rows)',
+        operationId: 'exportProjects',
+        security: [{ sessionCookie: [] }],
+        querystring: ProjectListQuerySchema,
+        response: {
+          200: ProjectExportResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
+        forceVerify: true,
+      });
+      if (!session) return;
 
-    const parsed = ProjectListQuerySchema.safeParse(request.query);
-    if (!parsed.success) {
-      return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid project export parameters', request.id);
+      const q = request.query;
+      const { whereSql, params } = buildFilteredProjectWhere(q, session.user);
+      const orderSql = q.sort === 'name' ? 'p.name ASC' : 'p.updated_at DESC, p.id ASC';
+
+      const rowsRes = await pool.query<ProjectSummaryRow>(
+        `${PROJECT_SELECT_BODY}
+         WHERE ${whereSql}
+         ORDER BY ${orderSql}
+         LIMIT 500`,
+        params
+      );
+
+      const items = rowsRes.rows.map(mapProjectRow);
+      return reply.code(200).send({
+        items,
+        total: items.length,
+      });
     }
-
-    const q = parsed.data;
-    const { whereSql, params } = buildFilteredProjectWhere(q, session.user);
-    const orderSql = q.sort === 'name' ? 'p.name ASC' : 'p.updated_at DESC, p.id ASC';
-
-    const rowsRes = await pool.query<ProjectSummaryRow>(
-      `${PROJECT_SELECT_BODY}
-       WHERE ${whereSql}
-       ORDER BY ${orderSql}
-       LIMIT 500`,
-      params
-    );
-
-    const items = rowsRes.rows.map(mapProjectRow);
-    return reply.send({
-      items,
-      total: items.length,
-    });
-  });
+  );
 
   // Fix 1: On-demand single project detail enforcing real per-user authorization (403 on forbidden)
-  app.get('/api/v1/projects/:projectId', async (request, reply) => {
-    const session = await requireBusinessSession(request, reply, pool, config, platformClient);
-    if (!session) return;
+  typedApp.get(
+    '/api/v1/projects/:projectId',
+    {
+      schema: {
+        tags: ['Projects'],
+        summary: 'Get single project detail with stages, milestones, and task completion stats',
+        operationId: 'getProjectDetail',
+        security: [{ sessionCookie: [] }],
+        params: ProjectDetailParamsSchema,
+        response: {
+          200: ProjectDetailResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = await requireBusinessSession(request, reply, pool, config, platformClient);
+      if (!session) return;
 
-    const projectId = (request.params as { projectId?: string }).projectId?.trim() ?? '';
-    const access = await checkProjectAccess(pool, session.user, projectId);
-    if (access === 'not_found') {
-      return sendError(reply, 404, 'PROJECT_NOT_FOUND', 'Project not found', request.id);
-    }
-    if (access === 'forbidden') {
-      return sendError(reply, 403, 'FORBIDDEN', 'You do not have access to this project', request.id);
-    }
+      const { projectId } = request.params;
+      const access = await checkProjectAccess(pool, session.user, projectId);
+      if (access === 'not_found') {
+        return sendError(reply, 404, 'PROJECT_NOT_FOUND', 'Project not found', request.id);
+      }
+      if (access === 'forbidden') {
+        return sendError(
+          reply,
+          403,
+          'FORBIDDEN',
+          'You do not have access to this project',
+          request.id
+        );
+      }
 
-    const projRes = await pool.query(
-      `SELECT id, code, name, type, region, basin, owner_name, contract_ref,
-              lead_id, lead_name, status, current_stage_id, description, updated_at
-       FROM s01_projects
-       WHERE id = $1`,
-      [projectId]
-    );
-    const proj = projRes.rows[0];
-    if (!proj) {
-      return sendError(reply, 404, 'PROJECT_NOT_FOUND', 'Project not found', request.id);
-    }
-
-    const [stagesRes, milestonesRes, taskStatsRes] = await Promise.all([
-      pool.query(
-        `SELECT id, project_id, name, status, start_date, end_date, approved_hours
-         FROM s01_stages WHERE project_id = $1 ORDER BY sort_order ASC`,
+      const projRes = await pool.query<ProjectDetailRow>(
+        `SELECT id, code, name, type, region, basin, owner_name, contract_ref,
+                lead_id, lead_name, status, current_stage_id, description, updated_at
+         FROM s01_projects
+         WHERE id = $1`,
         [projectId]
-      ),
-      pool.query(
-        `SELECT id, stage_id, title, target_date, done
-         FROM s01_milestones WHERE project_id = $1 ORDER BY target_date ASC`,
-        [projectId]
-      ),
-      pool.query<{ active: string; completed: string }>(
-        `SELECT COUNT(*) FILTER (WHERE state <> '已终止')::text AS active,
-                COUNT(*) FILTER (WHERE state = '已完成')::text AS completed
-         FROM s01_tasks WHERE project_id = $1`,
-        [projectId]
-      ),
-    ]);
+      );
+      const proj = projRes.rows[0];
+      if (!proj) {
+        return sendError(reply, 404, 'PROJECT_NOT_FOUND', 'Project not found', request.id);
+      }
 
-    const completion = computeTaskCompletionRate({
-      activeLeafTaskCount: Number(taskStatsRes.rows[0]?.active ?? 0),
-      completedLeafTaskCount: Number(taskStatsRes.rows[0]?.completed ?? 0),
-    });
+      const [stagesRes, milestonesRes, taskStatsRes] = await Promise.all([
+        pool.query<ProjectStageRow>(
+          `SELECT id, project_id, name, status, start_date, end_date, approved_hours
+           FROM s01_stages WHERE project_id = $1 ORDER BY sort_order ASC`,
+          [projectId]
+        ),
+        pool.query<ProjectMilestoneRow>(
+          `SELECT id, stage_id, title, target_date, done
+           FROM s01_milestones WHERE project_id = $1 ORDER BY target_date ASC`,
+          [projectId]
+        ),
+        pool.query<{ active: string; completed: string }>(
+          `SELECT COUNT(*) FILTER (WHERE state <> '已终止')::text AS active,
+                  COUNT(*) FILTER (WHERE state = '已完成')::text AS completed
+           FROM s01_tasks WHERE project_id = $1`,
+          [projectId]
+        ),
+      ]);
 
-    return reply.send({
-      project: proj,
-      stages: stagesRes.rows,
-      milestones: milestonesRes.rows,
-      taskCompletion: completion,
-    });
-  });
+      const completion = computeTaskCompletionRate({
+        activeLeafTaskCount: Number(taskStatsRes.rows[0]?.active ?? 0),
+        completedLeafTaskCount: Number(taskStatsRes.rows[0]?.completed ?? 0),
+      });
+
+      return reply.code(200).send({
+        project: {
+          ...proj,
+          updated_at: toIsoString(proj.updated_at),
+        },
+        stages: stagesRes.rows.map((stage) => ({
+          ...stage,
+          start_date: toIsoString(stage.start_date),
+          end_date: toIsoString(stage.end_date),
+        })),
+        milestones: milestonesRes.rows.map((milestone) => ({
+          ...milestone,
+          target_date: toIsoString(milestone.target_date),
+        })),
+        taskCompletion: completion,
+      });
+    }
+  );
 
   // Fix 1: Server-aggregated workbench summary strictly scoped to the current user
-  app.get('/api/v1/workbench/summary', async (request, reply) => {
-    const session = await requireBusinessSession(request, reply, pool, config, platformClient);
-    if (!session) return;
-
-    const privileged = isPrivilegedBusinessRole(session.user.roles);
-    const countParams: unknown[] = [];
-    const projPredicate = buildProjectAuthPredicate(session.user, countParams, 'p');
-
-    const taskParams: unknown[] = [];
-    const taskProjPredicate = buildProjectAuthPredicate(session.user, taskParams, 'p');
-    const taskOwnerClause = privileged
-      ? ''
-      : (() => {
-          taskParams.push(session.user.login);
-          return ` AND (t.assignee_login IS NULL OR t.assignee_login = $${taskParams.length})`;
-        })();
-
-    const msParams: unknown[] = [];
-    const msProjPredicate = buildProjectAuthPredicate(session.user, msParams, 'p');
-
-    const [countsRes, overdueRes, milestonesRes] = await Promise.all([
-      pool.query<{ active_projects: string; open_tasks: string; overdue_tasks: string }>(
-        `SELECT
-           (SELECT COUNT(*) FROM s01_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
-           (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
-            WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
-            ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks,
-           (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
-            WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
-            ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks`,
-        countParams
-      ),
-      pool.query<{
-        id: string;
-        project_id: string;
-        stage_id: string;
-        project_name: string;
-        stage_name: string;
-        title: string;
-        state: string;
-        role_label: string;
-        due_date: Date | null;
-      }>(
-        `SELECT t.id, t.project_id, t.stage_id, p.name AS project_name, st.name AS stage_name,
-                t.title, t.state, t.role_label, t.due_date
-         FROM s01_tasks t
-         JOIN s01_projects p ON p.id = t.project_id
-         JOIN s01_stages st ON st.id = t.stage_id
-         WHERE ${taskProjPredicate} AND t.state NOT IN ('已完成', '已终止')${taskOwnerClause}
-         ORDER BY t.due_date ASC NULLS LAST
-         LIMIT 20`,
-        taskParams
-      ),
-      pool.query<{
-        id: string;
-        project_id: string;
-        project_name: string;
-        title: string;
-        target_date: Date;
-      }>(
-        `SELECT m.id, m.project_id, p.name AS project_name, m.title, m.target_date
-         FROM s01_milestones m
-         JOIN s01_projects p ON p.id = m.project_id
-         WHERE ${msProjPredicate} AND m.done = false
-         ORDER BY m.target_date ASC
-         LIMIT 10`,
-        msParams
-      ),
-    ]);
-
-    return reply.send({
-      user: session.user,
-      counts: {
-        activeProjects: Number(countsRes.rows[0]?.active_projects ?? 0),
-        openTasks: Number(countsRes.rows[0]?.open_tasks ?? 0),
-        overdueTasks: Number(countsRes.rows[0]?.overdue_tasks ?? 0),
+  typedApp.get(
+    '/api/v1/workbench/summary',
+    {
+      schema: {
+        tags: ['Workbench'],
+        summary: 'Get user-scoped workbench summary counts, pending tasks, and upcoming milestones',
+        operationId: 'getWorkbenchSummary',
+        security: [{ sessionCookie: [] }],
+        response: {
+          200: WorkbenchSummaryResponseSchema,
+          401: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
       },
-      pendingTasks: overdueRes.rows,
-      upcomingMilestones: milestonesRes.rows,
-    });
-  });
+    },
+    async (request, reply) => {
+      const session = await requireBusinessSession(request, reply, pool, config, platformClient);
+      if (!session) return;
+
+      const privileged = isPrivilegedBusinessRole(session.user.roles);
+      const countParams: unknown[] = [];
+      const projPredicate = buildProjectAuthPredicate(session.user, countParams, 'p');
+
+      const taskParams: unknown[] = [];
+      const taskProjPredicate = buildProjectAuthPredicate(session.user, taskParams, 'p');
+      const taskOwnerClause = privileged
+        ? ''
+        : (() => {
+            taskParams.push(session.user.login);
+            return ` AND (t.assignee_login IS NULL OR t.assignee_login = $${taskParams.length})`;
+          })();
+
+      const msParams: unknown[] = [];
+      const msProjPredicate = buildProjectAuthPredicate(session.user, msParams, 'p');
+
+      const [countsRes, overdueRes, milestonesRes] = await Promise.all([
+        pool.query<{ active_projects: string; open_tasks: string; overdue_tasks: string }>(
+          `SELECT
+             (SELECT COUNT(*) FROM s01_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
+             (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+              WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
+              ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks,
+             (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+              WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
+              ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks`,
+          countParams
+        ),
+        pool.query<{
+          id: string;
+          project_id: string;
+          stage_id: string;
+          project_name: string;
+          stage_name: string;
+          title: string;
+          state: string;
+          role_label: string;
+          due_date: Date | string | null;
+        }>(
+          `SELECT t.id, t.project_id, t.stage_id, p.name AS project_name, st.name AS stage_name,
+                  t.title, t.state, t.role_label, t.due_date
+           FROM s01_tasks t
+           JOIN s01_projects p ON p.id = t.project_id
+           JOIN s01_stages st ON st.id = t.stage_id
+           WHERE ${taskProjPredicate} AND t.state NOT IN ('已完成', '已终止')${taskOwnerClause}
+           ORDER BY t.due_date ASC NULLS LAST
+           LIMIT 20`,
+          taskParams
+        ),
+        pool.query<{
+          id: string;
+          project_id: string;
+          project_name: string;
+          title: string;
+          target_date: Date | string;
+        }>(
+          `SELECT m.id, m.project_id, p.name AS project_name, m.title, m.target_date
+           FROM s01_milestones m
+           JOIN s01_projects p ON p.id = m.project_id
+           WHERE ${msProjPredicate} AND m.done = false
+           ORDER BY m.target_date ASC
+           LIMIT 10`,
+          msParams
+        ),
+      ]);
+
+      return reply.code(200).send({
+        user: session.user,
+        counts: {
+          activeProjects: Number(countsRes.rows[0]?.active_projects ?? 0),
+          openTasks: Number(countsRes.rows[0]?.open_tasks ?? 0),
+          overdueTasks: Number(countsRes.rows[0]?.overdue_tasks ?? 0),
+        },
+        pendingTasks: overdueRes.rows.map((row) => ({
+          ...row,
+          due_date: row.due_date ? toIsoString(row.due_date) : null,
+        })),
+        upcomingMilestones: milestonesRes.rows.map((row) => ({
+          ...row,
+          target_date: toIsoString(row.target_date),
+        })),
+      });
+    }
+  );
 
   // Authoritative server-side WBS domain validation powered directly by @swhi/production-domain (P1-02)
-  // Enforces live platform session verification (Fix 3)
-  app.post('/api/v1/rules/validate-plan', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
-      forceVerify: true,
-    });
-    if (!session) return;
+  // Enforces trusted Origin, session-bound CSRF token, and live platform session verification (Fix 3)
+  typedApp.post(
+    '/api/v1/rules/validate-plan',
+    {
+      schema: {
+        tags: ['Rules'],
+        summary: 'Validate WBS plan tree against authoritative S01 domain rules',
+        operationId: 'validateWbsPlan',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        body: ValidatePlanBodySchema,
+        response: {
+          200: ValidatePlanResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!verifyTrustedOrigin(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
+        forceVerify: true,
+      });
+      if (!session) return;
 
-    const parsed = ValidatePlanBodySchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid WBS plan nodes payload', request.id);
+      const issues = validateWbsTree(request.body.nodes);
+      return reply.code(200).send({
+        valid: issues.length === 0,
+        issues,
+      });
     }
-
-    const issues = validateWbsTree(parsed.data.nodes);
-    return reply.send({
-      valid: issues.length === 0,
-      issues,
-    });
-  });
+  );
 }

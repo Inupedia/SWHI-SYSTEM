@@ -25,6 +25,11 @@ export interface Project {
   code: string
   name: string
   type: string
+  subTypes?: string[]
+  engineeringGrade?: string
+  engineeringScale?: string
+  constructionNature?: string
+  participatingDisciplineIds?: string[]
   region: string
   basin: string
   owner: string
@@ -87,6 +92,14 @@ export interface PlanNode {
   predecessorIds: string[]
   handoffDate: string
   isMilestone: boolean
+  /** V1.2 §6.2: distinguishes time-control nodes (lead-fixed range) from auto-rolling summary nodes. */
+  nodeKind?: 'summary' | 'time-control' | 'milestone' | 'work-package'
+  /** V1.2 §7.1: work-package task category driving post-publish routing. */
+  taskType?: '踏勘' | '设计' | '收资' | '提资' | '成果'
+  /** V1.2 §7.1: multi-discipline participation for a single work package. */
+  disciplineIds?: string[]
+  /** V1.2 §7.1: per-discipline lead mapping preserved on the work package. */
+  disciplineOwners?: Record<string, string>
   note: string
   /** Retained only for seeded legacy progress previews; P10 owns progress editing. */
   done: boolean
@@ -273,6 +286,41 @@ export interface Task {
   actualStart?: string
   actualEnd?: string
   activeChangeId?: string
+  /** V1.2 §7.4: design / check / review phase schedules under a single task. */
+  phaseSchedules?: TaskPhaseSchedule[]
+}
+export interface TaskPhaseSchedule {
+  phase: '设计' | '校核' | '审查'
+  ownerId?: string
+  plannedStart?: string
+  plannedEnd?: string
+  actualStart?: string
+  actualEnd?: string
+  status: '待配置' | '未开始' | '进行中' | '退回修改' | '已完成'
+}
+export interface TimeAdjustmentSuggestion {
+  id: string
+  projectId: string
+  stageId: string
+  taskId: string
+  workPackageId?: string
+  phase?: '设计' | '校核' | '审查'
+  proposerId: string
+  disciplineLeadId?: string
+  originalStart: string
+  originalEnd: string
+  suggestedStart: string
+  suggestedEnd: string
+  reason: string
+  affectedSummary: string
+  status: '待处理' | '已采纳' | '已退回' | '已转计划变更' | '已生效'
+  decisionNote?: string
+  decidedBy?: string
+  decidedAt?: string
+  linkedPlanChangeId?: string
+  affectedConfirmedBy?: string[]
+  createdAt: string
+  updatedAt: string
 }
 export interface Assignment {
   id: string
@@ -422,6 +470,7 @@ export interface HandoffBatch {
   projectId: string
   stageId: string
   sourceTaskId: string
+  sourceWorkPackageId?: string
   providerId: string
   providerDisciplineId: string
   batchNo: number
@@ -433,10 +482,116 @@ export interface HandoffBatch {
   requiredDate: string
   impactNote: string
   file: WorkflowFile
+  sampleAttachmentLabel?: string
   status: '草稿' | '待接收' | '部分接收' | '已接收' | '有退回待补充'
   receipts: HandoffReceipt[]
   createdAt: string
   sentAt?: string
+}
+export interface SurveyNotificationLog {
+  id: string
+  round: 1 | 2
+  triggerLabel: string
+  triggeredBy: string
+  recipientIds: string[]
+  sentAt: string
+  note: string
+}
+export interface SurveyRecordEntry {
+  surveyDate: string
+  location: string
+  weather: string
+  findings: string
+  conclusions: string
+  attachments: WorkflowFile[]
+  updatedBy: string
+  updatedAt: string
+}
+export interface SurveyAssignment {
+  id: string
+  projectId: string
+  stageId: string
+  sourceWorkPackageId?: string
+  disciplineId: string
+  title: string
+  plannedStart?: string
+  plannedEnd?: string
+  leadId: string
+  memberIds: string[]
+  status: '待安排' | '已配置待踏勘' | '踏勘中' | '已提交记录'
+  notifications: SurveyNotificationLog[]
+  record?: SurveyRecordEntry
+  createdAt: string
+  updatedAt: string
+}
+export interface DeliverableWorkPackageItem {
+  id: string
+  projectId: string
+  stageId: string
+  sourceWorkPackageId: string
+  disciplineId: string
+  title: string
+  leadId: string
+  plannedEnd?: string
+  versionNo: string
+  files: WorkflowFile[]
+  status: '待提交' | '已提交待交付' | '已交付' | '已归档'
+  linkedDeliveryBatchId?: string
+  linkedArchiveId?: string
+  submittedBy?: string
+  submittedAt?: string
+  createdAt: string
+  updatedAt: string
+}
+export interface WorkPackageExecutionRecord {
+  id: string
+  projectId: string
+  stageId: string
+  planVersionId: string
+  sourceWorkPackageId: string
+  taskType: '踏勘' | '设计' | '收资' | '提资' | '成果'
+  disciplineId: string
+  leadId: string
+  title: string
+  plannedStart: string
+  plannedEnd: string
+  targetModule: 'survey' | 'execution' | 'collaboration-receive' | 'collaboration-send' | 'delivery'
+  targetRecordId: string
+  status: string
+  createdAt: string
+}
+export interface WorkbenchMeeting {
+  id: string
+  title: string
+  type: '院内审会' | '项目例会' | '技术审查' | '经济评审' | '上级审查'
+  projectId?: string
+  stageId?: string
+  startDate: string
+  endDate: string
+  startTime?: string
+  endTime?: string
+  organizerId: string
+  participantIds: string[]
+  location: string
+  onlineLink?: string
+  description: string
+  relatedMaterials?: string
+  status: '已安排' | '进行中' | '已完成' | '已取消'
+  priority?: '普通' | '紧急'
+  createdAt: string
+  updatedAt: string
+}
+export interface BasemapConfig {
+  serviceType: '天地图矢量' | '天地图影像' | '天地图地形' | '自定义WMTS' | '演示底图'
+  serviceName: string
+  urlTemplate: string
+  layerName: string
+  crs: 'EPSG:4490' | 'EPSG:3857' | 'EPSG:4326'
+  token: string
+  isDefault: boolean
+  status: '未配置' | '测试中' | '可用' | '授权参数无效' | '服务不可达'
+  lastCheckedAt?: string
+  statusMessage?: string
 }
 export type FieldIssueStatus = '待处理' | '专业处理中' | '待变更校审' | '待现场确认' | '已关闭'
 export interface FieldIssue {
@@ -543,6 +698,10 @@ export interface ProjectApplication {
   contractSnapshot: string
   projectName: string
   projectType: string
+  projectSubTypes?: string[]
+  engineeringGrade?: string
+  engineeringScale?: string
+  constructionNature?: string
   stageName: string
   leadId: string
   planStart: string
@@ -628,6 +787,15 @@ export interface MaterialVerification {
   createdAt: string
   supersedesId?: string
 }
+export interface MaterialFolder {
+  id: string
+  projectId: string
+  stageId: string
+  rootCategory: '商务' | '设计'
+  name: string
+  parentId: string | null
+  createdAt: string
+}
 export interface Material {
   id: string
   projectId: string
@@ -635,6 +803,11 @@ export interface Material {
   materialNo: string
   name: string
   type: MaterialType
+  /** V1.2 §5.1: 3-dimension decoupled taxonomy (directory, business usage, file format). */
+  directoryCategory?: '商务' | '设计'
+  folderId?: string
+  businessUsage?: string
+  fileFormat?: string
   disciplineId: string | null
   receivedDate: string
   direction: '接收' | '发出'
@@ -1187,6 +1360,7 @@ export interface Database {
   contractMaterialReferences: ContractMaterialReference[]
   applications: ProjectApplication[]
   materials: Material[]
+  materialFolders: MaterialFolder[]
   materialDocuments: MaterialDocument[]
   materialGrants: MaterialGrant[]
   materialAccessRequests: MaterialAccessRequest[]
@@ -1198,6 +1372,12 @@ export interface Database {
   progressReports: ProgressReport[]
   progressCorrections: ProgressCorrection[]
   planChanges: PlanChange[]
+  timeAdjustmentSuggestions: TimeAdjustmentSuggestion[]
+  surveyAssignments: SurveyAssignment[]
+  deliverableWorkPackages: DeliverableWorkPackageItem[]
+  workPackageExecutions: WorkPackageExecutionRecord[]
+  workbenchMeetings: WorkbenchMeeting[]
+  basemapConfig: BasemapConfig
 }
 export type Scenario = 'normal' | 'empty' | 'error' | 'forbidden' | 'slow'
 export interface ProjectQuery {

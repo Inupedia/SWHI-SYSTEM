@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { FileNode } from '@swhi/system-contracts';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, ScrollArea } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, ScrollArea, SelectControl } from '@swhi/system-ui';
 
 export function BatchRenameDialog({ items, onClose, onRename }: {
   items: FileNode[];
@@ -51,7 +50,7 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg" hideCloseButton={busy}>
         <DialogHeader>
           <DialogTitle>批量重命名</DialogTitle>
           <DialogDescription>逐项预览新名称，重名项目需要单独处理。</DialogDescription>
@@ -93,7 +92,6 @@ export function BatchRenameDialog({ items, onClose, onRename }: {
             <p role="alert" className="text-control text-danger">预览结果中存在重复文件名，请调整规则后再提交。</p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>取消</Button>
             <Button type="submit" disabled={busy || invalid || hasDuplicateTarget || !targets.length}>
               {busy ? '正在重命名…' : `重命名 ${targets.length} 项`}
             </Button>

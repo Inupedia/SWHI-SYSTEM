@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea } from '@swhi/system-ui';
-import { SelectControl } from '@swhi/system-ui/patterns';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ScrollArea, SelectControl } from '@swhi/system-ui';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
 import { useDirectoryListing } from '../navigator/useDirectoryListing';
 import type { TransferResult } from './useFileOperations';
@@ -88,7 +87,21 @@ export function DestinationDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="sm:max-w-md" hideCloseButton={busy}>
+      <DialogContent
+        className="sm:max-w-md"
+        hideCloseButton={busy}
+        footer={
+          <DialogFooter>
+            <Button
+              type="button"
+              disabled={busy || loading || !listing?.canCreate || alreadyInDestination || destinationIsSelfOrDescendant}
+              onClick={() => void chooseDestination()}
+            >
+              {busy ? (uploading ? '正在加入上传…' : '正在移动…') : uploading ? '上传到这里' : '移到这里'}
+            </Button>
+          </DialogFooter>
+        }
+      >
         <DialogHeader>
           <DialogTitle>{uploading ? '上传' : '移动'} {count} 个项目</DialogTitle>
           <DialogDescription>{uploading ? '将选中的本地文件上传到企业空间。' : '选择可写目录。跨空间移动会撤销原有直接共享。'}</DialogDescription>
@@ -138,16 +151,6 @@ export function DestinationDialog({
             {submitError && <p role="alert" className="text-control text-danger">{submitError}</p>}
           </>
         ) : <p className="text-control text-muted-foreground">没有可写空间。</p>}
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>取消</Button>
-          <Button
-            type="button"
-            disabled={busy || loading || !listing?.canCreate || alreadyInDestination || destinationIsSelfOrDescendant}
-            onClick={() => void chooseDestination()}
-          >
-            {busy ? (uploading ? '正在加入上传…' : '正在移动…') : uploading ? '上传到这里' : '移到这里'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

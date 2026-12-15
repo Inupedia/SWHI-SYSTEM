@@ -1,19 +1,8 @@
 import { useState } from 'react'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import {
-  Empty,
-  Panel,
-  SectionHeading,
-  SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Button, DatePicker, Input, Panel, SelectControl, Textarea, ToneBadge } from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
 import type { ImprovementAction, Person } from '@/types/domain'
-import { controlClass, currentMonth, formGridClass, money, personName } from './shared'
+import { currentMonth, formGridClass, money, personName } from './shared'
 
 export interface CommercialImprovementTabProps {
   projectId: string
@@ -65,7 +54,6 @@ export function CommercialImprovementTab({
                 form="improvement-action-form"
                 variant="outline"
                 size="sm"
-                className="h-9"
                 disabled={!isProjectLead}
                 title={isProjectLead ? '记录改进措施' : '仅项目设总可记录改进措施'}
               >
@@ -111,7 +99,6 @@ export function CommercialImprovementTab({
                   type="month"
                   value={improvementPeriod}
                   onChange={setImprovementPeriod}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="偏差金额 (CNY)" htmlFor="commercial-deviation">
@@ -121,7 +108,6 @@ export function CommercialImprovementTab({
                   step="0.01"
                   value={deviation}
                   onChange={(event) => setDeviation(event.target.value)}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="责任人">
@@ -140,7 +126,6 @@ export function CommercialImprovementTab({
                   id="commercial-action-due"
                   value={actionDue}
                   onChange={setActionDue}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="偏差原因与措施" htmlFor="commercial-cause" className="sm:col-span-2">
@@ -153,7 +138,7 @@ export function CommercialImprovementTab({
                 />
               </FormField>
             </div>
-            <Button type="submit" variant="outline" className="h-10">
+            <Button type="submit" variant="outline">
               记录改进措施
             </Button>
           </form>
@@ -182,7 +167,7 @@ export function CommercialImprovementTab({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10 justify-self-start sm:justify-self-end"
+                    className="justify-self-start sm:justify-self-end"
                     onClick={() =>
                       runAction(
                         () =>

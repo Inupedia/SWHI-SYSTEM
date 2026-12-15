@@ -4,10 +4,11 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { today } from '../lib/date-utils'
 import { PresetCalendar } from '../reui/preset-calendar'
 import { Button } from './button'
+import { useControlSize, type ControlSize } from './control-size'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
 import { cn } from '../lib/cn'
 
-type DatePickerProps = Pick<ComponentProps<'input'>,
+export type DatePickerProps = Pick<ComponentProps<'input'>,
   'id' | 'name' | 'required' | 'disabled' | 'readOnly' | 'autoFocus' | 'className' | 'aria-label'
 > & {
   type?: 'date' | 'month'
@@ -15,6 +16,8 @@ type DatePickerProps = Pick<ComponentProps<'input'>,
   defaultValue?: string
   min?: string
   max?: string
+  /** Explicit control height; inherits `ControlSizeContext` when omitted. */
+  size?: ControlSize
   onChange?: (value: string) => void
 }
 
@@ -37,9 +40,11 @@ export function DatePicker({
   disabled,
   readOnly,
   autoFocus,
+  size,
   className,
   'aria-label': ariaLabel,
 }: DatePickerProps) {
+  const resolvedSize = useControlSize(size)
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
@@ -73,7 +78,11 @@ export function DatePicker({
   }
 
   return (
-    <div data-slot="date-picker" className={cn('relative min-w-0 max-sm:w-full', className)}>
+    <div
+      data-slot="date-picker"
+      data-control-size={resolvedSize}
+      className={cn('relative min-w-0 max-sm:w-full', className)}
+    >
       {/* The hidden field keeps native form submission and date validation. */}
       <input
         aria-hidden="true"
@@ -107,13 +116,15 @@ export function DatePicker({
             type="button"
             id={id}
             variant="outline"
+            size={resolvedSize}
             autoFocus={autoFocus}
             disabled={disabled || readOnly}
             aria-label={ariaLabel}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             className={cn(
-              'w-full justify-between gap-1 rounded-[10px] border-input bg-card px-3 text-left font-normal shadow-none',
+              'w-full justify-between gap-1 border-input bg-card text-left font-normal shadow-none',
+              resolvedSize === 'xs' ? 'px-2.5' : 'px-3',
               !caption && 'text-muted-foreground',
               error && 'border-destructive',
             )}

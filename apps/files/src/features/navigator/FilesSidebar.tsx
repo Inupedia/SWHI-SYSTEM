@@ -1,7 +1,5 @@
-import type { DragEvent } from 'react';
 import type { StorageLocation } from '@swhi/system-contracts';
-import { AppShellNavGroup, AppShellNavItem } from '@swhi/system-ui';
-import { ToneBadge } from '@swhi/system-ui/patterns';
+import { AppShellNavGroup, AppShellNavItem, ToneBadge } from '@swhi/system-ui';
 import {
   BookOpen,
   Briefcase,
@@ -17,6 +15,7 @@ import {
 } from '@swhi/system-ui/icons';
 import type { FolderShortcut } from '../../api';
 import type { LocalMountState } from '../../local-fs';
+import type { FileDropHandlers } from '../browser/useFileDrag';
 import type { FileDestination } from '../file-operations/DestinationDialog';
 import { scanInProgress } from '../mounts/StorageLocationsDialog';
 import { smartViewLabels, type Directory } from './useFilesNavigation';
@@ -60,7 +59,7 @@ export interface FilesSidebarProps {
   dropHandlers: (
     destination: FileDestination,
     parentPath?: string
-  ) => { onDragOver: (event: DragEvent) => void; onDrop: (event: DragEvent) => void };
+  ) => FileDropHandlers;
   onNavigate: (directory: Directory) => void;
 }
 
@@ -116,6 +115,7 @@ export function FilesSidebar({
           {shortcuts.map((shortcut) => (
             <div
               key={shortcut.id}
+              className="rounded-lg transition-[background-color,box-shadow] duration-(--motion-feedback) data-[drop-target=true]:bg-accent/75 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
               {...(writableLocationIds.has(shortcut.locationId)
                 ? dropHandlers({ locationId: shortcut.locationId, parentId: shortcut.id }, shortcut.virtualPath)
                 : {})}
@@ -139,7 +139,11 @@ export function FilesSidebar({
 
       <AppShellNavGroup label="企业空间" collapsed={collapsed}>
         {enterpriseSpaces.map((loc) => (
-          <div key={loc.id} {...(loc.canCreate ? dropHandlers({ locationId: loc.id, parentId: null }) : {})}>
+          <div
+            key={loc.id}
+            className="rounded-lg transition-[background-color,box-shadow] duration-(--motion-feedback) data-[drop-target=true]:bg-accent/75 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
+            {...(loc.canCreate ? dropHandlers({ locationId: loc.id, parentId: null }) : {})}
+          >
             <AppShellNavItem
               testId={`sidebar-loc-${loc.id}`}
               active={section.kind === 'location' && section.locationId === loc.id && activeShortcutLocationId !== loc.id}

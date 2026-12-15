@@ -1,20 +1,20 @@
 import { Flag, GitBranch, ListTree } from '@swhi/system-ui/icons'
-import { FormField } from '@swhi/system-ui/patterns/form'
 import {
-  DetailPlaceholder,
+  Checkbox,
+  ControlSizeProvider,
+  DatePicker,
+  Input,
+  Label,
   Panel,
-  SectionHeading,
+  ScrollArea,
   SelectControl,
+  Textarea,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+} from '@swhi/system-ui'
+import { DetailPlaceholder, FormField, SectionHeading } from '@swhi/system-ui/patterns'
 import type { PlanNode, TeamAppointment } from '@/types/domain'
-import { aggregateProgress, wbsContext } from './wbs'
+import { WORK_PACKAGE_TASK_TYPES, type WorkPackageTaskType } from '@/types/dictionaries'
+import { aggregateProgress, findTimeControlConflicts, wbsContext } from './wbs'
 
 export interface PlanInspectorProps {
   node: PlanNode | undefined
@@ -64,6 +64,19 @@ export function PlanInspector({
   const depth = ctx.depth.get(node.id) ?? 1
   const children = ctx.children.get(node.id) ?? []
   const hasChildren = children.length > 0
+  const nodeKind = node.nodeKind ?? (node.isMilestone ? 'milestone' : hasChildren ? 'summary' : 'work-package')
+  const isTimeControl = nodeKind === 'time-control'
+  const conflicts = findTimeControlConflicts(nodes).filter(
+    (item) => item.controlNodeId === node.id || item.childNodeId === node.id,
+  )
+  const activeLeadFor = (discId: string) =>
+    appointments.find((item) => item.active && item.disciplineId === discId && item.role === '专业负责人')
+  const selectedDisciplineIds = node.disciplineIds?.length
+    ? node.disciplineIds
+    : node.disciplineId
+      ? [node.disciplineId]
+      : []
+  const missingLeadDisciplines = selectedDisciplineIds.filter((discId) => !activeLeadFor(discId))
   const dependencies = nodes.filter((item) => item.id !== node.id)
   const fieldId = (suffix: string) => `plan-${node.id}-${suffix}`
   const ownerOptions = [
@@ -90,50 +103,150 @@ export function PlanInspector({
           actions={<ToneBadge tone="neutral">{depth} 级</ToneBadge>}
         />
       </div>
+      <ControlSizeProvider value="sm">
       <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-3.5 p-3.5">
         <FormField label="目录名称" htmlFor={fieldId('name')}>
           <Input
             id={fieldId('name')}
-            className="h-9 text-control"
             value={node.name}
             disabled={!editable}
             onChange={(event) => onChange({ name: event.target.value })}
           />
         </FormField>
 
+        <FormField label="节点用途">
+          <SelectControl
+            label={`${node.name} 节点用途`}
+            value={nodeKind}
+            disabled={!editable}
+            width="full"
+            onChange={(value) => {
+              const nextKind = value as NonNullable<PlanNode['nodeKind']>
+              onChange({
+                nodeKind: nextKind,
+                isMilestone: nextKind === 'milestone',
+                ...(nextKind === 'milestone' ? { endDate: node.startDate } : {}),
+              })
+            }}
+            options={[
+              { value: 'time-control', label: '时间控制节点（设总定起止边界，超限报冲突）' },
+              { value: 'summary', label: '普通汇总节点（子项日期自动汇总）' },
+              { value: 'work-package', label: '业务明细工作包（叶子节点）' },
+              { value: 'milestone', label: '里程碑（关键时点）' },
+            ]}
+          />
+        </FormField>
+
+        {!hasChildren && !isTimeControl && !node.isMilestone && (
+          <FormField label="工作包任务类型">
+            <SelectControl
+              label={`${node.name} 任务类型`}
+              value={node.taskType ?? '设计'}
+              disabled={!editable}
+              width="full"
+              onChange={(value) => onChange({ taskType: value as WorkPackageTaskType })}
+              options={WORK_PACKAGE_TASK_TYPES.map((value) => ({ value, label: value }))}
+            />
+          </FormField>
+        )}
+
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-          <FormField label="责任专业">
+          <FormField label="主责任专业">
             <SelectControl
               label={`${node.name} 责任专业`}
               value={node.disciplineId ?? ''}
               disabled={!editable}
-              className="h-9 w-full text-control"
-              onChange={(value) => onChange({ disciplineId: value || null, ownerId: null })}
+              width="full"
+              onChange={(value) => {
+                const nextDisc = value || null
+                const autoLead = nextDisc ? activeLeadFor(nextDisc)?.personId ?? null : null
+                const nextIds = nextDisc
+                  ? [...new Set([nextDisc, ...(node.disciplineIds ?? [])])]
+                  : []
+                const nextOwners: Record<string, string> = {}
+                for (const dId of nextIds) {
+                  const leadId = activeLeadFor(dId)?.personId
+                  if (leadId) nextOwners[dId] = leadId
+                }
+                onChange({
+                  disciplineId: nextDisc,
+                  ownerId: autoLead,
+                  disciplineIds: nextIds.length ? nextIds : undefined,
+                  disciplineOwners: Object.keys(nextOwners).length ? nextOwners : undefined,
+                })
+              }}
               options={[
                 { value: '', label: '项目节点' },
                 ...disciplines.map((item) => ({ value: item.id, label: item.name })),
               ]}
             />
           </FormField>
-          <FormField label={hasChildren ? '汇总负责人' : '节点负责人'}>
+          <FormField label={hasChildren ? '汇总负责人' : '节点负责人（自动读取专业负责人）'}>
             <SelectControl
               label={`${node.name} 负责人`}
               value={node.ownerId ?? ''}
               disabled={!editable || !node.disciplineId}
-              className="h-9 w-full text-control"
+              width="full"
               onChange={(value) => onChange({ ownerId: value || null })}
               options={[{ value: '', label: '待指定' }, ...ownerOptions]}
             />
           </FormField>
         </div>
 
+        {!hasChildren && !isTimeControl && !node.isMilestone && (
+          <fieldset className="space-y-2 rounded-xl border border-border/80 bg-muted/20 p-2.5">
+            <legend className="px-1 text-supporting font-medium text-muted-foreground">
+              多专业参与（同源工作包按专业拆分执行）
+            </legend>
+            <div className="space-y-1.5">
+              {disciplines.map((disc) => {
+                const checked = selectedDisciplineIds.includes(disc.id)
+                const lead = activeLeadFor(disc.id)
+                const leadName = lead ? people.find((p) => p.id === lead.personId)?.name : undefined
+                return (
+                  <label key={disc.id} className="flex items-center justify-between gap-2 text-supporting text-foreground">
+                    <span className="flex items-center gap-2">
+                      <Checkbox
+                        checked={checked}
+                        disabled={!editable}
+                        onCheckedChange={(val) => {
+                          const nextIds = val === true
+                            ? [...new Set([...selectedDisciplineIds, disc.id])]
+                            : selectedDisciplineIds.filter((id) => id !== disc.id)
+                          const nextOwners: Record<string, string> = {}
+                          for (const dId of nextIds) {
+                            const lId = activeLeadFor(dId)?.personId
+                            if (lId) nextOwners[dId] = lId
+                          }
+                          onChange({
+                            disciplineIds: nextIds,
+                            disciplineId: nextIds[0] ?? null,
+                            ownerId: nextIds[0] ? (nextOwners[nextIds[0]] ?? null) : null,
+                            disciplineOwners: nextOwners,
+                          })
+                        }}
+                      />
+                      <span>{disc.name}</span>
+                    </span>
+                    <span className="text-muted-foreground">{leadName ?? '未配负责人'}</span>
+                  </label>
+                )
+              })}
+            </div>
+            {missingLeadDisciplines.length > 0 && (
+              <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-supporting text-warning">
+                部分所选专业尚未配置有效负责人，请先在「项目团队」补齐后再发布。
+              </p>
+            )}
+          </fieldset>
+        )}
+
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
           <FormField label="计划开始" htmlFor={fieldId('start')}>
             <DatePicker
               id={fieldId('start')}
-              className="h-9 text-control"
               value={node.startDate}
-              disabled={!editable || hasChildren}
+              disabled={!editable || (hasChildren && !isTimeControl)}
               onChange={(nextDate) =>
                 onChange({
                   startDate: nextDate,
@@ -145,28 +258,40 @@ export function PlanInspector({
           <FormField label="计划结束" htmlFor={fieldId('end')}>
             <DatePicker
               id={fieldId('end')}
-              className="h-9 text-control"
               value={node.endDate}
-              disabled={!editable || hasChildren || node.isMilestone}
+              disabled={!editable || (hasChildren && !isTimeControl) || node.isMilestone}
               onChange={(nextDate) => onChange({ endDate: nextDate })}
             />
           </FormField>
         </div>
-        {hasChildren ? (
+        {isTimeControl ? (
           <p className="-mt-1 text-supporting text-muted-foreground">
-            父级日期由子项自动汇总，拖动甘特条形只调整末级工作。
+            时间控制节点由设总定起止日期；下级明细超出范围将提示冲突，不会自动改写本节点日期。
+          </p>
+        ) : hasChildren ? (
+          <p className="-mt-1 text-supporting text-muted-foreground">
+            普通汇总节点日期由子项自动汇总，拖动甘特条形只调整末级工作。
           </p>
         ) : null}
+        {conflicts.length > 0 && (
+          <div className="space-y-1 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-supporting text-warning">
+            <strong className="block font-semibold">时间控制冲突（{conflicts.length}）</strong>
+            {conflicts.map((item) => (
+              <p key={`${item.controlNodeId}-${item.childNodeId}-${item.message}`}>{item.message}</p>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-[1fr_auto] items-end gap-3 rounded-xl bg-surface-secondary p-3">
           <FormField label="计划完成反馈" htmlFor={fieldId('progress')}>
             <div className="flex items-center gap-2">
               <Input
                 id={fieldId('progress')}
+                size="xs"
                 type="number"
                 min={0}
                 max={100}
-                className="h-8 w-20 text-control tabular"
+                className="w-20 tabular"
                 value={computedProgress}
                 disabled={!editable || hasChildren}
                 onChange={(event) => {
@@ -278,7 +403,6 @@ export function PlanInspector({
           <FormField label="资料交接日期" htmlFor={fieldId('handoff')}>
             <DatePicker
               id={fieldId('handoff')}
-              className="h-9 text-control"
               value={node.handoffDate}
               disabled={!editable}
               onChange={(nextDate) => onChange({ handoffDate: nextDate })}
@@ -297,6 +421,7 @@ export function PlanInspector({
           />
         </FormField>
       </ScrollArea>
+      </ControlSizeProvider>
     </Panel>
   )
 }

@@ -18,14 +18,28 @@ export interface AuthenticatedFactorySession {
   csrfToken: string;
 }
 
+declare module 'fastify' {
+  interface FastifyRequest {
+    factorySession: AuthenticatedFactorySession | null;
+  }
+}
+
 export function sendError(
   reply: FastifyReply,
   statusCode: number,
   code: string,
   message: string,
-  requestId: string
-): void {
-  void reply.code(statusCode).send({ error: { code, message, requestId } });
+  requestId: string,
+  fieldErrors?: Record<string, string[]>
+): FastifyReply {
+  return reply.code(statusCode).send({
+    error: {
+      code,
+      message,
+      requestId,
+      ...(fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
+    },
+  });
 }
 
 export function verifyTrustedOrigin(

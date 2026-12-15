@@ -1,19 +1,9 @@
 import { useState } from 'react'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import {
-  Empty,
-  Panel,
-  SectionHeading,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+import { Button, DatePicker, Input, Panel, Textarea, ToneBadge } from '@swhi/system-ui'
+import { Empty, FormField, SectionHeading, Status } from '@swhi/system-ui/patterns'
 import type { CostReviewInput } from '@/services/commercial'
 import type { CostOwnershipReview } from '@/types/domain'
-import { controlClass, currentMonth, formGridClass, money, scrollToWorkspaceForm } from './shared'
+import { currentMonth, formGridClass, money, scrollToWorkspaceForm } from './shared'
 
 export interface CommercialCostTabProps {
   projectId: string
@@ -123,7 +113,6 @@ export function CommercialCostTab({
                   type="month"
                   value={costPeriod}
                   onChange={setCostPeriod}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="成本来源编号" htmlFor="commercial-cost-source-id">
@@ -131,7 +120,6 @@ export function CommercialCostTab({
                   id="commercial-cost-source-id"
                   value={costSourceId}
                   onChange={(event) => setCostSourceId(event.target.value)}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="成本摘要" htmlFor="commercial-cost-name">
@@ -139,7 +127,6 @@ export function CommercialCostTab({
                   id="commercial-cost-name"
                   value={costName}
                   onChange={(event) => setCostName(event.target.value)}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="外部来源" htmlFor="commercial-cost-source">
@@ -147,7 +134,6 @@ export function CommercialCostTab({
                   id="commercial-cost-source"
                   value={costSource}
                   onChange={(event) => setCostSource(event.target.value)}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="成本金额 (CNY)" htmlFor="commercial-cost-amount">
@@ -158,7 +144,6 @@ export function CommercialCostTab({
                   step="0.01"
                   value={costAmount}
                   onChange={(event) => setCostAmount(event.target.value)}
-                  className={controlClass}
                 />
               </FormField>
               <FormField label="成本业务归属说明" htmlFor="commercial-cost-note" className="sm:col-span-2">
@@ -172,14 +157,14 @@ export function CommercialCostTab({
               </FormField>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" variant="outline" className="h-10">
+              <Button type="submit" variant="outline">
                 {costEditId ? '修订并重提成本引用' : '登记外部成本引用'}
               </Button>
               {costEditId && (
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-10 text-muted-foreground"
+                  className="text-muted-foreground"
                   onClick={() => {
                     setCostEditId('')
                     setCostSourceId('')
@@ -229,14 +214,12 @@ export function CommercialCostTab({
                           onChange={(event) =>
                             setReviewNotes((current) => ({ ...current, [cost.id]: event.target.value }))
                           }
-                          className={controlClass}
                         />
                       </FormField>
                       <div className="flex flex-wrap justify-end gap-2">
                         <Button
                           type="button"
                           variant="outline"
-                          className="h-10"
                           disabled={!note.trim()}
                           onClick={() => {
                             if (
@@ -253,7 +236,6 @@ export function CommercialCostTab({
                         </Button>
                         <Button
                           type="button"
-                          className="h-10"
                           disabled={!note.trim()}
                           onClick={() => {
                             if (
@@ -276,7 +258,6 @@ export function CommercialCostTab({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-10"
                         onClick={() => {
                           setCostEditId(cost.id)
                           setCostPeriod(cost.period)
@@ -306,12 +287,10 @@ export function CommercialCostTab({
                           onChange={(event) =>
                             setReviewNotes((current) => ({ ...current, [cost.id]: event.target.value }))
                           }
-                          className={controlClass}
                         />
                       </FormField>
                       <Button
                         type="button"
-                        className="h-10"
                         disabled={!note.trim()}
                         onClick={() => {
                           if (

@@ -8,6 +8,7 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  SearchInput,
   Select,
   SelectContent,
   SelectItem,
@@ -63,7 +64,7 @@ export function ModelPickerField({
             variant="ghost"
             size="xs"
             disabled={disabled}
-            className="h-6 px-2 text-caption text-muted-foreground"
+            className="text-caption text-muted-foreground"
             onClick={() => setManual((prev) => !prev)}
           >
             {useManualInput ? '从已拉取列表选择' : '手动输入模型 ID'}
@@ -85,13 +86,13 @@ export function ModelPickerField({
       ) : (
         <div className="space-y-1.5">
           {models.length > 14 && (
-            <Input
+            <SearchInput
+              size="xs"
               value={query}
               disabled={disabled}
               placeholder={`筛选 ${models.length} 个已拉取模型…`}
               aria-label={`筛选${label}`}
-              className="h-8 text-supporting"
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={setQuery}
             />
           )}
           <Select

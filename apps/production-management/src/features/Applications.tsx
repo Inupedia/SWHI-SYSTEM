@@ -1,56 +1,67 @@
-import { ScrollArea } from '@swhi/system-ui/ui/scroll-area'
 import {
-  onTableViewportKeyDown,
-  TableViewport,
-  WorkspaceSearch,
-  WorkspaceToolbar,
-} from '@swhi/system-ui/patterns/workspace'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@swhi/system-ui/ui/item'
-import { useEffect, useState, type FormEvent } from 'react'
-import { AnimatePresence } from '@swhi/system-ui/motion'
-import { RecordMotionItem } from '@swhi/system-ui/patterns/record-motion'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ChevronRight, FilePlus2 } from '@swhi/system-ui/icons'
-import {
-  BackLink,
-  Empty,
-  Failure,
-  Loading,
-  Notice,
-  PageCanvas,
+  AppPage,
+  Button,
+  Checkbox,
+  ContentSurface,
+  DatePicker,
+  Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  Label,
   PageHeader,
-  PageLayout,
+  PageToolbar,
   Panel,
-  SectionHeading,
-  Select,
+  ScrollArea,
+  SearchInput,
   SelectControl,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { ApprovalTimeline, type ApprovalStepState } from '@swhi/system-ui/patterns/domain'
-import { Button } from '@swhi/system-ui/ui/button'
-import { FormField } from '@swhi/system-ui/patterns/form'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import {
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
-import { cn } from '@swhi/system-ui/lib/cn'
-import { notify, messageOf } from '@swhi/system-ui/lib/feedback'
-import { useConfirm } from '@swhi/system-ui/patterns/confirm-context'
+  Textarea,
+  ToneBadge,
+  cn,
+  messageOf,
+  notify,
+} from '@swhi/system-ui'
+import {
+  ApprovalTimeline,
+  BackLink,
+  Empty,
+  Failure,
+  FormField,
+  Loading,
+  Notice,
+  PageCanvas,
+  RecordMotionItem,
+  SectionHeading,
+  Status,
+  TableViewport,
+  onTableViewportKeyDown,
+  useConfirm,
+  type ApprovalStepState,
+} from '@swhi/system-ui/patterns'
+import { useEffect, useState, type FormEvent } from 'react'
+import { AnimatePresence } from '@swhi/system-ui/motion'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowRight, ChevronRight, FilePlus2 } from '@swhi/system-ui/icons'
 import { useProduction } from '@/stores/production'
 import { useProjectSetup } from '@/stores/project-setup'
-import type { ApplicationDraftInput } from '@/services/applications'
-import type { ApplicationMaterialReference } from '@/services/applications'
+import type { ApplicationDraftInput, ApplicationMaterialReference } from '@/services/applications'
 import type { ApplicationStatus, ProjectApplication } from '@/types/domain'
+import {
+  CONSTRUCTION_NATURES,
+  ENGINEERING_GRADES,
+  ENGINEERING_SCALES,
+  ENGINEERING_SUB_TYPES,
+  ENGINEERING_TYPES,
+  isGradeScaleOptionalType,
+} from '@/types/dictionaries'
 
 const fieldLabelClass = 'text-control font-medium text-foreground'
 const requiredMark = (
@@ -64,6 +75,10 @@ function blankDraft(actorId: string, defaultContractId = ''): ApplicationDraftIn
     contractId: defaultContractId,
     projectName: '',
     projectType: '水库工程',
+    projectSubTypes: [],
+    engineeringGrade: '待确定',
+    engineeringScale: '待确定',
+    constructionNature: '新建',
     stageName: '可行性研究',
     leadId: actorId,
     planStart: '',
@@ -169,9 +184,9 @@ function ApprovalHistory({ application, people }: { application: ProjectApplicat
                   <Table containerProps={null} className="w-full min-w-[340px] text-control">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="h-8 whitespace-nowrap px-2">审批人</TableHead>
-                        <TableHead className="h-8 whitespace-nowrap px-2">状态</TableHead>
-                        <TableHead className="h-8 w-full px-2">意见</TableHead>
+                        <TableHead className="whitespace-nowrap px-2">审批人</TableHead>
+                        <TableHead className="whitespace-nowrap px-2">状态</TableHead>
+                        <TableHead className="w-full px-2">意见</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -243,19 +258,19 @@ export function Applications() {
 
   if (loading && !appData)
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Loading />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   if (error && !appData)
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Failure error={error} retry={() => void load()} />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   const allApplications = appData?.applications ?? []
   const hasFilters = Boolean(applicationStatusFilter || search.trim())
@@ -266,34 +281,37 @@ export function Applications() {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
   return (
-    <PageLayout>
-      <PageHeader title="立项申请">
-        <ToneBadge tone="brand">
-          {applications.length} 条申请
-        </ToneBadge>
-        <Button asChild size="sm" className="h-9">
-          <Link to="/applications/new" state={returnState}>
-            <FilePlus2 size={14} />
-            新建申请
-          </Link>
-        </Button>
-      </PageHeader>
+    <AppPage layout="viewport">
+      <PageHeader
+        title="立项申请"
+        meta={<ToneBadge tone="brand">{applications.length} 条申请</ToneBadge>}
+        actions={
+          <Button asChild>
+            <Link to="/applications/new" state={returnState}>
+              <FilePlus2 size={14} />
+              新建申请
+            </Link>
+          </Button>
+        }
+      />
 
-      <Panel className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <WorkspaceToolbar
+      <ContentSurface variant="card">
+        <PageToolbar
+          variant="attached"
           search={
-            <WorkspaceSearch
+            <SearchInput
               id="application-search"
-              label="搜索申请"
+              aria-label="搜索申请"
+              shortcut="/"
               placeholder="编号、项目、合同或申请人"
               value={search}
               onChange={setSearch}
             />
           }
-          primaryFilters={
-            <Select
+          filters={
+            <SelectControl
               label="申请状态"
-              size="compact"
+              width="compact"
               value={applicationStatusFilter}
               onChange={(value) => setApplicationStatusFilter(value as ApplicationStatus | '')}
               options={[
@@ -302,8 +320,13 @@ export function Applications() {
               ]}
             />
           }
-          filterCount={applicationStatusFilter ? 1 : 0}
-          onResetFilters={() => setApplicationStatusFilter('')}
+          end={
+            applicationStatusFilter ? (
+              <Button variant="ghost" type="button" onClick={() => setApplicationStatusFilter('')}>
+                清除筛选
+              </Button>
+            ) : undefined
+          }
         />
 
         {applications.length ? (
@@ -323,6 +346,11 @@ export function Applications() {
                       <ItemDescription className="truncate">{application.contractSnapshot}</ItemDescription>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-supporting text-muted-foreground">
                         <span className="font-mono">{application.applicationNo}</span>
+                        <span>{application.projectType}{application.projectSubTypes?.length ? `（${application.projectSubTypes.join('、')}）` : ''}</span>
+                        <span>建设阶段：{application.stageName}</span>
+                        {application.engineeringGrade ? <span>{application.engineeringGrade}</span> : null}
+                        {application.engineeringScale ? <span>{application.engineeringScale}</span> : null}
+                        {application.constructionNature ? <span>{application.constructionNature}</span> : null}
                         <span>{people.find((person) => person.id === application.applicantId)?.name ?? '未知人员'}</span>
                         <span className="tabular">
                           {new Date(application.updatedAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}
@@ -362,8 +390,8 @@ export function Applications() {
             />
           </ScrollArea>
         )}
-      </Panel>
-    </PageLayout>
+      </ContentSurface>
+    </AppPage>
   )
 }
 
@@ -379,28 +407,29 @@ export function ApplicationDetail() {
 
   if (loading && !data)
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Loading />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   if (error && !data)
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <PageCanvas>
           <Failure error={error} retry={() => void load()} />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   if (!isNew && !application) {
     return (
-      <PageLayout>
+      <AppPage layout="viewport">
         <div className="shrink-0">
           <BackLink to="/applications" label="返回立项申请" />
         </div>
         <PageCanvas>
           <Empty
+            fill
             title="没有找到这条立项申请"
             detail="申请可能已被移除，请返回申请列表重新打开。"
             action={
@@ -410,7 +439,7 @@ export function ApplicationDetail() {
             }
           />
         </PageCanvas>
-      </PageLayout>
+      </AppPage>
     )
   }
 
@@ -574,13 +603,15 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
   }
 
   return (
-    <PageLayout>
+    <AppPage layout="viewport">
       <div className="shrink-0">
         <BackLink to={backTo} label={backLabel} />
       </div>
-      <PageHeader title={applicationName} description={application?.applicationNo}>
-        {application && <Status value={application.status} />}
-      </PageHeader>
+      <PageHeader
+        title={applicationName}
+        description={application?.applicationNo}
+        meta={application ? <Status value={application.status} /> : undefined}
+      />
 
       <ScrollArea className="min-h-0 flex-1 xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid gap-4 max-lg:pb-28 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden!" }}>
         <Panel className="flex min-h-0 min-w-0 flex-col overflow-hidden">
@@ -610,7 +641,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   readOnly={!editable}
                   maxLength={200}
                   onChange={(event) => setForm((current) => ({ ...current, projectName: event.target.value }))}
-                  className={cn('h-10 text-control', !editable && 'bg-muted/40')}
+                  className={cn(!editable && 'bg-muted/40')}
                 />
               </FormField>
               <FormField label="工程类型">
@@ -618,11 +649,26 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   label="工程类型"
                   value={form.projectType}
                   disabled={!editable}
-                  onChange={(projectType) => setForm((current) => ({ ...current, projectType }))}
-                  options={['水库工程', '河道治理', '灌区工程', '其他'].map((value) => ({ value, label: value }))}
+                  onChange={(projectType) =>
+                    setForm((current) => {
+                      const optional = isGradeScaleOptionalType(projectType)
+                      return {
+                        ...current,
+                        projectType,
+                        projectSubTypes: projectType === '多类型组合' ? (current.projectSubTypes ?? []) : [],
+                        engineeringGrade: optional && (!current.engineeringGrade || current.engineeringGrade === '待确定')
+                          ? '不适用'
+                          : (current.engineeringGrade ?? '待确定'),
+                        engineeringScale: optional && (!current.engineeringScale || current.engineeringScale === '待确定')
+                          ? '不适用'
+                          : (current.engineeringScale ?? '待确定'),
+                      }
+                    })
+                  }
+                  options={ENGINEERING_TYPES.map((item) => ({ value: item.label, label: `${item.code} ${item.label}` }))}
                 />
               </FormField>
-              <FormField label="申请阶段" htmlFor="application-stage-name" required>
+              <FormField label="建设阶段" htmlFor="application-stage-name" required>
                 <Input
                   id="application-stage-name"
                   required={editable}
@@ -630,7 +676,73 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   readOnly={!editable}
                   maxLength={100}
                   onChange={(event) => setForm((current) => ({ ...current, stageName: event.target.value }))}
-                  className={cn('h-10 text-control', !editable && 'bg-muted/40')}
+                  className={cn(!editable && 'bg-muted/40')}
+                />
+              </FormField>
+              {form.projectType === '多类型组合' && (
+                <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3 md:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-control font-medium text-foreground">
+                      多类型组合 — 具体组成类型{editable ? requiredMark : null}
+                    </span>
+                    <span className="text-supporting text-muted-foreground">至少选择两项，便于后续分类检索</span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {ENGINEERING_SUB_TYPES.map((item) => {
+                      const checked = (form.projectSubTypes ?? []).includes(item.label)
+                      return (
+                        <label key={item.code} className="flex items-center gap-2 text-supporting text-foreground">
+                          <Checkbox
+                            checked={checked}
+                            disabled={!editable}
+                            onCheckedChange={(value) => {
+                              setForm((current) => {
+                                const list = current.projectSubTypes ?? []
+                                const next = value === true
+                                  ? [...new Set([...list, item.label])]
+                                  : list.filter((entry) => entry !== item.label)
+                                return { ...current, projectSubTypes: next }
+                              })
+                            }}
+                          />
+                          <span>{item.code} {item.label}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              <FormField
+                label="工程等别"
+                hint={isGradeScaleOptionalType(form.projectType) ? '规划/专题咨询等项目可选“不适用”或“待确定”' : undefined}
+              >
+                <SelectControl
+                  label="工程等别"
+                  value={form.engineeringGrade ?? '待确定'}
+                  disabled={!editable}
+                  onChange={(engineeringGrade) => setForm((current) => ({ ...current, engineeringGrade }))}
+                  options={ENGINEERING_GRADES.map((value) => ({ value, label: value }))}
+                />
+              </FormField>
+              <FormField
+                label="工程规模"
+                hint={isGradeScaleOptionalType(form.projectType) ? '不强制填写虚构规模，可选“不适用”或“待确定”' : undefined}
+              >
+                <SelectControl
+                  label="工程规模"
+                  value={form.engineeringScale ?? '待确定'}
+                  disabled={!editable}
+                  onChange={(engineeringScale) => setForm((current) => ({ ...current, engineeringScale }))}
+                  options={ENGINEERING_SCALES.map((value) => ({ value, label: value }))}
+                />
+              </FormField>
+              <FormField label="建设性质">
+                <SelectControl
+                  label="建设性质"
+                  value={form.constructionNature ?? '新建'}
+                  disabled={!editable}
+                  onChange={(constructionNature) => setForm((current) => ({ ...current, constructionNature }))}
+                  options={CONSTRUCTION_NATURES.map((value) => ({ value, label: value }))}
                 />
               </FormField>
               <FormField label="项目设总">
@@ -662,7 +774,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   value={form.planStart}
                   readOnly={!editable}
                   onChange={(nextDate) => setForm((current) => ({ ...current, planStart: nextDate }))}
-                  className={cn('h-10 text-control', !editable && 'bg-muted/40')}
+                  className={cn(!editable && 'bg-muted/40')}
                 />
               </FormField>
               <FormField label="计划结束" htmlFor="application-plan-end" required>
@@ -673,7 +785,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                   min={form.planStart || undefined}
                   readOnly={!editable}
                   onChange={(nextDate) => setForm((current) => ({ ...current, planEnd: nextDate }))}
-                  className={cn('h-10 text-control', !editable && 'bg-muted/40')}
+                  className={cn(!editable && 'bg-muted/40')}
                 />
               </FormField>
               <FormField label="立项依据" htmlFor="application-basis" required className="md:col-span-2">
@@ -769,7 +881,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                     readOnly={!editable}
                     maxLength={1000}
                     onChange={(event) => setForm((current) => ({ ...current, majorDecisionReference: event.target.value }))}
-                    className={cn('h-10 text-control', !editable && 'bg-muted/40')}
+                    className={cn(!editable && 'bg-muted/40')}
                   />
                 </FormField>
               )}
@@ -853,13 +965,13 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
 
             {editable && (
               <div className="z-30 flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card/95 p-4 backdrop-blur-sm max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:shadow-float print:hidden">
-                <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={() => void saveDraft()}>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void saveDraft()}>
                   保存草稿
                 </Button>
                 <Button
                   type="submit"
                   disabled={busy}
-                  className="h-10 gap-2 px-4"
+                  className="gap-2 px-4"
                 >
                   {busy ? '正在提交…' : application?.status === '退回' ? '修改并重提' : '提交审批'}
                 </Button>
@@ -895,7 +1007,6 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-10"
                       disabled={busy || !opinion.trim()}
                       onClick={() => void act(() => decideApplication(application!.id, '退回', opinion), '申请已退回；原审批记录保留。')}
                     >
@@ -903,7 +1014,6 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                     </Button>
                     <Button
                       type="button"
-                      className="h-10"
                       disabled={busy}
                       onClick={() => void act(() => decideApplication(application!.id, '同意', opinion), '审批意见已记录。')}
                     >
@@ -920,13 +1030,11 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                     value={archiveCodeValue}
                     onChange={(event) => setArchiveCode(event.target.value)}
                     maxLength={50}
-                    className="h-10 text-control"
                   />
                   </FormField>
                   <p className="text-supporting leading-relaxed text-muted-foreground">建议编码仅供演示；正式编号由经营合同岗位确认。</p>
                   <Button
                     type="button"
-                    className="h-10"
                     disabled={busy || !archiveCodeValue.trim()}
                     onClick={() => void archive()}
                   >
@@ -938,7 +1046,6 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   disabled={busy || application.approvalSteps.some((step) => step.round === round && step.state !== '待处理')}
                   onClick={() => void withdraw()}
                 >
@@ -955,7 +1062,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
               )}
               {application && !canDecide && !canArchive && !editable && application.status !== '已建档' && (
                 <p className="text-supporting leading-relaxed text-muted-foreground">
-                  当前演示身份：{actor?.name ?? '未知'}；可通过顶部演示设置切换到当前流程节点的模拟办理人。
+                  当前环节由对应审批人或编码确认人办理，您当前可查看申请详情与审批记录。
                 </p>
               )}
             </div>
@@ -963,6 +1070,6 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
           {application && <ApprovalHistory application={application} people={globalData?.people ?? []} />}
         </ScrollArea>
       </ScrollArea>
-    </PageLayout>
+    </AppPage>
   )
 }

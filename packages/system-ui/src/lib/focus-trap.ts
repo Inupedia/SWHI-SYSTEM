@@ -44,24 +44,48 @@ export function containTabKey(event: KeyboardEvent, container: HTMLElement) {
   }
 }
 
+function isEditableElement(element: HTMLElement): boolean {
+  return (
+    element.tagName === 'INPUT' ||
+    element.tagName === 'TEXTAREA' ||
+    element.tagName === 'SELECT' ||
+    element.isContentEditable
+  );
+}
+
+function isKeyboardFocused(element: HTMLElement): boolean {
+  if (isEditableElement(element)) return true;
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Resolve the element that opened a shell surface. Focus may already have moved
- * into the surface by the time a passive effect runs, so fall back to the
- * button that declares `aria-controls` for it.
+ * Resolve the element that genuinely held keyboard focus before a shell surface opened.
+ *
+ * Returning `null` when the surface was triggered by a global shortcut (e.g. Cmd+K / F3
+ * while focus was on `document.body`) or by a mouse click prevents restoring focus onto
+ * an unrelated Menubar/Dock trigger and flashing a spurious `:focus-visible` ring on close.
  */
 export function resolveSurfaceOpener(
   container: HTMLElement | null,
-  openerSelector: string
+  openerSelector?: string
 ): HTMLElement | null {
   const active = document.activeElement;
   if (
     active instanceof HTMLElement &&
     active !== document.body &&
+    active !== document.documentElement &&
     active.isConnected &&
     !container?.contains(active)
   ) {
-    return active;
+    return isKeyboardFocused(active) ? active : null;
   }
-  const opener = document.querySelector<HTMLElement>(openerSelector);
-  return opener?.isConnected ? opener : null;
+  if (active instanceof HTMLElement && container?.contains(active) && openerSelector) {
+    const opener = document.querySelector<HTMLElement>(openerSelector);
+    return opener?.isConnected && isKeyboardFocused(opener) ? opener : null;
+  }
+  return null;
 }

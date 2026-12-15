@@ -57,13 +57,13 @@ const BentoCard = ({
   >
     <div>{background}</div>
     <div className="p-4">
-      <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-10">
-        <Icon className="h-10 w-10 origin-left transform-gpu text-foreground/80 transition-all duration-300 ease-in-out group-hover:scale-75" />
+      <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-transform duration-300 ease-out-soft lg:group-hover:-translate-y-10">
+        <Icon className="h-10 w-10 origin-left transform-gpu text-foreground/80 transition-transform duration-300 ease-out-soft group-hover:scale-75" />
         <h3 className="text-detail-title font-semibold text-foreground">{name}</h3>
         <p className="max-w-lg text-control text-muted-foreground">{description}</p>
       </div>
 
-      <div className="pointer-events-none flex w-full translate-y-0 transform-gpu flex-row items-center transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 lg:hidden">
+      <div className="pointer-events-none flex w-full translate-y-0 transform-gpu flex-row items-center transition-[transform,opacity] duration-300 ease-out-soft group-hover:translate-y-0 group-hover:opacity-100 lg:hidden">
         {action ?? (
           <Button variant="link" asChild size="sm" className="pointer-events-auto p-0">
             <a href={href}>
@@ -75,7 +75,7 @@ const BentoCard = ({
       </div>
     </div>
 
-    <div className="pointer-events-none absolute bottom-0 hidden w-full translate-y-10 transform-gpu flex-row items-center p-4 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 lg:flex">
+    <div className="pointer-events-none absolute bottom-0 hidden w-full translate-y-10 transform-gpu flex-row items-center p-4 opacity-0 transition-[transform,opacity] duration-300 ease-out-soft group-hover:translate-y-0 group-hover:opacity-100 lg:flex">
       {action ?? (
         <Button variant="link" asChild size="sm" className="pointer-events-auto p-0">
           <a href={href}>
@@ -86,7 +86,7 @@ const BentoCard = ({
       )}
     </div>
 
-    <div className="pointer-events-none absolute inset-0 transform-gpu transition-all duration-300 group-hover:bg-black/[0.02]" />
+    <div className="pointer-events-none absolute inset-0 transform-gpu transition-colors duration-300 ease-out-soft group-hover:bg-black/[0.02]" />
   </div>
 )
 

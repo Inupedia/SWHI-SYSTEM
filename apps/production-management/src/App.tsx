@@ -1,14 +1,13 @@
 import { lazy, useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
-import { SystemUIProvider } from '@swhi/system-ui'
+import { AppPage, Button, SystemUIProvider } from '@swhi/system-ui'
+import { Empty } from '@swhi/system-ui/patterns'
 import { Shell, NotFound } from './app/Shell'
 import { DomainGate } from './app/DataGate'
 import type { DomainStoreKey } from './app/domain-stores'
 import { useProduction } from './stores/production'
 import { canAccessProjectStage } from './services/production'
-import { Button } from '@swhi/system-ui/ui/button'
 import { FormValidationGuard } from './app/FormValidationGuard'
-import { Empty } from '@swhi/system-ui/patterns/patterns'
 import { Workbench } from './features/Workbench'
 import { SystemSdkBridge } from './integration/SystemSdkBridge'
 
@@ -43,8 +42,10 @@ function ProjectScopeGate() {
   const actorId = useProduction((state) => state.actorId)
   if (!projectId || !stageId || !canAccessProjectStage(projectId, stageId, actorId)) {
     return (
-      <div className="p-5 lg:p-7">
+      <AppPage layout="viewport">
         <Empty
+          fill
+          variant="locked"
           title="没有该项目阶段的访问权限"
           detail="当前演示身份没有项目成员、任务任命或有效委派范围。"
           action={
@@ -53,7 +54,7 @@ function ProjectScopeGate() {
             </Button>
           }
         />
-      </div>
+      </AppPage>
     )
   }
   return <Outlet />

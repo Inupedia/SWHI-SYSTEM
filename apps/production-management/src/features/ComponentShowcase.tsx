@@ -1,4 +1,3 @@
-import { TableViewport, WorkspaceSearch } from '@swhi/system-ui/patterns/workspace'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -15,43 +14,16 @@ import {
   ShieldCheck,
   Users,
 } from '@swhi/system-ui/icons'
-import { notify } from '@swhi/system-ui/lib/feedback'
 import {
-  Empty,
-  KeyValue,
-  Loading,
-  MetricCard,
-  Notice,
-  Pager,
-  PageCanvas,
-  PageLayout,
-  Panel,
-  SectionHeading,
-  Select,
-  Status,
-  ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { Button } from '@swhi/system-ui/ui/button'
-import { DatePicker } from '@swhi/system-ui/ui/date-picker'
-import { Input } from '@swhi/system-ui/ui/input'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
-import { Checkbox } from '@swhi/system-ui/ui/checkbox'
-import { RadioGroup } from '@swhi/system-ui/ui/radio-group'
-import { Switch } from '@swhi/system-ui/ui/switch'
-import { Progress } from '@swhi/system-ui/ui/progress'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@swhi/system-ui/ui/tabs'
-import {
-  ApprovalTimeline,
-  EngineeringAlert,
-  GisLegend,
-  ObjectStatus,
-  ProjectPhase,
-  ProjectStatus,
-  TaskProgress,
-} from '@swhi/system-ui/patterns/domain'
-import { Alert, AlertDescription, AlertTitle } from '@swhi/system-ui/ui/alert'
-import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  AppPage,
+  Avatar,
+  AvatarFallback,
+  Button,
+  Checkbox,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -59,18 +31,50 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@swhi/system-ui/ui/dialog'
-import {
+  Input,
+  Kbd,
+  Label,
+  Panel,
+  Progress,
+  RadioGroup,
+  ScrollArea,
+  SearchInput,
+  Separator,
+  Switch,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@swhi/system-ui/ui/table'
-import { Avatar, AvatarFallback } from '@swhi/system-ui/ui/avatar'
-import { Separator } from '@swhi/system-ui/ui/separator'
-import { Kbd } from '@swhi/system-ui/ui/kbd'
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToneBadge,
+  notify,
+} from '@swhi/system-ui'
+import {
+  ApprovalTimeline,
+  Empty,
+  EngineeringAlert,
+  GisLegend,
+  KeyValue,
+  Loading,
+  MetricCard,
+  Notice,
+  ObjectStatus,
+  PageCanvas,
+  Pager,
+  ProjectPhase,
+  ProjectStatus,
+  SectionHeading,
+  Select,
+  Status,
+  TableViewport,
+  TaskProgress,
+} from '@swhi/system-ui/patterns'
 import { MagicCard } from '@swhi/system-ui/magicui/magic-card'
 import { BorderBeam } from '@swhi/system-ui/magicui/border-beam'
 import { ShineBorder } from '@swhi/system-ui/magicui/shine-border'
@@ -108,8 +112,9 @@ export function ComponentShowcase() {
   const [dialogOpen, setDialogOpen] = useState(false)
 
   return (
-    <PageLayout>
-      <section className="relative shrink-0 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
+    <ScrollArea className="h-full" contentClassName="min-h-full">
+      <AppPage layout="scroll">
+        <section className="relative shrink-0 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-page-title font-semibold">组件规范</h1>
@@ -118,7 +123,7 @@ export function ComponentShowcase() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" className="h-10" onClick={() => notify.info('这是一条 MagicUI / Sonner 提示')}>
+            <Button variant="outline" onClick={() => notify.info('这是一条 MagicUI / Sonner 提示')}>
               <Bell size={15} />
               显示提示
             </Button>
@@ -126,7 +131,7 @@ export function ComponentShowcase() {
               background="var(--primary)"
               shimmerColor="var(--primary-foreground)"
               borderRadius="10px"
-              className="h-10 gap-2 px-4 text-control font-medium"
+              className="gap-2 px-4 py-2 text-control font-medium"
               onClick={() => notify.success('主操作已提交')}
             >
               主操作
@@ -168,15 +173,15 @@ export function ComponentShowcase() {
               <Label htmlFor="showcase-search" className="text-control text-foreground">
                 搜索
               </Label>
-              <WorkspaceSearch
+              <SearchInput
                 id="showcase-search"
-                label="搜索"
+                aria-label="搜索"
                 value={query}
-                onChange={setQuery}
+                onValueChange={setQuery}
                 placeholder="搜索项目名称、编码"
               />
             </div>
-            <Select label="项目阶段" value={stage} onChange={setStage} options={stageOptions} size="standard" />
+            <Select label="项目阶段" value={stage} onChange={setStage} options={stageOptions} width="standard" />
             <div className="grid gap-1.5">
               <Label htmlFor="showcase-date" className="text-control text-foreground">
                 计划日期
@@ -195,7 +200,6 @@ export function ComponentShowcase() {
                 aria-invalid
                 aria-describedby="showcase-email-error"
                 placeholder="name@example.com"
-                className="h-10 text-control"
               />
               <p id="showcase-email-error" className="text-supporting text-danger">
                 请输入有效的邮箱地址。
@@ -344,7 +348,7 @@ export function ComponentShowcase() {
               title="数据表格"
               description="密集信息使用表格；列名、键盘滚动与横向提示保留。"
               actions={
-                <Button variant="outline" size="sm" className="h-8">
+                <Button variant="outline" size="xs">
                   导出
                 </Button>
               }
@@ -474,10 +478,10 @@ export function ComponentShowcase() {
             <div className="h-full rounded-xl border border-border bg-card p-4 shadow-soft">
               <p className="text-supporting font-medium text-muted-foreground">主操作与次操作</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <RippleButton className="h-9 rounded-md border border-border bg-card px-3 text-control font-medium text-foreground hover:bg-muted">
+                <RippleButton className="rounded-md border border-border bg-card px-3 py-1.5 text-control font-medium text-foreground hover:bg-muted">
                   次要操作
                 </RippleButton>
-                <Button size="sm" className="h-9">
+                <Button size="sm">
                   主要操作
                 </Button>
               </div>
@@ -529,7 +533,21 @@ export function ComponentShowcase() {
                   打开确认对话框
                 </Button>
               </DialogTrigger>
-              <DialogContent className="rounded-3xl sm:max-w-md">
+              <DialogContent
+                className="rounded-3xl sm:max-w-md"
+                footer={
+                  <DialogFooter>
+                    <Button
+                      onClick={() => {
+                        setDialogOpen(false)
+                        notify.success('已提交审查版本')
+                      }}
+                    >
+                      确认提交
+                    </Button>
+                  </DialogFooter>
+                }
+              >
                 <DialogHeader>
                   <DialogTitle>提交审查版本</DialogTitle>
                   <DialogDescription>提交后进入校核队列，可在办理完成前撤回。</DialogDescription>
@@ -540,19 +558,6 @@ export function ComponentShowcase() {
                   </Label>
                   <Textarea id="showcase-dialog-note" className="min-h-20 text-control" placeholder="本次修改的主要范围" />
                 </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                    取消
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      setDialogOpen(false)
-                      notify.success('已提交审查版本')
-                    }}
-                  >
-                    确认提交
-                  </Button>
-                </DialogFooter>
               </DialogContent>
             </Dialog>
             <div className="rounded-lg border border-dashed border-border p-3 text-supporting text-muted-foreground">
@@ -579,7 +584,8 @@ export function ComponentShowcase() {
         </span>
       </div>
       </PageCanvas>
-    </PageLayout>
+      </AppPage>
+    </ScrollArea>
   )
 }
 

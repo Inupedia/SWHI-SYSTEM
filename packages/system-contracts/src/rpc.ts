@@ -51,8 +51,10 @@ export const RpcMethodSchema = z.enum([
   'context.publish',
   'session.getUserSummary',
   'session.getLaunchTicket',
+  'session.getPermissions',
   'spotlight.setCommands',
   'spotlight.open',
+  'spotlight.commandResult',
   'factory.refreshCatalog',
   'factory.openPreview',
   'resource.pick',
@@ -73,6 +75,8 @@ export const RpcEventNameSchema = z.enum([
   'window.closeRequested',
   'session.locked',
   'lifecycle.stateChanged',
+  'spotlight.executeCommand',
+  'spotlight.cancelCommand',
 ]);
 export type RpcEventName = z.infer<typeof RpcEventNameSchema>;
 
@@ -82,6 +86,8 @@ export const RpcHandshakeInitSchema = z.object({
   kind: z.literal('handshake:init'),
   nonce: z.string().min(16).max(128),
   sdkVersion: z.number().int().min(1),
+  /** Optional document/connection identifier echoed from `handshake:ready` (omitted by legacy SDKs). */
+  clientConnectionId: z.string().min(1).max(128).optional(),
 });
 
 export const RpcHandshakeAckSchema = z.object({
@@ -91,6 +97,22 @@ export const RpcHandshakeAckSchema = z.object({
   nonce: z.string().min(16).max(128),
   ok: z.boolean(),
   error: RpcErrorBodySchema.optional(),
+  /** Optional flag indicating this SDK transport responds to Host liveness `ping` probes. */
+  supportsLivenessPing: z.boolean().optional(),
+});
+
+export const RpcPingMessageSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('ping'),
+  probeId: z.string().min(1).max(128),
+});
+
+export const RpcPongMessageSchema = z.object({
+  protocol: z.literal(RPC_PROTOCOL),
+  version: z.literal(RPC_VERSION),
+  kind: z.literal('pong'),
+  probeId: z.string().min(1).max(128),
 });
 
 export const RpcRequestEnvelopeSchema = z.object({
@@ -214,27 +236,32 @@ export const SdkUserSummarySchema = z.object({
   id: z.string().uuid(),
   displayName: z.string().min(1).max(80),
   login: z.string().min(2).max(64),
+  enterpriseLogin: z.string().min(1).max(64).optional(),
 });
 export type SdkUserSummary = z.infer<typeof SdkUserSummarySchema>;
+
+export const SdkPermissionsSchema = z.array(z.string().trim().min(1).max(100));
+export type SdkPermissions = z.infer<typeof SdkPermissionsSchema>;
 
 export const NavigationOpenRouteEventSchema = z.object({
   route: SafeRelativeRouteSchema,
 });
 
-export const SpotlightCommandItemSchema = z.object({
-  id: z.string().trim().min(1).max(64),
-  title: z.string().trim().min(1).max(80),
-  subtitle: z.string().trim().max(120).optional(),
-  group: z.string().trim().min(1).max(40).optional(),
-  keywords: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
-  route: SafeRelativeRouteSchema,
-});
-export type SpotlightCommandItem = z.infer<typeof SpotlightCommandItemSchema>;
-
-export const SetSpotlightCommandsPayloadSchema = z.object({
-  commands: z.array(SpotlightCommandItemSchema).max(60),
-});
-export type SetSpotlightCommandsPayload = z.infer<typeof SetSpotlightCommandsPayloadSchema>;
+export {
+  SetSpotlightCommandsPayloadSchema,
+  SpotlightCommandItemSchema,
+  SpotlightDraftCommandItemSchema,
+  SpotlightNavigateCommandItemSchema,
+  SpotlightRegisteredCommandItemSchema,
+  type SetSpotlightCommandsPayload,
+  type SpotlightCommandItem,
+  type SpotlightCommandItemInput,
+  type SpotlightDraftCommandItem,
+  type SpotlightDraftCommandItemInput,
+  type SpotlightNavigateCommandItem,
+  type SpotlightNavigateCommandItemInput,
+  type SpotlightRegisteredCommandItem,
+} from './spotlight.js';
 
 /**
  * Host-only actions exposed to the first-party `factory.workspace` app. The Host

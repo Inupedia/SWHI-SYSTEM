@@ -56,8 +56,9 @@ export function movePlanNodeAfterSibling(nodes: PlanNode[], cutId: string, targe
   const rootDepth = depth(cut.id)
   const subtreeDepth = Math.max(...[...descendants].map((id) => depth(id) - rootDepth + 1))
   const parentDepth = target.parentId ? depth(target.parentId) : 0
-  if (!Number.isFinite(rootDepth + subtreeDepth + parentDepth) || parentDepth + subtreeDepth > 3)
-    return { nodes, error: '移动后的目录及其子项不能超过三级。' }
+  // V1.2 §6.1: WBS numbering follows hierarchy without a 3-level cap; still guard against cycles.
+  if (!Number.isFinite(rootDepth + subtreeDepth + parentDepth))
+    return { nodes, error: '目录层级存在循环引用，无法移动。' }
 
   const next = nodes.map((node) => node.id === cut.id ? { ...node, parentId: target.parentId } : node)
   const originalIndex = new Map(nodes.map((node, index) => [node.id, index]))

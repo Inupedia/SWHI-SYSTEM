@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import { Activity, ArrowDownRight, Check, ClipboardCheck, ListChecks } from '@swhi/system-ui/icons'
-import { cn } from '@swhi/system-ui/lib/cn'
 import {
-  Empty,
-  KeyValue,
+  Button,
+  ControlSizeProvider,
+  Label,
   Panel,
-  SectionHeading,
   SelectControl,
-  Status,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
   ToneBadge,
-} from '@swhi/system-ui/patterns/patterns'
-import { TableViewport, WorkspaceChoice } from '@swhi/system-ui/patterns/workspace'
-import { Button } from '@swhi/system-ui/ui/button'
-import { Label } from '@swhi/system-ui/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@swhi/system-ui/ui/table'
-import { Textarea } from '@swhi/system-ui/ui/textarea'
+  cn,
+} from '@swhi/system-ui'
+import { Empty, KeyValue, SectionHeading, Status, TableViewport, WorkspaceChoice } from '@swhi/system-ui/patterns'
 import { planVersionNodes } from '@/app/planning-utils'
 import { dateText } from '@/app/utils'
 import type { PlanningData } from '@/services/planning'
@@ -117,8 +119,8 @@ export function ProgressFeedbackTab({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      className="h-8 text-muted-foreground"
+                      size="xs"
+                      className="text-muted-foreground"
                       onClick={onClearLinkedReport}
                     >
                       关闭记录
@@ -165,28 +167,30 @@ export function ProgressFeedbackTab({
             title="专业进度"
             description="报告记录必须有成果或办理事实依据，100% 仅限质量通过后填写。"
             actions={
-              <div className="flex flex-wrap items-end gap-2">
-                <Button
-                  type="button"
-                  variant={showDelayedOnly ? 'secondary' : 'outline'}
-                  className="h-10 gap-1.5"
-                  aria-pressed={showDelayedOnly}
-                  onClick={() => setShowDelayedOnly(!showDelayedOnly)}
-                >
-                  <ArrowDownRight size={14} aria-hidden="true" />
-                  仅看预计延期
-                </Button>
-                <SelectControl
-                  label="筛选专业"
-                  value={disciplineFilter}
-                  onChange={setDisciplineFilter}
-                  options={[
-                    { value: 'all', label: '全部专业' },
-                    ...appointedDisciplines.map((id) => ({ value: id, label: disciplineName(id, disciplines) })),
-                  ]}
-                  size="standard"
-                />
-              </div>
+              <ControlSizeProvider value="sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant={showDelayedOnly ? 'secondary' : 'outline'}
+                    className="gap-1.5"
+                    aria-pressed={showDelayedOnly}
+                    onClick={() => setShowDelayedOnly(!showDelayedOnly)}
+                  >
+                    <ArrowDownRight size={14} aria-hidden="true" />
+                    仅看预计延期
+                  </Button>
+                  <SelectControl
+                    label="筛选专业"
+                    value={disciplineFilter}
+                    onChange={setDisciplineFilter}
+                    options={[
+                      { value: 'all', label: '全部专业' },
+                      ...appointedDisciplines.map((id) => ({ value: id, label: disciplineName(id, disciplines) })),
+                    ]}
+                    width="standard"
+                  />
+                </div>
+              </ControlSizeProvider>
             }
           />
         </div>
@@ -374,8 +378,7 @@ export function ProgressFeedbackTab({
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
-                            className="h-8"
+                            size="xs"
                             disabled={busy || !(reviewNotes[report.id] ?? '').trim()}
                             onClick={() => {
                               const note = (reviewNotes[report.id] ?? '').trim()
@@ -397,8 +400,7 @@ export function ProgressFeedbackTab({
                           </Button>
                           <Button
                             type="button"
-                            size="sm"
-                            className="h-8"
+                            size="xs"
                             disabled={busy || !(reviewNotes[report.id] ?? '').trim()}
                             onClick={() => {
                               const note = (reviewNotes[report.id] ?? '').trim()

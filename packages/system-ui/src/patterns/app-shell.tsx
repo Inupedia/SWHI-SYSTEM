@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Slot, Slottable } from '@radix-ui/react-slot';
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Menu } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { cn } from '../lib/cn';
 import { motionTransitions } from '../lib/motion';
@@ -95,6 +95,12 @@ export interface AppShellProps {
   headerRight?: React.ReactNode;
   /** Optional banner or collapsible bar rendered between the top header and the main stage. */
   subHeader?: React.ReactNode;
+  /**
+   * Top header presentation mode (default: `'docked'` — unified pure-white frosted docked header
+   * with bottom hairline, decoupled from `scrollStage`).
+   * Set `'floating'` only when a page explicitly wants the translucent Scroll Edge Effect overlay header.
+   */
+  headerMode?: 'docked' | 'floating';
   /** Wrap main stage in S01 ScrollArea with scroll-fade & hairline progress bar (default: true). */
   scrollStage?: boolean;
   /** Extra classes on the main stage container. */
@@ -120,6 +126,8 @@ export interface AppShellProps {
 
 /**
  * Canonical macOS 26 bottom-left employee identity footer used across all InupediaOS apps.
+ * Locks avatar center on the x = 32px sidebar axis (10px outer + 4px inner + 18px half-avatar)
+ * so expanding/collapsing the sidebar causes 0px horizontal jump.
  */
 export function AppShellIdentityFooter({
   user,
@@ -130,25 +138,61 @@ export function AppShellIdentityFooter({
   collapsed?: boolean;
   testId?: string;
 }) {
-  const displayName = user?.displayName || '当前登录用户';
+  if (!user?.displayName) {
+    return (
+      <div className="shrink-0 border-t border-sidebar-border p-2.5" data-print-hide>
+        <div
+          data-testid={testId}
+          aria-busy="true"
+          className="flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left"
+        >
+          <span className="size-9 shrink-0 rounded-full bg-muted/80" aria-hidden="true" />
+          <span
+            data-motion-opacity-confirm=""
+            aria-hidden="true"
+            className={cn(
+              'min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+              collapsed
+                ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+                : 'max-w-[168px] flex-1 translate-x-0 opacity-100 delay-[90ms]'
+            )}
+          >
+            <span className="block space-y-1.5 pl-3">
+              <span className="block h-3.5 w-20 rounded bg-muted/80" />
+              <span className="block h-3 w-28 rounded bg-muted/60" />
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const displayName = user.displayName;
   const subtitle =
-    user?.subtitle ?? (user?.login ? `${user.login} · 系统统一授权` : '权限由 SWHI 系统托管');
+    user.subtitle ?? (user.login ? `${user.login} · 系统统一授权` : '权限由 SWHI 系统托管');
 
   return (
     <div className="shrink-0 border-t border-sidebar-border p-2.5" data-print-hide>
       <div
         data-testid={testId}
-        className={cn(
-          'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
-          collapsed && 'justify-center px-0'
-        )}
+        className="flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left"
         title={`${displayName}（${subtitle}）`}
       >
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
           {displayName.slice(0, 1)}
         </span>
-        {!collapsed && (
-          <span className="min-w-0 flex-1">
+        <span
+          data-slot="app-shell-identity-text"
+          data-motion-opacity-confirm=""
+          aria-hidden={collapsed || undefined}
+          className={cn(
+            'min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+            collapsed
+              ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+              : 'max-w-[168px] flex-1 translate-x-0 opacity-100 delay-[90ms]'
+          )}
+        >
+          <span className="block min-w-0 pl-3">
             <strong className="block truncate text-control font-semibold text-foreground">
               {displayName}
             </strong>
@@ -156,8 +200,155 @@ export function AppShellIdentityFooter({
               {subtitle}
             </small>
           </span>
-        )}
+        </span>
       </div>
+    </div>
+  );
+}
+
+export interface AppShellCollapsibleSectionProps {
+  /** When true, smoothly collapses section height to 0fr and fades opacity to 0. */
+  collapsed?: boolean;
+  className?: string;
+  contentClassName?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * SDK-native smooth `grid-template-rows: 1fr <-> 0fr` + opacity collapsible wrapper
+ * for app-specific sidebar blocks (e.g., recent apps or active project cards) so they
+ * glide away cleanly during sidebar collapse without layout jumps.
+ */
+export function AppShellCollapsibleSection({
+  collapsed = false,
+  className,
+  contentClassName,
+  children,
+}: AppShellCollapsibleSectionProps) {
+  return (
+    <div
+      data-slot="app-shell-collapsible-section"
+      data-state={collapsed ? 'collapsed' : 'expanded'}
+      data-motion-opacity-confirm=""
+      aria-hidden={collapsed || undefined}
+      inert={collapsed || undefined}
+      className={cn(
+        'grid transition-[grid-template-rows,opacity] duration-(--motion-collapse) ease-out-soft',
+        collapsed
+          ? 'pointer-events-none grid-rows-[0fr] opacity-0'
+          : 'grid-rows-[1fr] opacity-100',
+        className
+      )}
+    >
+      <div className={cn('min-h-0 overflow-hidden', contentClassName)}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export interface AppShellBrandProps {
+  /** Application title shown in the sidebar brand header. */
+  title: string;
+  /** Concise subtitle shown directly under title. */
+  subtitle?: string;
+  /** Square icon rendered inside the macOS 26 primary brand tile (size-9 rounded-lg). */
+  icon: React.ReactNode;
+  /** Sidebar collapsed state; keeps icon locked on the x = 32px axis (0px jump). */
+  collapsed?: boolean;
+  /** Render as a custom interactive element (e.g. React Router Link) via Radix Slot. */
+  asChild?: boolean;
+  onClick?: React.MouseEventHandler<HTMLElement>;
+  className?: string;
+  children?: React.ReactNode;
+}
+
+/**
+ * Canonical macOS 26 sidebar brand header locked to the x = 32px icon axis
+ * (14px pl-3.5 + 18px half-icon = 32px) so sidebar expand/collapse has 0px horizontal jump.
+ */
+export function AppShellBrand({
+  title,
+  subtitle,
+  icon,
+  collapsed = false,
+  asChild = false,
+  onClick,
+  className,
+  children,
+}: AppShellBrandProps) {
+  const content = (
+    <>
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
+        {icon}
+      </span>
+      <span
+        data-slot="app-shell-brand-text"
+        data-motion-opacity-confirm=""
+        aria-hidden={collapsed || undefined}
+        className={cn(
+          'min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+          collapsed
+            ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+            : 'max-w-[176px] flex-1 translate-x-0 opacity-100 delay-[90ms]'
+        )}
+      >
+        <span className="block min-w-0 pl-3">
+          <strong className="block truncate text-body font-semibold leading-tight text-foreground">
+            {title}
+          </strong>
+          {subtitle && (
+            <small className="block truncate text-supporting leading-tight text-muted-foreground">
+              {subtitle}
+            </small>
+          )}
+        </span>
+      </span>
+    </>
+  );
+
+  const cls = cn(
+    'flex h-14 w-full shrink-0 items-center overflow-hidden border-b border-sidebar-border pl-3.5 pr-3 text-left transition-colors',
+    (onClick || asChild) && 'hover:bg-muted/60',
+    className
+  );
+
+  if (asChild) {
+    return (
+      <Slot
+        data-slot="app-shell-brand"
+        onClick={onClick}
+        className={cn(
+          cls,
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+        )}
+      >
+        {content}
+        <Slottable>{children}</Slottable>
+      </Slot>
+    );
+  }
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        data-slot="app-shell-brand"
+        onClick={onClick}
+        className={cn(
+          cls,
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+        )}
+        aria-label={title}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div data-slot="app-shell-brand" className={cls}>
+      {content}
     </div>
   );
 }
@@ -166,17 +357,28 @@ export interface AppShellNavGroupProps {
   label: string;
   collapsed?: boolean;
   first?: boolean;
+  /** When true, expanded mode renders a clickable group disclosure while collapsed mode keeps all items visible on the icon rail with zero DOM swap. */
+  collapsible?: boolean;
+  /** Controlled expanded state for `collapsible` groups (default: true). */
+  open?: boolean;
+  /** Toggle callback for `collapsible` groups. */
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   children: React.ReactNode;
 }
 
 /**
- * Canonical macOS 26 sidebar navigation group with uniform spacing and collapsed visual separator.
+ * Canonical macOS 26 sidebar navigation group with fixed header slot (0px vertical jump)
+ * and smooth cross-fade between the group title (or collapsible trigger) and centered
+ * hairline divider when collapsed.
  */
 export function AppShellNavGroup({
   label,
   collapsed = false,
   first = false,
+  collapsible = false,
+  open = true,
+  onOpenChange,
   className,
   children,
 }: AppShellNavGroupProps) {
@@ -186,21 +388,73 @@ export function AppShellNavGroup({
       aria-label={label}
       data-slot="app-shell-nav-group"
       data-collapsed={collapsed ? 'true' : undefined}
-      className={cn(!first && (collapsed ? 'mt-2.5' : 'mt-4'), className)}
+      className={cn(!first && 'mt-3', className)}
     >
-      {collapsed ? (
-        !first ? (
+      <div className={cn('relative mb-1 flex items-center', collapsible ? 'h-8' : 'h-6')}>
+        {collapsible ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            data-slot="app-shell-nav-group-trigger"
+            data-motion-opacity-confirm=""
+            aria-expanded={open}
+            aria-hidden={collapsed || undefined}
+            tabIndex={collapsed ? -1 : undefined}
+            onClick={() => onOpenChange?.(!open)}
+            className={cn(
+              'w-full justify-between gap-2 rounded-lg px-3 text-left text-supporting font-medium text-muted-foreground transition-[opacity,transform,background-color,color] duration-(--motion-collapse-label) ease-(--motion-ease-label) hover:bg-muted hover:text-foreground',
+              collapsed
+                ? 'pointer-events-none -translate-x-1 opacity-0 delay-0'
+                : 'translate-x-0 opacity-100 delay-[90ms]'
+            )}
+          >
+            <span className="truncate">{label}</span>
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              className={cn(
+                'shrink-0 text-muted-foreground transition-transform duration-(--motion-feedback) ease-out-soft',
+                open ? 'rotate-0' : '-rotate-90'
+              )}
+            />
+          </Button>
+        ) : (
+          <span
+            data-slot="app-shell-nav-group-label"
+            data-motion-opacity-confirm=""
+            aria-hidden={collapsed || undefined}
+            className={cn(
+              'block w-full truncate px-3 text-supporting font-medium text-muted-foreground transition-[opacity,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+              collapsed
+                ? 'pointer-events-none -translate-x-1 opacity-0 delay-0'
+                : 'translate-x-0 opacity-100 delay-[90ms]'
+            )}
+          >
+            {label}
+          </span>
+        )}
+        {!first ? (
           <div
-            role="separator"
-            aria-orientation="horizontal"
+            role={collapsed ? 'separator' : undefined}
+            aria-orientation={collapsed ? 'horizontal' : undefined}
+            aria-hidden={!collapsed || undefined}
             data-slot="app-shell-nav-separator"
-            className="mx-auto mb-2.5 h-px w-7 rounded-full bg-sidebar-border"
+            data-motion-opacity-confirm=""
+            className={cn(
+              'pointer-events-none absolute left-2 top-1/2 h-px w-7 -translate-y-1/2 rounded-full bg-sidebar-border transition-opacity duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+              collapsed ? 'opacity-100 delay-[60ms]' : 'opacity-0 delay-0'
+            )}
           />
-        ) : null
+        ) : null}
+      </div>
+      {collapsible ? (
+        <AppShellCollapsibleSection collapsed={!collapsed && !open}>
+          <div className="space-y-0.5">{children}</div>
+        </AppShellCollapsibleSection>
       ) : (
-        <div className="mb-1 px-3 text-supporting font-medium text-muted-foreground">{label}</div>
+        <div className="space-y-0.5">{children}</div>
       )}
-      <div className="space-y-0.5">{children}</div>
     </div>
   );
 }
@@ -259,8 +513,7 @@ export function AppShellNavItem(props: AppShellNavItemProps) {
   const collapsedAriaLabel = hasCount ? `${label}（${count}）` : label;
 
   const rowClassName = cn(
-    'app-press-row relative flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-control font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10',
-    collapsed && 'justify-center px-0',
+    'app-press-row relative flex min-h-11 w-full items-center rounded-lg py-2 pl-3 pr-2.5 text-left text-control font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10',
     active
       ? 'font-semibold text-sidebar-accent-foreground'
       : 'text-sidebar-foreground hover:bg-muted',
@@ -273,7 +526,7 @@ export function AppShellNavItem(props: AppShellNavItemProps) {
         data-slot="app-shell-nav-count"
         aria-hidden={collapsed ? true : undefined}
         className={cn(
-          'tabular relative z-10 shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground',
+          'tabular relative z-10 shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-supporting font-medium leading-none text-accent-foreground transition-opacity duration-(--motion-collapse-label) ease-(--motion-ease-label)',
           collapsed
             ? 'pointer-events-none absolute -right-0.5 -top-0.5 ml-0 inline-flex min-w-4 items-center justify-center px-1 ring-1 ring-sidebar'
             : 'ml-auto'
@@ -293,14 +546,47 @@ export function AppShellNavItem(props: AppShellNavItemProps) {
   ) : null;
 
   const iconNode = (
-    <span className={cn('relative z-10 shrink-0', !active && 'text-muted-foreground')}>{icon}</span>
+    <span
+      className={cn(
+        'relative z-10 inline-flex size-5 shrink-0 items-center justify-center',
+        !active && 'text-muted-foreground'
+      )}
+    >
+      {icon}
+    </span>
   );
 
-  const labelNode = !collapsed ? (
-    <span className="relative z-10 min-w-0 flex-1 truncate">{label}</span>
-  ) : null;
+  const labelNode = (
+    <span
+      data-slot="app-shell-nav-label"
+      data-motion-opacity-confirm=""
+      aria-hidden={collapsed || undefined}
+      className={cn(
+        'relative z-10 min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+        collapsed
+          ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+          : 'max-w-[164px] flex-1 translate-x-0 opacity-100 delay-[90ms]'
+      )}
+    >
+      <span className="block truncate pl-2.5">{label}</span>
+    </span>
+  );
 
-  const badgeNode = !collapsed && badge ? <span className="relative z-10 shrink-0">{badge}</span> : null;
+  const badgeNode = badge ? (
+    <span
+      data-slot="app-shell-nav-badge"
+      data-motion-opacity-confirm=""
+      aria-hidden={collapsed || undefined}
+      className={cn(
+        'relative z-10 shrink-0 overflow-hidden whitespace-nowrap transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+        collapsed
+          ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+          : 'ml-1.5 max-w-[80px] translate-x-0 opacity-100 delay-[90ms]'
+      )}
+    >
+      {badge}
+    </span>
+  ) : null;
 
   const row = asChild ? (
     <Slot
@@ -381,6 +667,7 @@ export function AppShell({
   authBadge,
   headerRight,
   subHeader,
+  headerMode = 'docked',
   scrollStage = true,
   stageClassName,
   skipToMainLabel = '跳到主要内容',
@@ -405,6 +692,7 @@ export function AppShell({
     }
   });
   const [internalMobileOpen, setInternalMobileOpen] = React.useState(false);
+  const [stageScrolled, setStageScrolled] = React.useState(false);
   const mobileOpen = controlledMobileOpen ?? internalMobileOpen;
   const setMobileOpen = React.useCallback(
     (next: boolean) => {
@@ -434,51 +722,19 @@ export function AppShell({
     onCollapsedChange?.(next);
   };
 
-  const renderBrand = (isCollapsed: boolean, onClick?: () => void) => {
-    const content = (
-      <>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
-          {appIcon}
-        </span>
-        {!isCollapsed && (
-          <span className="min-w-0">
-            <strong className="block truncate text-body font-semibold leading-tight text-foreground">
-              {appTitle}
-            </strong>
-            {appSubtitle && (
-              <small className="block truncate text-supporting leading-tight text-muted-foreground">
-                {appSubtitle}
-              </small>
-            )}
-          </span>
-        )}
-      </>
-    );
-
-    const cls = cn(
-      'flex h-14 w-full shrink-0 items-center gap-3 border-b border-sidebar-border px-4 text-left transition-colors',
-      isCollapsed && 'justify-center px-0',
-      onClick && 'hover:bg-muted/60'
-    );
-
-    if (onClick) {
-      return (
-        <button
-          type="button"
-          onClick={onClick}
-          className={cn(cls, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset')}
-          aria-label={appTitle}
-        >
-          {content}
-        </button>
-      );
-    }
-    return <div className={cls}>{content}</div>;
-  };
+  const renderBrand = (isCollapsed: boolean, onClick?: () => void) => (
+    <AppShellBrand
+      title={appTitle}
+      subtitle={appSubtitle}
+      icon={appIcon}
+      collapsed={isCollapsed}
+      onClick={onClick}
+    />
+  );
 
   const footer = (isCollapsed: boolean) =>
     renderFooter ? renderFooter(isCollapsed) : <AppShellIdentityFooter user={user} collapsed={isCollapsed} />;
-  const floatingHeader = scrollStage && !subHeader;
+  const floatingHeader = headerMode === 'floating' && scrollStage && !subHeader;
 
   return (
     <div
@@ -497,14 +753,44 @@ export function AppShell({
         </a>
       ) : null}
 
-      {/* Desktop macOS 26 Collapsible Frosted Sidebar */}
-      <Sidebar collapsed={collapsed} aria-label={resolvedSidebarLabel} data-print-hide>
-        {customRenderBrand ? customRenderBrand(collapsed) : renderBrand(collapsed, onBrandClick)}
-        <SidebarContent className={sidebarContentClassName}>
-          {renderNavigation(collapsed)}
-        </SidebarContent>
-        {footer(collapsed)}
-      </Sidebar>
+      {/* Desktop macOS 26 Collapsible Frosted Sidebar with centered edge toggle */}
+      <div className="relative hidden shrink-0 lg:flex" data-print-hide>
+        <Sidebar collapsed={collapsed} aria-label={resolvedSidebarLabel} className="flex">
+          <div data-slot="app-shell-sidebar-header" className="w-full shrink-0">
+            {customRenderBrand ? customRenderBrand(collapsed) : renderBrand(collapsed, onBrandClick)}
+          </div>
+          <SidebarContent className={sidebarContentClassName}>
+            {renderNavigation(collapsed)}
+          </SidebarContent>
+          {footer(collapsed)}
+        </Sidebar>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              data-slot="app-shell-sidebar-toggle"
+              aria-label={collapsed ? '展开导航' : '收起导航'}
+              aria-expanded={!collapsed}
+              onClick={toggleCollapsed}
+              className="touch-target absolute top-1/2 right-0 z-30 h-10 w-5 -translate-y-1/2 translate-x-1/2 rounded-full border border-border/80 bg-card/95 p-0 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card hover:text-foreground"
+            >
+              <ChevronLeft
+                size={14}
+                aria-hidden="true"
+                className={cn(
+                  'transition-transform duration-(--motion-collapse) ease-out-soft',
+                  collapsed && 'rotate-180'
+                )}
+              />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            {collapsed ? '展开导航' : '收起导航'}
+          </TooltipContent>
+        </Tooltip>
+      </div>
 
       {/* Narrow-viewport Sheet Drawer */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -544,6 +830,7 @@ export function AppShell({
         <header
           data-slot="app-shell-header"
           data-header-mode={floatingHeader ? 'floating' : 'docked'}
+          data-scrolled={floatingHeader ? String(stageScrolled) : undefined}
           className={cn(
             'macos-header-glass z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 px-3 lg:px-5',
             floatingHeader ? 'absolute inset-x-0 top-0' : 'relative'
@@ -563,21 +850,6 @@ export function AppShell({
             >
               <Menu size={18} />
             </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={collapsed ? '展开导航' : '收起导航'}
-                  onClick={toggleCollapsed}
-                  className="hidden shrink-0 text-muted-foreground lg:inline-flex"
-                >
-                  {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{collapsed ? '展开导航' : '收起导航'}</TooltipContent>
-            </Tooltip>
             <div className="min-w-0">{breadcrumb}</div>
           </div>
 
@@ -610,6 +882,14 @@ export function AppShell({
                 floatingHeader && '[--scroll-header-height:3.5rem]',
                 stageClassName
               )}
+              onScrollMetrics={
+                floatingHeader
+                  ? (metrics) => {
+                      const next = metrics.overflow && metrics.top > 0.02;
+                      setStageScrolled((prev) => (prev === next ? prev : next));
+                    }
+                  : undefined
+              }
               viewportProps={floatingHeader ? { className: 'scroll-pt-14' } : undefined}
               contentClassName={cn('flex min-h-full flex-col', floatingHeader && 'pt-14')}
             >
