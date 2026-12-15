@@ -8,6 +8,7 @@ RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 
 # Layer 1: Workspace manifests only (cached across UI edits)
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
+COPY packages/api-client/package.json ./packages/api-client/
 COPY packages/system-contracts/package.json ./packages/system-contracts/
 COPY packages/system-core/package.json ./packages/system-core/
 COPY packages/system-runtime/package.json ./packages/system-runtime/

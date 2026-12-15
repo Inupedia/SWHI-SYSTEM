@@ -229,6 +229,9 @@ importers:
 
   apps/system:
     dependencies:
+      '@swhi/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@swhi/system-contracts':
         specifier: workspace:*
         version: link:../../packages/system-contracts

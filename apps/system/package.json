@@ -13,6 +13,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@swhi/api-client": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
     "@swhi/system-core": "workspace:*",
     "@swhi/system-runtime": "workspace:*",
