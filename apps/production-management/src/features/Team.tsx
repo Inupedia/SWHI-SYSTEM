@@ -288,7 +288,7 @@ export function Team() {
                 >
                   <DialogHeader>
                     <DialogTitle>配置本项目参与专业</DialogTitle>
-                    <DialogDescription>由项目设总勾选参与本项目策划与设计的专业；项目策划只能从已配置参与专业中选择。</DialogDescription>
+                    <DialogDescription className="sr-only">勾选参与本项目策划与设计的专业。</DialogDescription>
                   </DialogHeader>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {allDisciplines.map((item) => {
@@ -589,11 +589,7 @@ export function Team() {
                 >
                   <DialogHeader>
                     <DialogTitle>配置本专业人员与候选人</DialogTitle>
-                    <DialogDescription>
-                      {candidateRows.some((row) => row.role === '专业负责人')
-                        ? '专业负责人按唯一有效任命管理，变更后自动留存历史交接记录；设计、校核、审查等岗位可配置多名候选人。'
-                        : '设计、校核、审查等岗位可一次配置多名候选人，具体主办和协作人员在任务派工中确定。'}
-                    </DialogDescription>
+                    <DialogDescription className="sr-only">配置本专业岗位负责人与候选人。</DialogDescription>
                   </DialogHeader>
                   <form id="team-candidates-form" onSubmit={(event) => void saveCandidates(event)} className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">

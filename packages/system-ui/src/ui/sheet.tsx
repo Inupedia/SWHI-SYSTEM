@@ -31,7 +31,7 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName
 
 const sheetVariants = cva(
-  "fixed z-[var(--z-dialog)] gap-4 bg-background p-6 shadow-modal",
+  "fixed z-[var(--z-dialog)] flex flex-col overflow-hidden gap-4 bg-background p-6 shadow-modal",
   {
     variants: {
       side: {
@@ -66,7 +66,10 @@ const SheetContent = React.forwardRef<
       {...props}
     >
       {children}
-      <SheetPrimitive.Close className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full text-muted-foreground opacity-80 ring-offset-background transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:bg-secondary">
+      <SheetPrimitive.Close
+        data-slot="sheet-close"
+        className="absolute right-4 top-4 z-20 flex size-8 items-center justify-center rounded-full text-muted-foreground opacity-80 ring-offset-background transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none data-[state=open]:bg-secondary"
+      >
         <X className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only">关闭</span>
       </SheetPrimitive.Close>
@@ -80,8 +83,9 @@ const SheetHeader = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
+    data-slot="sheet-header"
     className={cn(
-      "flex flex-col space-y-2 text-center sm:text-left",
+      "flex shrink-0 flex-col space-y-1.5 pr-10 text-left",
       className
     )}
     {...props}

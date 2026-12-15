@@ -92,7 +92,7 @@ export function PhaseScheduleDialog({
         <DialogHeader>
           <DialogTitle>配置分环节计划 — {task.title}</DialogTitle>
           <DialogDescription>
-            任务总周期：{task.plannedStart ?? '未设'} 至 {task.plannedEnd ?? task.deadline}。默认按设计→校核→审查顺序安排，有依据时允许合理并行，不自动均分总工期。
+            任务总周期：{task.plannedStart ?? '未设'} 至 {task.plannedEnd ?? task.deadline}
           </DialogDescription>
         </DialogHeader>
         <form id="task-phase-schedule-form" className="space-y-3" onSubmit={handleSave}>
@@ -199,7 +199,7 @@ export function TimeAdjustmentDialog({
         <DialogHeader>
           <DialogTitle>提出时间调整建议</DialogTitle>
           <DialogDescription>
-            任务「{task.title}」当前批准日期：{task.plannedStart ?? '—'} 至 {task.plannedEnd ?? task.deadline}。提出建议不会直接覆盖已批准计划。
+            当前批准日期：{task.plannedStart ?? '—'} 至 {task.plannedEnd ?? task.deadline}
           </DialogDescription>
         </DialogHeader>
         <form id="time-adjustment-form" className="space-y-3" onSubmit={handleSubmit}>

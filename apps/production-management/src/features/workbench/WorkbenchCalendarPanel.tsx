@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CalendarDays,
@@ -27,6 +27,8 @@ import {
   SelectControl,
   Textarea,
   ToneBadge,
+  ToolbarButtonGroup,
+  ToolbarFilterPopover,
   ToolbarGroup,
   cn,
   messageOf,
@@ -112,6 +114,7 @@ export function WorkbenchCalendarPanel({
   actorId,
   projectIdFilter,
   onProjectFilterChange,
+  viewSwitcher,
 }: {
   pendingItems: CalendarSourceTodo[]
   handledItems: CalendarSourceTodo[]
@@ -121,6 +124,7 @@ export function WorkbenchCalendarPanel({
   actorId: string
   projectIdFilter: string
   onProjectFilterChange: (projectId: string) => void
+  viewSwitcher?: ReactNode
 }) {
   const navigate = useNavigate()
   const today = new Date()
@@ -240,9 +244,7 @@ export function WorkbenchCalendarPanel({
         notify.success('会议事项已更新并同步至工作日历')
       } else {
         createWorkbenchMeeting(meetingForm, actorId)
-        notify.success('会议事项已创建并同步至工作日历', {
-          description: '本期仅前端记录会议安排与状态，不发送真实外部会议邀请。',
-        })
+        notify.success('会议事项已创建并同步至工作日历')
       }
       setMeetingDialogOpen(false)
       setRev((v) => v + 1)
@@ -260,85 +262,137 @@ export function WorkbenchCalendarPanel({
   }
 
   const projectStages = stages.filter((s) => s.projectId === meetingForm.projectId)
+  const accessibleProjectOptions = useMemo(
+    () => [
+      { value: '', label: '全部项目' },
+      ...projects.filter((p) => p.accessible).map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [projects],
+  )
+  const itemTypeOptions = useMemo(
+    () => [{ value: '', label: '全部类型' }, ...ITEM_TYPES.map((t) => ({ value: t, label: t }))],
+    [],
+  )
+  const popoverFilterCount = (projectIdFilter ? 1 : 0) + (typeFilter ? 1 : 0)
+  const resetCalendarFilters = () => {
+    onProjectFilterChange('')
+    setTypeFilter('')
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Calendar Header Controls */}
+      {/* Row 1: Unified Card Header (Period Navigation + Workbench View Switcher) */}
       <PageToolbar
         variant="attached"
-        density="compact"
+        aria-label="工作日历导航"
         start={
-          <ToolbarGroup>
-            <IconButton type="button" variant="outline" aria-label="上一周期" onClick={() => stepPeriod(-1)}>
-              <ChevronLeft size={14} />
-            </IconButton>
-            <strong className="min-w-[7.5rem] text-center text-control font-semibold tabular text-foreground">
+          <ToolbarGroup className="gap-2.5">
+            <strong className="whitespace-nowrap text-section-title font-semibold tracking-[-0.01em] tabular text-foreground">
               {anchorDate.getFullYear()} 年 {anchorDate.getMonth() + 1} 月
               {calView === 'week' ? ` · 第 ${Math.ceil(anchorDate.getDate() / 7)} 周` : ''}
             </strong>
-            <IconButton type="button" variant="outline" aria-label="下一周期" onClick={() => stepPeriod(1)}>
-              <ChevronRight size={14} />
-            </IconButton>
-            <Button type="button" variant="ghost" onClick={() => setAnchorIso(todayIso)}>
-              今天
-            </Button>
-            <SegmentedControl
-              ariaLabel="日历视图"
-              value={calView}
-              onValueChange={setCalView}
-              options={[
-                { value: 'month', label: '月视图', icon: <CalendarDays size={14} aria-hidden="true" /> },
-                { value: 'week', label: '周视图', icon: <Clock3 size={14} aria-hidden="true" /> },
-              ]}
-            />
+            <ToolbarButtonGroup aria-label="切换周期">
+              <IconButton type="button" variant="outline" aria-label="上一周期" onClick={() => stepPeriod(-1)}>
+                <ChevronLeft size={14} aria-hidden="true" />
+              </IconButton>
+              <Button
+                type="button"
+                variant="outline"
+                className="px-2.5"
+                onClick={() => setAnchorIso(todayIso)}
+              >
+                今天
+              </Button>
+              <IconButton type="button" variant="outline" aria-label="下一周期" onClick={() => stepPeriod(1)}>
+                <ChevronRight size={14} aria-hidden="true" />
+              </IconButton>
+            </ToolbarButtonGroup>
           </ToolbarGroup>
         }
-        end={
+        end={viewSwitcher}
+      />
+
+      {/* Row 2: Single-Row Calendar Control Strip (View Mode + Progressive Filters + Primary CTA) */}
+      <PageToolbar
+        variant="attached"
+        density="compact"
+        collapseBelow={860}
+        aria-label="日历筛选与操作"
+        className="bg-surface-secondary/35 py-2"
+        start={
+          <SegmentedControl
+            ariaLabel="日历视图"
+            value={calView}
+            onValueChange={setCalView}
+            options={[
+              { value: 'month', label: '月', icon: <CalendarDays size={14} aria-hidden="true" /> },
+              { value: 'week', label: '周', icon: <Clock3 size={14} aria-hidden="true" /> },
+            ]}
+          />
+        }
+        end={({ isCompact }) => (
           <ToolbarGroup>
-            <SelectControl
-              label="按项目筛选"
-              width="compact"
-              value={projectIdFilter}
-              onChange={onProjectFilterChange}
-              options={[
-                { value: '', label: '全部项目' },
-                ...projects.filter((p) => p.accessible).map((p) => ({ value: p.id, label: p.name })),
-              ]}
-            />
-            <SelectControl
-              label="事项类型"
-              width="compact"
-              value={typeFilter}
-              onChange={(v) => setTypeFilter(v as '' | CalendarItemType)}
-              options={[
-                { value: '', label: '全部类型' },
-                ...ITEM_TYPES.map((t) => ({ value: t, label: t })),
-              ]}
-            />
+            {!isCompact ? (
+              <>
+                <SelectControl
+                  label="按项目筛选"
+                  width="compact"
+                  value={projectIdFilter}
+                  onChange={onProjectFilterChange}
+                  options={accessibleProjectOptions}
+                />
+                <SelectControl
+                  label="事项类型"
+                  width="narrow"
+                  value={typeFilter}
+                  onChange={(v) => setTypeFilter(v as '' | CalendarItemType)}
+                  options={itemTypeOptions}
+                />
+              </>
+            ) : (
+              <ToolbarFilterPopover
+                label="筛选"
+                title="筛选日历事项"
+                activeCount={popoverFilterCount}
+                onReset={resetCalendarFilters}
+              >
+                <Select
+                  label="关联项目"
+                  value={projectIdFilter}
+                  onChange={onProjectFilterChange}
+                  options={accessibleProjectOptions}
+                />
+                <Select
+                  label="事项类型"
+                  value={typeFilter}
+                  onChange={(v) => setTypeFilter(v as '' | CalendarItemType)}
+                  options={itemTypeOptions}
+                />
+              </ToolbarFilterPopover>
+            )}
             <Button
               type="button"
-              variant={urgentOnly ? 'secondary' : 'outline'}
+              variant="outline"
+              aria-pressed={urgentOnly}
+              className={cn(
+                'gap-1.5',
+                urgentOnly && 'border-danger/35 bg-danger-soft text-danger hover:bg-danger/15 hover:text-danger',
+              )}
               onClick={() => setUrgentOnly((v) => !v)}
             >
-              {urgentOnly ? '已筛紧急' : '仅看紧急'}
+              <i
+                className={cn('inline-block size-1.5 rounded-full', urgentOnly ? 'bg-danger' : 'bg-danger/60')}
+                aria-hidden="true"
+              />
+              仅看紧急
             </Button>
             <Button type="button" className="gap-1" onClick={() => openNewMeeting()}>
-              <Plus size={13} />
+              <Plus size={14} aria-hidden="true" />
               安排会议
             </Button>
           </ToolbarGroup>
-        }
+        )}
       />
-
-      {/* Orthogonal Dimension Legend (V1.2 §2.1) */}
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-muted/20 px-4 py-1.5 text-supporting text-muted-foreground">
-        <span className="font-medium text-foreground">图例（类型 / 状态 / 优先级独立区分）：</span>
-        <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full bg-primary" />会议</span>
-        <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full bg-info" />校审</span>
-        <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full bg-warning" />踏勘／设代／出差</span>
-        <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full bg-danger" />紧急标记</span>
-        <span className="ml-auto tabular">当前共 {filteredEvents.length} 项日历事项</span>
-      </div>
 
       {/* Calendar Grid */}
       <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
@@ -432,6 +486,17 @@ export function WorkbenchCalendarPanel({
           </div>
         )}
       </ScrollArea>
+
+      {/* Quiet Legend & Count Footer */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/80 bg-card px-4 py-2 text-supporting text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1" aria-label="日历图例">
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-primary" aria-hidden="true" />会议</span>
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-info" aria-hidden="true" />校审</span>
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-warning" aria-hidden="true" />外业</span>
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-danger" aria-hidden="true" />紧急</span>
+        </div>
+        <span className="whitespace-nowrap tabular">共 {filteredEvents.length} 项</span>
+      </div>
 
       {/* Event / Meeting Detail Dialog */}
       <Dialog open={Boolean(selectedEvent)} onOpenChange={(open) => { if (!open) setSelectedEvent(null) }}>
@@ -544,7 +609,7 @@ export function WorkbenchCalendarPanel({
         >
           <DialogHeader>
             <DialogTitle>{editingMeetingId ? '编辑会议事项' : '新建会议事项'}</DialogTitle>
-            <DialogDescription>会议类型使用独立业务字典维护，保存后实时同步到工作日历（本期仅前端演示记录，不发送外部邀请）。</DialogDescription>
+            <DialogDescription className="sr-only">填写会议时间、类型与参会信息。</DialogDescription>
           </DialogHeader>
           <form id="workbench-meeting-form" className="space-y-3" onSubmit={saveMeeting}>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -559,12 +624,14 @@ export function WorkbenchCalendarPanel({
               </FormField>
               <Select
                 label="会议类型"
+                width="full"
                 value={meetingForm.type}
                 onChange={(v) => setMeetingForm((c) => ({ ...c, type: v as MeetingType }))}
                 options={MEETING_TYPES.map((v) => ({ value: v, label: v }))}
               />
               <Select
                 label="优先级"
+                width="full"
                 value={meetingForm.priority}
                 onChange={(v) => setMeetingForm((c) => ({ ...c, priority: v as '普通' | '紧急' }))}
                 options={[
@@ -574,6 +641,7 @@ export function WorkbenchCalendarPanel({
               />
               <Select
                 label="关联项目"
+                width="full"
                 value={meetingForm.projectId}
                 onChange={(projectId) => setMeetingForm((c) => ({ ...c, projectId, stageId: '' }))}
                 options={[
@@ -583,6 +651,7 @@ export function WorkbenchCalendarPanel({
               />
               <Select
                 label="关联建设阶段"
+                width="full"
                 value={meetingForm.stageId}
                 disabled={!projectStages.length}
                 onChange={(stageId) => setMeetingForm((c) => ({ ...c, stageId }))}

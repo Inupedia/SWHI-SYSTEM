@@ -7,21 +7,18 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
 import {
   AppPage,
   Button,
-  ControlSizeProvider,
   DatePicker,
   PageHeader,
   PageToolbar,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   SearchInput,
   SelectControl,
+  ToolbarFilterPopover,
+  ToolbarGroup,
   messageOf,
   notify,
 } from '@swhi/system-ui'
@@ -311,6 +308,8 @@ export function Outsourcing() {
 
       <PageToolbar
         variant="standalone"
+        collapseBelow={720}
+        aria-label="外协记录筛选"
         search={
           <SearchInput
             id="outsourcing-search"
@@ -318,85 +317,80 @@ export function Outsourcing() {
             placeholder="名称、供方或合同"
             value={outsourcingSearch}
             onValueChange={setOutsourcingSearch}
-            className="w-full sm:w-64"
           />
         }
-        filters={
-          <>
-            <SelectControl
-              label="执行状态"
-              width="compact"
-              value={outsourcingStatus}
-              onChange={setOutsourcingStatus}
-              options={[
-                { value: '', label: '全部状态' },
-                ...[
-                  '需求草稿',
-                  '归口核对中',
-                  '需求退回',
-                  '需求已批准',
-                  '执行中',
-                  '待验收',
-                  '整改中',
-                  '验收通过',
-                  '已评价',
-                ].map((value) => ({ value, label: value })),
-              ]}
-            />
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" className="gap-1.5">
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  更多筛选
-                  {extraFilterCount > 0 ? (
-                    <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
-                      {extraFilterCount}
-                    </span>
-                  ) : null}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-3 p-4">
-                <ControlSizeProvider value="default">
-                  <FormField label="责任专业">
+        filters={({ isCompact }) => {
+          const statusSelectOptions = [
+            { value: '', label: '全部状态' },
+            ...[
+              '需求草稿',
+              '归口核对中',
+              '需求退回',
+              '需求已批准',
+              '执行中',
+              '待验收',
+              '整改中',
+              '验收通过',
+              '已评价',
+            ].map((value) => ({ value, label: value })),
+          ]
+          return (
+            <ToolbarGroup>
+              {!isCompact ? (
+                <SelectControl
+                  label="执行状态"
+                  width="narrow"
+                  value={outsourcingStatus}
+                  onChange={setOutsourcingStatus}
+                  options={statusSelectOptions}
+                />
+              ) : null}
+              <ToolbarFilterPopover
+                label={isCompact ? '筛选' : '更多筛选'}
+                title="筛选外协记录"
+                activeCount={isCompact ? totalFilterCount : extraFilterCount}
+                onReset={() => {
+                  setOutsourcingStatus('')
+                  setOutsourcingDiscipline('')
+                  setOutsourcingDueDate('')
+                }}
+                resetLabel="重置筛选"
+                contentClassName="w-72"
+              >
+                {isCompact ? (
+                  <FormField label="执行状态">
                     <SelectControl
-                      label="责任专业筛选"
+                      label="执行状态"
                       width="full"
-                      value={outsourcingDiscipline}
-                      onChange={setOutsourcingDiscipline}
-                      options={[
-                        { value: '', label: '全部专业' },
-                        ...disciplines.map((item) => ({ value: item.id, label: item.name })),
-                      ]}
+                      value={outsourcingStatus}
+                      onChange={setOutsourcingStatus}
+                      options={statusSelectOptions}
                     />
                   </FormField>
-                  <FormField label="成果期限" htmlFor="outsourcing-due-date">
-                    <DatePicker
-                      id="outsourcing-due-date"
-                      value={outsourcingDueDate}
-                      onChange={setOutsourcingDueDate}
-                    />
-                  </FormField>
-                  {totalFilterCount > 0 ? (
-                    <div className="flex justify-end border-t border-border pt-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setOutsourcingStatus('')
-                          setOutsourcingDiscipline('')
-                          setOutsourcingDueDate('')
-                        }}
-                      >
-                        重置筛选
-                      </Button>
-                    </div>
-                  ) : null}
-                </ControlSizeProvider>
-              </PopoverContent>
-            </Popover>
-          </>
-        }
+                ) : null}
+                <FormField label="责任专业">
+                  <SelectControl
+                    label="责任专业筛选"
+                    width="full"
+                    value={outsourcingDiscipline}
+                    onChange={setOutsourcingDiscipline}
+                    options={[
+                      { value: '', label: '全部专业' },
+                      ...disciplines.map((item) => ({ value: item.id, label: item.name })),
+                    ]}
+                  />
+                </FormField>
+                <FormField label="成果期限" htmlFor="outsourcing-due-date">
+                  <DatePicker
+                    id="outsourcing-due-date"
+                    value={outsourcingDueDate}
+                    onChange={setOutsourcingDueDate}
+                  />
+                </FormField>
+              </ToolbarFilterPopover>
+            </ToolbarGroup>
+          )
+        }}
       />
 
       <OutsourcingRequestDialog

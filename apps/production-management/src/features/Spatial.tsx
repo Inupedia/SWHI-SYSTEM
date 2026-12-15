@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { BasemapConfig, SpatialObject } from '@/types/domain'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, FileUp, Layers3, MapPin, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal } from '@swhi/system-ui/icons'
+import { ArrowRight, FileUp, Layers3, MapPin, PanelLeftClose, PanelLeftOpen, Settings } from '@swhi/system-ui/icons'
 import {
   AppPage,
   Button,
-  ControlSizeProvider,
   Input,
   PageHeader,
   PageToolbar,
   Panel,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   RecordDrawer,
   ScrollArea,
   SearchInput,
@@ -21,6 +17,8 @@ import {
   Slider,
   Switch,
   ToneBadge,
+  ToolbarFilterPopover,
+  ToolbarGroup,
   cn,
   messageOf,
   notify,
@@ -293,6 +291,8 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
 
       <PageToolbar
         variant="standalone"
+        collapseBelow={760}
+        aria-label="项目一张图筛选"
         search={
           <SearchInput
             id="spatial-project-search"
@@ -306,114 +306,113 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                 applySearch()
               }
             }}
-            className="w-full sm:w-64"
           />
         }
-        filters={
-          <>
-            <SelectControl
-              width="compact"
-              label="项目区域"
-              value={draft.region}
-              onChange={(region) => updateDraft({ region })}
-              options={[
-                { value: '', label: '全部区域' },
-                ...[...new Set(projects.map((item) => item.region))].map((value) => ({
-                  value,
-                  label: value,
-                })),
-              ]}
-            />
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" className="gap-1.5">
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  更多筛选
-                  {extraFilterCount > 0 ? (
-                    <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
-                      {extraFilterCount}
-                    </span>
-                  ) : null}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 space-y-3 p-4">
-                <ControlSizeProvider value="default">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Select
-                      label="流域"
-                      ariaLabel="项目流域"
-                      value={draft.basin}
-                      onChange={(basin) => updateDraft({ basin })}
-                      options={[
-                        { value: '', label: '全部流域' },
-                        ...[...new Set(projects.map((item) => item.basin))].map((value) => ({
-                          value,
-                          label: value,
-                        })),
-                      ]}
-                    />
-                    <Select
-                      label="阶段"
-                      ariaLabel="当前阶段"
-                      value={draft.stage}
-                      onChange={(stage) => updateDraft({ stage })}
-                      options={[
-                        { value: '', label: '全部阶段' },
-                        ...[...new Set(projects.map((item) => stageName(item.id)))].map((value) => ({
-                          value,
-                          label: value,
-                        })),
-                      ]}
-                    />
-                    <Select
-                      label="项目状态"
-                      ariaLabel="项目状态"
-                      value={draft.status}
-                      onChange={(status) => updateDraft({ status })}
-                      options={[
-                        { value: '', label: '全部状态' },
-                        ...['进行中', '已关闭'].map((value) => ({ value, label: value })),
-                      ]}
-                    />
-                    <Select
-                      label="工程类型"
-                      ariaLabel="工程类型"
-                      value={draft.projectType}
-                      onChange={(projectType) => updateDraft({ projectType })}
-                      options={[
-                        { value: '', label: '全部类型' },
-                        ...[...new Set(projects.map((item) => item.type))].map((value) => ({
-                          value,
-                          label: value,
-                        })),
-                      ]}
-                    />
-                  </div>
+        filters={({ isCompact }) => {
+          const regionOptions = [
+            { value: '', label: '全部区域' },
+            ...[...new Set(projects.map((item) => item.region))].map((value) => ({
+              value,
+              label: value,
+            })),
+          ]
+          return (
+            <ToolbarGroup>
+              {!isCompact ? (
+                <SelectControl
+                  width="compact"
+                  label="项目区域"
+                  value={draft.region}
+                  onChange={(region) => updateDraft({ region })}
+                  options={regionOptions}
+                />
+              ) : null}
+              <ToolbarFilterPopover
+                label={isCompact ? '筛选' : '更多筛选'}
+                title="筛选项目范围"
+                activeCount={isCompact ? totalFilterCount : extraFilterCount}
+                onReset={resetToolbarFilters}
+                resetLabel="重置筛选"
+              >
+                {isCompact ? (
                   <Select
-                    label="设总"
-                    ariaLabel="项目设总"
-                    value={draft.lead}
-                    onChange={(lead) => updateDraft({ lead })}
-                    options={[{ value: '', label: '全部设总' }, ...peopleOptions(production.people)]}
+                    label="区域"
+                    ariaLabel="项目区域"
+                    value={draft.region}
+                    onChange={(region) => updateDraft({ region })}
+                    options={regionOptions}
                   />
-                  <div className="flex items-center justify-end gap-2 border-t border-border pt-2">
-                    {totalFilterCount > 0 ? (
-                      <Button type="button" variant="ghost" size="sm" onClick={resetToolbarFilters}>
-                        重置筛选
-                      </Button>
-                    ) : null}
-                    <Button type="button" size="sm" onClick={applySearch}>
-                      应用筛选
-                    </Button>
-                  </div>
-                </ControlSizeProvider>
-              </PopoverContent>
-            </Popover>
-            <Button type="button" variant="secondary" onClick={applySearch}>
-              查询
-            </Button>
-          </>
-        }
+                ) : null}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select
+                    label="流域"
+                    ariaLabel="项目流域"
+                    value={draft.basin}
+                    onChange={(basin) => updateDraft({ basin })}
+                    options={[
+                      { value: '', label: '全部流域' },
+                      ...[...new Set(projects.map((item) => item.basin))].map((value) => ({
+                        value,
+                        label: value,
+                      })),
+                    ]}
+                  />
+                  <Select
+                    label="阶段"
+                    ariaLabel="当前阶段"
+                    value={draft.stage}
+                    onChange={(stage) => updateDraft({ stage })}
+                    options={[
+                      { value: '', label: '全部阶段' },
+                      ...[...new Set(projects.map((item) => stageName(item.id)))].map((value) => ({
+                        value,
+                        label: value,
+                      })),
+                    ]}
+                  />
+                  <Select
+                    label="项目状态"
+                    ariaLabel="项目状态"
+                    value={draft.status}
+                    onChange={(status) => updateDraft({ status })}
+                    options={[
+                      { value: '', label: '全部状态' },
+                      ...['进行中', '已关闭'].map((value) => ({ value, label: value })),
+                    ]}
+                  />
+                  <Select
+                    label="工程类型"
+                    ariaLabel="工程类型"
+                    value={draft.projectType}
+                    onChange={(projectType) => updateDraft({ projectType })}
+                    options={[
+                      { value: '', label: '全部类型' },
+                      ...[...new Set(projects.map((item) => item.type))].map((value) => ({
+                        value,
+                        label: value,
+                      })),
+                    ]}
+                  />
+                </div>
+                <Select
+                  label="设总"
+                  ariaLabel="项目设总"
+                  value={draft.lead}
+                  onChange={(lead) => updateDraft({ lead })}
+                  options={[{ value: '', label: '全部设总' }, ...peopleOptions(production.people)]}
+                />
+                <div className="flex items-center justify-end border-t border-border pt-2">
+                  <Button type="button" size="sm" onClick={applySearch}>
+                    应用筛选
+                  </Button>
+                </div>
+              </ToolbarFilterPopover>
+              <Button type="button" variant="secondary" onClick={applySearch}>
+                查询
+              </Button>
+            </ToolbarGroup>
+          )
+        }}
       />
 
 

@@ -11,7 +11,7 @@
 | `AppShell` | `@swhi/system-ui` | 应用主壳（侧栏 + `56px` 顶栏 + 实色画布舞台）；`headerMode` 默认 `'docked'`，与 `scrollStage` 解耦 |
 | `AppPage` | `@swhi/system-ui` | 统一业务页容器：`layout`（`'scroll'` / `'viewport'`）、`width`（`'full'` / `'contained'` `max-w-6xl` / `'narrow'` `max-w-4xl`），锁定 `px-5 py-4 lg:px-6 lg:py-5` 与 `gap-4` |
 | `PageHeader` | `@swhi/system-ui` | 页面主标题（始终位于卡片外顶部）、`description`、`meta`、`leading`、`size`（`'default'` `26px` / `'compact'` `18px`）与 `actions`（自动包裹 `ControlSizeProvider value="sm"` = `36px`） |
-| `PageToolbar` | `@swhi/system-ui` | 上下文驱动工具栏：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'toolbar'` -> `36px`；`'comfortable'` -> `40px`；`'compact'` -> `32px`）、语义插槽 `start` / `search` / `filters` / `end`，配套 `ToolbarGroup`、`ToolbarSeparator` |
+| `PageToolbar` | `@swhi/system-ui` | 容器宽度感知工具栏（内置 `ResizeObserver` 与 `PageToolbarContext`）：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'toolbar'` -> `36px`；`'comfortable'` -> `40px`；`'compact'` -> `32px`）、`collapseBelow`（默认 `820`）、`narrowBelow`（默认 `540`）、语义插槽 `start` / `search`（锁定最小可用宽 `min-w-[10.5rem]`）/ `filters` / `end`（支持渲染函数按 `{ width, isCompact, isNarrow }` 折叠次要控件），配套 `ToolbarGroup`（默认 `flex-nowrap`）、`ToolbarButtonGroup`、`ToolbarSeparator`、`ToolbarFilterPopover`、`ToolbarOverflowMenu` |
 | `ContentSurface` / `PageBody` | `@swhi/system-ui` | 主内容表面：`variant="card"`（`rounded-2xl border-border/85 bg-card shadow-soft`）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
 | `PageLayout` / `Panel` | `@swhi/system-ui` | 兼容工作空间滚动容器与卡片面板 |
 | `WorkspaceToolbar` / `WorkspaceSearch` | `@swhi/system-ui` | 响应式筛选对话框工作区工具栏（内置 `ControlSizeProvider`，默认 `density="toolbar"` = `36px`，筛选弹窗内部自动恢复 `40px`） |
@@ -28,7 +28,8 @@
 | `ControlSizeProvider` / `useControlSize` | `@swhi/system-ui` | 上下文尺寸继承（显式 `size` > 最近 Provider > `'default'`） |
 | `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `outline` 统一 `border-input`；`IconButton` 自动映射 `icon-xs` / `icon-sm` / `icon`；`SplitButton` 提供主操作 + 下拉菜单无缝组合 |
 | `Input` / `InputGroup` / `SearchInput` | `@swhi/system-ui` | `SearchInput` 为所有业务应用唯一标准搜索框（支持 `value` / `onChange` / `onValueChange` / `onSubmit` / `clearable` / `shortcut`）；`GlassSearchField`（旧名 `@deprecated SearchField`）仅限 `apps/system` 深色壁纸覆盖层 |
-| `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
+| `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
+| `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
 | `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | 外盒精确 `32/36/40px`（`SegmentedControl` 内部选项恒 `h-full`，无 `min-h-` 溢出）；全部自动继承 `ControlSizeContext` |
 
 ## 领域组件

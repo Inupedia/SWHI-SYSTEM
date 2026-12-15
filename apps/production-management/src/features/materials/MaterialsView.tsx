@@ -25,6 +25,7 @@ import {
   SelectControl,
   Skeleton,
   ToneBadge,
+  ToolbarFilterPopover,
   ToolbarGroup,
   cn,
   messageOf,
@@ -540,7 +541,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                     >
                       <DialogHeader>
                         <DialogTitle>新建来源材料子目录</DialogTitle>
-                        <DialogDescription>在「商务」或「设计」分类下建立项目所需子目录，材料登记时选择目录并继承分类。</DialogDescription>
+                        <DialogDescription className="sr-only">在「商务」或「设计」分类下建立项目所需子目录。</DialogDescription>
                       </DialogHeader>
                       <div className="space-y-3">
                         <Select
@@ -600,6 +601,8 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
           <ContentSurface variant="card">
             <PageToolbar
               variant="attached"
+              collapseBelow={860}
+              aria-label="资料总览筛选"
               search={
                 <SearchInput
                   id="materials-overview-search"
@@ -610,42 +613,84 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                   onChange={setSearch}
                 />
               }
-              filters={
-                <ToolbarGroup>
-                  <SelectControl
-                    label="来源模块"
-                    width="compact"
-                    value={overviewModuleFilter}
-                    onChange={setOverviewModuleFilter}
-                    options={[
-                      { value: '', label: '全部来源' },
-                      ...['来源材料', '跨专业协同', '任务成果', '成果交付归档', '标准表单'].map((v) => ({ value: v, label: v })),
-                    ]}
-                  />
-                  <SelectControl
-                    label="业务用途"
-                    width="compact"
-                    value={usageFilter}
-                    onChange={setUsageFilter}
-                    options={[
-                      { value: '', label: '全部用途' },
-                      ...MATERIAL_BUSINESS_USAGES.map((v) => ({ value: v, label: v })),
-                    ]}
-                  />
-                  <SelectControl
-                    label="文件形式"
-                    width="compact"
-                    value={formatFilter}
-                    onChange={setFormatFilter}
-                    options={[
-                      { value: '', label: '全部形式' },
-                      ...MATERIAL_FILE_FORMATS.map((v) => ({ value: v, label: v })),
-                    ]}
-                  />
-                </ToolbarGroup>
+              filters={({ isCompact }) =>
+                !isCompact ? (
+                  <ToolbarGroup>
+                    <SelectControl
+                      label="来源模块"
+                      width="narrow"
+                      value={overviewModuleFilter}
+                      onChange={setOverviewModuleFilter}
+                      options={[
+                        { value: '', label: '全部来源' },
+                        ...['来源材料', '跨专业协同', '任务成果', '成果交付归档', '标准表单'].map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                    <SelectControl
+                      label="业务用途"
+                      width="narrow"
+                      value={usageFilter}
+                      onChange={setUsageFilter}
+                      options={[
+                        { value: '', label: '全部用途' },
+                        ...MATERIAL_BUSINESS_USAGES.map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                    <SelectControl
+                      label="文件形式"
+                      width="narrow"
+                      value={formatFilter}
+                      onChange={setFormatFilter}
+                      options={[
+                        { value: '', label: '全部形式' },
+                        ...MATERIAL_FILE_FORMATS.map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                  </ToolbarGroup>
+                ) : (
+                  <ToolbarFilterPopover
+                    label="筛选"
+                    title="筛选资料总览"
+                    activeCount={overviewFilterCount}
+                    onReset={() => {
+                      setOverviewModuleFilter('')
+                      setUsageFilter('')
+                      setFormatFilter('')
+                      setDisciplineFilter('')
+                    }}
+                  >
+                    <Select
+                      label="来源模块"
+                      value={overviewModuleFilter}
+                      onChange={setOverviewModuleFilter}
+                      options={[
+                        { value: '', label: '全部来源' },
+                        ...['来源材料', '跨专业协同', '任务成果', '成果交付归档', '标准表单'].map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                    <Select
+                      label="业务用途"
+                      value={usageFilter}
+                      onChange={setUsageFilter}
+                      options={[
+                        { value: '', label: '全部用途' },
+                        ...MATERIAL_BUSINESS_USAGES.map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                    <Select
+                      label="文件形式"
+                      value={formatFilter}
+                      onChange={setFormatFilter}
+                      options={[
+                        { value: '', label: '全部形式' },
+                        ...MATERIAL_FILE_FORMATS.map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                  </ToolbarFilterPopover>
+                )
               }
-              end={
-                overviewFilterCount > 0 ? (
+              end={({ isCompact }) =>
+                !isCompact && overviewFilterCount > 0 ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -749,6 +794,8 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
         </div>
         <PageToolbar
           variant="standalone"
+          collapseBelow={820}
+          aria-label="材料目录筛选"
           search={
             <SearchInput
               id="material-search"
@@ -759,120 +806,152 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
               onChange={setSearch}
             />
           }
-          filters={
-            <ToolbarGroup>
-              <SelectControl
-                label="业务用途"
-                width="compact"
-                value={usageFilter}
-                onChange={setUsageFilter}
-                options={[
-                  { value: '', label: '全部用途' },
-                  ...MATERIAL_BUSINESS_USAGES.map((value) => ({ value, label: value })),
-                ]}
-              />
-              <SelectControl
-                label="文件形式"
-                width="compact"
-                value={formatFilter}
-                onChange={setFormatFilter}
-                options={[
-                  { value: '', label: '全部形式' },
-                  ...MATERIAL_FILE_FORMATS.map((value) => ({ value, label: value })),
-                ]}
-              />
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="relative shrink-0"
-                    aria-label={directoryAdvancedFilterCount ? `更多筛选，已启用 ${directoryAdvancedFilterCount} 项` : '更多筛选'}
-                  >
-                    <ListFilter size={16} aria-hidden="true" />
-                    更多筛选
-                    {directoryAdvancedFilterCount > 0 && (
-                      <span
-                        key={directoryAdvancedFilterCount}
-                        className="app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
-                        aria-hidden="true"
-                      >
-                        {directoryAdvancedFilterCount}
-                      </span>
-                    )}
-                  </Button>
-                </DialogTrigger>
-                <ControlSizeProvider value="default">
-                  <DialogContent
-                    className="sm:max-w-xl"
-                    footer={
-                      <DialogFooter>
-                        <Button type="button" variant="outline" onClick={clearDirectoryFilters}>
-                          清除筛选
-                        </Button>
-                        <DialogClose asChild>
-                          <Button type="button">完成</Button>
-                        </DialogClose>
-                      </DialogFooter>
-                    }
-                  >
-                    <DialogHeader>
-                      <DialogTitle>更多筛选</DialogTitle>
-                      <DialogDescription className="sr-only">
-                        调整筛选条件，结果会随选择更新。
-                      </DialogDescription>
-                    </DialogHeader>
-                    <FilterPanel>
-                      <Select
-                        label="材料类型"
-                        width="standard"
-                        value={typeFilter}
-                        onChange={(value) => setTypeFilter(value as MaterialType | '')}
-                        options={[
-                          { value: '', label: '全部类型' },
-                          ...materialTypes.map((value) => ({ value, label: value })),
-                        ]}
-                      />
-                      <Select
-                        label="专业"
-                        width="compact"
-                        value={disciplineFilter}
-                        onChange={setDisciplineFilter}
-                        options={[
-                          { value: '', label: '全部专业' },
-                          ...disciplines.map((item) => ({ value: item.id, label: item.name })),
-                        ]}
-                      />
-                      <Select
-                        label="核对状态"
-                        width="standard"
-                        value={stateFilter}
-                        onChange={setStateFilter}
-                        options={[
-                          { value: '', label: '全部状态' },
-                          ...['草稿', '待核对', '已核对', '待补充'].map((value) => ({ value, label: value })),
-                        ]}
-                      />
-                      <FormField label="收发日期起" htmlFor="material-date-from" className="w-auto">
-                        <DatePicker
-                          id="material-date-from"
-                          value={dateFrom}
-                          onChange={setDateFrom}
+          filters={({ isCompact }) => {
+            const foldedCount = directoryAdvancedFilterCount + (usageFilter ? 1 : 0) + (formatFilter ? 1 : 0)
+            const badgeCount = isCompact ? foldedCount : directoryAdvancedFilterCount
+            return (
+              <ToolbarGroup>
+                {!isCompact ? (
+                  <>
+                    <SelectControl
+                      label="业务用途"
+                      width="narrow"
+                      value={usageFilter}
+                      onChange={setUsageFilter}
+                      options={[
+                        { value: '', label: '全部用途' },
+                        ...MATERIAL_BUSINESS_USAGES.map((value) => ({ value, label: value })),
+                      ]}
+                    />
+                    <SelectControl
+                      label="文件形式"
+                      width="narrow"
+                      value={formatFilter}
+                      onChange={setFormatFilter}
+                      options={[
+                        { value: '', label: '全部形式' },
+                        ...MATERIAL_FILE_FORMATS.map((value) => ({ value, label: value })),
+                      ]}
+                    />
+                  </>
+                ) : null}
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="relative shrink-0"
+                      aria-label={badgeCount ? `更多筛选，已启用 ${badgeCount} 项` : '更多筛选'}
+                    >
+                      <ListFilter size={16} aria-hidden="true" />
+                      {isCompact ? '筛选' : '更多筛选'}
+                      {badgeCount > 0 && (
+                        <span
+                          key={badgeCount}
+                          className="app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
+                          aria-hidden="true"
+                        >
+                          {badgeCount}
+                        </span>
+                      )}
+                    </Button>
+                  </DialogTrigger>
+                  <ControlSizeProvider value="default">
+                    <DialogContent
+                      className="sm:max-w-xl"
+                      footer={
+                        <DialogFooter>
+                          <Button type="button" variant="outline" onClick={clearDirectoryFilters}>
+                            清除筛选
+                          </Button>
+                          <DialogClose asChild>
+                            <Button type="button">完成</Button>
+                          </DialogClose>
+                        </DialogFooter>
+                      }
+                    >
+                      <DialogHeader>
+                        <DialogTitle>更多筛选</DialogTitle>
+                        <DialogDescription className="sr-only">
+                          调整筛选条件，结果会随选择更新。
+                        </DialogDescription>
+                      </DialogHeader>
+                      <FilterPanel>
+                        {isCompact ? (
+                          <>
+                            <Select
+                              label="业务用途"
+                              width="standard"
+                              value={usageFilter}
+                              onChange={setUsageFilter}
+                              options={[
+                                { value: '', label: '全部用途' },
+                                ...MATERIAL_BUSINESS_USAGES.map((value) => ({ value, label: value })),
+                              ]}
+                            />
+                            <Select
+                              label="文件形式"
+                              width="standard"
+                              value={formatFilter}
+                              onChange={setFormatFilter}
+                              options={[
+                                { value: '', label: '全部形式' },
+                                ...MATERIAL_FILE_FORMATS.map((value) => ({ value, label: value })),
+                              ]}
+                            />
+                          </>
+                        ) : null}
+                        <Select
+                          label="材料类型"
+                          width="standard"
+                          value={typeFilter}
+                          onChange={(value) => setTypeFilter(value as MaterialType | '')}
+                          options={[
+                            { value: '', label: '全部类型' },
+                            ...materialTypes.map((value) => ({ value, label: value })),
+                          ]}
                         />
-                      </FormField>
-                      <FormField label="收发日期止" htmlFor="material-date-to" className="w-auto">
-                        <DatePicker
-                          id="material-date-to"
-                          value={dateTo}
-                          onChange={setDateTo}
+                        <Select
+                          label="专业"
+                          width="compact"
+                          value={disciplineFilter}
+                          onChange={setDisciplineFilter}
+                          options={[
+                            { value: '', label: '全部专业' },
+                            ...disciplines.map((item) => ({ value: item.id, label: item.name })),
+                          ]}
                         />
-                      </FormField>
-                    </FilterPanel>
-                  </DialogContent>
-                </ControlSizeProvider>
-              </Dialog>
-            </ToolbarGroup>
-          }
+                        <Select
+                          label="核对状态"
+                          width="standard"
+                          value={stateFilter}
+                          onChange={setStateFilter}
+                          options={[
+                            { value: '', label: '全部状态' },
+                            ...['草稿', '待核对', '已核对', '待补充'].map((value) => ({ value, label: value })),
+                          ]}
+                        />
+                        <FormField label="收发日期起" htmlFor="material-date-from" className="w-auto">
+                          <DatePicker
+                            id="material-date-from"
+                            value={dateFrom}
+                            onChange={setDateFrom}
+                          />
+                        </FormField>
+                        <FormField label="收发日期止" htmlFor="material-date-to" className="w-auto">
+                          <DatePicker
+                            id="material-date-to"
+                            value={dateTo}
+                            onChange={setDateTo}
+                          />
+                        </FormField>
+                      </FilterPanel>
+                    </DialogContent>
+                  </ControlSizeProvider>
+                </Dialog>
+              </ToolbarGroup>
+            )
+          }}
         />
 
         {directoryError && (

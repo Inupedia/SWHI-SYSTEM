@@ -32,12 +32,13 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  ToolbarFilterPopover,
   ToolbarGroup,
   cn,
   messageOf,
   notify,
 } from '@swhi/system-ui'
-import { Empty, Status, useConfirm } from '@swhi/system-ui/patterns'
+import { Empty, Select, Status, useConfirm } from '@swhi/system-ui/patterns'
 import { currentPublishedPlan, planVersionNodes } from '@/app/planning-utils'
 import { dateText, exportCsvFile } from '@/app/utils'
 import { hasProjectScopePermission } from '@/services/production'
@@ -670,12 +671,18 @@ export function ProjectPlanning() {
       <PageHeader
         title="项目策划"
         actions={
-          canManage && !hasActiveVersion ? (
-            <Button type="button" disabled={busy} onClick={() => void handleCreate()}>
-              <Plus size={15} />
-              新建策划版本
+          <>
+            <Button type="button" variant="outline" onClick={openCsv} disabled={!latestPlan}>
+              <Download size={14} aria-hidden="true" />
+              导出 CSV
             </Button>
-          ) : undefined
+            {canManage && !hasActiveVersion ? (
+              <Button type="button" disabled={busy} onClick={() => void handleCreate()}>
+                <Plus size={15} />
+                新建策划版本
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -719,6 +726,8 @@ export function ProjectPlanning() {
           >
             <PageToolbar
               variant="standalone"
+              collapseBelow={920}
+              aria-label="策划计划筛选与视图"
               start={
                 <TabsList aria-label="策划计划视图">
                   <TabsTrigger value="目录编制" className="gap-1.5">
@@ -747,32 +756,49 @@ export function ProjectPlanning() {
                   />
                 ) : undefined
               }
-              filters={
-                <ToolbarGroup>
-                  <SelectControl
-                    label="版本状态"
-                    width="compact"
-                    value={versionFilter}
-                    onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
-                    options={statusChoices.map((status) => ({ value: status, label: status }))}
-                  />
-                  {!!filteredVersions.length && (
+              end={({ isCompact }) =>
+                !isCompact ? (
+                  <ToolbarGroup>
                     <SelectControl
-                      label="查看版本"
-                      width="wide"
-                      value={plan?.id ?? ''}
-                      onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
-                      options={versionChoices}
-                      className="max-w-full"
+                      label="版本状态"
+                      width="narrow"
+                      value={versionFilter}
+                      onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
+                      options={statusChoices.map((status) => ({ value: status, label: status }))}
                     />
-                  )}
-                </ToolbarGroup>
-              }
-              end={
-                <Button type="button" variant="outline" onClick={openCsv} disabled={!latestPlan}>
-                  <Download size={14} aria-hidden="true" />
-                  导出 CSV
-                </Button>
+                    {!!filteredVersions.length && (
+                      <SelectControl
+                        label="查看版本"
+                        width="standard"
+                        value={plan?.id ?? ''}
+                        onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
+                        options={versionChoices}
+                      />
+                    )}
+                  </ToolbarGroup>
+                ) : (
+                  <ToolbarFilterPopover
+                    label={plan?.versionNo ? `版本 · ${plan.versionNo}` : '版本'}
+                    title="策划版本切换"
+                    activeCount={versionFilter !== '全部版本' ? 1 : 0}
+                    onReset={() => void guardUnsavedSwitch(() => setVersionFilter('全部版本'))}
+                  >
+                    <Select
+                      label="版本状态"
+                      value={versionFilter}
+                      onChange={(nextValue) => void guardUnsavedSwitch(() => setVersionFilter(nextValue))}
+                      options={statusChoices.map((status) => ({ value: status, label: status }))}
+                    />
+                    {!!filteredVersions.length && (
+                      <Select
+                        label="查看版本"
+                        value={plan?.id ?? ''}
+                        onChange={(nextId) => void guardUnsavedSwitch(() => setVersionId(nextId))}
+                        options={versionChoices}
+                      />
+                    )}
+                  </ToolbarFilterPopover>
+                )
               }
             />
 

@@ -375,7 +375,6 @@ export function SystemAdministration() {
                         placeholder="按姓名或部门筛选人员"
                         value={scopeSearch}
                         onValueChange={setScopeSearch}
-                        className="w-full sm:w-64"
                       />
                     }
                   />
@@ -809,7 +808,6 @@ export function SystemAdministration() {
                       placeholder="输入对象 ID、动作或摘要"
                       value={auditSearch}
                       onValueChange={setAuditSearch}
-                      className="w-full sm:w-64"
                     />
                   }
                   filters={

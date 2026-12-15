@@ -12,6 +12,12 @@ import {
   ContentSurface,
   ControlSizeProvider,
   DatePicker,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   GlassSearchField,
   IconButton,
   Input,
@@ -31,7 +37,10 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  ToolbarButtonGroup,
+  ToolbarFilterPopover,
   ToolbarGroup,
+  ToolbarOverflowMenu,
   ToolbarSeparator,
   buttonVariants,
   inputGroupVariants,
@@ -429,6 +438,84 @@ describe('@swhi/system-ui control height parity', () => {
     expect(outline).toContain('text-control');
     expect(outline).toContain('text-foreground');
     expect(outline).toContain('border-input');
+  });
+
+  it('protects PageToolbar single-row search width, non-wrapping ToolbarGroup, and renders ToolbarFilterPopover / ToolbarOverflowMenu / ToolbarButtonGroup with inherited ControlSize', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(PageToolbar, {
+        collapseBelow: 860,
+        start: () =>
+          React.createElement(
+            ToolbarButtonGroup,
+            { 'aria-label': '周期切换' },
+            React.createElement(IconButton, { variant: 'outline', 'aria-label': '上一周期' }, '<'),
+            React.createElement(Button, { variant: 'outline' }, '今天'),
+            React.createElement(IconButton, { variant: 'outline', 'aria-label': '下一周期' }, '>')
+          ),
+        search: React.createElement(SearchInput, { value: '', onChange: () => {}, placeholder: '搜索事项' }),
+        filters: () =>
+          React.createElement(
+            ToolbarGroup,
+            null,
+            React.createElement(SelectControl, {
+              label: '类型',
+              width: 'narrow',
+              value: '',
+              onChange: () => {},
+              options: [{ value: '', label: '全部类型' }],
+            }),
+            React.createElement(
+              ToolbarFilterPopover,
+              { label: '筛选', activeCount: 2, onReset: () => {} },
+              React.createElement('div', null, '筛选表单')
+            )
+          ),
+        end: () =>
+          React.createElement(
+            ToolbarOverflowMenu,
+            { label: '更多操作' },
+            React.createElement('div', null, '导出')
+          ),
+      })
+    );
+
+    expect(html).toContain('data-slot="page-toolbar-search"');
+    expect(html).toContain('min-w-[10.5rem]');
+    expect(html).toContain('data-slot="toolbar-group"');
+    expect(html).toContain('flex-nowrap');
+    expect(html).toContain('data-slot="toolbar-button-group"');
+    expect(html).toContain('data-toolbar-filter-trigger=""');
+    expect(html).toContain('筛选，已启用 2 项');
+    expect(html).toContain('data-toolbar-overflow-trigger=""');
+    expect(html).toContain('w-[124px]');
+    // All nested toolbar buttons inherit sm (36px)
+    expect(html).toContain('h-(--control-height-sm)');
+    expect(html).toContain('size-(--control-height-sm)');
+    expect(html).not.toContain('data-control-size="default"');
+  });
+
+  it('pins DialogHeader + close button strictly above DialogContent ScrollArea so scrollbar never collides with X', () => {
+    const dialogSource = fs.readFileSync(path.resolve(__dirname, '../ui/dialog.tsx'), 'utf8');
+    // Verify structural three-zone ordering inside scrollable DialogContent:
+    // 1. dialog-header-bar (with dialog-close inside) -> 2. ScrollArea -> 3. dialog-footer-bar
+    const headerBarIdx = dialogSource.indexOf('data-slot="dialog-header-bar"');
+    const headerCloseIdx = dialogSource.indexOf('data-slot="dialog-close"', headerBarIdx);
+    const scrollAreaIdx = dialogSource.indexOf('<ScrollArea', headerBarIdx);
+    const footerBarIdx = dialogSource.indexOf('data-slot="dialog-footer-bar"', scrollAreaIdx);
+
+    expect(headerBarIdx).toBeGreaterThan(-1);
+    expect(headerCloseIdx).toBeGreaterThan(headerBarIdx);
+    expect(scrollAreaIdx).toBeGreaterThan(headerCloseIdx);
+    expect(footerBarIdx).toBeGreaterThan(scrollAreaIdx);
+    // Fallback offset when no DialogHeader is provided keeps scrollbar strictly below the close button
+    expect(dialogSource).toContain('[--scroll-header-height:48px]');
+    // Exports remain valid React components
+    expect(Dialog).toBeDefined();
+    expect(DialogContent).toBeDefined();
+    expect(DialogHeader).toBeDefined();
+    expect(DialogTitle).toBeDefined();
+    expect(DialogDescription).toBeDefined();
+    expect(DialogFooter).toBeDefined();
   });
 });
 

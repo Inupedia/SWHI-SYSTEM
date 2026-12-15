@@ -539,6 +539,8 @@ export function Projects() {
       >
         <PageToolbar
           variant="attached"
+          collapseBelow={940}
+          aria-label="项目筛选与视图"
           search={
             <SearchInput
               id="project-search"
@@ -550,34 +552,38 @@ export function Projects() {
               onSubmit={() => applySearch()}
             />
           }
-          filters={
+          filters={({ isCompact }) => (
             <ToolbarGroup>
-              <SelectControl
-                label="状态"
-                width="compact"
-                value={draft.status}
-                onChange={(status) => {
-                  updateDraft({ status })
-                  change({ status })
-                }}
-                options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
-                  value: index ? label : '',
-                  label,
-                }))}
-              />
-              <SelectControl
-                label="工程类型"
-                width="compact"
-                value={draft.type}
-                onChange={(type) => {
-                  updateDraft({ type })
-                  change({ type })
-                }}
-                options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
-                  value: index ? label : '',
-                  label,
-                }))}
-              />
+              {!isCompact ? (
+                <>
+                  <SelectControl
+                    label="状态"
+                    width="narrow"
+                    value={draft.status}
+                    onChange={(status) => {
+                      updateDraft({ status })
+                      change({ status })
+                    }}
+                    options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
+                      value: index ? label : '',
+                      label,
+                    }))}
+                  />
+                  <SelectControl
+                    label="工程类型"
+                    width="narrow"
+                    value={draft.type}
+                    onChange={(type) => {
+                      updateDraft({ type })
+                      change({ type })
+                    }}
+                    options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
+                      value: index ? label : '',
+                      label,
+                    }))}
+                  />
+                </>
+              ) : null}
               <Dialog>
                 <DialogTrigger asChild>
                   <Button
@@ -587,7 +593,7 @@ export function Projects() {
                     aria-label={activeFilterCount ? `更多筛选，已启用 ${activeFilterCount} 项` : '更多筛选'}
                   >
                     <ListFilter size={16} aria-hidden="true" />
-                    更多筛选
+                    {isCompact ? '筛选' : '更多筛选'}
                     {activeFilterCount > 0 && (
                       <span
                         key={activeFilterCount}
@@ -630,6 +636,30 @@ export function Projects() {
                       </DialogDescription>
                     </DialogHeader>
                     <FilterPanel>
+                      {isCompact ? (
+                        <>
+                          <Select
+                            label="状态"
+                            width="standard"
+                            value={draft.status}
+                            onChange={(status) => updateDraft({ status })}
+                            options={['全部状态', '进行中', '已关闭'].map((label, index) => ({
+                              value: index ? label : '',
+                              label,
+                            }))}
+                          />
+                          <Select
+                            label="工程类型"
+                            width="standard"
+                            value={draft.type}
+                            onChange={(type) => updateDraft({ type })}
+                            options={['全部类型', '水库工程', '河道治理', '灌区工程'].map((label, index) => ({
+                              value: index ? label : '',
+                              label,
+                            }))}
+                          />
+                        </>
+                      ) : null}
                       <Select
                         label="区域"
                         width="standard"
@@ -704,7 +734,7 @@ export function Projects() {
                 搜索
               </Button>
             </ToolbarGroup>
-          }
+          )}
           end={
             <SegmentedControl
               ariaLabel="项目显示方式"

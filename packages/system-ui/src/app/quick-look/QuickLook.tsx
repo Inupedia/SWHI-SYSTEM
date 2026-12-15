@@ -4,6 +4,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogHeader,
   DialogTitle,
 } from '../../ui/dialog';
 import { ScrollArea } from '../../ui/scroll-area';
@@ -36,6 +37,7 @@ export const QuickLook: React.FC<QuickLookProps> = ({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        scrollable={false}
         data-testid="app-quicklook"
         aria-describedby={subtitle ? undefined : undefined}
         onKeyDown={(event) => {
@@ -47,18 +49,22 @@ export const QuickLook: React.FC<QuickLookProps> = ({
           event.preventDefault();
           onOpenChange(false);
         }}
-        className="max-w-xl border border-border bg-card/98 p-5"
+        className="max-w-xl border border-border bg-card/98 p-0 sm:p-0"
       >
-        <DialogTitle className="pr-8 text-section-title">{title}</DialogTitle>
-        {subtitle ? (
-          <DialogDescription className="mt-1 text-caption">{subtitle}</DialogDescription>
-        ) : (
-          <DialogDescription className="sr-only">{title}快览内容</DialogDescription>
-        )}
+        <DialogHeader className="shrink-0 border-b border-border/75 px-5 py-4 pr-14">
+          <DialogTitle className="text-section-title">{title}</DialogTitle>
+          {subtitle ? (
+            <DialogDescription className="text-caption">{subtitle}</DialogDescription>
+          ) : (
+            <DialogDescription className="sr-only">{title}快览内容</DialogDescription>
+          )}
+        </DialogHeader>
 
-        <ScrollArea className="mt-4 max-h-[60vh]">{children}</ScrollArea>
+        <ScrollArea className="max-h-[60vh] min-h-0 flex-1" contentClassName="px-5 py-4">
+          {children}
+        </ScrollArea>
 
-        <div className="mt-5 flex items-center justify-between border-t border-border/75 pt-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/75 px-5 py-3.5">
           <span className="text-caption text-muted-foreground">按 Space 或 Esc 关闭快览</span>
           {onPrimaryAction && (
             <Button type="button" size="sm" data-testid="quicklook-open-btn" onClick={onPrimaryAction}>

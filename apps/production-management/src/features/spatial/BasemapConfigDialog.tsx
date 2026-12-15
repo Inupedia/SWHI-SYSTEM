@@ -186,9 +186,7 @@ export function BasemapConfigDialog({
             <span>底图服务与天地图授权配置</span>
             <Status value={draft.status} />
           </DialogTitle>
-          <DialogDescription>
-            支持配置个人或单位已获授权的天地图 API 参数；未配置或离线时自动使用演示底图维持交互，不伪造连通结果。
-          </DialogDescription>
+          <DialogDescription className="sr-only">配置底图服务与天地图授权参数。</DialogDescription>
         </DialogHeader>
 
         <form id="basemap-config-form" className="space-y-3.5" onSubmit={handleSubmit}>

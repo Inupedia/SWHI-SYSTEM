@@ -806,10 +806,8 @@ export function ProjectOverview() {
             <DialogTitle className="text-section-title font-semibold">
               {stageEditor === 'add' ? '新增项目阶段' : '修改阶段名称'}
             </DialogTitle>
-            <DialogDescription className="text-supporting leading-relaxed text-muted-foreground">
-              {stageEditor === 'add'
-                ? `创建后将进入新阶段；工程编码 ${project.code} 保持不变。`
-                : `工程编码 ${project.code} 保持不变；阶段使用独立标识。`}
+            <DialogDescription className="sr-only">
+              {stageEditor === 'add' ? '输入新项目阶段名称。' : '输入更新后的阶段名称。'}
             </DialogDescription>
           </DialogHeader>
           <form

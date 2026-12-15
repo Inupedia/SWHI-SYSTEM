@@ -216,7 +216,6 @@ export function StandardForms() {
             placeholder="搜索表号或表名"
             value={query}
             onValueChange={setQuery}
-            className="w-full sm:w-80"
           />
         }
       />

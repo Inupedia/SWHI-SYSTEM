@@ -362,6 +362,8 @@ export function TaskExecution() {
       <ContentSurface variant="card">
         <PageToolbar
           variant="attached"
+          collapseBelow={800}
+          aria-label="任务筛选与视图"
           search={
             <SearchInput
               id="task-search"
@@ -372,19 +374,21 @@ export function TaskExecution() {
               onChange={(value) => updateTaskParams({ search: value })}
             />
           }
-          filters={
+          filters={({ isCompact }) => (
             <ToolbarGroup>
-              <SelectControl
-                label="任务筛选"
-                value={filter}
-                onChange={(value) => updateTaskParams({ filter: value })}
-                options={[
-                  { value: 'all', label: '全部任务' },
-                  { value: 'mine', label: '与我相关' },
-                  ...workflowStates.map((state) => ({ value: state, label: state })),
-                ]}
-                width="standard"
-              />
+              {!isCompact ? (
+                <SelectControl
+                  label="任务筛选"
+                  value={filter}
+                  onChange={(value) => updateTaskParams({ filter: value })}
+                  options={[
+                    { value: 'all', label: '全部任务' },
+                    { value: 'mine', label: '与我相关' },
+                    ...workflowStates.map((state) => ({ value: state, label: state })),
+                  ]}
+                  width="compact"
+                />
+              ) : null}
               <Dialog>
                 <DialogTrigger asChild>
                   <Button
@@ -394,7 +398,7 @@ export function TaskExecution() {
                     aria-label={filter !== 'all' ? '更多筛选，已启用 1 项' : '更多筛选'}
                   >
                     <ListFilter size={16} aria-hidden="true" />
-                    更多筛选
+                    {isCompact ? '筛选' : '更多筛选'}
                     {filter !== 'all' && (
                       <span
                         className="app-view grid size-5 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
@@ -422,10 +426,25 @@ export function TaskExecution() {
                     <DialogHeader>
                       <DialogTitle>更多筛选</DialogTitle>
                       <DialogDescription className="sr-only">
-                        调整排序和已保存视图，结果会随选择更新。
+                        调整筛选、排序和已保存视图，结果会随选择更新。
                       </DialogDescription>
                     </DialogHeader>
                     <FilterPanel>
+                      {isCompact ? (
+                        <FormField label="任务状态">
+                          <SelectControl
+                            label="任务筛选"
+                            value={filter}
+                            onChange={(value) => updateTaskParams({ filter: value })}
+                            options={[
+                              { value: 'all', label: '全部任务' },
+                              { value: 'mine', label: '与我相关' },
+                              ...workflowStates.map((state) => ({ value: state, label: state })),
+                            ]}
+                            width="full"
+                          />
+                        </FormField>
+                      ) : null}
                       <FormField label="任务排序">
                         <SelectControl
                           label="任务排序"
@@ -448,7 +467,7 @@ export function TaskExecution() {
                 </ControlSizeProvider>
               </Dialog>
             </ToolbarGroup>
-          }
+          )}
           end={
             <SegmentedControl
               ariaLabel="任务视图"
@@ -1169,12 +1188,12 @@ function TaskWorkflowDetailInner() {
                   </Button>
                 </SheetTrigger>
                 <ControlSizeProvider value="default">
-                  <SheetContent side="right" className="w-[min(380px,calc(100vw-1rem))] p-0">
-                    <SheetHeader className="border-b border-border px-5 py-4">
+                  <SheetContent side="right" className="w-[min(380px,calc(100vw-1rem))] gap-0 p-0">
+                    <SheetHeader className="border-b border-border px-5 py-4 pr-14">
                       <SheetTitle>岗位任命与协作人员</SheetTitle>
-                      <SheetDescription>查看任务各环节主办与协作安排，不挤占办理正文空间。</SheetDescription>
+                      <SheetDescription className="sr-only">查看任务各环节主办与协作安排。</SheetDescription>
                     </SheetHeader>
-                    <ScrollArea className="h-[calc(100%-5rem)]" contentClassName="space-y-4 p-5">
+                    <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-4 p-5 pr-6">
                       <div className="space-y-2">
                         <h3 className="text-supporting font-semibold text-muted-foreground">主办岗位</h3>
                         {roles.map((role) => {

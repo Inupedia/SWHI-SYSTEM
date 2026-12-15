@@ -283,7 +283,6 @@ export function DeliveryCloseout() {
                 placeholder="批次、产品或接收单位"
                 value={search}
                 onValueChange={setSearch}
-                className="w-full sm:w-64"
               />
             ) : undefined
           }
@@ -308,9 +307,7 @@ export function DeliveryCloseout() {
               >
                 <DialogHeader>
                   <DialogTitle>编制交付清单</DialogTitle>
-                  <DialogDescription>
-                    只选已完成任务，系统锁定当前成果版本；适用签署人按产品要求人工指定。
-                  </DialogDescription>
+                  <DialogDescription className="sr-only">选择已完成任务并指定签署人。</DialogDescription>
                 </DialogHeader>
                 <form id="delivery-composer-form" className="space-y-4" onSubmit={createDelivery}>
                 <div className="space-y-3">

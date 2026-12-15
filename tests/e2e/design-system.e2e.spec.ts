@@ -472,6 +472,8 @@ interface ControlMeasurement {
   slot: string;
   label: string;
   height: number;
+  width?: number;
+  top?: number;
 }
 
 interface ToolbarReport {
@@ -480,6 +482,7 @@ interface ToolbarReport {
   minHeight: number;
   maxHeight: number;
   spread: number;
+  rowCount: number;
 }
 
 interface UnifiedGeometryReport {
@@ -615,18 +618,28 @@ async function measureUnifiedGeometry(page: Page): Promise<UnifiedGeometryReport
             : (el.getAttribute('data-slot') ?? el.tagName.toLowerCase()),
           label: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 32),
           height: Number(rect.height.toFixed(2)),
+          width: Number(rect.width.toFixed(2)),
+          top: Number(rect.top.toFixed(2)),
         });
       }
       if (controls.length > 0) {
         const heights = controls.map((c) => c.height);
         const minHeight = Math.min(...heights);
         const maxHeight = Math.max(...heights);
+        const rows: number[] = [];
+        for (const c of controls) {
+          const cy = (c.top ?? 0) + c.height / 2;
+          if (!rows.some((rowCy) => Math.abs(rowCy - cy) <= 12)) {
+            rows.push(cy);
+          }
+        }
         toolbars.push({
           ariaLabel: toolbar.getAttribute('aria-label') ?? '',
           controls,
           minHeight,
           maxHeight,
           spread: Number((maxHeight - minHeight).toFixed(2)),
+          rowCount: rows.length,
         });
       }
     }
@@ -755,6 +768,10 @@ test.describe('Unified SDK geometry & surface gates', () => {
       expect(light.rootFontSizePx).toBeCloseTo(16, 1);
       for (const toolbar of light.toolbars) {
         expect(
+          toolbar.rowCount,
+          `${target.name} toolbar (${toolbar.ariaLabel}) wrapped into ${toolbar.rowCount} rows at 1440px: ${JSON.stringify(toolbar.controls)}`
+        ).toBe(1);
+        expect(
           toolbar.spread,
           `${target.name} toolbar (${toolbar.ariaLabel}) height mismatch: ${JSON.stringify(toolbar.controls)}`
         ).toBeLessThanOrEqual(0.5);
@@ -763,6 +780,12 @@ test.describe('Unified SDK geometry & surface gates', () => {
             Math.abs(control.height - 36),
             `${target.name} toolbar control ${control.slot} (${control.label}) height=${control.height}px`
           ).toBeLessThanOrEqual(0.5);
+          if (control.slot === 'input-group' && control.width !== undefined) {
+            expect(
+              control.width,
+              `${target.name} toolbar SearchInput (${control.label}) crushed to ${control.width}px`
+            ).toBeGreaterThanOrEqual(160);
+          }
         }
       }
       for (const action of light.headerActions) {

@@ -8,7 +8,6 @@ import {
   Clock3,
   FileCheck2,
   Layers3,
-  SlidersHorizontal,
   Users,
 } from '@swhi/system-ui/icons'
 import {
@@ -17,15 +16,11 @@ import {
   AvatarFallback,
   Button,
   Checkbox,
-  ControlSizeProvider,
   DatePicker,
   Input,
   PageHeader,
   PageToolbar,
   Panel,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Progress,
   ScrollArea,
   SearchInput,
@@ -38,6 +33,8 @@ import {
   TableRow,
   Textarea,
   ToneBadge,
+  ToolbarFilterPopover,
+  ToolbarGroup,
   cn,
   messageOf,
   notify,
@@ -248,6 +245,8 @@ export function Workload() {
 
       <PageToolbar
         variant="standalone"
+        collapseBelow={720}
+        aria-label="安排批次筛选"
         search={
           <SearchInput
             id="workload-search"
@@ -255,71 +254,64 @@ export function Workload() {
             placeholder="项目、工作包或人员"
             value={search}
             onValueChange={setSearch}
-            className="w-full sm:w-64"
           />
         }
-        filters={
-          <>
-            <SelectControl
-              label="核对状态"
-              width="compact"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={statusOptions}
-            />
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" className="gap-1.5">
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  更多筛选
-                  {extraFilterCount > 0 ? (
-                    <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
-                      {extraFilterCount}
-                    </span>
-                  ) : null}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 space-y-3 p-4">
-                <ControlSizeProvider value="default">
-                  <Select
-                    label="拟派人员"
-                    value={personFilter}
-                    onChange={setPersonFilter}
-                    options={[
-                      { value: 'all', label: '全部人员' },
-                      ...people.map((person) => ({ value: person.id, label: person.name })),
-                    ]}
+        filters={({ isCompact }) => (
+          <ToolbarGroup>
+            {!isCompact ? (
+              <SelectControl
+                label="核对状态"
+                width="narrow"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={statusOptions}
+              />
+            ) : null}
+            <ToolbarFilterPopover
+              label={isCompact ? '筛选' : '更多筛选'}
+              title="筛选安排批次"
+              activeCount={isCompact ? totalFilterCount : extraFilterCount}
+              onReset={resetFilters}
+              resetLabel="重置筛选"
+            >
+              {isCompact ? (
+                <Select
+                  label="核对状态"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={statusOptions}
+                />
+              ) : null}
+              <Select
+                label="拟派人员"
+                value={personFilter}
+                onChange={setPersonFilter}
+                options={[
+                  { value: 'all', label: '全部人员' },
+                  ...people.map((person) => ({ value: person.id, label: person.name })),
+                ]}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <FormField label="开始" htmlFor="workload-date-from">
+                  <DatePicker
+                    id="workload-date-from"
+                    aria-label="拟派日期开始"
+                    value={dateFrom}
+                    onChange={setDateFrom}
                   />
-                  <div className="grid grid-cols-2 gap-2">
-                    <FormField label="开始" htmlFor="workload-date-from">
-                      <DatePicker
-                        id="workload-date-from"
-                        aria-label="拟派日期开始"
-                        value={dateFrom}
-                        onChange={setDateFrom}
-                      />
-                    </FormField>
-                    <FormField label="结束" htmlFor="workload-date-to">
-                      <DatePicker
-                        id="workload-date-to"
-                        aria-label="拟派日期结束"
-                        value={dateTo}
-                        onChange={setDateTo}
-                      />
-                    </FormField>
-                  </div>
-                  {totalFilterCount > 0 ? (
-                    <div className="flex justify-end border-t border-border pt-2">
-                      <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-                        重置筛选
-                      </Button>
-                    </div>
-                  ) : null}
-                </ControlSizeProvider>
-              </PopoverContent>
-            </Popover>
-          </>
-        }
+                </FormField>
+                <FormField label="结束" htmlFor="workload-date-to">
+                  <DatePicker
+                    id="workload-date-to"
+                    aria-label="拟派日期结束"
+                    value={dateTo}
+                    onChange={setDateTo}
+                  />
+                </FormField>
+              </div>
+            </ToolbarFilterPopover>
+          </ToolbarGroup>
+        )}
       />
 
 

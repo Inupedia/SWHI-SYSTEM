@@ -62,7 +62,7 @@ export function OutsourcingRequestDialog({
           <DialogTitle className="text-detail-title">
             {editingDraftId ? '修订外协需求' : '新建外协需求'}
           </DialogTitle>
-          <DialogDescription>填写生产外协范围、预算与验收责任人。</DialogDescription>
+          <DialogDescription className="sr-only">填写生产外协范围、预算与验收责任人。</DialogDescription>
         </DialogHeader>
         <form id="outsourcing-request-form" className="space-y-4" onSubmit={onSubmit}>
           <div className={formGridClass}>

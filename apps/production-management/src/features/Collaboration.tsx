@@ -262,7 +262,6 @@ export function Collaboration() {
               placeholder="标题或提资编号"
               value={search}
               onValueChange={setSearch}
-              className="w-full sm:w-64"
             />
           }
         />
@@ -604,21 +603,22 @@ export function Collaboration() {
               <PageToolbar
                 variant="standalone"
                 density="compact"
+                aria-label="收资与提资视角"
                 start={
                   <SegmentedControl
                     ariaLabel="收资与提资视角"
                     value={handoffDirection}
                     onValueChange={setHandoffDirection}
                     options={[
-                      { value: 'all', label: `全部交接（${visibleBatches.length}）`, icon: <UsersRound size={14} aria-hidden="true" /> },
-                      { value: 'send', label: '提资（本专业提供）', icon: <Send size={14} aria-hidden="true" /> },
-                      { value: 'receive', label: '收资（本专业接收）', icon: <FileText size={14} aria-hidden="true" /> },
+                      { value: 'all', label: `全部 ${visibleBatches.length}`, icon: <UsersRound size={14} aria-hidden="true" /> },
+                      { value: 'send', label: '提资', icon: <Send size={14} aria-hidden="true" /> },
+                      { value: 'receive', label: '收资', icon: <FileText size={14} aria-hidden="true" /> },
                     ]}
                   />
                 }
                 end={
-                  <span className="text-supporting text-muted-foreground">
-                    同一次交接在提资与收资两侧共享同一记录、版本与签收／退回历史；文字答复不替代正式发送与签收。
+                  <span className="hidden truncate text-supporting text-muted-foreground xl:inline">
+                    提资与收资共享同一版本及签收历史
                   </span>
                 }
               />

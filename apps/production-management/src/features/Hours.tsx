@@ -9,7 +9,6 @@ import {
   ListChecks,
   Plus,
   Send,
-  SlidersHorizontal,
   Undo2,
 } from '@swhi/system-ui/icons'
 import { useShallow } from 'zustand/react/shallow'
@@ -17,7 +16,6 @@ import {
   AppPage,
   Button,
   Checkbox,
-  ControlSizeProvider,
   DatePicker,
   Dialog,
   DialogContent,
@@ -45,6 +43,8 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  ToolbarFilterPopover,
+  ToolbarGroup,
   cn,
   messageOf,
   notify,
@@ -1040,6 +1040,8 @@ export function HoursReview() {
       <Tabs value={activeTab} onValueChange={chooseTab} className="flex min-h-0 flex-1 flex-col gap-3">
         <PageToolbar
           variant="standalone"
+          collapseBelow={860}
+          aria-label="工时批次筛选与视图"
           start={
             <TabsList aria-label="工时办理列表">
               {tabs.map(([value, label, count]) => (
@@ -1064,79 +1066,75 @@ export function HoursReview() {
               placeholder="人员、项目或日期"
               value={search}
               onValueChange={setSearch}
-              className="w-full sm:w-56"
             />
           }
-          filters={
-            <>
-              <SelectControl
-                label="提交部门"
-                width="standard"
-                value={departmentFilter}
-                onChange={setDepartmentFilter}
-                options={[
-                  { value: '', label: '全部部门' },
-                  ...[...new Set(production.people.map((person) => person.department))].map((value) => ({
-                    value,
-                    label: value,
-                  })),
-                ]}
-              />
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="gap-1.5">
-                    <SlidersHorizontal size={14} aria-hidden="true" />
-                    更多筛选
-                    {extraFilterCount > 0 ? (
-                      <span className="rounded-full bg-primary/15 px-1.5 text-supporting font-medium tabular text-primary">
-                        {extraFilterCount}
-                      </span>
-                    ) : null}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 space-y-3 p-4">
-                  <ControlSizeProvider value="default">
+          filters={({ isCompact }) => {
+            const departmentOptions = [
+              { value: '', label: '全部部门' },
+              ...[...new Set(production.people.map((person) => person.department))].map((value) => ({
+                value,
+                label: value,
+              })),
+            ]
+            return (
+              <ToolbarGroup>
+                {!isCompact ? (
+                  <SelectControl
+                    label="提交部门"
+                    width="compact"
+                    value={departmentFilter}
+                    onChange={setDepartmentFilter}
+                    options={departmentOptions}
+                  />
+                ) : null}
+                <ToolbarFilterPopover
+                  label={isCompact ? '筛选' : '更多筛选'}
+                  title="筛选工时批次"
+                  activeCount={isCompact ? totalFilterCount : extraFilterCount}
+                  onReset={clearFilters}
+                  resetLabel="重置筛选"
+                >
+                  {isCompact ? (
                     <Select
-                      label="提交人员"
-                      value={personFilter}
-                      onChange={setPersonFilter}
-                      options={[
-                        { value: '', label: '全部人员' },
-                        ...production.people.map((person) => ({ value: person.id, label: person.name })),
-                      ]}
+                      label="提交部门"
+                      value={departmentFilter}
+                      onChange={setDepartmentFilter}
+                      options={departmentOptions}
                     />
-                    <Select
-                      label="项目阶段"
-                      value={stageFilter}
-                      onChange={setStageFilter}
-                      options={[
-                        { value: '', label: '全部项目阶段' },
-                        ...production.stages.map((item) => ({
-                          value: `${item.projectId}::${item.id}`,
-                          label: `${projectById.get(item.projectId) ?? ''} · ${item.name}`,
-                        })),
-                      ]}
+                  ) : null}
+                  <Select
+                    label="提交人员"
+                    value={personFilter}
+                    onChange={setPersonFilter}
+                    options={[
+                      { value: '', label: '全部人员' },
+                      ...production.people.map((person) => ({ value: person.id, label: person.name })),
+                    ]}
+                  />
+                  <Select
+                    label="项目阶段"
+                    value={stageFilter}
+                    onChange={setStageFilter}
+                    options={[
+                      { value: '', label: '全部项目阶段' },
+                      ...production.stages.map((item) => ({
+                        value: `${item.projectId}::${item.id}`,
+                        label: `${projectById.get(item.projectId) ?? ''} · ${item.name}`,
+                      })),
+                    ]}
+                  />
+                  <FormField label="核算期间" htmlFor="hours-review-period">
+                    <DatePicker
+                      id="hours-review-period"
+                      type="month"
+                      value={periodFilter}
+                      onChange={setPeriodFilter}
                     />
-                    <FormField label="核算期间" htmlFor="hours-review-period">
-                      <DatePicker
-                        id="hours-review-period"
-                        type="month"
-                        value={periodFilter}
-                        onChange={setPeriodFilter}
-                      />
-                    </FormField>
-                    {totalFilterCount > 0 ? (
-                      <div className="flex justify-end border-t border-border pt-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                          重置筛选
-                        </Button>
-                      </div>
-                    ) : null}
-                  </ControlSizeProvider>
-                </PopoverContent>
-              </Popover>
-            </>
-          }
+                  </FormField>
+                </ToolbarFilterPopover>
+              </ToolbarGroup>
+            )
+          }}
         />
 
         {tabs.map(([value, label]) => (

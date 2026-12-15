@@ -2,6 +2,8 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Button,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   Input,
   PageToolbar,
   ScrollArea,
@@ -14,6 +16,7 @@ import {
   TableRow,
   ToneBadge,
   ToolbarGroup,
+  ToolbarOverflowMenu,
 } from '@swhi/system-ui';
 import { Empty } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
@@ -161,6 +164,7 @@ export function LocalLocationsView({
     <>
       <PageToolbar
         variant="attached"
+        collapseBelow={780}
         aria-label="本地位置操作"
         start={
           <SelectControl
@@ -177,20 +181,42 @@ export function LocalLocationsView({
             ]}
           />
         }
-        end={
-          <ToolbarGroup>
-            <Button type="button" variant="outline" onClick={onConnectDirectory}>添加本地目录</Button>
-            {directoryMode === 'native' && (
-              <Button type="button" variant="outline" onClick={onPickFallback}>兼容目录选择</Button>
-            )}
-            {mount?.mode === 'native' && (
-              <Button type="button" variant="ghost" onClick={onRefresh}>刷新目录</Button>
-            )}
-            {mount && (
-              <Button type="button" variant="ghost" onClick={() => onRemoveMount(mount)}>移除位置</Button>
-            )}
-          </ToolbarGroup>
-        }
+        end={({ isCompact }) => {
+          const hasSecondary = directoryMode === 'native' || mount?.mode === 'native' || Boolean(mount);
+          return (
+            <ToolbarGroup>
+              <Button type="button" variant="outline" onClick={onConnectDirectory}>添加本地目录</Button>
+              {!isCompact ? (
+                <>
+                  {directoryMode === 'native' && (
+                    <Button type="button" variant="outline" onClick={onPickFallback}>兼容目录选择</Button>
+                  )}
+                  {mount?.mode === 'native' && (
+                    <Button type="button" variant="ghost" onClick={onRefresh}>刷新目录</Button>
+                  )}
+                  {mount && (
+                    <Button type="button" variant="ghost" onClick={() => onRemoveMount(mount)}>移除位置</Button>
+                  )}
+                </>
+              ) : hasSecondary ? (
+                <ToolbarOverflowMenu label="更多本地位置操作">
+                  {directoryMode === 'native' && (
+                    <DropdownMenuItem onSelect={onPickFallback}>兼容目录选择</DropdownMenuItem>
+                  )}
+                  {mount?.mode === 'native' && (
+                    <DropdownMenuItem onSelect={onRefresh}>刷新目录</DropdownMenuItem>
+                  )}
+                  {mount && (
+                    <>
+                      {(directoryMode === 'native' || mount.mode === 'native') && <DropdownMenuSeparator />}
+                      <DropdownMenuItem onSelect={() => onRemoveMount(mount)}>移除位置</DropdownMenuItem>
+                    </>
+                  )}
+                </ToolbarOverflowMenu>
+              ) : null}
+            </ToolbarGroup>
+          );
+        }}
       />
 
       {listingError && (

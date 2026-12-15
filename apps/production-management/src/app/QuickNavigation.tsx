@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogHeader,
   DialogTitle,
   DialogTrigger,
   Input,
@@ -108,10 +109,10 @@ export function QuickNavigation({ items, onNavigateStart }: { items: NavigationI
           }
         }}
       >
-        <div className="pr-6">
+        <DialogHeader>
           <DialogTitle>快速导航</DialogTitle>
           <DialogDescription className="sr-only">搜索项目、当前阶段模块或工作空间页面，使用方向键选择，按 Enter 打开。</DialogDescription>
-        </div>
+        </DialogHeader>
         <Input
           ref={inputRef}
           value={query}

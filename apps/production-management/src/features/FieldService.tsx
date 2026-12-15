@@ -249,7 +249,6 @@ export function FieldService() {
               placeholder={tab === 'issues' ? '标题、编号或地点' : tab === 'survey' ? '踏勘名称或专业' : '内容、日期或收件人'}
               value={search}
               onValueChange={setSearch}
-              className="w-full sm:w-64"
             />
           }
         />

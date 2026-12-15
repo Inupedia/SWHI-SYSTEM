@@ -61,7 +61,10 @@ shared_package: "@swhi/system-ui"
   - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
   - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="sm">`（`36px`）。
   - `<ContentSurface variant="card" | "plain" | "split">` + `<PageBody>`：`card` 提供结构化细描边主容器（`rounded-2xl border border-border/85 bg-card shadow-soft overflow-hidden`）；`plain` 用于多卡片网格与工坊页面；`split` 用于带分隔线的多栏分屏。
-  - `<PageToolbar variant="attached" | "standalone" density="toolbar" | "comfortable" | "compact" start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarSeparator>`）：默认 `density="toolbar"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `sm`（`36px`），零手写高度覆写。
+  - `<PageToolbar variant="attached" | "standalone" density="toolbar" | "comfortable" | "compact" collapseBelow narrowBelow start search filters end>`（配套 `<ToolbarGroup>` / `<ToolbarButtonGroup>` / `<ToolbarSeparator>` / `<ToolbarFilterPopover>` / `<ToolbarOverflowMenu>`）：默认 `density="toolbar"` 自动通过 `ControlSizeProvider` 向所有子控件下发 `sm`（`36px`），零手写高度覆写；内置 `ResizeObserver` 容器宽度感知（`start` / `filters` / `end` 支持接收 `{ width, isCompact, isNarrow }`），并强制遵循**桌面单行工具栏纪律**：
+    - `search` 槽位锁定最小可用宽度（`min-w-[10.5rem]`），严禁被兄弟控件挤压至占位符不可见；
+    - 禁止在同一卡片顶部叠加空壳主工具栏 + 超载次工具栏（如视图切换器独占一行、下方按钮被迫折成两排错落换行）；
+    - 当容器宽度低于 `collapseBelow` 时，次要筛选条件与次要按钮必须折叠进 `<ToolbarFilterPopover>`（带活跃计数徽标与一键重置）或 `<ToolbarOverflowMenu>`，保持桌面端（`1024–1920px`）始终单行整齐，被动图例与统计条下沉至卡片底部状态栏。
 - **启动台（Launchpad）**：外层网格画布最大宽度 `960px` 水平居中（与搜索栏共享同一垂直中轴），内部采用固定单元宽 `140px`、自适应 `3–6` 列 CSS Grid，严格从搜索栏正下方第 1 行第 1 列（左上锚点，`items-start` + `content-start`）起排；末行未满时严格对齐上方列轨道，保障键盘导航与拖拽槽位稳定（仅空状态容器居中展示）。
 - **按应用类型选择页面模板**（共享同一 `<AppShell>` + `<AppPage>` + `<PageHeader>` + `<PageToolbar>` + `<ContentSurface>` 骨架）：
   - **管理系统**（如生产项目管理）：`Sidebar + Docked Header + AppPage + PageHeader + ContentSurface(card) + PageToolbar(attached)`
@@ -125,7 +128,7 @@ shared_package: "@swhi/system-ui"
 | **标签页** | `40px / 36px / 32px` | `<Tabs>` + `<TabsList>` + `<TabsTrigger>` + `<TabsContent>` |
 | **按钮 / 图标按钮 / 拆分按钮** | `40px / 36px / 32px` | `<Button>` / `<IconButton>` / `<SplitButton>`（`outline` 统一 `border-input`；紧凑尺寸内置 `touch-target`） |
 | **滑块 / 开关** | 标准轨道 | `<Slider>` / `<Switch>`（禁止使用原生 `<input type="range">`） |
-| **滚动容器** | 自适应 | `<ScrollArea>`（禁止在主舞台与面板手写裸 `overflow-y-auto`） |
+| **滚动容器** | 自适应 | `<ScrollArea>`（禁止在主舞台与面板手写裸 `overflow-y-auto`）；弹窗 `<DialogContent>` 与抽屉 `<SheetContent>` / `<RecordDrawer>` 严格采用**三段式结构**（固定头部含关闭按钮 `X` → 独立正文 `<ScrollArea>` 并留足右侧安全间距 → 固定底部操作栏），禁止滚动条与关闭按钮或表单边框贴靠重叠 |
 | **表格与列表行** | 行 `44px`（`h-11`）/ 表头 `40px`（`h-10`） | `<Table>` / `<DataTable>`（支持键盘滚动与焦点管理） |
 
 ### 4.2 动效与触控交互标准

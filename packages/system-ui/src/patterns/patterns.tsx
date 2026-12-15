@@ -229,7 +229,7 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="grid min-w-0 flex-[1_1_26rem] gap-1.5">
+      <div className="grid min-w-0 flex-[1_1_16rem] gap-1.5">
         {eyebrow ? (
           <div className="flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">{eyebrow}</div>
         ) : null}
@@ -517,6 +517,7 @@ export function Loading() {
 const selectWidth = {
   fluid: 'w-full',
   full: 'w-full',
+  narrow: 'w-[124px]',
   compact: 'w-[152px]',
   standard: 'w-[176px]',
   wide: 'w-[240px]',
@@ -626,14 +627,15 @@ export function Select({
   value: string
   onChange: (v: string) => void
   options: { value: string; label: string }[]
-  width?: Exclude<SelectWidth, 'fluid' | 'full'>
+  width?: SelectWidth
   controlSize?: ControlSize
-  size?: ControlSize | Exclude<SelectWidth, 'fluid' | 'full'>
+  size?: ControlSize | SelectWidth
   disabled?: boolean
   className?: string
 }) {
+  const isFullWidth = width === 'full' || width === 'fluid'
   return (
-    <FormField label={label} className={cn('w-auto', className)}>
+    <FormField label={label} className={cn(isFullWidth ? 'w-full' : 'w-auto', className)}>
       <SelectControl
         label={ariaLabel ?? label}
         value={value}
