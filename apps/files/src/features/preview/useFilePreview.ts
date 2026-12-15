@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
-import { getFileContentUrl } from '../../api';
+import { getFileContentUrl, getFilePreviewUrl } from '../../api';
 import { resolveFileHandler } from '../../file-handlers';
 import type { LocalEntry } from '../../local-fs';
 import type { Directory } from '../navigator/useFilesNavigation';
@@ -84,7 +84,6 @@ export function useFilePreview({
       setPreviewMode(mode);
       const locName = locations.find((l) => l.id === node.locationId)?.name ?? node.locationId;
       const renderer = resolveFileHandler(node.extension, node.mimeType)?.renderer;
-      const previews = `/api/v1/files/${encodeURIComponent(node.id)}/preview`;
       setPreviewTarget({
         id: node.id,
         name: node.name,
@@ -95,9 +94,16 @@ export function useFilePreview({
         readOnly: !node.capabilities.includes('rename'),
         contentUrl: getFileContentUrl(node.id, { recordRecent: !inRecentView || renderer !== 'image' }),
         allowDownload: node.capabilities.includes('download'),
-        officePreviewUrl: renderer === 'office' || renderer === 'worksheet' ? `${previews}/office` : undefined,
-        worksheetPreviewUrl: renderer === 'worksheet' ? `${previews}/worksheet` : undefined,
-        drawingPreviewUrl: renderer === 'cad' && node.extension === 'dwg' ? `${previews}/drawing` : undefined,
+        officePreviewUrl:
+          renderer === 'office' || renderer === 'worksheet'
+            ? getFilePreviewUrl(node.id, 'office')
+            : undefined,
+        worksheetPreviewUrl:
+          renderer === 'worksheet' ? getFilePreviewUrl(node.id, 'worksheet') : undefined,
+        drawingPreviewUrl:
+          renderer === 'cad' && node.extension === 'dwg'
+            ? getFilePreviewUrl(node.id, 'drawing')
+            : undefined,
         thumbnailKey: renderer === 'cad' || renderer === 'bim' ? `${node.id}:${node.etag ?? node.updatedAt}` : undefined,
         resourceRefJson: JSON.stringify(node.resourceRef, null, 2),
         sha256: node.sha256,
