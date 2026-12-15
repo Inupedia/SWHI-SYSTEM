@@ -11,6 +11,15 @@ export interface AuthVerificationResult {
   upstreamToken?: string;
 }
 
+export type SessionAuthRefreshResult =
+  | { status: 'synced'; user: UserSummary }
+  | { status: 'skipped' }
+  | {
+      status: 'revoked';
+      reason: 'upstream_unauthorized' | 'upstream_token_missing' | 'upstream_token_corrupt';
+    }
+  | { status: 'unavailable' };
+
 export interface AuthProvider {
   readonly id: string;
   verifyCredentials(login: string, password: string): Promise<AuthVerificationResult>;
@@ -23,7 +32,7 @@ export interface AuthProvider {
     sessionId: string,
     userId: string,
     options?: { force?: boolean }
-  ): Promise<UserSummary | null>;
+  ): Promise<SessionAuthRefreshResult>;
 }
 
 export class LocalAuthProvider implements AuthProvider {

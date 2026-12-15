@@ -11,7 +11,7 @@ import { recordAuditEvent } from '../audit/audit-service.js';
 import type { AuthProvider } from '../auth/auth-provider.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
-import { requireAdminSession, requireUnlockedSession } from '../middleware/session.js';
+import { clearSessionCookie, requireAdminSession, requireUnlockedSession } from '../middleware/session.js';
 import {
   AdminAppsListResponseSchema,
   AdminGrantAppRequestSchema,
@@ -60,7 +60,40 @@ export function registerCatalogRoutes(
 
       if (authProvider?.refreshSessionAuthorization) {
         const force = request.query.refresh === '1';
-        await authProvider.refreshSessionAuthorization(session.sessionId, session.userId, { force });
+        const refreshed = await authProvider.refreshSessionAuthorization(
+          session.sessionId,
+          session.userId,
+          { force }
+        );
+        if (refreshed.status === 'revoked') {
+          clearSessionCookie(reply, config);
+          request.log.info(
+            { sessionId: session.sessionId, reason: refreshed.reason },
+            'Enterprise session revoked during app catalog load'
+          );
+          return sendApiError(
+            reply,
+            401,
+            'UNAUTHENTICATED',
+            '企业登录态已失效或权限已变更，请重新登录',
+            request.id
+          );
+        }
+        if (refreshed.status === 'unavailable') {
+          request.log.warn(
+            { sessionId: session.sessionId, force },
+            'Enterprise authorization refresh unavailable during app catalog load'
+          );
+          if (force) {
+            return sendApiError(
+              reply,
+              503,
+              'IDENTITY_UNAVAILABLE',
+              '企业权限服务暂时不可用，未能刷新最新授权',
+              request.id
+            );
+          }
+        }
       }
 
       const res = await pool.query<{
@@ -281,6 +314,20 @@ export function registerCatalogRoutes(
       const session = request.activeSession!;
       const { userId, appId, allowedCapabilities } = request.body;
 
+      const targetUser = await pool.query<{ auth_realm: string }>(
+        `SELECT auth_realm FROM users WHERE id = $1`,
+        [userId]
+      );
+      if (targetUser.rows[0] && targetUser.rows[0].auth_realm !== 'local') {
+        return sendApiError(
+          reply,
+          403,
+          'EXTERNAL_AUTHORIZATION',
+          '企业账号应用授权由企业权限中心同步，不支持本地修改',
+          request.id
+        );
+      }
+
       await pool.query(
         `INSERT INTO app_grants (user_id, app_id, allowed_capabilities, granted_by)
          VALUES ($1, $2, $3, $4)
@@ -329,6 +376,20 @@ export function registerCatalogRoutes(
     async (request, reply) => {
       const session = request.activeSession!;
       const { userId, appId } = request.body;
+
+      const targetUser = await pool.query<{ auth_realm: string }>(
+        `SELECT auth_realm FROM users WHERE id = $1`,
+        [userId]
+      );
+      if (targetUser.rows[0] && targetUser.rows[0].auth_realm !== 'local') {
+        return sendApiError(
+          reply,
+          403,
+          'EXTERNAL_AUTHORIZATION',
+          '企业账号应用授权由企业权限中心同步，不支持本地修改',
+          request.id
+        );
+      }
 
       await pool.query(`DELETE FROM app_grants WHERE user_id = $1 AND app_id = $2`, [
         userId,

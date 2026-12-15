@@ -708,6 +708,7 @@ export const SettingsWindow: React.FC = () => {
                                 <PermissionsSettingsTab
                                   sdk={workspace.api.sdk}
                                   currentUserId={session?.user?.id}
+                                  enterpriseManaged={Boolean(session?.user?.enterpriseLogin)}
                                 />
                               )}
 

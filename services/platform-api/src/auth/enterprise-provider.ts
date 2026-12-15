@@ -1,6 +1,10 @@
 import type { Pool, PoolClient } from 'pg';
 import { AppManifestSchema, type UserSummary } from '@swhi/system-contracts';
-import type { AuthProvider, AuthVerificationResult } from './auth-provider.js';
+import type {
+  AuthProvider,
+  AuthVerificationResult,
+  SessionAuthRefreshResult,
+} from './auth-provider.js';
 import { decryptUpstreamToken, sha256Hex } from './crypto.js';
 import {
   authenticateEnterprise,
@@ -176,13 +180,14 @@ export class EnterpriseAuthProvider implements AuthProvider {
     sessionId: string,
     userId: string,
     options?: { force?: boolean }
-  ): Promise<UserSummary | null> {
+  ): Promise<SessionAuthRefreshResult> {
     const res = await this.pool.query<{
+      family_id: string;
       upstream_token_enc: string | null;
       upstream_synced_at: Date | null;
       external_subject: string | null;
     }>(
-      `SELECT s.upstream_token_enc, s.upstream_synced_at, u.external_subject
+      `SELECT s.family_id, s.upstream_token_enc, s.upstream_synced_at, u.external_subject
        FROM sessions s
        INNER JOIN users u ON u.id = s.user_id
        WHERE s.id = $1 AND s.user_id = $2 AND u.auth_realm = $3
@@ -190,20 +195,25 @@ export class EnterpriseAuthProvider implements AuthProvider {
       [sessionId, userId, this.config.realm]
     );
     const row = res.rows[0];
-    if (!row?.upstream_token_enc || !row.external_subject) return null;
+    if (!row) return { status: 'skipped' };
+
+    if (!row.upstream_token_enc || !row.external_subject) {
+      await revokeEnterpriseSessionFamily(this.pool, row.family_id);
+      return { status: 'revoked', reason: 'upstream_token_missing' };
+    }
 
     if (
       !options?.force &&
       row.upstream_synced_at &&
       Date.now() - new Date(row.upstream_synced_at).getTime() < LIVE_SYNC_COOLDOWN_MS
     ) {
-      return null;
+      return { status: 'skipped' };
     }
 
     const accessToken = decryptUpstreamToken(this.tokenEncryptionSecret, row.upstream_token_enc);
     if (!accessToken) {
-      await this.pool.query(`UPDATE sessions SET upstream_token_enc = NULL WHERE id = $1`, [sessionId]);
-      return null;
+      await revokeEnterpriseSessionFamily(this.pool, row.family_id);
+      return { status: 'revoked', reason: 'upstream_token_corrupt' };
     }
 
     let snapshot;
@@ -212,15 +222,15 @@ export class EnterpriseAuthProvider implements AuthProvider {
         subject: row.external_subject,
       });
     } catch (err) {
-      // Fall back to existing DB grants during transient upstream outages so the workspace stays usable.
-      if (err instanceof IdentityUnavailable) return null;
+      if (err instanceof IdentityUnavailable) return { status: 'unavailable' };
       throw err;
     }
 
     if (!snapshot) {
-      // Upstream token was expired/revoked or user disabled; clear stored token so we don't keep retrying it.
-      await this.pool.query(`UPDATE sessions SET upstream_token_enc = NULL WHERE id = $1`, [sessionId]);
-      return null;
+      // Upstream invalidated/kicked the token (e.g., role demotion, menu change, or account disable).
+      // Revoke the SWHI session family immediately so stale admin/app grants can never persist.
+      await revokeEnterpriseSessionFamily(this.pool, row.family_id);
+      return { status: 'revoked', reason: 'upstream_unauthorized' };
     }
 
     const client = await this.pool.connect();
@@ -234,7 +244,7 @@ export class EnterpriseAuthProvider implements AuthProvider {
       await client.query(`UPDATE sessions SET upstream_synced_at = now() WHERE id = $1`, [sessionId]);
       const user = await selectUserSummary(client, userId);
       await client.query('COMMIT');
-      return user;
+      return { status: 'synced', user };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
@@ -242,4 +252,15 @@ export class EnterpriseAuthProvider implements AuthProvider {
       client.release();
     }
   }
+}
+
+async function revokeEnterpriseSessionFamily(pool: Pool, familyId: string): Promise<void> {
+  await pool.query(
+    `UPDATE session_families SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`,
+    [familyId]
+  );
+  await pool.query(
+    `UPDATE sessions SET upstream_token_enc = NULL WHERE family_id = $1 AND upstream_token_enc IS NOT NULL`,
+    [familyId]
+  );
 }

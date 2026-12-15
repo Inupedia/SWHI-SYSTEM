@@ -191,7 +191,29 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       let user = session.user;
       if (!session.lockedAt && authProvider.refreshSessionAuthorization) {
         const refreshed = await authProvider.refreshSessionAuthorization(session.sessionId, session.userId);
-        if (refreshed) user = refreshed;
+        if (refreshed.status === 'synced') {
+          user = refreshed.user;
+        } else if (refreshed.status === 'revoked') {
+          clearSessionCookie(reply, config);
+          request.log.info(
+            { sessionId: session.sessionId, reason: refreshed.reason },
+            'Enterprise session revoked during session refresh'
+          );
+          return reply.code(200).send({
+            status: 'unauthenticated',
+            user: null,
+            expiresAt: null,
+            lockedAt: null,
+            csrfToken: null,
+            serverTime: new Date().toISOString(),
+            timezone: config.businessTimezone,
+          });
+        } else if (refreshed.status === 'unavailable') {
+          request.log.warn(
+            { sessionId: session.sessionId },
+            'Enterprise authorization refresh unavailable; serving cached session'
+          );
+        }
       }
 
       const csrfToken = deriveCsrfToken(config.csrfSecret, session.sessionId, session.csrfHash);

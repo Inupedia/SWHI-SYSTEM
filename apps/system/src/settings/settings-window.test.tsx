@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { MissionControlProvider } from '../mission-control/MissionControlContext';
 import { withMockWorkspace } from '../test-utils/mock-workspace';
 import { SettingsWindow } from './SettingsWindow';
+import { PermissionsSettingsTab } from './PermissionsSettingsTab';
 import { WidgetsSettingsTab } from './WidgetsSettingsTab';
+import { createPlatformSdk } from '@swhi/api-client/platform';
 
 describe('SettingsWindow landmark & widget keyboard reorder', () => {
   it('does not render a nested <main> landmark and renders a single official badge with icon', () => {
@@ -63,6 +65,18 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
 
     expect(html).toContain('data-testid="settings-tab-account"');
     expect(html).toContain('data-testid="settings-tab-permissions"');
+  });
+
+  it('renders PermissionsSettingsTab in read-only mode without local user creation when enterpriseManaged is true', () => {
+    const sdk = createPlatformSdk({
+      baseUrl: 'http://platform.test',
+      fetch: async () => new Response(JSON.stringify({ users: [], apps: [] }), { status: 200 }),
+    });
+    const html = renderToStaticMarkup(
+      <PermissionsSettingsTab sdk={sdk} currentUserId="11111111-1111-4111-8111-111111111111" enterpriseManaged />
+    );
+    expect(html).toContain('企业统一权限中心');
+    expect(html).not.toContain('新建本地用户');
   });
 
   it('renders accessible keyboard move-up / move-down controls for active desktop widgets', () => {

@@ -188,6 +188,16 @@ export function registerUserAdminRoutes(
           await client.query('ROLLBACK');
           return sendApiError(reply, 403, 'EXTERNAL_PASSWORD', '企业账号不支持本地重置密码', request.id);
         }
+        if (payload.roles !== undefined && existing.rows[0]?.auth_realm !== 'local') {
+          await client.query('ROLLBACK');
+          return sendApiError(
+            reply,
+            403,
+            'EXTERNAL_AUTHORIZATION',
+            '企业账号角色由企业权限中心同步，不支持本地修改',
+            request.id
+          );
+        }
 
         const updates: string[] = ['updated_at = now()'];
         const values: unknown[] = [];
