@@ -259,6 +259,48 @@ services:
     networks:
       - internal
 
+  # File System App facade (@swhi/filesystem-api) — shares Resource authority via file-service-core
+  filesystem-api:
+    build:
+      context: ..
+      dockerfile: services/filesystem-api/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 3005
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3005/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  filesystem-web:
+    build:
+      context: ..
+      dockerfile: apps/file-system/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${FILESYSTEM_HTTP_PORT:-3086}:8080'
+    environment:
+      NGINX_ENVSUBST_FILTER: 'SYSTEM_PUBLIC_ORIGIN'
+      SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+    volumes:
+      - ./proxy/nginx.filesystem.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      filesystem-api:
+        condition: service_healthy
+    networks:
+      - internal
+
   # ---------------------------------------------------------------------------
   # App Factory V1 (AF-S1..S5) — see infra/app-factory/README.md for the
   # runtime contract. Browser-facing: factory-web (:3085) + factory-gateway

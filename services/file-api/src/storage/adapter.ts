@@ -6,6 +6,7 @@ import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Stats } from 'node:fs';
 
+import { resolveInsideRoot } from '@swhi/file-service-core';
 import { inspectStorageRoot, isMountPoint, type StorageHealth } from './health.js';
 
 export interface StoredObjectResult {
@@ -88,6 +89,12 @@ async function resolveJailedPath(rootDir: string, relativeKey: string): Promise<
   }
   const normalized = path.posix.normalize(relativeKey.replace(/\\/g, '/'));
   if (normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) {
+    throw new StorageError('PATH_TRAVERSAL', 'Path traversal rejected', 400);
+  }
+  // Shared sync jail (file-service-core) before realpath — single authority for escape checks.
+  try {
+    resolveInsideRoot(rootDir, normalized);
+  } catch {
     throw new StorageError('PATH_TRAVERSAL', 'Path traversal rejected', 400);
   }
   const canonicalRoot = await fsp.realpath(rootDir);

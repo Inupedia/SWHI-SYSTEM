@@ -316,7 +316,7 @@ export function Empty({
       className={cn(
         'relative flex flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center',
         fill
-          ? 'min-h-[min(22rem,60vh)] w-full flex-1 self-stretch'
+          ? 'min-h-0 w-full flex-1 self-stretch bg-card'
           : 'min-h-[240px] rounded-2xl border border-dashed border-border bg-card/85',
         className,
       )}

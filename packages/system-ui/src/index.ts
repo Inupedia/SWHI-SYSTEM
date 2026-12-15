@@ -310,3 +310,95 @@ export {
   type ResourceViewMode,
   type QuickLookProps,
 } from './app/index';
+
+/* FS-S1 file-system UI primitives */
+export { SplitPane, type SplitPaneProps, type SplitPaneSide } from './ui/split-pane';
+export { StatusStrip, type StatusStripProps } from './patterns/status-strip';
+export {
+  EditablePathBar,
+  type EditablePathBarProps,
+  type EditablePathSegment,
+} from './patterns/editable-path-bar';
+export {
+  TokenSearchField,
+  type TokenSearchFieldProps,
+  type SearchToken,
+} from './patterns/token-search-field';
+export { StagingShelf, type StagingShelfProps, type StagingShelfItem } from './patterns/staging-shelf';
+export { SidebarTabList, type SidebarTabListProps, type SidebarTab } from './patterns/sidebar-tab-list';
+export {
+  ContextMenuActionRow,
+  type ContextMenuActionRowProps,
+  type ContextMenuQuickAction,
+} from './patterns/context-menu-action-row';
+export {
+  CommandPalette,
+  type CommandPaletteProps,
+  type CommandPaletteItem,
+} from './patterns/command-palette';
+export { QuickLookDialog, type QuickLookDialogProps } from './patterns/quick-look-dialog';
+export {
+  ResourceRefCard,
+  ResourceAttachmentList,
+  ResourcePickerTrigger,
+  type ResourceRefCardProps,
+  type ResourceAttachmentListProps,
+  type ResourcePickerTriggerProps,
+  type ResourceRefStatus,
+} from './patterns/resource-ref';
+export {
+  FavoriteTileGrid,
+  type FavoriteTileGridProps,
+  type FavoriteTileItem,
+  type FavoriteTileIcon,
+} from './patterns/favorite-tile-grid';
+export {
+  FsSidebarNav,
+  type FsSidebarNavProps,
+  type FsNavSection,
+  type FsNavLink,
+  type FsNavIcon,
+  type FsLocalMountRow,
+  type FsThisPcMount,
+} from './patterns/fs-sidebar-nav';
+export {
+  FsPaneToolbar,
+  type FsPaneToolbarProps,
+  type FsViewMode,
+} from './patterns/fs-pane-toolbar';
+export {
+  FsEntryTable,
+  type FsEntryTableProps,
+  type FsEntryTableRow,
+  type FsEntryActivateEvent,
+} from './patterns/fs-entry-table';
+export {
+  MasonryPhotoWall,
+  type MasonryPhotoWallProps,
+  type MasonryPhotoItem,
+} from './patterns/masonry-photo-wall';
+export {
+  FileGlyph,
+  resolveFileGlyphVariant,
+  type FileGlyphProps,
+  type FileGlyphKind,
+  type FileGlyphVariant,
+} from './patterns/file-glyph';
+export { ArkeIcon, type ArkeIconProps } from './patterns/arke-icon';
+export {
+  arkeChromeIconUrl,
+  arkeFileArtUrl,
+  type ArkeChromeIconId,
+  type ArkeFileArtId,
+} from './lib/arke-fs-assets';
+export {
+  ColumnMillerView,
+  type ColumnMillerViewProps,
+  type MillerColumn,
+  type MillerColumnItem,
+} from './patterns/column-miller-view';
+export {
+  LayoutEditor,
+  type LayoutEditorProps,
+  type LayoutEditorBlock,
+} from './patterns/layout-editor';

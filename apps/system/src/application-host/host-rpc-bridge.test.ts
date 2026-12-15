@@ -470,4 +470,41 @@ describe('HostRpcBridge — Adversarial RPC & Port Revocation Tests (T14, T15)',
     bridge.dispose();
     ch.port2.close();
   });
+
+  it('reserves resource.intent.resolve for filesystem.workspace mediator', async () => {
+    const bridge = new HostRpcBridge({
+      grantedApp: makeGrantedApp(['window:title']),
+      instanceId: 'inst-fs-intent',
+      windowId: 'win-fs-intent',
+      handlers: makeHandlers(),
+    });
+    const ch = new MessageChannel();
+    bridge.attachPortForTesting(ch.port1);
+    ch.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: bridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    const denied = await sendAndWait(ch.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'intent-resolve-denied',
+      method: 'resource.intent.resolve',
+      payload: {
+        intentSessionId: 'intent-session-xx',
+        requestId: 'req-1',
+        resources: [],
+      },
+    });
+    expect(denied.ok).toBe(false);
+    expect((denied.error as { code: string }).code).toBe('UNAUTHORIZED');
+
+    bridge.dispose();
+    ch.port2.close();
+  });
 });

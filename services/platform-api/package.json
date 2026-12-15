@@ -11,6 +11,7 @@
     "db:migrate": "tsx src/scripts/migrate.ts",
     "bootstrap:admin": "tsx src/scripts/bootstrap-admin.ts",
     "register:app-factory": "tsx src/scripts/register-app-factory.ts",
+    "register:filesystem": "tsx src/scripts/register-filesystem.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

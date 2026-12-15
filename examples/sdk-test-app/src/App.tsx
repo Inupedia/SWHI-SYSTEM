@@ -504,6 +504,24 @@ export const App: React.FC = () => {
 
             <button
               type="button"
+              data-testid="sdk-btn-resource-pick"
+              disabled={status !== 'connected'}
+              onClick={() =>
+                void runAction('resource.pick（Intent Session）', async (c) => {
+                  const result = await c.resource.pick({
+                    intentSessionId: `intent-${crypto.randomUUID()}`,
+                    multiple: false,
+                  });
+                  return `选中 ${result.resources.length} 项（仅 ResourceRef）`;
+                })
+              }
+              style={primaryBtnStyle}
+            >
+              选文件 resource.pick（测能力/Intent）
+            </button>
+
+            <button
+              type="button"
               data-testid="sdk-btn-reload"
               onClick={() => window.location.reload()}
               style={{

@@ -363,6 +363,11 @@
   @apply rounded-2xl border border-border bg-card shadow-soft;
 }
 
+/** File-system explorer panes: near-square paper (Arke geometry, SWHI tokens). */
+@utility fs-pane-surface {
+  @apply rounded-[4px] border border-border/70 bg-card shadow-none;
+}
+
 /* macOS 26 (Tahoe / Liquid Glass) Shell Chrome Utilities
  * NOTE: Always place `-webkit-backdrop-filter` BEFORE standard `backdrop-filter` so
  * LightningCSS / Vite 8 preserves standard `backdrop-filter` for Chromium & Firefox.

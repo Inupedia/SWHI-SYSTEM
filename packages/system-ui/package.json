@@ -28,7 +28,8 @@
     "./theme.css": "./src/styles/theme.css",
     "./motion.css": "./src/styles/motion.css",
     "./desktop-glass.css": "./src/styles/desktop-glass.css",
-    "./styles.css": "./src/styles/desktop-glass.css"
+    "./styles.css": "./src/styles/desktop-glass.css",
+    "./assets/arke-fs/*": "./src/assets/arke-fs/*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
@@ -65,6 +66,7 @@
     "@swhi/system-contracts": "workspace:*",
     "@swhi/system-theme": "workspace:*",
     "@swhi/system-theme-adapters": "workspace:*",
+    "@tanstack/react-virtual": "3.14.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",

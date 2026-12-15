@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { addAbortSignal, pipeline, Readable, Transform } from 'node:stream';
 import { crc32 } from 'node:zlib';
 import { fromRandomAccessReaderPromise, RandomAccessReader, type Entry, type ZipFile } from 'yauzl';
+import { assertSafeArchiveEntryPath } from '@swhi/file-service-core';
 import type { StorageAdapter } from './adapter.js';
 import { ArchiveError, archiveEntryLimit } from './archive-writer.js';
 import { sanitizeNodeName } from './mime.js';
@@ -63,6 +64,11 @@ export async function openZipDirectory(
       }
       const fullPath = folder ? file.fileName.slice(0, -1) : file.fileName;
       const segments = fullPath.split('/');
+      try {
+        assertSafeArchiveEntryPath(fullPath, '/virtual-zip-root');
+      } catch {
+        throw new ArchiveError('INVALID_ZIP_PATH', 'ZIP contains invalid or duplicate entry names', 422);
+      }
       if (fullPath.length > 2048 || segments.length > 48 || segments.some((segment) => sanitizeNodeName(segment) !== segment) || explicit.has(fullPath)) {
         throw new ArchiveError('INVALID_ZIP_PATH', 'ZIP contains invalid or duplicate entry names', 422);
       }

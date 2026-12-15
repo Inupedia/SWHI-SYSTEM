@@ -23,3 +23,7 @@
 ## 发布顺序
 
 先备份 Files 数据库及存储，再应用 `0002_file_isolation.sql`，同步切换 File API 与 Files Web。若迁移发现历史父子关系越界，修复元数据后再迁移。为需要企业空间和 NAS 访问的用户配置显式成员关系，核查未生效的旧共享记录。新数据库由迁移初始化空的托管空间；NAS 需要显式登记挂载。发布流程已移除 Files 样本数据初始化。
+
+## 后续演进（不修改本 ADR 已接受决策）
+
+企业侧 ACL、trash→restore→purge、上传会话与长流复核语义保持不变。 [ADR-022](ADR-022-file-system-app-and-independent-vfs.md) 明确：上述企业删除**不得**副作用删除浏览器 FSA / Companion grant 下的本地原件；后端经共享 `file-service-core` 统一 Resource 权威，避免第二套生命周期表长期双写。本地磁盘写/删仅在授权 grant 与独立确认下发生，见 ADR-022 §决策 4 与 [`FS-plan.md`](../sprints/FS-plan.md)。

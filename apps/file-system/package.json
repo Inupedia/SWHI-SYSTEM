@@ -1,0 +1,41 @@
+{
+  "name": "@swhi/file-system",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5177 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@swhi/file-system-contracts": "workspace:*",
+    "@swhi/file-system-core": "workspace:*",
+    "@swhi/file-system-runtime": "workspace:*",
+    "@swhi/system-contracts": "workspace:*",
+    "@swhi/system-sdk": "workspace:*",
+    "@swhi/system-theme-adapters": "workspace:*",
+    "@swhi/system-ui": "workspace:*",
+    "@tanstack/react-virtual": "3.14.32",
+    "docx-preview": "^0.3.7",
+    "dxf-viewer": "1.0.51",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "4.10.38",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.186.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.7.2",
+    "vite": "^8.3.6",
+    "vitest": "^3.0.5"
+  }
+}

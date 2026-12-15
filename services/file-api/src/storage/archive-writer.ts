@@ -1,12 +1,13 @@
 import { PassThrough, Readable } from 'node:stream';
 import type { Pool } from 'pg';
 import { ZipFile } from 'yazl';
+import { ARCHIVE_ENTRY_LIMIT } from '@swhi/file-service-core';
 import { checkNodeAccess } from '../auth/scope.js';
 import type { AuthenticatedFileSession } from '../auth/session.js';
 import { sanitizeNodeName } from './mime.js';
 import { resolveAdapter, type FileRouteAdapters } from './registry.js';
 
-export const archiveEntryLimit = 10_000;
+export const archiveEntryLimit = ARCHIVE_ENTRY_LIMIT;
 type ArchiveUser = AuthenticatedFileSession['user'];
 
 export class ArchiveError extends Error {

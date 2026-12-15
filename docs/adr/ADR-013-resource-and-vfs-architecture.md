@@ -23,3 +23,7 @@ InupediaOS / SWHI System requires an enterprise file and resource foundation bef
 - 断点续传服务用短事务维护上传位置、分片偏移和发布租约。分片校验权限后写入暂存区，合并和计算哈希脱离数据库事务，最终事务同时提交文件元数据和完成状态。
 - 下载直接交给浏览器保存。Files API 以会话和资源为边界跟踪发送字节，支持从传输中心终止服务端流。普通文件继续支持基于 ETag 校验的 HTTP Range；ZIP 流按实际发送字节报告进度。下载状态属于当前服务实例，服务重启后可重新发起任务。
 - 新建 ZIP 和解压均先以服务器生成的对象 ID 暂存数据。解压校验目录、字节数、CRC 和条目类型，使用随机范围读取 ZIP 文件。仅在复核当前会话、源文件和目标目录权限后，以一个事务发布文件层级。
+
+## 后续演进（不修改本 ADR 已接受决策）
+
+独立「文件系统」应用、共享 `file-service-core`、Intent Session、本地↔企业分层生命周期与 `allowFileActions` 双点白名单见 [ADR-022](ADR-022-file-system-app-and-independent-vfs.md)。本 ADR 关于 `ResourceRef`、HTTP Range、`local_browser` 原件不自动上传、本地不自动进入转换服务的约束继续有效，并由 ADR-022 在新 App / Facade 路径上延续。
