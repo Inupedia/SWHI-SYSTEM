@@ -725,26 +725,26 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
     // P1-03: TodoAggregatorService enforces app authorization, ownership & error isolation
     const aggregator = new TodoAggregatorService(new ProviderRunner(40, 2));
     aggregator.registerProvider({
-      id: 's01.prod',
-      appId: 's01.production',
-      label: 'S01 生产管理',
+      id: 'production.mgmt',
+      appId: 'production.management',
+      label: '生产项目管理',
       fetchUserTodos: async () => [
         {
           id: 't1',
-          providerId: 's01.prod',
-          appId: 's01.production',
+          providerId: 'production.mgmt',
+          appId: 'production.management',
           externalId: 'EXT-1',
           title: '待审批生产计划',
           status: 'pending',
           priority: 'high',
           dueAt: null,
-          sourceLabel: 'S01',
-          deepLink: { appId: 's01.production', route: '/projects/1' },
+          sourceLabel: '生产项目管理',
+          deepLink: { appId: 'production.management', route: '/projects/1' },
           updatedAt: new Date().toISOString(),
         },
         {
           id: 't-spoof',
-          providerId: 's01.prod',
+          providerId: 'production.mgmt',
           appId: 'other.app',
           externalId: 'EXT-2',
           title: '越权冒充其他应用',
@@ -779,7 +779,7 @@ describe('Platform API — Real PostgreSQL Integration & Security Tests (T04-T08
     });
     const aggOut = await aggregator.aggregateForUser({
       userId: adminId,
-      grantedAppIds: new Set(['s01.production', 'example.sdk-test']),
+      grantedAppIds: new Set(['production.management', 'example.sdk-test']),
       status: 'open',
       limit: 20,
     });

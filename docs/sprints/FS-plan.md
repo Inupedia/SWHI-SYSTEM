@@ -120,7 +120,7 @@ flowchart LR
 1. Quick Look / 专业查看器；本地原件不进转换管道。
 2. 操作中心与冲突决策；回收站 Undo。
 3. Host：**Intent Session**、非单例 Picker、`resource.*` 编排；本地选中→上传→**仅返 `ResourceRef[]`**。
-4. SDK 安全对抗测试；S01 / `sdk-test-app` 至少 1 个真实场景。
+4. SDK 安全对抗测试；Production Management / `sdk-test-app` 至少 1 个真实场景。
 5. Shelf 绑定事件文档化，供未来项目管理 App 订阅（本期不实现案管 UI）。
 
 **验收红线**：

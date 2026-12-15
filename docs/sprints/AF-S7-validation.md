@@ -11,7 +11,7 @@
 | 检查 | 状态 | 证据 / 原因 |
 | --- | --- | --- |
 | S7-01 NEG-01–12 全部被正确拒绝或恢复 | NOT RUN | — |
-| S7-02 AF-01–20 与 System/Files/S01 回归通过 | NOT RUN | — |
+| S7-02 AF-01–20 与 System/Files/Production Management 回归通过 | NOT RUN | — |
 | S7-03 六次以上真实生成对照及 Preset 目标证据 | NOT RUN | — |
 | S7-04 现场 16 项、十项交付与运维回退演示 | NOT RUN | — |
 

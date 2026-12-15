@@ -15,9 +15,9 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
         ],
       },
       {
-        path: '/s01.production',
-        meta: { perms: 'swhi:app:s01.production' },
-        children: [{ path: 's01/projects', meta: { perms: 's01:projects:list' } }],
+        path: '/production.management',
+        meta: { perms: 'swhi:app:production.management' },
+        children: [{ path: 'pm/projects', meta: { perms: 'pm:projects:list' } }],
       },
       {
         path: '/files.workspace',
@@ -29,10 +29,10 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
     const summary = extractEnterpriseAuthorization(routers, ['*:*:*']);
     expect(summary.isPlatformAdmin).toBe(true);
     expect(summary.appGrants).toEqual([
-      { appId: 's01.production', permissions: ['*'] },
+      { appId: 'production.management', permissions: ['*'] },
       { appId: 'files.workspace', permissions: ['*'] },
     ]);
-    expect(hasPermission(summary.appGrants[0]!.permissions, 's01:tasks:dispatch')).toBe(true);
+    expect(hasPermission(summary.appGrants[0]!.permissions, 'pm:tasks:dispatch')).toBe(true);
   });
 
   it('isolates fine-grained button permissions per App without leaking across apps', () => {
@@ -43,11 +43,11 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
         children: [{ path: 'system/desktop', meta: { perms: 'swhi:desktop:view' } }],
       },
       {
-        path: '/s01.production',
-        meta: { perms: 'swhi:app:s01.production' },
+        path: '/production.management',
+        meta: { perms: 'swhi:app:production.management' },
         children: [
-          { path: 's01/workbench', meta: { perms: 's01:workbench:view' } },
-          { path: 's01/projects', meta: { perms: 's01:projects:list' } },
+          { path: 'pm/workbench', meta: { perms: 'pm:workbench:view' } },
+          { path: 'pm/projects', meta: { perms: 'pm:projects:list' } },
         ],
       },
       {
@@ -60,10 +60,10 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
     const getInfoPerms = [
       'swhi:system:access',
       'swhi:desktop:view',
-      'swhi:app:s01.production',
-      's01:workbench:view',
-      's01:projects:list',
-      's01:tasks:execute',
+      'swhi:app:production.management',
+      'pm:workbench:view',
+      'pm:projects:list',
+      'pm:tasks:execute',
       'swhi:app:files.workspace',
       'files:personal:view',
       'files:node:upload',
@@ -74,8 +74,8 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
     expect(summary.isPlatformAdmin).toBe(false);
     expect(summary.appGrants).toEqual([
       {
-        appId: 's01.production',
-        permissions: ['s01:projects:list', 's01:tasks:execute', 's01:workbench:view'],
+        appId: 'production.management',
+        permissions: ['pm:projects:list', 'pm:tasks:execute', 'pm:workbench:view'],
       },
       {
         appId: 'files.workspace',
@@ -83,11 +83,11 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
       },
     ]);
 
-    const s01Perms = summary.appGrants[0]!.permissions;
-    expect(hasPermission(s01Perms, 's01:tasks:execute')).toBe(true);
-    expect(hasPermission(s01Perms, 's01:tasks:dispatch')).toBe(false);
-    expect(hasPermission(s01Perms, 'files:node:upload')).toBe(false);
-    expect(hasPermission(['s01:*'], 's01:tasks:dispatch')).toBe(true);
+    const pmPerms = summary.appGrants[0]!.permissions;
+    expect(hasPermission(pmPerms, 'pm:tasks:execute')).toBe(true);
+    expect(hasPermission(pmPerms, 'pm:tasks:dispatch')).toBe(false);
+    expect(hasPermission(pmPerms, 'files:node:upload')).toBe(false);
+    expect(hasPermission(['pm:*'], 'pm:tasks:dispatch')).toBe(true);
   });
 
   it('encrypts and decrypts upstream tokens with AES-256-GCM and rejects tampering or wrong secrets', () => {

@@ -25,11 +25,11 @@ function makeSyntheticConfig(overrides: Partial<PlatformApiConfig> = {}): Platfo
     csrfSecret: CSRF_SECRET,
     serviceCredentials: new Map([
       [
-        's01-svc',
+        'production-svc',
         {
-          id: 's01-svc',
-          appId: 's01.production',
-          audienceOrigin: 'https://s01.example.internal',
+          id: 'production-svc',
+          appId: 'production.management',
+          audienceOrigin: 'https://production.example.internal',
           secretHash: sha256Hex(SERVICE_SECRET),
         },
       ],
@@ -281,7 +281,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         method: 'POST',
         url: '/api/v1/internal/business-sessions/status',
         headers: {
-          'x-swhi-service-id': 's01-svc',
+          'x-swhi-service-id': 'production-svc',
           'x-swhi-service-secret': SERVICE_SECRET,
         },
         payload: { businessSessionId: 'not-a-uuid' },

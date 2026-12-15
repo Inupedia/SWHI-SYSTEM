@@ -1,4 +1,4 @@
-# S01 生产项目管理 — PRD（P01–P21）迁移与资产复用矩阵
+# 生产项目管理 — PRD（P01–P21）迁移与资产复用矩阵
 
 > **审计来源**：`/Users/inupedia/Side Projects/swhi-production-management`（`PRODUCT.md`、`DESIGN.md`、`prd/01–08`、`src/`、`server/`）  
 > **审计日期**：2026-12-07  
@@ -26,8 +26,8 @@
 | **P14–P15** | 专业协同 / 现场服务 | **Project Workspace（生产协同工作区）** | 导航预留（S7 实装） | 协同需求与正式提资分离，查阅≠签收，新版提资不覆盖旧签收（PR17–PR18）；普通现场问题不可直接修改已批准成果，须关联正式设计变更（PR27） | 021 互提资料单；053–058 设代变更与日志表单 |
 | **P16–P17** | 产值成本 / 分包外协 | **Project Workspace（成果与经营工作区）** | 规划追踪（S7 实装） | 生产依据与经营财务确认结果分离（IF09/PR22），未确认不计入正式合计；外协无合同/凭据禁止放行（IF08/PR23），上传人不可自验收 | 026–029 供方与采购标准表单 |
 | **P18–P19** | 成果交付 / 收尾评价 | **Project Workspace（交付专业工作区）** | 导航预留（S7 实装） | 五态严格解耦：任务已完成 ≠ 已签署 ≠ 已交付 ≠ 已归档 ≠ 已关闭（PR24–PR25）；表 022 只读规则目录；阶段关闭不等于项目关闭，项目关闭须全部阶段已关闭 | 022 分级签署目录、023 运行卡、025 发送清单 |
-| **P20** | 项目地图 | **Production Center 全局 GIS + Project Workspace 项目 GIS** | 占位入口（S6/S7 实装） | S28 提供底图（IF10），S01 管 WGS84 GeoJSON 对象（PR26）；无坐标项目仍须在列表可见，底图不可用降级列表不画假地图 | — |
-| **P21** | 系统配置与审计 | **拆分：账号/组织/应用权限归 System；专业资格/任命/审批链/表单模板/业务审计归 S01** | 边界明确（S8/S9 实装） | 技术管理员（PR28）不继承业务文件下载或质量签字权；禁止发布空审批链或缺失主办配置 | 022（只读配置参照） |
+| **P20** | 项目地图 | **Production Center 全局 GIS + Project Workspace 项目 GIS** | 占位入口（S6/S7 实装） | S28 提供底图（IF10），Production Management 管 WGS84 GeoJSON 对象（PR26）；无坐标项目仍须在列表可见，底图不可用降级列表不画假地图 | — |
+| **P21** | 系统配置与审计 | **拆分：账号/组织/应用权限归 System；专业资格/任命/审批链/表单模板/业务审计归 Production Management** | 边界明确（S8/S9 实装） | 技术管理员（PR28）不继承业务文件下载或质量签字权；禁止发布空审批链或缺失主办配置 | 022（只读配置参照） |
 
 ---
 
@@ -35,7 +35,7 @@
 
 ### 必须剥离与禁止复制的技术债
 1. **全局可变单例 `mockDatabase` 与跨 Store `structuredClone`**：原 15+ Service 直接就地修改 `mockDatabase` 并手动同步多个 Zustand Store，造成循环耦合。新架构改为纯 `ProductionRepository` 接口 + 独立 `MockProductionRepository`（评审用）与 `HttpProductionRepository`（生产用）。
-2. **客户端传递 `actorId` 与硬编码人员 ID**：原代码将 `actorId` 存于 `sessionStorage` 并由前端直传 Service。新架构认证身份严格由 System + S01 后端权威会话决定，前端仅用于只读展示。
+2. **客户端传递 `actorId` 与硬编码人员 ID**：原代码将 `actorId` 存于 `sessionStorage` 并由前端直传 Service。新架构认证身份严格由 System + Production Management 后端权威会话决定，前端仅用于只读展示。
 3. **`localStorage` 持久化业务计划**：原 `planning.ts` 将 `planNodes` 存入 `localStorage`。新架构严格禁止将业务权威数据落盘到浏览器本地存储。
 4. **千行巨型单文件页面与独立全屏 Shell**：原 `Planning.tsx`（1,994 行）、`TaskExecution.tsx`（1,438 行）、`Shell.tsx`（885 行）不再搬迁，按 4 种工作模式和通用 App Layout 组件重建。
 5. **旧代码中的 3 处 PRD 漂移（已在 `@swhi/production-domain` 修正）**：

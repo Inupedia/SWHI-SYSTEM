@@ -768,7 +768,7 @@ test.describe('Unified SDK geometry & surface gates', () => {
     },
     {
       name: 'apps/production-management',
-      url: process.env.S01_APP_URL ?? 'http://127.0.0.1:5177',
+      url: process.env.PRODUCTION_MANAGEMENT_APP_URL ?? 'http://127.0.0.1:5177',
       requireSearchContrast: false,
     },
   ] as const;

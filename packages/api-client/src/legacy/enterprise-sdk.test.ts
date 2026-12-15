@@ -386,7 +386,7 @@ describe('Generated Enterprise Legacy SDK & RuoYiTransport', () => {
 
     const granted = await platform.admin.upsertAdminGrant({
       userId: '11111111-1111-4111-8111-111111111111',
-      appId: 's01.production',
+      appId: 'production.management',
       allowedCapabilities: ['window:control'],
     });
     expect(granted.ok).toBe(true);

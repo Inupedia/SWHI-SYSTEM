@@ -14,11 +14,11 @@
 
 在一个独立的新 Monorepo 中，建设可运行、可测试、可独立部署的企业级 Web Desktop System。以 ThanasOS 的真实源码及交互为主要基础，参考 AspectOS 的 Headless Core 和 OS.js 的 Service Provider 架构，建立自己的系统内核、服务、SDK、应用宿主和设计系统。不要拼装三个完整运行时，不要将系统做成传统门户或管理后台。
 
-本阶段只做 System，不迁移生产项目管理系统（S01），不建设其他业务 App，不接入大模型，不开发 Tauri 或移动客户端。使用独立构建的 SDK 验证应用在开发、测试环境中完成真实接入验证；正式部署不出现任何虚假业务应用或测试数据。AI 是系统内置入口，不属于 App Registry，当前明确显示尚未开放。
+本阶段只做 System，不迁移生产项目管理系统（Production Management），不建设其他业务 App，不接入大模型，不开发 Tauri 或移动客户端。使用独立构建的 SDK 验证应用在开发、测试环境中完成真实接入验证；正式部署不出现任何虚假业务应用或测试数据。AI 是系统内置入口，不属于 App Registry，当前明确显示尚未开放。
 
 执行约束：
 
-1. 首先读取本文件、仓库现有文档与约束，检查 Git 状态；不要覆盖未提交修改，不使用 force push，不修改上游仓库或原 S01 仓库。
+1. 首先读取本文件、仓库现有文档与约束，检查 Git 状态；不要覆盖未提交修改，不使用 force push，不修改上游仓库或原 Production Management 仓库。
 2. S0 固定上游真实 commit、验证构建、许可证和资产授权、记录视觉及交互基线。未经确认的代码不得直接复制；如复用受阻，采用自主实现并记录原因，不另起一个无关框架。
 3. 按 Sprint 逐项实施，持续保持可运行状态。每个 Sprint 必须提供实现、测试、证据及未解决问题；不允许只写架构文档、只写测试、只做 Mock 页面或将计划当作交付成果。
 4. 可以并行使用不超过 3 个 sub-agent 处理互不冲突的工作；主智能体负责公共契约、集成与最终验收。避免多个智能体同时改动同一模块。所有第三方新增依赖、重大架构偏差均需 ADR。
@@ -30,7 +30,7 @@
 
 ### 1.1 为什么建设 System
 
-企业存在二十多个独立业务系统。System 是企业员工的统一工作环境，而不是一个业务系统的首页。员工登录一次，在桌面发现应用、查看信息、切换窗口和恢复工作环境；业务系统通过 SDK 接入，不必了解桌面源码。未来 S01 的个人工作台摘要、待办、计划节点、最近项目可以成为桌面 Widget 或统一待办条目，业务办理仍在 S01 内部完成。
+企业存在二十多个独立业务系统。System 是企业员工的统一工作环境，而不是一个业务系统的首页。员工登录一次，在桌面发现应用、查看信息、切换窗口和恢复工作环境；业务系统通过 SDK 接入，不必了解桌面源码。未来 Production Management 的个人工作台摘要、待办、计划节点、最近项目可以成为桌面 Widget 或统一待办条目，业务办理仍在 Production Management 内部完成。
 
 三个产品层级：
 
@@ -53,7 +53,7 @@
 | P1 | AI 内置占位 | 菜单栏全局入口，明确未开放；无模型请求 |
 | P1 | 独立应用接入验证 | 独立 origin 测试应用，验证协议、故障、权限和恢复 |
 
-**明确不做**：S01 迁移及业务页面、真实企业待办聚合和跨业务数据检索（仅实现协议/测试 fixture）、Tauri/Electron/移动端、LLM/RAG/Agent/MCP/Sandbox、虚拟文件系统、真实 OS 进程、应用市场或任意远程代码安装、复杂多桌面、工作流引擎、微服务/Kubernetes、动态微前端、第三方任意 Widget JS、模拟电量/Wi-Fi 等无意义功能。
+**明确不做**：Production Management 迁移及业务页面、真实企业待办聚合和跨业务数据检索（仅实现协议/测试 fixture）、Tauri/Electron/移动端、LLM/RAG/Agent/MCP/Sandbox、虚拟文件系统、真实 OS 进程、应用市场或任意远程代码安装、复杂多桌面、工作流引擎、微服务/Kubernetes、动态微前端、第三方任意 Widget JS、模拟电量/Wi-Fi 等无意义功能。
 
 ## 2. 架构决策与上游策略
 
@@ -102,7 +102,7 @@ flowchart TB
 |---|---|---|
 | Shell | 视觉、手势、键盘、界面组合、路由装配 | 业务授权、直接修改窗口状态、持久化细节 |
 | Core | 应用/窗口状态机、生命周期、焦点、服务契约 | DOM、浏览器 API、React、具体 App、HTTP 实现 |
-| Services | Auth、Preferences、Catalog、Search、Widget、Notification 等用例及适配 | S01 业务规则、任意动态插件执行 |
+| Services | Auth、Preferences、Catalog、Search、Widget、Notification 等用例及适配 | Production Management 业务规则、任意动态插件执行 |
 | Runtime | 环境能力、浏览器存储/剪贴板、可替换适配 | 业务应用授权与系统状态的第二份副本 |
 | SDK | Manifest、消息契约、客户端 transport、错误类型 | 引用 Core、宿主 React、直接访问系统 Store、原生权限 |
 | Platform API | 身份认证、应用授权、配置、审计、数据持久化 | 桌面渲染、未来业务域规则 |
@@ -257,7 +257,7 @@ swhi-workspace/
     └── progress.md
 ```
 
-未来 `apps/production-management/`、`services/production-api/`、`apps/desktop/`、原生 Runtime adapter 有真实需求再加入。不要提前创建假的 S01、Tauri 空壳或 Agent 服务。
+未来 `apps/production-management/`、`services/production-api/`、`apps/desktop/`、原生 Runtime adapter 有真实需求再加入。不要提前创建假的 Production Management、Tauri 空壳或 Agent 服务。
 
 ## 5. 技术栈与依赖政策
 
@@ -362,9 +362,9 @@ interface SystemService {
 
 V1 只实现 `embedded`（iframe 独立构建）以及 `system-surface`（System 自己的设置、通知等界面，不注册为业务 App）。允许未来新增可信本地组件、微前端等，不提前实现。生产应用目录由后端/运维受控配置，不允许用户输入任意 URL 安装应用。
 
-**部署默认**：System 静态页与 Platform API 同源（如 `https://workspace.example.internal`），业务 App 使用受控的独立 origin（如 `https://s01.apps.example.internal`，示例域名而非实际地址）。V1 SDK 验证应用必须用独立 origin 测试。仅可信内部开发模式可同源嵌入；同源 iframe 不是安全隔离，不得宣称 sandbox 可以隔离同源可信 JS。
+**部署默认**：System 静态页与 Platform API 同源（如 `https://workspace.example.internal`），业务 App 使用受控的独立 origin（如 `https://production.apps.example.internal`，示例域名而非实际地址）。V1 SDK 验证应用必须用独立 origin 测试。仅可信内部开发模式可同源嵌入；同源 iframe 不是安全隔离，不得宣称 sandbox 可以隔离同源可信 JS。
 
-跨源 App 的身份认证另行使用企业 SSO/OIDC 或后端受控身份交换；V1 不提前实现完整 SSO 联邦。SDK 提供脱敏用户摘要，不传递 Cookie、access token、refresh token，不以 host 声称的身份替代 App 后端鉴权。后续 S01 接入需要单独 ADR 选择身份联邦方式。
+跨源 App 的身份认证另行使用企业 SSO/OIDC 或后端受控身份交换；V1 不提前实现完整 SSO 联邦。SDK 提供脱敏用户摘要，不传递 Cookie、access token、refresh token，不以 host 声称的身份替代 App 后端鉴权。后续 Production Management 接入需要单独 ADR 选择身份联邦方式。
 
 ### 7.2 Manifest
 
@@ -475,7 +475,7 @@ System 规范入口 `/open?app=<id>&route=<encoded-relative-route>`，可增加�
 
 ### 8.3 Widget 与通知协议细节
 
-WidgetDefinition 与用户 WidgetInstance 分开；定义含 id、来源 appId/system、renderer kind、允许尺寸、数据版本。实例含布局、配置与刷新时间。布局用 CSS Grid + 自研少量 pointer/键盘排序逻辑，不先引入布局库；避免重叠，缩放后重排。Widget 数据只接收受控结构，不执行外部 JS/HTML，不任意 iframe 嵌入，不接受未审查外部数据 URL。V1 系统 renderer + 测试 fixture/provider；未来 S01 待办/节点由 S01 后端供数，不直接 import S01 Store。
+WidgetDefinition 与用户 WidgetInstance 分开；定义含 id、来源 appId/system、renderer kind、允许尺寸、数据版本。实例含布局、配置与刷新时间。布局用 CSS Grid + 自研少量 pointer/键盘排序逻辑，不先引入布局库；避免重叠，缩放后重排。Widget 数据只接收受控结构，不执行外部 JS/HTML，不任意 iframe 嵌入，不接受未审查外部数据 URL。V1 系统 renderer + 测试 fixture/provider；未来 Production Management 待办/节点由 Production Management 后端供数，不直接 import Production Management Store。
 
 通知包含 id、来源、title/body（纯文本）、createdAt、readAt、可选已校验 action。通知按用户隔离；系统通知与浏览器 OS 通知分离，后者需用户授权，不是 V1 硬要求。登出停止订阅/轮询；刷新可恢复已持久化消息，不把失败请求伪装成成功。
 
@@ -483,7 +483,7 @@ WidgetDefinition 与用户 WidgetInstance 分开；定义含 id、来源 appId/s
 
 ### 9.1 服务端架构
 
-采用 Fastify + PostgreSQL 模块化单体。静态 System 和 `/api/v1` 同源部署；开发环境由 Vite proxy 指向 API。真实账号、会话、应用授权、偏好、通知与审计均在后端持久化。不要将企业账号建立在 S01 数据库上；将 S01 已有 Argon2id/Cookie Session 的设计作为参考，当前独立实现公共身份底座，不迁移或接管 S01 现有数据库。
+采用 Fastify + PostgreSQL 模块化单体。静态 System 和 `/api/v1` 同源部署；开发环境由 Vite proxy 指向 API。真实账号、会话、应用授权、偏好、通知与审计均在后端持久化。不要将企业账号建立在 Production Management 数据库上；将 Production Management 已有 Argon2id/Cookie Session 的设计作为参考，当前独立实现公共身份底座，不迁移或接管 Production Management 现有数据库。
 
 V1 采用本地账号认证作为可运行的默认实现（用户尚未明确企业现有 IdP），预留 AuthProvider 接口，未来对接 LDAP/AD/OIDC 时可以替换。**没有真实企业目录接入不意味着已经完成企业 SSO。** 不开放公开注册。使用 CLI 初始化管理员，由管理员受控创建普通用户、授权应用、停用及重置账号；无需建设一套大型管理员前端。
 
@@ -673,7 +673,7 @@ Web 中 `localProcess/localSandbox` 必须为 false；浏览器选择文件不�
 - ADR-006：SDK 协议版本、消息校验、capabilities、深链接。
 - ADR-007：shadcn/ThanasOS 自研组件政策、资产与 tokens。
 - ADR-008：Web Runtime、Tauri 未来迁移限制。
-- ADR-009：Widget 数据协议、通知低信任来源、未来 S01 待办聚合。
+- ADR-009：Widget 数据协议、通知低信任来源、未来 Production Management 待办聚合。
 - ADR-010：部署、性能基准、数据恢复、安全验收。
 
 ## 14. 最终交付物与 Definition of Done
@@ -697,7 +697,7 @@ Web 中 `localProcess/localSandbox` 必须为 false；浏览器选择文件不�
 
 ### 14.3 下一阶段交接（不在 V1 实施）
 
-System 验收后再迁入 S01；保留原仓库、PRD、测试与业务实现。先通过 SDK 接入独立 App，再调整默认入口从 `/workbench` 到 `/projects`，将 Workbench 摘要、待办、计划节点、最近访问项目转换为受授权的数据 provider。S01 后端继续承担项目权限与业务规则，公共认证采用后续确认的 SSO/身份交换方式；不复制 S01 的 Store 或 Mock 到 System，不把桌面权限当作项目权限。S01 项目浏览器、专业工作空间、Inspector、Task Studio 属于下一阶段业务设计任务。
+System 验收后再迁入 Production Management；保留原仓库、PRD、测试与业务实现。先通过 SDK 接入独立 App，再调整默认入口从 `/workbench` 到 `/projects`，将 Workbench 摘要、待办、计划节点、最近访问项目转换为受授权的数据 provider。Production Management 后端继续承担项目权限与业务规则，公共认证采用后续确认的 SSO/身份交换方式；不复制 Production Management 的 Store 或 Mock 到 System，不把桌面权限当作项目权限。Production Management 项目浏览器、专业工作空间、Inspector、Task Studio 属于下一阶段业务设计任务。
 
 ## 15. 风险、未决事项与禁止提前承诺
 
@@ -725,7 +725,7 @@ System 验收后再迁入 S01；保留原仓库、PRD、测试与业务实现。
 - pnpm workspace：https://pnpm.io/workspaces；Turborepo：https://turborepo.dev/docs — Monorepo 工程。
 - OWASP Cheat Sheet Series：https://cheatsheetseries.owasp.org/ — 密码存储、Session、CSRF、XSS 等安全基线。
 - FDC3：https://fdc3.finos.org/ — 后续跨应用上下文与 Intent 参考，非 V1 强制标准。
-- S01（私有项目）：https://github.com/Inupedia/swhi-production-management — 后续接入对象；本阶段不迁移、不修改。
+- Production Management（私有项目）：https://github.com/Inupedia/swhi-production-management — 后续接入对象；本阶段不迁移、不修改。
 
 ---
 

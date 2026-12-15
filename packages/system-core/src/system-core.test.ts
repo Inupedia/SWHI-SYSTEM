@@ -514,8 +514,8 @@ describe('ServiceContainer — Topological boot, rollback, and reverse dispose',
 
   it('manages 3-state app resource lifecycle (active/idle/unloaded) and protects dirty drafts', () => {
     const sys = createSystem();
-    sys.registerCatalog([makeApp('s01')]);
-    const res = sys.launchApp('s01', { route: '/projects/project-1/stages/stage-1/planning' });
+    sys.registerCatalog([makeApp('production.management')]);
+    const res = sys.launchApp('production.management', { route: '/projects/project-1/stages/stage-1/planning' });
     if (!res.ok) throw new Error('launch failed');
     const winId = res.value.window.id;
 

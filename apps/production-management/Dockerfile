@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Multi-stage Dockerfile for independent-origin S01 Production Management app (@swhi/production-management)
+# Multi-stage Dockerfile for independent-origin Production Management app (@swhi/production-management)
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 ENV PNPM_HOME="/pnpm"

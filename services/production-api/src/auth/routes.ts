@@ -34,13 +34,13 @@ export function registerAuthRoutes(
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
-  // Exchange one-time SWHI Launch Assertion Ticket for an HttpOnly S01 business session cookie (ADR-011)
+  // Exchange one-time SWHI Launch Assertion Ticket for an HttpOnly Production Management business session cookie (ADR-011)
   typedApp.post(
     '/api/v1/auth/redeem-ticket',
     {
       schema: {
         tags: ['Auth'],
-        summary: 'Redeem a one-time SWHI Launch Assertion Ticket for an S01 business session cookie',
+        summary: 'Redeem a one-time SWHI Launch Assertion Ticket for a Production Management business session cookie',
         operationId: 'redeemLaunchTicket',
         security: [],
         body: RedeemTicketBodySchema,
@@ -59,8 +59,8 @@ export function registerAuthRoutes(
       const redeemed = await platformClient.redeemLaunchTicket(request.body.ticket);
       if (!redeemed) {
         await pool.query(
-          `INSERT INTO s01_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id)
-           VALUES (NULL, 's01.auth.redeem_ticket', 'session', 'ticket', 'denied', $1)`,
+          `INSERT INTO pm_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id)
+           VALUES (NULL, 'production.auth.redeem_ticket', 'session', 'ticket', 'denied', $1)`,
           [request.id]
         );
         return sendError(
@@ -78,7 +78,7 @@ export function registerAuthRoutes(
       const expiresAt = new Date(redeemed.sessionExpiresAt);
 
       await pool.query(
-        `INSERT INTO s01_business_sessions (
+        `INSERT INTO pm_business_sessions (
            id, token_hash, platform_business_session_id,
            user_id, user_login, user_display_name, user_roles,
            granted_capabilities, expires_at
@@ -97,7 +97,7 @@ export function registerAuthRoutes(
       );
 
       await pool.query(
-        `INSERT INTO s01_platform_users (platform_user_id, user_login, user_roles, updated_at)
+        `INSERT INTO pm_platform_users (platform_user_id, user_login, user_roles, updated_at)
          VALUES ($1, $2, $3::jsonb, now())
          ON CONFLICT (platform_user_id)
          DO UPDATE SET user_login = EXCLUDED.user_login,
@@ -107,8 +107,8 @@ export function registerAuthRoutes(
       );
 
       await pool.query(
-        `INSERT INTO s01_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id, metadata)
-         VALUES ($1, 's01.auth.redeem_ticket', 'session', $2, 'success', $3, $4::jsonb)`,
+        `INSERT INTO pm_audit_events (actor_user_id, action, target_type, target_id, outcome, request_id, metadata)
+         VALUES ($1, 'production.auth.redeem_ticket', 'session', $2, 'success', $3, $4::jsonb)`,
         [
           redeemed.user.id,
           sessionId,
@@ -142,7 +142,7 @@ export function registerAuthRoutes(
     {
       schema: {
         tags: ['Auth'],
-        summary: 'Get current S01 business session status and CSRF token',
+        summary: 'Get current Production Management business session status and CSRF token',
         operationId: 'getAuthMe',
         security: [{ sessionCookie: [] }],
         querystring: AuthMeQuerySchema,
@@ -182,7 +182,7 @@ export function registerAuthRoutes(
     {
       schema: {
         tags: ['Auth'],
-        summary: 'Revoke the current S01 business session and clear the session cookie',
+        summary: 'Revoke the current Production Management business session and clear the session cookie',
         operationId: 'logoutAuthSession',
         security: [{ sessionCookie: [], csrfToken: [] }],
         response: {
@@ -198,7 +198,7 @@ export function registerAuthRoutes(
         if (!verifyProductionCsrf(request, reply, productionCsrfToken(rawToken))) return;
         const tokenHash = sha256Hex(rawToken);
         const revoked = await pool.query<{ platform_business_session_id?: string }>(
-          `UPDATE s01_business_sessions SET revoked_at = now() WHERE token_hash = $1 RETURNING platform_business_session_id`,
+          `UPDATE pm_business_sessions SET revoked_at = now() WHERE token_hash = $1 RETURNING platform_business_session_id`,
           [tokenHash]
         );
         hooks?.onLogout?.(tokenHash, revoked.rows[0]?.platform_business_session_id);

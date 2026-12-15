@@ -299,7 +299,7 @@ export async function fetchServerWorkbenchSummary(): Promise<ServerWorkbenchSumm
 }
 
 /**
- * Validates a WBS plan tree against authoritative S01 domain rules.
+ * Validates a WBS plan tree against authoritative Production Management domain rules.
  * Automatically sends the session-bound `X-CSRF-Token` header captured from auth endpoints.
  */
 export async function validateServerWbsPlan(

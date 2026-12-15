@@ -14,5 +14,5 @@
 | `pnpm build` | PASS | 18 个任务 |
 | `pnpm test:e2e` 首轮完整运行 | FAIL | 47 通过，2 失败，1 项按既有 WebKit 条件跳过。两条失败用例仍查找旧的启动台分组标题。更新网格和 Spotlight 定位后按浏览器复测 |
 | WebKit 完整桌面流程复测 | PASS | 包含登录、锁屏、解锁和跨标签退出 |
-| 菜单权限同步与 SDK 扩展 | PASS | 独立应用 `SWHI 数字工作空间` 下拉取 `GET /system/menu/getRouters` + `getInfo.permissions`，自动同步 `platform_admin` 角色与 3 个第一方 App（`s01.production`、`files.workspace`、`factory.workspace`）的隔离 `granted_permissions`；`0007_app_grant_permissions.sql` 已迁移，前端水合/空态刷新/子应用 `enterpriseLogin` 与 `session.getPermissions` / `hasPermission` 单测通过 |
+| 菜单权限同步与 SDK 扩展 | PASS | 独立应用 `SWHI 数字工作空间` 下拉取 `GET /system/menu/getRouters` + `getInfo.permissions`，自动同步 `platform_admin` 角色与 3 个第一方 App（`production.management`、`files.workspace`、`factory.workspace`）的隔离 `granted_permissions`；`0007_app_grant_permissions.sql` 已迁移，前端水合/空态刷新/子应用 `enterpriseLogin` 与 `session.getPermissions` / `hasPermission` 单测通过 |
 | `pnpm test:e2e`（菜单同步后） | NOT RUN | 全量构建、边界、lint、typecheck、产物扫描与各包单元/集成测试均 PASS；菜单权限同步后未重跑全套 Playwright E2E |

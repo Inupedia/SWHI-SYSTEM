@@ -16,7 +16,7 @@ AF-S1–S4 记录齐全。明确目标测试环境 Origin、TLS、精确 CSP、�
 - `services/platform-api/src/{catalog,auth,config,middleware}/**`、平台 Catalog 所需迁移、`packages/system-contracts/src/**` 的最小公共契约。
 - `apps/system/src/{application-host,services}/**` 与 `apps/app-factory/src/features/releases/**`、`infra/app-factory/**`、必要的现有 Origin/反代配置与 Factory E2E。
 
-本 Sprint 同步维护 [验收记录](AF-S5-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 S01 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [验收记录](AF-S5-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Multi-stage Dockerfile for @swhi/production-api (independent S01 business backend)
+# Multi-stage Dockerfile for @swhi/production-api (independent Production Management business backend)
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 ENV PNPM_HOME="/pnpm"

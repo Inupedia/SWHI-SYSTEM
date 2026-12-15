@@ -74,12 +74,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     .then((applied) => {
       console.log(
         applied.length > 0
-          ? `Applied S01 migrations: ${applied.join(', ')}`
-          : 'S01 production database is up to date.'
+          ? `Applied Production Management migrations: ${applied.join(', ')}`
+          : 'Production Management database is up to date.'
       );
     })
     .catch((err) => {
-      console.error('S01 migration failed:', err);
+      console.error('Production Management migration failed:', err);
       process.exit(1);
     });
 }

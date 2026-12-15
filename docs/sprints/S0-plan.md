@@ -22,7 +22,7 @@
 ## 2. 前置条件
 
 - 仓库位于 `/Users/inupedia/Side Projects/SWHI-SYSTEM`，工作区仅含 `plan.md`。
-- 不修改上游仓库与原 S01 仓库；上游克隆至外部临时 scratch 目录进行只读分析与验证。
+- 不修改上游仓库与原 Production Management 仓库；上游克隆至外部临时 scratch 目录进行只读分析与验证。
 - 本地具备 Node.js v22、pnpm 10、Playwright Chromium/WebKit。
 
 ## 3. 交付物与目标文件

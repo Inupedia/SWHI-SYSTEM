@@ -53,7 +53,7 @@ function currentAudienceManifest(manifest: unknown, service: ServiceIdentity) {
 
 /**
  * P0-02: Server-to-server single-use Launch Assertion Ticket routes (ADR-011).
- * Enables business app backends (e.g. S01) to establish their own trusted HttpOnly session
+ * Enables business app backends (e.g. Production Management) to establish their own trusted HttpOnly session
  * without trusting frontend SDK user summaries and without exposing Platform Session tokens.
  */
 export function registerLaunchTicketRoutes(
@@ -151,7 +151,7 @@ export function registerLaunchTicketRoutes(
     }
   );
 
-  // Server-to-server atomic single-use redemption endpoint for business app backends (e.g. S01 BFF)
+  // Server-to-server atomic single-use redemption endpoint for business app backends (e.g. Production Management BFF)
   typedApp.post(
     '/api/v1/internal/launch-tickets/redeem',
     {

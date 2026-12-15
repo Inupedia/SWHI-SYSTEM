@@ -31,7 +31,7 @@ web
 - **部署与网络**：面向企业内网私有化 Docker 部署（当前通过 `scripts/deploy-local.sh` 同步至局域网测试服务器），不依赖公网 SaaS 托管或未授权第三方外部资源。
 - **设备与视窗**：桌面宽屏浏览器优先（推荐 `≥ 1280 × 720`，兼容 Chromium 与 WebKit/Safari），在较窄视窗下提供非阻塞降级提示；工作语言为中文，业务时区为 `Asia/Shanghai`。
 - **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files` 及未来消息、知识库、GIS、数字孪生应用）分别部署在独立 Origin，通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012）脱离窗口实时汇聚关键待办与指标。
-- **架构继承边界**：根目录 `PRODUCT.md` 作为全平台共享产品真相，`apps/system`、`apps/files`、`packages/system-ui` 等默认继承；`apps/production-management/PRODUCT.md` 保留 S01 生产项目管理专项业务覆盖。
+- **架构继承边界**：根目录 `PRODUCT.md` 作为全平台共享产品真相，`apps/system`、`apps/files`、`packages/system-ui` 等默认继承；`apps/production-management/PRODUCT.md` 保留 生产项目管理专项业务覆盖。
 
 ## Capabilities and Constraints
 
@@ -40,7 +40,7 @@ web
 - **桌面宿主与内核**：`packages/system-core` 无头状态机 + `apps/system` 桌面外壳（登录/服务端锁屏、顶栏、Dock、Launchpad、Spotlight `⌘K`、控制中心、系统设置、多窗口管理、桌面小组件与通知中心）。
 - **跨源应用宿主与 SDK**：`EmbeddedAppHost` + `HostRpcBridge` 强制校验 `event.source`、精确 `event.origin`、nonce、协议版本与单次握手；支持 `active / idle / unloaded` 三态生命周期，切换主题不重挂载 iframe。
 - **平台级主题引擎与适配器**：`@swhi/system-theme`（DTCG 规范、WCAG AA 校验、`ui/shell/status/domain` 权限分层）与 `@swhi/system-theme-adapters`（原生 CSS 变量、shadcn、Element Plus、Ant Design、GIS/ECharts 自定义适配），实现主题、壁纸、强调色、材质、字号与高对比度独立组合。
-- **首批纵向业务与底座**：S01 生产项目管理（`apps/production-management` + `services/production-api`）与统一文件资源中心（`apps/files` + `services/file-api`，支持托管存储、企业 NAS 挂载与本地浏览器目录只读预览）。
+- **首批纵向业务与底座**：生产项目管理（`apps/production-management` + `services/production-api`）与统一文件资源中心（`apps/files` + `services/file-api`，支持托管存储、企业 NAS 挂载与本地浏览器目录只读预览）。
 
 ### 强制工程与安全约束
 
@@ -66,7 +66,7 @@ web
 - 实施进度与阶段验收：[docs/progress.md](./docs/progress.md)、[docs/sprints/](./docs/sprints/)、[docs/perf/phase2-1-baseline.md](./docs/perf/phase2-1-baseline.md)
 - 架构决策记录（ADR-001 ~ ADR-013）：[docs/adr/](./docs/adr/)
 - 第三方许可清单：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
-- S01 子应用专项产品说明：[apps/production-management/PRODUCT.md](./apps/production-management/PRODUCT.md)
+- Production Management 子应用专项产品说明：[apps/production-management/PRODUCT.md](./apps/production-management/PRODUCT.md)
 - 统一界面与主题工程规范：[DESIGN.md](./DESIGN.md)
 - **当前尚无**：公开外部客户案例、第三方商业评测、生产环境全员并发压测回执或对外定价方案——后续设计不得虚构上述内容。
 

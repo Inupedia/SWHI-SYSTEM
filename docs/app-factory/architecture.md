@@ -20,7 +20,7 @@ flowchart LR
 
 `@swhi/app-factory` UI 和 `@swhi/app-factory-service` 控制服务沿用根仓 Node 22 与 pnpm。独立 Runner 在 `infra/app-factory/` 内固定 Node 24 版本、容器摘要、独立锁文件和同版本 DSH/SDK。SDK 适配实现位于 `services/app-factory/src/dsh/`，由独立 Runner 构建入口引用。根 workspace 构建与服务入口排除 DSH 适配实现，按独立 Runner 配置检查该部分类型。提供干净环境构建以验证 Node 22/24 两套依赖解析及交付物互不串入。控制服务与 Runner 之间采用内部、版本化的任务输入及事件 DTO。SDK 原始通知在 Runner 内归一，禁止浏览器访问 Runner。DSH SDK 连接使用 stdio，进程输出与 JSON-RPC 传输分流。App Factory BFF 与 Publisher 可以共用代码包、隔离部署角色，交付态各自仅拥有所需凭据。
 
-`@swhi/app-factory-contracts` 只放 Factory 领域类型、Zod schema、状态与报告 DTO。Platform API 继续只引用 `@swhi/system-contracts`，发布与宿主协议所需的最小通用 DTO 放在已使用的 System Contracts，Factory Contracts 单向复用。System、Files、S01 到 Factory 不形成依赖。平台写入与应用宿主变更严格限定在可复用的 Catalog、授权和精确 Origin 流程。
+`@swhi/app-factory-contracts` 只放 Factory 领域类型、Zod schema、状态与报告 DTO。Platform API 继续只引用 `@swhi/system-contracts`，发布与宿主协议所需的最小通用 DTO 放在已使用的 System Contracts，Factory Contracts 单向复用。System、Files、Production Management 到 Factory 不形成依赖。平台写入与应用宿主变更严格限定在可复用的 Catalog、授权和精确 Origin 流程。
 
 ## 2. 数据模型与恢复
 
@@ -66,11 +66,11 @@ Factory PostgreSQL 使用独立库和角色。按所有者筛选用户请求，�
 
 | 现有文件/接口 | 复用及新增职责 |
 | --- | --- |
-| [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-s01-auth.md)、[launch-ticket-routes.ts](../../services/platform-api/src/auth/launch-ticket-routes.ts)、[Files BFF](../../services/file-api/src/auth/routes.ts) | 第一方 `factory.workspace` 的 Manifest 与 grant 含 `session:summary`，现有 Host 用该能力限制 `session.getLaunchTicket`。Factory 专属服务凭据绑定自身 appId 与 Origin，核销后逐请求校验平台会话族，使用独立 host-only HttpOnly Cookie。部署在同一 schemeful site 的独立 HTTPS Origin，兼容现有 SameSite 策略。生成应用与预览无 `session:summary` |
+| [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[launch-ticket-routes.ts](../../services/platform-api/src/auth/launch-ticket-routes.ts)、[Files BFF](../../services/file-api/src/auth/routes.ts) | 第一方 `factory.workspace` 的 Manifest 与 grant 含 `session:summary`，现有 Host 用该能力限制 `session.getLaunchTicket`。Factory 专属服务凭据绑定自身 appId 与 Origin，核销后逐请求校验平台会话族，使用独立 host-only HttpOnly Cookie。部署在同一 schemeful site 的独立 HTTPS Origin，兼容现有 SameSite 策略。生成应用与预览无 `session:summary` |
 | [Catalog 路由](../../services/platform-api/src/catalog/routes.ts)、[AppManifestSchema](../../packages/system-contracts/src/app.ts) | 继续通过 `GET /api/v1/me/apps` 分发授权。管理端 `PUT /api/v1/admin/apps/:appId` 和用户授权管理保持原契约。共用 Manifest 及 Catalog 规则，增加专属 Publisher 调用入口 |
 | [WorkspaceController](../../apps/system/src/services/workspace-controller.ts)、[Core 应用命令](../../packages/system-core/src/applications/commands.ts) | 从服务器刷新目录。可信 Factory 回传的完成事件只触发刷新，宿主自行获取授权目录，不采信客户端的 Manifest。撤销授权后关闭失效实例 |
 | [EmbeddedAppHost](../../apps/system/src/application-host/EmbeddedAppHost.tsx)、[Host RPC](../../apps/system/src/application-host/host-rpc-bridge.ts)、[SDK 指南](../sdk/integration-guide.md) | 复用独立 iframe、精确 Origin、一次握手和窗口生命周期。新增预览、目录刷新动作仅授权 `factory.workspace`，由宿主再校验有效 grant、会话及已认证的 Origin。发布完成通知仅为刷新提示，预览请求仅含预览记录 ID |
-| [主题 ADR](../adr/ADR-015-platform-theme-system.md)、[Files 主题绑定](../../apps/files/src/features/auth/useFilesSession.ts)、[S01 SDK](../../apps/production-management/src/integration/SystemSdkBridge.tsx) | 使用 `createWorkspaceClient`、`bindWorkspaceTheme`、`shadcnAdapter`，部署 Manifest 声明主题 `full`。桌面分发最新 revision，切主题不重载业务界面 |
+| [主题 ADR](../adr/ADR-015-platform-theme-system.md)、[Files 主题绑定](../../apps/files/src/features/auth/useFilesSession.ts)、[Production Management SDK](../../apps/production-management/src/integration/SystemSdkBridge.tsx) | 使用 `createWorkspaceClient`、`bindWorkspaceTheme`、`shadcnAdapter`，部署 Manifest 声明主题 `full`。桌面分发最新 revision，切主题不重载业务界面 |
 
 AF-S3 提交专用的 private preview Host 路径和短时访问机制。预览是同一 System 下的独立应用窗口，复用窗口框架和 SDK 连接，记录由可信后端生成并绑定用户、会话、Origin 与制品摘要。预览记录只存在于预览授权域，不进入用户正式 Catalog、Launchpad 或 Spotlight。禁止通过通用任意 URL 打开预览。服务端验证预览权限且过期可撤销。Design 的可交互原型可预览，状态显示“原型”。Build 未通过 Ship 时显示“待验收”，正式安装禁用。预览与正式站从 DNS/Origin、存储、Cookie、制品权限上隔离。
 

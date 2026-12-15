@@ -4,7 +4,7 @@
 > **参考主源**：产品交互与内核设计主要参考 `filessysdemo/Arke`（Rust/GPUI 高性能文件管理器）；企业存储与安全基线充分吸收本项目 `apps/files`、`services/file-api` 及 `services/file-preview` 的实机加固经验。  
 > **运行形态**：**B/S 网页端（Web First）+ C/S 本地桌面端（Native Ready）** 双态一体，共用同一套 React UI、同一套纯 TypeScript 无头内核与强类型运行时端口。  
 > **视觉基准**：严格遵循根目录 [`DESIGN.md`](../../DESIGN.md)（v2.3 · macOS 26 Liquid Glass）、[`PRODUCT.md`](../../PRODUCT.md) 与 [`docs/design/design-system.md`](../design/design-system.md)，**结构与效率学 Arke，材质与语言守 InupediaOS**。  
-> **关联决策**：[`ADR-022`](../adr/ADR-022-file-system-app-and-independent-vfs.md)、[`ADR-008`](../adr/ADR-008-web-runtime-and-native-boundary.md)、[`ADR-011`](../adr/ADR-011-cross-app-trusted-identity-and-s01-auth.md)、[`ADR-012`](../adr/ADR-012-widget-registry-and-todo-provider-boundary.md)、[`ADR-013`](../adr/ADR-013-resource-and-vfs-architecture.md)、[`ADR-014`](../adr/ADR-014-files-access-and-lifecycle.md)、[`ADR-015`](../adr/ADR-015-platform-theme-system.md)。  
+> **关联决策**：[`ADR-022`](../adr/ADR-022-file-system-app-and-independent-vfs.md)、[`ADR-008`](../adr/ADR-008-web-runtime-and-native-boundary.md)、[`ADR-011`](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[`ADR-012`](../adr/ADR-012-widget-registry-and-todo-provider-boundary.md)、[`ADR-013`](../adr/ADR-013-resource-and-vfs-architecture.md)、[`ADR-014`](../adr/ADR-014-files-access-and-lifecycle.md)、[`ADR-015`](../adr/ADR-015-platform-theme-system.md)。  
 > **分期实施**：[`docs/sprints/FS-plan.md`](../sprints/FS-plan.md)（S1 压缩最小原语集；S3 为 core 抽取后的增量能力；本地写/删 → FS-N2）。
 
 ---
@@ -17,7 +17,7 @@
 
 1. **多任务文件操作效率不足**：单窗格、单路径浏览在图纸比对、跨空间归档、多批成果核对等工程高频场景下需要频繁来回跳转，缺少 Arke 式的竖排标签页、命名工作区（Saved Workspaces）、单标签左右双窗格（Split View + 文件夹差异比对）与跨目录暂存架（Shelf）。
 2. **渲染与状态耦合，难以支撑双端与万级目录**：现有前端目录列表、导航、选择、过滤逻辑直接散落在 React Hooks 中，缺少类似 `arke-core` 的独立无头内核（`DirModel` + `Gen` 代次取消 + `Delta` 增量补丁 + 成本熔断重扫），无法直接复用到 C/S 桌面端并保证十万级目录与离线共享场景下的零阻塞体验。
-3. **跨应用使用文件尚未形成统一协议闭环**：S01 生产项目管理（`apps/production-management`）、未来消息（Message）、知识库（Knowledge）、GIS 与 App Factory 生成应用在「选文件/选目录、另存为/导出、就地快览、版本锁定、定位原件」等场景仍缺少标准化的宿主中介 SDK 契约与 `@swhi/system-ui` 共享引用组件。
+3. **跨应用使用文件尚未形成统一协议闭环**：生产项目管理（`apps/production-management`）、未来消息（Message）、知识库（Knowledge）、GIS 与 App Factory 生成应用在「选文件/选目录、另存为/导出、就地快览、版本锁定、定位原件」等场景仍缺少标准化的宿主中介 SDK 契约与 `@swhi/system-ui` 共享引用组件。
 4. **独立演进且统一 ResourceRef 权威域**：新建独立前端 `apps/file-system`（`filesystem.workspace`）与面向新 App 的后端入口 `services/filesystem-api`；**禁止**从零再建第二套互不相通的文件身份空间。将既有 `services/file-api` 可复用能力抽取为共享 **`@swhi/file-service-core`**，`file-api` / `filesystem-api` 均为薄 Facade，共享节点身份、版本与 ACL，确保既有线上服务可渐进收敛、跨应用 `resourceId` 单一真相源。
 
 ### 1.2 核心设计信条（融合 Arke 哲学与 SWHI 红线）
@@ -48,7 +48,7 @@ flowchart TB
     end
 
     subgraph otherApps [Other Business Apps · Consumers]
-        S01App["apps/production-management (S01)"]
+        Production ManagementApp["apps/production-management (Production Management)"]
         FactoryApp["apps/app-factory & Generated Apps"]
         FutureApps["Future Apps (Message / Knowledge / GIS)"]
     end
@@ -147,7 +147,7 @@ flowchart TB
 | **操作队列与撤销** | `op_queue` 按盘/路径锁（`Light`/`Heavy`/`Sized`）、单任务暂停/继续、批量冲突弹窗、Undo/Redo | 服务端与客户端协同操作队列（传输/复制/移动/归档/解压），断点续传短事务释放 DB 连接；删除进回收站提供 Undo Toast 与批量重名冲突统一决策 | 本机磁盘操作由原生队列按物理卷调度并发与小文件多线程拷贝；企业操作沿用服务端队列 |
 | **预览与 Quick Look** | 空格 Quick Look（图片/RAW/PDF/Office/Markdown/代码/压缩包/音视频）+ 独立解码子进程 | 继承并升级 `apps/files` 的 Range PDF、工程 CAD/BIM、工作表、图片连续浏览、文本/Markdown/代码/压缩包与隔离 Office 转换服务；补充底部键盘提示与页数切换 | 同套 Quick Look 界面；本机大视频/RAW/系统缩略图由隔离 `thumb-host` / `video-host` 子进程解码，崩溃不影响主程序 |
 | **本地文件访问** | 本机物理盘、卷容量、回收站、Open With、BitLocker、USB 设备 | 诚实降级为浏览器 File System Access API（`showDirectoryPicker`）+ `webkitdirectory` 兼容模式，原件不自动上传 | 完整释放 C/S 原生能力：物理卷列表、实时容量、系统回收站、默认关联程序打开与原生拖出 |
-| **外部系统集成** | `integration.md`（统一 JSON 协议，禁止外部静默删改） | 升级为 **SWHI Host-Mediated Resource Intent Router**（`@swhi/system-sdk` 的 `client.resource.*`），供 S01/Message/Knowledge 等应用安全消费 | 同一套 SDK 接口 + 本机签名 IPC 通道，绝不向其他程序注入 DLL 或劫持系统全局对话框 |
+| **外部系统集成** | `integration.md`（统一 JSON 协议，禁止外部静默删改） | 升级为 **SWHI Host-Mediated Resource Intent Router**（`@swhi/system-sdk` 的 `client.resource.*`），供 Production Management/Message/Knowledge 等应用安全消费 | 同一套 SDK 接口 + 本机签名 IPC 通道，绝不向其他程序注入 DLL 或劫持系统全局对话框 |
 
 ---
 
@@ -320,7 +320,7 @@ flowchart TB
 
 ## 6. 跨应用文件使用与生态协作架构（供其他 Apps 消费）
 
-围绕 S01 生产项目管理（`apps/production-management`）、**未来独立项目管理 App**、App Factory 及生成应用、Message、Knowledge、GIS 与打印服务等场景，构建**宿主中介资源协作层**，贯彻 `Resource-Centric` 单一真相源。
+围绕 生产项目管理（`apps/production-management`）、**未来独立项目管理 App**、App Factory 及生成应用、Message、Knowledge、GIS 与打印服务等场景，构建**宿主中介资源协作层**，贯彻 `Resource-Centric` 单一真相源。
 
 ### 6.1 Intent Session 与非单例 Picker
 
@@ -354,8 +354,8 @@ sequenceDiagram
 
 | 场景 | 业务触发方示例 | SDK 方法与所需 Capability | 执行机制与安全约束 |
 |---|---|---|---|
-| **A. 选文件 / 选目录** | S01、未来案管、消息附件、知识库 | `client.resource.pick` · `resource:pick` | 非单例 Picker；本地选中须用户确认上传后才签发 `ResourceRef`；**不回传路径** |
-| **B. 另存为 / 导出** | S01 导出、App Factory 报告 | `client.resource.saveAs` · `resource:save` | 短时效单目录 `UploadGrant`；流式 PUT 返回新 `ResourceRef` |
+| **A. 选文件 / 选目录** | Production Management、未来案管、消息附件、知识库 | `client.resource.pick` · `resource:pick` | 非单例 Picker；本地选中须用户确认上传后才签发 `ResourceRef`；**不回传路径** |
+| **B. 另存为 / 导出** | Production Management 导出、App Factory 报告 | `client.resource.saveAs` · `resource:save` | 短时效单目录 `UploadGrant`；流式 PUT 返回新 `ResourceRef` |
 | **C. Quick Look** | 任意附件卡片 | `client.resource.preview` · `resource:preview` | 就地预览层；`Space`/`Esc` 归还焦点；本地原件不自动进转换服务 |
 | **D. Open / Reveal** | 成果编辑、定位原件 | `client.resource.open` · `resource:open`<br>`client.resource.reveal` · `resource:reveal` | B/S 路由处理器；C/S 可 `Open With`；`reveal` 聚焦 `filesystem.workspace` 并高亮 |
 | **E. 版本锁定** | 审批/归档证据 | BFF `resolve` / `pin` | 业务库只存 `ResourceRef` + `pinMode`；逐用户 ACL |
@@ -472,7 +472,7 @@ sequenceDiagram
 | 12 | `QuickLookDialog` | `patterns/quick-look-dialog.tsx` | 标准化快览模态层（升级自原 `QuickLook`）：顶部文件元信息+打开方式+关闭，中部缩放/分页插槽，底部快捷键提示与 `N / M` 前后切换，严格 `containTabKey` 与焦点归还 | 文件快览、跨应用附件快览 |
 | 13 | `OperationCenterPopover` | `patterns/operation-center-popover.tsx` | 队列化后台任务中心浮层（等待/运行/暂停/完成/失败状态、总进度与速率 `.tabular`、单任务暂停/继续/取消、重试与关联冲突批处理弹窗） | 文件传输/归档/解压、批量导入导出 |
 | 14 | `LayoutEditor` | `patterns/layout-editor.tsx` | 基于 `@swhi/system-ui/dnd` 的工具栏按钮与侧栏区块可视化拖拽 + 键盘（`Shift+Alt+方向键` / `Delete` 隐藏 / `Enter` 恢复 / 一键重置）布局定制器 | 文件系统、专业工作台自定义布局 |
-| 15 | `ResourceRefCard` / `ResourceAttachmentList` / `ResourcePickerTrigger` | `patterns/resource-ref.tsx` | **跨应用文件引用套件**：标准化渲染 `ResourceRef` 图标、名称、大小、版本号、权限与失效/无权徽标，内置预览/打开/定位/解绑按钮及选择器触发器 | **全平台所有业务 App（S01 / Message / Knowledge / App Factory）** |
+| 15 | `ResourceRefCard` / `ResourceAttachmentList` / `ResourcePickerTrigger` | `patterns/resource-ref.tsx` | **跨应用文件引用套件**：标准化渲染 `ResourceRef` 图标、名称、大小、版本号、权限与失效/无权徽标，内置预览/打开/定位/解绑按钮及选择器触发器 | **全平台所有业务 App（Production Management / Message / Knowledge / App Factory）** |
 
 ### 7.4 键盘可达性与无障碍设计（借鉴 Arke `keyboard.md`）
 

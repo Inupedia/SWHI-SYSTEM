@@ -346,7 +346,7 @@ export async function seedFilesData(opts: SeedFilesOptions): Promise<{
       'admin',
       buildSampleEngineeringPdf(
         'Spillway Hydraulics Calculation Brief',
-        'Linked to S01 Project DEMO-2026-001'
+        'Linked to Production Management Project DEMO-2026-001'
       )
     );
     await ensureManagedFile(

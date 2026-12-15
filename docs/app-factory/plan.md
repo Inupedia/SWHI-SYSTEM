@@ -29,7 +29,7 @@ App Factory 是 SWHI 第一方独立 Origin 应用。“原生”指真实 Catal
 | `apps/system/src/{application-host,services}`、`services/platform-api/src/{catalog,auth,config,middleware}` | 按 Sprint 最小扩展 | 身份交接、用户授权预览、可信安装写入、目录刷新及精确 Origin 配置。公共协议变更须向后兼容 |
 | `docs/app-factory/`、`docs/sprints/AF-S*-{plan,validation}.md` | 本阶段规范 | 文档、证据索引与运维交接。任务源码、预览、产物与 DSH 会话持久卷位于仓外 |
 
-禁止将生成任务的工作区、产物、报告和会话目录加入主仓 workspace 或 Git。模板在仓内维护。应用生成与每次发布只构建独立产物。Files、S01 和共享 UI 源码作为只读标准与回归基线。
+禁止将生成任务的工作区、产物、报告和会话目录加入主仓 workspace 或 Git。模板在仓内维护。应用生成与每次发布只构建独立产物。Files、Production Management 和共享 UI 源码作为只读标准与回归基线。
 
 ## 3. 开发顺序与派发
 

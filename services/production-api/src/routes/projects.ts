@@ -121,7 +121,7 @@ function buildFilteredProjectWhere(
   if (q.stage && q.stage.trim()) {
     params.push(q.stage.trim());
     conditions.push(
-      `EXISTS (SELECT 1 FROM s01_stages st WHERE st.id = p.current_stage_id AND st.name = $${params.length})`
+      `EXISTS (SELECT 1 FROM pm_stages st WHERE st.id = p.current_stage_id AND st.name = $${params.length})`
     );
   }
 
@@ -177,15 +177,15 @@ const PROJECT_SELECT_BODY = `
          p.current_stage_id, st.name AS current_stage_name,
          st.start_date AS current_stage_start, st.end_date AS current_stage_end,
          p.description, p.updated_at,
-         (SELECT COUNT(*) FROM s01_tasks t WHERE t.project_id = p.id AND t.state <> '已终止')::text AS active_task_count,
-         (SELECT COUNT(*) FROM s01_tasks t WHERE t.project_id = p.id AND t.state = '已完成')::text AS completed_task_count,
+         (SELECT COUNT(*) FROM pm_tasks t WHERE t.project_id = p.id AND t.state <> '已终止')::text AS active_task_count,
+         (SELECT COUNT(*) FROM pm_tasks t WHERE t.project_id = p.id AND t.state = '已完成')::text AS completed_task_count,
          nm.title AS next_milestone_title,
          nm.target_date AS next_milestone_date
-  FROM s01_projects p
-  LEFT JOIN s01_stages st ON st.id = p.current_stage_id
+  FROM pm_projects p
+  LEFT JOIN pm_stages st ON st.id = p.current_stage_id
   LEFT JOIN LATERAL (
     SELECT m.title, m.target_date
-    FROM s01_milestones m
+    FROM pm_milestones m
     WHERE m.project_id = p.id AND m.done = false
     ORDER BY m.target_date ASC
     LIMIT 1
@@ -227,7 +227,7 @@ export function registerProjectRoutes(
       const orderSql = q.sort === 'name' ? 'p.name ASC' : 'p.updated_at DESC, p.id ASC';
 
       const countRes = await pool.query<{ total: string }>(
-        `SELECT COUNT(*)::text AS total FROM s01_projects p WHERE ${whereSql}`,
+        `SELECT COUNT(*)::text AS total FROM pm_projects p WHERE ${whereSql}`,
         params
       );
       const total = Number(countRes.rows[0]?.total ?? 0);
@@ -343,7 +343,7 @@ export function registerProjectRoutes(
       const projRes = await pool.query<ProjectDetailRow>(
         `SELECT id, code, name, type, region, basin, owner_name, contract_ref,
                 lead_id, lead_name, status, current_stage_id, description, updated_at
-         FROM s01_projects
+         FROM pm_projects
          WHERE id = $1`,
         [projectId]
       );
@@ -355,18 +355,18 @@ export function registerProjectRoutes(
       const [stagesRes, milestonesRes, taskStatsRes] = await Promise.all([
         pool.query<ProjectStageRow>(
           `SELECT id, project_id, name, status, start_date, end_date, approved_hours
-           FROM s01_stages WHERE project_id = $1 ORDER BY sort_order ASC`,
+           FROM pm_stages WHERE project_id = $1 ORDER BY sort_order ASC`,
           [projectId]
         ),
         pool.query<ProjectMilestoneRow>(
           `SELECT id, stage_id, title, target_date, done
-           FROM s01_milestones WHERE project_id = $1 ORDER BY target_date ASC`,
+           FROM pm_milestones WHERE project_id = $1 ORDER BY target_date ASC`,
           [projectId]
         ),
         pool.query<{ active: string; completed: string }>(
           `SELECT COUNT(*) FILTER (WHERE state <> '已终止')::text AS active,
                   COUNT(*) FILTER (WHERE state = '已完成')::text AS completed
-           FROM s01_tasks WHERE project_id = $1`,
+           FROM pm_tasks WHERE project_id = $1`,
           [projectId]
         ),
       ]);
@@ -434,11 +434,11 @@ export function registerProjectRoutes(
       const [countsRes, overdueRes, milestonesRes] = await Promise.all([
         pool.query<{ active_projects: string; open_tasks: string; overdue_tasks: string }>(
           `SELECT
-             (SELECT COUNT(*) FROM s01_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
-             (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+             (SELECT COUNT(*) FROM pm_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
+             (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
               WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
               ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks,
-             (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+             (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
               WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
               ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks`,
           countParams
@@ -456,9 +456,9 @@ export function registerProjectRoutes(
         }>(
           `SELECT t.id, t.project_id, t.stage_id, p.name AS project_name, st.name AS stage_name,
                   t.title, t.state, t.role_label, t.due_date
-           FROM s01_tasks t
-           JOIN s01_projects p ON p.id = t.project_id
-           JOIN s01_stages st ON st.id = t.stage_id
+           FROM pm_tasks t
+           JOIN pm_projects p ON p.id = t.project_id
+           JOIN pm_stages st ON st.id = t.stage_id
            WHERE ${taskProjPredicate} AND t.state NOT IN ('已完成', '已终止')${taskOwnerClause}
            ORDER BY t.due_date ASC NULLS LAST
            LIMIT 20`,
@@ -472,8 +472,8 @@ export function registerProjectRoutes(
           target_date: Date | string;
         }>(
           `SELECT m.id, m.project_id, p.name AS project_name, m.title, m.target_date
-           FROM s01_milestones m
-           JOIN s01_projects p ON p.id = m.project_id
+           FROM pm_milestones m
+           JOIN pm_projects p ON p.id = m.project_id
            WHERE ${msProjPredicate} AND m.done = false
            ORDER BY m.target_date ASC
            LIMIT 10`,
@@ -507,7 +507,7 @@ export function registerProjectRoutes(
     {
       schema: {
         tags: ['Rules'],
-        summary: 'Validate WBS plan tree against authoritative S01 domain rules',
+        summary: 'Validate WBS plan tree against authoritative Production Management domain rules',
         operationId: 'validateWbsPlan',
         security: [{ sessionCookie: [], csrfToken: [] }],
         body: ValidatePlanBodySchema,

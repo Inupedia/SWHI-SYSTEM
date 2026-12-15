@@ -151,7 +151,7 @@ export type PermissionCode = z.infer<typeof PermissionCodeSchema>;
 
 /**
  * Unified permission matcher shared by Host, SDK frontend UI guards, and business BFFs.
- * Supports exact match (`s01:tasks:dispatch`), wildcard (`*`, `*:*:*`), and prefix wildcard (`s01:*`).
+ * Supports exact match (`production:tasks:dispatch`), wildcard (`*`, `*:*:*`), and prefix wildcard (`production:*`).
  */
 export function hasPermission(granted: readonly string[], required: string): boolean {
   const target = required.trim();

@@ -13,10 +13,10 @@ import { loadEnterpriseConfig } from './enterprise-client.js';
 import { loadServiceCredentials } from './service-credentials.js';
 
 const ORIGIN = 'http://127.0.0.1:5173';
-const S01_ORIGIN = 'http://127.0.0.1:3082';
+const PM_ORIGIN = 'http://127.0.0.1:3082';
 const FILES_ORIGIN = 'http://127.0.0.1:3083';
 const CSRF_SECRET = 'platform-upstream-bridge-test-csrf-secret-0123456789';
-const S01_SECRET = 'a'.repeat(48);
+const PM_SECRET = 'a'.repeat(48);
 const FILES_SECRET = 'b'.repeat(48);
 const BUSINESS_SESSION_ID = '22222222-2222-4222-8222-222222222222';
 const SESSION_ID = '33333333-3333-4333-8333-333333333333';
@@ -37,13 +37,13 @@ const ENTERPRISE_CONFIG = loadEnterpriseConfig(
   true
 )!;
 
-const VALID_S01_MANIFEST = {
+const VALID_PM_MANIFEST = {
   schemaVersion: 1,
-  id: 's01.production',
+  id: 'production.management',
   name: '生产项目管理',
   version: '1.0.0',
-  entry: `${S01_ORIGIN}/`,
-  allowedOrigins: [S01_ORIGIN],
+  entry: `${PM_ORIGIN}/`,
+  allowedOrigins: [PM_ORIGIN],
   icon: 'icon:briefcase',
   trustMode: 'trusted_internal',
   capabilities: ['window:title', 'session:summary'],
@@ -56,10 +56,10 @@ function makeConfig(overrides: Partial<PlatformApiConfig> = {}): PlatformApiConf
   const serviceCredentials = loadServiceCredentials(
     JSON.stringify([
       {
-        id: 's01.production',
-        appId: 's01.production',
-        audienceOrigin: S01_ORIGIN,
-        secretHash: sha256Hex(S01_SECRET),
+        id: 'production.management',
+        appId: 'production.management',
+        audienceOrigin: PM_ORIGIN,
+        secretHash: sha256Hex(PM_SECRET),
         allowEnterpriseUpstreamToken: true,
       },
       {
@@ -69,7 +69,7 @@ function makeConfig(overrides: Partial<PlatformApiConfig> = {}): PlatformApiConf
         secretHash: sha256Hex(FILES_SECRET),
       },
     ]),
-    [S01_ORIGIN, FILES_ORIGIN]
+    [PM_ORIGIN, FILES_ORIGIN]
   );
 
   return {
@@ -85,7 +85,7 @@ function makeConfig(overrides: Partial<PlatformApiConfig> = {}): PlatformApiConf
     serviceCredentials,
     remoteProviders: [],
     trustedOrigins: [ORIGIN],
-    allowedAppOrigins: [S01_ORIGIN, FILES_ORIGIN],
+    allowedAppOrigins: [PM_ORIGIN, FILES_ORIGIN],
     businessTimezone: 'Asia/Shanghai',
     loginRateLimitMax: 10,
     loginRateLimitWindowMs: 60_000,
@@ -113,8 +113,8 @@ function makeBridgePool(state: MockBindingState) {
       if (
         !state.active ||
         bindingId !== BUSINESS_SESSION_ID ||
-        appId !== 's01.production' ||
-        audienceOrigin !== S01_ORIGIN
+        appId !== 'production.management' ||
+        audienceOrigin !== PM_ORIGIN
       ) {
         return { rows: [] };
       }
@@ -159,17 +159,17 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
           secretHash: sha256Hex(FILES_SECRET),
         },
         {
-          id: 's01.production',
-          appId: 's01.production',
-          audienceOrigin: S01_ORIGIN,
-          secretHash: sha256Hex(S01_SECRET),
+          id: 'production.management',
+          appId: 'production.management',
+          audienceOrigin: PM_ORIGIN,
+          secretHash: sha256Hex(PM_SECRET),
           allowEnterpriseUpstreamToken: true,
         },
       ]),
-      [S01_ORIGIN, FILES_ORIGIN]
+      [PM_ORIGIN, FILES_ORIGIN]
     );
     expect(creds.get('files.workspace')?.allowEnterpriseUpstreamToken).toBe(false);
-    expect(creds.get('s01.production')?.allowEnterpriseUpstreamToken).toBe(true);
+    expect(creds.get('production.management')?.allowEnterpriseUpstreamToken).toBe(true);
 
     const state: MockBindingState = {
       active: true,
@@ -177,7 +177,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       expiresAt: new Date(Date.now() + 3_600_000),
       authRealm: ENTERPRISE_CONFIG.realm,
       upstreamTokenEnc: encryptUpstreamToken(CSRF_SECRET, 'enterprise-bearer-token-secret'),
-      manifest: VALID_S01_MANIFEST,
+      manifest: VALID_PM_MANIFEST,
       clearedCiphertext: false,
     };
     const instance = buildPlatformApiApp({
@@ -213,7 +213,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       expiresAt: new Date(Date.now() + 3_600_000),
       authRealm: ENTERPRISE_CONFIG.realm,
       upstreamTokenEnc: encryptUpstreamToken(CSRF_SECRET, 'enterprise-bearer-token-secret'),
-      manifest: VALID_S01_MANIFEST,
+      manifest: VALID_PM_MANIFEST,
       clearedCiphertext: false,
     };
     const instance = buildPlatformApiApp({
@@ -226,7 +226,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       const missingSecret = await instance.app.inject({
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
-        headers: { 'x-swhi-service-id': 's01.production' },
+        headers: { 'x-swhi-service-id': 'production.management' },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
       });
       expect(missingSecret.statusCode).toBe(401);
@@ -238,7 +238,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          'x-swhi-service-id': 's01.production',
+          'x-swhi-service-id': 'production.management',
           'x-swhi-service-secret': 'z'.repeat(48),
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
@@ -249,9 +249,9 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          origin: S01_ORIGIN,
-          'x-swhi-service-id': 's01.production',
-          'x-swhi-service-secret': S01_SECRET,
+          origin: PM_ORIGIN,
+          'x-swhi-service-id': 'production.management',
+          'x-swhi-service-secret': PM_SECRET,
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
       });
@@ -270,8 +270,8 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          'x-swhi-service-id': 's01.production',
-          'x-swhi-service-secret': S01_SECRET,
+          'x-swhi-service-id': 'production.management',
+          'x-swhi-service-secret': PM_SECRET,
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
       });
@@ -291,7 +291,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       expiresAt: new Date(Date.now() + 3_600_000),
       authRealm: 'local',
       upstreamTokenEnc: null,
-      manifest: VALID_S01_MANIFEST,
+      manifest: VALID_PM_MANIFEST,
       clearedCiphertext: false,
     };
     const instance = buildPlatformApiApp({
@@ -305,8 +305,8 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          'x-swhi-service-id': 's01.production',
-          'x-swhi-service-secret': S01_SECRET,
+          'x-swhi-service-id': 'production.management',
+          'x-swhi-service-secret': PM_SECRET,
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
       });
@@ -326,7 +326,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       expiresAt: new Date(Date.now() + 3_600_000),
       authRealm: ENTERPRISE_CONFIG.realm,
       upstreamTokenEnc: encryptUpstreamToken(CSRF_SECRET, 'enterprise-bearer-token-secret'),
-      manifest: VALID_S01_MANIFEST,
+      manifest: VALID_PM_MANIFEST,
       clearedCiphertext: false,
     };
     const instance = buildPlatformApiApp({
@@ -340,8 +340,8 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          'x-swhi-service-id': 's01.production',
-          'x-swhi-service-secret': S01_SECRET,
+          'x-swhi-service-id': 'production.management',
+          'x-swhi-service-secret': PM_SECRET,
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
       });
@@ -370,7 +370,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
 
       // Manifest origin mismatch -> 401 SESSION_INACTIVE
       state.active = true;
-      state.manifest = { ...VALID_S01_MANIFEST, entry: 'https://evil.example.internal/' };
+      state.manifest = { ...VALID_PM_MANIFEST, entry: 'https://evil.example.internal/' };
       const wrongOrigin = await callBridge();
       expect(wrongOrigin.statusCode).toBe(401);
       expect(ApiErrorEnvelopeSchema.parse(wrongOrigin.json()).error.code).toBe('SESSION_INACTIVE');
@@ -390,7 +390,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       expiresAt,
       authRealm: ENTERPRISE_CONFIG.realm,
       upstreamTokenEnc: encrypted,
-      manifest: VALID_S01_MANIFEST,
+      manifest: VALID_PM_MANIFEST,
       clearedCiphertext: false,
     };
     const pool = makeBridgePool(state);
@@ -405,8 +405,8 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          'x-swhi-service-id': 's01.production',
-          'x-swhi-service-secret': S01_SECRET,
+          'x-swhi-service-id': 'production.management',
+          'x-swhi-service-secret': PM_SECRET,
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
       });
@@ -482,7 +482,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       expiresAt: new Date(Date.now() + 3_600_000),
       authRealm: ENTERPRISE_CONFIG.realm,
       upstreamTokenEnc: encrypted,
-      manifest: VALID_S01_MANIFEST,
+      manifest: VALID_PM_MANIFEST,
       clearedCiphertext: false,
     };
 
@@ -506,8 +506,8 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
         method: 'POST',
         url: '/api/v1/internal/business-sessions/upstream-token',
         headers: {
-          'x-swhi-service-id': 's01.production',
-          'x-swhi-service-secret': S01_SECRET,
+          'x-swhi-service-id': 'production.management',
+          'x-swhi-service-secret': PM_SECRET,
           authorization: 'Bearer SHOULD_NEVER_APPEAR_IN_LOGS',
         },
         payload: { businessSessionId: BUSINESS_SESSION_ID },
@@ -527,7 +527,7 @@ describe('ADR-023: platform-api internal enterprise upstream-token bridge', () =
       const combinedLogs = logs.join('\n');
       expect(combinedLogs).not.toContain(rawUpstreamToken);
       expect(combinedLogs).not.toContain(encrypted);
-      expect(combinedLogs).not.toContain(S01_SECRET);
+      expect(combinedLogs).not.toContain(PM_SECRET);
       expect(combinedLogs).not.toContain('SHOULD_NEVER_APPEAR_IN_LOGS');
       expect(combinedLogs).not.toContain('REDACT_ME_NOW');
     } finally {

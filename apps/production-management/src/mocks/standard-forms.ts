@@ -1711,7 +1711,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-02",
@@ -1720,7 +1720,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-03",
@@ -1729,7 +1729,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-04",
@@ -1738,7 +1738,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-05",
@@ -1747,7 +1747,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-06",
@@ -1756,7 +1756,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-07",
@@ -1765,7 +1765,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-08",
@@ -1774,7 +1774,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用该表并正式提交时必填；非适用区域保留标签及不适用原因",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-09",
@@ -1783,7 +1783,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用签署的正式记录必填；缺失只允许未签署草稿",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       },
       {
         "id": "FM026-10",
@@ -1792,7 +1792,7 @@ export const standardFormDefinitions: StandardFormDefinition[] = [
         "required": "适用签署的正式记录必填；缺失只允许未签署草稿",
         "source": "S14归口结果；P17规范表补充字段",
         "writingMethod": "有对应业务字段自动读取并固定来源；其他由责任岗补录；复合区域分别存各子项；签署用真实证据",
-        "exportRule": "S01提供查看引用及原表补录导出，不另建供方信用主账"
+        "exportRule": "生产项目管理系统提供查看引用及原表补录导出，不另建供方信用主账"
       }
     ],
     "tables": [

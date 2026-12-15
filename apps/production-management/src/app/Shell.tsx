@@ -504,7 +504,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     : {
         label: '演示数据',
         tone: 'warning',
-        testId: 's01-auth-badge',
+        testId: 'production-management-auth-badge',
         dataAuthMode: 'demo',
         className: 'hidden sm:inline-flex',
       }

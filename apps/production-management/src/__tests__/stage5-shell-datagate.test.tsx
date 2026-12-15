@@ -295,7 +295,7 @@ describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavI
       </Routes>,
     )
     expect(demoHtml).toContain('data-slot="auth-status-badge"')
-    expect(demoHtml).toContain('data-testid="s01-auth-badge"')
+    expect(demoHtml).toContain('data-testid="production-management-auth-badge"')
     expect(demoHtml).toContain('data-auth-mode="demo"')
     expect(demoHtml).toContain('演示数据')
 

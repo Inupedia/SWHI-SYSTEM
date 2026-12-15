@@ -70,7 +70,7 @@ const SECTION_TITLES: Record<string, string> = Object.fromEntries(
 )
 
 /**
- * Non-intrusive SWHI System SDK bridge for the full S01 Production Management app.
+ * Non-intrusive SWHI System SDK bridge for the full Production Management app.
  * Preserves 100% of original P01-P21 UI and functionality while syncing:
  *  - Dynamic SWHI System window title
  *  - Deep link navigation (`navigation.onOpenRoute`)
@@ -200,7 +200,7 @@ export function SystemSdkBridge() {
           })
         }
 
-        // ADR-011 + Fix 3: Establish real HttpOnly S01 business session via Launch Assertion Ticket
+        // ADR-011 + Fix 3: Establish real HttpOnly Production Management business session via Launch Assertion Ticket
         // Always force-verify platform status AND verify exact user.id + user.login consistency
         // so fast user switching NEVER reuses the previous user's business cookie.
         if (boot.capabilities.includes('session:summary')) {
@@ -347,7 +347,7 @@ export function SystemSdkBridge() {
         }
 
     const ctx = {
-      type: project ? 's01.project' : 's01.page',
+      type: project ? 'production.project' : 'production.page',
       id: project ? project.id : location.pathname,
       label: project ? project.name : nextTitle,
       attributes,

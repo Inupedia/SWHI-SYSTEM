@@ -100,7 +100,7 @@ export {
 } from './patterns/patterns';
 export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
-/* Canonical S01 shadcn / Animate UI / Radix primitives */
+/* Canonical Production Management shadcn / Animate UI / Radix primitives */
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './ui/accordion';
 export { Alert, AlertTitle, AlertDescription } from './ui/alert';
 export {

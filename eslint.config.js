@@ -16,7 +16,7 @@ export default tseslint.config(
       'infra/app-factory/ms-playwright/**',
       // Auto-generated OpenAPI TypeScript definitions
       'packages/api-client/src/generated/**',
-      // Independent-origin S01 app maintains its own oxlint + TypeScript 7 toolchain
+      // Independent-origin Production Management app maintains its own oxlint + TypeScript 7 toolchain
       'apps/production-management/**',
       // Repo-external App Factory runtime state, tool caches and generated apps
       '.factory-dev/**',

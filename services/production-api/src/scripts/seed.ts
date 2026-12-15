@@ -64,7 +64,7 @@ export async function seedProductionData(databaseUrl: string): Promise<number> {
       const updatedAt = `2026-11-${String(10 - Math.floor(i / 6)).padStart(2, '0')}T09:${String(59 - i).padStart(2, '0')}:00+08:00`;
 
       await client.query(
-        `INSERT INTO s01_projects (
+        `INSERT INTO pm_projects (
            id, code, name, type, region, basin, owner_name, contract_ref,
            lead_id, lead_name, status, current_stage_id, accessible, description, updated_at
          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
@@ -111,7 +111,7 @@ export async function seedProductionData(databaseUrl: string): Promise<number> {
 
       for (const st of stages) {
         await client.query(
-          `INSERT INTO s01_stages (id, project_id, name, status, start_date, end_date, approved_hours, sort_order)
+          `INSERT INTO pm_stages (id, project_id, name, status, start_date, end_date, approved_hours, sort_order)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
            ON CONFLICT (id) DO NOTHING`,
           [st.sid, id, st.name, st.status, st.start, st.end, st.hours, st.order]
@@ -135,15 +135,15 @@ export async function seedProductionData(databaseUrl: string): Promise<number> {
           i < 2 ? (t % 2 === 0 ? 'alice' : 'admin') : i < 4 ? 'bob' : 'admin';
 
         await client.query(
-          `INSERT INTO s01_tasks (id, project_id, stage_id, title, discipline, state, role_label, assignee_name, assignee_login, due_date)
+          `INSERT INTO pm_tasks (id, project_id, stage_id, title, discipline, state, role_label, assignee_name, assignee_login, due_date)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-           ON CONFLICT (id) DO UPDATE SET assignee_login = COALESCE(s01_tasks.assignee_login, EXCLUDED.assignee_login)`,
+           ON CONFLICT (id) DO UPDATE SET assignee_login = COALESCE(pm_tasks.assignee_login, EXCLUDED.assignee_login)`,
           [taskId, id, currentStageId, title, discipline, state, roleLabel, leadName, assigneeLogin, dueDate]
         );
       }
 
       await client.query(
-        `INSERT INTO s01_milestones (id, project_id, stage_id, title, target_date, done)
+        `INSERT INTO pm_milestones (id, project_id, stage_id, title, target_date, done)
          VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (id) DO NOTHING`,
         [`${id}-ms-delivery`, id, currentStageId, '成果交付', '2026-12-20', closed]
@@ -162,7 +162,7 @@ export async function seedProductionData(databaseUrl: string): Promise<number> {
     ];
     for (const [projectId, userLogin, roleCode] of memberships) {
       await client.query(
-        `INSERT INTO s01_project_memberships (project_id, user_login, role_code, active)
+        `INSERT INTO pm_project_memberships (project_id, user_login, role_code, active)
          VALUES ($1, $2, $3, true)
          ON CONFLICT (project_id, user_login, role_code) DO NOTHING`,
         [projectId, userLogin, roleCode]
@@ -188,10 +188,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   seedProductionData(url)
     .then((count) => {
-      console.log(`Seeded S01 production dataset (${count} projects idempotently verified).`);
+      console.log(`Seeded Production Management dataset (${count} projects idempotently verified).`);
     })
     .catch((err) => {
-      console.error('S01 seed failed:', err);
+      console.error('Production Management seed failed:', err);
       process.exit(1);
     });
 }

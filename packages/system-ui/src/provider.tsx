@@ -72,18 +72,18 @@ export interface SystemUIProviderProps {
   children: React.ReactNode;
   /** Render the shared Sonner toaster (default: true). */
   toaster?: boolean;
-  /** Vertical top offset for the toaster (default: 68px, matches S01 header). */
+  /** Vertical top offset for the toaster (default: 68px, matches Production Management header). */
   toasterTopOffset?: number;
   /** Tooltip hover delay in ms (default: 240). */
   tooltipDelayDuration?: number;
-  /** AnimateUI animation tempo multiplier (default: 0.8, matches S01 DESIGN.md). */
+  /** AnimateUI animation tempo multiplier (default: 0.8, matches Production Management DESIGN.md). */
   tempo?: number;
   /** Optional explicit reduced-motion override; omits to inherit OS + InupediaOS DOM flags. */
   reducedMotion?: boolean;
 }
 
 /**
- * Shared root provider for all InupediaOS apps (S01, Files, System, and future apps).
+ * Shared root provider for all InupediaOS apps (Production Management, Files, System, and future apps).
  * Provides dual-source reduced-motion synchronization into MotionConfig and AnimateUIProvider,
  * LazyMotion, TooltipProvider, ConfirmProvider, pointer-vs-keyboard focus ring tracking,
  * and Sonner Toaster in one consistent wrapper.

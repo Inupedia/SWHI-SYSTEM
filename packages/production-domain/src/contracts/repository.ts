@@ -5,7 +5,7 @@ import type { ProjectRecord } from '../entities/project.js';
 import type { ManualWorkloadVerdict, PersonWorkloadRecord } from '../entities/workload.js';
 
 /**
- * Data access boundary decoupling S01 React UI from Mock vs HTTP API implementations.
+ * Data access boundary decoupling Production Management React UI from Mock vs HTTP API implementations.
  * Round 1 ships `MockProductionRepository`; Phase 2 S9 swaps in `HttpProductionRepository`
  * backed by `services/production-api` without rewriting feature components.
  */

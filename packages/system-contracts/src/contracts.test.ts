@@ -302,21 +302,21 @@ describe('@swhi/system-contracts', () => {
       RedeemLaunchTicketRequestSchema.safeParse({
         ticket: 'a'.repeat(48),
         appId: 'example.sdk-test',
-        audienceOrigin: 'https://s01.apps.example.internal',
+        audienceOrigin: 'https://production.apps.example.internal',
       }).success
     ).toBe(true);
 
     expect(
       TodoItemSchema.safeParse({
         id: 'todo-1',
-        providerId: 's01.production',
-        appId: 's01.production',
+        providerId: 'production.management',
+        appId: 'production.management',
         externalId: 'TASK-1024',
         title: '校审图纸批次 #12',
         status: 'pending',
         priority: 'high',
-        sourceLabel: 'S01 生产管理',
-        deepLink: { appId: 's01.production', route: '/projects/p1/tasks/1024' },
+        sourceLabel: '生产项目管理',
+        deepLink: { appId: 'production.management', route: '/projects/p1/tasks/1024' },
         updatedAt: new Date().toISOString(),
       }).success
     ).toBe(true);
@@ -325,13 +325,13 @@ describe('@swhi/system-contracts', () => {
     expect(
       TodoItemSchema.safeParse({
         id: 'todo-bad',
-        providerId: 's01.production',
-        appId: 's01.production',
+        providerId: 'production.management',
+        appId: 'production.management',
         externalId: 'TASK-999',
         title: '非法跳转',
         status: 'pending',
-        sourceLabel: 'S01',
-        deepLink: { appId: 's01.production', route: '//evil.example.com/phish' },
+        sourceLabel: '生产项目管理',
+        deepLink: { appId: 'production.management', route: '//evil.example.com/phish' },
         updatedAt: new Date().toISOString(),
       }).success
     ).toBe(false);

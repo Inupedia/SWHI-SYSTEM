@@ -1,5 +1,5 @@
 /**
- * V1.2 business dictionaries for Production Management (S01).
+ * V1.2 business dictionaries for Production Management.
  * Codes are business dictionary recommendations, not statutory standard codes.
  */
 

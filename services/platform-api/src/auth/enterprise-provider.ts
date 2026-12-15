@@ -94,7 +94,7 @@ export class EnterpriseAuthProvider implements AuthProvider {
     const identity = await authenticateEnterprise(this.config, login, password);
     if (!identity) return { authenticated: false, reason: 'invalid_credentials' };
 
-    // S01 and Files still use users.login for membership. Never inherit a
+    // Production Management and Files still use users.login for membership. Never inherit a
     // same-named local user's roles, memberships, files or existing app grants.
     const alias = 'enterprise.' + sha256Hex(this.config.realm + ':' + identity.subject).slice(0, 32);
     const client = await this.pool.connect();

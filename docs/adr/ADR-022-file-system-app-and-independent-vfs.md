@@ -3,7 +3,7 @@
 - **状态**：Proposed（待评审冻结后进入 FS-S0 实施）
 - **日期**：2026-12-14
 - **关联规范**：`AGENTS.md`、`DESIGN.md`（v2.3）、`PRODUCT.md`
-- **关联 ADR**：[`ADR-008`](ADR-008-web-runtime-and-native-boundary.md)、[`ADR-011`](ADR-011-cross-app-trusted-identity-and-s01-auth.md)、[`ADR-012`](ADR-012-widget-registry-and-todo-provider-boundary.md)、[`ADR-013`](ADR-013-resource-and-vfs-architecture.md)、[`ADR-014`](ADR-014-files-access-and-lifecycle.md)、[`ADR-015`](ADR-015-platform-theme-system.md)
+- **关联 ADR**：[`ADR-008`](ADR-008-web-runtime-and-native-boundary.md)、[`ADR-011`](ADR-011-cross-app-trusted-identity-and-production-auth.md)、[`ADR-012`](ADR-012-widget-registry-and-todo-provider-boundary.md)、[`ADR-013`](ADR-013-resource-and-vfs-architecture.md)、[`ADR-014`](ADR-014-files-access-and-lifecycle.md)、[`ADR-015`](ADR-015-platform-theme-system.md)
 - **详细方案**：[`docs/architecture/file-system-architecture.md`](../architecture/file-system-architecture.md)、[`docs/sprints/FS-plan.md`](../sprints/FS-plan.md)
 
 ---
@@ -15,7 +15,7 @@
 1. **产品体验与底层性能跃迁**：以 `filessysdemo/Arke` 为产品与内核主参考（AGPL-3.0，仅作洁净室行为参考），引入无头目录引擎、多标签与命名工作区、双窗格比对、暂存架（Shelf）、语法化检索、队列化操作中心等，同时严格保持 InupediaOS macOS 26 Liquid Glass 视觉风格。
 2. **B/S 网页端与 C/S 本地桌面端双态支持**：浏览器内网即开即用，并为高强度本地磁盘工作流预留 Native Companion / 桌面壳路线；两端 UI、快捷键与内核行为高度一致，能力诚实协商。
 3. **本地文件 ↔ 企业系统关系闭环**：合理处理访问、引用、上传、分层删除、指纹迁址与授权撤销；默认引用优先、上传显式；企业权威为 `resourceId` + ACL，本地路径 / FSA handle 永不成为跨应用身份。
-4. **跨应用文件协作与项目管理预留**：S01、未来案管/Message/Knowledge/GIS 等通过宿主中介 Intent 消费 `ResourceRef`；案序式项目管理作为独立消费方 App，不在文件系统内嵌完整案管。
+4. **跨应用文件协作与项目管理预留**：Production Management、未来案管/Message/Knowledge/GIS 等通过宿主中介 Intent 消费 `ResourceRef`；案序式项目管理作为独立消费方 App，不在文件系统内嵌完整案管。
 5. **并行零风险建设**：在不破坏现有 `apps/files` / `services/file-api` 生产运行的前提下落地新应用；同时避免「第二套空库完全重写」导致 ResourceRef 权威域分裂。
 
 本地引用型工作台的产品与元数据模式可参考案序桌面（`Windows-Reverse-Engineering-Agent/desktop`：`storage_locations` + `file_refs`、指纹找回、分层删除、显式入库），**不得**照搬其进程内任意路径 FS、整文件 IPC 或 SQLite 多用户权威模型。

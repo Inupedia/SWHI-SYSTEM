@@ -69,12 +69,12 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       port: 3002,
       databaseUrl: PG_TEST_URL,
       platformApiInternalUrl: 'http://127.0.0.1:3001',
-      serviceId: 's01.production',
+      serviceId: 'production.management',
       serviceSecret: 's'.repeat(40),
-      appId: 's01.production',
+      appId: 'production.management',
       audienceOrigin: 'http://127.0.0.1:3082',
       providerToken: 'p'.repeat(40),
-      sessionCookieName: 'swhi_s01_session',
+      sessionCookieName: 'swhi_production_session',
       trustedOrigins: ['http://127.0.0.1:3082'],
       statusRevalidateMs: 60_000,
     };
@@ -95,7 +95,7 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
     tickets.set(ticket, {
       verified: true,
       user,
-      appId: 's01.production',
+      appId: 'production.management',
       audienceOrigin: 'http://127.0.0.1:3082',
       grantedCapabilities: ['window:title', 'session:summary'],
       businessSessionId,
@@ -233,7 +233,7 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       method: 'POST',
       url: '/api/v1/internal/providers/widget-summary',
       headers: { authorization: `Bearer ${config.providerToken}` },
-      payload: { appId: 's01.production', userId: aliceUser.id, widgetId: 's01.production.summary' },
+      payload: { appId: 'production.management', userId: aliceUser.id, widgetId: 'production.management.summary' },
     });
     expect(aliceWidget.statusCode).toBe(200);
     expect(aliceWidget.json().value).toBe('2');
@@ -242,7 +242,7 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       method: 'POST',
       url: '/api/v1/internal/providers/widget-summary',
       headers: { authorization: `Bearer ${config.providerToken}` },
-      payload: { appId: 's01.production', userId: adminUser.id, widgetId: 's01.production.summary' },
+      payload: { appId: 'production.management', userId: adminUser.id, widgetId: 'production.management.summary' },
     });
     expect(adminWidget.statusCode).toBe(200);
     expect(Number(adminWidget.json().value)).toBeGreaterThan(10);
@@ -251,7 +251,7 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       method: 'POST',
       url: '/api/v1/internal/providers/widget-summary',
       headers: { authorization: `Bearer ${config.providerToken}` },
-      payload: { appId: 's01.production', userId: '99999999-9999-4999-8999-999999999999', widgetId: 's01.production.summary' },
+      payload: { appId: 'production.management', userId: '99999999-9999-4999-8999-999999999999', widgetId: 'production.management.summary' },
     });
     expect(unknownWidget.statusCode).toBe(200);
     expect(unknownWidget.json().value).toBe('0');
@@ -260,7 +260,7 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       method: 'POST',
       url: '/api/v1/internal/providers/todos',
       headers: { authorization: `Bearer ${config.providerToken}` },
-      payload: { appId: 's01.production', providerId: 's01.production.todos', userId: aliceUser.id, status: 'open' },
+      payload: { appId: 'production.management', providerId: 'production.management.todos', userId: aliceUser.id, status: 'open' },
     });
     expect(aliceTodos.statusCode).toBe(200);
     const aliceTodoItems = aliceTodos.json() as Array<{ deepLink: { route: string } }>;
@@ -273,7 +273,7 @@ describePg('@swhi/production-api real PostgreSQL integration (zero fake pool)', 
       method: 'POST',
       url: '/api/v1/internal/providers/todos',
       headers: { authorization: `Bearer ${config.providerToken}` },
-      payload: { appId: 's01.production', providerId: 's01.production.todos', userId: bobUser.id, status: 'open' },
+      payload: { appId: 'production.management', providerId: 'production.management.todos', userId: bobUser.id, status: 'open' },
     });
     expect(bobTodos.statusCode).toBe(200);
     const bobTodoItems = bobTodos.json() as Array<{ deepLink: { route: string } }>;

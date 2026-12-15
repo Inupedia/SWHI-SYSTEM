@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the current S01 business session and clear the session cookie */
+        /** Revoke the current Production Management business session and clear the session cookie */
         post: operations["logoutAuthSession"];
         delete?: never;
         options?: never;
@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current S01 business session status and CSRF token */
+        /** Get current Production Management business session status and CSRF token */
         get: operations["getAuthMe"];
         put?: never;
         post?: never;
@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Redeem a one-time SWHI Launch Assertion Ticket for an S01 business session cookie */
+        /** Redeem a one-time SWHI Launch Assertion Ticket for a Production Management business session cookie */
         post: operations["redeemLaunchTicket"];
         delete?: never;
         options?: never;
@@ -115,7 +115,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate WBS plan tree against authoritative S01 domain rules */
+        /** Validate WBS plan tree against authoritative Production Management domain rules */
         post: operations["validateWbsPlan"];
         delete?: never;
         options?: never;

@@ -89,7 +89,7 @@ export interface AppShellProps {
   renderFooter?: (collapsed: boolean) => React.ReactNode;
   /** Breadcrumb rendered in the frosted top header beside the sidebar collapse toggle. */
   breadcrumb: React.ReactNode;
-  /** Unified top-right authentication status pill (matches S01 "• SWHI 统一认证"). */
+  /** Unified top-right authentication status pill (matches Production Management "• SWHI 统一认证"). */
   authBadge?: AppShellAuthBadge | null;
   /** Additional right-aligned controls in the frosted top header. */
   headerRight?: React.ReactNode;
@@ -101,7 +101,7 @@ export interface AppShellProps {
    * Set `'floating'` only when a page explicitly wants the translucent Scroll Edge Effect overlay header.
    */
   headerMode?: 'docked' | 'floating';
-  /** Wrap main stage in S01 ScrollArea with scroll-fade & hairline progress bar (default: true). */
+  /** Wrap main stage in Production Management ScrollArea with scroll-fade & hairline progress bar (default: true). */
   scrollStage?: boolean;
   /** Extra classes on the main stage container. */
   stageClassName?: string;
@@ -480,7 +480,7 @@ export interface AppShellNavItemProps {
 }
 
 /**
- * Canonical macOS 26 sidebar navigation row with S01 spring layoutId active pill,
+ * Canonical macOS 26 sidebar navigation row with Production Management spring layoutId active pill,
  * uniform 40px (min-h-10) height, 14px text-control typography, optional `asChild`
  * link composition, expanded/collapsed count pill, and collapsed Radix Tooltip.
  */

@@ -77,7 +77,7 @@ export function verifyProductionCsrf(
 ): boolean {
   const provided = request.headers['x-csrf-token'];
   if (typeof provided === 'string' && timingSafeEqualString(provided, expected)) return true;
-  sendError(reply, 403, 'INVALID_CSRF', 'S01 business session CSRF token required', request.id);
+  sendError(reply, 403, 'INVALID_CSRF', 'Production Management business session CSRF token required', request.id);
   return false;
 }
 
@@ -101,7 +101,7 @@ export async function requireBusinessSession(
 
   const rawToken = request.cookies[config.sessionCookieName];
   if (!rawToken || rawToken.length < 32) {
-    sendError(reply, 401, 'UNAUTHORIZED', 'S01 business session required', request.id);
+    sendError(reply, 401, 'UNAUTHORIZED', 'Production Management business session required', request.id);
     return null;
   }
 
@@ -119,14 +119,14 @@ export async function requireBusinessSession(
   }>(
     `SELECT id, platform_business_session_id, user_id, user_login, user_display_name,
             user_roles, granted_capabilities, expires_at, last_verified_at
-     FROM s01_business_sessions
+     FROM pm_business_sessions
      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
     [tokenHash]
   );
 
   const row = res.rows[0];
   if (!row) {
-    sendError(reply, 401, 'UNAUTHORIZED', 'Invalid or expired S01 business session', request.id);
+    sendError(reply, 401, 'UNAUTHORIZED', 'Invalid or expired Production Management business session', request.id);
     return null;
   }
 
@@ -148,13 +148,13 @@ export async function requireBusinessSession(
     }
     if (status.status !== 'active') {
       options?.onSessionInvalidated?.(row.platform_business_session_id);
-      await pool.query(`UPDATE s01_business_sessions SET revoked_at = now() WHERE id = $1`, [
+      await pool.query(`UPDATE pm_business_sessions SET revoked_at = now() WHERE id = $1`, [
         row.id,
       ]);
       sendError(reply, 401, 'SESSION_REVOKED', 'Platform session is no longer active', request.id);
       return null;
     }
-    await pool.query(`UPDATE s01_business_sessions SET last_verified_at = now() WHERE id = $1`, [
+    await pool.query(`UPDATE pm_business_sessions SET last_verified_at = now() WHERE id = $1`, [
       row.id,
     ]);
   }

@@ -53,7 +53,7 @@ async function resolveProviderActor(
     if (userId) {
       await pool
         .query(
-          `INSERT INTO s01_platform_users (platform_user_id, user_login, user_roles, updated_at)
+          `INSERT INTO pm_platform_users (platform_user_id, user_login, user_roles, updated_at)
            VALUES ($1, $2, $3::jsonb, now())
            ON CONFLICT (platform_user_id)
            DO UPDATE SET user_login = EXCLUDED.user_login,
@@ -68,7 +68,7 @@ async function resolveProviderActor(
 
   if (userId) {
     const res = await pool.query<{ user_login: string; user_roles: string[] }>(
-      `SELECT user_login, user_roles FROM s01_platform_users WHERE platform_user_id = $1`,
+      `SELECT user_login, user_roles FROM pm_platform_users WHERE platform_user_id = $1`,
       [userId]
     );
     const row = res.rows[0];
@@ -85,7 +85,7 @@ async function resolveProviderActor(
 
 /**
  * ADR-012 Remote Provider Gateway endpoints called by @swhi/platform-api.
- * Delivers user-scoped live S01 PostgreSQL metrics & actionable todos even when S01 iframe is closed or unloaded.
+ * Delivers user-scoped live Production Management PostgreSQL metrics & actionable todos even when Production Management iframe is closed or unloaded.
  * Fail-closed: unknown/unscoped user identity receives 0 / [] rather than global enterprise totals.
  */
 export function registerProviderRoutes(
@@ -119,7 +119,7 @@ export function registerProviderRoutes(
       if (!actor) {
         return reply.code(200).send({
           kind: 'metric',
-          headline: 'S01 在建生产项目',
+          headline: '在建生产项目',
           value: '0',
           unit: '项',
           delta: '暂无已授权项目',
@@ -138,11 +138,11 @@ export function registerProviderRoutes(
         open_tasks: string;
       }>(
         `SELECT
-           (SELECT COUNT(*) FROM s01_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
-           (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+           (SELECT COUNT(*) FROM pm_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
+           (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
             WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
             ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks,
-           (SELECT COUNT(*) FROM s01_tasks t JOIN s01_projects p ON p.id = t.project_id
+           (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
             WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
             ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks`,
         params
@@ -154,7 +154,7 @@ export function registerProviderRoutes(
 
       return reply.code(200).send({
         kind: 'metric',
-        headline: 'S01 在建生产项目',
+        headline: '在建生产项目',
         value: String(activeProjects),
         unit: '项',
         delta:
@@ -191,7 +191,7 @@ export function registerProviderRoutes(
       const providerId =
         typeof body.providerId === 'string' && /^[a-z][a-z0-9._-]{1,63}$/.test(body.providerId)
           ? body.providerId
-          : 's01.production.todos';
+          : 'production.management.todos';
       const includeClosed = body.status === 'all';
 
       const actor = await resolveProviderActor(pool, body);
@@ -225,9 +225,9 @@ export function registerProviderRoutes(
       }>(
         `SELECT t.id, t.project_id, t.stage_id, p.name AS project_name, st.name AS stage_name,
                 t.title, t.state, t.role_label, t.due_date, t.updated_at
-         FROM s01_tasks t
-         JOIN s01_projects p ON p.id = t.project_id
-         JOIN s01_stages st ON st.id = t.stage_id
+         FROM pm_tasks t
+         JOIN pm_projects p ON p.id = t.project_id
+         JOIN pm_stages st ON st.id = t.stage_id
          WHERE ${conditions.join(' AND ')}
          ORDER BY t.due_date ASC NULLS LAST
          LIMIT 20`,

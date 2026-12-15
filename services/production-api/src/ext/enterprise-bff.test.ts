@@ -34,7 +34,7 @@ function makeFakePool() {
   const sessions = new Map<string, Record<string, unknown>>();
   const query = vi.fn(async (sql: string, params?: unknown[]) => {
     if (sql.trim() === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
-    if (sql.includes('INSERT INTO s01_business_sessions')) {
+    if (sql.includes('INSERT INTO pm_business_sessions')) {
       const tokenHash = String(params?.[1] ?? '');
       sessions.set(tokenHash, {
         id: params?.[0],
@@ -50,13 +50,13 @@ function makeFakePool() {
       });
       return { rows: [] };
     }
-    if (sql.includes('FROM s01_business_sessions')) {
+    if (sql.includes('FROM pm_business_sessions')) {
       const tokenHash = String(params?.[0] ?? '');
       const row = sessions.get(tokenHash);
       if (!row || row.revoked) return { rows: [] };
       return { rows: [row] };
     }
-    if (sql.includes('UPDATE s01_business_sessions SET revoked_at')) {
+    if (sql.includes('UPDATE pm_business_sessions SET revoked_at')) {
       const key = String(params?.[0] ?? '');
       for (const [hash, row] of sessions.entries()) {
         if (hash === key || row.id === key) {
@@ -66,13 +66,13 @@ function makeFakePool() {
       }
       return { rows: [] };
     }
-    if (sql.includes('UPDATE s01_business_sessions')) return { rows: [] };
-    if (sql.includes('INSERT INTO s01_platform_users')) return { rows: [] };
-    if (sql.includes('INSERT INTO s01_audit_events')) return { rows: [] };
-    if (sql.includes('COUNT(*)::text AS total FROM s01_projects')) {
+    if (sql.includes('UPDATE pm_business_sessions')) return { rows: [] };
+    if (sql.includes('INSERT INTO pm_platform_users')) return { rows: [] };
+    if (sql.includes('INSERT INTO pm_audit_events')) return { rows: [] };
+    if (sql.includes('COUNT(*)::text AS total FROM pm_projects')) {
       return { rows: [{ total: '0' }] };
     }
-    if (sql.includes('FROM s01_projects p')) return { rows: [] };
+    if (sql.includes('FROM pm_projects p')) return { rows: [] };
     return { rows: [] };
   });
   return { query } as unknown as Pool;
@@ -330,12 +330,12 @@ describe('ADR-023: production-api BFF proxy integration with real loopback mock 
       port: 3002,
       databaseUrl: 'postgresql://test:test@127.0.0.1:5432/swhi_production_test',
       platformApiInternalUrl: 'http://127.0.0.1:3001',
-      serviceId: 's01.production',
+      serviceId: 'production.management',
       serviceSecret: SERVICE_SECRET,
-      appId: 's01.production',
+      appId: 'production.management',
       audienceOrigin: AUDIENCE_ORIGIN,
       providerToken: PROVIDER_TOKEN,
-      sessionCookieName: 'swhi_s01_session',
+      sessionCookieName: 'swhi_production_session',
       trustedOrigins: [AUDIENCE_ORIGIN],
       statusRevalidateMs: 15_000,
       enterprise:
@@ -381,7 +381,7 @@ describe('ADR-023: production-api BFF proxy integration with real loopback mock 
                 displayName: '测试工程师',
                 roles: ['employee'],
               },
-              appId: 's01.production',
+              appId: 'production.management',
               audienceOrigin: AUDIENCE_ORIGIN,
               grantedCapabilities: ['window:title', 'session:summary'],
               businessSessionId: BUSINESS_SESSION_ID,
@@ -1006,7 +1006,7 @@ describe('ADR-023: production-api BFF proxy integration with real loopback mock 
         'UPSTREAM_NOT_CONFIGURED'
       );
 
-      // Native S01 routes continue to work cleanly
+      // Native Production Management routes continue to work cleanly
       const nativeProjects = await app.inject({
         method: 'GET',
         url: '/api/v1/projects',
@@ -1096,7 +1096,7 @@ describe('ADR-023: production-api BFF proxy integration with real loopback mock 
         expect(okRes.accessToken).toBe('real-bridge-token-123');
         expect(okRes.enterpriseRealm).toBe(ENTERPRISE_REALM);
       }
-      expect(seenHeaders[0]?.['x-swhi-service-id']).toBe('s01.production');
+      expect(seenHeaders[0]?.['x-swhi-service-id']).toBe('production.management');
       expect(seenHeaders[0]?.['x-swhi-service-secret']).toBe(SERVICE_SECRET);
 
       mode = 'forbidden';

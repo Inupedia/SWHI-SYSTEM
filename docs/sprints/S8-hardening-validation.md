@@ -3,7 +3,7 @@
 > **审阅基准**：提交 `829572c` 深度架构审阅意见（P0-01～P0-04、P1-01～P1-04、P2）+ Dock 悬停标签视觉修复  
 > **执行日期**：2026-12-07  
 > **执行环境**：macOS arm64 (10 vCPU / 16 GiB RAM) · Node v22.22.2 · PostgreSQL 16.8 (`swhi_system_test` 专用测试库) · Playwright Chromium & WebKit  
-> **结论定位**：**Phase 1.1 工程基线验收通过（具备进入 Phase 2 接入 S01 的工程与安全边界条件）**；本报告基于本机实测与 CI 配置核验，**不宣称已完成企业正式生产安全认证**（企业上线仍须完成企业 OIDC/LDAP 身份源对接、独立第三方渗透测试与生产 SRE 签收）。
+> **结论定位**：**Phase 1.1 工程基线验收通过（具备进入 Phase 2 接入 Production Management 的工程与安全边界条件）**；本报告基于本机实测与 CI 配置核验，**不宣称已完成企业正式生产安全认证**（企业上线仍须完成企业 OIDC/LDAP 身份源对接、独立第三方渗透测试与生产 SRE 签收）。
 
 ---
 
@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | **UI-Dock** | 修复 Dock hover 悬浮标签文字不可见（Tailwind v3 无效透明度 `/88`、`/18`） | `apps/system/src/dock/Dock.tsx`（改为标准 `bg-neutral-950/95`、`border-white/20`、`z-50`、`data-testid="*-tooltip"`） | Playwright Chromium + WebKit 实测悬停 `dock-launchpad`，断言 `opacity === 1`、非透明深底与可读文字 `"启动台"`，并复核截图 `swhi-dock-hover-chromium-1366x768.png` | **PASS** |
 | **P0-01** | 彻底消除 CI 假通过与 PG 集成测试静默跳过；强制专用 `_test` 测试库隔离；移除安全审计 `\|\| true` | `services/platform-api/src/db/test-db-guard.ts`、`services/platform-api/src/platform-api.test.ts`、`infra/postgres/init-roles.sql`、`turbo.json`、`.github/workflows/ci.yml`、`playwright.config.ts` | ① 停库实测 `platform-api.test.ts` 主动抛 `ECONNREFUSED` 失败（不再假绿）；② 非 `_test` 库名被 `[SAFETY GUARD]` 拦截；③ `swhi_system_test` 上 6/6 PG 集成测试全过；④ CI 已纳入真实 PG 16 迁移与集成测试、Chromium+WebKit E2E、产物洁净扫描、严格 `pnpm audit --prod --audit-level=high`（无 `\|\| true`） | **PASS** |
-| **P0-02** | 明确并实现跨应用可信身份兑换机制，严禁业务后端轻信前端 `userId` 或向 iframe 暴露平台 Session Token | `docs/adr/ADR-011-cross-app-trusted-identity-and-s01-auth.md`、`packages/system-contracts/src/auth-ticket.ts`、`services/platform-api/migrations/0002_launch_tickets.sql`、`services/platform-api/src/auth/launch-ticket-routes.ts` | `platform-api.test.ts` 实测 `POST /api/v1/apps/:appId/launch-ticket` 签发 30s 一次性票据（仅存 SHA-256），服务端 `POST /api/v1/internal/launch-tickets/redeem` 校验 `X-SWHI-Service-Secret` 与 `audienceOrigin`，错误密钥 `401`、错误受众 `401`、合法 BFF 核销 `200`、二次重放 `401` | **PASS** |
+| **P0-02** | 明确并实现跨应用可信身份兑换机制，严禁业务后端轻信前端 `userId` 或向 iframe 暴露平台 Session Token | `docs/adr/ADR-011-cross-app-trusted-identity-and-production-auth.md`、`packages/system-contracts/src/auth-ticket.ts`、`services/platform-api/migrations/0002_launch_tickets.sql`、`services/platform-api/src/auth/launch-ticket-routes.ts` | `platform-api.test.ts` 实测 `POST /api/v1/apps/:appId/launch-ticket` 签发 30s 一次性票据（仅存 SHA-256），服务端 `POST /api/v1/internal/launch-tickets/redeem` 校验 `X-SWHI-Service-Secret` 与 `audienceOrigin`，错误密钥 `401`、错误受众 `401`、合法 BFF 核销 `200`、二次重放 `401` | **PASS** |
 | **P0-03** | 消除 `AppManifest` 沙箱默认值与 SDK 握手策略冲突，显式拆分三种应用信任模式 | `packages/system-contracts/src/app.ts`（`trustMode`: `trusted_internal` / `restricted_external` / `external_link` + `.superRefine`）、`services/platform-api/src/catalog/routes.ts`、`apps/system/src/application-host/EmbeddedAppHost.tsx` | 契约单测（8/8 PASS）与 API 集成测试验证：`trusted_internal` 强制独立 Origin 且 `allowSameOrigin: true`；`external_link` 禁开 iframe 与 SDK 能力；`restricted_external` 返回 `400 UNSUPPORTED_TRUST_MODE`；同源嵌入被宿主硬拒绝 | **PASS** |
 | **P0-04** | 引入 `sessionEpoch` 与 `windowGeneration`，完整覆盖 iframe 内部刷新重握手、锁屏冻结、权限实时撤销与目录刷新保活 | `apps/system/src/application-host/host-rpc-bridge.ts`、`apps/system/src/application-host/EmbeddedAppHost.tsx`、`apps/system/src/services/workspace-controller.ts`、`packages/system-sdk/src/transport/port-transport.ts`、`examples/sdk-test-app/src/App.tsx` | ① 单元测试验证 `setFrozen(true)` 拒绝入站 RPC 为 `UNAUTHORIZED` 并静默抑制出站事件；② Playwright Chromium + WebKit 实测跨源 iframe 内点击 `window.location.reload()` 自动重建新代际握手并成功更新标题；③ 锁屏挂载冻结遮罩、解锁后不中断在线 `MessagePort` 并恢复 RPC；④ DB 撤销授权并触发可见性刷新后，运行中窗口、Dock 图标与对应业务小组件自动关闭移除 | **PASS** |
 | **P1-01** | 在保持唯一权威 Zustand Vanilla Store 的前提下，按域拆分 `create-system.ts` 并瘦身 `workspace-controller.ts` | `packages/system-core/src/{core-context.ts,create-system.ts,applications/commands.ts,windows/commands.ts,overlays/commands.ts,context/commands.ts}`、`apps/system/src/services/pending-deep-link.ts` | `create-system.ts` 从 29 KB 瘦身为 ~95 行装配入口；`@swhi/system-core` 覆盖率 **Stmts 95.72% / Branch 81.81% / Funcs 98.43%**；`pnpm check:boundaries` 全绿 | **PASS** |
@@ -55,4 +55,4 @@
 
 - **尚未接入企业正式 IdP**：当前为本地 Argon2id 账号体系 + 面向业务 BFF 的 Launch Assertion Ticket 兑换机制；企业级 LDAP/AD/OIDC SSO 将随企业身份平台选型在后续阶段对接。
 - **尚未进行独立第三方渗透测试与长时间压测**：本轮验证覆盖 50 并发短时基线与单机 8 轮跨源窗口开关 DOM 回收，企业正式上线前仍需完成独立安全评估、生产级可观测性接入与多小时耐久压测。
-- **业务迁移未越界**：本阶段严格未迁移 S01 业务页面、未引入 LLM/Agent/RAG、未引入 Tauri/Rust。
+- **业务迁移未越界**：本阶段严格未迁移 Production Management 业务页面、未引入 LLM/Agent/RAG、未引入 Tauri/Rust。

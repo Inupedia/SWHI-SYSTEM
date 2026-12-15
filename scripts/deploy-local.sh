@@ -8,7 +8,7 @@ set -euo pipefail
 #   pnpm deploy:local:production-management # Ultra-fast production-management frontend hotfix (no API/DB)
 #   pnpm deploy:local:frontends             # Fast frontends-only hotfix (system + production-management + files + factory)
 #   pnpm deploy:local:web                   # Ultra-fast System shell frontend-only rebuild & hot swap
-#   pnpm deploy:local:s01                   # Ultra-fast S01 app-only rebuild & hot swap
+#   pnpm deploy:local:production            # Ultra-fast Production Management (API + web) rebuild & hot swap
 #   pnpm deploy:local:files                 # Files + Office preview and required System host / Platform updates
 #   pnpm deploy:local -- --filesystem       # File System app (filesystem-api/web) + Catalog register
 #   pnpm deploy:local:api                   # Ultra-fast API-only rebuild, migrate & hot swap
@@ -41,7 +41,7 @@ SSH_HOST="${SWHI_DEPLOY_HOST:-}"
 REMOTE_DIR="${SWHI_REMOTE_DIR:-}"
 SYSTEM_PORT="${SYSTEM_HTTP_PORT:-3080}"
 SDK_PORT="${SDK_TEST_HTTP_PORT:-3081}"
-S01_PORT="${S01_HTTP_PORT:-3082}"
+PRODUCTION_PORT="${PRODUCTION_HTTP_PORT:-3082}"
 FILES_PORT="${FILES_HTTP_PORT:-3083}"
 FILESYSTEM_PORT="${FILESYSTEM_HTTP_PORT:-3086}"
 FACTORY_PORT="${FACTORY_HTTP_PORT:-3085}"
@@ -81,8 +81,8 @@ while [[ $# -gt 0 ]]; do
       MODE="frontends"
       shift
       ;;
-    --s01)
-      MODE="s01"
+    --production)
+      MODE="production"
       shift
       ;;
     --files)
@@ -285,14 +285,14 @@ if [[ -n "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
 fi
 
 echo "==> [2/4] Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
-ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" "${FACTORY_KEY_TMP_REMOTE:-__NONE__}" "${ENTERPRISE_ENV_TMP_REMOTE:-__NONE__}" <<'REMOTE_ENV'
+ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" "${FACTORY_KEY_TMP_REMOTE:-__NONE__}" "${ENTERPRISE_ENV_TMP_REMOTE:-__NONE__}" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
 REMOTE_IP="$3"
 SYSTEM_PORT="$4"
 SDK_PORT="$5"
-S01_PORT="$6"
+PRODUCTION_PORT="$6"
 FILES_PORT="$7"
 FACTORY_PORT="$8"
 FACTORY_API_PORT="$9"
@@ -318,7 +318,7 @@ cleanup_remote_tmp() {
 trap cleanup_remote_tmp EXIT
 
 chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || true
-S01_ORIGIN="http://${REMOTE_IP}:${S01_PORT}"
+PRODUCTION_ORIGIN="http://${REMOTE_IP}:${PRODUCTION_PORT}"
 FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
 # filesystem.workspace web port (default 3086); prefer persisted env when present.
 FILESYSTEM_PORT_EFFECTIVE="3086"
@@ -348,21 +348,21 @@ POSTGRES_APP_PASSWORD=${APP_PASS}
 SESSION_CSRF_SECRET=${CSRF_SECRET}
 SYSTEM_HTTP_PORT=${SYSTEM_PORT}
 SDK_TEST_HTTP_PORT=${SDK_PORT}
-S01_HTTP_PORT=${S01_PORT}
+PRODUCTION_HTTP_PORT=${PRODUCTION_PORT}
 FILES_HTTP_PORT=${FILES_PORT}
 SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
 TRUSTED_ORIGINS=http://${REMOTE_IP}:${SYSTEM_PORT},http://127.0.0.1:${SYSTEM_PORT},http://localhost:${SYSTEM_PORT}
-ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT},${S01_ORIGIN},${FILES_ORIGIN}
+ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT},${PRODUCTION_ORIGIN},${FILES_ORIGIN}
 EOF
   chmod 600 "$ENV_FILE"
   echo "    Created new ${ENV_FILE} with cryptographically random secrets."
 else
-  # Backfill public origin, S01 & Files origins without disturbing existing credentials.
+  # Backfill public origin, Production Management & Files origins without disturbing existing credentials.
   if ! grep -q '^SYSTEM_PUBLIC_ORIGIN=' "$ENV_FILE"; then
     echo "SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}" >> "$ENV_FILE"
   fi
-  if ! grep -q '^S01_HTTP_PORT=' "$ENV_FILE"; then
-    echo "S01_HTTP_PORT=${S01_PORT}" >> "$ENV_FILE"
+  if ! grep -q '^PRODUCTION_HTTP_PORT=' "$ENV_FILE"; then
+    echo "PRODUCTION_HTTP_PORT=${PRODUCTION_PORT}" >> "$ENV_FILE"
   fi
   if ! grep -q '^FILES_HTTP_PORT=' "$ENV_FILE"; then
     echo "FILES_HTTP_PORT=${FILES_PORT}" >> "$ENV_FILE"
@@ -370,7 +370,7 @@ else
   echo "    Reusing existing ${ENV_FILE} (DB secrets preserved; Factory origins + dynamic CSP synced below)."
 fi
 
-# Ensure S01 Production API isolated DB secrets, Launch Ticket service credentials, and Provider Gateway endpoints
+# Ensure Production Management API isolated DB secrets, Launch Ticket service credentials, and Provider Gateway endpoints
 set_env_var() {
   local key="$1"
   local val="$2"
@@ -420,13 +420,15 @@ fi
 if ! grep -q '^POSTGRES_PROD_APP_PASSWORD=' "$ENV_FILE"; then
   set_env_var "POSTGRES_PROD_APP_PASSWORD" "$(openssl rand -hex 20)"
 fi
-if ! grep -q '^S01_SERVICE_SECRET=' "$ENV_FILE"; then
-  set_env_var "S01_SERVICE_SECRET" "$(openssl rand -hex 24)"
+if ! grep -q '^PRODUCTION_SERVICE_SECRET=' "$ENV_FILE"; then
+  LEGACY_PM_SECRET="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+  set_env_var "PRODUCTION_SERVICE_SECRET" "${LEGACY_PM_SECRET:-$(openssl rand -hex 24)}"
 fi
-if ! grep -q '^S01_PROVIDER_TOKEN=' "$ENV_FILE"; then
-  set_env_var "S01_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
+if ! grep -q '^PRODUCTION_PROVIDER_TOKEN=' "$ENV_FILE"; then
+  LEGACY_PM_TOKEN="$(grep '^S01_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+  set_env_var "PRODUCTION_PROVIDER_TOKEN" "${LEGACY_PM_TOKEN:-$(openssl rand -hex 24)}"
 fi
-set_env_var "S01_PUBLIC_ORIGIN" "${S01_ORIGIN}"
+set_env_var "PRODUCTION_PUBLIC_ORIGIN" "${PRODUCTION_ORIGIN}"
 
 if ! grep -q '^POSTGRES_FILES_DB=' "$ENV_FILE"; then
   set_env_var "POSTGRES_FILES_DB" "swhi_files"
@@ -538,7 +540,7 @@ fi
 # browser may frame or open: Factory UI + all 200 pre-allocated gateway Origins.
 ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
 # Drop stale pre-allocated gateway Origins (the range may shrink between
-# deploys). Keep S01/Files/SDK and any unrelated first-party origins.
+# deploys). Keep Production Management/Files/SDK and any unrelated first-party origins.
 FILTERED=""
 IFS=',' read -r -a _EXISTING_ORIGINS <<< "$ALLOWED_LINE"
 for _origin in "${_EXISTING_ORIGINS[@]}"; do
@@ -555,7 +557,7 @@ add_allowed_origin() {
     ALLOWED_LINE="${ALLOWED_LINE:+${ALLOWED_LINE},}${origin}"
   fi
 }
-add_allowed_origin "${S01_ORIGIN}"
+add_allowed_origin "${PRODUCTION_ORIGIN}"
 add_allowed_origin "${FILES_ORIGIN}"
 add_allowed_origin "${FILESYSTEM_ORIGIN}"
 add_allowed_origin "${FACTORY_ORIGIN}"
@@ -579,9 +581,9 @@ for chunk_index in {1..8}; do
 done
 set_env_var "CSP_FRAME_SRC_ORIGINS" ""
 
-S01_SECRET_VAL="$(grep '^S01_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
-S01_TOKEN_VAL="$(grep '^S01_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
-S01_SECRET_HASH="$(printf '%s' "$S01_SECRET_VAL" | sha256sum | awk '{print $1}')"
+PRODUCTION_SECRET_VAL="$(grep '^PRODUCTION_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+PRODUCTION_TOKEN_VAL="$(grep '^PRODUCTION_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+PRODUCTION_SECRET_HASH="$(printf '%s' "$PRODUCTION_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
 FILES_SECRET_VAL="$(grep '^FILES_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FILES_TOKEN_VAL="$(grep '^FILES_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
@@ -595,11 +597,11 @@ FACTORY_SECRET_HASH="$(printf '%s' "$FACTORY_SECRET_VAL" | sha256sum | awk '{pri
 FACTORY_PUBLISHER_SECRET_VAL="$(grep '^FACTORY_PUBLISHER_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FACTORY_PUBLISHER_SECRET_HASH="$(printf '%s' "$FACTORY_PUBLISHER_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
-SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"filesystem.workspace\",\"appId\":\"filesystem.workspace\",\"audienceOrigin\":\"${FILESYSTEM_ORIGIN}\",\"secretHash\":\"${FILESYSTEM_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
-PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"s01.production\",\"id\":\"s01.production.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"s01.production\",\"id\":\"s01.production.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}]"
+SERVICE_CREDS_JSON="[{\"id\":\"production.management\",\"appId\":\"production.management\",\"audienceOrigin\":\"${PRODUCTION_ORIGIN}\",\"secretHash\":\"${PRODUCTION_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"filesystem.workspace\",\"appId\":\"filesystem.workspace\",\"audienceOrigin\":\"${FILESYSTEM_ORIGIN}\",\"secretHash\":\"${FILESYSTEM_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
+PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"production.management\",\"id\":\"production.management.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"production.management\",\"id\":\"production.management.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"},{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}]"
 
 # Idempotently merge/upgrade any existing INTERNAL_SERVICE_CREDENTIALS so
-# persisted secrets and custom entries remain intact while s01.production
+# persisted secrets and custom entries remain intact while production.management
 # always receives allowEnterpriseUpstreamToken=true (other services stay off).
 EXISTING_CREDS_RAW="$(grep '^INTERNAL_SERVICE_CREDENTIALS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
 if [[ ${#EXISTING_CREDS_RAW} -ge 2 && ( ( "${EXISTING_CREDS_RAW:0:1}" == "'" && "${EXISTING_CREDS_RAW: -1}" == "'" ) || ( "${EXISTING_CREDS_RAW:0:1}" == '"' && "${EXISTING_CREDS_RAW: -1}" == '"' ) ) ]]; then
@@ -624,26 +626,26 @@ for item in existing:
     if isinstance(item, dict) and isinstance(item.get("id"), str):
         existing_by_id[item["id"]] = item
         ordered_ids.append(item["id"])
-upgraded_s01 = False
+upgraded_pm = False
 result = []
 seen = set()
 for item in managed:
     sid = item["id"]
     prev = existing_by_id.get(sid)
     entry = dict(item)
-    if sid == "s01.production":
+    if sid == "production.management":
         if not (isinstance(prev, dict) and prev.get("allowEnterpriseUpstreamToken") is True):
-            upgraded_s01 = True
+            upgraded_pm = True
         entry["allowEnterpriseUpstreamToken"] = True
     else:
         entry.pop("allowEnterpriseUpstreamToken", None)
     result.append(entry)
     seen.add(sid)
 for sid in ordered_ids:
-    if sid not in seen:
+    if sid not in seen and sid != "s01.production":
         result.append(existing_by_id[sid])
-if upgraded_s01:
-    sys.stderr.write("    Upgraded INTERNAL_SERVICE_CREDENTIALS: enabled allowEnterpriseUpstreamToken for s01.production (secrets preserved).\n")
+if upgraded_pm:
+    sys.stderr.write("    Upgraded INTERNAL_SERVICE_CREDENTIALS: enabled allowEnterpriseUpstreamToken for production.management (secrets preserved).\n")
 sys.stdout.write(json.dumps(result, separators=(",", ":")))
 ')"
   if [[ -n "$MERGED_CREDS_JSON" ]]; then
@@ -898,15 +900,18 @@ if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
 elif [[ "$MODE" == "production-management" ]]; then
-  "${DC[@]}" build s01-production
-  "${DC[@]}" up -d --no-deps --force-recreate s01-production
+  docker rm -f swhi-system-s01-production-1 >/dev/null 2>&1 || true
+  "${DC[@]}" build production-management
+  "${DC[@]}" up -d --no-deps --force-recreate production-management
 elif [[ "$MODE" == "frontends" ]]; then
-  "${DC[@]}" build system-web s01-production files-web factory-web
-  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web factory-web
-elif [[ "$MODE" == "s01" ]]; then
-  "${DC[@]}" build production-api s01-production
+  docker rm -f swhi-system-s01-production-1 >/dev/null 2>&1 || true
+  "${DC[@]}" build system-web production-management files-web factory-web
+  "${DC[@]}" up -d --no-deps --force-recreate system-web production-management files-web factory-web
+elif [[ "$MODE" == "production" ]]; then
+  docker rm -f swhi-system-s01-production-1 >/dev/null 2>&1 || true
+  "${DC[@]}" build production-api production-management
   migrate_production_api
-  "${DC[@]}" up -d --no-deps --force-recreate production-api s01-production
+  "${DC[@]}" up -d --no-deps --force-recreate production-api production-management
 elif [[ "$MODE" == "files" ]]; then
   "${DC[@]}" build platform-api system-web file-api files-web files-preview filesystem-api filesystem-web </dev/null
   migrate_file_api
@@ -928,7 +933,8 @@ elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api file-api files-preview
   # Refresh Nginx frontends so bind-mounted nginx templates and recreated API
   # container DNS entries are always fresh (without touching Factory Runner/Gateway).
-  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web >/dev/null 2>&1 || true
+  docker rm -f swhi-system-s01-production-1 >/dev/null 2>&1 || true
+  "${DC[@]}" up -d --no-deps --force-recreate system-web production-management files-web >/dev/null 2>&1 || true
 elif [[ "$MODE" == "factory" ]]; then
   # Platform API + System shell are rebuilt because the exact-Origin allowlist,
   # trusted service credentials and CSP frame-src changed with the Factory stack.
@@ -964,7 +970,7 @@ else
   "${DC[@]}" up -d --remove-orphans
   # Recreate Nginx frontends after API containers come up so bind-mounted
   # nginx templates and upstream container DNS entries are always fresh.
-  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web factory-web >/dev/null 2>&1 || true
+  "${DC[@]}" up -d --no-deps --force-recreate system-web production-management files-web factory-web >/dev/null 2>&1 || true
 fi
 REMOTE_DEPLOY
 
@@ -1054,7 +1060,7 @@ echo ""
 echo "=========================================================="
 echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP})"
 echo " Web System URL            : http://${REMOTE_IP}:${SYSTEM_PORT}"
-echo " Production Management URL : http://${REMOTE_IP}:${S01_PORT}"
+echo " Production Management URL : http://${REMOTE_IP}:${PRODUCTION_PORT}"
 echo " Files App URL             : http://${REMOTE_IP}:${FILES_PORT}"
 echo " Factory UI URL            : http://${REMOTE_IP}:${FACTORY_PORT}"
 echo " Factory official gateway Origins : http://${REMOTE_IP}:${FACTORY_OFFICIAL_PORT_BASE}-$((FACTORY_OFFICIAL_PORT_BASE + FACTORY_OFFICIAL_PORT_COUNT - 1))"

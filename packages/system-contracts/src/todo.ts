@@ -7,7 +7,7 @@ import { AppIdSchema, SafeRelativeRouteSchema } from './app.js';
  * Clear domain boundary vs Notification:
  * - Notification = immutable event message (read/unread, dismissible).
  * - Todo = live projection of actionable business state owned by the source business system
- *   (e.g. S01 production approvals, review assignments). System ONLY aggregates, filters,
+ *   (e.g. Production Management approvals, review assignments). System ONLY aggregates, filters,
  *   displays, and deep-links — it never owns or mutates business workflow state directly.
  */
 export const TodoStatusSchema = z.enum(['pending', 'in_progress', 'completed', 'cancelled']);

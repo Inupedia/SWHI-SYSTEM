@@ -124,4 +124,4 @@
 1. **企业身份源与 SSO**：Phase 1 使用真实本地 Argon2id 账号与 HttpOnly Cookie Session；企业级 OIDC/SAML IdP、组织架构同步与跨应用身份交换需待企业提供身份体系资料后在后续阶段实施。
 2. **原生桌面客户端（Tauri）**：Playwright WebKit 验证仅代表 Web 渲染与交互兼容性预筛，不代表已在真实 Windows WebView2、macOS WKWebView 或 Linux WebKitGTK 中完成 Tauri 打包与原生权限审计。
 3. **正式生产 SLA 与安全渗透测试**：本报告性能基线与备份恢复演练在开发机 Docker 环境下实测；正式生产上线前仍需在企业目标网络拓扑下完成容量压测、合规审计与备份策略签认。
-4. **S01 业务接入与 AI 能力**：本阶段严格未迁移 S01 业务页面、未接入任何大模型/Agent；AI 仅保留系统级未开放占位面板。
+4. **Production Management 业务接入与 AI 能力**：本阶段严格未迁移 Production Management 业务页面、未接入任何大模型/Agent；AI 仅保留系统级未开放占位面板。

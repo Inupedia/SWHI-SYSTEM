@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSystemHostStatus } from '@/integration/host-status'
 import { defaultQuery, useProduction } from '@/stores/production'
 
-describe('S01 real server DTO integration & zero silent mock fallback (Fix 2)', () => {
+describe('Production Management real server DTO integration & zero silent mock fallback (Fix 2)', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     useSystemHostStatus.setState({ hosted: false, connected: false, businessAuth: 'idle', userSummary: null })

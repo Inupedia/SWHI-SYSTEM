@@ -111,7 +111,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Independent S01 business backend (@swhi/production-api, isolated swhi_production DB)
+  # Independent Production Management business backend (@swhi/production-api, isolated swhi_production DB)
   production-api:
     build:
       context: ..
@@ -129,13 +129,13 @@ services:
       PRODUCTION_API_PORT: 3002
       DATABASE_URL: postgresql://${POSTGRES_PROD_APP_USER:-swhi_prod_app}:${POSTGRES_PROD_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_PROD_DB:-swhi_production}
       PLATFORM_API_INTERNAL_URL: http://platform-api:3001
-      SWHI_APP_ID: s01.production
-      SWHI_SERVICE_ID: s01.production
-      SWHI_SERVICE_SECRET: ${S01_SERVICE_SECRET:?required}
-      SWHI_AUDIENCE_ORIGIN: ${S01_PUBLIC_ORIGIN:?required}
-      PROVIDER_TOKEN: ${S01_PROVIDER_TOKEN:?required}
-      TRUSTED_ORIGINS: ${S01_PUBLIC_ORIGIN:?required}
-      SESSION_COOKIE_NAME: swhi_s01_session
+      SWHI_APP_ID: production.management
+      SWHI_SERVICE_ID: production.management
+      SWHI_SERVICE_SECRET: ${PRODUCTION_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${PRODUCTION_PUBLIC_ORIGIN:?required}
+      PROVIDER_TOKEN: ${PRODUCTION_PROVIDER_TOKEN:?required}
+      TRUSTED_ORIGINS: ${PRODUCTION_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_production_session
       # Enterprise BFF upstream routing (ADR-023); optional — blank keeps local-only mode.
       ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
       ENTERPRISE_PM_BASE_URL: ${ENTERPRISE_PM_BASE_URL:-}
@@ -162,19 +162,19 @@ services:
       timeout: 3s
       retries: 15
 
-  # S01 Production Management independent-origin enterprise app (Phase 2)
-  s01-production:
+  # Production Management independent-origin enterprise app
+  production-management:
     build:
       context: ..
       dockerfile: apps/production-management/Dockerfile
     restart: unless-stopped
     ports:
-      - '${S01_HTTP_PORT:-3082}:8080'
+      - '${PRODUCTION_HTTP_PORT:-3082}:8080'
     environment:
       NGINX_ENVSUBST_FILTER: 'SYSTEM_PUBLIC_ORIGIN'
       SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
     volumes:
-      - ./proxy/nginx.s01-production.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./proxy/nginx.production-management.conf.template:/etc/nginx/templates/default.conf.template:ro
     depends_on:
       production-api:
         condition: service_healthy

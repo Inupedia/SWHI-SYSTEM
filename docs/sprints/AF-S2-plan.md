@@ -16,7 +16,7 @@ AF-S1 的锁及证据就绪。确认允许引入的上游文件与许可，落�
 - `services/app-factory/src/{dsh,jobs,verification}/**`、`packages/app-factory-contracts/**`、`services/app-factory/tests/**`。
 - `THIRD_PARTY_NOTICES.md` 实际引入条目及 [上游维护文档](../app-factory/upstream.md)。
 
-本 Sprint 同步维护 [验收记录](AF-S2-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 S01 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [验收记录](AF-S2-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

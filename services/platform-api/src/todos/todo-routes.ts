@@ -18,7 +18,7 @@ import {
 /**
  * P1-03: Unified Business Todo Provider interface (ADR-012).
  * Phase 1.1 registers ZERO fabricated business todo providers; real business apps
- * (starting with S01 in Phase 2) plug in authorized backend providers here.
+ * (starting with Production Management) plug in authorized backend providers here.
  */
 export interface BusinessTodoProvider {
   readonly id: string;

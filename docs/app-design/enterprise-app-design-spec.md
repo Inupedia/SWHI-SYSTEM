@@ -1,6 +1,6 @@
 # SWHI Enterprise App Design Specification（企业专业应用界面规范 v1）
 
-> **定位**：沉淀在 `packages/system-ui/src/app/` 中的统一企业专业应用界面框架，服务 S01 及未来 20+ 独立业务应用。  
+> **定位**：沉淀在 `packages/system-ui/src/app/` 中的统一企业专业应用界面框架，服务 Production Management 及未来 20+ 独立业务应用。  
 > **核心理念**：**桌面负责美感，App 负责生产力**——系统桌面像 macOS，企业应用像运行在其中的 Finder、Linear、Xcode 与 Figma，而非套壳的传统后台模板。
 
 ---

@@ -6,12 +6,12 @@
 
 ## 1. 接入架构与信任边界
 
-- 业务应用独立构建、独立部署于受控独立 origin（例如 `https://s01.apps.example.internal`），由 SWHI System 的 `Application Host` 通过沙箱 `iframe` 挂载，且 origin 必须列入部署侧 `ALLOWED_APP_ORIGINS` 白名单（与反向代理 CSP `frame-src` 同步）。
+- 业务应用独立构建、独立部署于受控独立 origin（例如 `https://production.apps.example.internal`），由 SWHI System 的 `Application Host` 通过沙箱 `iframe` 挂载，且 origin 必须列入部署侧 `ALLOWED_APP_ORIGINS` 白名单（与反向代理 CSP `frame-src` 同步）。
 - 业务应用 **只需安装 `@swhi/system-sdk`**，严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime` 内部源码。
 - **身份与授权边界（见 ADR-011）**：
   - Host **绝不**通过 SDK 透传平台 Session Cookie、access token 或 refresh token。
   - `session.getUserSummary()` 仅用于展示当前登录员工姓名/账号，**严禁**作为业务后端接口的认证依据。
-  - 业务系统（如 S01）接入统一身份时，使用企业 OIDC SSO 或同站点独立子域的 Launch Assertion Ticket。业务 BFF 通过独立服务凭据核销票据，并在每次受保护请求前核验业务会话状态。Host 向业务 iframe 交付票据、BFF 签发业务 Cookie 与端到端验收随 S01 实际接入完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-s01-auth.md)。
+  - 业务系统（如 Production Management）接入统一身份时，使用企业 OIDC SSO 或同站点独立子域的 Launch Assertion Ticket。业务 BFF 通过独立服务凭据核销票据，并在每次受保护请求前核验业务会话状态。Host 向业务 iframe 交付票据、BFF 签发业务 Cookie 与端到端验收随 Production Management 实际接入完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)。
 - **显式信任模式（`trustMode`）**：
   - `trusted_internal`（Phase 1.1 默认支持）：经过审核的独立 Origin 企业内部应用，必须配置 `sandbox.allowSameOrigin: true` 且严禁与宿主同源，允许建立完整受控 SDK 通信。
   - `external_link`（Phase 1.1 支持）：在新标签页以 `noopener,noreferrer` 打开，不嵌入 iframe、不建立 SDK 通信（`capabilities` 与 `widgets` 必须为空）。
@@ -25,16 +25,16 @@
 ```json
 {
   "schemaVersion": 1,
-  "id": "s01.production",
+  "id": "production.management",
   "version": "1.0.0",
   "name": "生产项目管理系统",
   "description": "工程项目计划、台账与成果管理",
-  "aliases": ["xiangmu", "s01", "project"],
+  "aliases": ["xiangmu", "pm", "project"],
   "icon": "icon:projects",
   "category": "engineering",
   "trustMode": "trusted_internal",
-  "entry": "https://s01.apps.example.internal/",
-  "allowedOrigins": ["https://s01.apps.example.internal"],
+  "entry": "https://production.apps.example.internal/",
+  "allowedOrigins": ["https://production.apps.example.internal"],
   "defaultRoute": "/projects",
   "window": {
     "defaultMode": "maximized",
@@ -53,9 +53,9 @@
   "capabilities": ["window:title", "window:control", "theme:read", "navigation:receive"],
   "widgets": [
     {
-      "id": "s01.notification-summary",
-      "title": "S01 消息概览",
-      "description": "无需打开窗口即可查看 S01 未读动态",
+      "id": "production.notification-summary",
+      "title": "Production Management 消息概览",
+      "description": "无需打开窗口即可查看 Production Management 未读动态",
       "rendererKind": "metric",
       "allowedSizes": ["sm", "md"],
       "defaultSize": "sm",

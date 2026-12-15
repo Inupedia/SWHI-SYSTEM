@@ -6,7 +6,7 @@
 
 ## 背景
 
-1. Phase 1 初版中，桌面小组件由前端静态 `WIDGET_CATALOG` 与 `WidgetBoard.tsx` 中的 `switch(widgetId)` 硬编码渲染。这导致未来接入 S01（我的项目、生产待办、计划节点）时必须侵入式修改 System 源码，违背 SDK Driven 原则。
+1. Phase 1 初版中，桌面小组件由前端静态 `WIDGET_CATALOG` 与 `WidgetBoard.tsx` 中的 `switch(widgetId)` 硬编码渲染。这导致未来接入 Production Management（我的项目、生产待办、计划节点）时必须侵入式修改 System 源码，违背 SDK Driven 原则。
 2. 通知中心持久化了消息记录，但通知本质上是“已发生事件”（已读/未读），不能替代具有真实业务办理状态（待办/处理中/已完成/已撤销）的统一待办中心。
 
 ## 决策
@@ -25,7 +25,7 @@
 |---|---|---|
 | 语义 | 已发生的事件消息 | 需要员工办理的业务对象投影 |
 | 状态 | 已读 / 未读 | `pending` / `in_progress` / `completed` / `cancelled` |
-| 状态所有权 | Platform API 持久化 | **源业务系统（如 S01）独占所有权**，System 只读聚合与跳转 |
+| 状态所有权 | Platform API 持久化 | **源业务系统（如 Production Management）独占所有权**，System 只读聚合与跳转 |
 | 行为 | 可标已读或忽略 | 点击 `deepLink` 跳入源业务系统办理，办理后状态实时回流 |
 
 - 在 `@swhi/system-contracts` 中冻结 `TodoItemSchema`、`TodoProviderDescriptorSchema`、`TodoListQuerySchema`、`TodoListResponseSchema`。
@@ -35,4 +35,4 @@
 
 - 运维通过 `APP_PROVIDER_ENDPOINTS` 配置 App、Provider ID、固定服务 URL 和独立的出站凭据。Manifest 与前端只提交目录中的标识符。生产通过 HTTPS 请求配置端点，禁用重定向，限制响应为 64 KiB，并应用 Widget 渲染契约、待办来源与深链校验。
 - Widget 与 Todo 共用单进程 8 个并发槽、64 个排队位及 5 秒调用预算，预算含排队时间。超时与客户端断开通过 `AbortSignal` 通知 Provider。忽略取消的调用继续占用槽位直至结束，以保持并发上限。Todo 反馈各 Provider 降级状态并保留其他 Provider 返回的条目。
-- 业务数据和审批状态由业务服务维护。S01 首次接入时配置真实 Provider，并用 S01 的权限和数据验证接口契约。
+- 业务数据和审批状态由业务服务维护。Production Management 首次接入时配置真实 Provider，并用 Production Management 的权限和数据验证接口契约。

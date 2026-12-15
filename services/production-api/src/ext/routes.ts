@@ -156,7 +156,7 @@ async function resolveUpstreamAccessToken(
  *
  * Encapsulated in a dedicated Fastify plugin so custom streaming content-type parsers
  * (`multipart/form-data`, `application/octet-stream`, raw `application/json`) never
- * alter the 8 native S01 routes or their 256 KiB JSON parser / OpenAPI schema.
+ * alter the 8 native Production Management routes or their 256 KiB JSON parser / OpenAPI schema.
  */
 export async function registerEnterpriseProxyRoutes(
   app: FastifyInstance,

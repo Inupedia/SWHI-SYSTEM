@@ -51,7 +51,7 @@
     "deploy:local:production-management": "bash scripts/deploy-local.sh --production-management",
     "deploy:local:pm": "bash scripts/deploy-local.sh --production-management",
     "deploy:local:frontends": "bash scripts/deploy-local.sh --frontends",
-    "deploy:local:s01": "bash scripts/deploy-local.sh --s01",
+    "deploy:local:production": "bash scripts/deploy-local.sh --production",
     "deploy:local:files": "bash scripts/deploy-local.sh --files",
     "deploy:local:api": "bash scripts/deploy-local.sh --api",
     "deploy:local:sdk": "bash scripts/deploy-local.sh --sdk-demo",

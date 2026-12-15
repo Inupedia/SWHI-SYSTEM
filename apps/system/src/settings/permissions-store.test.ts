@@ -51,16 +51,16 @@ describe('PermissionsStore powered by generated PlatformSdk', () => {
         return jsonResponse({
           apps: [
             {
-              id: 's01.production',
+              id: 'production.management',
               enabled: true,
               revision: 1,
               updatedAt: '2026-12-15T10:00:00.000Z',
               manifest: {
-                id: 's01.production',
+                id: 'production.management',
                 name: '生产项目管理',
                 version: '1.0.0',
                 kind: 'trusted_internal',
-                entryUrl: '/apps/s01/',
+                entryUrl: '/apps/production-management/',
                 origin: 'http://localhost:5173',
                 capabilities: ['notification:create', 'window:control'],
               },
@@ -124,12 +124,12 @@ describe('PermissionsStore powered by generated PlatformSdk', () => {
 
     await store.grantApp({
       userId: NEW_USER_ID,
-      appId: 's01.production',
+      appId: 'production.management',
       allowedCapabilities: ['notification:create', 'window:control'],
     });
-    expect(store.getSnapshot().notice).toContain('s01.production');
+    expect(store.getSnapshot().notice).toContain('production.management');
 
-    await store.revokeApp(NEW_USER_ID, 's01.production');
+    await store.revokeApp(NEW_USER_ID, 'production.management');
     expect(store.getSnapshot().notice).toContain('已撤销');
 
     // Verify CSRF was attached to all mutations and omitted on GETs
@@ -164,7 +164,7 @@ describe('PermissionsStore powered by generated PlatformSdk', () => {
     expect(authEvents).toEqual([]);
 
     statusToReturn = 401;
-    await expect(store.revokeApp(EMPLOYEE_ID, 's01.production')).rejects.toBeInstanceOf(
+    await expect(store.revokeApp(EMPLOYEE_ID, 'production.management')).rejects.toBeInstanceOf(
       PlatformApiError
     );
     expect(api.getCsrfToken()).toBeNull();

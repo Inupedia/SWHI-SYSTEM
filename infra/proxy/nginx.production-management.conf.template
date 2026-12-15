@@ -1,5 +1,5 @@
 # Rendered dynamically at Nginx container startup via envsubst.
-# Serves S01 frontend + same-origin reverse proxy to independent @swhi/production-api.
+# Serves Production Management frontend + same-origin reverse proxy to independent @swhi/production-api.
 server {
     listen 8080;
     server_name _;

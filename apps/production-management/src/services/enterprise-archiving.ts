@@ -340,7 +340,7 @@ export function mapProjectFormToBo(
 }
 
 /**
- * Maps a real enterprise `PmProjectVo` to S01's existing `Project` & `Stage` view models
+ * Maps a real enterprise `PmProjectVo` to Production Management's existing `Project` & `Stage` view models
  * while preserving exact 19-digit Snowflake string IDs.
  */
 export function mapEnterpriseProjectToDomainView(vo: PmProjectVo): {

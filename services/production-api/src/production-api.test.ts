@@ -11,12 +11,12 @@ const TEST_CONFIG: ProductionApiConfig = {
   port: 3002,
   databaseUrl: 'postgresql://test:test@127.0.0.1:5432/swhi_production_test',
   platformApiInternalUrl: 'http://127.0.0.1:3001',
-  serviceId: 's01.production',
+  serviceId: 'production.management',
   serviceSecret: 's'.repeat(40),
-  appId: 's01.production',
+  appId: 'production.management',
   audienceOrigin: 'http://127.0.0.1:3082',
   providerToken: 'p'.repeat(40),
-  sessionCookieName: 'swhi_s01_session',
+  sessionCookieName: 'swhi_production_session',
   trustedOrigins: ['http://127.0.0.1:3082'],
   statusRevalidateMs: 1_000,
 };
@@ -33,7 +33,7 @@ function makePlatformClient(): PlatformAuthClient {
               displayName: '系统管理员',
               roles: ['admin'],
             },
-            appId: 's01.production',
+            appId: 'production.management',
             audienceOrigin: 'http://127.0.0.1:3082',
             grantedCapabilities: ['window:title', 'session:summary'],
             businessSessionId: '22222222-2222-4222-8222-222222222222',
@@ -52,7 +52,7 @@ function makeFakePool() {
   const sessions = new Map<string, Record<string, unknown>>();
   const query = vi.fn(async (sql: string, params?: unknown[]) => {
     if (sql.includes('SELECT 1')) return { rows: [{ '?column?': 1 }] };
-    if (sql.includes('INSERT INTO s01_business_sessions')) {
+    if (sql.includes('INSERT INTO pm_business_sessions')) {
       const tokenHash = String(params?.[1] ?? '');
       sessions.set(tokenHash, {
         id: params?.[0],
@@ -68,32 +68,32 @@ function makeFakePool() {
       });
       return { rows: [] };
     }
-    if (sql.includes('FROM s01_business_sessions')) {
+    if (sql.includes('FROM pm_business_sessions')) {
       const tokenHash = String(params?.[0] ?? '');
       const row = sessions.get(tokenHash);
       if (!row || row.revoked) return { rows: [] };
       return { rows: [row] };
     }
-    if (sql.includes('UPDATE s01_business_sessions SET revoked_at')) {
+    if (sql.includes('UPDATE pm_business_sessions SET revoked_at')) {
       const tokenHash = String(params?.[0] ?? '');
       const row = sessions.get(tokenHash);
       if (row) row.revoked = true;
       return { rows: [] };
     }
-    if (sql.includes('UPDATE s01_business_sessions')) return { rows: [] };
-    if (sql.includes('INSERT INTO s01_platform_users')) return { rows: [] };
-    if (sql.includes('FROM s01_platform_users')) return { rows: [] };
-    if (sql.includes('INSERT INTO s01_audit_events')) return { rows: [] };
+    if (sql.includes('UPDATE pm_business_sessions')) return { rows: [] };
+    if (sql.includes('INSERT INTO pm_platform_users')) return { rows: [] };
+    if (sql.includes('FROM pm_platform_users')) return { rows: [] };
+    if (sql.includes('INSERT INTO pm_audit_events')) return { rows: [] };
     if (sql.includes('AS active_projects')) {
       return { rows: [{ active_projects: '21', overdue_tasks: '5', open_tasks: '14' }] };
     }
-    if (sql.includes('COUNT(*)::text AS total FROM s01_projects')) {
+    if (sql.includes('COUNT(*)::text AS total FROM pm_projects')) {
       return { rows: [{ total: '1' }] };
     }
-    if (sql.includes('SELECT id, accessible FROM s01_projects')) {
+    if (sql.includes('SELECT id, accessible FROM pm_projects')) {
       return { rows: [{ id: 'project-1', accessible: true }] };
     }
-    if (sql.includes('FROM s01_projects\n         WHERE id = $1') || sql.includes('FROM s01_projects WHERE id = $1')) {
+    if (sql.includes('FROM pm_projects\n         WHERE id = $1') || sql.includes('FROM pm_projects WHERE id = $1')) {
       return {
         rows: [
           {
@@ -115,7 +115,7 @@ function makeFakePool() {
         ],
       };
     }
-    if (sql.includes('FROM s01_stages WHERE project_id')) {
+    if (sql.includes('FROM pm_stages WHERE project_id')) {
       return {
         rows: [
           {
@@ -130,7 +130,7 @@ function makeFakePool() {
         ],
       };
     }
-    if (sql.includes('FROM s01_milestones WHERE project_id')) {
+    if (sql.includes('FROM pm_milestones WHERE project_id')) {
       return {
         rows: [
           {
@@ -156,10 +156,10 @@ function makeFakePool() {
         ],
       };
     }
-    if (sql.includes('FROM s01_tasks WHERE project_id')) {
+    if (sql.includes('FROM pm_tasks WHERE project_id')) {
       return { rows: [{ active: '8', completed: '2' }] };
     }
-    if (sql.includes('FROM s01_projects p')) {
+    if (sql.includes('FROM pm_projects p')) {
       return {
         rows: [
           {
@@ -188,7 +188,7 @@ function makeFakePool() {
         ],
       };
     }
-    if (sql.includes('FROM s01_tasks t')) {
+    if (sql.includes('FROM pm_tasks t')) {
       return {
         rows: [
           {
@@ -237,7 +237,7 @@ describe('@swhi/production-api', () => {
     expect(redeemBody.csrfToken.length).toBeGreaterThanOrEqual(32);
 
     const cookieHeader = redeemRes.headers['set-cookie'];
-    expect(String(cookieHeader)).toContain('swhi_s01_session=');
+    expect(String(cookieHeader)).toContain('swhi_production_session=');
     expect(String(cookieHeader)).toContain('HttpOnly');
     const cookiePair = String(cookieHeader).split(';')[0]!;
     const csrfToken = redeemBody.csrfToken as string;
@@ -611,7 +611,7 @@ describe('@swhi/production-api', () => {
     const denied = await app.inject({
       method: 'POST',
       url: '/api/v1/internal/providers/widget-summary',
-      payload: { appId: 's01.production' },
+      payload: { appId: 'production.management' },
     });
     expect(denied.statusCode).toBe(401);
 
@@ -619,7 +619,7 @@ describe('@swhi/production-api', () => {
       method: 'POST',
       url: '/api/v1/internal/providers/widget-summary',
       headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
-      payload: { appId: 's01.production', userId: 'unknown-user', widgetId: 's01.production.summary' },
+      payload: { appId: 'production.management', userId: 'unknown-user', widgetId: 'production.management.summary' },
     });
     expect(unknownWidget.statusCode).toBe(200);
     expect(unknownWidget.json().value).toBe('0');
@@ -629,11 +629,11 @@ describe('@swhi/production-api', () => {
       url: '/api/v1/internal/providers/widget-summary',
       headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
       payload: {
-        appId: 's01.production',
+        appId: 'production.management',
         userId: 'u1',
         userLogin: 'admin',
         userRoles: ['admin'],
-        widgetId: 's01.production.summary',
+        widgetId: 'production.management.summary',
       },
     });
     expect(widgetOk.statusCode).toBe(200);
@@ -644,7 +644,7 @@ describe('@swhi/production-api', () => {
       method: 'POST',
       url: '/api/v1/internal/providers/todos',
       headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
-      payload: { appId: 's01.production', providerId: 's01.production.todos', status: 'open' },
+      payload: { appId: 'production.management', providerId: 'production.management.todos', status: 'open' },
     });
     expect(unknownTodos.statusCode).toBe(200);
     expect(unknownTodos.json()).toEqual([]);
@@ -654,17 +654,17 @@ describe('@swhi/production-api', () => {
       url: '/api/v1/internal/providers/todos',
       headers: { authorization: `Bearer ${TEST_CONFIG.providerToken}` },
       payload: {
-        appId: 's01.production',
+        appId: 'production.management',
         userId: 'u1',
         userLogin: 'admin',
         userRoles: ['admin'],
-        providerId: 's01.production.todos',
+        providerId: 'production.management.todos',
         status: 'open',
       },
     });
     expect(todosOk.statusCode).toBe(200);
     expect(todosOk.json()).toHaveLength(1);
-    expect(todosOk.json()[0].deepLink.appId).toBe('s01.production');
+    expect(todosOk.json()[0].deepLink.appId).toBe('production.management');
 
     await app.close();
   });

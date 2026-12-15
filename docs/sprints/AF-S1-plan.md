@@ -16,7 +16,7 @@
 - `infra/app-factory/**` 内独立 Runner、锁定文件和隔离镜像。
 - `scripts/check-boundaries.mjs`、`eslint.config.js` 和根工具配置的 Factory 包登记。主仓 Node 版本和现有包依赖边界保持有效。
 
-本 Sprint 同步维护 [验收记录](AF-S1-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 S01 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [验收记录](AF-S1-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

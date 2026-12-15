@@ -9,15 +9,15 @@
         "type": "apiKey"
       },
       "sessionCookie": {
-        "description": "HttpOnly S01 business session cookie established via POST /api/v1/auth/redeem-ticket",
+        "description": "HttpOnly Production Management business session cookie established via POST /api/v1/auth/redeem-ticket",
         "in": "cookie",
-        "name": "swhi_s01_session",
+        "name": "swhi_production_session",
         "type": "apiKey"
       }
     }
   },
   "info": {
-    "description": "Independent S01 Production Management business backend API.",
+    "description": "Independent Production Management business backend API.",
     "title": "SWHI Production API",
     "version": "1.0.0"
   },
@@ -110,7 +110,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Revoke the current S01 business session and clear the session cookie",
+        "summary": "Revoke the current Production Management business session and clear the session cookie",
         "tags": [
           "Auth"
         ]
@@ -407,7 +407,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Get current S01 business session status and CSRF token",
+        "summary": "Get current Production Management business session status and CSRF token",
         "tags": [
           "Auth"
         ]
@@ -681,7 +681,7 @@
           }
         },
         "security": [],
-        "summary": "Redeem a one-time SWHI Launch Assertion Ticket for an S01 business session cookie",
+        "summary": "Redeem a one-time SWHI Launch Assertion Ticket for a Production Management business session cookie",
         "tags": [
           "Auth"
         ]
@@ -2505,7 +2505,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Validate WBS plan tree against authoritative S01 domain rules",
+        "summary": "Validate WBS plan tree against authoritative Production Management domain rules",
         "tags": [
           "Rules"
         ]
@@ -2924,7 +2924,7 @@
       "name": "Health"
     },
     {
-      "description": "S01 Launch Ticket redemption, business session introspection, and logout",
+      "description": "Production Management Launch Ticket redemption, business session introspection, and logout",
       "name": "Auth"
     },
     {
@@ -2936,7 +2936,7 @@
       "name": "Workbench"
     },
     {
-      "description": "Authoritative S01 domain rule validation endpoints",
+      "description": "Authoritative Production Management domain rule validation endpoints",
       "name": "Rules"
     }
   ]

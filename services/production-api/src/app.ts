@@ -106,13 +106,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       info: {
         title: 'SWHI Production API',
         version: '1.0.0',
-        description: 'Independent S01 Production Management business backend API.',
+        description: 'Independent Production Management business backend API.',
       },
       tags: [
         { name: 'Health', description: 'Service liveness and readiness probes' },
         {
           name: 'Auth',
-          description: 'S01 Launch Ticket redemption, business session introspection, and logout',
+          description: 'Production Management Launch Ticket redemption, business session introspection, and logout',
         },
         {
           name: 'Projects',
@@ -124,7 +124,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         },
         {
           name: 'Rules',
-          description: 'Authoritative S01 domain rule validation endpoints',
+          description: 'Authoritative Production Management domain rule validation endpoints',
         },
       ],
       components: {
@@ -134,7 +134,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             in: 'cookie',
             name: config.sessionCookieName,
             description:
-              'HttpOnly S01 business session cookie established via POST /api/v1/auth/redeem-ticket',
+              'HttpOnly Production Management business session cookie established via POST /api/v1/auth/redeem-ticket',
           },
           csrfToken: {
             type: 'apiKey',

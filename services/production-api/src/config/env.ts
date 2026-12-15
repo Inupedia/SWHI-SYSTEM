@@ -162,8 +162,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     env.PLATFORM_API_INTERNAL_URL?.trim() || 'http://platform-api:3001'
   ).replace(/\/+$/, '');
 
-  const appId = AppIdSchema.parse(env.SWHI_APP_ID?.trim() || 's01.production');
-  const serviceId = AppIdSchema.parse(env.SWHI_SERVICE_ID?.trim() || 's01.production');
+  const appId = AppIdSchema.parse(env.SWHI_APP_ID?.trim() || 'production.management');
+  const serviceId = AppIdSchema.parse(env.SWHI_SERVICE_ID?.trim() || 'production.management');
   const serviceSecret = env.SWHI_SERVICE_SECRET?.trim() ?? '';
   if (serviceSecret.length < 32) {
     throw new Error('SWHI_SERVICE_SECRET must be configured with at least 32 characters');
@@ -194,7 +194,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     appId,
     audienceOrigin,
     providerToken,
-    sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || 'swhi_s01_session',
+    sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || 'swhi_production_session',
     trustedOrigins,
     statusRevalidateMs: Math.max(2_000, Number(env.STATUS_REVALIDATE_MS || 15_000)),
     enterprise: loadEnterpriseUpstreamConfig(env, isProd),
