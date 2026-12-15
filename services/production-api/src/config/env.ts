@@ -41,7 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
   }
 
   const audienceOrigin = SafeOriginSchema.parse(
-    env.SWHI_AUDIENCE_ORIGIN?.trim() || 'http://127.0.0.1:5175'
+    env.SWHI_AUDIENCE_ORIGIN?.trim() || 'http://127.0.0.1:5177'
   );
 
   const providerToken = env.PROVIDER_TOKEN?.trim() ?? '';
