@@ -240,8 +240,7 @@ export function Workbench() {
   const itemIsOverdue = (item: WorkbenchRow) =>
     item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
   const itemOverdueText = (item: WorkbenchRow) => (item.task ? overdueText(item.task) : '已超过要求日期')
-  const overdueItems = pendingItems.filter(itemIsOverdue).sort((a, b) => a.deadline.localeCompare(b.deadline))
-  const overdueCount = overdueItems.length
+  const overdueCount = pendingItems.filter(itemIsOverdue).length
   const currentDay = today()
   const dayStart = new Date(`${currentDay}T00:00:00+08:00`).getTime()
   const sevenDayEnd = dayStart + 7 * 86400000
@@ -254,8 +253,6 @@ export function Workbench() {
     return Number.isFinite(deadline) && deadline >= dayStart && deadline < sevenDayEnd
   }
   const dueThisWeekCount = pendingItems.filter((item) => itemDueThisWeek(item) && !itemIsOverdue(item)).length
-  const focusItem = overdueItems[0] ?? [...pendingItems].sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'))[0]
-  const focusOverdue = focusItem ? itemIsOverdue(focusItem) : false
 
   const filtered = all
     .filter(
@@ -365,10 +362,10 @@ export function Workbench() {
     <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
       <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
       <section
-        className="relative flex flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
+        className="relative flex flex-col justify-center gap-3 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
         aria-labelledby="workbench-greeting"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 id="workbench-greeting" className="text-page-title font-semibold tracking-[-0.015em] wrap-anywhere text-foreground focus:outline-none">
               {greeting}，{greetingName}
@@ -399,20 +396,6 @@ export function Workbench() {
             </Button>
           ) : null}
         </div>
-        {focusItem ? (
-          <Link
-            to={focusItem.route}
-            state={{ from: location.pathname + location.search }}
-            className="group/focus flex min-w-0 items-center gap-2 rounded-xl bg-surface-secondary px-3 py-2 text-supporting text-muted-foreground transition-colors hover:bg-accent/55 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-          >
-            <span className="shrink-0 font-medium">{focusOverdue ? '最紧急' : '下一项'}</span>
-            <strong className="min-w-0 truncate font-medium text-foreground">{focusItem.title}</strong>
-            {focusOverdue ? <span className="shrink-0 font-medium text-danger">逾期</span> : null}
-            <ChevronRight size={14} className="ml-auto shrink-0 transition-transform group-hover/focus:translate-x-0.5" aria-hidden="true" />
-          </Link>
-        ) : (
-          <p className="text-supporting text-muted-foreground">今天没有待办；可以从全部项目进入新的工作。</p>
-        )}
       </section>
 
       <div className="grid grid-cols-3 gap-2 md:contents">
