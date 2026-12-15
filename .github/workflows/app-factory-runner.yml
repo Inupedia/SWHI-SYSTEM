@@ -29,7 +29,7 @@ jobs:
               cp -a /source/services/app-factory/engineering /app/repo/services/app-factory/
               cp -a /source/services/app-factory/runner/test /app/repo/services/app-factory/runner/
               cp /source/services/app-factory/runner/package.json /app/repo/services/app-factory/runner/
-              ln -s /app/dist /app/repo/services/app-factory/runner/dist
+              cp -a /app/dist /app/repo/services/app-factory/runner/dist
               cd /app/repo/services/app-factory/runner
               test -x /usr/local/bin/landlock-exec
               node --version

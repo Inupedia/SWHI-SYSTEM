@@ -73,6 +73,20 @@ function installDomShims(reduced = false) {
     }
     globalThis.DOMMatrix = MockDOMMatrix as unknown as typeof DOMMatrix;
   }
+  if (typeof globalThis.PointerEvent === 'undefined') {
+    class MockPointerEvent extends MouseEvent {
+      readonly pointerId: number;
+      readonly pointerType: string;
+      readonly isPrimary: boolean;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 1;
+        this.pointerType = init.pointerType ?? 'mouse';
+        this.isPrimary = init.isPrimary ?? true;
+      }
+    }
+    globalThis.PointerEvent = MockPointerEvent as unknown as typeof PointerEvent;
+  }
 }
 
 function createStatefulMockController(options: {
