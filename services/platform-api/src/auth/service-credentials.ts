@@ -8,10 +8,20 @@ const CredentialSchema = z.object({
   appId: AppIdSchema,
   audienceOrigin: SafeOriginSchema,
   secretHash: z.string().regex(/^[a-f0-9]{64}$/),
+  allowEnterpriseUpstreamToken: z.boolean().optional().default(false),
 }).strict();
 
-type ServiceCredential = z.infer<typeof CredentialSchema>;
-export type ServiceIdentity = Pick<ServiceCredential, 'appId' | 'audienceOrigin'>;
+export interface ServiceCredential {
+  id: string;
+  appId: string;
+  audienceOrigin: string;
+  secretHash: string;
+  allowEnterpriseUpstreamToken?: boolean;
+}
+export type ServiceIdentity = Pick<
+  ServiceCredential,
+  'id' | 'appId' | 'audienceOrigin' | 'allowEnterpriseUpstreamToken'
+>;
 const CredentialListSchema = z.array(CredentialSchema);
 
 export function loadServiceCredentials(

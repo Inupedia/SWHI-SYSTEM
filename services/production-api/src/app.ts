@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import swagger from '@fastify/swagger';
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyServerOptions,
+} from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
@@ -15,6 +19,8 @@ import { createPlatformAuthClient, type PlatformAuthClient } from './auth/platfo
 import { registerAuthRoutes } from './auth/routes.js';
 import { sendError } from './auth/session.js';
 import type { ProductionApiConfig } from './config/env.js';
+import { registerEnterpriseProxyRoutes } from './ext/routes.js';
+import { UpstreamTokenCache } from './ext/token-cache.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { HealthDegradedResponseSchema, HealthLiveResponseSchema } from './schemas.js';
@@ -23,7 +29,39 @@ export interface BuildAppOptions {
   pool: Pool;
   config: ProductionApiConfig;
   platformClient?: PlatformAuthClient;
-  logger?: boolean;
+  logger?: FastifyServerOptions['logger'];
+}
+
+const PRODUCTION_LOGGER_REDACT = [
+  'req.headers.cookie',
+  'req.headers.authorization',
+  'req.headers["x-csrf-token"]',
+  'req.headers["x-swhi-service-secret"]',
+  'res.headers.authorization',
+  'res.headers["set-cookie"]',
+  'accessToken',
+  '*.accessToken',
+  'authorization',
+  '*.authorization',
+];
+
+function buildProductionLoggerOption(
+  loggerOption: FastifyServerOptions['logger'] | undefined,
+  defaultEnabled: boolean
+): FastifyServerOptions['logger'] {
+  const effective = loggerOption ?? defaultEnabled;
+  if (!effective) return false;
+  if (effective === true) {
+    return { redact: PRODUCTION_LOGGER_REDACT };
+  }
+  const existingRedact =
+    typeof effective === 'object' && 'redact' in effective && Array.isArray(effective.redact)
+      ? effective.redact
+      : [];
+  return {
+    ...effective,
+    redact: [...new Set([...PRODUCTION_LOGGER_REDACT, ...existingRedact])],
+  };
 }
 
 function buildFieldErrors(
@@ -50,18 +88,9 @@ function buildFieldErrors(
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createPlatformAuthClient(config);
-  const enableLogger = options.logger ?? config.nodeEnv !== 'test';
 
   const app = Fastify({
-    logger: enableLogger
-      ? {
-          redact: [
-            'req.headers.cookie',
-            'req.headers.authorization',
-            'req.headers["x-csrf-token"]',
-          ],
-        }
-      : false,
+    logger: buildProductionLoggerOption(options.logger, config.nodeEnv !== 'test'),
     genReqId: () => randomUUID(),
     bodyLimit: 256 * 1024,
   });
@@ -248,9 +277,25 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   );
 
-  registerAuthRoutes(app, pool, config, platformClient);
+  const tokenCache = new UpstreamTokenCache({
+    ttlMs: config.enterprise?.tokenCacheTtlMs,
+    maxEntries: config.enterprise?.tokenCacheMaxEntries,
+  });
+
+  registerAuthRoutes(app, pool, config, platformClient, {
+    onSessionInvalidated: (platformSessionId) => {
+      tokenCache.deleteBySession(platformSessionId);
+    },
+    onLogout: (sessionTokenHash, platformSessionId) => {
+      tokenCache.deleteByTokenHash(sessionTokenHash);
+      if (platformSessionId) {
+        tokenCache.deleteBySession(platformSessionId);
+      }
+    },
+  });
   registerProjectRoutes(app, pool, config, platformClient);
   registerProviderRoutes(app, pool, config);
+  await registerEnterpriseProxyRoutes(app, pool, config, platformClient, tokenCache);
 
   return app;
 }

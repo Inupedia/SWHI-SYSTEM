@@ -1,0 +1,521 @@
+import { Readable, Transform } from 'node:stream';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Pool } from 'pg';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
+import { requireBusinessSession, sendError, sha256Hex } from '../auth/session.js';
+import {
+  DEFAULT_ENTERPRISE_MAX_UPLOAD_BYTES,
+  DEFAULT_ENTERPRISE_REQUEST_TIMEOUT_MS,
+  DEFAULT_ENTERPRISE_STREAM_TIMEOUT_MS,
+  type ProductionApiConfig,
+} from '../config/env.js';
+import { parseJsonWithSafeInt64 } from './json-int64.js';
+import { parseAndAuthorizeExtRequest } from './policy.js';
+import {
+  buildForwardRequestHeaders,
+  isJsonContentType,
+  mapRuoYiErrorCode,
+  mapUpstreamHttpStatusError,
+  pickSafeResponseHeaders,
+} from './ruoyi-adapter.js';
+import type { UpstreamTokenCache } from './token-cache.js';
+
+const MAX_JSON_REQUEST_BYTES = 2 * 1024 * 1024; // 2 MiB
+const MAX_FORM_REQUEST_BYTES = 256 * 1024; // 256 KiB
+const MAX_JSON_RESPONSE_BYTES = 16 * 1024 * 1024; // 16 MiB
+
+class PayloadTooLargeStreamError extends Error {
+  constructor() {
+    super('Upload stream exceeded configured maximum size');
+    this.name = 'PayloadTooLargeStreamError';
+  }
+}
+
+class UpstreamTimeoutError extends Error {
+  constructor() {
+    super('Enterprise upstream request timed out');
+    this.name = 'UpstreamTimeoutError';
+  }
+}
+
+class UpstreamResponseTooLargeError extends Error {
+  constructor() {
+    super('Enterprise upstream JSON response exceeded maximum allowed size');
+    this.name = 'UpstreamResponseTooLargeError';
+  }
+}
+
+function findErrorCause(err: unknown, predicate: (e: unknown) => boolean): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth < 6 && current !== null && current !== undefined; depth += 1) {
+    if (predicate(current)) return true;
+    if (typeof current === 'object' && 'cause' in current) {
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
+function createByteLimitTransform(maxBytes: number): Transform {
+  let received = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        callback(new PayloadTooLargeStreamError());
+        return;
+      }
+      callback(null, chunk);
+    },
+  });
+}
+
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    return '';
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new UpstreamResponseTooLargeError();
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString(
+    'utf8'
+  );
+}
+
+async function drainAndCancelBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // Ignore cancellation errors on closed streams
+  }
+}
+
+async function resolveUpstreamAccessToken(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  platformBusinessSessionId: string,
+  sessionTokenHash: string | undefined,
+  platformClient: PlatformAuthClient,
+  tokenCache: UpstreamTokenCache
+): Promise<string | null> {
+  const cached = tokenCache.get(platformBusinessSessionId);
+  if (cached) {
+    return cached.accessToken;
+  }
+
+  if (!platformClient.getBusinessSessionUpstreamToken) {
+    sendError(
+      reply,
+      503,
+      'UPSTREAM_TOKEN_BRIDGE_UNAVAILABLE',
+      'Enterprise upstream token bridge client is not configured',
+      request.id
+    );
+    return null;
+  }
+
+  const tokenResult = await platformClient.getBusinessSessionUpstreamToken(
+    platformBusinessSessionId
+  );
+  if (!tokenResult.ok) {
+    tokenCache.deleteBySession(platformBusinessSessionId);
+    sendError(reply, tokenResult.statusCode, tokenResult.code, tokenResult.message, request.id);
+    return null;
+  }
+
+  tokenCache.set(platformBusinessSessionId, {
+    accessToken: tokenResult.accessToken,
+    expiresAt: tokenResult.expiresAt,
+    enterpriseRealm: tokenResult.enterpriseRealm,
+    sessionTokenHash,
+  });
+  return tokenResult.accessToken;
+}
+
+/**
+ * ADR-023: Controlled enterprise BFF proxy mounted at `/api/v1/ext/*`.
+ *
+ * Encapsulated in a dedicated Fastify plugin so custom streaming content-type parsers
+ * (`multipart/form-data`, `application/octet-stream`, raw `application/json`) never
+ * alter the 8 native S01 routes or their 256 KiB JSON parser / OpenAPI schema.
+ */
+export async function registerEnterpriseProxyRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  config: ProductionApiConfig,
+  platformClient: PlatformAuthClient,
+  tokenCache: UpstreamTokenCache
+): Promise<void> {
+  await app.register(async (extApp) => {
+    // Pass multipart/binary upload bodies directly as Node Readable streams (zero full-body buffering)
+    extApp.addContentTypeParser('multipart/form-data', (_request, payload, done) => {
+      done(null, payload);
+    });
+    extApp.addContentTypeParser('application/octet-stream', (_request, payload, done) => {
+      done(null, payload);
+    });
+    // Preserve raw UTF-8 JSON bytes on outbound calls to avoid precision loss or redundant round-tripping
+    extApp.addContentTypeParser(
+      'application/json',
+      { parseAs: 'buffer', bodyLimit: MAX_JSON_REQUEST_BYTES },
+      (_request, body, done) => {
+        done(null, body);
+      }
+    );
+    extApp.addContentTypeParser(
+      'application/x-www-form-urlencoded',
+      { parseAs: 'buffer', bodyLimit: MAX_FORM_REQUEST_BYTES },
+      (_request, body, done) => {
+        done(null, body);
+      }
+    );
+
+    extApp.route({
+      method: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD'],
+      url: '/api/v1/ext/*',
+      schema: {
+        hide: true,
+      },
+      handler: async (request, reply) => {
+        // 1. Enforce business session + Origin + CSRF + live platform lock/revocation verification
+        const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
+          forceVerify: true,
+          onSessionInvalidated: (platformSessionId) => {
+            tokenCache.deleteBySession(platformSessionId);
+          },
+        });
+        if (!session) return;
+
+        // 2. Enforce strict path traversal/SSRF guard + domain/method/prefix allowlist + origin check
+        const rawUrl = request.raw.url ?? request.url;
+        const authz = parseAndAuthorizeExtRequest(rawUrl, request.method, config.enterprise);
+        if (!authz.ok) {
+          return sendError(reply, authz.statusCode, authz.code, authz.message, request.id);
+        }
+
+        const enterprise = config.enterprise!;
+        const maxUploadBytes = enterprise.maxUploadBytes ?? DEFAULT_ENTERPRISE_MAX_UPLOAD_BYTES;
+        const isStreamUpload = request.body instanceof Readable;
+
+        // Reject oversized uploads immediately when Content-Length is already above the cap
+        if (isStreamUpload && typeof request.headers['content-length'] === 'string') {
+          const declaredLen = Number(request.headers['content-length'].trim());
+          if (Number.isFinite(declaredLen) && declaredLen > maxUploadBytes) {
+            return sendError(
+              reply,
+              413,
+              'PAYLOAD_TOO_LARGE',
+              'Upload payload exceeds maximum permitted size',
+              request.id
+            );
+          }
+        }
+
+        // 3. Acquire enterprise upstream Bearer token via server-to-server bridge (never exposed to browser)
+        const rawCookie = request.cookies[config.sessionCookieName];
+        const sessionTokenHash = rawCookie ? sha256Hex(rawCookie) : undefined;
+        const accessToken = await resolveUpstreamAccessToken(
+          request,
+          reply,
+          session.platformBusinessSessionId,
+          sessionTokenHash,
+          platformClient,
+          tokenCache
+        );
+        if (!accessToken) return;
+
+        // 4. Prepare outbound body & allowlisted headers
+        const allowsRequestBody = authz.method !== 'GET';
+        let fetchBody: RequestInit['body'] | undefined;
+        let usesDuplex = false;
+
+        if (allowsRequestBody && isStreamUpload) {
+          const limiter = createByteLimitTransform(maxUploadBytes);
+          const sourceStream = request.body as Readable;
+          sourceStream.on('error', (streamErr) => {
+            limiter.destroy(streamErr);
+          });
+          limiter.once('error', () => {
+            sourceStream.unpipe(limiter);
+          });
+          sourceStream.pipe(limiter);
+          fetchBody = Readable.toWeb(limiter) as unknown as RequestInit['body'];
+          usesDuplex = true;
+        } else if (allowsRequestBody && Buffer.isBuffer(request.body) && request.body.length > 0) {
+          fetchBody = new Uint8Array(
+            request.body.buffer,
+            request.body.byteOffset,
+            request.body.byteLength
+          );
+        } else if (allowsRequestBody && typeof request.body === 'string' && request.body.length > 0) {
+          fetchBody = request.body;
+        }
+
+        const forwardHeaders = buildForwardRequestHeaders({
+          incomingHeaders: request.headers,
+          accessToken,
+          requestId: request.id,
+          enterprise,
+          hasBody: fetchBody !== undefined,
+          includeContentLength: isStreamUpload,
+          allowRangeHeader: authz.domain === 'resource' && authz.method === 'GET',
+        });
+
+        // 5. Execute upstream request with redirect: 'manual' and bounded timeout
+        const timeoutMs = authz.isStreamingRoute
+          ? (enterprise.streamTimeoutMs ?? DEFAULT_ENTERPRISE_STREAM_TIMEOUT_MS)
+          : (enterprise.requestTimeoutMs ?? DEFAULT_ENTERPRISE_REQUEST_TIMEOUT_MS);
+
+        const controller = new AbortController();
+        let timerCleared = false;
+        const clearTimeoutSafe = () => {
+          if (!timerCleared) {
+            timerCleared = true;
+            clearTimeout(timer);
+          }
+        };
+        const timer = setTimeout(() => {
+          controller.abort(new UpstreamTimeoutError());
+        }, timeoutMs);
+
+        let upstreamRes: Response;
+        try {
+          const fetchInit: RequestInit & { duplex?: 'half' } = {
+            method: authz.method,
+            headers: forwardHeaders,
+            redirect: 'manual',
+            signal: controller.signal,
+            ...(fetchBody !== undefined ? { body: fetchBody } : {}),
+            ...(usesDuplex ? { duplex: 'half' } : {}),
+          };
+          upstreamRes = await fetch(authz.targetUrl.href, fetchInit);
+        } catch (err) {
+          clearTimeoutSafe();
+          if (findErrorCause(err, (e) => e instanceof PayloadTooLargeStreamError)) {
+            return sendError(
+              reply,
+              413,
+              'PAYLOAD_TOO_LARGE',
+              'Upload payload exceeds maximum permitted size',
+              request.id
+            );
+          }
+          if (
+            findErrorCause(
+              err,
+              (e) =>
+                e instanceof UpstreamTimeoutError ||
+                (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
+            )
+          ) {
+            return sendError(
+              reply,
+              504,
+              'UPSTREAM_TIMEOUT',
+              'Enterprise upstream request timed out',
+              request.id
+            );
+          }
+          return sendError(
+            reply,
+            502,
+            'UPSTREAM_UNREACHABLE',
+            'Unable to reach enterprise upstream service',
+            request.id
+          );
+        }
+
+        // 6. Block any upstream 3xx redirect (SSRF / open-redirect prevention)
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          clearTimeoutSafe();
+          await drainAndCancelBody(upstreamRes);
+          return sendError(
+            reply,
+            502,
+            'UPSTREAM_REDIRECT_BLOCKED',
+            'Upstream redirect responses are not permitted',
+            request.id,
+            undefined,
+            upstreamRes.status
+          );
+        }
+
+        const upstreamContentType = upstreamRes.headers.get('content-type');
+        reply.header('Cache-Control', 'no-store');
+
+        // 7. JSON response path: lossless int64 lexical transform + RuoYi error translation
+        if (isJsonContentType(upstreamContentType)) {
+          let rawText: string;
+          try {
+            rawText = await readBoundedText(upstreamRes, MAX_JSON_RESPONSE_BYTES);
+          } catch (err) {
+            clearTimeoutSafe();
+            if (err instanceof UpstreamResponseTooLargeError) {
+              return sendError(
+                reply,
+                502,
+                'UPSTREAM_RESPONSE_TOO_LARGE',
+                'Enterprise upstream JSON response exceeded size limit',
+                request.id
+              );
+            }
+            if (
+              findErrorCause(
+                err,
+                (e) =>
+                  e instanceof UpstreamTimeoutError ||
+                  (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
+              )
+            ) {
+              return sendError(
+                reply,
+                504,
+                'UPSTREAM_TIMEOUT',
+                'Enterprise upstream response timed out',
+                request.id
+              );
+            }
+            return sendError(
+              reply,
+              502,
+              'UPSTREAM_READ_ERROR',
+              'Failed to read enterprise upstream response',
+              request.id
+            );
+          } finally {
+            clearTimeoutSafe();
+          }
+
+          let parsed: unknown;
+          try {
+            parsed = rawText.trim() ? parseJsonWithSafeInt64(rawText) : null;
+          } catch {
+            if (!upstreamRes.ok) {
+              const mappedHttp = mapUpstreamHttpStatusError(upstreamRes.status);
+              if (mappedHttp.evictToken) {
+                tokenCache.deleteBySession(session.platformBusinessSessionId);
+              }
+              return sendError(
+                reply,
+                mappedHttp.statusCode,
+                mappedHttp.code,
+                mappedHttp.message,
+                request.id,
+                undefined,
+                mappedHttp.upstreamCode
+              );
+            }
+            return sendError(
+              reply,
+              502,
+              'UPSTREAM_INVALID_JSON',
+              'Enterprise upstream returned malformed JSON',
+              request.id
+            );
+          }
+
+          const ruoyiObj =
+            parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+              ? (parsed as Record<string, unknown>)
+              : null;
+
+          // RuoYi business error translation (HTTP 200 + code !== 200, or non-2xx with RuoYi envelope)
+          if (ruoyiObj && typeof ruoyiObj.code === 'number' && ruoyiObj.code !== 200) {
+            const mapped = mapRuoYiErrorCode(ruoyiObj.code, ruoyiObj.msg ?? ruoyiObj.message);
+            if (mapped.evictToken || upstreamRes.status === 401) {
+              tokenCache.deleteBySession(session.platformBusinessSessionId);
+            }
+            return sendError(
+              reply,
+              mapped.statusCode,
+              mapped.code,
+              mapped.message,
+              request.id,
+              undefined,
+              mapped.upstreamCode
+            );
+          }
+
+          if (!upstreamRes.ok) {
+            const mappedHttp = mapUpstreamHttpStatusError(
+              upstreamRes.status,
+              ruoyiObj?.msg ?? ruoyiObj?.message
+            );
+            if (mappedHttp.evictToken) {
+              tokenCache.deleteBySession(session.platformBusinessSessionId);
+            }
+            return sendError(
+              reply,
+              mappedHttp.statusCode,
+              mappedHttp.code,
+              mappedHttp.message,
+              request.id,
+              undefined,
+              mappedHttp.upstreamCode
+            );
+          }
+
+          reply.header('content-type', 'application/json; charset=utf-8');
+          return reply.code(upstreamRes.status).send(parsed);
+        }
+
+        // 8. Non-JSON error response -> standard SWHI error envelope (strip sensitive upstream headers)
+        if (!upstreamRes.ok) {
+          clearTimeoutSafe();
+          await drainAndCancelBody(upstreamRes);
+          const mappedHttp = mapUpstreamHttpStatusError(upstreamRes.status);
+          if (mappedHttp.evictToken) {
+            tokenCache.deleteBySession(session.platformBusinessSessionId);
+          }
+          return sendError(
+            reply,
+            mappedHttp.statusCode,
+            mappedHttp.code,
+            mappedHttp.message,
+            request.id,
+            undefined,
+            mappedHttp.upstreamCode
+          );
+        }
+
+        // 9. Non-JSON 2xx binary/file stream response -> true streaming pass-through (zero heap buffering)
+        const safeHeaders = pickSafeResponseHeaders(upstreamRes.headers);
+        for (const [headerName, headerValue] of Object.entries(safeHeaders)) {
+          reply.header(headerName, headerValue);
+        }
+        reply.header('Cache-Control', 'no-store');
+
+        if (!upstreamRes.body) {
+          clearTimeoutSafe();
+          return reply.code(upstreamRes.status).send();
+        }
+
+        const nodeStream = Readable.fromWeb(upstreamRes.body as unknown as WebReadableStream);
+        nodeStream.once('end', clearTimeoutSafe);
+        nodeStream.once('close', clearTimeoutSafe);
+        nodeStream.once('error', clearTimeoutSafe);
+
+        return reply.code(upstreamRes.status).send(nodeStream);
+      },
+    });
+  });
+}

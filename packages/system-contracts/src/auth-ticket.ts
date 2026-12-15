@@ -53,3 +53,19 @@ export const BusinessSessionStatusResponseSchema = z.discriminatedUnion('status'
   z.object({ status: z.literal('inactive') }),
 ]);
 export type BusinessSessionStatusResponse = z.infer<typeof BusinessSessionStatusResponseSchema>;
+
+export const BusinessSessionUpstreamTokenRequestSchema = z.object({
+  businessSessionId: z.string().uuid(),
+});
+export type BusinessSessionUpstreamTokenRequest = z.infer<
+  typeof BusinessSessionUpstreamTokenRequestSchema
+>;
+
+export const BusinessSessionUpstreamTokenResponseSchema = z.object({
+  accessToken: z.string().min(1).max(16384),
+  expiresAt: z.string().datetime(),
+  enterpriseRealm: z.string().min(1).max(256),
+});
+export type BusinessSessionUpstreamTokenResponse = z.infer<
+  typeof BusinessSessionUpstreamTokenResponseSchema
+>;

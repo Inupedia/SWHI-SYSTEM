@@ -16,11 +16,13 @@ import {
   AppIdParamsSchema,
   BusinessSessionStatusRequestSchema,
   BusinessSessionStatusResponseSchema,
+  BusinessSessionUpstreamTokenRequestSchema,
+  BusinessSessionUpstreamTokenResponseSchema,
   CreateLaunchTicketResponseSchema,
   RedeemLaunchTicketRequestSchema,
   RedeemLaunchTicketResponseSchema,
 } from '../schemas.js';
-import { generateOpaqueToken, sha256Hex } from './crypto.js';
+import { decryptUpstreamToken, generateOpaqueToken, sha256Hex } from './crypto.js';
 import { authenticateService, type ServiceIdentity } from './service-credentials.js';
 
 const LAUNCH_TICKET_TTL_MS = 30_000;
@@ -247,6 +249,185 @@ export function registerLaunchTicketRoutes(
           ? { status: row.locked_at ? 'locked' : 'active', expiresAt: row.expires_at.toISOString() }
           : { status: 'inactive' }
       );
+    }
+  );
+
+  // ADR-023: Server-to-server controlled enterprise upstream token bridge.
+  // Upstream bearer tokens are NEVER sent to browsers; only explicitly allowlisted
+  // business backends may retrieve the decrypted token for an active, unlocked session.
+  typedApp.post(
+    '/api/v1/internal/business-sessions/upstream-token',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Retrieve decrypted enterprise upstream token for an active unlocked business session',
+        operationId: 'getInternalBusinessSessionUpstreamToken',
+        body: BusinessSessionUpstreamTokenRequestSchema,
+        response: {
+          200: BusinessSessionUpstreamTokenResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          409: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireService(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const service = authenticateService(request, config.serviceCredentials);
+      if (!service) {
+        return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal service credential', request.id);
+      }
+
+      if (service.allowEnterpriseUpstreamToken !== true) {
+        await recordAuditEvent(pool, {
+          actorId: null,
+          action: 'auth.business_session.upstream_token',
+          targetType: 'app',
+          targetId: service.appId,
+          outcome: 'denied',
+          requestId: request.id,
+          metadata: { reason: 'service_not_authorized', serviceId: service.id },
+        });
+        return sendApiError(
+          reply,
+          403,
+          'UPSTREAM_TOKEN_NOT_ALLOWED',
+          'Service credential is not authorized to retrieve enterprise upstream tokens',
+          request.id
+        );
+      }
+
+      if (!config.enterprise) {
+        return sendApiError(
+          reply,
+          409,
+          'ENTERPRISE_AUTH_NOT_ENABLED',
+          'Enterprise authentication is not enabled on this platform instance',
+          request.id
+        );
+      }
+
+      const result = await pool.query<{
+        session_id: string;
+        user_id: string;
+        locked_at: Date | null;
+        expires_at: Date;
+        upstream_token_enc: string | null;
+        auth_realm: string;
+        manifest: unknown;
+      }>(
+        `SELECT s.id AS session_id,
+                s.user_id,
+                s.locked_at,
+                s.expires_at,
+                s.upstream_token_enc,
+                u.auth_realm,
+                a.manifest
+         FROM business_session_bindings b
+         JOIN session_families f ON f.id = b.family_id AND f.revoked_at IS NULL
+         JOIN sessions s ON s.family_id = f.id AND s.revoked_at IS NULL AND s.expires_at > now()
+         JOIN users u ON u.id = f.user_id AND u.status = 'active'
+         JOIN apps a ON a.id = b.app_id AND a.enabled = true
+         JOIN app_grants g ON g.user_id = f.user_id AND g.app_id = a.id
+         WHERE b.id = $1 AND b.app_id = $2 AND b.audience_origin = $3
+         ORDER BY s.created_at DESC
+         LIMIT 1`,
+        [request.body.businessSessionId, service.appId, service.audienceOrigin]
+      );
+
+      const row = result.rows[0];
+      if (!row || !currentAudienceManifest(row.manifest, service)) {
+        return sendApiError(
+          reply,
+          401,
+          'SESSION_INACTIVE',
+          'Platform session or app grant is no longer active',
+          request.id
+        );
+      }
+
+      if (row.auth_realm !== config.enterprise.realm) {
+        await recordAuditEvent(pool, {
+          actorId: row.user_id,
+          action: 'auth.business_session.upstream_token',
+          targetType: 'app',
+          targetId: service.appId,
+          outcome: 'denied',
+          requestId: request.id,
+          metadata: { reason: 'realm_mismatch', serviceId: service.id },
+        });
+        return sendApiError(
+          reply,
+          403,
+          'ENTERPRISE_REALM_MISMATCH',
+          'Session authentication realm does not match current enterprise realm',
+          request.id
+        );
+      }
+
+      if (row.locked_at) {
+        return sendApiError(
+          reply,
+          423,
+          'SESSION_LOCKED',
+          'Platform session is locked',
+          request.id
+        );
+      }
+
+      const rawCiphertext = typeof row.upstream_token_enc === 'string' ? row.upstream_token_enc.trim() : '';
+      if (!rawCiphertext) {
+        if (row.upstream_token_enc !== null) {
+          await pool.query(
+            `UPDATE sessions SET upstream_token_enc = NULL WHERE id = $1 AND upstream_token_enc IS NOT NULL`,
+            [row.session_id]
+          );
+        }
+        return sendApiError(
+          reply,
+          401,
+          'UPSTREAM_SESSION_EXPIRED',
+          'Enterprise upstream token is missing or expired',
+          request.id
+        );
+      }
+
+      const accessToken = decryptUpstreamToken(config.csrfSecret, rawCiphertext);
+      if (!accessToken) {
+        await pool.query(
+          `UPDATE sessions SET upstream_token_enc = NULL WHERE id = $1 AND upstream_token_enc IS NOT NULL`,
+          [row.session_id]
+        );
+        await recordAuditEvent(pool, {
+          actorId: row.user_id,
+          action: 'auth.business_session.upstream_token',
+          targetType: 'session',
+          targetId: row.session_id,
+          outcome: 'failure',
+          requestId: request.id,
+          metadata: { reason: 'corrupted_ciphertext', serviceId: service.id },
+        });
+        return sendApiError(
+          reply,
+          401,
+          'UPSTREAM_SESSION_EXPIRED',
+          'Enterprise upstream token could not be decrypted and has been cleared',
+          request.id
+        );
+      }
+
+      return reply.code(200).send({
+        accessToken,
+        expiresAt: row.expires_at.toISOString(),
+        enterpriseRealm: config.enterprise.realm,
+      });
     }
   );
 }
