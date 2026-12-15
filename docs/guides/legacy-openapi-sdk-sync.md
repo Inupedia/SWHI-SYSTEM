@@ -1,12 +1,43 @@
-# Apifox 9116383 Legacy OpenAPI 离线同步与清洗指南
+# Legacy 企业接口 OpenAPI 同步、清洗与 SDK 生成指南
 
-本文说明如何在本机使用 `scripts/sync-apifox-openapi.mjs` 从 Apifox 项目 `9116383` 导出旧版企业接口 OpenAPI 3.1 契约，按白名单拆分为三份前端/代理可用的 legacy 契约，并完成确定性清洗与 `@swhi/api-client` 类型生成验证。
+本文说明如何通过源无关工具 `scripts/sync-legacy-openapi.mjs` 从 **Swagger/SpringDoc OpenAPI 3.x URL（首选）**、**本地导出的 OpenAPI JSON** 或 **Apifox 项目 `9116383`（可选兜底）** 同步旧版企业接口契约，按白名单拆分为三份前端/代理可用的 legacy 契约，并自动在 `@swhi/api-client` 中生成强类型 `.d.ts` 与可直接调用的 SDK（`*.sdk.ts`；同时覆盖原生 `platform-api.sdk.ts`）。
 
-> 范围约束：该工具链只产出 `contracts/openapi/legacy/*.json` 与对应的 `packages/api-client/src/generated/legacy/*.d.ts`，不改动 `services/platform-api`、`services/production-api` 和 `apps/production-management/src`。在线导出仅限本机手动运行，绝不接入 CI；本机没有 `APIFOX_ACCESS_TOKEN` 时严禁写入虚假占位 JSON。
+> 范围约束：该工具链只产出 `contracts/openapi/legacy/*.json` 与对应的 `packages/api-client/src/generated/legacy/*.{d.ts,sdk.ts}`，不改动 `services/platform-api` 和 `services/production-api`。在线拉取仅限本机手动运行，绝不接入 CI；缺少凭证/源时严禁写入虚假占位 JSON。
 
 ## 1. 本机配置与运行步骤
 
-前置条件：Node.js >= 22、pnpm >= 10，且在 Apifox「个人设置 / Open API」中拥有项目 `9116383` 的访问令牌。
+前置条件：Node.js >= 22、pnpm >= 10。
+
+### 方式 A（推荐）：直连后端 Swagger / SpringDoc OpenAPI 3.x
+
+```bash
+# 1) 直拉 SpringDoc swagger-config（自动展开所有子微服务）或单个/多个 /v3/api-docs
+pnpm openapi:sync:legacy --swagger-url https://<gateway>/v3/api-docs/swagger-config --dry-run
+pnpm openapi:sync:legacy --swagger-url https://<gateway>/v3/api-docs/swagger-config
+
+# 或传入多个微服务 OpenAPI URL（如 pm / system / resource）：
+pnpm openapi:sync:legacy \
+  --swagger-url https://<host>/sw-pm/v3/api-docs \
+  --swagger-url https://<host>/system/v3/api-docs \
+  --swagger-url https://<host>/resource/v3/api-docs
+
+# 也可通过环境变量提供 URL 列表与可选鉴权头（均自动脱敏，不写入仓库）：
+export SWAGGER_URLS="https://<host>/sw-pm/v3/api-docs,https://<host>/system/v3/api-docs"
+export SWAGGER_BEARER_TOKEN="<optional-token>"
+pnpm openapi:sync:legacy
+```
+
+### 方式 B：离线模式（本地导出的 Swagger / OpenAPI JSON）
+
+```bash
+# 无需任何网络或令牌，支持重复指定多个 --input-file 合并清洗
+pnpm openapi:sync:legacy --input-file ./tmp/swagger-pm.json --input-file ./tmp/swagger-system.json --dry-run
+pnpm openapi:sync:legacy --input-file ./tmp/swagger-pm.json --input-file ./tmp/swagger-system.json
+```
+
+### 方式 C（可选兜底）：从 Apifox 项目 `9116383` 导出
+
+仅当后端未暴露可直连的 Swagger/OpenAPI 3.x 端点、且文档托管在 Apifox 时使用（需在 Apifox「个人设置 / Open API」拥有项目 `9116383` 的访问令牌）：
 
 ```bash
 # 1) 仅当前终端临时设置令牌，避免写入 shell 历史（按提示粘贴后回车）
@@ -15,25 +46,30 @@ export APIFOX_ACCESS_TOKEN
 export APIFOX_PROJECT_ID=9116383                       # 可选，默认 9116383
 export APIFOX_API_BASE=https://api.apifox.com          # 可选，默认值
 
-# 2) 先演练校验：只打印路由统计，不写盘、不生成类型
-pnpm openapi:sync:apifox --dry-run
+# 2) 先演练校验：只打印路由统计，不写盘、不生成类型与 SDK
+pnpm openapi:sync:legacy --apifox --dry-run
 
-# 3) 正式同步：写盘后自动调用 pnpm api:types:generate 验证 @swhi/api-client 管线
-pnpm openapi:sync:apifox
+# 3) 正式同步：写盘后自动调用 pnpm api:types:generate 生成 .d.ts 与 *.sdk.ts
+pnpm openapi:sync:legacy --apifox
 
-# 4) 如需仅写盘、暂不生成类型
-pnpm openapi:sync:apifox --no-generate-types
+# 4) 如需仅写盘、暂不生成类型与 SDK
+pnpm openapi:sync:legacy --apifox --no-generate-types
 
 # 5) 检查结果并清理令牌
 git status --short
 unset APIFOX_ACCESS_TOKEN
 ```
 
-离线模式（无需令牌，适合评审、CI 外部验证和单测夹具复现）：
+### 前端 Store 直接消费生成的 SDK
 
-```bash
-pnpm openapi:sync:apifox --input-file ./tmp/apifox-9116383-export.json --dry-run
-pnpm openapi:sync:apifox --input-file ./tmp/apifox-9116383-export.json --no-generate-types
+`pnpm api:types:generate` 会同时产出 `packages/api-client/src/generated/legacy/*.sdk.ts`，经 `@swhi/api-client/legacy` 的 `createEnterpriseSdk` 统一暴露强类型可调用方法（内置同源 Cookie、CSRF 注入、401 单飞续期和 RuoYi `R<T>` / `PageDataVo<T>` 自动拆包）。新业务模块只需同步契约后直接在 Zustand Store 中调用，无需手写 per-endpoint 包装函数：
+
+```ts
+import { enterpriseApi } from '@/integration/enterprise-api'
+
+const page = await enterpriseApi.pm.engineering.page({ pageNum: 1, pageSize: 20 })
+const dicts = await enterpriseApi.system.dict.dataTypeByDictType({ dictType: 'pm_specialty' })
+const uploaded = await enterpriseApi.resource.uploadFile(file, file.name)
 ```
 
 ### 在线导出请求约定
@@ -72,10 +108,10 @@ pnpm openapi:sync:apifox --input-file ./tmp/apifox-9116383-export.json --no-gene
 
 ## 4. 单测与门禁
 
-单测位于 `scripts/sync-apifox-openapi.test.mjs`，使用脱敏后的 Apifox 9116383 风格夹具，覆盖白名单拆分/越权拦截、路径重写与 `x-swhi-upstream-path`、Java 默认值清理、`int64` 转换与 `int32` 保留、重复 `operationId` 去重、孤立 schema 裁剪、幂等排序，以及调用仓内 `openapi-typescript` 把三份清洗结果编译为 `.d.ts`（并用 TypeScript parser 检查语法）。
+单测位于 `scripts/sync-legacy-openapi.test.mjs`，覆盖 Swagger/SpringDoc URL、多文件离线导入、Apifox 回退、白名单拆分/越权拦截、路径重写与 `x-swhi-upstream-path`、Java 默认值清理、`int64` 转换与 `int32` 保留、重复 `operationId` 去重、孤立 schema 裁剪、幂等排序，以及调用仓内 `openapi-typescript` 把三份清洗结果编译为 `.d.ts`（并用 TypeScript parser 检查语法）。
 
 ```bash
-pnpm exec vitest run scripts/sync-apifox-openapi.test.mjs
+pnpm exec vitest run scripts/sync-legacy-openapi.test.mjs
 git diff --check
 pnpm check:boundaries
 pnpm check:openapi

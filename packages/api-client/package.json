@@ -26,6 +26,10 @@
       "types": "./dist/files.d.ts",
       "import": "./dist/files.js"
     },
+    "./legacy": {
+      "types": "./dist/legacy/index.d.ts",
+      "import": "./dist/legacy/index.js"
+    },
     "./legacy/enterprise-pm": {
       "types": "./dist/legacy/enterprise-pm.d.ts",
       "import": "./dist/legacy/enterprise-pm.js"

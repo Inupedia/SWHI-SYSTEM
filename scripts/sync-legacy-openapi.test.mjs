@@ -11,13 +11,14 @@ import {
   buildSplitSpecsFromModules,
   exportOpenApiFromApifox,
   exportOpenApiModulesFromApifox,
+  fetchOpenApiFromSwaggerUrls,
   parseArgs,
   runSync,
-} from './sync-apifox-openapi.mjs';
+} from './sync-legacy-openapi.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(TEST_DIR, '..');
-const SCRIPT_PATH = path.join(TEST_DIR, 'sync-apifox-openapi.mjs');
+const SCRIPT_PATH = path.join(TEST_DIR, 'sync-legacy-openapi.mjs');
 const LEGACY_DIR = path.join(REPO_ROOT, 'contracts', 'openapi', 'legacy');
 
 function createFixture() {
@@ -992,12 +993,12 @@ describe('Apifox legacy OpenAPI -> openapi-typescript .d.ts compilation', () => 
   });
 });
 
-describe('sync-apifox-openapi CLI, online export contract and runners', () => {
-  it('fails clearly with setup guidance when APIFOX_ACCESS_TOKEN is absent and writes nothing', () => {
+describe('sync-legacy-openapi CLI, online export contract and runners', () => {
+  it('fails clearly with setup guidance when --apifox lacks APIFOX_ACCESS_TOKEN and writes nothing', () => {
     const before = fs.existsSync(LEGACY_DIR)
       ? fs.readdirSync(LEGACY_DIR).sort()
       : null;
-    const result = spawnSync(process.execPath, [SCRIPT_PATH], {
+    const result = spawnSync(process.execPath, [SCRIPT_PATH, '--apifox'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       env: emptyEnvWithoutApifox(),
@@ -1163,6 +1164,9 @@ describe('sync-apifox-openapi CLI, online export contract and runners', () => {
     ]);
     expect(parsed).toEqual({
       inputFile: 'some.json',
+      inputFiles: ['some.json'],
+      swaggerUrls: [],
+      useApifox: false,
       dryRun: true,
       generateTypes: false,
       help: false,
@@ -1418,6 +1422,7 @@ describe('Apifox real project multi-module and 工程与项目建档 compatibili
 
     const logs = [];
     const result = await runSync({
+      useApifox: true,
       token,
       projectId: '9116383',
       apiBase: 'https://api.apifox.example',
@@ -1513,5 +1518,197 @@ describe('Apifox real project multi-module and 工程与项目建档 compatibili
         },
       ])
     ).toThrow(/组件冲突/);
+  });
+});
+
+function makePmDoc() {
+  return {
+    openapi: '3.0.3',
+    info: { title: 'sw-pm', version: '1.0.0' },
+    paths: {
+      '/sw-pm/project/v1/page': {
+        post: {
+          operationId: 'pageProject',
+          summary: '分页查询项目',
+          responses: {
+            200: {
+              description: 'ok',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'integer', format: 'int64' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+function makeSystemDoc() {
+  return {
+    openapi: '3.0.3',
+    info: { title: 'system', version: '1.0.0' },
+    paths: {
+      '/system/dict/data/type/{dictType}': {
+        get: {
+          operationId: 'getDictByType',
+          summary: '按字典类型查询',
+          parameters: [
+            { name: 'dictType', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { 200: { description: 'ok' } },
+        },
+      },
+      '/system/role/list': {
+        get: {
+          operationId: 'listRoles',
+          responses: { 200: { description: 'forbidden' } },
+        },
+      },
+    },
+  };
+}
+
+function makeResourceDoc() {
+  return {
+    openapi: '3.0.3',
+    info: { title: 'resource', version: '1.0.0' },
+    paths: {
+      '/resource/oss/listByIds/{ossIds}': {
+        get: {
+          operationId: 'listOssByIds',
+          parameters: [
+            { name: 'ossIds', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { 200: { description: 'ok' } },
+        },
+      },
+    },
+  };
+}
+
+describe('sync-legacy-openapi multi-source support', () => {
+  it('parses repeated --swagger-url, --input-file, and --apifox flags', () => {
+    const opts = parseArgs([
+      '--swagger-url',
+      'https://gw.example.com/sw-pm/v3/api-docs',
+      '--swagger-url=https://gw.example.com/system/v3/api-docs',
+      '--dry-run',
+      '--no-generate',
+    ]);
+    expect(opts.swaggerUrls).toEqual([
+      'https://gw.example.com/sw-pm/v3/api-docs',
+      'https://gw.example.com/system/v3/api-docs',
+    ]);
+    expect(opts.dryRun).toBe(true);
+    expect(opts.generateTypes).toBe(false);
+    expect(opts.useApifox).toBe(false);
+  });
+
+  it('expands SpringDoc swagger-config and merges specs across all three legacy splits', async () => {
+    const requested = [];
+    const fetchImpl = async (url, init) => {
+      requested.push({ url, auth: init?.headers?.Authorization ?? null });
+      if (url === 'https://gw.example.com/v3/api-docs/swagger-config') {
+        return new Response(
+          JSON.stringify({
+            urls: [
+              { name: 'sw-pm', url: '/sw-pm/v3/api-docs' },
+              { name: 'system', url: '/system/v3/api-docs' },
+              { name: 'resource', url: '/resource/v3/api-docs' },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url === 'https://gw.example.com/sw-pm/v3/api-docs') {
+        return new Response(JSON.stringify(makePmDoc()), { status: 200 });
+      }
+      if (url === 'https://gw.example.com/system/v3/api-docs') {
+        return new Response(JSON.stringify(makeSystemDoc()), { status: 200 });
+      }
+      if (url === 'https://gw.example.com/resource/v3/api-docs') {
+        return new Response(JSON.stringify(makeResourceDoc()), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const logs = [];
+    const result = await runSync({
+      swaggerUrls: ['https://gw.example.com/v3/api-docs/swagger-config'],
+      swaggerBearerToken: 'super-secret-swagger-token',
+      dryRun: true,
+      fetchImpl,
+      log: (line) => logs.push(line),
+    });
+
+    expect(requested.map((r) => r.url)).toEqual([
+      'https://gw.example.com/v3/api-docs/swagger-config',
+      'https://gw.example.com/sw-pm/v3/api-docs',
+      'https://gw.example.com/system/v3/api-docs',
+      'https://gw.example.com/resource/v3/api-docs',
+    ]);
+    expect(requested.every((r) => r.auth === 'Bearer super-secret-swagger-token')).toBe(true);
+    expect(result.splits[0].stats.includedOperations).toBe(1);
+    expect(result.splits[0].stats.int64Converted).toBe(1);
+    expect(result.splits[1].stats.includedOperations).toBe(1); // /system/role/list excluded
+    expect(result.splits[2].stats.includedOperations).toBe(1);
+    expect(logs.join('\n')).not.toContain('super-secret-swagger-token');
+  });
+
+  it('rejects Swagger 2.0 with a clear upgrade hint and redacts credentials on HTTP errors', async () => {
+    await expect(
+      fetchOpenApiFromSwaggerUrls({
+        urls: ['https://gw.example.com/v2/api-docs'],
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ swagger: '2.0', paths: {} }), { status: 200 }),
+      })
+    ).rejects.toThrow(/Swagger 2\.0/);
+
+    await expect(
+      fetchOpenApiFromSwaggerUrls({
+        urls: ['https://gw.example.com/v3/api-docs'],
+        authHeader: 'Bearer top-secret-xyz',
+        fetchImpl: async () =>
+          new Response('unauthorized token: Bearer top-secret-xyz', { status: 401 }),
+      })
+    ).rejects.toThrow(/\[REDACTED\]/);
+  });
+
+  it('supports multiple offline --input-file specs and merges them into splits', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'swhi-legacy-sync-'));
+    try {
+      const pmFile = path.join(tmpDir, 'pm.json');
+      const sysFile = path.join(tmpDir, 'sys.json');
+      fs.writeFileSync(pmFile, JSON.stringify(makePmDoc()), 'utf8');
+      fs.writeFileSync(sysFile, JSON.stringify(makeSystemDoc()), 'utf8');
+
+      const result = await runSync({
+        inputFiles: [pmFile, sysFile],
+        dryRun: true,
+        log: () => {},
+      });
+      expect(result.splits[0].stats.includedOperations).toBe(1);
+      expect(result.splits[1].stats.includedOperations).toBe(1);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails with clear guidance when no source is configured in auto mode', async () => {
+    await expect(
+      runSync({
+        defaultSource: 'auto',
+        envSwaggerUrls: '',
+        log: () => {},
+      })
+    ).rejects.toThrow(/--swagger-url/);
   });
 });

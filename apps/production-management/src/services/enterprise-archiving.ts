@@ -10,7 +10,7 @@ import type {
   SysUserVo,
 } from '@swhi/api-client/legacy/enterprise-system'
 import type { SysOssUploadVo, SysOssVo } from '@swhi/api-client/legacy/enterprise-resource'
-import { getEnterpriseOssDownloadUrl } from '@/integration/enterprise-api'
+import { enterpriseApi } from '@/integration/enterprise-api'
 import { mockDatabase } from '@/services/production'
 import {
   CONSTRUCTION_NATURES,
@@ -467,7 +467,7 @@ export function mapSysOssVoToAttachment(vo: SysOssVo): EnterpriseAttachment {
     fileSuffix: vo.fileSuffix ?? '',
     fileSize: toIdString(vo.fileSize),
     url: vo.url ?? '',
-    downloadUrl: ossId ? getEnterpriseOssDownloadUrl(ossId) : '',
+    downloadUrl: ossId ? enterpriseApi.resource.getDownloadUrl(ossId) : '',
     ...(vo.createByName ? { createByName: vo.createByName } : {}),
     ...(vo.createTime ? { createTime: vo.createTime } : {}),
   }
@@ -488,7 +488,7 @@ export function mapSysOssUploadVoToAttachment(
     fileSuffix: suffix,
     fileSize: toIdString(vo.fileSize),
     url: vo.url ?? '',
-    downloadUrl: ossId ? getEnterpriseOssDownloadUrl(ossId) : '',
+    downloadUrl: ossId ? enterpriseApi.resource.getDownloadUrl(ossId) : '',
   }
 }
 

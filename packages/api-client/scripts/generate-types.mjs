@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import openapiTS, { astToString } from 'openapi-typescript';
+import { generateSdkSource, SDK_SPECS } from './generate-sdk.mjs';
 
 const PKG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT_DIR = path.resolve(PKG_DIR, '..', '..');
@@ -75,11 +76,7 @@ function specRelToName(specRel) {
   return specRel.replace(/\.json$/i, '');
 }
 
-async function generateDts(specRel) {
-  const absSpec = path.join(CONTRACTS_DIR, ...specRel.split('/'));
-  const raw = fs.readFileSync(absSpec, 'utf8');
-  const parsed = JSON.parse(raw);
-
+async function generateDts(specRel, parsed) {
   const ast = await openapiTS(parsed, {
     alphabetize: true,
     silent: true,
@@ -116,35 +113,72 @@ async function main() {
   }
 
   const expectedOutputs = new Set(discoveredSpecs.map(specRelToOutputRel));
+  for (const specRel of discoveredSpecs) {
+    const sdkConfig = SDK_SPECS[specRel];
+    if (sdkConfig) {
+      expectedOutputs.add(sdkConfig.outputRel);
+    }
+  }
   const drifted = [];
 
   for (const specRel of targetSpecs) {
+    const absSpec = path.join(CONTRACTS_DIR, ...specRel.split('/'));
+    const raw = fs.readFileSync(absSpec, 'utf8');
+    const parsed = JSON.parse(raw);
+
     const outRel = specRelToOutputRel(specRel);
     const absOut = path.join(GENERATED_DIR, ...outRel.split('/'));
     const repoOutRel = toPosix(path.relative(ROOT_DIR, absOut));
-    const generated = await generateDts(specRel);
+    const generated = await generateDts(specRel, parsed);
 
     if (check) {
       if (!fs.existsSync(absOut)) {
         drifted.push(`${repoOutRel} (missing)`);
-        continue;
+      } else {
+        const existing = fs.readFileSync(absOut, 'utf8').replace(/\r\n/g, '\n');
+        if (existing !== generated) {
+          drifted.push(`${repoOutRel} (out of date)`);
+        } else {
+          console.log(`✅ API types up to date: ${repoOutRel} <- contracts/openapi/${specRel}`);
+        }
       }
-      const existing = fs.readFileSync(absOut, 'utf8').replace(/\r\n/g, '\n');
-      if (existing !== generated) {
-        drifted.push(`${repoOutRel} (out of date)`);
-        continue;
-      }
-      console.log(`✅ API types up to date: ${repoOutRel} <- contracts/openapi/${specRel}`);
     } else {
       fs.mkdirSync(path.dirname(absOut), { recursive: true });
       fs.writeFileSync(absOut, generated, 'utf8');
       console.log(`✅ Generated API types: ${repoOutRel} <- contracts/openapi/${specRel}`);
     }
+
+    const sdkResult = generateSdkSource(specRel, parsed);
+    if (sdkResult) {
+      const absSdkOut = path.join(GENERATED_DIR, ...sdkResult.outputRel.split('/'));
+      const repoSdkOutRel = toPosix(path.relative(ROOT_DIR, absSdkOut));
+      if (check) {
+        if (!fs.existsSync(absSdkOut)) {
+          drifted.push(`${repoSdkOutRel} (missing)`);
+        } else {
+          const existingSdk = fs.readFileSync(absSdkOut, 'utf8').replace(/\r\n/g, '\n');
+          if (existingSdk !== sdkResult.content) {
+            drifted.push(`${repoSdkOutRel} (out of date)`);
+          } else {
+            console.log(`✅ API SDK up to date: ${repoSdkOutRel} (${sdkResult.methodCount} methods)`);
+          }
+        }
+      } else {
+        fs.mkdirSync(path.dirname(absSdkOut), { recursive: true });
+        fs.writeFileSync(absSdkOut, sdkResult.content, 'utf8');
+        console.log(
+          `✅ Generated API SDK: ${repoSdkOutRel} (${sdkResult.groupCount} groups, ${sdkResult.methodCount} methods, ${sdkResult.schemaCount} schemas)`
+        );
+      }
+    }
   }
 
-  // Detect or clean up orphaned generated .d.ts files when running full discovery
+  // Detect or clean up orphaned generated .d.ts / .sdk.ts files when running full discovery
   if (!specFilter) {
-    const existingOutputs = walkFiles(GENERATED_DIR, (name) => name.endsWith('.d.ts'));
+    const existingOutputs = walkFiles(
+      GENERATED_DIR,
+      (name) => name.endsWith('.d.ts') || name.endsWith('.sdk.ts')
+    );
     for (const outRel of existingOutputs) {
       if (expectedOutputs.has(outRel)) continue;
       const absOut = path.join(GENERATED_DIR, ...outRel.split('/'));
@@ -153,7 +187,7 @@ async function main() {
         drifted.push(`${repoOutRel} (stale — source OpenAPI spec removed)`);
       } else {
         fs.rmSync(absOut, { force: true });
-        console.log(`🧹 Removed stale generated API types: ${repoOutRel}`);
+        console.log(`🧹 Removed stale generated API file: ${repoOutRel}`);
       }
     }
   }

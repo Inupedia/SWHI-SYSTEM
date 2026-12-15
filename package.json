@@ -39,7 +39,7 @@
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:design": "node scripts/check-design-gates.mjs",
     "openapi:generate": "node scripts/export-openapi.mjs --build",
-    "openapi:sync:apifox": "node scripts/sync-apifox-openapi.mjs",
+    "openapi:sync:legacy": "node scripts/sync-legacy-openapi.mjs",
     "check:openapi": "node scripts/export-openapi.mjs --check",
     "api:types:generate": "node packages/api-client/scripts/generate-types.mjs",
     "check:api-types": "node packages/api-client/scripts/generate-types.mjs --check",

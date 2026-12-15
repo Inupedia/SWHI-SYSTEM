@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { Button, ToneBadge, messageOf, notify } from '@swhi/system-ui'
 import { Download, Paperclip, Upload, X } from '@swhi/system-ui/icons'
-import { getEnterpriseOssDownloadUrl } from '@/integration/enterprise-api'
+import { enterpriseApi } from '@/integration/enterprise-api'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 
 export interface EnterpriseAttachmentFieldProps {
@@ -108,7 +108,7 @@ export function EnterpriseAttachmentField({
             const meta = attachmentsByOssId[ossId]
             const displayName = meta?.originalName || `附件 ${ossId}`
             const sizeText = meta?.fileSize ? formatFileSize(meta.fileSize) : ''
-            const downloadHref = meta?.downloadUrl || getEnterpriseOssDownloadUrl(ossId)
+            const downloadHref = meta?.downloadUrl || enterpriseApi.resource.getDownloadUrl(ossId)
             return (
               <li
                 key={ossId}

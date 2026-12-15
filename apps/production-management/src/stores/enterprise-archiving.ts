@@ -1,23 +1,11 @@
 import { create } from 'zustand'
 import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
 import {
-  addEnterpriseEngineering,
-  addEnterpriseProject,
   classifyEnterpriseApiError,
-  deleteEnterpriseProject,
-  fetchEnterpriseDeptAndUserTree,
-  fetchEnterpriseDictByType,
-  fetchEnterpriseUserList,
-  getEnterpriseEngineeringDetails,
-  getEnterpriseProjectDetails,
-  listEnterpriseOssAttachmentsByIds,
-  pageEnterpriseEngineerings,
-  pageEnterpriseProjects,
-  updateEnterpriseEngineering,
-  updateEnterpriseProject,
-  uploadEnterpriseOssAttachment,
+  enterpriseApi,
   type EnterpriseErrorKind,
 } from '@/integration/enterprise-api'
+import { ProductionApiError } from '@/integration/production-api'
 import { useSystemHostStatus } from '@/integration/host-status'
 import {
   buildFallbackArchivingRecords,
@@ -241,7 +229,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       const conditions = search.trim()
         ? [createRuoYiCondition('engineeringName', 'like', search.trim())]
         : undefined
-      const pageData = await pageEnterpriseEngineerings({
+      const pageData = await enterpriseApi.pm.engineering.page({
         pageNum: page,
         pageSize,
         sortField: 'createTime',
@@ -300,7 +288,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       return fallback
     }
     try {
-      const vo = await getEnterpriseEngineeringDetails(normalizedId)
+      const vo = await enterpriseApi.pm.engineering.details({
+        conditions: [createRuoYiCondition('id', 'eq', normalizedId)],
+      })
       const record = vo ? mapEngineeringVoToRecord(vo) : null
       set({ selectedEngineering: record, mode: 'enterprise', statusKind: 'ready', statusMessage: null })
       if (record && record.ossIds.length > 0) {
@@ -317,7 +307,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   async createEngineering(input) {
     const bo = mapEngineeringFormToBo(input)
     try {
-      const vo = await addEnterpriseEngineering(bo)
+      const vo = await enterpriseApi.pm.engineering.add(bo)
       if (!vo) {
         throw new Error('企业后端未返回新建工程数据。')
       }
@@ -342,7 +332,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   async updateEngineering(id, input) {
     const bo = mapEngineeringFormToBo(input, id)
     try {
-      const vo = await updateEnterpriseEngineering(bo)
+      const vo = await enterpriseApi.pm.engineering.update(bo)
       if (!vo) {
         throw new Error('企业后端未返回更新后的工程数据。')
       }
@@ -406,7 +396,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       if (search.trim()) {
         conditions.push(createRuoYiCondition('projectName', 'like', search.trim()))
       }
-      const pageData = await pageEnterpriseProjects({
+      const pageData = await enterpriseApi.pm.project.page({
         pageNum: page,
         pageSize,
         sortField: 'createTime',
@@ -464,7 +454,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       return fallback
     }
     try {
-      const vo = await getEnterpriseProjectDetails(normalizedId)
+      const vo = await enterpriseApi.pm.project.details({
+        conditions: [createRuoYiCondition('id', 'eq', normalizedId)],
+      })
       const record = vo ? mapProjectVoToRecord(vo) : null
       set({ selectedProject: record, mode: 'enterprise', statusKind: 'ready', statusMessage: null })
       if (record && record.ossIds.length > 0) {
@@ -481,7 +473,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   async createProject(input) {
     const bo = mapProjectFormToBo(input)
     try {
-      const vo = await addEnterpriseProject(bo)
+      const vo = await enterpriseApi.pm.project.add(bo)
       if (!vo) {
         throw new Error('企业后端未返回新建项目数据。')
       }
@@ -505,7 +497,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   async updateProject(id, input) {
     const bo = mapProjectFormToBo(input, id)
     try {
-      const vo = await updateEnterpriseProject(bo)
+      const vo = await enterpriseApi.pm.project.update(bo)
       if (!vo) {
         throw new Error('企业后端未返回更新后的项目数据。')
       }
@@ -528,7 +520,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   async deleteProject(id) {
     const normalizedId = toIdString(id)
     try {
-      await deleteEnterpriseProject(normalizedId)
+      await enterpriseApi.pm.project.delete({
+        conditions: [createRuoYiCondition('id', 'eq', normalizedId)],
+      })
       set((state) => ({
         mode: 'enterprise',
         statusKind: 'ready',
@@ -580,9 +574,12 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
 
     try {
       const [deptTreeResult, userListResult, ...dictResults] = await Promise.allSettled([
-        fetchEnterpriseDeptAndUserTree(),
-        fetchEnterpriseUserList({ pageNum: 1, pageSize: 200 }),
-        ...dictTypes.map((dictType) => fetchEnterpriseDictByType(dictType)),
+        enterpriseApi.system.dept.getDeptAndUserTree(),
+        enterpriseApi.system.user.list({
+          pageQuery: { pageNum: 1, pageSize: 200 },
+          user: { nickName: '', phonenumber: '', userName: '' },
+        }),
+        ...dictTypes.map((dictType) => enterpriseApi.system.dict.dataTypeByDictType({ dictType })),
       ])
 
       if (seq !== referenceRequestSeq) {
@@ -679,7 +676,10 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
     try {
       const resolvedName =
         fileName?.trim() || (typeof File !== 'undefined' && file instanceof File ? file.name : undefined)
-      const uploaded = await uploadEnterpriseOssAttachment(file, resolvedName)
+      const uploaded = await enterpriseApi.resource.uploadFile(file, resolvedName)
+      if (!uploaded?.ossId) {
+        throw new ProductionApiError(502, 'INVALID_PAYLOAD', '服务端未返回有效的附件 ossId。')
+      }
       const attachment = mapSysOssUploadVoToAttachment(uploaded, resolvedName)
       set((state) => ({
         uploadingAttachment: false,
@@ -727,7 +727,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
     }
 
     try {
-      const vos = await listEnterpriseOssAttachmentsByIds(missing)
+      const vos = await enterpriseApi.resource.oss.listByIds({ ossIds: missing })
       const mappedEntries: Record<string, EnterpriseAttachment> = {}
       for (const vo of vos) {
         const mapped = mapSysOssVoToAttachment(vo)

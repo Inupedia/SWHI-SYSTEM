@@ -1,15 +1,14 @@
 import {
   SwhiApiError,
-  unwrapApiResponse,
   type CsrfTokenStore,
-  type ExtractFetchData,
   type SwhiApiClientOptions,
   type SwhiApiErrorInit,
 } from '@swhi/api-client';
 import {
-  createPlatformApiClient,
+  createPlatformSdk,
   type PlatformApiClient as TypedPlatformApiClient,
   type PlatformApiOperations,
+  type PlatformSdk,
 } from '@swhi/api-client/platform';
 import type {
   CreateLaunchTicketResponse,
@@ -91,6 +90,8 @@ function normalizePlatformBaseUrl(baseUrl: string): string | undefined {
 }
 
 export class PlatformApiClient {
+  /** Auto-generated callable Platform SDK (`auth` / `admin` / `me` / `apps` / `health`). */
+  readonly sdk: PlatformSdk;
   readonly client: TypedPlatformApiClient;
   readonly csrf: CsrfTokenStore;
   private onAuthStatusChange?: (status: 401 | 423) => void;
@@ -101,12 +102,25 @@ export class PlatformApiClient {
     options?: PlatformApiClientOptions
   ) {
     this.onAuthStatusChange = onAuthStatusChange;
-    this.client = createPlatformApiClient({
+    this.sdk = createPlatformSdk({
       baseUrl: normalizePlatformBaseUrl(baseUrl),
       csrfStore: options?.csrfStore,
       fetch: options?.fetch,
+      clearCsrfOnUnauthorized: true,
+      fallbackMessage: (response) => `请求失败 (${response.status})`,
+      mapError: (apiError, response, callOptions) => {
+        if (
+          !callOptions?.suppressAuthHook &&
+          response &&
+          (response.status === 401 || response.status === 423)
+        ) {
+          this.onAuthStatusChange?.(response.status);
+        }
+        return PlatformApiError.fromSwhiApiError(apiError);
+      },
     });
-    this.csrf = this.client.csrf;
+    this.client = this.sdk.transport.client;
+    this.csrf = this.sdk.transport.csrf;
   }
 
   setCsrfToken(token: string | null): void {
@@ -117,38 +131,15 @@ export class PlatformApiClient {
     return this.csrf.get();
   }
 
-  private unwrapResult<TResult extends { data?: unknown; error?: unknown; response: Response }>(
-    result: TResult,
-    options?: { suppressAuthHook?: boolean }
-  ): ExtractFetchData<TResult> {
-    return unwrapApiResponse(result, {
-      fallbackMessage: (response) => `请求失败 (${response.status})`,
-      mapError: (apiError, response) => {
-        if (response.status === 401) {
-          this.csrf.clear();
-        }
-        if (!options?.suppressAuthHook && (response.status === 401 || response.status === 423)) {
-          this.onAuthStatusChange?.(response.status);
-        }
-        return PlatformApiError.fromSwhiApiError(apiError);
-      },
-    });
-  }
-
   async getSession(signal?: AbortSignal): Promise<SessionInfo> {
-    const info = this.unwrapResult(
-      await this.client.GET('/api/v1/auth/session', { signal }),
-      { suppressAuthHook: true }
-    );
+    const info = await this.sdk.auth.getAuthSession({ signal, suppressAuthHook: true });
     this.csrf.set(info.csrfToken);
     return info;
   }
 
   async login(login: string, password: string): Promise<SessionInfo> {
-    const info = this.unwrapResult(
-      await this.client.POST('/api/v1/auth/login', {
-        body: { login, password },
-      }),
+    const info = await this.sdk.auth.loginAuthSession(
+      { login, password },
       { suppressAuthHook: true }
     );
     this.csrf.set(info.csrfToken);
@@ -157,40 +148,27 @@ export class PlatformApiClient {
 
   async logout(): Promise<void> {
     try {
-      this.unwrapResult(
-        await this.client.POST('/api/v1/auth/logout'),
-        { suppressAuthHook: true }
-      );
+      await this.sdk.auth.logoutAuthSession({ suppressAuthHook: true });
     } finally {
       this.csrf.clear();
     }
   }
 
   async lock(): Promise<SessionInfo> {
-    const info = this.unwrapResult(
-      await this.client.POST('/api/v1/auth/lock'),
-      { suppressAuthHook: true }
-    );
+    const info = await this.sdk.auth.lockAuthSession({ suppressAuthHook: true });
     this.csrf.set(info.csrfToken);
     return info;
   }
 
   async unlock(password: string): Promise<SessionInfo> {
-    const info = this.unwrapResult(
-      await this.client.POST('/api/v1/auth/unlock', {
-        body: { password },
-      }),
-      { suppressAuthHook: true }
-    );
+    const info = await this.sdk.auth.unlockAuthSession({ password }, { suppressAuthHook: true });
     this.csrf.set(info.csrfToken);
     return info;
   }
 
   async changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }> {
-    return this.unwrapResult(
-      await this.client.POST('/api/v1/auth/change-password', {
-        body: { currentPassword, newPassword },
-      }),
+    return this.sdk.auth.changePassword(
+      { currentPassword, newPassword },
       { suppressAuthHook: true }
     );
   }
@@ -199,87 +177,58 @@ export class PlatformApiClient {
     signal?: AbortSignal,
     options?: { forceRefresh?: boolean }
   ): Promise<GrantedApp[]> {
-    const res = this.unwrapResult(
-      await this.client.GET('/api/v1/me/apps', {
-        params: {
-          query: options?.forceRefresh ? { refresh: '1' } : undefined,
-        },
-        signal,
-      })
+    const res = await this.sdk.me.listMyApps(
+      options?.forceRefresh ? { refresh: '1' } : undefined,
+      { signal }
     );
     return res.apps;
   }
 
   async getPreferences(signal?: AbortSignal): Promise<UserPreferencesEnvelope> {
-    return this.unwrapResult(
-      await this.client.GET('/api/v1/me/preferences', { signal })
-    );
+    return this.sdk.me.getMyPreferences({ signal });
   }
 
   async updatePreferences(
     expectedRevision: number,
     preferences: UserPreferences
   ): Promise<UserPreferencesEnvelope> {
-    return this.unwrapResult(
-      await this.client.PUT('/api/v1/me/preferences', {
-        body: { expectedRevision, preferences },
-      })
-    );
+    return this.sdk.me.updateMyPreferences({ expectedRevision, preferences });
   }
 
   async listNotifications(
     params?: { limit?: number; cursor?: string; unreadOnly?: boolean },
     signal?: AbortSignal
   ): Promise<NotificationsListResponse> {
-    const query: NonNullable<PlatformApiOperations['listMyNotifications']['parameters']['query']> = {};
+    const query: NonNullable<PlatformApiOperations['listMyNotifications']['parameters']['query']> =
+      {};
     if (params?.limit) query.limit = params.limit;
     if (params?.cursor) query.cursor = params.cursor;
     if (params?.unreadOnly) query.unreadOnly = 'true';
 
-    return this.unwrapResult(
-      await this.client.GET('/api/v1/me/notifications', {
-        params: { query },
-        signal,
-      })
-    );
+    return this.sdk.me.listMyNotifications(query, { signal });
   }
 
   async createNotification(payload: CreateNotificationRequest): Promise<NotificationItem> {
-    return this.unwrapResult(
-      await this.client.POST('/api/v1/me/notifications', {
-        body: payload,
-      })
-    );
+    return this.sdk.me.createMyNotification(payload);
   }
 
-  async markNotificationRead(id: string, read: boolean): Promise<{ id: string; readAt: string | null }> {
-    return this.unwrapResult(
-      await this.client.PATCH('/api/v1/me/notifications/{id}', {
-        params: { path: { id } },
-        body: { read },
-      })
-    );
+  async markNotificationRead(
+    id: string,
+    read: boolean
+  ): Promise<{ id: string; readAt: string | null }> {
+    return this.sdk.me.patchMyNotification({ path: { id }, body: { read } });
   }
 
   async markAllNotificationsRead(): Promise<{ updatedCount: number }> {
-    return this.unwrapResult(
-      await this.client.POST('/api/v1/me/notifications/read-all')
-    );
+    return this.sdk.me.markAllMyNotificationsRead();
   }
 
   async getWidgetCatalog(signal?: AbortSignal): Promise<WidgetCatalogResponse> {
-    return this.unwrapResult(
-      await this.client.GET('/api/v1/me/widgets/catalog', { signal })
-    );
+    return this.sdk.me.listMyWidgetsCatalog({ signal });
   }
 
   async getWidgetData(widgetId: string, signal?: AbortSignal): Promise<WidgetDataResponse> {
-    return this.unwrapResult(
-      await this.client.GET('/api/v1/me/widgets/{widgetId}/data', {
-        params: { path: { widgetId } },
-        signal,
-      })
-    );
+    return this.sdk.me.getMyWidgetData({ widgetId }, { signal });
   }
 
   async listTodos(
@@ -291,37 +240,20 @@ export class PlatformApiClient {
     if (params?.appId) query.appId = params.appId;
     if (params?.limit) query.limit = params.limit;
 
-    return this.unwrapResult(
-      await this.client.GET('/api/v1/me/todos', {
-        params: { query },
-        signal,
-      })
-    );
+    return this.sdk.me.listMyTodos(query, { signal });
   }
 
   async createLaunchTicket(appId: string): Promise<CreateLaunchTicketResponse> {
-    return this.unwrapResult(
-      await this.client.POST('/api/v1/apps/{appId}/launch-ticket', {
-        params: { path: { appId } },
-      })
-    );
+    return this.sdk.apps.createAppLaunchTicket({ appId });
   }
 
   /** Server-mediated preview descriptor (never built from browser input). */
   async getFactoryPreviewDescriptor(previewId: string): Promise<PlatformFactoryPreviewDescriptor> {
-    return this.unwrapResult(
-      await this.client.POST('/api/v1/me/app-factory/previews/{previewId}', {
-        params: { path: { previewId } },
-      })
-    );
+    return this.sdk.me.resolveAppFactoryPreview({ previewId });
   }
 
   /** One-time gateway access entry minted by the Factory BFF for a generated app. */
   async getAppAccessTicket(appId: string): Promise<PlatformAppAccessTicketResponse> {
-    return this.unwrapResult(
-      await this.client.POST('/api/v1/me/apps/{appId}/access-ticket', {
-        params: { path: { appId } },
-      })
-    );
+    return this.sdk.me.createGeneratedAppAccessTicket({ appId });
   }
 }

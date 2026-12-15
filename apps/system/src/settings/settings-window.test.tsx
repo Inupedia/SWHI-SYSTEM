@@ -26,6 +26,43 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(html).not.toMatch(/<main\b/i);
     expect(html).toContain('aria-label="系统设置：外观与壁纸"');
     expect(html.match(/data-testid="window-official-badge-settings"/g)?.length).toBe(1);
+    // Default mock session is employee, so admin-only Permissions tab is hidden
+    expect(html).not.toContain('data-testid="settings-tab-permissions"');
+  });
+
+  it('shows the admin permissions tab when signed in as platform_admin', () => {
+    const html = renderToStaticMarkup(
+      withMockWorkspace(
+        <MissionControlProvider>
+          <SettingsWindow />
+        </MissionControlProvider>,
+        {
+          configureCore: (core) => {
+            core.setSettingsOpen(true);
+          },
+          snapshotOverrides: {
+            session: {
+              status: 'authenticated',
+              user: {
+                id: '11111111-1111-4111-8111-111111111111',
+                login: 'admin',
+                displayName: '平台管理员',
+                roles: ['platform_admin', 'employee'],
+                status: 'active',
+              },
+              expiresAt: '2027-01-01T00:00:00.000Z',
+              lockedAt: null,
+              csrfToken: 'csrf-admin',
+              serverTime: '2026-12-15T10:00:00.000Z',
+              timezone: 'Asia/Shanghai',
+            },
+          },
+        }
+      )
+    );
+
+    expect(html).toContain('data-testid="settings-tab-account"');
+    expect(html).toContain('data-testid="settings-tab-permissions"');
   });
 
   it('renders accessible keyboard move-up / move-down controls for active desktop widgets', () => {

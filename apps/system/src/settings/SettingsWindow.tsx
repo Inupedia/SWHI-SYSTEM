@@ -39,6 +39,7 @@ import {
   Palette,
   PanelBottom,
   Shield,
+  Users,
 } from '@swhi/system-ui/icons';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
@@ -52,9 +53,17 @@ import { AccessibilitySettingsTab } from './AccessibilitySettingsTab';
 import { AccountSettingsTab } from './AccountSettingsTab';
 import { AppearanceSettingsTab } from './AppearanceSettingsTab';
 import { DockSettingsTab } from './DockSettingsTab';
+import { PermissionsSettingsTab } from './PermissionsSettingsTab';
 import { WidgetsSettingsTab } from './WidgetsSettingsTab';
 
-type SettingsTab = 'appearance' | 'dock' | 'widgets' | 'accessibility' | 'account' | 'about';
+type SettingsTab =
+  | 'appearance'
+  | 'dock'
+  | 'widgets'
+  | 'accessibility'
+  | 'account'
+  | 'permissions'
+  | 'about';
 
 const SETTINGS_MIN_WIDTH = 680;
 const SETTINGS_MIN_HEIGHT = 480;
@@ -64,12 +73,14 @@ const SETTINGS_TABS: ReadonlyArray<{
   id: SettingsTab;
   label: string;
   Icon: React.ComponentType<{ size?: number; className?: string }>;
+  adminOnly?: boolean;
 }> = [
   { id: 'appearance', label: '外观与壁纸', Icon: Palette },
   { id: 'dock', label: '程序坞', Icon: PanelBottom },
   { id: 'widgets', label: '桌面小组件', Icon: LayoutGrid },
   { id: 'accessibility', label: '辅助功能', Icon: Accessibility },
   { id: 'account', label: '账户与会话', Icon: Shield },
+  { id: 'permissions', label: '权限与授权', Icon: Users, adminOnly: true },
   { id: 'about', label: '关于系统', Icon: Info },
 ];
 
@@ -308,7 +319,19 @@ export const SettingsWindow: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, minimized, activeOverlay, isFrontmost, resetConfirmOpen, workspace, core]);
 
-  const activeTabMeta = SETTINGS_TABS.find((item) => item.id === tab) ?? SETTINGS_TABS[0]!;
+  const isPlatformAdmin = Boolean(session?.user?.roles?.includes('platform_admin'));
+  const visibleTabs = useMemo(
+    () => SETTINGS_TABS.filter((item) => !item.adminOnly || isPlatformAdmin),
+    [isPlatformAdmin]
+  );
+
+  useEffect(() => {
+    if (!isPlatformAdmin && tab === 'permissions') {
+      setTab('appearance');
+    }
+  }, [isPlatformAdmin, tab]);
+
+  const activeTabMeta = visibleTabs.find((item) => item.id === tab) ?? visibleTabs[0]!;
 
   const handleSettingsNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     const prevKey = stackedNav ? 'ArrowLeft' : 'ArrowUp';
@@ -335,7 +358,7 @@ export const SettingsWindow: React.FC = () => {
           : event.key === nextKey
             ? (currentIndex + 1) % buttons.length
             : (currentIndex - 1 + buttons.length) % buttons.length;
-    const nextTab = SETTINGS_TABS[targetIndex];
+    const nextTab = visibleTabs[targetIndex];
     if (nextTab) setTab(nextTab.id);
     buttons[targetIndex]?.focus();
   };
@@ -553,7 +576,7 @@ export const SettingsWindow: React.FC = () => {
                               data-can-scroll-right={String(navScrollAffordance.right)}
                               className="no-scrollbar flex w-full gap-1 overflow-x-auto px-2.5 py-2"
                             >
-                              {SETTINGS_TABS.map(({ id, label, Icon }) => (
+                              {visibleTabs.map(({ id, label, Icon }) => (
                                 <div key={id} className="shrink-0">
                                   <AppShellNavItem
                                     testId={`settings-tab-${id}`}
@@ -590,7 +613,7 @@ export const SettingsWindow: React.FC = () => {
                         ) : (
                           <SidebarContent className="px-2.5 py-3">
                             <div className="space-y-0.5">
-                              {SETTINGS_TABS.map(({ id, label, Icon }) => (
+                              {visibleTabs.map(({ id, label, Icon }) => (
                                 <AppShellNavItem
                                   key={id}
                                   testId={`settings-tab-${id}`}
@@ -678,6 +701,13 @@ export const SettingsWindow: React.FC = () => {
                                   onChangePassword={(currentPassword, newPassword) =>
                                     workspace.changePassword(currentPassword, newPassword)
                                   }
+                                />
+                              )}
+
+                              {tab === 'permissions' && isPlatformAdmin && (
+                                <PermissionsSettingsTab
+                                  sdk={workspace.api.sdk}
+                                  currentUserId={session?.user?.id}
                                 />
                               )}
 

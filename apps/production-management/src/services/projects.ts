@@ -1,5 +1,5 @@
 import { canManageProject, mockDatabase, ServiceError } from './production'
-import { updateEnterpriseProject } from '@/integration/enterprise-api'
+import { enterpriseApi } from '@/integration/enterprise-api'
 import { joinCommaList } from './enterprise-archiving'
 import type { Stage } from '../types/domain'
 
@@ -81,7 +81,7 @@ export async function updateProjectBasics(projectId: string, actorId: string, in
     engineeringTraits: optional(input.engineeringTraits, '工程特征与设计依据', 10000),
   }
   if (project.sourceSystem === 'enterprise-pm') {
-    await updateEnterpriseProject({
+    await enterpriseApi.pm.project.update({
       id: project.id,
       ...(project.engineeringId ? { engineeringId: project.engineeringId } : {}),
       projectName: next.name,

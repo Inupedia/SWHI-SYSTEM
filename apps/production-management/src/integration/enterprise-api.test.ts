@@ -1,27 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRuoYiCondition } from '@swhi/api-client/legacy'
 import {
   clearProductionCsrfToken,
   productionApiClient,
   ProductionApiError,
 } from './production-api'
 import {
-  addEnterpriseEngineering,
-  addEnterpriseProject,
-  deleteEnterpriseProject,
-  downloadEnterpriseOssAttachment,
-  fetchEnterpriseDeptAndUserTree,
-  fetchEnterpriseDictByType,
-  fetchEnterpriseUserList,
-  getEnterpriseEngineeringDetails,
-  getEnterpriseOssDownloadUrl,
-  getEnterpriseProjectDetails,
-  listEnterpriseOssAttachmentsByIds,
-  pageEnterpriseEngineerings,
-  pageEnterpriseProjects,
+  enterpriseApi,
   setEnterpriseUnauthorizedHandler,
-  updateEnterpriseEngineering,
-  updateEnterpriseProject,
-  uploadEnterpriseOssAttachment,
 } from './enterprise-api'
 import { useSystemHostStatus } from './host-status'
 import {
@@ -213,29 +199,31 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(String(Number(SNOWFLAKE_ENG_ID))).not.toBe(SNOWFLAKE_ENG_ID)
     expect(String(Number(SNOWFLAKE_PROJ_ID))).not.toBe(SNOWFLAKE_PROJ_ID)
 
-    const engPage = await pageEnterpriseEngineerings({ pageNum: 1, pageSize: 10 })
+    const engPage = await enterpriseApi.pm.engineering.page({ pageNum: 1, pageSize: 10 })
     expect(engPage.total).toBe(1)
     expect(engPage.rows[0]?.id).toBe(SNOWFLAKE_ENG_ID)
     expect(parseOssIdList(engPage.rows[0]?.ossId)).toEqual([SNOWFLAKE_OSS_1, SNOWFLAKE_OSS_2])
 
-    const engDetail = await getEnterpriseEngineeringDetails(SNOWFLAKE_ENG_ID)
+    const engDetail = await enterpriseApi.pm.engineering.details({
+      conditions: [createRuoYiCondition('id', 'eq', SNOWFLAKE_ENG_ID)],
+    })
     expect(engDetail?.id).toBe(SNOWFLAKE_ENG_ID)
 
-    const engAdded = await addEnterpriseEngineering({
+    const engAdded = await enterpriseApi.pm.engineering.add({
       engineeringName: '新建工程测试',
       engineeringType: '01',
       ossId: SNOWFLAKE_OSS_1,
     })
     expect(engAdded?.id).toBe(SNOWFLAKE_ENG_ID)
 
-    const engUpdated = await updateEnterpriseEngineering({
+    const engUpdated = await enterpriseApi.pm.engineering.update({
       id: SNOWFLAKE_ENG_ID,
       engineeringName: '更新工程测试',
       engineeringType: '01',
     })
     expect(engUpdated?.id).toBe(SNOWFLAKE_ENG_ID)
 
-    const projPage = await pageEnterpriseProjects({ pageNum: 1, pageSize: 10 })
+    const projPage = await enterpriseApi.pm.project.page({ pageNum: 1, pageSize: 10 })
     expect(projPage.rows[0]?.id).toBe(SNOWFLAKE_PROJ_ID)
     expect(projPage.rows[0]?.engineeringId).toBe(SNOWFLAKE_ENG_ID)
     expect(projPage.rows[0]?.chiefUserId).toBe(SNOWFLAKE_CHIEF_ID)
@@ -246,10 +234,12 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(domainMapped.project.leadId).toBe(SNOWFLAKE_CHIEF_ID)
     expect(domainMapped.project.ossId).toBe(SNOWFLAKE_OSS_1)
 
-    const projDetail = await getEnterpriseProjectDetails(SNOWFLAKE_PROJ_ID)
+    const projDetail = await enterpriseApi.pm.project.details({
+      conditions: [createRuoYiCondition('id', 'eq', SNOWFLAKE_PROJ_ID)],
+    })
     expect(projDetail?.id).toBe(SNOWFLAKE_PROJ_ID)
 
-    const projAdded = await addEnterpriseProject({
+    const projAdded = await enterpriseApi.pm.project.add({
       engineeringId: SNOWFLAKE_ENG_ID,
       chiefUserId: SNOWFLAKE_CHIEF_ID,
       projectName: '新建项目测试',
@@ -258,7 +248,7 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     })
     expect(projAdded?.id).toBe(SNOWFLAKE_PROJ_ID)
 
-    const projUpdated = await updateEnterpriseProject({
+    const projUpdated = await enterpriseApi.pm.project.update({
       id: SNOWFLAKE_PROJ_ID,
       engineeringId: SNOWFLAKE_ENG_ID,
       chiefUserId: SNOWFLAKE_CHIEF_ID,
@@ -267,7 +257,9 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     })
     expect(projUpdated?.id).toBe(SNOWFLAKE_PROJ_ID)
 
-    await deleteEnterpriseProject(SNOWFLAKE_PROJ_ID)
+    await enterpriseApi.pm.project.delete({
+      conditions: [createRuoYiCondition('id', 'eq', SNOWFLAKE_PROJ_ID)],
+    })
 
     expect(calls.every((c) => c.method === 'POST' && c.csrf === 'csrf-enterprise-initial-token')).toBe(true)
     expect(calls.find((c) => c.path === '/api/v1/ext/pm/project/v1/delete')?.body).toEqual({
@@ -353,18 +345,19 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
       return new Response('Not found', { status: 404 })
     })
 
-    const specialtyDict = await fetchEnterpriseDictByType(ENTERPRISE_DICT_TYPES.specialty)
+    const specialtyDict = await enterpriseApi.system.dict.dataTypeByDictType({
+      dictType: ENTERPRISE_DICT_TYPES.specialty,
+    })
     expect(specialtyDict[0]?.dictCode).toBe('1890123456789012391')
     expect(specialtyDict[0]?.dictLabel).toBe('水工结构')
 
-    const userPage = await fetchEnterpriseUserList({
-      pageNum: 1,
-      pageSize: 50,
-      deptId: SNOWFLAKE_DEPT_ID,
+    const userPage = await enterpriseApi.system.user.list({
+      pageQuery: { pageNum: 1, pageSize: 50 },
+      user: { deptId: SNOWFLAKE_DEPT_ID, nickName: '', phonenumber: '', userName: '' },
     })
     expect(userPage.rows[0]?.userId).toBe(SNOWFLAKE_CHIEF_ID)
 
-    const tree = await fetchEnterpriseDeptAndUserTree()
+    const tree = await enterpriseApi.system.dept.getDeptAndUserTree()
     expect(tree[0]?.deptId).toBe(SNOWFLAKE_DEPT_ID)
     expect(tree[0]?.userVos?.[0]?.userId).toBe(SNOWFLAKE_CHIEF_ID)
 
@@ -462,21 +455,23 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     })
 
     const uploadPayload = new Blob(['%PDF-1.7 approval'], { type: 'application/pdf' })
-    const uploaded = await uploadEnterpriseOssAttachment(uploadPayload, '可行性研究批复.pdf')
-    expect(uploaded.ossId).toBe(SNOWFLAKE_OSS_1)
+    const uploaded = await enterpriseApi.resource.uploadFile(uploadPayload, '可行性研究批复.pdf')
+    expect(uploaded?.ossId).toBe(SNOWFLAKE_OSS_1)
     expect(captured[0]?.csrf).toBe('csrf-enterprise-initial-token')
     expect(captured[0]?.contentType).toMatch(/^multipart\/form-data;\s*boundary=/i)
     expect(captured[0]?.contentType).not.toContain('application/json')
     expect(captured[0]?.uploadedName).toBe('可行性研究批复.pdf')
 
-    const metadata = await listEnterpriseOssAttachmentsByIds([SNOWFLAKE_OSS_1, SNOWFLAKE_OSS_2])
+    const metadata = await enterpriseApi.resource.oss.listByIds({
+      ossIds: [SNOWFLAKE_OSS_1, SNOWFLAKE_OSS_2],
+    })
     expect(metadata.map((m) => m.ossId)).toEqual([SNOWFLAKE_OSS_1, SNOWFLAKE_OSS_2])
     expect(metadata[0]?.originalName).toBe('可行性研究批复.pdf')
 
-    const blob = await downloadEnterpriseOssAttachment(SNOWFLAKE_OSS_1)
+    const blob = await enterpriseApi.resource.oss.downloadByOssId({ ossId: SNOWFLAKE_OSS_1 })
     expect(blob).toBeInstanceOf(Blob)
     expect(blob.size).toBe(4)
-    expect(getEnterpriseOssDownloadUrl(SNOWFLAKE_OSS_1)).toBe(
+    expect(enterpriseApi.resource.getDownloadUrl(SNOWFLAKE_OSS_1)).toBe(
       `/api/v1/ext/resource/oss/download/${SNOWFLAKE_OSS_1}`,
     )
   })
@@ -544,13 +539,16 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     })
 
     const [engRes, uploadRes] = await Promise.all([
-      pageEnterpriseEngineerings({ pageNum: 1, pageSize: 10 }),
-      uploadEnterpriseOssAttachment(new Blob(['pdf'], { type: 'application/pdf' }), 'after-reauth.pdf'),
+      enterpriseApi.pm.engineering.page({ pageNum: 1, pageSize: 10 }),
+      enterpriseApi.resource.uploadFile(
+        new Blob(['pdf'], { type: 'application/pdf' }),
+        'after-reauth.pdf',
+      ),
     ])
 
     expect(reauthSpy).toHaveBeenCalledTimes(1)
     expect(engRes.rows[0]?.engineeringName).toBe('续期后成功工程')
-    expect(uploadRes.ossId).toBe(SNOWFLAKE_OSS_1)
+    expect(uploadRes?.ossId).toBe(SNOWFLAKE_OSS_1)
     expect(uploadCsrfs).toEqual([
       'csrf-enterprise-initial-token',
       'csrf-enterprise-refreshed-token',
@@ -584,7 +582,9 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     )
     let lockedCaught: unknown
     try {
-      await getEnterpriseProjectDetails(SNOWFLAKE_PROJ_ID)
+      await enterpriseApi.pm.project.details({
+        conditions: [createRuoYiCondition('id', 'eq', SNOWFLAKE_PROJ_ID)],
+      })
     } catch (err) {
       lockedCaught = err
     }

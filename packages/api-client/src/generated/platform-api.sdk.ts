@@ -1,0 +1,119 @@
+/* eslint-disable */
+/**
+ * Auto-generated callable SDK from contracts/openapi/platform-api.json by @swhi/api-client.
+ * Do not edit manually. Run "pnpm api:types:generate" to regenerate.
+ */
+import type { components, operations, paths } from "./platform-api.js";
+import { createSwhiTransport, type SwhiCallOptions, type SwhiTransport, type SwhiTransportOptions } from "../transport.js";
+
+export type { components, operations, paths };
+
+export function createPlatformSdk(
+  transportOrOptions: SwhiTransport<paths> | SwhiTransportOptions = {}
+) {
+  const transport: SwhiTransport<paths> =
+    'client' in transportOrOptions && 'request' in transportOrOptions
+      ? transportOrOptions
+      : createSwhiTransport<paths>(transportOrOptions);
+
+  return {
+    /** Underlying SWHI transport (access `.client` or `.csrf` as escape hatch). */
+    transport,
+    admin: {
+      /** Create a new local platform user account (POST /api/v1/admin/users) */
+      createAdminUser: (body: NonNullable<paths["/api/v1/admin/users"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/users"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/admin/users", { body }, options),
+      /** List all registered applications in the platform catalog (GET /api/v1/admin/apps) */
+      listAdminApps: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/apps"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/apps", undefined, options),
+      /** List all platform user accounts (GET /api/v1/admin/users) */
+      listAdminUsers: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/users"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/users", undefined, options),
+      /** Revoke an application grant from a user (DELETE /api/v1/admin/grants) */
+      revokeAdminGrant: (body: NonNullable<paths["/api/v1/admin/grants"]["delete"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/grants"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/grants", { body }, options),
+      /** Update user profile, roles, status, or reset local password (PATCH /api/v1/admin/users/{id}) */
+      updateAdminUser: (input: { path: NonNullable<paths["/api/v1/admin/users/{id}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/users/{id}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/users/{id}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/admin/users/{id}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Register or update an application manifest in the platform catalog (PUT /api/v1/admin/apps/{appId}) */
+      upsertAdminApp: (input: { path: NonNullable<paths["/api/v1/admin/apps/{appId}"]["put"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/apps/{appId}"]["put"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/apps/{appId}"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/apps/{appId}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Grant or update an application capability grant for a user (POST /api/v1/admin/grants) */
+      upsertAdminGrant: (body: NonNullable<paths["/api/v1/admin/grants"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/grants"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/grants", { body }, options),
+    },
+    apps: {
+      /** Mint a single-use launch assertion ticket for a granted trusted_internal application (POST /api/v1/apps/{appId}/launch-ticket) */
+      createAppLaunchTicket: (params: NonNullable<paths["/api/v1/apps/{appId}/launch-ticket"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/apps/{appId}/launch-ticket"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/apps/{appId}/launch-ticket", { params: { path: params } }, options),
+    },
+    auth: {
+      /** Change the current local user password (POST /api/v1/auth/change-password) */
+      changePassword: (body: NonNullable<paths["/api/v1/auth/change-password"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/change-password"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/change-password", { body }, options),
+      /** Get current platform session status, user summary, and CSRF token (GET /api/v1/auth/session) */
+      getAuthSession: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/session"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/auth/session", undefined, options),
+      /** Lock the current active platform session (POST /api/v1/auth/lock) */
+      lockAuthSession: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/lock"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/lock", undefined, options),
+      /** Authenticate with local or enterprise credentials and establish a session cookie (POST /api/v1/auth/login) */
+      loginAuthSession: (body: NonNullable<paths["/api/v1/auth/login"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/login"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/login", { body }, options),
+      /** Revoke the current session family and clear the session cookie (POST /api/v1/auth/logout) */
+      logoutAuthSession: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/logout"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/logout", undefined, options),
+      /** Re-authenticate to unlock a locked session and rotate session credentials (POST /api/v1/auth/unlock) */
+      unlockAuthSession: (body: NonNullable<paths["/api/v1/auth/unlock"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/auth/unlock"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/unlock", { body }, options),
+    },
+    health: {
+      /** Liveness probe (GET /health/live) */
+      getHealthLive: (options?: SwhiCallOptions) =>
+        transport.request<paths["/health/live"]["get"]['responses'][200]['content']["application/json"]>("get", "/health/live", undefined, options),
+      /** Readiness probe verifying PostgreSQL connectivity (GET /health/ready) */
+      getHealthReady: (options?: SwhiCallOptions) =>
+        transport.request<paths["/health/ready"]["get"]['responses'][200]['content']["application/json"]>("get", "/health/ready", undefined, options),
+    },
+    me: {
+      /** Issue a gateway access ticket for a granted generated application (POST /api/v1/me/apps/{appId}/access-ticket) */
+      createGeneratedAppAccessTicket: (params: NonNullable<paths["/api/v1/me/apps/{appId}/access-ticket"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/apps/{appId}/access-ticket"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/apps/{appId}/access-ticket", { params: { path: params } }, options),
+      /** Create a notification for the current user (POST /api/v1/me/notifications) */
+      createMyNotification: (body: NonNullable<paths["/api/v1/me/notifications"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/notifications"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/me/notifications", { body }, options),
+      /** Get current user desktop preferences and revision (GET /api/v1/me/preferences) */
+      getMyPreferences: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/preferences"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/preferences", undefined, options),
+      /** Fetch controlled live data for an authorized desktop widget (GET /api/v1/me/widgets/{widgetId}/data) */
+      getMyWidgetData: (params: NonNullable<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/widgets/{widgetId}/data", { params: { path: params } }, options),
+      /** List enabled applications granted to the current user (GET /api/v1/me/apps) */
+      listMyApps: (query?: NonNullable<paths["/api/v1/me/apps"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/apps"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/apps", query !== undefined ? { params: { query } } : undefined, options),
+      /** List current user notifications with cursor pagination (GET /api/v1/me/notifications) */
+      listMyNotifications: (query?: NonNullable<paths["/api/v1/me/notifications"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/notifications"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/notifications", query !== undefined ? { params: { query } } : undefined, options),
+      /** List aggregated actionable business todos across granted applications (GET /api/v1/me/todos) */
+      listMyTodos: (query?: NonNullable<paths["/api/v1/me/todos"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/todos"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/todos", query !== undefined ? { params: { query } } : undefined, options),
+      /** List system and authorized app widgets for the current user (GET /api/v1/me/widgets/catalog) */
+      listMyWidgetsCatalog: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/widgets/catalog"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/widgets/catalog", undefined, options),
+      /** Mark all unread notifications for the current user as read (POST /api/v1/me/notifications/read-all) */
+      markAllMyNotificationsRead: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/notifications/read-all"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/notifications/read-all", undefined, options),
+      /** Mark a notification as read or unread (PATCH /api/v1/me/notifications/{id}) */
+      patchMyNotification: (input: { path: NonNullable<paths["/api/v1/me/notifications/{id}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/me/notifications/{id}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/notifications/{id}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/notifications/{id}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Resolve an App Factory preview descriptor for the current user (POST /api/v1/me/app-factory/previews/{previewId}) */
+      resolveAppFactoryPreview: (params: NonNullable<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/app-factory/previews/{previewId}", { params: { path: params } }, options),
+      /** Update current user desktop preferences with optimistic revision concurrency (PUT /api/v1/me/preferences) */
+      updateMyPreferences: (body: NonNullable<paths["/api/v1/me/preferences"]["put"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/preferences"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/me/preferences", { body }, options),
+    },
+  };
+}
+
+export type PlatformSdk = ReturnType<typeof createPlatformSdk>;

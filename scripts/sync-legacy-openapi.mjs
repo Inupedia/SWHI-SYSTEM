@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 /**
- * Apifox OpenAPI online export / offline sync & sanitizer for legacy enterprise modules.
+ * Source-agnostic legacy enterprise OpenAPI sync & sanitizer.
  *
- * Default (online) mode is for manual local runs only and NEVER wired into CI:
- *   APIFOX_ACCESS_TOKEN=<token> pnpm openapi:sync:apifox
+ * Supported sources (in order of recommendation):
+ *   1. Direct Swagger / SpringDoc OpenAPI 3.x URLs (supports multiple URLs & swagger-config discovery):
+ *        pnpm openapi:sync:legacy --swagger-url https://host/v3/api-docs
+ *        pnpm openapi:sync:legacy --swagger-url https://host/v3/api-docs/swagger-config
+ *        SWAGGER_URLS="https://host/sw-pm/v3/api-docs,https://host/system/v3/api-docs" pnpm openapi:sync:legacy
  *
- * Offline mode (CI-safe, no token required):
- *   pnpm openapi:sync:apifox --input-file <openapi.json> [--dry-run] [--no-generate-types]
+ *   2. Local Swagger / OpenAPI JSON files (CI-safe, offline, supports multiple files):
+ *        pnpm openapi:sync:legacy --input-file ./tmp/swagger-pm.json --input-file ./tmp/swagger-system.json
  *
- * Splits the Apifox 9116383 export into strict whitelisted legacy contracts:
+ *   3. Apifox Open API fallback (manual local runs only, never wired into CI):
+ *        APIFOX_ACCESS_TOKEN=<token> pnpm openapi:sync:legacy --apifox
+ *
+ * Splits & sanitizes the upstream specification into strict whitelisted legacy contracts:
  *   - contracts/openapi/legacy/enterprise-pm.json
  *   - contracts/openapi/legacy/enterprise-system-readonly.json
  *   - contracts/openapi/legacy/enterprise-resource.json
- *
- * The APIFOX_ACCESS_TOKEN is only read from the process environment, is never
- * written to disk/logs, and is redacted from any error output.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,8 +37,7 @@ const CRUD_METHODS = new Set(['get', 'post', 'put', 'delete']);
 const SYSTEM_READONLY_PREFIXES = ['/system/dict/', '/system/user/', '/system/dept/'];
 const SYSTEM_FORBIDDEN_PREFIXES = ['/auth/', '/system/role/', '/system/menu/'];
 const RESOURCE_OSS_PREFIX = '/resource/oss/';
-// Real Apifox 9116383 keeps the "2. 工程与项目建档" folder endpoints as
-// service-relative paths without the /sw-pm gateway context prefix.
+// Some exports keep "工程与项目建档" endpoints as service-relative paths without /sw-pm.
 const PM_PROJECT_ARCHIVE_PREFIXES = ['/project/v1/', '/engineering/v1/'];
 const OSS_FORBIDDEN_SEGMENT =
   /(?:config|setting|settings|properties|property|admin|sms|mail|email|wechat|weixin|push|notify|notification)/i;
@@ -63,17 +65,29 @@ const SCHEMA_MAP_CHILD_KEYS = [
   'definitions',
 ];
 
-const USAGE = `用法:
-  pnpm openapi:sync:apifox [--dry-run] [--no-generate-types]
-  pnpm openapi:sync:apifox --input-file <openapi.json> [--dry-run] [--no-generate-types]
+export const LEGACY_USAGE = `用法:
+  # 方式 1（推荐）：直连后端 Swagger / SpringDoc OpenAPI 3.x URL（支持重复传多个，或直接传 swagger-config）
+  pnpm openapi:sync:legacy --swagger-url <url> [--swagger-url <url2>] [--dry-run] [--no-generate-types]
+
+  # 方式 2：读取本地导出的 Swagger / OpenAPI JSON（离线、可重复传多个文件）
+  pnpm openapi:sync:legacy --input-file <openapi.json> [--input-file <openapi2.json>] [--dry-run] [--no-generate-types]
+
+  # 方式 3（可选兜底）：从 Apifox Open API 导出（需环境变量 APIFOX_ACCESS_TOKEN）
+  pnpm openapi:sync:legacy --apifox [--dry-run] [--no-generate-types]
 
 选项:
-  --input-file <path>    离线模式：读取本地 OpenAPI JSON 执行完全一致的清洗与拆分
-  --dry-run              仅校验并打印每个拆分文件的路由统计，不写盘、不生成类型
-  --no-generate-types    写盘后跳过 pnpm api:types:generate（默认写盘后自动调用）
+  --swagger-url <url>    直拉 Swagger / OpenAPI 3.x JSON 或 SpringDoc swagger-config（可多次指定）
+  --input-file <path>    离线模式：读取本地 OpenAPI JSON（可多次指定）
+  --apifox               使用 Apifox Open API 导出（回退模式）
+  --dry-run              仅校验并打印每个拆分文件的路由统计，不写盘、不生成类型/SDK
+  --no-generate-types    写盘后跳过 pnpm api:types:generate（别名 --no-generate）
   --help, -h             显示帮助
 
-在线导出默认项目 9116383，仅从环境变量读取 APIFOX_ACCESS_TOKEN / APIFOX_PROJECT_ID / APIFOX_API_BASE。`;
+环境变量:
+  SWAGGER_URLS           逗号或空白分隔的 Swagger / OpenAPI URL 列表（未传 CLI 源参数时自动使用）
+  SWAGGER_AUTH_HEADER    拉取 Swagger 时附带的 Authorization 头（可选，脱敏不打印）
+  SWAGGER_BEARER_TOKEN   拉取 Swagger 时附带的 Bearer Token（可选，脱敏不打印）
+  APIFOX_ACCESS_TOKEN    仅 --apifox 模式使用（可选）`;
 
 export const SPLIT_CONFIGS = [
   {
@@ -100,8 +114,7 @@ export const SPLIT_CONFIGS = [
   {
     name: 'enterprise-system-readonly',
     fileName: 'enterprise-system-readonly.json',
-    label:
-      'GET /system/{dict,user,dept}/** -> /api/v1/ext/system/* (read-only)',
+    label: 'GET /system/{dict,user,dept}/** -> /api/v1/ext/system/* (read-only)',
     allowedMethods: new Set(['get']),
     matchesPath: (pathKey) =>
       SYSTEM_READONLY_PREFIXES.some(
@@ -119,8 +132,7 @@ export const SPLIT_CONFIGS = [
     label: '/resource/oss/** (GET/POST/PUT/DELETE) -> /api/v1/ext/resource/oss/*',
     allowedMethods: CRUD_METHODS,
     matchesPath: (pathKey) =>
-      pathKey.startsWith(RESOURCE_OSS_PREFIX) &&
-      pathKey.length > RESOURCE_OSS_PREFIX.length,
+      pathKey.startsWith(RESOURCE_OSS_PREFIX) && pathKey.length > RESOURCE_OSS_PREFIX.length,
     isForbiddenPath: (pathKey) =>
       OSS_FORBIDDEN_SEGMENT.test(pathKey.slice(RESOURCE_OSS_PREFIX.length)),
     rewritePath: (pathKey) =>
@@ -131,9 +143,14 @@ export const SPLIT_CONFIGS = [
   },
 ];
 
-export function parseArgs(argv) {
+export function parseArgs(argv, usageText = LEGACY_USAGE) {
+  const inputFiles = [];
+  const swaggerUrls = [];
   const options = {
     inputFile: null,
+    inputFiles,
+    swaggerUrls,
+    useApifox: false,
     dryRun: false,
     generateTypes: true,
     help: false,
@@ -145,23 +162,54 @@ export function parseArgs(argv) {
       options.help = true;
     } else if (arg === '--dry-run') {
       options.dryRun = true;
-    } else if (arg === '--no-generate-types') {
+    } else if (arg === '--no-generate-types' || arg === '--no-generate') {
       options.generateTypes = false;
+    } else if (arg === '--apifox') {
+      options.useApifox = true;
     } else if (arg === '--input-file') {
       const value = argv[index + 1];
       if (!value) throw new Error('❌ 缺少 --input-file 的路径参数');
-      options.inputFile = value;
+      inputFiles.push(value);
       index += 1;
     } else if (arg.startsWith('--input-file=')) {
       const value = arg.slice('--input-file='.length);
       if (!value) throw new Error('❌ 缺少 --input-file 的路径参数');
-      options.inputFile = value;
+      inputFiles.push(value);
+    } else if (arg === '--swagger-url') {
+      const value = argv[index + 1];
+      if (!value) throw new Error('❌ 缺少 --swagger-url 的地址参数');
+      swaggerUrls.push(value);
+      index += 1;
+    } else if (arg.startsWith('--swagger-url=')) {
+      const value = arg.slice('--swagger-url='.length);
+      if (!value) throw new Error('❌ 缺少 --swagger-url 的地址参数');
+      swaggerUrls.push(value);
     } else {
-      throw new Error(`❌ 未知参数: ${arg}\n\n${USAGE}`);
+      throw new Error(`❌ 未知参数: ${arg}\n\n${usageText}`);
     }
   }
 
+  options.inputFile = inputFiles.length > 0 ? inputFiles[inputFiles.length - 1] : null;
   return options;
+}
+
+export function missingSourceMessage() {
+  return [
+    '❌ 未指定 OpenAPI 契约来源。请选择以下任一方式：',
+    '',
+    '  1. 直连后端 Swagger / SpringDoc（推荐）：',
+    '       pnpm openapi:sync:legacy --swagger-url https://<gateway>/v3/api-docs/swagger-config',
+    '     或设置环境变量：',
+    '       export SWAGGER_URLS="https://<host>/sw-pm/v3/api-docs,https://<host>/system/v3/api-docs"',
+    '       pnpm openapi:sync:legacy',
+    '',
+    '  2. 本地导出的 Swagger / OpenAPI JSON（离线）：',
+    '       pnpm openapi:sync:legacy --input-file ./tmp/swagger.json',
+    '',
+    '  3. Apifox Open API 回退导出：',
+    '       export APIFOX_ACCESS_TOKEN="<your-token>"',
+    '       pnpm openapi:sync:legacy --apifox',
+  ].join('\n');
 }
 
 export function missingTokenMessage() {
@@ -174,10 +222,12 @@ export function missingTokenMessage() {
     '       export APIFOX_ACCESS_TOKEN="<your-apifox-access-token>"',
     '     （可选）export APIFOX_PROJECT_ID=9116383',
     '     （可选）export APIFOX_API_BASE=https://api.apifox.com',
-    '  3. 先演练校验：pnpm openapi:sync:apifox --dry-run',
-    '  4. 正式同步：  pnpm openapi:sync:apifox',
+    '  3. 先演练校验：pnpm openapi:sync:legacy --apifox --dry-run',
+    '  4. 正式同步：  pnpm openapi:sync:legacy --apifox',
     '',
-    '离线校验（无需令牌）：pnpm openapi:sync:apifox --input-file <openapi.json> --dry-run',
+    '推荐使用直连 Swagger（无需 Apifox 令牌）：',
+    '  pnpm openapi:sync:legacy --swagger-url https://<gateway>/v3/api-docs --dry-run',
+    '离线校验（无需令牌）：pnpm openapi:sync:legacy --input-file <openapi.json> --dry-run',
     '在线导出模式仅限本机手动执行，绝不接入 CI，也不要在缺少令牌时写入占位 JSON。',
   ].join('\n');
 }
@@ -194,10 +244,15 @@ function cloneJson(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
-function redactSecrets(text, token) {
+function redactSecrets(text, ...secretsList) {
   if (typeof text !== 'string') return '';
-  if (typeof token !== 'string' || token.length === 0) return text;
-  const secrets = new Set([token, token.trim()].filter((secret) => secret.length > 0));
+  const secrets = new Set();
+  for (const item of secretsList) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (item.length > 0) secrets.add(item);
+    if (trimmed.length > 0) secrets.add(trimmed);
+  }
   let redacted = text;
   for (const secret of secrets) {
     redacted = redacted.split(secret).join('[REDACTED]');
@@ -227,6 +282,11 @@ function validateSourceDocument(doc) {
   if (!isPlainObject(doc)) {
     throw new Error('❌ OpenAPI 文档不是 JSON 对象');
   }
+  if (typeof doc.swagger === 'string' && doc.swagger.startsWith('2.')) {
+    throw new Error(
+      '❌ 检测到 Swagger 2.0 文档，请改用 OpenAPI 3.x 端点（SpringDoc / Knife4j 通常为 /v3/api-docs 或 /v3/api-docs/swagger-config）'
+    );
+  }
   if (!isPlainObject(doc.paths)) {
     throw new Error('❌ OpenAPI 文档缺少有效的 paths 对象');
   }
@@ -250,6 +310,9 @@ export function extractOpenApiDocument(payload) {
 
   for (let depth = 0; depth < 4; depth += 1) {
     if (!isPlainObject(current)) break;
+    if (typeof current.swagger === 'string' && current.swagger.startsWith('2.')) {
+      return validateSourceDocument(current);
+    }
     if (isPlainObject(current.paths)) return validateSourceDocument(current);
     if (current.data !== undefined) {
       if (typeof current.data === 'string') {
@@ -441,10 +504,6 @@ function matchesDeclaredType(value, types) {
   return types.some((type) => matchesJsonSchemaType(value, type));
 }
 
-/**
- * Normalize invalid Java placeholder defaults (e.g. type: "array" with
- * default: "new ArrayList<>()") into valid JSON Schema 2020-12 values.
- */
 function normalizeDefault(schema) {
   if (!Object.prototype.hasOwnProperty.call(schema, 'default')) {
     return { action: 'keep' };
@@ -756,11 +815,6 @@ function collectComponentRefs(value, refs) {
   }
 }
 
-/**
- * Keep only components reachable from retained paths (transitively through
- * other components). securitySchemes are preserved because OpenAPI security
- * requirements reference them by name rather than via $ref.
- */
 function pruneComponents(components, paths) {
   if (!isPlainObject(components)) {
     return { components: undefined, prunedSchemas: 0, keptSchemas: 0 };
@@ -832,10 +886,6 @@ function buildOperationId(method, pathKey) {
   return `${method.toLowerCase()}${tokens.join('') || 'Root'}`;
 }
 
-/**
- * Deterministically rename every operation sharing a duplicate operationId
- * using its (method, rewritten path), guaranteeing uniqueness within a spec.
- */
 function dedupeOperationIds(paths) {
   const entries = [];
   for (const pathKey of Object.keys(paths).sort(compareCodeUnit)) {
@@ -971,11 +1021,6 @@ function mergeComponentsInto(target, incoming, sourceLabel) {
   }
 }
 
-/**
- * Apifox projects may split endpoints across multiple modules (moduleId). This
- * merges per-module filtered paths/components deterministically into the same
- * three legacy contract files.
- */
 function buildSplitSpecFromModuleDocs(moduleDocs, config) {
   const filteredModules = moduleDocs.map((entry) => {
     const result = filterAndRewritePaths(entry.doc.paths, config);
@@ -1251,6 +1296,172 @@ function validateSplitInvariants(split, config) {
   }
 }
 
+// ============================================================================
+// Source Adapter 1: Direct Swagger / SpringDoc OpenAPI URLs
+// ============================================================================
+
+function resolveSwaggerAuthHeader(authHeader, bearerToken) {
+  if (typeof authHeader === 'string' && authHeader.trim().length > 0) {
+    return authHeader.trim();
+  }
+  if (typeof bearerToken === 'string' && bearerToken.trim().length > 0) {
+    const trimmed = bearerToken.trim();
+    return /^bearer\s+/i.test(trimmed) ? trimmed : `Bearer ${trimmed}`;
+  }
+  return null;
+}
+
+function isSpringDocSwaggerConfig(payload) {
+  return (
+    isPlainObject(payload) &&
+    !isPlainObject(payload.paths) &&
+    Array.isArray(payload.urls) &&
+    payload.urls.some((item) => isPlainObject(item) && typeof item.url === 'string' && item.url.trim().length > 0)
+  );
+}
+
+async function fetchJsonFromUrl(url, { authorization, fetchImpl }) {
+  const headers = { Accept: 'application/json' };
+  if (authorization) headers.Authorization = authorization;
+
+  let response;
+  try {
+    response = await fetchImpl(url, { method: 'GET', headers });
+  } catch (error) {
+    throw new Error(
+      `❌ 拉取 Swagger / OpenAPI 失败 (${url}): ${redactSecrets(
+        error instanceof Error ? error.message : String(error),
+        authorization
+      )}`
+    );
+  }
+
+  const text = await response.text();
+  const ok =
+    typeof response.ok === 'boolean'
+      ? response.ok
+      : response.status >= 200 && response.status < 300;
+  if (!ok) {
+    const snippet = redactSecrets(text.trim().slice(0, 500), authorization);
+    throw new Error(
+      `❌ 拉取 Swagger / OpenAPI 失败 (${url}, HTTP ${String(response.status)})${snippet ? `: ${snippet}` : ''}`
+    );
+  }
+
+  try {
+    return JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error(`❌ Swagger / OpenAPI 响应不是有效 JSON (${url})`);
+  }
+}
+
+/**
+ * Fetches one or more Swagger / OpenAPI 3.x endpoints.
+ * Automatically expands SpringDoc / Knife4j `swagger-config` payloads (`{ urls: [{ name, url }] }`).
+ */
+export async function fetchOpenApiFromSwaggerUrls({
+  urls,
+  authHeader,
+  bearerToken,
+  fetchImpl = globalThis.fetch,
+}) {
+  const normalizedUrls = (Array.isArray(urls) ? urls : [urls])
+    .map((u) => (typeof u === 'string' ? u.trim() : ''))
+    .filter(Boolean);
+  if (normalizedUrls.length === 0) {
+    throw new Error('❌ 未提供有效的 --swagger-url 地址');
+  }
+  if (typeof fetchImpl !== 'function') {
+    throw new Error('❌ 当前 Node 运行时不支持 fetch，请使用 Node 22 或更高版本');
+  }
+
+  const authorization = resolveSwaggerAuthHeader(authHeader, bearerToken);
+  const documents = [];
+  const visitedUrls = new Set();
+
+  for (const rawUrl of normalizedUrls) {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      throw new Error(`❌ 无效的 Swagger URL: ${rawUrl}`);
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw new Error(`❌ 仅支持 http/https 协议的 Swagger URL: ${rawUrl}`);
+    }
+    const canonicalUrl = parsedUrl.toString();
+    if (visitedUrls.has(canonicalUrl)) continue;
+    visitedUrls.add(canonicalUrl);
+
+    const payload = await fetchJsonFromUrl(canonicalUrl, { authorization, fetchImpl });
+
+    if (isSpringDocSwaggerConfig(payload)) {
+      for (const entry of payload.urls) {
+        if (!isPlainObject(entry) || typeof entry.url !== 'string' || !entry.url.trim()) continue;
+        const resolvedChildUrl = new URL(entry.url.trim(), canonicalUrl).toString();
+        if (visitedUrls.has(resolvedChildUrl)) continue;
+        visitedUrls.add(resolvedChildUrl);
+        const childPayload = await fetchJsonFromUrl(resolvedChildUrl, { authorization, fetchImpl });
+        const doc = extractOpenApiDocument(childPayload);
+        documents.push({
+          id: resolvedChildUrl,
+          name: typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : resolvedChildUrl,
+          doc,
+        });
+      }
+      continue;
+    }
+
+    const doc = extractOpenApiDocument(payload);
+    documents.push({
+      id: canonicalUrl,
+      name: doc.info?.title || canonicalUrl,
+      doc,
+    });
+  }
+
+  if (documents.length === 0) {
+    throw new Error('❌ 未从 Swagger URL 获取到任何有效的 OpenAPI 3.x 文档');
+  }
+  return documents;
+}
+
+// ============================================================================
+// Source Adapter 2: Local JSON Files
+// ============================================================================
+
+function loadOpenApiFromFiles(inputFiles) {
+  const documents = [];
+  for (const file of inputFiles) {
+    const absoluteInput = path.resolve(process.cwd(), file);
+    if (!fs.existsSync(absoluteInput)) {
+      throw new Error(`❌ 离线输入文件不存在: ${absoluteInput}`);
+    }
+    const rawText = fs.readFileSync(absoluteInput, 'utf8').replace(/^\uFEFF/, '');
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (error) {
+      throw new Error(
+        `❌ 离线输入文件不是有效 JSON: ${absoluteInput} (${
+          error instanceof Error ? error.message : String(error)
+        })`
+      );
+    }
+    const doc = extractOpenApiDocument(parsed);
+    documents.push({
+      id: absoluteInput,
+      name: path.basename(file),
+      doc,
+    });
+  }
+  return documents;
+}
+
+// ============================================================================
+// Source Adapter 3: Apifox Open API (Optional Fallback)
+// ============================================================================
+
 export async function exportOpenApiFromApifox({
   token,
   projectId = DEFAULT_PROJECT_ID,
@@ -1365,11 +1576,6 @@ async function listApifoxModules({
   }
 }
 
-/**
- * Export every module of a multi-module Apifox project. Falls back to the
- * single default-module export when the modules listing endpoint is
- * unavailable (e.g. single-module projects or restricted tokens).
- */
 export async function exportOpenApiModulesFromApifox({
   token,
   projectId = DEFAULT_PROJECT_ID,
@@ -1435,6 +1641,18 @@ export async function exportOpenApiModulesFromApifox({
   return documents;
 }
 
+// ============================================================================
+// Sync Orchestrator
+// ============================================================================
+
+function parseEnvUrlList(value) {
+  if (typeof value !== 'string' || !value.trim()) return [];
+  return value
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function runPnpmGenerateTypes() {
   const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
   const result = spawnSync(pnpmCommand, ['api:types:generate'], {
@@ -1472,37 +1690,73 @@ function formatSplitStats(split) {
 export async function runSync(options = {}) {
   const {
     inputFile = null,
+    inputFiles: rawInputFiles = [],
+    swaggerUrls: rawSwaggerUrls = [],
+    useApifox = false,
+    defaultSource = 'auto',
     dryRun = false,
     generateTypes = true,
     token = process.env.APIFOX_ACCESS_TOKEN,
     projectId = process.env.APIFOX_PROJECT_ID || DEFAULT_PROJECT_ID,
     apiBase = process.env.APIFOX_API_BASE || DEFAULT_API_BASE,
+    swaggerAuthHeader = process.env.SWAGGER_AUTH_HEADER,
+    swaggerBearerToken = process.env.SWAGGER_BEARER_TOKEN,
+    envSwaggerUrls = process.env.SWAGGER_URLS,
     outDir = OUTPUT_DIR,
     fetchImpl = globalThis.fetch,
     generateTypesRunner = runPnpmGenerateTypes,
     log = console.log,
   } = options;
 
-  let sourceDoc;
+  const normalizedInputFiles = [
+    ...(Array.isArray(rawInputFiles) ? rawInputFiles : []),
+    ...(inputFile && !(Array.isArray(rawInputFiles) && rawInputFiles.includes(inputFile))
+      ? [inputFile]
+      : []),
+  ].filter(Boolean);
+
+  const normalizedSwaggerUrls = [
+    ...(Array.isArray(rawSwaggerUrls) ? rawSwaggerUrls : []),
+  ].filter(Boolean);
+
+  let effectiveSwaggerUrls = normalizedSwaggerUrls;
+  if (
+    effectiveSwaggerUrls.length === 0 &&
+    normalizedInputFiles.length === 0 &&
+    !useApifox &&
+    defaultSource !== 'apifox'
+  ) {
+    effectiveSwaggerUrls = parseEnvUrlList(envSwaggerUrls);
+  }
+
+  let sourceDoc = null;
   let sourceDocs = null;
-  if (inputFile) {
-    const absoluteInput = path.resolve(process.cwd(), inputFile);
-    if (!fs.existsSync(absoluteInput)) {
-      throw new Error(`❌ 离线输入文件不存在: ${absoluteInput}`);
+  let sourceLabel = '';
+
+  if (normalizedInputFiles.length > 0) {
+    const loaded = loadOpenApiFromFiles(normalizedInputFiles);
+    if (loaded.length === 1) {
+      sourceDoc = loaded[0].doc;
+      sourceLabel = `offline:${normalizedInputFiles[0]}`;
+    } else {
+      sourceDocs = loaded;
+      sourceLabel = `offline:${loaded.length} files`;
     }
-    const rawText = fs.readFileSync(absoluteInput, 'utf8').replace(/^\uFEFF/, '');
-    let parsed;
-    try {
-      parsed = JSON.parse(rawText);
-    } catch (error) {
-      throw new Error(
-        `❌ 离线输入文件不是有效 JSON: ${absoluteInput} (${
-          error instanceof Error ? error.message : String(error)
-        })`
-      );
+  } else if (effectiveSwaggerUrls.length > 0) {
+    const fetched = await fetchOpenApiFromSwaggerUrls({
+      urls: effectiveSwaggerUrls,
+      authHeader: swaggerAuthHeader,
+      bearerToken: swaggerBearerToken,
+      fetchImpl,
+    });
+    if (fetched.length === 1) {
+      sourceDoc = fetched[0].doc;
+      sourceLabel = `swagger:${effectiveSwaggerUrls[0]}`;
+    } else {
+      sourceDocs = fetched;
+      sourceLabel = `swagger:${fetched.length} specs`;
     }
-    sourceDoc = extractOpenApiDocument(parsed);
-  } else {
+  } else if (useApifox || defaultSource === 'apifox') {
     if (typeof token !== 'string' || token.trim().length === 0) {
       throw new Error(missingTokenMessage());
     }
@@ -1514,12 +1768,16 @@ export async function runSync(options = {}) {
     });
     if (exportedModules.length === 1) {
       sourceDoc = validateSourceDocument(exportedModules[0].doc);
+      sourceLabel = 'apifox-online';
     } else {
       sourceDocs = exportedModules.map((entry) => ({
         ...entry,
         doc: validateSourceDocument(entry.doc),
       }));
+      sourceLabel = `apifox-online:${sourceDocs.length} modules`;
     }
+  } else {
+    throw new Error(missingSourceMessage());
   }
 
   const splits = sourceDoc
@@ -1529,17 +1787,10 @@ export async function runSync(options = {}) {
     validateSplitInvariants(split, SPLIT_CONFIGS[index]);
   }
 
-  const sourceLabel = inputFile
-    ? `offline:${inputFile}`
-    : sourceDocs
-      ? `apifox-online:${sourceDocs.length} modules`
-      : 'apifox-online';
-  log(
-    `${dryRun ? '[dry-run]' : 'ℹ️'} Apifox 9116383 legacy OpenAPI sync (${sourceLabel}):`
-  );
+  log(`${dryRun ? '[dry-run]' : 'ℹ️'} Legacy enterprise OpenAPI sync (${sourceLabel}):`);
   if (sourceDocs) {
     log(
-      `${dryRun ? '[dry-run] ' : ''}modules: ${sourceDocs
+      `${dryRun ? '[dry-run] ' : ''}sources: ${sourceDocs
         .map((entry) => entry.name || String(entry.id))
         .join(', ')}`
     );
@@ -1563,7 +1814,7 @@ export async function runSync(options = {}) {
 
   let generatedTypes = false;
   if (generateTypes) {
-    log('▶ 调用 pnpm api:types:generate 验证 @swhi/api-client 管线兼容性...');
+    log('▶ 调用 pnpm api:types:generate 生成 @swhi/api-client 类型与 SDK...');
     await generateTypesRunner();
     generatedTypes = true;
     log('✅ pnpm api:types:generate 通过');
@@ -1575,13 +1826,16 @@ export async function runSync(options = {}) {
 }
 
 async function main() {
-  const cliOptions = parseArgs(process.argv.slice(2));
+  const cliOptions = parseArgs(process.argv.slice(2), LEGACY_USAGE);
   if (cliOptions.help) {
-    console.log(USAGE);
+    console.log(LEGACY_USAGE);
     return;
   }
   await runSync({
-    inputFile: cliOptions.inputFile,
+    inputFiles: cliOptions.inputFiles,
+    swaggerUrls: cliOptions.swaggerUrls,
+    useApifox: cliOptions.useApifox,
+    defaultSource: 'auto',
     dryRun: cliOptions.dryRun,
     generateTypes: cliOptions.generateTypes,
   });
@@ -1594,10 +1848,13 @@ const isMainEntry =
 if (isMainEntry) {
   main().catch((error) => {
     const rawMessage = error instanceof Error ? error.message : String(error);
-    const message = redactSecrets(rawMessage, process.env.APIFOX_ACCESS_TOKEN);
-    console.error(
-      message.startsWith('❌') ? message : `❌ Apifox OpenAPI 同步失败: ${message}`
+    const message = redactSecrets(
+      rawMessage,
+      process.env.APIFOX_ACCESS_TOKEN,
+      process.env.SWAGGER_AUTH_HEADER,
+      process.env.SWAGGER_BEARER_TOKEN
     );
+    console.error(message.startsWith('❌') ? message : `❌ OpenAPI 同步失败: ${message}`);
     process.exitCode = 1;
   });
 }

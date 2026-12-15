@@ -54,4 +54,22 @@ export {
   type RuoYiPageQueryInput,
 } from './legacy/ruoyi.js';
 
+export {
+  createSwhiTransport,
+  type SwhiCallOptions,
+  type SwhiHttpMethod,
+  type SwhiRequestInput,
+  type SwhiTransport,
+  type SwhiTransportOptions,
+} from './transport.js';
+
+export {
+  createRuoYiTransport,
+  type RuoYiCallOptions,
+  type RuoYiHttpMethod,
+  type RuoYiRequestInput,
+  type RuoYiTransport,
+  type RuoYiTransportOptions,
+} from './legacy/transport.js';
+
 export type { Client, ClientOptions, Middleware } from 'openapi-fetch';
