@@ -10,6 +10,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@swhi/api-client": "workspace:*",
     "@swhi/app-factory-contracts": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
     "@swhi/system-sdk": "workspace:*",

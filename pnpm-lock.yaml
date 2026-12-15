@@ -58,6 +58,9 @@ importers:
 
   apps/app-factory:
     dependencies:
+      '@swhi/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@swhi/app-factory-contracts':
         specifier: workspace:*
         version: link:../../packages/app-factory-contracts
