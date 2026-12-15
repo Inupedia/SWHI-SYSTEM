@@ -366,8 +366,21 @@ test.describe('Design system quality gates', () => {
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'true');
     await page.getByTestId('settings-high-contrast').click();
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'false');
+    const prefsRestored = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/me/preferences') || res.request().method() !== 'PUT' || !res.ok()) {
+        return false;
+      }
+      const body = (await res.json().catch(() => null)) as {
+        preferences?: { accessibility?: { highContrast?: boolean; reduceMotion?: boolean } };
+      } | null;
+      return (
+        body?.preferences?.accessibility?.highContrast === false &&
+        body?.preferences?.accessibility?.reduceMotion === false
+      );
+    });
     await reduceMotion.click();
     await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'false');
+    await prefsRestored;
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
@@ -398,8 +411,18 @@ test.describe('Design system quality gates', () => {
     await expect
       .poll(() => menubar.evaluate((el) => getComputedStyle(el).backgroundColor))
       .not.toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);
+    const highContrastRestored = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/me/preferences') || res.request().method() !== 'PUT' || !res.ok()) {
+        return false;
+      }
+      const body = (await res.json().catch(() => null)) as {
+        preferences?: { accessibility?: { highContrast?: boolean } };
+      } | null;
+      return body?.preferences?.accessibility?.highContrast === false;
+    });
     await page.getByTestId('settings-high-contrast').click();
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'false');
+    await highContrastRestored;
     await page.keyboard.press('Escape');
 
     // 2. Window body stays solid (no full-window blur) while titlebar keeps glass chrome
