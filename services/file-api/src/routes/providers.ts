@@ -1,8 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { WidgetMetricDataSchema } from '@swhi/system-contracts';
 import type { FileApiConfig } from '../config/env.js';
 import { sendError, timingSafeEqualString } from '../auth/session.js';
+import {
+  ApiErrorEnvelopeSchema,
+  ProviderWidgetSummaryBodySchema,
+  WidgetMetricDataSchema,
+} from '../schemas.js';
 
 function requireProviderToken(
   request: FastifyRequest,
@@ -23,18 +28,15 @@ function requireProviderToken(
 }
 
 interface ProviderBody {
-  userId?: unknown;
-  userLogin?: unknown;
-  userRoles?: unknown;
+  userId?: string;
+  userLogin?: string;
+  userRoles?: string[];
 }
 
 async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<{ login: string } | null> {
-  const userId = typeof body.userId === 'string' && body.userId.trim() ? body.userId.trim() : null;
-  const bodyLogin =
-    typeof body.userLogin === 'string' && body.userLogin.trim() ? body.userLogin.trim() : null;
-  const bodyRoles = Array.isArray(body.userRoles)
-    ? body.userRoles.filter((r): r is string => typeof r === 'string')
-    : null;
+  const userId = body.userId?.trim() || null;
+  const bodyLogin = body.userLogin?.trim() || null;
+  const bodyRoles = Array.isArray(body.userRoles) ? body.userRoles : null;
 
   if (bodyLogin) {
     const roles = bodyRoles ?? [];
@@ -83,13 +85,31 @@ export function registerProviderRoutes(
   pool: Pool,
   config: FileApiConfig
 ): void {
-  app.post('/api/v1/internal/providers/widget-summary', async (request, reply) => {
-    if (!requireProviderToken(request, reply, config)) return;
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
-    const actor = await resolveProviderActor(pool, (request.body ?? {}) as ProviderBody);
-    if (!actor) {
-      return reply.send(
-        WidgetMetricDataSchema.parse({
+  typedApp.post(
+    '/api/v1/internal/providers/widget-summary',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'ADR-012 internal files workspace widget summary provider',
+        operationId: 'getInternalFilesWidgetSummary',
+        body: ProviderWidgetSummaryBodySchema,
+        response: {
+          200: WidgetMetricDataSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireProviderToken(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const actor = await resolveProviderActor(pool, request.body);
+      if (!actor) {
+        return reply.code(200).send({
           kind: 'metric',
           headline: '企业文件资源',
           value: '0',
@@ -97,35 +117,33 @@ export function registerProviderRoutes(
           delta: '暂无已授权文件',
           status: 'neutral',
           updatedAt: new Date().toISOString(),
-        })
+        });
+      }
+
+      const stats = await pool.query<{ file_count: string; total_bytes: string; fav_count: string }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE n.kind = 'file' AND n.status = 'active')::text AS file_count,
+           COALESCE(SUM(n.size_bytes) FILTER (WHERE n.kind = 'file' AND n.status = 'active'), 0)::text AS total_bytes,
+           (SELECT COUNT(*) FROM fs_favorites f WHERE f.user_login = $1)::text AS fav_count
+         FROM fs_nodes n
+         JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
+         WHERE NOT fs_hidden_by_parent(n.parent_id) AND (
+           (l.category = 'personal' AND n.owner_login = $1)
+           OR (l.category <> 'personal' AND (
+             EXISTS (
+               SELECT 1 FROM fs_space_memberships m
+               WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true
+             )
+           ))
+         )`,
+        [actor.login]
       );
-    }
 
-    const stats = await pool.query<{ file_count: string; total_bytes: string; fav_count: string }>(
-      `SELECT
-         COUNT(*) FILTER (WHERE n.kind = 'file' AND n.status = 'active')::text AS file_count,
-         COALESCE(SUM(n.size_bytes) FILTER (WHERE n.kind = 'file' AND n.status = 'active'), 0)::text AS total_bytes,
-         (SELECT COUNT(*) FROM fs_favorites f WHERE f.user_login = $1)::text AS fav_count
-       FROM fs_nodes n
-       JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
-       WHERE NOT fs_hidden_by_parent(n.parent_id) AND (
-         (l.category = 'personal' AND n.owner_login = $1)
-         OR (l.category <> 'personal' AND (
-           EXISTS (
-             SELECT 1 FROM fs_space_memberships m
-             WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true
-           )
-         ))
-       )`,
-      [actor.login]
-    );
+      const fileCount = Number(stats.rows[0]?.file_count ?? 0);
+      const totalBytes = Number(stats.rows[0]?.total_bytes ?? 0);
+      const favCount = Number(stats.rows[0]?.fav_count ?? 0);
 
-    const fileCount = Number(stats.rows[0]?.file_count ?? 0);
-    const totalBytes = Number(stats.rows[0]?.total_bytes ?? 0);
-    const favCount = Number(stats.rows[0]?.fav_count ?? 0);
-
-    return reply.send(
-      WidgetMetricDataSchema.parse({
+      return reply.code(200).send({
         kind: 'metric',
         headline: '企业文件资源',
         value: String(fileCount),
@@ -133,7 +151,7 @@ export function registerProviderRoutes(
         delta: `${formatCompactBytes(totalBytes)} · ${favCount} 项收藏`,
         status: fileCount > 0 ? 'positive' : 'neutral',
         updatedAt: new Date().toISOString(),
-      })
-    );
-  });
+      });
+    }
+  );
 }

@@ -164,6 +164,60 @@ const SERVICES = [
     },
   },
   {
+    name: 'file-api',
+    packageName: '@swhi/file-api',
+    distEntry: 'services/file-api/dist/app.js',
+    outputFile: 'contracts/openapi/file-api.json',
+    async createApp(mod, stubPool) {
+      const syntheticConfig = {
+        nodeEnv: 'test',
+        host: '127.0.0.1',
+        port: 3003,
+        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
+        platformApiInternalUrl: 'http://127.0.0.1:3001',
+        serviceId: 'files.workspace',
+        serviceSecret: 'offline-openapi-synthetic-file-service-secret-01',
+        appId: 'files.workspace',
+        audienceOrigin: 'http://127.0.0.1:3083',
+        providerToken: 'offline-openapi-synthetic-file-provider-token-01',
+        sessionCookieName: 'swhi_files_session',
+        trustedOrigins: ['http://127.0.0.1:3083'],
+        managedStorageRoot: '/offline-openapi/files/managed',
+        externalNasRoot: '/offline-openapi/files/external-nas',
+        externalNasRequireMount: false,
+        externalMounts: {},
+        remoteLocations: [],
+        maxUploadBytes: 256 * 1024 * 1024,
+      };
+      const stubPlatformClient = {
+        async redeemLaunchTicket() {
+          throw new Error('PlatformAuthClient.redeemLaunchTicket() must not be called during OpenAPI export');
+        },
+        async checkBusinessSessionStatus() {
+          throw new Error('PlatformAuthClient.checkBusinessSessionStatus() must not be called during OpenAPI export');
+        },
+      };
+      const stubAdapters = {
+        managed: {
+          mode: 'managed',
+          async ensureReady() {},
+        },
+        externalNas: {
+          mode: 'external_ro',
+        },
+        mounts: new Map(),
+      };
+      return mod.buildApp({
+        pool: stubPool,
+        config: syntheticConfig,
+        platformClient: stubPlatformClient,
+        adapters: stubAdapters,
+        enableBackgroundWorkers: false,
+        logger: false,
+      });
+    },
+  },
+  {
     name: 'platform-api',
     packageName: '@swhi/platform-api',
     distEntry: 'services/platform-api/dist/app.js',
