@@ -1,16 +1,19 @@
 import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import {
   TodoItemSchema,
-  TodoListQuerySchema,
-  TodoListResponseSchema,
   type TodoItem,
   type TodoProviderDescriptor,
 } from '@swhi/system-contracts';
 import type { PlatformApiConfig } from '../config/env.js';
-import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ProviderRunner, whileClientConnected } from '../providers/provider-runner.js';
+import {
+  ApiErrorEnvelopeSchema,
+  TodoListQuerySchema,
+  TodoListResponseSchema,
+} from '../schemas.js';
 
 /**
  * P1-03: Unified Business Todo Provider interface (ADR-012).
@@ -113,36 +116,54 @@ export function registerTodoRoutes(
   config: PlatformApiConfig,
   aggregator: TodoAggregatorService
 ): void {
-  app.get('/api/v1/me/todos', async (request, reply) => {
-    const session = requireUnlockedSession(request, reply, config, false);
-    if (!session) return;
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
-    const parsedQuery = TodoListQuerySchema.safeParse(request.query ?? {});
-    if (!parsedQuery.success) {
-      return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid todo query parameters', request.id);
+  typedApp.get(
+    '/api/v1/me/todos',
+    {
+      schema: {
+        tags: ['Todos'],
+        summary: 'List aggregated actionable business todos across granted applications',
+        operationId: 'listMyTodos',
+        security: [{ sessionCookie: [] }],
+        querystring: TodoListQuerySchema,
+        response: {
+          200: TodoListResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireUnlockedSession(request, reply, config, false)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const session = request.activeSession!;
+      const { status, appId, limit } = request.query;
+
+      const grantRes = await pool.query<{ app_id: string }>(
+        `SELECT g.app_id
+         FROM app_grants g
+         INNER JOIN apps a ON a.id = g.app_id
+         WHERE g.user_id = $1 AND a.enabled = true`,
+        [session.userId]
+      );
+      const grantedAppIds = new Set(grantRes.rows.map((r) => r.app_id));
+
+      const result = await whileClientConnected(reply, (signal) => aggregator.aggregateForUser({
+        userId: session.userId,
+        userLogin: session.user.login,
+        userRoles: session.user.roles,
+        grantedAppIds,
+        status,
+        appIdFilter: appId,
+        limit,
+        signal,
+      }));
+      if (reply.raw.destroyed) return;
+
+      return reply.code(200).send(result);
     }
-
-    const grantRes = await pool.query<{ app_id: string }>(
-      `SELECT g.app_id
-       FROM app_grants g
-       INNER JOIN apps a ON a.id = g.app_id
-       WHERE g.user_id = $1 AND a.enabled = true`,
-      [session.userId]
-    );
-    const grantedAppIds = new Set(grantRes.rows.map((r) => r.app_id));
-
-    const result = await whileClientConnected(reply, (signal) => aggregator.aggregateForUser({
-      userId: session.userId,
-      userLogin: session.user.login,
-      userRoles: session.user.roles,
-      grantedAppIds,
-      status: parsedQuery.data.status,
-      appIdFilter: parsedQuery.data.appId,
-      limit: parsedQuery.data.limit,
-      signal,
-    }));
-    if (reply.raw.destroyed) return;
-
-    return reply.code(200).send(TodoListResponseSchema.parse(result));
-  });
+  );
 }

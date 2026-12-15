@@ -13,9 +13,11 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
+    "@fastify/swagger": "^9.10.0",
     "@swhi/app-factory-contracts": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
     "fastify": "^5.2.1",
+    "fastify-type-provider-zod": "^6.1.0",
     "pg": "^8.13.1",
     "zod": "^4.6.7"
   },

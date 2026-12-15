@@ -123,21 +123,39 @@ describe('app factory contracts', () => {
       }).success
     ).toBe(true);
 
-    // Backward-compatible with legacy BFF responses that omit baseUrl/reasoningModel/visualConnection
-    const legacy = ModelSettingsResponseSchema.safeParse({
+    // Preserves defaults for optional fields while keeping StoredModelSettingsSchema pure JSON-Schema representable
+    const normalized = ModelSettingsResponseSchema.safeParse({
       settings: {
         provider: 'deepseek',
+        baseUrl: 'https://api.deepseek.com',
         model: 'deepseek-chat',
         visualModel: 'deepseek-chat',
         updatedAt: '2026-12-12T10:00:00.000Z',
       },
       runnerReady: true,
     });
-    expect(legacy.success).toBe(true);
-    if (legacy.success) {
-      expect(legacy.data.settings?.baseUrl).toBe('https://api.deepseek.com');
-      expect(legacy.data.settings?.hasApiKey).toBe(true);
+    expect(normalized.success).toBe(true);
+    if (normalized.success) {
+      expect(normalized.data.settings?.baseUrl).toBe('https://api.deepseek.com');
+      expect(normalized.data.settings?.hasApiKey).toBe(true);
+      expect(normalized.data.settings?.reasoningModel).toBeNull();
+      expect(normalized.data.settings?.visualConnection).toBeNull();
+      expect(normalized.data.customBaseUrlAllowed).toBe(true);
+      expect(normalized.data.allowedCustomOrigins).toEqual([]);
     }
+
+    // Rejects missing baseUrl in wire contract (default baseUrl normalization lives in service layer)
+    expect(
+      ModelSettingsResponseSchema.safeParse({
+        settings: {
+          provider: 'deepseek',
+          model: 'deepseek-chat',
+          visualModel: 'deepseek-chat',
+          updatedAt: '2026-12-12T10:00:00.000Z',
+        },
+        runnerReady: true,
+      }).success
+    ).toBe(false);
   });
 
   it('supports interactive game QA DSL steps (wait, holdKey, expectAttribute) and creation rename', () => {

@@ -6,6 +6,8 @@ import {
 } from '@swhi/system-contracts';
 import type { ProductionApiConfig } from '../config/env.js';
 
+export type RedeemedTicketPayload = RedeemLaunchTicketResponse;
+
 export interface PlatformAuthClient {
   redeemLaunchTicket(ticket: string): Promise<RedeemLaunchTicketResponse | null>;
   checkBusinessSessionStatus(businessSessionId: string): Promise<BusinessSessionStatusResponse>;

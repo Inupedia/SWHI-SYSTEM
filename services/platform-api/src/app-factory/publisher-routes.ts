@@ -1,12 +1,20 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import {
+  ApiErrorEnvelopeSchema,
+  FactoryOperationLookupParamsSchema,
+  FactoryOperationLookupQuerySchema,
+  FactoryOperationLookupResponseSchema,
+  FactoryPublishConflictErrorSchema,
   FactoryPublishRequestSchema,
+  FactoryPublishResultSchema,
   FactoryUnpublishRequestSchema,
-  validateFactoryManifest,
-} from './factory-schemas.js';
+  FactoryUnpublishResultSchema,
+} from '../schemas.js';
+import { validateFactoryManifest } from './factory-schemas.js';
 import {
   FactoryPublishError,
   applyFactoryPublish,
@@ -45,84 +53,112 @@ export function registerAppFactoryPublisherRoutes(
   pool: Pool,
   config: PlatformApiConfig
 ): void {
-  app.post('/api/v1/internal/app-factory/publish', async (request, reply) => {
-    const publisher = requireFactoryPublisher(request, reply, config);
-    if (!publisher) return;
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
-    const parsed = FactoryPublishRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendApiError(
-        reply,
-        400,
-        'VALIDATION_ERROR',
-        parsed.error.issues[0]?.message ?? 'Invalid factory publish payload',
-        request.id
+  typedApp.post(
+    '/api/v1/internal/app-factory/publish',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Atomically publish or update a generated app manifest and owner grant',
+        operationId: 'publishInternalAppFactoryApp',
+        body: FactoryPublishRequestSchema,
+        response: {
+          200: FactoryPublishResultSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          409: FactoryPublishConflictErrorSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireFactoryPublisher(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const payload = request.body;
+
+      const validation = validateFactoryManifest(
+        payload.appId,
+        payload.manifest,
+        config.allowedAppOrigins
       );
+      if (!validation.ok) {
+        return sendApiError(reply, 400, validation.code, validation.message, request.id);
+      }
+
+      try {
+        const result = await applyFactoryPublish(pool, payload, request.id);
+        return reply.code(200).send(result);
+      } catch (error) {
+        return sendPublishFailure(reply, error, request.id);
+      }
     }
-    if (parsed.data.manifest.id !== parsed.data.appId) {
-      return sendApiError(
-        reply,
-        400,
-        'ID_MISMATCH',
-        'appId must match manifest.id',
-        request.id
-      );
+  );
+
+  typedApp.post(
+    '/api/v1/internal/app-factory/unpublish',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Atomically disable a generated app and revoke its owner grant',
+        operationId: 'unpublishInternalAppFactoryApp',
+        body: FactoryUnpublishRequestSchema,
+        response: {
+          200: FactoryUnpublishResultSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          409: FactoryPublishConflictErrorSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireFactoryPublisher(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      try {
+        const result = await applyFactoryUnpublish(pool, request.body, request.id);
+        return reply.code(200).send({ ...result, enabled: false });
+      } catch (error) {
+        return sendPublishFailure(reply, error, request.id);
+      }
     }
+  );
 
-    const validation = validateFactoryManifest(
-      parsed.data.appId,
-      parsed.data.manifest,
-      config.allowedAppOrigins
-    );
-    if (!validation.ok) {
-      return sendApiError(reply, 400, validation.code, validation.message, request.id);
+  typedApp.get(
+    '/api/v1/internal/app-factory/operations/:operationId',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Look up a committed App Factory publish/unpublish operation for reconciliation',
+        operationId: 'getInternalAppFactoryOperation',
+        params: FactoryOperationLookupParamsSchema,
+        querystring: FactoryOperationLookupQuerySchema,
+        response: {
+          200: FactoryOperationLookupResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireFactoryPublisher(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const { operationId } = request.params;
+      const appId = request.query.appId;
+
+      const lookup = await lookupFactoryPublishOperation(pool, operationId, appId);
+      return reply.code(200).send(lookup);
     }
-
-    try {
-      const result = await applyFactoryPublish(pool, parsed.data, request.id);
-      return reply.code(200).send(result);
-    } catch (error) {
-      return sendPublishFailure(reply, error, request.id);
-    }
-  });
-
-  app.post('/api/v1/internal/app-factory/unpublish', async (request, reply) => {
-    const publisher = requireFactoryPublisher(request, reply, config);
-    if (!publisher) return;
-
-    const parsed = FactoryUnpublishRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendApiError(
-        reply,
-        400,
-        'VALIDATION_ERROR',
-        parsed.error.issues[0]?.message ?? 'Invalid factory unpublish payload',
-        request.id
-      );
-    }
-
-    try {
-      const result = await applyFactoryUnpublish(pool, parsed.data, request.id);
-      return reply.code(200).send({ ...result, enabled: false });
-    } catch (error) {
-      return sendPublishFailure(reply, error, request.id);
-    }
-  });
-
-  app.get('/api/v1/internal/app-factory/operations/:operationId', async (request, reply) => {
-    const publisher = requireFactoryPublisher(request, reply, config);
-    if (!publisher) return;
-
-    const operationId = (request.params as { operationId?: string }).operationId?.trim() ?? '';
-    if (operationId.length < 8 || operationId.length > 128) {
-      return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid operationId', request.id);
-    }
-    const query = request.query as { appId?: string };
-    const appId = typeof query.appId === 'string' && query.appId.trim().length > 0
-      ? query.appId.trim()
-      : undefined;
-
-    const lookup = await lookupFactoryPublishOperation(pool, operationId, appId);
-    return reply.code(200).send(lookup);
-  });
+  );
 }

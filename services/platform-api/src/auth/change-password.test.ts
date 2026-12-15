@@ -1,6 +1,9 @@
 import Fastify from 'fastify';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ApiErrorEnvelopeSchema } from '@swhi/system-contracts';
+import { registerPlatformApiErrorHandler } from '../app.js';
 import { loadConfig } from '../config/env.js';
 import { SlidingWindowRateLimiter } from '../middleware/security.js';
 import { deriveCsrfToken, type ActiveSessionRecord } from '../middleware/session.js';
@@ -47,10 +50,13 @@ describe('POST /api/v1/auth/change-password', () => {
 
   beforeAll(async () => {
     storedPasswordHash = await hashPassword('InitialPass#123');
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
     app.decorateRequest('activeSession', null);
-    app.addHook('preHandler', async (req) => {
+    app.addHook('onRequest', async (req) => {
       req.activeSession = activeSession;
     });
+    registerPlatformApiErrorHandler(app);
     registerAuthRoutes(app, {
       pool: stubPool,
       config,
@@ -132,6 +138,9 @@ describe('POST /api/v1/auth/change-password', () => {
       payload: { currentPassword: 'InitialPass#123', newPassword: 'short' },
     });
     expect(tooShort.statusCode).toBe(400);
+    const tooShortEnv = ApiErrorEnvelopeSchema.parse(tooShort.json());
+    expect(tooShortEnv.error.code).toBe('VALIDATION_ERROR');
+    expect(tooShortEnv.error.fieldErrors?.newPassword?.length).toBeGreaterThan(0);
 
     const identical = await app.inject({
       method: 'POST',
@@ -140,6 +149,9 @@ describe('POST /api/v1/auth/change-password', () => {
       payload: { currentPassword: 'InitialPass#123', newPassword: 'InitialPass#123' },
     });
     expect(identical.statusCode).toBe(400);
+    const identicalEnv = ApiErrorEnvelopeSchema.parse(identical.json());
+    expect(identicalEnv.error.code).toBe('VALIDATION_ERROR');
+    expect(identicalEnv.error.fieldErrors?.newPassword?.length).toBeGreaterThan(0);
 
     const wrongCurrent = await app.inject({
       method: 'POST',
@@ -148,6 +160,26 @@ describe('POST /api/v1/auth/change-password', () => {
       payload: { currentPassword: 'WrongPassword#000', newPassword: 'NewPassword#456' },
     });
     expect(wrongCurrent.statusCode).toBe(401);
+  });
+
+  it('returns 403 EXTERNAL_PASSWORD for enterprise users even when password fields are omitted', async () => {
+    activeSession = {
+      ...makeSession(false),
+      user: {
+        ...makeSession(false).user,
+        enterpriseLogin: 'ent.alice',
+      },
+    };
+    const csrf = deriveCsrfToken(config.csrfSecret, activeSession.sessionId, activeSession.csrfHash);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/change-password',
+      headers: { origin: ORIGIN, 'x-csrf-token': csrf },
+      payload: {},
+    });
+    expect(res.statusCode).toBe(403);
+    const env = ApiErrorEnvelopeSchema.parse(res.json());
+    expect(env.error.code).toBe('EXTERNAL_PASSWORD');
   });
 
   it('verifies current password, stores new Argon2id hash, and audits success', async () => {

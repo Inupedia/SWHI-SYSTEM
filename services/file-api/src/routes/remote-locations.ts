@@ -1,17 +1,17 @@
 import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { z } from 'zod';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { requireFileSession, sendError, verifyTrustedOrigin } from '../auth/session.js';
+import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
+import {
+  ApiErrorEnvelopeSchema,
+  ConnectNasBodySchema,
+  DisconnectLocationResponseSchema,
+  LocationIdParamsSchema,
+  StorageLocationResponseSchema,
+} from '../schemas.js';
 import type { RemoteStorageService } from '../storage/remote/remote-service.js';
-
-const ConnectNasSchema = z.object({
-  username: z.string().trim().min(1).max(120),
-  password: z.string().min(1).max(256),
-  domain: z.string().trim().max(120).optional(),
-  persistence: z.enum(['persistent', 'session']).default('persistent'),
-});
 
 export function registerRemoteLocationRoutes(
   app: FastifyInstance,
@@ -20,50 +20,116 @@ export function registerRemoteLocationRoutes(
   platformClient: PlatformAuthClient,
   remoteStorage: RemoteStorageService
 ): void {
-  // Bind per-user NAS credentials (verified live before saving encrypted or session-only)
-  app.post<{ Params: { locationId: string } }>('/api/v1/locations/:locationId/connect', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient);
-    if (!session) return;
-
-    const locationId = request.params.locationId.trim();
-    const parsed = ConnectNasSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendError(reply, 400, 'VALIDATION_ERROR', '请输入有效的 NAS 账号和密码', request.id);
-    }
-
-    const result = await remoteStorage.connect(locationId, session, parsed.data, request.id);
-    if (!result.ok) {
-      return sendError(reply, result.statusCode, result.code, result.message, request.id);
-    }
-    return reply.code(200).send({ location: result.location });
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
+    requireTrustedOrigin: true,
   });
+
+  // Bind per-user NAS credentials (verified live before saving encrypted or session-only)
+  typedApp.post(
+    '/api/v1/locations/:locationId/connect',
+    {
+      schema: {
+        tags: ['Locations'],
+        summary: 'Bind and verify per-user credentials for a remote NAS location',
+        operationId: 'connectRemoteLocation',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: LocationIdParamsSchema,
+        body: ConnectNasBodySchema,
+        response: {
+          200: StorageLocationResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireMutationSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
+
+      const result = await remoteStorage.connect(
+        request.params.locationId,
+        session,
+        request.body,
+        request.id
+      );
+      if (!result.ok) {
+        return sendError(reply, result.statusCode, result.code, result.message, request.id);
+      }
+      return reply.code(200).send({ location: result.location });
+    }
+  );
 
   // Disconnect & purge user's NAS credentials + cached refs
-  app.delete<{ Params: { locationId: string } }>('/api/v1/locations/:locationId/connect', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient);
-    if (!session) return;
+  typedApp.delete(
+    '/api/v1/locations/:locationId/connect',
+    {
+      schema: {
+        tags: ['Locations'],
+        summary: 'Disconnect from a remote NAS location and purge cached credentials',
+        operationId: 'disconnectRemoteLocation',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: LocationIdParamsSchema,
+        response: {
+          200: DisconnectLocationResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireMutationSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
 
-    const locationId = request.params.locationId.trim();
-    const ok = await remoteStorage.disconnect(locationId, session, request.id);
-    if (!ok) {
-      return sendError(reply, 404, 'LOCATION_NOT_FOUND', '未找到该远程存储位置', request.id);
+      const ok = await remoteStorage.disconnect(request.params.locationId, session, request.id);
+      if (!ok) {
+        return sendError(reply, 404, 'LOCATION_NOT_FOUND', '未找到该远程存储位置', request.id);
+      }
+      return reply.code(200).send({ disconnected: true });
     }
-    return reply.code(200).send({ disconnected: true });
-  });
+  );
 
   // Force re-probe remote NAS connectivity & capacity
-  app.post<{ Params: { locationId: string } }>('/api/v1/locations/:locationId/test', async (request, reply) => {
-    if (!verifyTrustedOrigin(request, reply, config)) return;
-    const session = await requireFileSession(request, reply, pool, config, platformClient);
-    if (!session) return;
+  typedApp.post(
+    '/api/v1/locations/:locationId/test',
+    {
+      schema: {
+        tags: ['Locations'],
+        summary: 'Re-probe connectivity and capacity for a remote NAS location',
+        operationId: 'testRemoteLocationConnection',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: LocationIdParamsSchema,
+        response: {
+          200: StorageLocationResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: requireMutationSession,
+    },
+    async (request, reply) => {
+      const session = request.fileSession;
+      if (!session) return;
 
-    const locationId = request.params.locationId.trim();
-    const location = await remoteStorage.testConnection(locationId, session);
-    if (!location) {
-      return sendError(reply, 404, 'LOCATION_NOT_FOUND', '未找到该远程存储位置', request.id);
+      const location = await remoteStorage.testConnection(request.params.locationId, session);
+      if (!location) {
+        return sendError(reply, 404, 'LOCATION_NOT_FOUND', '未找到该远程存储位置', request.id);
+      }
+      return reply.code(200).send({ location });
     }
-    return reply.code(200).send({ location });
-  });
+  );
 }

@@ -15,6 +15,7 @@ export interface AuthenticatedBusinessSession {
   };
   grantedCapabilities: string[];
   expiresAt: string;
+  csrfToken: string;
 }
 
 export function generateOpaqueToken(bytes = 32): string {
@@ -37,10 +38,16 @@ export function sendError(
   statusCode: number,
   code: string,
   message: string,
-  requestId: string
+  requestId: string,
+  fieldErrors?: Record<string, string[]>
 ): void {
   void reply.code(statusCode).send({
-    error: { code, message, requestId },
+    error: {
+      code,
+      message,
+      requestId,
+      ...(fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
+    },
   });
 }
 
@@ -57,6 +64,23 @@ export function verifyTrustedOrigin(
   return true;
 }
 
+export function productionCsrfToken(sessionToken: string): string {
+  return sha256Hex(`swhi-production-csrf:${sessionToken}`);
+}
+
+export function verifyProductionCsrf(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  expected: string
+): boolean {
+  const provided = request.headers['x-csrf-token'];
+  if (typeof provided === 'string' && timingSafeEqualString(provided, expected)) return true;
+  sendError(reply, 403, 'INVALID_CSRF', 'S01 business session CSRF token required', request.id);
+  return false;
+}
+
+const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export async function requireBusinessSession(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -65,6 +89,11 @@ export async function requireBusinessSession(
   platformClient: PlatformAuthClient,
   options?: { forceVerify?: boolean }
 ): Promise<AuthenticatedBusinessSession | null> {
+  const isMutating = !SAFE_HTTP_METHODS.has(request.method.toUpperCase());
+  if (isMutating && !verifyTrustedOrigin(request, reply, config)) {
+    return null;
+  }
+
   const rawToken = request.cookies[config.sessionCookieName];
   if (!rawToken || rawToken.length < 32) {
     sendError(reply, 401, 'UNAUTHORIZED', 'S01 business session required', request.id);
@@ -93,6 +122,11 @@ export async function requireBusinessSession(
   const row = res.rows[0];
   if (!row) {
     sendError(reply, 401, 'UNAUTHORIZED', 'Invalid or expired S01 business session', request.id);
+    return null;
+  }
+
+  const csrfToken = productionCsrfToken(rawToken);
+  if (isMutating && !verifyProductionCsrf(request, reply, csrfToken)) {
     return null;
   }
 
@@ -129,5 +163,6 @@ export async function requireBusinessSession(
     },
     grantedCapabilities: Array.isArray(row.granted_capabilities) ? row.granted_capabilities : [],
     expiresAt: row.expires_at.toISOString(),
+    csrfToken,
   };
 }
