@@ -6,6 +6,9 @@ import {
   toSwhiApiError,
   unwrapApiResponse,
 } from './index.js';
+import { createAppFactoryApiClient } from './app-factory.js';
+import { createFileApiClient } from './files.js';
+import { createPlatformApiClient } from './platform.js';
 import { createProductionApiClient } from './production.js';
 
 interface TestPaths {
@@ -434,5 +437,163 @@ describe('@swhi/api-client parseAs escape hatches & typed production client', ()
 
     expect(capturedRequests[0]?.headers.get('x-csrf-token')).toBeNull();
     expect(capturedRequests[1]?.headers.get('x-csrf-token')).toBe('prod-csrf-token-abcdef123456');
+  });
+
+  it('creates a typed platform API client and preserves 409 currentRevision sibling metadata', async () => {
+    const capturedRequests: Request[] = [];
+    const mockFetch = vi.fn(async (request: Request) => {
+      capturedRequests.push(request);
+      const url = new URL(request.url);
+      if (url.pathname === '/api/v1/auth/session') {
+        return new Response(
+          JSON.stringify({
+            status: 'authenticated',
+            user: {
+              id: '00000000-0000-4000-8000-000000000001',
+              login: 'alice',
+              displayName: 'Alice',
+              roles: ['employee'],
+              status: 'active',
+            },
+            csrfToken: 'platform-csrf-token-123456',
+            expiresAt: '2026-12-16T00:00:00.000Z',
+            lockedAt: null,
+            serverTime: '2026-12-15T00:00:00.000Z',
+            timezone: 'Asia/Shanghai',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'PREFERENCES_CONFLICT',
+            message: 'Preferences revision conflict',
+            requestId: 'req-pref-409',
+          },
+          currentRevision: 7,
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } }
+      );
+    });
+
+    const platform = createPlatformApiClient({
+      baseUrl: 'http://localhost',
+      fetch: mockFetch,
+    });
+
+    const session = unwrapApiResponse(await platform.GET('/api/v1/auth/session'));
+    expect(session.status).toBe('authenticated');
+    if (session.csrfToken) {
+      platform.csrf.set(session.csrfToken);
+    }
+
+    const conflictResult = await platform.PUT('/api/v1/me/preferences', {
+      body: {
+        expectedRevision: 6,
+        preferences: {
+          theme: 'light',
+          themeId: 'default',
+          accentColor: 'theme',
+          wallpaperId: 'swhi-aurora',
+        },
+      },
+    });
+
+    let caughtError: SwhiApiError | undefined;
+    try {
+      unwrapApiResponse(conflictResult);
+    } catch (err) {
+      caughtError = err as SwhiApiError;
+    }
+
+    expect(caughtError).toBeInstanceOf(SwhiApiError);
+    expect(caughtError?.status).toBe(409);
+    expect(caughtError?.code).toBe('PREFERENCES_CONFLICT');
+    expect(caughtError?.requestId).toBe('req-pref-409');
+    expect(caughtError?.details?.currentRevision).toBe(7);
+    expect(capturedRequests[1]?.headers.get('x-csrf-token')).toBe('platform-csrf-token-123456');
+  });
+
+  it('creates a typed app-factory API client bound to app-factory OpenAPI paths', async () => {
+    const capturedRequests: Request[] = [];
+    const mockFetch = vi.fn(async (request: Request) => {
+      capturedRequests.push(request);
+      const url = new URL(request.url);
+      if (url.pathname === '/api/v1/app-factory/session') {
+        return new Response(
+          JSON.stringify({
+            authenticated: true,
+            enabled: true,
+            csrfToken: 'factory-csrf-token-123456',
+            grantedCapabilities: [],
+            platformSessionId: 'ps-1',
+            businessSessionId: 'bs-1',
+            user: { id: 'u1', username: 'alice', displayName: 'Alice', role: 'USER' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const factory = createAppFactoryApiClient({
+      baseUrl: 'http://localhost',
+      fetch: mockFetch,
+    });
+
+    const session = unwrapApiResponse(await factory.GET('/api/v1/app-factory/session'));
+    expect(session.authenticated).toBe(true);
+    factory.csrf.set(session.csrfToken);
+
+    const logout = unwrapApiResponse(await factory.POST('/api/v1/app-factory/auth/logout'));
+    expect(logout.ok).toBe(true);
+    expect(capturedRequests[1]?.headers.get('x-csrf-token')).toBe('factory-csrf-token-123456');
+  });
+
+  it('creates a typed file API client bound to file-api OpenAPI paths', async () => {
+    const capturedRequests: Request[] = [];
+    const mockFetch = vi.fn(async (request: Request) => {
+      capturedRequests.push(request);
+      const url = new URL(request.url);
+      if (url.pathname === '/api/v1/auth/me') {
+        return new Response(
+          JSON.stringify({
+            authenticated: true,
+            csrfToken: 'files-csrf-token-123456',
+            businessSessionId: '00000000-0000-4000-8000-000000000001',
+            user: {
+              id: '00000000-0000-4000-8000-000000000002',
+              username: 'alice',
+              displayName: 'Alice',
+              role: 'USER',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const files = createFileApiClient({
+      baseUrl: 'http://localhost',
+      fetch: mockFetch,
+    });
+
+    const me = unwrapApiResponse(await files.GET('/api/v1/auth/me'));
+    expect(me.authenticated).toBe(true);
+    if (me.authenticated) {
+      files.csrf.set(me.csrfToken);
+    }
+
+    const logout = unwrapApiResponse(await files.POST('/api/v1/auth/logout'));
+    expect(logout.ok).toBe(true);
+    expect(capturedRequests[1]?.headers.get('x-csrf-token')).toBe('files-csrf-token-123456');
   });
 });

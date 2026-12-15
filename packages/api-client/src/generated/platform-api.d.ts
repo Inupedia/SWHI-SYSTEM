@@ -1,0 +1,4111 @@
+/* eslint-disable */
+/**
+ * Auto-generated from contracts/openapi/platform-api.json by @swhi/api-client.
+ * Do not edit manually. Run "pnpm api:types:generate" to regenerate.
+ */
+export interface paths {
+    "/api/v1/admin/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all registered applications in the platform catalog */
+        get: operations["listAdminApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register or update an application manifest in the platform catalog */
+        put: operations["upsertAdminApp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant or update an application capability grant for a user */
+        post: operations["upsertAdminGrant"];
+        /** Revoke an application grant from a user */
+        delete: operations["revokeAdminGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all platform user accounts */
+        get: operations["listAdminUsers"];
+        put?: never;
+        /** Create a new local platform user account */
+        post: operations["createAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update user profile, roles, status, or reset local password */
+        patch: operations["updateAdminUser"];
+        trace?: never;
+    };
+    "/api/v1/apps/{appId}/launch-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mint a single-use launch assertion ticket for a granted trusted_internal application */
+        post: operations["createAppLaunchTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change the current local user password */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock the current active platform session */
+        post: operations["lockAuthSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authenticate with local or enterprise credentials and establish a session cookie */
+        post: operations["loginAuthSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke the current session family and clear the session cookie */
+        post: operations["logoutAuthSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get current platform session status, user summary, and CSRF token */
+        get: operations["getAuthSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-authenticate to unlock a locked session and rotate session credentials */
+        post: operations["unlockAuthSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/app-factory/previews/{previewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an App Factory preview descriptor for the current user */
+        post: operations["resolveAppFactoryPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List enabled applications granted to the current user */
+        get: operations["listMyApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/apps/{appId}/access-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a gateway access ticket for a granted generated application */
+        post: operations["createGeneratedAppAccessTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List current user notifications with cursor pagination */
+        get: operations["listMyNotifications"];
+        put?: never;
+        /** Create a notification for the current user */
+        post: operations["createMyNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Mark a notification as read or unread */
+        patch: operations["patchMyNotification"];
+        trace?: never;
+    };
+    "/api/v1/me/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all unread notifications for the current user as read */
+        post: operations["markAllMyNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get current user desktop preferences and revision */
+        get: operations["getMyPreferences"];
+        /** Update current user desktop preferences with optimistic revision concurrency */
+        put: operations["updateMyPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List aggregated actionable business todos across granted applications */
+        get: operations["listMyTodos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/widgets/{widgetId}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch controlled live data for an authorized desktop widget */
+        get: operations["getMyWidgetData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/widgets/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List system and authorized app widgets for the current user */
+        get: operations["listMyWidgetsCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Liveness probe */
+        get: operations["getHealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readiness probe verifying PostgreSQL connectivity */
+        get: operations["getHealthReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: never;
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    listAdminApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        apps: {
+                            enabled: boolean;
+                            id: string;
+                            manifest: {
+                                accentColor?: string;
+                                /** @default [] */
+                                aliases: string[];
+                                allowedOrigins: string[];
+                                appearance: {
+                                    /**
+                                     * @default full
+                                     * @enum {string}
+                                     */
+                                    support: "full" | "color" | "mode" | "none";
+                                    /**
+                                     * @default [
+                                     *       "light",
+                                     *       "dark"
+                                     *     ]
+                                     */
+                                    supportedModes: ("light" | "dark")[];
+                                    /** @default true */
+                                    supportsDensity: boolean;
+                                    /** @default 1 */
+                                    tokenVersion: number;
+                                };
+                                /** @default [] */
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                                /**
+                                 * @default productivity
+                                 * @enum {string}
+                                 */
+                                category: "productivity" | "engineering" | "operations" | "analytics" | "communication" | "utilities" | "testing";
+                                /** @default / */
+                                defaultRoute: string;
+                                /** @default  */
+                                description: string;
+                                entry: string;
+                                icon: string;
+                                id: string;
+                                name: string;
+                                sandbox: {
+                                    allowFileActions?: boolean;
+                                    /** @default true */
+                                    allowForms: boolean;
+                                    /** @default true */
+                                    allowSameOrigin: boolean;
+                                };
+                                /** @enum {number} */
+                                schemaVersion: 1;
+                                sdkVersion: {
+                                    max: number;
+                                    min: number;
+                                };
+                                /**
+                                 * @default trusted_internal
+                                 * @enum {string}
+                                 */
+                                trustMode: "trusted_internal" | "restricted_external" | "external_link";
+                                version: string;
+                                /** @default [] */
+                                widgets: {
+                                    allowedSizes: ("sm" | "md" | "lg")[];
+                                    dataProviderKey: string;
+                                    /** @enum {string} */
+                                    defaultSize: "sm" | "md" | "lg";
+                                    /** @default  */
+                                    description: string;
+                                    id: string;
+                                    /** @default 60000 */
+                                    refreshIntervalMs: number;
+                                    /** @enum {string} */
+                                    rendererKind: "metric" | "list" | "timeline";
+                                    title: string;
+                                }[];
+                                window: {
+                                    /** @default 640 */
+                                    defaultHeight: number;
+                                    /**
+                                     * @default normal
+                                     * @enum {string}
+                                     */
+                                    defaultMode: "normal" | "maximized";
+                                    /** @default 960 */
+                                    defaultWidth: number;
+                                    /** @default true */
+                                    maximizable: boolean;
+                                    /** @default 320 */
+                                    minHeight: number;
+                                    /** @default 480 */
+                                    minWidth: number;
+                                    /** @default true */
+                                    resizable: boolean;
+                                    /** @default true */
+                                    singleton: boolean;
+                                };
+                            };
+                            revision: number;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    upsertAdminApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default true */
+                    enabled?: boolean;
+                    manifest: {
+                        accentColor?: string;
+                        /** @default [] */
+                        aliases?: string[];
+                        allowedOrigins: string[];
+                        /** @default {} */
+                        appearance?: {
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            support?: "full" | "color" | "mode" | "none";
+                            /**
+                             * @default [
+                             *       "light",
+                             *       "dark"
+                             *     ]
+                             */
+                            supportedModes?: ("light" | "dark")[];
+                            /** @default true */
+                            supportsDensity?: boolean;
+                            /** @default 1 */
+                            tokenVersion?: number;
+                        };
+                        /** @default [] */
+                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                        /**
+                         * @default productivity
+                         * @enum {string}
+                         */
+                        category?: "productivity" | "engineering" | "operations" | "analytics" | "communication" | "utilities" | "testing";
+                        /** @default / */
+                        defaultRoute?: string;
+                        /** @default  */
+                        description?: string;
+                        entry: string;
+                        icon: string;
+                        id: string;
+                        name: string;
+                        /** @default {} */
+                        sandbox?: {
+                            allowFileActions?: boolean;
+                            /** @default true */
+                            allowForms?: boolean;
+                            /** @default true */
+                            allowSameOrigin?: boolean;
+                        };
+                        /** @enum {number} */
+                        schemaVersion: 1;
+                        sdkVersion: {
+                            max: number;
+                            min: number;
+                        };
+                        /**
+                         * @default trusted_internal
+                         * @enum {string}
+                         */
+                        trustMode?: "trusted_internal" | "restricted_external" | "external_link";
+                        version: string;
+                        /** @default [] */
+                        widgets?: {
+                            allowedSizes: ("sm" | "md" | "lg")[];
+                            dataProviderKey: string;
+                            /** @enum {string} */
+                            defaultSize: "sm" | "md" | "lg";
+                            /** @default  */
+                            description?: string;
+                            id: string;
+                            /** @default 60000 */
+                            refreshIntervalMs?: number;
+                            /** @enum {string} */
+                            rendererKind: "metric" | "list" | "timeline";
+                            title: string;
+                        }[];
+                        /** @default {} */
+                        window?: {
+                            /** @default 640 */
+                            defaultHeight?: number;
+                            /**
+                             * @default normal
+                             * @enum {string}
+                             */
+                            defaultMode?: "normal" | "maximized";
+                            /** @default 960 */
+                            defaultWidth?: number;
+                            /** @default true */
+                            maximizable?: boolean;
+                            /** @default 320 */
+                            minHeight?: number;
+                            /** @default 480 */
+                            minWidth?: number;
+                            /** @default true */
+                            resizable?: boolean;
+                            /** @default true */
+                            singleton?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        id: string;
+                        manifest: {
+                            accentColor?: string;
+                            /** @default [] */
+                            aliases: string[];
+                            allowedOrigins: string[];
+                            appearance: {
+                                /**
+                                 * @default full
+                                 * @enum {string}
+                                 */
+                                support: "full" | "color" | "mode" | "none";
+                                /**
+                                 * @default [
+                                 *       "light",
+                                 *       "dark"
+                                 *     ]
+                                 */
+                                supportedModes: ("light" | "dark")[];
+                                /** @default true */
+                                supportsDensity: boolean;
+                                /** @default 1 */
+                                tokenVersion: number;
+                            };
+                            /** @default [] */
+                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                            /**
+                             * @default productivity
+                             * @enum {string}
+                             */
+                            category: "productivity" | "engineering" | "operations" | "analytics" | "communication" | "utilities" | "testing";
+                            /** @default / */
+                            defaultRoute: string;
+                            /** @default  */
+                            description: string;
+                            entry: string;
+                            icon: string;
+                            id: string;
+                            name: string;
+                            sandbox: {
+                                allowFileActions?: boolean;
+                                /** @default true */
+                                allowForms: boolean;
+                                /** @default true */
+                                allowSameOrigin: boolean;
+                            };
+                            /** @enum {number} */
+                            schemaVersion: 1;
+                            sdkVersion: {
+                                max: number;
+                                min: number;
+                            };
+                            /**
+                             * @default trusted_internal
+                             * @enum {string}
+                             */
+                            trustMode: "trusted_internal" | "restricted_external" | "external_link";
+                            version: string;
+                            /** @default [] */
+                            widgets: {
+                                allowedSizes: ("sm" | "md" | "lg")[];
+                                dataProviderKey: string;
+                                /** @enum {string} */
+                                defaultSize: "sm" | "md" | "lg";
+                                /** @default  */
+                                description: string;
+                                id: string;
+                                /** @default 60000 */
+                                refreshIntervalMs: number;
+                                /** @enum {string} */
+                                rendererKind: "metric" | "list" | "timeline";
+                                title: string;
+                            }[];
+                            window: {
+                                /** @default 640 */
+                                defaultHeight: number;
+                                /**
+                                 * @default normal
+                                 * @enum {string}
+                                 */
+                                defaultMode: "normal" | "maximized";
+                                /** @default 960 */
+                                defaultWidth: number;
+                                /** @default true */
+                                maximizable: boolean;
+                                /** @default 320 */
+                                minHeight: number;
+                                /** @default 480 */
+                                minWidth: number;
+                                /** @default true */
+                                resizable: boolean;
+                                /** @default true */
+                                singleton: boolean;
+                            };
+                        };
+                        revision: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    upsertAdminGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default [] */
+                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                    appId: string;
+                    /** Format: uuid */
+                    userId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    revokeAdminGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    appId: string;
+                    /** Format: uuid */
+                    userId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listAdminUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        users: {
+                            displayName: string;
+                            enterpriseLogin?: string;
+                            /** Format: uuid */
+                            id: string;
+                            login: string;
+                            roles: ("platform_admin" | "employee")[];
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    displayName: string;
+                    login: string;
+                    password: string;
+                    /**
+                     * @default [
+                     *       "employee"
+                     *     ]
+                     */
+                    roles?: ("platform_admin" | "employee")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        displayName: string;
+                        enterpriseLogin?: string;
+                        /** Format: uuid */
+                        id: string;
+                        login: string;
+                        roles: ("platform_admin" | "employee")[];
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    displayName?: string;
+                    password?: string;
+                    roles?: ("platform_admin" | "employee")[];
+                    /** @enum {string} */
+                    status?: "active" | "disabled";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createAppLaunchTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appId: string;
+                        audienceOrigin: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        ticket: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currentPassword: string;
+                    newPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    lockAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        csrfToken: string | null;
+                        expiresAt: string | null;
+                        lockedAt: string | null;
+                        /** Format: date-time */
+                        serverTime: string;
+                        /** @enum {string} */
+                        status: "authenticated" | "locked" | "unauthenticated";
+                        /** @default Asia/Shanghai */
+                        timezone: string;
+                        user: {
+                            displayName: string;
+                            enterpriseLogin?: string;
+                            /** Format: uuid */
+                            id: string;
+                            login: string;
+                            roles: ("platform_admin" | "employee")[];
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                        } | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    loginAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    login: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        csrfToken: string | null;
+                        expiresAt: string | null;
+                        lockedAt: string | null;
+                        /** Format: date-time */
+                        serverTime: string;
+                        /** @enum {string} */
+                        status: "authenticated" | "locked" | "unauthenticated";
+                        /** @default Asia/Shanghai */
+                        timezone: string;
+                        user: {
+                            displayName: string;
+                            enterpriseLogin?: string;
+                            /** Format: uuid */
+                            id: string;
+                            login: string;
+                            roles: ("platform_admin" | "employee")[];
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                        } | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    logoutAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        csrfToken: string | null;
+                        expiresAt: string | null;
+                        lockedAt: string | null;
+                        /** Format: date-time */
+                        serverTime: string;
+                        /** @enum {string} */
+                        status: "authenticated" | "locked" | "unauthenticated";
+                        /** @default Asia/Shanghai */
+                        timezone: string;
+                        user: {
+                            displayName: string;
+                            enterpriseLogin?: string;
+                            /** Format: uuid */
+                            id: string;
+                            login: string;
+                            roles: ("platform_admin" | "employee")[];
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                        } | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    unlockAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        csrfToken: string | null;
+                        expiresAt: string | null;
+                        lockedAt: string | null;
+                        /** Format: date-time */
+                        serverTime: string;
+                        /** @enum {string} */
+                        status: "authenticated" | "locked" | "unauthenticated";
+                        /** @default Asia/Shanghai */
+                        timezone: string;
+                        user: {
+                            displayName: string;
+                            enterpriseLogin?: string;
+                            /** Format: uuid */
+                            id: string;
+                            login: string;
+                            roles: ("platform_admin" | "employee")[];
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                        } | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    resolveAppFactoryPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                previewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appId: string;
+                        artifactSha256: string;
+                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                        /** Format: uuid */
+                        creationId: string;
+                        entry: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        origin: string;
+                        /** Format: uuid */
+                        previewId: string;
+                        /** @enum {string} */
+                        stage?: "prototype" | "release";
+                        /** @enum {string} */
+                        status: "ready" | "expired" | "revoked";
+                        title: string;
+                        /** @enum {string} */
+                        trustMode: "trusted_internal";
+                        version: string;
+                        /** Format: uuid */
+                        versionId: string;
+                        window: {
+                            /** @default 640 */
+                            defaultHeight: number;
+                            /**
+                             * @default normal
+                             * @enum {string}
+                             */
+                            defaultMode: "normal" | "maximized";
+                            /** @default 960 */
+                            defaultWidth: number;
+                            /** @default true */
+                            maximizable: boolean;
+                            /** @default 320 */
+                            minHeight: number;
+                            /** @default 480 */
+                            minWidth: number;
+                            /** @default true */
+                            resizable: boolean;
+                            /** @default true */
+                            singleton: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listMyApps: {
+        parameters: {
+            query?: {
+                refresh?: "0" | "1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        apps: {
+                            enabled: boolean;
+                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                            grantedPermissions?: string[];
+                            manifest: {
+                                accentColor?: string;
+                                /** @default [] */
+                                aliases: string[];
+                                allowedOrigins: string[];
+                                appearance: {
+                                    /**
+                                     * @default full
+                                     * @enum {string}
+                                     */
+                                    support: "full" | "color" | "mode" | "none";
+                                    /**
+                                     * @default [
+                                     *       "light",
+                                     *       "dark"
+                                     *     ]
+                                     */
+                                    supportedModes: ("light" | "dark")[];
+                                    /** @default true */
+                                    supportsDensity: boolean;
+                                    /** @default 1 */
+                                    tokenVersion: number;
+                                };
+                                /** @default [] */
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                                /**
+                                 * @default productivity
+                                 * @enum {string}
+                                 */
+                                category: "productivity" | "engineering" | "operations" | "analytics" | "communication" | "utilities" | "testing";
+                                /** @default / */
+                                defaultRoute: string;
+                                /** @default  */
+                                description: string;
+                                entry: string;
+                                icon: string;
+                                id: string;
+                                name: string;
+                                sandbox: {
+                                    allowFileActions?: boolean;
+                                    /** @default true */
+                                    allowForms: boolean;
+                                    /** @default true */
+                                    allowSameOrigin: boolean;
+                                };
+                                /** @enum {number} */
+                                schemaVersion: 1;
+                                sdkVersion: {
+                                    max: number;
+                                    min: number;
+                                };
+                                /**
+                                 * @default trusted_internal
+                                 * @enum {string}
+                                 */
+                                trustMode: "trusted_internal" | "restricted_external" | "external_link";
+                                version: string;
+                                /** @default [] */
+                                widgets: {
+                                    allowedSizes: ("sm" | "md" | "lg")[];
+                                    dataProviderKey: string;
+                                    /** @enum {string} */
+                                    defaultSize: "sm" | "md" | "lg";
+                                    /** @default  */
+                                    description: string;
+                                    id: string;
+                                    /** @default 60000 */
+                                    refreshIntervalMs: number;
+                                    /** @enum {string} */
+                                    rendererKind: "metric" | "list" | "timeline";
+                                    title: string;
+                                }[];
+                                window: {
+                                    /** @default 640 */
+                                    defaultHeight: number;
+                                    /**
+                                     * @default normal
+                                     * @enum {string}
+                                     */
+                                    defaultMode: "normal" | "maximized";
+                                    /** @default 960 */
+                                    defaultWidth: number;
+                                    /** @default true */
+                                    maximizable: boolean;
+                                    /** @default 320 */
+                                    minHeight: number;
+                                    /** @default 480 */
+                                    minWidth: number;
+                                    /** @default true */
+                                    resizable: boolean;
+                                    /** @default true */
+                                    singleton: boolean;
+                                };
+                            };
+                            revision: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createGeneratedAppAccessTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entry: string;
+                        ticket: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listMyNotifications: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                unreadOnly?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            action: {
+                                appId: string;
+                                /** @enum {string} */
+                                kind: "open-app";
+                                /** @default 打开 */
+                                label: string;
+                                /** @default / */
+                                route: string;
+                            } | null;
+                            body: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            id: string;
+                            readAt: string | null;
+                            sourceAppId: string | null;
+                            sourceLabel: string;
+                            /** @enum {string} */
+                            sourceType: "system" | "app" | "user";
+                            title: string;
+                        }[];
+                        nextCursor: string | null;
+                        unreadCount: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createMyNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    action?: {
+                        appId: string;
+                        /** @enum {string} */
+                        kind: "open-app";
+                        /** @default 打开 */
+                        label?: string;
+                        /** @default / */
+                        route?: string;
+                    };
+                    body: string;
+                    sourceAppId?: string;
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        action: {
+                            appId: string;
+                            /** @enum {string} */
+                            kind: "open-app";
+                            /** @default 打开 */
+                            label: string;
+                            /** @default / */
+                            route: string;
+                        } | null;
+                        body: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: uuid */
+                        id: string;
+                        readAt: string | null;
+                        sourceAppId: string | null;
+                        sourceLabel: string;
+                        /** @enum {string} */
+                        sourceType: "system" | "app" | "user";
+                        title: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    patchMyNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    read: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        readAt: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    markAllMyNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        updatedCount: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        preferences: {
+                            /**
+                             * @default theme
+                             * @enum {string}
+                             */
+                            accentColor: "theme" | "blue" | "emerald" | "violet" | "amber" | "crimson" | "custom";
+                            accessibility: {
+                                /** @default false */
+                                highContrast: boolean;
+                                /** @default false */
+                                reduceMotion: boolean;
+                                /** @default false */
+                                reduceTransparency: boolean;
+                            };
+                            /** @default null */
+                            customAccentHex: string | null;
+                            dock: {
+                                /** @default false */
+                                autoHide: boolean;
+                                /** @default 56 */
+                                iconSize: number;
+                                /** @default true */
+                                magnification: boolean;
+                                /**
+                                 * @default scale
+                                 * @enum {string}
+                                 */
+                                minimizeEffect: "scale" | "genie";
+                                /** @default [] */
+                                pinnedAppIds: string[];
+                                /**
+                                 * @default bottom
+                                 * @enum {string}
+                                 */
+                                position: "bottom" | "left" | "right";
+                            };
+                            /**
+                             * @default default
+                             * @enum {string}
+                             */
+                            fontScale: "compact" | "default" | "large";
+                            launchpad: {
+                                /** @default [] */
+                                appOrder: string[];
+                            };
+                            /**
+                             * @default liquid-glass
+                             * @enum {string}
+                             */
+                            material: "liquid-glass" | "frosted" | "solid";
+                            /** @default null */
+                            presetId: ("default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year") | null;
+                            /**
+                             * @default default
+                             * @enum {string}
+                             */
+                            skinId: "default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year";
+                            /**
+                             * @default dark
+                             * @enum {string}
+                             */
+                            theme: "light" | "dark" | "system";
+                            /** @default default */
+                            themeId: string;
+                            /**
+                             * @default swhi-aurora
+                             * @enum {string}
+                             */
+                            wallpaperId: "swhi-aurora" | "swhi-ocean" | "swhi-slate" | "swhi-dusk" | "swhi-mist" | "swhi-spring-lantern" | "swhi-mid-autumn-moon" | "swhi-dragon-bamboo" | "swhi-national-dawn" | "swhi-new-year-aurora";
+                            widgets: {
+                                /**
+                                 * @default [
+                                 *       {
+                                 *         "config": {},
+                                 *         "instanceId": "w-clock",
+                                 *         "order": 0,
+                                 *         "size": "sm",
+                                 *         "widgetId": "system.clock"
+                                 *       },
+                                 *       {
+                                 *         "config": {},
+                                 *         "instanceId": "w-calendar",
+                                 *         "order": 1,
+                                 *         "size": "sm",
+                                 *         "widgetId": "system.calendar"
+                                 *       }
+                                 *     ]
+                                 */
+                                items: {
+                                    /** @default {} */
+                                    config: {
+                                        [key: string]: string | number | boolean;
+                                    };
+                                    instanceId: string;
+                                    order: number;
+                                    /**
+                                     * @default sm
+                                     * @enum {string}
+                                     */
+                                    size: "sm" | "md" | "lg";
+                                    widgetId: string;
+                                }[];
+                            };
+                            /** @default [] */
+                            windowRestore: {
+                                appId: string;
+                                bounds: {
+                                    height: number;
+                                    width: number;
+                                    x: number;
+                                    y: number;
+                                };
+                                /**
+                                 * @default normal
+                                 * @enum {string}
+                                 */
+                                mode: "normal" | "maximized";
+                                /** @default / */
+                                route: string;
+                            }[];
+                        };
+                        revision: number;
+                        /** @enum {number} */
+                        schemaVersion: 1;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    preferences: {
+                        /**
+                         * @default theme
+                         * @enum {string}
+                         */
+                        accentColor?: "theme" | "blue" | "emerald" | "violet" | "amber" | "crimson" | "custom";
+                        /** @default {} */
+                        accessibility?: {
+                            /** @default false */
+                            highContrast?: boolean;
+                            /** @default false */
+                            reduceMotion?: boolean;
+                            /** @default false */
+                            reduceTransparency?: boolean;
+                        };
+                        /** @default null */
+                        customAccentHex?: string | null;
+                        /** @default {} */
+                        dock?: {
+                            /** @default false */
+                            autoHide?: boolean;
+                            /** @default 56 */
+                            iconSize?: number;
+                            /** @default true */
+                            magnification?: boolean;
+                            /**
+                             * @default scale
+                             * @enum {string}
+                             */
+                            minimizeEffect?: "scale" | "genie";
+                            /** @default [] */
+                            pinnedAppIds?: string[];
+                            /**
+                             * @default bottom
+                             * @enum {string}
+                             */
+                            position?: "bottom" | "left" | "right";
+                        };
+                        /**
+                         * @default default
+                         * @enum {string}
+                         */
+                        fontScale?: "compact" | "default" | "large";
+                        /** @default {} */
+                        launchpad?: {
+                            /** @default [] */
+                            appOrder?: string[];
+                        };
+                        /**
+                         * @default liquid-glass
+                         * @enum {string}
+                         */
+                        material?: "liquid-glass" | "frosted" | "solid";
+                        /** @default null */
+                        presetId?: ("default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year") | null;
+                        /**
+                         * @default default
+                         * @enum {string}
+                         */
+                        skinId?: "default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year";
+                        /**
+                         * @default dark
+                         * @enum {string}
+                         */
+                        theme?: "light" | "dark" | "system";
+                        /** @default default */
+                        themeId?: string;
+                        /**
+                         * @default swhi-aurora
+                         * @enum {string}
+                         */
+                        wallpaperId?: "swhi-aurora" | "swhi-ocean" | "swhi-slate" | "swhi-dusk" | "swhi-mist" | "swhi-spring-lantern" | "swhi-mid-autumn-moon" | "swhi-dragon-bamboo" | "swhi-national-dawn" | "swhi-new-year-aurora";
+                        /** @default {} */
+                        widgets?: {
+                            /**
+                             * @default [
+                             *       {
+                             *         "config": {},
+                             *         "instanceId": "w-clock",
+                             *         "order": 0,
+                             *         "size": "sm",
+                             *         "widgetId": "system.clock"
+                             *       },
+                             *       {
+                             *         "config": {},
+                             *         "instanceId": "w-calendar",
+                             *         "order": 1,
+                             *         "size": "sm",
+                             *         "widgetId": "system.calendar"
+                             *       }
+                             *     ]
+                             */
+                            items?: {
+                                /** @default {} */
+                                config?: {
+                                    [key: string]: string | number | boolean;
+                                };
+                                instanceId: string;
+                                order: number;
+                                /**
+                                 * @default sm
+                                 * @enum {string}
+                                 */
+                                size?: "sm" | "md" | "lg";
+                                widgetId: string;
+                            }[];
+                        };
+                        /** @default [] */
+                        windowRestore?: {
+                            appId: string;
+                            bounds: {
+                                height: number;
+                                width: number;
+                                x: number;
+                                y: number;
+                            };
+                            /**
+                             * @default normal
+                             * @enum {string}
+                             */
+                            mode?: "normal" | "maximized";
+                            /** @default / */
+                            route?: string;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        preferences: {
+                            /**
+                             * @default theme
+                             * @enum {string}
+                             */
+                            accentColor: "theme" | "blue" | "emerald" | "violet" | "amber" | "crimson" | "custom";
+                            accessibility: {
+                                /** @default false */
+                                highContrast: boolean;
+                                /** @default false */
+                                reduceMotion: boolean;
+                                /** @default false */
+                                reduceTransparency: boolean;
+                            };
+                            /** @default null */
+                            customAccentHex: string | null;
+                            dock: {
+                                /** @default false */
+                                autoHide: boolean;
+                                /** @default 56 */
+                                iconSize: number;
+                                /** @default true */
+                                magnification: boolean;
+                                /**
+                                 * @default scale
+                                 * @enum {string}
+                                 */
+                                minimizeEffect: "scale" | "genie";
+                                /** @default [] */
+                                pinnedAppIds: string[];
+                                /**
+                                 * @default bottom
+                                 * @enum {string}
+                                 */
+                                position: "bottom" | "left" | "right";
+                            };
+                            /**
+                             * @default default
+                             * @enum {string}
+                             */
+                            fontScale: "compact" | "default" | "large";
+                            launchpad: {
+                                /** @default [] */
+                                appOrder: string[];
+                            };
+                            /**
+                             * @default liquid-glass
+                             * @enum {string}
+                             */
+                            material: "liquid-glass" | "frosted" | "solid";
+                            /** @default null */
+                            presetId: ("default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year") | null;
+                            /**
+                             * @default default
+                             * @enum {string}
+                             */
+                            skinId: "default" | "spring-festival" | "mid-autumn" | "dragon-boat" | "national-day" | "new-year";
+                            /**
+                             * @default dark
+                             * @enum {string}
+                             */
+                            theme: "light" | "dark" | "system";
+                            /** @default default */
+                            themeId: string;
+                            /**
+                             * @default swhi-aurora
+                             * @enum {string}
+                             */
+                            wallpaperId: "swhi-aurora" | "swhi-ocean" | "swhi-slate" | "swhi-dusk" | "swhi-mist" | "swhi-spring-lantern" | "swhi-mid-autumn-moon" | "swhi-dragon-bamboo" | "swhi-national-dawn" | "swhi-new-year-aurora";
+                            widgets: {
+                                /**
+                                 * @default [
+                                 *       {
+                                 *         "config": {},
+                                 *         "instanceId": "w-clock",
+                                 *         "order": 0,
+                                 *         "size": "sm",
+                                 *         "widgetId": "system.clock"
+                                 *       },
+                                 *       {
+                                 *         "config": {},
+                                 *         "instanceId": "w-calendar",
+                                 *         "order": 1,
+                                 *         "size": "sm",
+                                 *         "widgetId": "system.calendar"
+                                 *       }
+                                 *     ]
+                                 */
+                                items: {
+                                    /** @default {} */
+                                    config: {
+                                        [key: string]: string | number | boolean;
+                                    };
+                                    instanceId: string;
+                                    order: number;
+                                    /**
+                                     * @default sm
+                                     * @enum {string}
+                                     */
+                                    size: "sm" | "md" | "lg";
+                                    widgetId: string;
+                                }[];
+                            };
+                            /** @default [] */
+                            windowRestore: {
+                                appId: string;
+                                bounds: {
+                                    height: number;
+                                    width: number;
+                                    x: number;
+                                    y: number;
+                                };
+                                /**
+                                 * @default normal
+                                 * @enum {string}
+                                 */
+                                mode: "normal" | "maximized";
+                                /** @default / */
+                                route: string;
+                            }[];
+                        };
+                        revision: number;
+                        /** @enum {number} */
+                        schemaVersion: 1;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        currentRevision: number;
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listMyTodos: {
+        parameters: {
+            query?: {
+                appId?: string;
+                limit?: number;
+                status?: "open" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        fetchedAt: string;
+                        items: {
+                            appId: string;
+                            deepLink: {
+                                appId: string;
+                                route: string;
+                            };
+                            /** @default null */
+                            dueAt: string | null;
+                            externalId: string;
+                            id: string;
+                            /**
+                             * @default normal
+                             * @enum {string}
+                             */
+                            priority: "low" | "normal" | "high" | "urgent";
+                            providerId: string;
+                            sourceLabel: string;
+                            /** @enum {string} */
+                            status: "pending" | "in_progress" | "completed" | "cancelled";
+                            summary?: string;
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        providers: {
+                            appId: string;
+                            errorMessage?: string;
+                            id: string;
+                            label: string;
+                            /** @enum {string} */
+                            status: "ok" | "degraded";
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getMyWidgetData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                widgetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            delta?: string;
+                            headline: string;
+                            /** @enum {string} */
+                            kind: "metric";
+                            /**
+                             * @default neutral
+                             * @enum {string}
+                             */
+                            status: "neutral" | "positive" | "warning" | "danger";
+                            unit?: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            value: string;
+                        } | {
+                            /** @default 暂无条目 */
+                            emptyText: string;
+                            heading: string;
+                            items: {
+                                action?: {
+                                    appId: string;
+                                    route: string;
+                                };
+                                badge?: string;
+                                id: string;
+                                subtitle?: string;
+                                title: string;
+                            }[];
+                            /** @enum {string} */
+                            kind: "list";
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | {
+                            events: {
+                                detail?: string;
+                                id: string;
+                                /**
+                                 * @default upcoming
+                                 * @enum {string}
+                                 */
+                                state: "done" | "active" | "upcoming";
+                                timeLabel: string;
+                                title: string;
+                            }[];
+                            heading: string;
+                            /** @enum {string} */
+                            kind: "timeline";
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                        source: "system" | string;
+                        widgetId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listMyWidgetsCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        widgets: {
+                            allowedSizes: ("sm" | "md" | "lg")[];
+                            dataProviderKey?: string;
+                            /** @enum {number} */
+                            dataVersion: 1;
+                            /** @enum {string} */
+                            defaultSize: "sm" | "md" | "lg";
+                            /** @default  */
+                            description: string;
+                            id: string;
+                            refreshIntervalMs?: number;
+                            /** @enum {string} */
+                            rendererKind: "clock" | "calendar" | "metric" | "list" | "timeline";
+                            source: "system" | string;
+                            title: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getHealthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok" | "degraded" | "error";
+                        /** Format: date-time */
+                        timestamp: string;
+                    };
+                };
+            };
+        };
+    };
+    getHealthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok" | "degraded" | "error";
+                        /** Format: date-time */
+                        timestamp: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok" | "degraded" | "error";
+                        /** Format: date-time */
+                        timestamp: string;
+                    };
+                };
+            };
+        };
+    };
+}

@@ -13,6 +13,18 @@
     "./production": {
       "types": "./dist/production.d.ts",
       "import": "./dist/production.js"
+    },
+    "./platform": {
+      "types": "./dist/platform.d.ts",
+      "import": "./dist/platform.js"
+    },
+    "./app-factory": {
+      "types": "./dist/app-factory.d.ts",
+      "import": "./dist/app-factory.js"
+    },
+    "./files": {
+      "types": "./dist/files.d.ts",
+      "import": "./dist/files.js"
     }
   },
   "scripts": {
