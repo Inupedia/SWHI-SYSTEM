@@ -1,14 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import {
   AppCapabilitySchema,
-  AppIdSchema,
   AppManifestSchema,
-  BusinessSessionStatusRequestSchema,
-  BusinessSessionStatusResponseSchema,
-  CreateLaunchTicketResponseSchema,
-  RedeemLaunchTicketRequestSchema,
-  RedeemLaunchTicketResponseSchema,
   type AppCapability,
   type RedeemLaunchTicketResponse,
 } from '@swhi/system-contracts';
@@ -16,6 +11,15 @@ import { recordAuditEvent } from '../audit/audit-service.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
+import {
+  ApiErrorEnvelopeSchema,
+  AppIdParamsSchema,
+  BusinessSessionStatusRequestSchema,
+  BusinessSessionStatusResponseSchema,
+  CreateLaunchTicketResponseSchema,
+  RedeemLaunchTicketRequestSchema,
+  RedeemLaunchTicketResponseSchema,
+} from '../schemas.js';
 import { generateOpaqueToken, sha256Hex } from './crypto.js';
 import { authenticateService, type ServiceIdentity } from './service-credentials.js';
 
@@ -55,141 +59,196 @@ export function registerLaunchTicketRoutes(
   pool: Pool,
   config: PlatformApiConfig
 ): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
   // Mint a short-lived (30s), single-use opaque launch assertion ticket for an authorized trusted_internal app
-  app.post('/api/v1/apps/:appId/launch-ticket', async (request, reply) => {
-    const session = requireUnlockedSession(request, reply, config, true);
-    if (!session) return;
+  typedApp.post(
+    '/api/v1/apps/:appId/launch-ticket',
+    {
+      schema: {
+        tags: ['Auth'],
+        summary: 'Mint a single-use launch assertion ticket for a granted trusted_internal application',
+        operationId: 'createAppLaunchTicket',
+        security: [{ sessionCookie: [], csrfToken: [] }],
+        params: AppIdParamsSchema,
+        response: {
+          201: CreateLaunchTicketResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireUnlockedSession(request, reply, config, true)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const session = request.activeSession!;
+      const { appId } = request.params;
 
-    const appIdParam = (request.params as { appId?: string }).appId ?? '';
-    const validAppId = AppIdSchema.safeParse(appIdParam);
-    if (!validAppId.success) {
-      return sendApiError(reply, 400, 'INVALID_APP_ID', 'Invalid appId parameter', request.id);
-    }
-
-    const grantRes = await pool.query<{
-      manifest: unknown;
-    }>(
-      `SELECT a.manifest
-       FROM app_grants g
-       INNER JOIN apps a ON a.id = g.app_id
-       WHERE g.user_id = $1 AND g.app_id = $2 AND a.enabled = true`,
-      [session.userId, validAppId.data]
-    );
-
-    const row = grantRes.rows[0];
-    if (!row) {
-      return sendApiError(reply, 403, 'APP_UNAUTHORIZED', '应用未授权或已停用', request.id);
-    }
-
-    const parsedManifest = AppManifestSchema.safeParse(row.manifest);
-    if (!parsedManifest.success || parsedManifest.data.trustMode !== 'trusted_internal') {
-      return sendApiError(
-        reply,
-        400,
-        'UNSUPPORTED_TRUST_MODE',
-        'Launch tickets are only issued for trusted_internal applications',
-        request.id
+      const grantRes = await pool.query<{
+        manifest: unknown;
+      }>(
+        `SELECT a.manifest
+         FROM app_grants g
+         INNER JOIN apps a ON a.id = g.app_id
+         WHERE g.user_id = $1 AND g.app_id = $2 AND a.enabled = true`,
+        [session.userId, appId]
       );
-    }
 
-    const audienceOrigin = new URL(parsedManifest.data.entry).origin;
-    if (![...config.serviceCredentials.values()].some(
-      (credential) => credential.appId === validAppId.data && credential.audienceOrigin === audienceOrigin
-    )) {
-      return sendApiError(reply, 503, 'INTERNAL_AUTH_DISABLED', 'No credential configured for this app origin', request.id);
-    }
-    const rawTicket = generateOpaqueToken(32);
-    const ticketHash = sha256Hex(rawTicket);
-    const expiresAt = new Date(Date.now() + LAUNCH_TICKET_TTL_MS);
+      const row = grantRes.rows[0];
+      if (!row) {
+        return sendApiError(reply, 403, 'APP_UNAUTHORIZED', '应用未授权或已停用', request.id);
+      }
 
-    await pool.query(
-      `INSERT INTO app_launch_tickets (ticket_hash, user_id, session_id, app_id, audience_origin, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [ticketHash, session.userId, session.sessionId, validAppId.data, audienceOrigin, expiresAt]
-    );
+      const parsedManifest = AppManifestSchema.safeParse(row.manifest);
+      if (!parsedManifest.success || parsedManifest.data.trustMode !== 'trusted_internal') {
+        return sendApiError(
+          reply,
+          400,
+          'UNSUPPORTED_TRUST_MODE',
+          'Launch tickets are only issued for trusted_internal applications',
+          request.id
+        );
+      }
 
-    await recordAuditEvent(pool, {
-      actorId: session.userId,
-      action: 'auth.launch_ticket.issue',
-      targetType: 'app',
-      targetId: validAppId.data,
-      outcome: 'success',
-      requestId: request.id,
-      metadata: { audienceOrigin },
-    });
+      const audienceOrigin = new URL(parsedManifest.data.entry).origin;
+      if (![...config.serviceCredentials.values()].some(
+        (credential) => credential.appId === appId && credential.audienceOrigin === audienceOrigin
+      )) {
+        return sendApiError(reply, 503, 'INTERNAL_AUTH_DISABLED', 'No credential configured for this app origin', request.id);
+      }
+      const rawTicket = generateOpaqueToken(32);
+      const ticketHash = sha256Hex(rawTicket);
+      const expiresAt = new Date(Date.now() + LAUNCH_TICKET_TTL_MS);
 
-    return reply.code(201).send(
-      CreateLaunchTicketResponseSchema.parse({
+      await pool.query(
+        `INSERT INTO app_launch_tickets (ticket_hash, user_id, session_id, app_id, audience_origin, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [ticketHash, session.userId, session.sessionId, appId, audienceOrigin, expiresAt]
+      );
+
+      await recordAuditEvent(pool, {
+        actorId: session.userId,
+        action: 'auth.launch_ticket.issue',
+        targetType: 'app',
+        targetId: appId,
+        outcome: 'success',
+        requestId: request.id,
+        metadata: { audienceOrigin },
+      });
+
+      return reply.code(201).send({
         ticket: rawTicket,
-        appId: validAppId.data,
+        appId,
         audienceOrigin,
         expiresAt: expiresAt.toISOString(),
-      })
-    );
-  });
+      });
+    }
+  );
 
   // Server-to-server atomic single-use redemption endpoint for business app backends (e.g. S01 BFF)
-  app.post('/api/v1/internal/launch-tickets/redeem', async (request, reply) => {
-    const service = requireService(request, reply, config);
-    if (!service) return;
+  typedApp.post(
+    '/api/v1/internal/launch-tickets/redeem',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Redeem a single-use launch assertion ticket server-to-server',
+        operationId: 'redeemInternalLaunchTicket',
+        body: RedeemLaunchTicketRequestSchema,
+        response: {
+          200: RedeemLaunchTicketResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireService(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const service = authenticateService(request, config.serviceCredentials);
+      if (!service) {
+        return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal service credential', request.id);
+      }
 
-    const parsed = RedeemLaunchTicketRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid ticket redeem payload', request.id);
+      const matchesIdentity = request.body.appId === service.appId &&
+        request.body.audienceOrigin === service.audienceOrigin;
+      const redeemed = matchesIdentity
+        ? await redeemLaunchTicket(pool, service, sha256Hex(request.body.ticket), request.id, config.enterprise?.realm ?? 'local')
+        : null;
+      if (!redeemed) {
+        await recordAuditEvent(pool, {
+          actorId: null,
+          action: 'auth.launch_ticket.redeem',
+          targetType: 'app',
+          targetId: service.appId,
+          outcome: 'denied',
+          requestId: request.id,
+          metadata: { audienceOrigin: service.audienceOrigin },
+        });
+        return sendApiError(
+          reply,
+          401,
+          'INVALID_OR_CONSUMED_TICKET',
+          'Launch ticket is invalid, expired, already consumed, or parent session/grant is no longer active',
+          request.id
+        );
+      }
+
+      return reply.code(200).send(redeemed);
     }
+  );
 
-    const matchesIdentity = parsed.data.appId === service.appId &&
-      parsed.data.audienceOrigin === service.audienceOrigin;
-    const redeemed = matchesIdentity
-      ? await redeemLaunchTicket(pool, service, sha256Hex(parsed.data.ticket), request.id, config.enterprise?.realm ?? 'local')
-      : null;
-    if (!redeemed) {
-      await recordAuditEvent(pool, {
-        actorId: null,
-        action: 'auth.launch_ticket.redeem',
-        targetType: 'app',
-        targetId: service.appId,
-        outcome: 'denied',
-        requestId: request.id,
-        metadata: { audienceOrigin: service.audienceOrigin },
-      });
-      return sendApiError(
-        reply,
-        401,
-        'INVALID_OR_CONSUMED_TICKET',
-        'Launch ticket is invalid, expired, already consumed, or parent session/grant is no longer active',
-        request.id
+  typedApp.post(
+    '/api/v1/internal/business-sessions/status',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Check platform session status bound to a business session',
+        operationId: 'getInternalBusinessSessionStatus',
+        body: BusinessSessionStatusRequestSchema,
+        response: {
+          200: BusinessSessionStatusResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+          503: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireService(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const service = authenticateService(request, config.serviceCredentials);
+      if (!service) {
+        return sendApiError(reply, 401, 'UNAUTHORIZED_SERVICE', 'Invalid internal service credential', request.id);
+      }
+
+      const result = await pool.query<{ locked_at: Date | null; expires_at: Date; manifest: unknown }>(
+        `SELECT s.locked_at, s.expires_at, a.manifest
+         FROM business_session_bindings b
+         JOIN session_families f ON f.id = b.family_id AND f.revoked_at IS NULL
+         JOIN sessions s ON s.family_id = f.id AND s.revoked_at IS NULL AND s.expires_at > now()
+         JOIN users u ON u.id = f.user_id AND u.status = 'active'
+         JOIN apps a ON a.id = b.app_id AND a.enabled = true
+         JOIN app_grants g ON g.user_id = f.user_id AND g.app_id = a.id
+         WHERE b.id = $1 AND b.app_id = $2 AND b.audience_origin = $3 AND u.auth_realm = $4`,
+        [request.body.businessSessionId, service.appId, service.audienceOrigin, config.enterprise?.realm ?? 'local']
+      );
+      const row = result.rows[0];
+      return reply.code(200).send(
+        row && currentAudienceManifest(row.manifest, service)
+          ? { status: row.locked_at ? 'locked' : 'active', expiresAt: row.expires_at.toISOString() }
+          : { status: 'inactive' }
       );
     }
-
-    return reply.code(200).send(redeemed);
-  });
-
-  app.post('/api/v1/internal/business-sessions/status', async (request, reply) => {
-    const service = requireService(request, reply, config);
-    if (!service) return;
-    const parsed = BusinessSessionStatusRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return sendApiError(reply, 400, 'VALIDATION_ERROR', 'Invalid business session identifier', request.id);
-    }
-    const result = await pool.query<{ locked_at: Date | null; expires_at: Date; manifest: unknown }>(
-      `SELECT s.locked_at, s.expires_at, a.manifest
-       FROM business_session_bindings b
-       JOIN session_families f ON f.id = b.family_id AND f.revoked_at IS NULL
-       JOIN sessions s ON s.family_id = f.id AND s.revoked_at IS NULL AND s.expires_at > now()
-       JOIN users u ON u.id = f.user_id AND u.status = 'active'
-       JOIN apps a ON a.id = b.app_id AND a.enabled = true
-       JOIN app_grants g ON g.user_id = f.user_id AND g.app_id = a.id
-       WHERE b.id = $1 AND b.app_id = $2 AND b.audience_origin = $3 AND u.auth_realm = $4`,
-      [parsed.data.businessSessionId, service.appId, service.audienceOrigin, config.enterprise?.realm ?? 'local']
-    );
-    const row = result.rows[0];
-    return reply.send(BusinessSessionStatusResponseSchema.parse(
-      row && currentAudienceManifest(row.manifest, service)
-        ? { status: row.locked_at ? 'locked' : 'active', expiresAt: row.expires_at.toISOString() }
-        : { status: 'inactive' }
-    ));
-  });
+  );
 }
 
 async function redeemLaunchTicket(

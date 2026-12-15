@@ -66,6 +66,41 @@ function canonicalizeJson(value) {
  */
 const SERVICES = [
   {
+    name: 'platform-api',
+    packageName: '@swhi/platform-api',
+    distEntry: 'services/platform-api/dist/app.js',
+    outputFile: 'contracts/openapi/platform-api.json',
+    async createApp(mod, stubPool) {
+      const syntheticConfig = {
+        enterprise: null,
+        nodeEnv: 'test',
+        host: '127.0.0.1',
+        port: 3001,
+        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
+        sessionTtlMs: 8 * 3_600_000,
+        sessionCookieName: 'swhi_dev_session',
+        cookieSecure: false,
+        csrfSecret: 'offline-openapi-synthetic-platform-csrf-secret-01',
+        serviceCredentials: new Map(),
+        remoteProviders: [],
+        trustedOrigins: ['http://127.0.0.1:5173'],
+        allowedAppOrigins: [],
+        businessTimezone: 'Asia/Shanghai',
+        loginRateLimitMax: 10,
+        loginRateLimitWindowMs: 60_000,
+        appFactoryPublisherServiceId: 'factory.publisher',
+        appFactoryInternalUrl: null,
+        appFactoryInternalToken: null,
+      };
+      const instance = mod.buildPlatformApiApp({
+        config: syntheticConfig,
+        pool: stubPool,
+        logger: false,
+      });
+      return instance.app;
+    },
+  },
+  {
     name: 'production-api',
     packageName: '@swhi/production-api',
     distEntry: 'services/production-api/dist/app.js',

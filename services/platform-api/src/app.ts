@@ -1,8 +1,17 @@
 import crypto from 'node:crypto';
 import cookie from '@fastify/cookie';
-import Fastify, { type FastifyInstance } from 'fastify';
+import swagger from '@fastify/swagger';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  isResponseSerializationError,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import { HealthResponseSchema, MAX_WIDGET_ID_LENGTH } from '@swhi/system-contracts';
+import { MAX_WIDGET_ID_LENGTH } from '@swhi/system-contracts';
 import { registerAppFactoryPublisherRoutes } from './app-factory/publisher-routes.js';
 import { registerAppFactoryUserRoutes } from './app-factory/user-routes.js';
 import { IdentityUnavailable } from './auth/enterprise-client.js';
@@ -23,6 +32,7 @@ import { registerNotificationRoutes } from './notifications/routes.js';
 import { registerPreferencesRoutes } from './preferences/routes.js';
 import { ProviderRunner } from './providers/provider-runner.js';
 import { registerRemoteProviders } from './providers/remote-providers.js';
+import { HealthResponseSchema } from './schemas.js';
 import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
 import {
@@ -44,6 +54,80 @@ export interface PlatformApiInstance {
   app: FastifyInstance;
   pool: Pool;
   close(): Promise<void>;
+}
+
+function buildFieldErrors(
+  validation: ReadonlyArray<{ instancePath?: string; message?: string }>,
+  validationContext?: string
+): Record<string, string[]> {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of validation) {
+    const normalizedPath = (issue.instancePath ?? '')
+      .replace(/^\/+/, '')
+      .replaceAll('/', '.');
+    const key = normalizedPath || validationContext || '_root';
+    const message = issue.message?.trim() || 'Invalid value';
+    const bucket = fieldErrors[key];
+    if (bucket) {
+      bucket.push(message);
+    } else {
+      fieldErrors[key] = [message];
+    }
+  }
+  return fieldErrors;
+}
+
+export function registerPlatformApiErrorHandler(app: FastifyInstance): void {
+  app.setErrorHandler((err, request, reply) => {
+    if (err instanceof IdentityUnavailable) {
+      return sendApiError(
+        reply,
+        503,
+        'IDENTITY_UNAVAILABLE',
+        '企业认证服务暂时不可用，请稍后重试',
+        request.id
+      );
+    }
+
+    const fastifyErr = err as FastifyError & {
+      validationContext?: string;
+    };
+
+    if (
+      hasZodFastifySchemaValidationErrors(err) ||
+      (Array.isArray(fastifyErr.validation) && fastifyErr.validation.length > 0)
+    ) {
+      const validationList = hasZodFastifySchemaValidationErrors(err)
+        ? err.validation
+        : (fastifyErr.validation ?? []);
+      const fieldErrors = buildFieldErrors(validationList, fastifyErr.validationContext);
+      const firstMessage = validationList[0]?.message?.trim();
+      return sendApiError(
+        reply,
+        400,
+        'VALIDATION_ERROR',
+        firstMessage ? firstMessage.slice(0, 400) : 'Request validation failed',
+        request.id,
+        fieldErrors
+      );
+    }
+
+    const statusCode =
+      typeof fastifyErr.statusCode === 'number' ? fastifyErr.statusCode : 500;
+    if (
+      (err !== null && typeof err === 'object' && isResponseSerializationError(err)) ||
+      statusCode >= 500
+    ) {
+      request.log.error({ err, reqId: request.id }, 'Unhandled server error');
+      return sendApiError(reply, 500, 'INTERNAL_ERROR', '服务器内部错误', request.id);
+    }
+
+    const safeMessage =
+      err instanceof Error && err.message.trim()
+        ? err.message.trim().slice(0, 400)
+        : 'Bad request';
+    return sendApiError(reply, statusCode, 'BAD_REQUEST', safeMessage, request.id);
+  });
 }
 
 export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformApiInstance {
@@ -75,7 +159,72 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     genReqId: () => crypto.randomUUID(),
   });
 
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
   app.register(cookie);
+
+  app.register(swagger, {
+    openapi: {
+      openapi: '3.1.0',
+      info: {
+        title: 'SWHI Platform API',
+        version: '1.0.0',
+        description:
+          'SWHI System desktop platform BFF API for authentication, catalog, preferences, notifications, widgets, todos, user administration, and App Factory user access.',
+      },
+      tags: [
+        { name: 'Health', description: 'Service liveness and readiness probes' },
+        {
+          name: 'Auth',
+          description:
+            'Session authentication, lock/unlock, password management, and app launch tickets',
+        },
+        { name: 'Catalog', description: 'User-scoped granted application catalog' },
+        {
+          name: 'Preferences',
+          description: 'User desktop workspace preferences with optimistic concurrency',
+        },
+        { name: 'Notifications', description: 'User-scoped persistent notifications' },
+        {
+          name: 'Widgets',
+          description: 'Authorized desktop widget catalog and controlled data endpoints',
+        },
+        {
+          name: 'Todos',
+          description: 'Aggregated business todo projection across granted applications',
+        },
+        {
+          name: 'AppFactory',
+          description:
+            'User-scoped App Factory preview descriptors and generated app access tickets',
+        },
+        {
+          name: 'Admin',
+          description: 'Platform administrator user, app catalog, and grant management',
+        },
+      ],
+      components: {
+        securitySchemes: {
+          sessionCookie: {
+            type: 'apiKey',
+            in: 'cookie',
+            name: config.sessionCookieName,
+            description:
+              'HttpOnly platform session cookie established via POST /api/v1/auth/login',
+          },
+          csrfToken: {
+            type: 'apiKey',
+            in: 'header',
+            name: 'X-CSRF-Token',
+            description:
+              'Session-bound HMAC CSRF token returned by /api/v1/auth/login, /api/v1/auth/session, /api/v1/auth/lock, and /api/v1/auth/unlock; required on state-changing requests',
+          },
+        },
+      },
+    },
+    transform: jsonSchemaTransform,
+  });
 
   app.decorateRequest('activeSession', null);
 
@@ -90,70 +239,80 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     }
   });
 
-  app.setErrorHandler((err, request, reply) => {
-    if (err instanceof IdentityUnavailable) {
-      return sendApiError(reply, 503, 'IDENTITY_UNAVAILABLE', '企业认证服务暂时不可用，请稍后重试', request.id);
-    }
-    const statusCode =
-      typeof (err as { statusCode?: number }).statusCode === 'number'
-        ? (err as { statusCode: number }).statusCode
-        : 500;
-    if (statusCode >= 500) {
-      request.log.error({ err, reqId: request.id }, 'Unhandled server error');
-      return sendApiError(reply, 500, 'INTERNAL_ERROR', '服务器内部错误', request.id);
-    }
-    return sendApiError(
-      reply,
-      statusCode,
-      'BAD_REQUEST',
-      err instanceof Error ? err.message : 'Bad request',
-      request.id
-    );
-  });
-
-  app.get('/health/live', async (_request, reply) => {
-    return reply.code(200).send(
-      HealthResponseSchema.parse({
-        status: 'ok',
-        timestamp: new Date().toISOString(),
-      })
-    );
-  });
-
-  app.get('/health/ready', async (_request, reply) => {
-    try {
-      await pool.query('SELECT 1');
-      return reply.code(200).send(
-        HealthResponseSchema.parse({
-          status: 'ok',
-          timestamp: new Date().toISOString(),
-        })
-      );
-    } catch {
-      return reply.code(503).send(
-        HealthResponseSchema.parse({
-          status: 'error',
-          timestamp: new Date().toISOString(),
-        })
-      );
-    }
-  });
+  registerPlatformApiErrorHandler(app);
 
   const widgetProviders = options.widgetProviders ?? createDefaultWidgetProviderRegistry(pool);
   const providerRunner = new ProviderRunner();
   const todoAggregator = options.todoAggregator ?? new TodoAggregatorService(providerRunner);
   registerRemoteProviders(config.remoteProviders, widgetProviders, todoAggregator);
 
-  registerAuthRoutes(app, { pool, config, authProvider, authRateLimiter });
-  registerLaunchTicketRoutes(app, pool, config);
-  registerAppFactoryPublisherRoutes(app, pool, config);
-  registerAppFactoryUserRoutes(app, pool, config);
-  registerCatalogRoutes(app, pool, config, authProvider);
-  registerPreferencesRoutes(app, pool, config);
-  registerNotificationRoutes(app, pool, config);
-  registerWidgetRoutes(app, pool, config, widgetProviders, providerRunner);
-  registerTodoRoutes(app, pool, config, todoAggregator);
-  registerUserAdminRoutes(app, pool, config);
+  // Register routes in a child plugin queued after @fastify/swagger so swagger's
+  // onRoute hook captures every route while keeping buildPlatformApiApp synchronous.
+  app.register(async (scopedApp) => {
+    const typedApp = scopedApp.withTypeProvider<ZodTypeProvider>();
+
+    typedApp.get(
+      '/health/live',
+      {
+        schema: {
+          tags: ['Health'],
+          summary: 'Liveness probe',
+          operationId: 'getHealthLive',
+          security: [],
+          response: {
+            200: HealthResponseSchema,
+          },
+        },
+      },
+      async (_request, reply) => {
+        return reply.code(200).send({
+          status: 'ok',
+          timestamp: new Date().toISOString(),
+        });
+      }
+    );
+
+    typedApp.get(
+      '/health/ready',
+      {
+        schema: {
+          tags: ['Health'],
+          summary: 'Readiness probe verifying PostgreSQL connectivity',
+          operationId: 'getHealthReady',
+          security: [],
+          response: {
+            200: HealthResponseSchema,
+            503: HealthResponseSchema,
+          },
+        },
+      },
+      async (_request, reply) => {
+        try {
+          await pool.query('SELECT 1');
+          return reply.code(200).send({
+            status: 'ok',
+            timestamp: new Date().toISOString(),
+          });
+        } catch {
+          return reply.code(503).send({
+            status: 'error',
+            timestamp: new Date().toISOString(),
+          });
+        }
+      }
+    );
+
+    registerAuthRoutes(scopedApp, { pool, config, authProvider, authRateLimiter });
+    registerLaunchTicketRoutes(scopedApp, pool, config);
+    registerAppFactoryPublisherRoutes(scopedApp, pool, config);
+    registerAppFactoryUserRoutes(scopedApp, pool, config);
+    registerCatalogRoutes(scopedApp, pool, config, authProvider);
+    registerPreferencesRoutes(scopedApp, pool, config);
+    registerNotificationRoutes(scopedApp, pool, config);
+    registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
+    registerTodoRoutes(scopedApp, pool, config, todoAggregator);
+    registerUserAdminRoutes(scopedApp, pool, config);
+  });
 
   return {
     app,
