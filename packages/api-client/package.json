@@ -25,6 +25,18 @@
     "./files": {
       "types": "./dist/files.d.ts",
       "import": "./dist/files.js"
+    },
+    "./legacy/enterprise-pm": {
+      "types": "./dist/legacy/enterprise-pm.d.ts",
+      "import": "./dist/legacy/enterprise-pm.js"
+    },
+    "./legacy/enterprise-system": {
+      "types": "./dist/legacy/enterprise-system.d.ts",
+      "import": "./dist/legacy/enterprise-system.js"
+    },
+    "./legacy/enterprise-resource": {
+      "types": "./dist/legacy/enterprise-resource.d.ts",
+      "import": "./dist/legacy/enterprise-resource.js"
     }
   },
   "scripts": {

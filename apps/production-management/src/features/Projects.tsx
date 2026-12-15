@@ -73,6 +73,7 @@ import {
 import { useProduction, defaultQuery } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
 import { SavedViews } from '@/components/SavedViews'
+import { EnterpriseArchivingPanel } from '@/features/EnterpriseArchivingPanel'
 import { dateText, exportCsvFile, stagePath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
@@ -122,6 +123,7 @@ export function Projects() {
   const preview = useRecordPreview()
   const query = selectedProjectQuery(params)
   const sort = query.sort === 'name' ? 'name' : 'updated'
+  const workspaceTab = params.get('tab') === 'archiving' ? 'archiving' : 'projects'
   const view: ProjectView = isProjectView(params.get('view')) ? (params.get('view') as ProjectView) : 'list'
   const queryKey = JSON.stringify(query)
   const selectionKey = `${queryKey}:${view}`
@@ -490,16 +492,35 @@ export function Projects() {
   ]
 
 
+  function changeWorkspaceTab(nextTab: 'projects' | 'archiving') {
+    const next = new URLSearchParams(params)
+    if (nextTab === 'projects') next.delete('tab')
+    else next.set('tab', nextTab)
+    setParams(next, { replace: true })
+  }
+
   return (
     <AppPage layout="viewport">
       <PageHeader
         title="全部项目"
         meta={
-          <ToneBadge tone="brand">
-            {listLoading ? '正在核对访问范围' : `${list.total} 个授权项目`}
-          </ToneBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToneBadge tone="brand">
+              {listLoading ? '正在核对访问范围' : `${list.total} 个授权项目`}
+            </ToneBadge>
+            <SegmentedControl
+              ariaLabel="项目工作区模式"
+              value={workspaceTab}
+              onValueChange={(next) => changeWorkspaceTab(next === 'archiving' ? 'archiving' : 'projects')}
+              options={[
+                { value: 'projects', label: '项目列表' },
+                { value: 'archiving', label: '工程与项目建档' },
+              ]}
+            />
+          </div>
         }
         actions={
+          workspaceTab === 'archiving' ? undefined : (
           <>
             <Button
               variant="outline"
@@ -529,9 +550,14 @@ export function Projects() {
               </Link>
             </Button>
           </>
+          )
         }
       />
 
+      {workspaceTab === 'archiving' ? (
+        <EnterpriseArchivingPanel />
+      ) : (
+      <>
       <ContentSurface
         variant="card"
         data-list-source={listSource}
@@ -1070,6 +1096,8 @@ export function Projects() {
             </KeyValue>
           </dl>
         </RecordDrawer>
+      )}
+      </>
       )}
     </AppPage>
   )

@@ -45,6 +45,8 @@ export interface Project {
   engineeringTraits?: string
   sourceSystem?: string
   sourceRecordId?: string
+  engineeringId?: string
+  ossId?: string
   stageIds: string[]
   currentStageId: string
   accessible: boolean

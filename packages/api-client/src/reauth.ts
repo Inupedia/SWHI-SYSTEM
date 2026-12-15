@@ -36,6 +36,30 @@ export function defaultShouldSkipReauth(request: Request): boolean {
   }
 }
 
+/**
+ * Wraps an async re-authentication callback so concurrent callers (including across
+ * multiple `SwhiApiClient` instances sharing the same browser session) deduplicate into
+ * a single in-flight refresh attempt.
+ */
+export function createSingleFlightReauth(
+  onUnauthorized: () => Promise<boolean>
+): () => Promise<boolean> {
+  let inFlight: Promise<boolean> | null = null;
+
+  return function runSingleFlightReauth(): Promise<boolean> {
+    if (!inFlight) {
+      inFlight = Promise.resolve()
+        .then(() => onUnauthorized())
+        .then((refreshed) => Boolean(refreshed))
+        .catch(() => false)
+        .finally(() => {
+          inFlight = null;
+        });
+    }
+    return inFlight;
+  };
+}
+
 export function createReauthMiddleware(options: ReauthMiddlewareOptions): Middleware {
   const shouldSkip = options.shouldSkipReauth ?? defaultShouldSkipReauth;
   const csrfHeaderName = options.csrfHeaderName ?? DEFAULT_CSRF_HEADER_NAME;
@@ -43,20 +67,7 @@ export function createReauthMiddleware(options: ReauthMiddlewareOptions): Middle
   // Saved request clones keyed by openapi-fetch per-request ID so bodies can be safely replayed once.
   const requestClones = new Map<string, Request>();
   const retriedIds = new Set<string>();
-  let inFlightReauth: Promise<boolean> | null = null;
-
-  function runSingleFlightReauth(): Promise<boolean> {
-    if (!inFlightReauth) {
-      inFlightReauth = Promise.resolve()
-        .then(() => options.onUnauthorized())
-        .then((refreshed) => Boolean(refreshed))
-        .catch(() => false)
-        .finally(() => {
-          inFlightReauth = null;
-        });
-    }
-    return inFlightReauth;
-  }
+  const runSingleFlightReauth = createSingleFlightReauth(options.onUnauthorized);
 
   return {
     onRequest({ request, id }) {

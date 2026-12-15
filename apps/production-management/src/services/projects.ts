@@ -1,4 +1,6 @@
 import { canManageProject, mockDatabase, ServiceError } from './production'
+import { updateEnterpriseProject } from '@/integration/enterprise-api'
+import { joinCommaList } from './enterprise-archiving'
 import type { Stage } from '../types/domain'
 
 export interface ProjectBasicsInput {
@@ -77,6 +79,19 @@ export async function updateProjectBasics(projectId: string, actorId: string, in
     projectScope: required(input.projectScope, '工程及承接范围', 10000),
     managementGoals: required(input.managementGoals, '项目管理目标', 10000),
     engineeringTraits: optional(input.engineeringTraits, '工程特征与设计依据', 10000),
+  }
+  if (project.sourceSystem === 'enterprise-pm') {
+    await updateEnterpriseProject({
+      id: project.id,
+      ...(project.engineeringId ? { engineeringId: project.engineeringId } : {}),
+      projectName: next.name,
+      engineeringType: next.type,
+      ...(next.subTypes?.length ? { engineeringSubTypes: joinCommaList(next.subTypes) } : {}),
+      ...(next.engineeringGrade ? { engineeringGrade: next.engineeringGrade } : {}),
+      ...(next.engineeringScale ? { engineeringScale: next.engineeringScale } : {}),
+      ...(next.constructionNature ? { constructionNature: next.constructionNature } : {}),
+      ...(project.ossId ? { ossId: project.ossId } : {}),
+    })
   }
   Object.assign(project, next, {
     updatedAt: new Date().toISOString(),

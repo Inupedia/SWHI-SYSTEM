@@ -20,6 +20,7 @@ import {
   logoutProductionSession,
   redeemProductionLaunchTicket,
 } from './production-api'
+import { setEnterpriseUnauthorizedHandler } from './enterprise-api'
 
 const WORKSPACE_COMMANDS: ReadonlyArray<{
   id: string
@@ -183,6 +184,22 @@ export function SystemSdkBridge() {
         // already displays the exact host employee identity (matching Files and App Factory).
         await client.app.ready()
 
+        // Wire single-flight 401 re-authentication for all /api/v1/ext/* legacy clients
+        // using the host SDK launch-ticket exchange (automatically rotates shared CsrfTokenStore).
+        if (boot.capabilities.includes('session:summary')) {
+          setEnterpriseUnauthorizedHandler(async () => {
+            try {
+              const issued = await client.session.getLaunchTicket()
+              if (ac.signal.aborted) return false
+              const redeemed = await redeemProductionLaunchTicket(issued.ticket)
+              if (ac.signal.aborted) return false
+              return Boolean(redeemed?.authenticated)
+            } catch {
+              return false
+            }
+          })
+        }
+
         // ADR-011 + Fix 3: Establish real HttpOnly S01 business session via Launch Assertion Ticket
         // Always force-verify platform status AND verify exact user.id + user.login consistency
         // so fast user switching NEVER reuses the previous user's business cookie.
@@ -274,6 +291,7 @@ export function SystemSdkBridge() {
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
       ac.abort()
+      setEnterpriseUnauthorizedHandler(null)
       unsubRoute?.()
       unsubTheme?.()
       unsubLifecycle?.()

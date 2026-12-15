@@ -28,8 +28,30 @@ export {
 
 export {
   createReauthMiddleware,
+  createSingleFlightReauth,
   defaultShouldSkipReauth,
   type ReauthMiddlewareOptions,
 } from './reauth.js';
+
+export {
+  createRuoYiCondition,
+  createRuoYiPageQuery,
+  createRuoYiQuerySerializer,
+  isEnterpriseSessionLockedError,
+  isEnterpriseUnauthorizedError,
+  isEnterpriseUpstreamUnavailableError,
+  RUOYI_SUCCESS_CODE,
+  unwrapRuoYiData,
+  unwrapRuoYiEnvelope,
+  unwrapRuoYiPage,
+  type ExtractRuoYiData,
+  type ExtractRuoYiRow,
+  type RuoYiCondition,
+  type RuoYiEnvelope,
+  type RuoYiPageData,
+  type RuoYiPageEnvelope,
+  type RuoYiPageQueryBody,
+  type RuoYiPageQueryInput,
+} from './legacy/ruoyi.js';
 
 export type { Client, ClientOptions, Middleware } from 'openapi-fetch';

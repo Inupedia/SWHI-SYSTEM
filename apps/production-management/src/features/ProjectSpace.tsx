@@ -75,6 +75,9 @@ import {
   ENGINEERING_SUB_TYPES,
   ENGINEERING_TYPES,
 } from '@/types/dictionaries'
+import { EnterpriseAttachmentField } from '@/components/EnterpriseAttachmentField'
+import { ENTERPRISE_DICT_TYPES, parseOssIdList } from '@/services/enterprise-archiving'
+import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 
 type OverviewView = 'overview' | 'basics' | 'team' | 'nodes' | 'tasks'
 
@@ -120,6 +123,7 @@ export function ProjectOverview() {
   const renameProjectStage = useProduction((state) => state.renameProjectStage)
   const planning = usePlanning((state) => state.data)
   const progressData = useProgress((state) => state.data)
+  const enterpriseDicts = useEnterpriseArchiving((state) => state.dictionaries)
   const visit = useProduction((s) => s.visit)
   const navigate = useNavigate()
   const location = useLocation()
@@ -531,6 +535,12 @@ export function ProjectOverview() {
               </KeyValue>
             </dl>
 
+            {parseOssIdList(project.ossId).length > 0 && (
+              <div className="mt-4 border-t border-border pt-4">
+                <EnterpriseAttachmentField ossIds={parseOssIdList(project.ossId)} readOnly />
+              </div>
+            )}
+
             {editingBasics && (
               <form
                 className="mt-5 border-t border-border pt-5"
@@ -546,7 +556,11 @@ export function ProjectOverview() {
                       label="工程类型"
                       value={basicsForm.type}
                       onChange={(type) => setBasicsForm({ ...basicsForm, type, subTypes: type === '多类型组合' ? (basicsForm.subTypes ?? []) : [] })}
-                      options={ENGINEERING_TYPES.map((item) => ({ value: item.label, label: `${item.code} ${item.label}` }))}
+                      options={
+                        (enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringType]?.length ?? 0) > 0
+                          ? enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringType]!.map((item) => ({ value: item.value, label: item.label }))
+                          : ENGINEERING_TYPES.map((item) => ({ value: item.label, label: `${item.code} ${item.label}` }))
+                      }
                     />
                   </FormField>
                   <FormField label="工程等别">
@@ -554,7 +568,11 @@ export function ProjectOverview() {
                       label="工程等别"
                       value={basicsForm.engineeringGrade ?? '待确定'}
                       onChange={(engineeringGrade) => setBasicsForm({ ...basicsForm, engineeringGrade })}
-                      options={ENGINEERING_GRADES.map((value) => ({ value, label: value }))}
+                      options={
+                        (enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringGrade]?.length ?? 0) > 0
+                          ? enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringGrade]!.map((item) => ({ value: item.value, label: item.label }))
+                          : ENGINEERING_GRADES.map((value) => ({ value, label: value }))
+                      }
                     />
                   </FormField>
                   <FormField label="工程规模">
@@ -562,7 +580,11 @@ export function ProjectOverview() {
                       label="工程规模"
                       value={basicsForm.engineeringScale ?? '待确定'}
                       onChange={(engineeringScale) => setBasicsForm({ ...basicsForm, engineeringScale })}
-                      options={ENGINEERING_SCALES.map((value) => ({ value, label: value }))}
+                      options={
+                        (enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringScale]?.length ?? 0) > 0
+                          ? enterpriseDicts[ENTERPRISE_DICT_TYPES.engineeringScale]!.map((item) => ({ value: item.value, label: item.label }))
+                          : ENGINEERING_SCALES.map((value) => ({ value, label: value }))
+                      }
                     />
                   </FormField>
                   <FormField label="建设性质">
@@ -570,7 +592,11 @@ export function ProjectOverview() {
                       label="建设性质"
                       value={basicsForm.constructionNature ?? '新建'}
                       onChange={(constructionNature) => setBasicsForm({ ...basicsForm, constructionNature })}
-                      options={CONSTRUCTION_NATURES.map((value) => ({ value, label: value }))}
+                      options={
+                        (enterpriseDicts[ENTERPRISE_DICT_TYPES.constructionNature]?.length ?? 0) > 0
+                          ? enterpriseDicts[ENTERPRISE_DICT_TYPES.constructionNature]!.map((item) => ({ value: item.value, label: item.label }))
+                          : CONSTRUCTION_NATURES.map((value) => ({ value, label: value }))
+                      }
                     />
                   </FormField>
                   <FormField label="建设阶段（只读）">
