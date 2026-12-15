@@ -1,0 +1,1084 @@
+{
+  "components": {
+    "schemas": {
+      "ChunkFileVo": {
+        "description": "",
+        "properties": {
+          "set": {
+            "description": "已上传的分片索引",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "uploadId": {
+            "description": "当前分片上传任务id",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PageDataVoSysOssVo": {
+        "description": "表格分页数据对象",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "current": {
+            "description": "当前页",
+            "format": "int32",
+            "type": "integer"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          },
+          "rows": {
+            "description": "列表数据",
+            "items": {
+              "$ref": "#/components/schemas/SysOssVo"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "每页大小",
+            "format": "int32",
+            "type": "integer"
+          },
+          "total": {
+            "description": "总记录数",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PageQuery": {
+        "description": "分页查询实体类",
+        "properties": {
+          "isAsc": {
+            "description": "排序的方向desc或者asc",
+            "type": "string"
+          },
+          "orderByColumn": {
+            "description": "排序列",
+            "type": "string"
+          },
+          "pageNum": {
+            "description": "当前页数\n <p>如果pageSize和pageNum都不传，则返回前‌2147483647条记录（多数情况下等于全量查询）",
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "分页大小\n <p>如果pageSize和pageNum都不传，则返回前‌2147483647条记录（多数情况下等于全量查询）",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PartitioningFileBo": {
+        "description": "",
+        "properties": {
+          "chunkIndex": {
+            "description": "当前分片索引",
+            "format": "int32",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "description": "文件原始名称",
+            "type": "string"
+          },
+          "md5": {
+            "description": "文件md5",
+            "type": "string"
+          },
+          "totalChunks": {
+            "description": "分片总数",
+            "format": "int32",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "uploadId": {
+            "description": "当前分片上传任务id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunkIndex",
+          "fileName",
+          "md5",
+          "totalChunks",
+          "uploadId"
+        ],
+        "type": "object"
+      },
+      "PartitioningFileVo": {
+        "description": "",
+        "properties": {
+          "fileName": {
+            "description": "文件名称",
+            "type": "string"
+          },
+          "filePathName": {
+            "description": "文件上传minio后地址名",
+            "type": "string"
+          },
+          "map": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "所有分片预上传url",
+            "properties": {},
+            "type": "object"
+          },
+          "md5": {
+            "description": "文件md5",
+            "type": "string"
+          },
+          "totalChunks": {
+            "description": "分片总数",
+            "format": "int32",
+            "type": "integer"
+          },
+          "uploadId": {
+            "description": "当前分片上传任务id",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RChunkFileVo": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChunkFileVo"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListSysOssVo": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/SysOssVo"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPartitioningFileVo": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PartitioningFileVo"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RString": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "type": "string"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RSysOssUploadVo": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SysOssUploadVo"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RSysOssVo": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SysOssVo"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RVoid": {
+        "description": "响应信息主体",
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "properties": {},
+            "type": "object"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SysOssBo": {
+        "description": "OSS对象存储分页查询对象 sys_oss",
+        "properties": {
+          "createBy": {
+            "description": "创建者",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "createDept": {
+            "description": "创建部门",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "创建时间",
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileName": {
+            "description": "文件名",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "文件大小,单位字节",
+            "type": "string"
+          },
+          "fileSuffix": {
+            "description": "文件后缀名",
+            "type": "string"
+          },
+          "originalName": {
+            "description": "原名",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "ossId",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "object"
+            },
+            "description": "请求参数",
+            "properties": {},
+            "type": "object"
+          },
+          "service": {
+            "description": "服务商",
+            "type": "string"
+          },
+          "updateBy": {
+            "description": "更新者",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "updateTime": {
+            "description": "更新时间",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL地址",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SysOssUploadVo": {
+        "description": "上传对象信息",
+        "properties": {
+          "arrays": {
+            "type": "string"
+          },
+          "fileName": {
+            "description": "文件名",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "文件大小,单位字节",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "对象存储主键",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL地址",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SysOssVo": {
+        "description": "OSS对象存储视图对象 sys_oss",
+        "properties": {
+          "createBy": {
+            "description": "上传人",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "createByName": {
+            "description": "上传人名称",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "创建时间",
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileName": {
+            "description": "文件名",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "文件大小,单位字节",
+            "type": "string"
+          },
+          "fileSuffix": {
+            "description": "文件后缀名",
+            "type": "string"
+          },
+          "originalName": {
+            "description": "原名",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "对象存储主键",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "service": {
+            "description": "服务商",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL地址",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpFile": {
+        "description": "",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileByte": {
+            "description": "base64编码后的文件字节数组",
+            "type": "string"
+          },
+          "fileName": {
+            "description": "文件名 带后缀 abc.jpg",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileByte",
+          "fileName"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "apiKey3": {
+        "in": "header",
+        "name": "${sa-token.token-name}",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "contact": {
+      "email": "",
+      "name": "scxhgs-cloud",
+      "url": ""
+    },
+    "description": "资源服务",
+    "title": "资源服务",
+    "version": "1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/ext/resource/oss/download/{ossId}": {
+      "get": {
+        "deprecated": false,
+        "description": "下载OSS对象存储",
+        "operationId": "download",
+        "parameters": [
+          {
+            "description": "OSS对象ID",
+            "example": "",
+            "in": "path",
+            "name": "ossId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-swhi-original-format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "下载OSS对象存储",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/download/{ossId}"
+      },
+      "x-swhi-upstream-path": "/resource/oss/download/{ossId}"
+    },
+    "/api/v1/ext/resource/oss/getOssByurl": {
+      "get": {
+        "deprecated": false,
+        "description": "通过url地址 获取字节数组",
+        "operationId": "getOssByurl",
+        "parameters": [
+          {
+            "description": "",
+            "example": "",
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RString"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "通过url地址 获取字节数组",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/getOssByurl"
+      },
+      "x-swhi-upstream-path": "/resource/oss/getOssByurl"
+    },
+    "/api/v1/ext/resource/oss/list": {
+      "get": {
+        "deprecated": false,
+        "description": "查询OSS对象存储列表",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "description": "",
+            "example": {
+              "createBy": "<integer>",
+              "createDept": "<string>",
+              "createTime": "<string>",
+              "fileName": "<string>",
+              "fileSize": "<string>",
+              "fileSuffix": "<string>",
+              "originalName": "<string>",
+              "ossId": "<integer>",
+              "params": {},
+              "service": "<string>",
+              "updateBy": "<integer>",
+              "updateTime": "<string>",
+              "url": "<string>"
+            },
+            "in": "query",
+            "name": "bo",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysOssBo"
+            }
+          },
+          {
+            "description": "",
+            "example": {
+              "isAsc": "<string>",
+              "orderByColumn": "<string>",
+              "pageNum": "<integer>",
+              "pageSize": "<integer>"
+            },
+            "in": "query",
+            "name": "pageQuery",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PageQuery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoSysOssVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "查询OSS对象存储列表",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/list"
+      },
+      "x-swhi-upstream-path": "/resource/oss/list"
+    },
+    "/api/v1/ext/resource/oss/listByIds/{ossIds}": {
+      "get": {
+        "deprecated": false,
+        "description": "查询OSS对象基于id串",
+        "operationId": "listByIds",
+        "parameters": [
+          {
+            "description": "OSS对象ID串",
+            "example": "",
+            "in": "path",
+            "name": "ossIds",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListSysOssVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "查询OSS对象基于id串",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/listByIds/{ossIds}"
+      },
+      "x-swhi-upstream-path": "/resource/oss/listByIds/{ossIds}"
+    },
+    "/api/v1/ext/resource/oss/partitioningFile/checkRepeat": {
+      "get": {
+        "deprecated": false,
+        "description": "分片上传 - 检查分片文件是否重复上传",
+        "operationId": "checkRepeat",
+        "parameters": [
+          {
+            "description": "文件分片hash值",
+            "example": "",
+            "in": "query",
+            "name": "md5",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "example": "",
+            "in": "query",
+            "name": "uploadId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RChunkFileVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "分片上传 - 检查分片文件是否重复上传",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/partitioningFile/checkRepeat"
+      },
+      "x-swhi-upstream-path": "/resource/oss/partitioningFile/checkRepeat"
+    },
+    "/api/v1/ext/resource/oss/partitioningFile/merge": {
+      "get": {
+        "deprecated": false,
+        "description": "分片上传 - 合并分片",
+        "operationId": "merge",
+        "parameters": [
+          {
+            "description": "文件分片hash值",
+            "example": "",
+            "in": "query",
+            "name": "md5",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "当前分片上传任务id",
+            "example": "",
+            "in": "query",
+            "name": "uploadId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "业务页面标识",
+            "example": "",
+            "in": "query",
+            "name": "pageCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RSysOssVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "分片上传 - 合并分片",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/partitioningFile/merge"
+      },
+      "x-swhi-upstream-path": "/resource/oss/partitioningFile/merge"
+    },
+    "/api/v1/ext/resource/oss/partitioningFile/uploadFile": {
+      "post": {
+        "deprecated": false,
+        "description": "分片上传 - 文件上传",
+        "operationId": "uploadFile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartitioningFileBo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPartitioningFileVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "分片上传 - 文件上传",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/partitioningFile/uploadFile"
+      },
+      "x-swhi-upstream-path": "/resource/oss/partitioningFile/uploadFile"
+    },
+    "/api/v1/ext/resource/oss/queryListByIds": {
+      "get": {
+        "deprecated": false,
+        "description": "查询OSS对象基于id串",
+        "operationId": "queryListByIds",
+        "parameters": [
+          {
+            "description": "OSS对象ID串",
+            "example": "",
+            "in": "query",
+            "name": "ossIds",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string",
+                "x-swhi-original-format": "int64"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListSysOssVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "查询OSS对象基于id串",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/queryListByIds"
+      },
+      "x-swhi-upstream-path": "/resource/oss/queryListByIds"
+    },
+    "/api/v1/ext/resource/oss/upload": {
+      "post": {
+        "deprecated": false,
+        "description": "上传OSS对象存储",
+        "operationId": "upload",
+        "parameters": [
+          {
+            "description": "",
+            "example": "",
+            "in": "query",
+            "name": "originalFilename",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "example": {
+                "file": ""
+              },
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "文件",
+                    "example": "",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RSysOssUploadVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "上传OSS对象存储",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/upload"
+      },
+      "x-swhi-upstream-path": "/resource/oss/upload"
+    },
+    "/api/v1/ext/resource/oss/uploadByByte": {
+      "post": {
+        "deprecated": false,
+        "description": "文件上传 byte",
+        "operationId": "upload_1",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RSysOssUploadVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "文件上传 byte",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/uploadByByte"
+      },
+      "x-swhi-upstream-path": "/resource/oss/uploadByByte"
+    },
+    "/api/v1/ext/resource/oss/uploadByPath": {
+      "post": {
+        "deprecated": false,
+        "description": "上传OSS对象存储(自定义路径)",
+        "operationId": "uploadByPath",
+        "parameters": [
+          {
+            "description": "存储路径",
+            "example": "",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "example": {
+                "file": ""
+              },
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "文件",
+                    "example": "",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RSysOssUploadVo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "上传OSS对象存储(自定义路径)",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/uploadByPath"
+      },
+      "x-swhi-upstream-path": "/resource/oss/uploadByPath"
+    },
+    "/api/v1/ext/resource/oss/{ossIds}": {
+      "delete": {
+        "deprecated": false,
+        "description": "删除OSS对象存储",
+        "operationId": "remove",
+        "parameters": [
+          {
+            "description": "OSS对象ID串",
+            "example": "",
+            "in": "path",
+            "name": "ossIds",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string",
+                "x-swhi-original-format": "int64"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RVoid"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {}
+          }
+        },
+        "security": [],
+        "summary": "删除OSS对象存储",
+        "tags": [
+          "文件上传 控制层"
+        ],
+        "x-swhi-upstream-path": "/resource/oss/{ossIds}"
+      },
+      "x-swhi-upstream-path": "/resource/oss/{ossIds}"
+    }
+  },
+  "security": [],
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "手机短信-email 发送黑名单表控制层"
+    },
+    {
+      "name": "对象存储配置Controller"
+    },
+    {
+      "name": "工作台-中转站"
+    },
+    {
+      "name": "短信-email  发送"
+    },
+    {
+      "name": "文件上传 控制层"
+    },
+    {
+      "name": "微信服务号模板消息发送(主要用于测试时使用)"
+    },
+    {
+      "name": "短信-邮箱发送记录表(SmsLog)表控制层"
+    }
+  ]
+}

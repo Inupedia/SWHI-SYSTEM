@@ -34,6 +34,9 @@ const CRUD_METHODS = new Set(['get', 'post', 'put', 'delete']);
 const SYSTEM_READONLY_PREFIXES = ['/system/dict/', '/system/user/', '/system/dept/'];
 const SYSTEM_FORBIDDEN_PREFIXES = ['/auth/', '/system/role/', '/system/menu/'];
 const RESOURCE_OSS_PREFIX = '/resource/oss/';
+// Real Apifox 9116383 keeps the "2. 工程与项目建档" folder endpoints as
+// service-relative paths without the /sw-pm gateway context prefix.
+const PM_PROJECT_ARCHIVE_PREFIXES = ['/project/v1/', '/engineering/v1/'];
 const OSS_FORBIDDEN_SEGMENT =
   /(?:config|setting|settings|properties|property|admin|sms|mail|email|wechat|weixin|push|notify|notification)/i;
 const JAVA_DIRTY_DEFAULT_RE =
@@ -76,12 +79,22 @@ export const SPLIT_CONFIGS = [
   {
     name: 'enterprise-pm',
     fileName: 'enterprise-pm.json',
-    label: '/sw-pm/** (GET/POST/PUT/DELETE) -> /api/v1/ext/pm/*',
+    label:
+      '/sw-pm/** + /project/v1/**, /engineering/v1/** (GET/POST/PUT/DELETE) -> /api/v1/ext/pm/*',
     allowedMethods: CRUD_METHODS,
     matchesPath: (pathKey) =>
-      pathKey.startsWith('/sw-pm/') && pathKey.length > '/sw-pm/'.length,
+      (pathKey.startsWith('/sw-pm/') && pathKey.length > '/sw-pm/'.length) ||
+      PM_PROJECT_ARCHIVE_PREFIXES.some(
+        (prefix) => pathKey.startsWith(prefix) && pathKey.length > prefix.length
+      ),
     isForbiddenPath: () => false,
-    rewritePath: (pathKey) => `/api/v1/ext/pm/${pathKey.slice('/sw-pm/'.length)}`,
+    rewritePath: (pathKey) =>
+      pathKey.startsWith('/sw-pm/')
+        ? `/api/v1/ext/pm/${pathKey.slice('/sw-pm/'.length)}`
+        : `/api/v1/ext/pm/${pathKey.slice(1)}`,
+    canonicalUpstreamPath: (pathKey) =>
+      pathKey.startsWith('/sw-pm/') ? pathKey : `/sw-pm/${pathKey.slice(1)}`,
+    pathPriority: (pathKey) => (pathKey.startsWith('/sw-pm/') ? 0 : 1),
     validateRewrittenPath: (pathKey) => /^\/api\/v1\/ext\/pm\/.+/.test(pathKey),
   },
   {
@@ -196,6 +209,20 @@ function incrementCount(counter, key) {
   counter[key] = (counter[key] ?? 0) + 1;
 }
 
+function summarizeOperations(paths) {
+  const methodCounts = {};
+  let includedOperations = 0;
+  for (const pathItem of Object.values(paths)) {
+    if (!isPlainObject(pathItem)) continue;
+    for (const method of HTTP_METHODS) {
+      if (!isPlainObject(pathItem[method])) continue;
+      includedOperations += 1;
+      incrementCount(methodCounts, method);
+    }
+  }
+  return { includedOperations, methodCounts };
+}
+
 function validateSourceDocument(doc) {
   if (!isPlainObject(doc)) {
     throw new Error('❌ OpenAPI 文档不是 JSON 对象');
@@ -261,6 +288,8 @@ export function extractOpenApiDocument(payload) {
  */
 function filterAndRewritePaths(sourcePaths, config) {
   const nextPaths = {};
+  const pathOrigins = new Map();
+  const methodOrigins = new Map();
   const stats = {
     includedOperations: 0,
     skippedOperations: 0,
@@ -287,6 +316,12 @@ function filterAndRewritePaths(sourcePaths, config) {
     }
 
     const rewrittenPath = config.rewritePath(originalPath);
+    const upstreamPath =
+      typeof config.canonicalUpstreamPath === 'function'
+        ? config.canonicalUpstreamPath(originalPath)
+        : originalPath;
+    const priority =
+      typeof config.pathPriority === 'function' ? config.pathPriority(originalPath) : 0;
     const keptItem = {};
     if (pathItem.$ref !== undefined) keptItem.$ref = pathItem.$ref;
     if (pathItem.summary !== undefined) keptItem.summary = pathItem.summary;
@@ -309,35 +344,68 @@ function filterAndRewritePaths(sourcePaths, config) {
       }
       const clonedOperation = cloneJson(operation);
       delete clonedOperation.servers;
-      clonedOperation['x-swhi-upstream-path'] = originalPath;
+      clonedOperation['x-swhi-upstream-path'] = upstreamPath;
       keptItem[method] = clonedOperation;
       includedInPath = true;
-      stats.includedOperations += 1;
-      incrementCount(stats.methodCounts, method);
     }
 
     if (!includedInPath) continue;
     delete keptItem.servers;
-    keptItem['x-swhi-upstream-path'] = originalPath;
+    keptItem['x-swhi-upstream-path'] = upstreamPath;
 
     const existing = nextPaths[rewrittenPath];
     if (existing) {
+      if (existing['x-swhi-upstream-path'] !== upstreamPath) {
+        throw new Error(
+          `❌ 路径重写冲突: "${originalPath}" 与 "${pathOrigins.get(rewrittenPath)?.originalPath ?? 'unknown'}" 同时映射到 "${rewrittenPath}" 且上游路径不同`
+        );
+      }
+      const existingPathPriority = pathOrigins.get(rewrittenPath)?.priority ?? 0;
       for (const method of HTTP_METHODS) {
-        if (keptItem[method] && existing[method]) {
+        if (!keptItem[method]) continue;
+        const originKey = `${rewrittenPath}\u0000${method}`;
+        if (!existing[method]) {
+          existing[method] = keptItem[method];
+          methodOrigins.set(originKey, { originalPath, priority });
+          continue;
+        }
+        const existingPriority = methodOrigins.get(originKey)?.priority ?? 0;
+        if (priority > existingPriority) {
+          existing[method] = keptItem[method];
+          methodOrigins.set(originKey, { originalPath, priority });
+        } else if (priority < existingPriority) {
+          // Keep the higher-priority operation.
+        } else {
           throw new Error(
             `❌ 路径重写冲突: "${originalPath}" 与其他上游路径同时映射到 "${rewrittenPath}" (${method.toUpperCase()})`
           );
         }
+        stats.skippedOperations += 1;
+        incrementCount(stats.skippedReasons, 'rewritten-path-collision');
       }
-      for (const method of HTTP_METHODS) {
-        if (keptItem[method]) existing[method] = keptItem[method];
+      if (priority > existingPathPriority) {
+        if (keptItem.$ref !== undefined) existing.$ref = keptItem.$ref;
+        if (keptItem.summary !== undefined) existing.summary = keptItem.summary;
+        if (keptItem.description !== undefined) existing.description = keptItem.description;
+        if (keptItem.parameters !== undefined) existing.parameters = keptItem.parameters;
+        pathOrigins.set(rewrittenPath, { originalPath, priority });
       }
     } else {
       nextPaths[rewrittenPath] = keptItem;
+      pathOrigins.set(rewrittenPath, { originalPath, priority });
+      for (const method of HTTP_METHODS) {
+        if (keptItem[method]) {
+          methodOrigins.set(`${rewrittenPath}\u0000${method}`, { originalPath, priority });
+        }
+      }
     }
   }
 
-  return { paths: nextPaths, stats };
+  const { includedOperations, methodCounts } = summarizeOperations(nextPaths);
+  stats.includedOperations = includedOperations;
+  stats.methodCounts = methodCounts;
+
+  return { paths: nextPaths, stats, pathOrigins, methodOrigins };
 }
 
 function matchesJsonSchemaType(value, type) {
@@ -878,6 +946,254 @@ export function buildSplitSpecs(doc) {
   return SPLIT_CONFIGS.map((config) => buildSplitSpec(sourceDoc, config));
 }
 
+function deepEqualJson(a, b) {
+  return JSON.stringify(sortDeep(a)) === JSON.stringify(sortDeep(b));
+}
+
+function mergeComponentsInto(target, incoming, sourceLabel) {
+  for (const [section, sectionMap] of Object.entries(incoming)) {
+    if (!isPlainObject(sectionMap)) {
+      if (!(section in target)) target[section] = cloneJson(sectionMap);
+      continue;
+    }
+    if (!isPlainObject(target[section])) target[section] = {};
+    for (const [name, entry] of Object.entries(sectionMap)) {
+      if (!(name in target[section])) {
+        target[section][name] = entry;
+        continue;
+      }
+      if (!deepEqualJson(target[section][name], entry)) {
+        throw new Error(
+          `❌ 组件冲突: components.${section}.${name} 在模块「${sourceLabel}」与其他已合并模块定义不一致`
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Apifox projects may split endpoints across multiple modules (moduleId). This
+ * merges per-module filtered paths/components deterministically into the same
+ * three legacy contract files.
+ */
+function buildSplitSpecFromModuleDocs(moduleDocs, config) {
+  const filteredModules = moduleDocs.map((entry) => {
+    const result = filterAndRewritePaths(entry.doc.paths, config);
+    return {
+      ...entry,
+      paths: result.paths,
+      stats: result.stats,
+      pathOrigins: result.pathOrigins,
+      methodOrigins: result.methodOrigins,
+    };
+  });
+
+  const paths = {};
+  const pathMeta = new Map();
+  const mergedMethodOrigins = new Map();
+  const skippedReasons = {};
+  let skippedOperations = 0;
+
+  for (const [moduleIndex, mod] of filteredModules.entries()) {
+    const moduleLabel = mod.name || String(mod.id ?? moduleIndex);
+    skippedOperations += mod.stats.skippedOperations;
+    for (const [reason, count] of Object.entries(mod.stats.skippedReasons)) {
+      skippedReasons[reason] = (skippedReasons[reason] ?? 0) + count;
+    }
+
+    for (const pathKey of Object.keys(mod.paths)) {
+      const incoming = mod.paths[pathKey];
+      const incomingPathOrigin = mod.pathOrigins.get(pathKey) ?? {
+        originalPath: pathKey,
+        priority: 0,
+      };
+      const existing = paths[pathKey];
+
+      if (!existing) {
+        paths[pathKey] = cloneJson(incoming);
+        pathMeta.set(pathKey, {
+          originalPath: incomingPathOrigin.originalPath,
+          priority: incomingPathOrigin.priority,
+          upstreamPath: incoming['x-swhi-upstream-path'],
+        });
+        for (const method of HTTP_METHODS) {
+          if (!incoming[method]) continue;
+          const methodOrigin = mod.methodOrigins.get(`${pathKey}\u0000${method}`);
+          mergedMethodOrigins.set(`${pathKey}\u0000${method}`, {
+            moduleIndex,
+            originalPath: methodOrigin?.originalPath ?? incomingPathOrigin.originalPath,
+            priority: methodOrigin?.priority ?? incomingPathOrigin.priority,
+          });
+        }
+        continue;
+      }
+
+      if (existing['x-swhi-upstream-path'] !== incoming['x-swhi-upstream-path']) {
+        throw new Error(
+          `❌ 路径重写冲突: 模块「${moduleLabel}」的 "${incomingPathOrigin.originalPath}" 与已有上游路径 "${existing['x-swhi-upstream-path']}" 同时映射到 "${pathKey}"`
+        );
+      }
+
+      const existingPathMeta = pathMeta.get(pathKey);
+      if (incomingPathOrigin.priority > (existingPathMeta?.priority ?? 0)) {
+        if (incoming.$ref !== undefined) existing.$ref = cloneJson(incoming.$ref);
+        if (incoming.summary !== undefined) existing.summary = cloneJson(incoming.summary);
+        if (incoming.description !== undefined) {
+          existing.description = cloneJson(incoming.description);
+        }
+        if (incoming.parameters !== undefined) {
+          existing.parameters = cloneJson(incoming.parameters);
+        }
+        pathMeta.set(pathKey, {
+          originalPath: incomingPathOrigin.originalPath,
+          priority: incomingPathOrigin.priority,
+          upstreamPath: incoming['x-swhi-upstream-path'],
+        });
+      }
+
+      for (const method of HTTP_METHODS) {
+        if (!incoming[method]) continue;
+        const originKey = `${pathKey}\u0000${method}`;
+        const methodOrigin = mod.methodOrigins.get(originKey);
+        const incomingPriority =
+          methodOrigin?.priority ?? incomingPathOrigin.priority ?? 0;
+        const incomingOriginalPath =
+          methodOrigin?.originalPath ?? incomingPathOrigin.originalPath;
+        if (!existing[method]) {
+          existing[method] = cloneJson(incoming[method]);
+          mergedMethodOrigins.set(originKey, {
+            moduleIndex,
+            originalPath: incomingOriginalPath,
+            priority: incomingPriority,
+          });
+          continue;
+        }
+
+        const existingOrigin = mergedMethodOrigins.get(originKey);
+        const existingPriority = existingOrigin?.priority ?? 0;
+        if (incomingPriority > existingPriority) {
+          existing[method] = cloneJson(incoming[method]);
+          mergedMethodOrigins.set(originKey, {
+            moduleIndex,
+            originalPath: incomingOriginalPath,
+            priority: incomingPriority,
+          });
+        } else if (incomingPriority < existingPriority) {
+          // Keep the higher-priority operation.
+        } else {
+          throw new Error(
+            `❌ 路径重写冲突: 模块「${moduleLabel}」的 "${incomingOriginalPath}" 与其他上游路径同时映射到 "${pathKey}" (${method.toUpperCase()})`
+          );
+        }
+        skippedOperations += 1;
+        incrementCount(skippedReasons, 'module-path-collision');
+      }
+    }
+  }
+
+  const contributingIndexes = new Set();
+  for (const origin of mergedMethodOrigins.values()) {
+    contributingIndexes.add(origin.moduleIndex);
+  }
+  let componentModuleIndexes = [...contributingIndexes].sort((a, b) => a - b);
+  if (componentModuleIndexes.length === 0 && filteredModules.length > 0) {
+    componentModuleIndexes = [0];
+  }
+
+  const mergedComponents = {};
+  let prunedSchemas = 0;
+  for (const moduleIndex of componentModuleIndexes) {
+    const mod = filteredModules[moduleIndex];
+    const modulePathsView = {};
+    for (const [pathKey, pathItem] of Object.entries(paths)) {
+      const methods = HTTP_METHODS.filter(
+        (method) =>
+          mergedMethodOrigins.get(`${pathKey}\u0000${method}`)?.moduleIndex === moduleIndex
+      );
+      if (methods.length === 0) continue;
+      const viewItem = {};
+      if (pathItem.$ref !== undefined) viewItem.$ref = pathItem.$ref;
+      if (pathItem.parameters !== undefined) {
+        viewItem.parameters = cloneJson(pathItem.parameters);
+      }
+      for (const method of methods) viewItem[method] = pathItem[method];
+      modulePathsView[pathKey] = viewItem;
+    }
+    const pruned = pruneComponents(mod.doc.components, modulePathsView);
+    prunedSchemas += pruned.prunedSchemas;
+    if (pruned.components) {
+      mergeComponentsInto(
+        mergedComponents,
+        pruned.components,
+        mod.name || String(mod.id ?? moduleIndex)
+      );
+    }
+  }
+  const finalComponents =
+    Object.keys(mergedComponents).length > 0 ? mergedComponents : undefined;
+
+  const cleanStats = { cleanedDefaults: 0, int64Converted: 0 };
+  cleanRetainedSchemas(paths, finalComponents, cleanStats);
+  const dedupeStats = dedupeOperationIds(paths);
+  const { includedOperations, methodCounts } = summarizeOperations(paths);
+
+  const metadataModule = filteredModules[componentModuleIndexes[0] ?? 0];
+  const metadataDoc = metadataModule?.doc ?? {};
+  const spec = {};
+  for (const [key, value] of Object.entries(metadataDoc)) {
+    if (
+      key === 'paths' ||
+      key === 'components' ||
+      key === 'servers' ||
+      key === 'webhooks'
+    ) {
+      continue;
+    }
+    spec[key] = cloneJson(value);
+  }
+  spec.paths = paths;
+  if (finalComponents) spec.components = finalComponents;
+  spec.servers = [{ url: '/' }];
+
+  const canonicalSpec = sortDeep(spec);
+  const stats = {
+    includedPaths: Object.keys(paths).length,
+    includedOperations,
+    skippedOperations,
+    methodCounts: sortDeep(methodCounts),
+    skippedReasons: sortDeep(skippedReasons),
+    cleanedDefaults: cleanStats.cleanedDefaults,
+    int64Converted: cleanStats.int64Converted,
+    prunedSchemas,
+    keptSchemas: Object.keys(finalComponents?.schemas ?? {}).length,
+    dedupedOperationIds: dedupeStats.renamed,
+  };
+
+  return {
+    name: config.name,
+    fileName: config.fileName,
+    spec: canonicalSpec,
+    serialized: `${JSON.stringify(canonicalSpec, null, 2)}\n`,
+    stats,
+  };
+}
+
+export function buildSplitSpecsFromModules(moduleDocs) {
+  const validated = moduleDocs.map((entry) => {
+    if (!isPlainObject(entry) || !isPlainObject(entry.doc)) {
+      throw new Error('❌ 模块导出列表项必须包含 doc 对象');
+    }
+    return {
+      id: entry.id ?? null,
+      name: entry.name ?? null,
+      doc: validateSourceDocument(entry.doc),
+    };
+  });
+  return SPLIT_CONFIGS.map((config) =>
+    buildSplitSpecFromModuleDocs(validated, config)
+  );
+}
+
 function validateSplitInvariants(split, config) {
   const { spec } = split;
   if (!Array.isArray(spec.servers) || spec.servers.length !== 1 || spec.servers[0]?.url !== '/') {
@@ -940,6 +1256,7 @@ export async function exportOpenApiFromApifox({
   projectId = DEFAULT_PROJECT_ID,
   apiBase = DEFAULT_API_BASE,
   fetchImpl = globalThis.fetch,
+  moduleId,
 }) {
   if (typeof token !== 'string' || token.trim().length === 0) {
     throw new Error(missingTokenMessage());
@@ -957,6 +1274,7 @@ export async function exportOpenApiFromApifox({
     Accept: 'application/json',
   };
   const requestBody = {
+    ...(moduleId === undefined ? {} : { moduleId }),
     scope: { type: 'ALL' },
     options: {
       includeApifoxExtensionProperties: false,
@@ -1001,6 +1319,120 @@ export async function exportOpenApiFromApifox({
     throw new Error('❌ Apifox Open API 返回的内容不是有效 JSON');
   }
   return extractOpenApiDocument(payload);
+}
+
+async function listApifoxModules({
+  token,
+  projectId = DEFAULT_PROJECT_ID,
+  apiBase = DEFAULT_API_BASE,
+  fetchImpl = globalThis.fetch,
+}) {
+  const base = apiBase.replace(/\/+$/, '');
+  const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/modules`;
+  const requestHeaders = {
+    Authorization: `Bearer ${token.trim()}`,
+    'X-Apifox-Api-Version': APIFOX_API_VERSION,
+    Accept: 'application/json',
+  };
+  try {
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: requestHeaders,
+    });
+    const ok =
+      typeof response.ok === 'boolean'
+        ? response.ok
+        : response.status >= 200 && response.status < 300;
+    if (!ok) return null;
+    const payload = JSON.parse(await response.text());
+    if (!isPlainObject(payload) || payload.success !== true || !Array.isArray(payload.data)) {
+      return null;
+    }
+    const modules = [];
+    for (const item of payload.data) {
+      if (!isPlainObject(item)) continue;
+      if (typeof item.id !== 'number' && typeof item.id !== 'string') continue;
+      if (String(item.id).length === 0) continue;
+      modules.push({
+        id: item.id,
+        name: typeof item.name === 'string' ? item.name : '',
+        type: typeof item.type === 'string' ? item.type : '',
+      });
+    }
+    return modules.length > 0 ? modules : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Export every module of a multi-module Apifox project. Falls back to the
+ * single default-module export when the modules listing endpoint is
+ * unavailable (e.g. single-module projects or restricted tokens).
+ */
+export async function exportOpenApiModulesFromApifox({
+  token,
+  projectId = DEFAULT_PROJECT_ID,
+  apiBase = DEFAULT_API_BASE,
+  fetchImpl = globalThis.fetch,
+}) {
+  if (typeof token !== 'string' || token.trim().length === 0) {
+    throw new Error(missingTokenMessage());
+  }
+  if (typeof fetchImpl !== 'function') {
+    throw new Error('❌ 当前 Node 运行时不支持 fetch，请使用 Node 22 或更高版本');
+  }
+
+  const modules = await listApifoxModules({
+    token,
+    projectId,
+    apiBase,
+    fetchImpl,
+  });
+  if (!modules) {
+    const doc = await exportOpenApiFromApifox({
+      token,
+      projectId,
+      apiBase,
+      fetchImpl,
+    });
+    return [{ id: null, name: null, type: null, doc }];
+  }
+
+  const sortedModules = [...modules].sort((a, b) => {
+    const aNumber = Number(a.id);
+    const bNumber = Number(b.id);
+    if (Number.isFinite(aNumber) && Number.isFinite(bNumber) && aNumber !== bNumber) {
+      return aNumber - bNumber;
+    }
+    return compareCodeUnit(String(a.id), String(b.id));
+  });
+
+  const documents = [];
+  for (const mod of sortedModules) {
+    let doc;
+    try {
+      doc = await exportOpenApiFromApifox({
+        token,
+        projectId,
+        apiBase,
+        fetchImpl,
+        moduleId: mod.id,
+      });
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `❌ Apifox 模块「${mod.name || String(mod.id)}」导出失败: ${redactSecrets(rawMessage, token)}`
+      );
+    }
+    documents.push({
+      id: mod.id,
+      name: mod.name,
+      type: mod.type,
+      doc: validateSourceDocument(doc),
+    });
+  }
+  return documents;
 }
 
 function runPnpmGenerateTypes() {
@@ -1052,6 +1484,7 @@ export async function runSync(options = {}) {
   } = options;
 
   let sourceDoc;
+  let sourceDocs = null;
   if (inputFile) {
     const absoluteInput = path.resolve(process.cwd(), inputFile);
     if (!fs.existsSync(absoluteInput)) {
@@ -1073,24 +1506,44 @@ export async function runSync(options = {}) {
     if (typeof token !== 'string' || token.trim().length === 0) {
       throw new Error(missingTokenMessage());
     }
-    const exported = await exportOpenApiFromApifox({
+    const exportedModules = await exportOpenApiModulesFromApifox({
       token: token.trim(),
       projectId: projectId || DEFAULT_PROJECT_ID,
       apiBase: apiBase || DEFAULT_API_BASE,
       fetchImpl,
     });
-    sourceDoc = validateSourceDocument(exported);
+    if (exportedModules.length === 1) {
+      sourceDoc = validateSourceDocument(exportedModules[0].doc);
+    } else {
+      sourceDocs = exportedModules.map((entry) => ({
+        ...entry,
+        doc: validateSourceDocument(entry.doc),
+      }));
+    }
   }
 
-  const splits = SPLIT_CONFIGS.map((config) => buildSplitSpec(sourceDoc, config));
+  const splits = sourceDoc
+    ? SPLIT_CONFIGS.map((config) => buildSplitSpec(sourceDoc, config))
+    : buildSplitSpecsFromModules(sourceDocs);
   for (const [index, split] of splits.entries()) {
     validateSplitInvariants(split, SPLIT_CONFIGS[index]);
   }
 
-  const sourceLabel = inputFile ? `offline:${inputFile}` : 'apifox-online';
+  const sourceLabel = inputFile
+    ? `offline:${inputFile}`
+    : sourceDocs
+      ? `apifox-online:${sourceDocs.length} modules`
+      : 'apifox-online';
   log(
     `${dryRun ? '[dry-run]' : 'ℹ️'} Apifox 9116383 legacy OpenAPI sync (${sourceLabel}):`
   );
+  if (sourceDocs) {
+    log(
+      `${dryRun ? '[dry-run] ' : ''}modules: ${sourceDocs
+        .map((entry) => entry.name || String(entry.id))
+        .join(', ')}`
+    );
+  }
   for (const split of splits) {
     log(`${dryRun ? '[dry-run] ' : ''}- ${formatSplitStats(split)}`);
   }

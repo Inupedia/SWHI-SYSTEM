@@ -8,7 +8,9 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   buildSplitSpecs,
+  buildSplitSpecsFromModules,
   exportOpenApiFromApifox,
+  exportOpenApiModulesFromApifox,
   parseArgs,
   runSync,
 } from './sync-apifox-openapi.mjs';
@@ -1166,5 +1168,350 @@ describe('sync-apifox-openapi CLI, online export contract and runners', () => {
       help: false,
     });
     expect(() => parseArgs(['--token', 'secret'])).toThrow(/未知参数/);
+  });
+});
+
+describe('Apifox real project multi-module and 工程与项目建档 compatibility', () => {
+  it('prefers curated 2. 工程与项目建档 metadata onto canonical /sw-pm upstream paths', async () => {
+    const fixture = {
+      openapi: '3.1.0',
+      info: { title: '项目管理', version: '1.0.0' },
+      paths: {
+        '/sw-pm/project/v1/page': {
+          post: {
+            operationId: 'legacyPage',
+            tags: ['项目。建立、修改、分页、详情、删除走父类地址。'],
+            summary: '通用分页查询接口',
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PageQueryBo' },
+                },
+              },
+            },
+            responses: {
+              200: {
+                description: 'OK',
+                content: {
+                  '*/*': {
+                    schema: { $ref: '#/components/schemas/RPmProject' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        '/project/v1/page': {
+          post: {
+            tags: ['2. 工程与项目建档'],
+            summary: '分页查询某工程下的项目列表',
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PageQueryBo' },
+                },
+              },
+            },
+            responses: {
+              200: {
+                description: '',
+                content: {
+                  'application/json': {
+                    schema: { $ref: '#/components/schemas/RPmProjectVo' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        '/engineering/v1/add': {
+          post: {
+            tags: ['2. 工程与项目建档'],
+            summary: '建立工程',
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PmEngineeringBo' },
+                },
+              },
+            },
+            responses: {
+              200: {
+                description: '',
+                content: {
+                  'application/json': {
+                    schema: { $ref: '#/components/schemas/RPmEngineeringVo' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          PageQueryBo: {
+            type: 'object',
+            properties: { pageNum: { type: 'integer' } },
+          },
+          RPmProject: {
+            type: 'object',
+            properties: { legacy: { type: 'string' } },
+          },
+          RPmProjectVo: {
+            type: 'object',
+            properties: { data: { type: 'string' } },
+          },
+          PmEngineeringBo: { type: 'object' },
+          RPmEngineeringVo: { type: 'object' },
+        },
+      },
+    };
+
+    const { pm } = splitMap(fixture);
+    expect(Object.keys(pm.spec.paths)).toEqual([
+      '/api/v1/ext/pm/engineering/v1/add',
+      '/api/v1/ext/pm/project/v1/page',
+    ]);
+    const pagePath = pm.spec.paths['/api/v1/ext/pm/project/v1/page'];
+    expect(pagePath['x-swhi-upstream-path']).toBe('/sw-pm/project/v1/page');
+    expect(pagePath.post['x-swhi-upstream-path']).toBe('/sw-pm/project/v1/page');
+    expect(pagePath.post.summary).toBe('分页查询某工程下的项目列表');
+    expect(pagePath.post.tags).toEqual(['2. 工程与项目建档']);
+    expect(Object.keys(pm.spec.components.schemas).sort()).toEqual([
+      'PageQueryBo',
+      'PmEngineeringBo',
+      'RPmEngineeringVo',
+      'RPmProjectVo',
+    ]);
+    expect(pm.spec.components.schemas.RPmProject).toBeUndefined();
+    expect(pm.stats.includedOperations).toBe(2);
+    expect(pm.stats.skippedReasons['rewritten-path-collision']).toBe(1);
+
+    const { dts, parseDiagnostics } = await compileSpecToDts(pm.spec);
+    expect(parseDiagnostics).toHaveLength(0);
+    expect(dts).toContain('"/api/v1/ext/pm/project/v1/page"');
+    expect(dts).toContain('"/api/v1/ext/pm/engineering/v1/add"');
+  });
+
+  it('discovers multi-module Apifox exports and merges each module into its split', async () => {
+    const token = 'fixture-only-module-token';
+    const emptyDoc = {
+      openapi: '3.1.0',
+      info: { title: '默认模块', version: '1.0.0' },
+      paths: {},
+      components: { schemas: {} },
+    };
+    const pmDoc = {
+      openapi: '3.1.0',
+      info: { title: '项目管理', version: '1.0.0' },
+      paths: {
+        '/project/v1/page': {
+          post: {
+            tags: ['2. 工程与项目建档'],
+            summary: '分页查询某工程下的项目列表',
+            responses: {
+              200: {
+                description: '',
+                content: {
+                  'application/json': {
+                    schema: { $ref: '#/components/schemas/PmProjectVo' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          PmProjectVo: {
+            type: 'object',
+            properties: { id: { type: 'integer', format: 'int64' } },
+          },
+        },
+      },
+    };
+    const systemDoc = {
+      openapi: '3.1.0',
+      info: { title: '系统模块', version: '1.0.0' },
+      paths: {
+        '/system/dict/type': {
+          get: {
+            operationId: 'listDictType',
+            responses: {
+              200: {
+                description: 'OK',
+                content: {
+                  'application/json': {
+                    schema: { $ref: '#/components/schemas/SystemDictType' },
+                  },
+                },
+              },
+            },
+          },
+          post: {
+            operationId: 'createDictType',
+            responses: { 200: { description: 'OK' } },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          SystemDictType: {
+            type: 'object',
+            properties: { id: { type: 'integer', format: 'int64' } },
+          },
+        },
+      },
+    };
+    const docsById = {
+      9002590: emptyDoc,
+      9003651: pmDoc,
+      9054857: systemDoc,
+    };
+    const moduleList = [
+      { id: 9003651, name: '项目管理', type: 'MODULE' },
+      { id: 9002590, name: '默认模块', type: 'DEFAULT' },
+      { id: 9054857, name: '系统模块', type: 'MODULE' },
+    ];
+    const calls = [];
+    const fakeFetch = async (url, init) => {
+      calls.push({ url, init });
+      if (url.endsWith('/api/v1/projects/9116383/modules')) {
+        return new Response(JSON.stringify({ success: true, data: moduleList }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/v1/projects/9116383/export-openapi')) {
+        const body = JSON.parse(init.body);
+        return new Response(JSON.stringify(docsById[body.moduleId]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const exported = await exportOpenApiModulesFromApifox({
+      token,
+      projectId: '9116383',
+      apiBase: 'https://api.apifox.example',
+      fetchImpl: fakeFetch,
+    });
+    expect(exported.map((entry) => entry.id)).toEqual([9002590, 9003651, 9054857]);
+    expect(calls[0].init.method).toBe('GET');
+    expect(calls[0].url).toBe(
+      'https://api.apifox.example/api/v1/projects/9116383/modules'
+    );
+    const exportBodies = calls
+      .filter((call) => call.url.endsWith('/export-openapi'))
+      .map((call) => JSON.parse(call.init.body));
+    expect(exportBodies.map((body) => body.moduleId)).toEqual([
+      9002590, 9003651, 9054857,
+    ]);
+    expect(exportBodies.every((body) => body.scope.type === 'ALL')).toBe(true);
+    expect(
+      calls.every((call) => call.init.headers.Authorization === `Bearer ${token}`)
+    ).toBe(true);
+
+    const logs = [];
+    const result = await runSync({
+      token,
+      projectId: '9116383',
+      apiBase: 'https://api.apifox.example',
+      fetchImpl: fakeFetch,
+      dryRun: true,
+      log: (line) => logs.push(line),
+    });
+    const pm = result.splits.find((split) => split.fileName === 'enterprise-pm.json');
+    const system = result.splits.find(
+      (split) => split.fileName === 'enterprise-system-readonly.json'
+    );
+    expect(Object.keys(pm.spec.paths)).toEqual([
+      '/api/v1/ext/pm/project/v1/page',
+    ]);
+    expect(pm.spec.paths['/api/v1/ext/pm/project/v1/page'].post.tags).toEqual([
+      '2. 工程与项目建档',
+    ]);
+    expect(pm.spec.components.schemas.PmProjectVo.properties.id.type).toBe('string');
+    expect(Object.keys(system.spec.paths)).toEqual([
+      '/api/v1/ext/system/dict/type',
+    ]);
+    expect(system.spec.paths['/api/v1/ext/system/dict/type'].get).toBeDefined();
+    expect(system.spec.paths['/api/v1/ext/system/dict/type'].post).toBeUndefined();
+    expect(logs.join('\n')).toContain('apifox-online:3 modules');
+    expect(logs.join('\n')).not.toContain(token);
+  });
+
+  it('falls back to single-document export when module listing is unavailable', async () => {
+    const token = 'fixture-only-fallback-token';
+    const calls = [];
+    const fakeFetch = async (url, init) => {
+      calls.push({ url, init });
+      if (url.includes('/api/v1/projects/')) {
+        return new Response('<html>not an api response</html>', { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: createFixture() }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    const exported = await exportOpenApiModulesFromApifox({
+      token,
+      projectId: '9116383',
+      apiBase: 'https://api.apifox.example',
+      fetchImpl: fakeFetch,
+    });
+    expect(exported).toHaveLength(1);
+    expect(exported[0].id).toBeNull();
+    expect(exported[0].doc.openapi).toBe('3.1.0');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('rejects conflicting same-name component definitions across modules', () => {
+    const makeDoc = (fileName, schema) => ({
+      openapi: '3.1.0',
+      info: { title: fileName, version: '1.0.0' },
+      paths: {
+        [`/sw-pm/${fileName}`]: {
+          post: {
+            responses: {
+              200: {
+                description: 'OK',
+                content: {
+                  'application/json': {
+                    schema: { $ref: '#/components/schemas/Shared' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: { schemas: { Shared: schema } },
+    });
+    expect(() =>
+      buildSplitSpecsFromModules([
+        {
+          id: 1,
+          name: '模块甲',
+          doc: makeDoc('a', {
+            type: 'object',
+            properties: { a: { type: 'string' } },
+          }),
+        },
+        {
+          id: 2,
+          name: '模块乙',
+          doc: makeDoc('b', {
+            type: 'object',
+            properties: { b: { type: 'string' } },
+          }),
+        },
+      ])
+    ).toThrow(/组件冲突/);
   });
 });
