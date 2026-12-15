@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const ALLOWED_WORKSPACE_DEPS = {
+  '@swhi/api-client': [],
   '@swhi/system-contracts': [],
   '@swhi/system-core': ['@swhi/system-contracts'],
   '@swhi/system-sdk': ['@swhi/system-contracts'],
@@ -34,7 +35,12 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/sdk-test-app': ['@swhi/system-sdk', '@swhi/system-theme-adapters'],
   '@swhi/production-domain': [],
   '@swhi/production-api': ['@swhi/system-contracts', '@swhi/production-domain'],
-  '@swhi/production-management': ['@swhi/system-sdk', '@swhi/system-theme-adapters', '@swhi/system-ui'],
+  '@swhi/production-management': [
+    '@swhi/api-client',
+    '@swhi/system-sdk',
+    '@swhi/system-theme-adapters',
+    '@swhi/system-ui',
+  ],
   '@swhi/file-api': ['@swhi/system-contracts'],
   '@swhi/files': ['@swhi/system-contracts', '@swhi/system-sdk', '@swhi/system-theme-adapters', '@swhi/system-ui'],
   '@swhi/app-factory-contracts': ['@swhi/system-contracts'],
@@ -137,6 +143,7 @@ for (const [name, { json }] of packages.entries()) {
 
   // Core, contracts, sdk, theme engine, adapters, domain, and api must never depend on react/react-dom
   if (
+    name === '@swhi/api-client' ||
     name === '@swhi/system-core' ||
     name === '@swhi/system-contracts' ||
     name === '@swhi/system-sdk' ||
@@ -227,9 +234,10 @@ for (const [name, { dir }] of packages.entries()) {
         );
       }
     }
-    // Check headless purity in contracts, core, theme engine & production-domain (excluding test files)
+    // Check headless purity in api-client, contracts, core, theme engine & production-domain (excluding test files)
     if (
-      (name === '@swhi/system-core' ||
+      (name === '@swhi/api-client' ||
+        name === '@swhi/system-core' ||
         name === '@swhi/system-contracts' ||
         name === '@swhi/system-theme' ||
         name === '@swhi/production-domain') &&

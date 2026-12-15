@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       'infra/app-factory/ms-playwright/**',
+      // Auto-generated OpenAPI TypeScript definitions
+      'packages/api-client/src/generated/**',
       // Independent-origin S01 app maintains its own oxlint + TypeScript 7 toolchain
       'apps/production-management/**',
       // Repo-external App Factory runtime state, tool caches and generated apps
@@ -63,7 +65,13 @@ export default tseslint.config(
   },
   // Node scripts and config files
   {
-    files: ['scripts/**/*.{js,mjs,ts}', '*.config.{js,mjs,ts}', 'apps/*/vite.config.ts', 'examples/*/vite.config.ts'],
+    files: [
+      'scripts/**/*.{js,mjs,ts}',
+      'packages/*/scripts/**/*.{js,mjs,ts}',
+      '*.config.{js,mjs,ts}',
+      'apps/*/vite.config.ts',
+      'examples/*/vite.config.ts',
+    ],
     languageOptions: {
       globals: {
         ...globals.node,
@@ -104,6 +112,34 @@ export default tseslint.config(
         { name: 'document', message: 'DOM globals are forbidden in system-core/contracts.' },
         { name: 'localStorage', message: 'Browser storage is forbidden in system-core/contracts.' },
         { name: 'sessionStorage', message: 'Browser storage is forbidden in system-core/contracts.' },
+      ],
+    },
+  },
+  // Shared OpenAPI client package: framework-agnostic, headless-pure, zero internal workspace deps
+  {
+    files: ['packages/api-client/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'api-client must be framework-agnostic.' },
+            { name: 'react-dom', message: 'api-client must be framework-agnostic.' },
+          ],
+          patterns: [
+            {
+              group: ['@swhi/*', '@tauri-apps/*'],
+              message: 'api-client must remain a leaf package with zero internal workspace dependencies.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'window', message: 'DOM globals are forbidden in api-client.' },
+        { name: 'document', message: 'DOM globals are forbidden in api-client.' },
+        { name: 'localStorage', message: 'Browser storage is forbidden in api-client.' },
+        { name: 'sessionStorage', message: 'Browser storage is forbidden in api-client.' },
       ],
     },
   },

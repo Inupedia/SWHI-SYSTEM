@@ -12,11 +12,12 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5175,
+    port: 5177,
+    strictPort: true,
     host: '127.0.0.1',
     proxy: {
       '/api': {
-        target: process.env.API_PROXY_TARGET ?? 'http://localhost:3000',
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:3002',
         changeOrigin: false,
       },
     },
