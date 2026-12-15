@@ -153,14 +153,25 @@ export interface EnterpriseAttachment {
 }
 
 /**
- * Splits a comma-separated RuoYi `ossId` string into lossless decimal string IDs.
+ * Losslessly normalizes a RuoYi `int64` / Snowflake ID value to a trimmed decimal string.
+ * Preserves 19-digit Snowflake strings untouched while safely converting safe-range JSON
+ * integers (e.g. built-in `userId: 1`, `deptId: 100`) that backend `json-int64` leaves as numbers.
+ */
+export function toIdString(value: string | number | null | undefined): string {
+  if (value == null) return ''
+  return String(value).trim()
+}
+
+/**
+ * Splits a comma-separated RuoYi `ossId` value into lossless decimal string IDs.
  * Never coerces Snowflake 64-bit IDs to JS numbers.
  */
-export function parseOssIdList(raw?: string | null): string[] {
-  if (!raw) return []
+export function parseOssIdList(raw?: string | number | null): string[] {
+  const normalized = toIdString(raw)
+  if (!normalized) return []
   const seen = new Set<string>()
   const result: string[] = []
-  for (const part of raw.split(',')) {
+  for (const part of normalized.split(',')) {
     const trimmed = part.trim()
     if (trimmed && !seen.has(trimmed)) {
       seen.add(trimmed)
@@ -170,9 +181,9 @@ export function parseOssIdList(raw?: string | null): string[] {
   return result
 }
 
-export function joinOssIdList(ossIds?: readonly string[]): string | undefined {
+export function joinOssIdList(ossIds?: readonly (string | number)[]): string | undefined {
   if (!ossIds || ossIds.length === 0) return undefined
-  const normalized = [...new Set(ossIds.map((id) => id.trim()).filter(Boolean))]
+  const normalized = [...new Set(ossIds.map((id) => toIdString(id)).filter(Boolean))]
   return normalized.length > 0 ? normalized.join(',') : undefined
 }
 
@@ -199,7 +210,7 @@ export function mapEngineeringVoToRecord(vo: PmEngineeringVo): EngineeringArchiv
   const engineeringTypeName =
     vo.engineeringTypeName?.trim() || resolveEngineeringTypeLabel(engineeringType)
   return {
-    id: vo.id ?? '',
+    id: toIdString(vo.id),
     engineeringCode: vo.engineeringCode ?? '',
     engineeringName: vo.engineeringName ?? '',
     engineeringType,
@@ -213,7 +224,7 @@ export function mapEngineeringVoToRecord(vo: PmEngineeringVo): EngineeringArchiv
     ...(typeof vo.longitude === 'number' ? { longitude: vo.longitude } : {}),
     ...(typeof vo.latitude === 'number' ? { latitude: vo.latitude } : {}),
     ossIds: parseOssIdList(vo.ossId),
-    projectCount: vo.projectCount ?? '0',
+    projectCount: toIdString(vo.projectCount) || '0',
     createTime: vo.createTime ?? '',
     updateTime: vo.updateTime ?? vo.createTime ?? '',
   }
@@ -221,13 +232,14 @@ export function mapEngineeringVoToRecord(vo: PmEngineeringVo): EngineeringArchiv
 
 export function mapEngineeringFormToBo(
   input: EngineeringArchiveInput,
-  existingId?: string,
+  existingId?: string | number,
 ): PmEngineeringBo {
+  const normalizedId = toIdString(existingId)
   const normalizedType = input.engineeringType.trim()
   const isMultiType = normalizedType === '90' || normalizedType === '多类型组合'
   const ossId = joinOssIdList(input.ossIds)
   return {
-    ...(existingId ? { id: existingId } : {}),
+    ...(normalizedId ? { id: normalizedId } : {}),
     engineeringName: input.engineeringName.trim(),
     engineeringType: normalizedType,
     ...(isMultiType ? { engineeringSubTypes: joinCommaList(input.engineeringSubTypes) } : {}),
@@ -255,13 +267,13 @@ export function mapProjectVoToRecord(vo: PmProjectVo): ProjectArchiveRecord {
   const stage = vo.constructionStage?.trim() || vo.designStage?.trim() || ''
 
   return {
-    id: vo.id ?? '',
-    engineeringId: vo.engineeringId ?? '',
+    id: toIdString(vo.id),
+    engineeringId: toIdString(vo.engineeringId),
     engineeringCode: vo.engineeringCode ?? '',
     engineeringName: vo.engineeringName ?? '',
     projectCode: vo.projectCode ?? '',
     projectName: vo.projectName ?? '',
-    chiefUserId: vo.chiefUserId ?? '',
+    chiefUserId: toIdString(vo.chiefUserId),
     chiefUserName: vo.chiefUserName ?? '',
     constructionStage: stage,
     engineeringType,
@@ -271,7 +283,7 @@ export function mapProjectVoToRecord(vo: PmProjectVo): ProjectArchiveRecord {
     engineeringScale: vo.engineeringScale ?? '',
     constructionNature: vo.constructionNature ?? '',
     contractNo: vo.contractNo ?? '',
-    contractAmount: vo.contractAmount ?? '',
+    contractAmount: toIdString(vo.contractAmount),
     plannedStartDate: vo.plannedStartDate ?? '',
     plannedEndDate: vo.plannedEndDate ?? '',
     location: vo.location ?? '',
@@ -286,22 +298,23 @@ export function mapProjectVoToRecord(vo: PmProjectVo): ProjectArchiveRecord {
 
 export function mapProjectFormToBo(
   input: ProjectArchiveInput,
-  existingId?: string,
+  existingId?: string | number,
 ): PmProjectBo {
+  const normalizedId = toIdString(existingId)
+  const engineeringId = toIdString(input.engineeringId)
+  const chiefUserId = toIdString(input.chiefUserId)
   const normalizedType = input.engineeringType?.trim()
   const isMultiType = normalizedType === '90' || normalizedType === '多类型组合'
   const stage = input.constructionStage.trim()
   const ossId = joinOssIdList(input.ossIds)
-  const parsedAmount =
-    input.contractAmount !== undefined && input.contractAmount.trim() !== ''
-      ? Number(input.contractAmount.trim())
-      : undefined
+  const contractAmountText = toIdString(input.contractAmount)
+  const parsedAmount = contractAmountText !== '' ? Number(contractAmountText) : undefined
 
   return {
-    ...(existingId ? { id: existingId } : {}),
-    engineeringId: input.engineeringId,
+    ...(normalizedId ? { id: normalizedId } : {}),
+    engineeringId,
     projectName: input.projectName.trim(),
-    ...(input.chiefUserId?.trim() ? { chiefUserId: input.chiefUserId.trim() } : {}),
+    ...(chiefUserId ? { chiefUserId } : {}),
     ...(stage ? { constructionStage: stage, designStage: stage } : {}),
     ...(normalizedType ? { engineeringType: normalizedType } : {}),
     ...(isMultiType ? { engineeringSubTypes: joinCommaList(input.engineeringSubTypes) } : {}),
@@ -382,12 +395,12 @@ export function mapDictDataVosToOptions(
 ): EnterpriseDictOption[] {
   if (!items || items.length === 0) return []
   return items
-    .filter((item) => Boolean(item.dictValue?.trim() || item.dictLabel?.trim()))
+    .filter((item) => Boolean(toIdString(item.dictValue) || toIdString(item.dictLabel)))
     .map((item, index) => ({
-      dictCode: item.dictCode ?? `${dictType}-${index}`,
+      dictCode: toIdString(item.dictCode) || `${dictType}-${index}`,
       dictType: item.dictType ?? dictType,
-      value: (item.dictValue ?? item.dictLabel ?? '').trim(),
-      label: (item.dictLabel ?? item.dictValue ?? '').trim(),
+      value: toIdString(item.dictValue ?? item.dictLabel),
+      label: toIdString(item.dictLabel ?? item.dictValue),
       sort: typeof item.dictSort === 'number' ? item.dictSort : index,
       isDefault: item.isDefault === 'Y',
       ...(item.remark ? { remark: item.remark } : {}),
@@ -398,14 +411,18 @@ export function mapDictDataVosToOptions(
 export function mapSysUserVosToOptions(rows?: readonly SysUserVo[]): EnterpriseUserOption[] {
   if (!rows || rows.length === 0) return []
   return rows
-    .filter((row) => Boolean(row.userId))
-    .map((row) => ({
-      userId: row.userId!,
-      userName: row.userName ?? '',
-      nickName: row.nickName ?? row.userName ?? row.userId!,
-      deptId: row.deptId ?? row.dept?.deptId ?? '',
-      deptName: row.deptName ?? row.dept?.deptName ?? '',
-    }))
+    .map((row) => {
+      const userId = toIdString(row.userId)
+      if (!userId) return null
+      return {
+        userId,
+        userName: row.userName ?? '',
+        nickName: row.nickName ?? row.userName ?? userId,
+        deptId: toIdString(row.deptId ?? row.dept?.deptId),
+        deptName: row.deptName ?? row.dept?.deptName ?? '',
+      }
+    })
+    .filter((item): item is EnterpriseUserOption => item !== null)
 }
 
 export function mapDeptAndUserTreeVos(
@@ -413,33 +430,42 @@ export function mapDeptAndUserTreeVos(
 ): EnterpriseDeptUserNode[] {
   if (!items || items.length === 0) return []
   return items
-    .filter((dept) => Boolean(dept.deptId))
-    .map((dept) => ({
-      deptId: dept.deptId!,
-      parentId: dept.parentId ?? '0',
-      deptName: dept.deptName ?? dept.abbreviate ?? dept.deptId!,
-      deptCode: dept.deptCode ?? '',
-      users: (dept.userVos ?? [])
-        .filter((u) => Boolean(u.userId))
-        .map((u) => ({
-          userId: u.userId!,
-          userName: u.userName ?? '',
-          nickName: u.nickName ?? u.userName ?? u.userId!,
-          deptId: dept.deptId!,
-          deptName: dept.deptName ?? '',
-        })),
-    }))
+    .map((dept) => {
+      const deptId = toIdString(dept.deptId)
+      if (!deptId) return null
+      const users: EnterpriseUserOption[] = (dept.userVos ?? [])
+        .map((u) => {
+          const userId = toIdString(u.userId)
+          if (!userId) return null
+          return {
+            userId,
+            userName: u.userName ?? '',
+            nickName: u.nickName ?? u.userName ?? userId,
+            deptId,
+            deptName: dept.deptName ?? '',
+          }
+        })
+        .filter((item): item is EnterpriseUserOption => item !== null)
+      return {
+        deptId,
+        parentId: toIdString(dept.parentId) || '0',
+        deptName: dept.deptName ?? dept.abbreviate ?? deptId,
+        deptCode: dept.deptCode ?? '',
+        users,
+      }
+    })
+    .filter((item): item is EnterpriseDeptUserNode => item !== null)
 }
 
 export function mapSysOssVoToAttachment(vo: SysOssVo): EnterpriseAttachment {
-  const ossId = vo.ossId ?? ''
+  const ossId = toIdString(vo.ossId)
   const originalName = vo.originalName || vo.fileName || ossId
   return {
     ossId,
     originalName,
     fileName: vo.fileName ?? originalName,
     fileSuffix: vo.fileSuffix ?? '',
-    fileSize: vo.fileSize ?? '',
+    fileSize: toIdString(vo.fileSize),
     url: vo.url ?? '',
     downloadUrl: ossId ? getEnterpriseOssDownloadUrl(ossId) : '',
     ...(vo.createByName ? { createByName: vo.createByName } : {}),
@@ -451,7 +477,7 @@ export function mapSysOssUploadVoToAttachment(
   vo: SysOssUploadVo,
   fallbackOriginalName?: string,
 ): EnterpriseAttachment {
-  const ossId = vo.ossId ?? ''
+  const ossId = toIdString(vo.ossId)
   const name = fallbackOriginalName?.trim() || vo.fileName || ossId
   const dotIdx = name.lastIndexOf('.')
   const suffix = dotIdx >= 0 ? name.slice(dotIdx) : ''
@@ -460,7 +486,7 @@ export function mapSysOssUploadVoToAttachment(
     originalName: name,
     fileName: vo.fileName ?? name,
     fileSuffix: suffix,
-    fileSize: vo.fileSize ?? '',
+    fileSize: toIdString(vo.fileSize),
     url: vo.url ?? '',
     downloadUrl: ossId ? getEnterpriseOssDownloadUrl(ossId) : '',
   }

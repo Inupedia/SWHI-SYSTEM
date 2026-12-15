@@ -33,6 +33,7 @@ import {
   mapSysOssUploadVoToAttachment,
   mapSysOssVoToAttachment,
   mapSysUserVosToOptions,
+  toIdString,
   type EngineeringArchiveInput,
   type EngineeringArchiveRecord,
   type EnterpriseAttachment,
@@ -151,6 +152,10 @@ function buildInitialState() {
   }
 }
 
+let engineeringRequestSeq = 0
+let projectRequestSeq = 0
+let referenceRequestSeq = 0
+
 function isStandaloneOfflineMode(): boolean {
   const host = useSystemHostStatus.getState()
   return !host.hosted && host.businessAuth === 'idle'
@@ -206,6 +211,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   ...buildInitialState(),
 
   async loadEngineerings(options = {}) {
+    const seq = ++engineeringRequestSeq
     const page = options.page ?? get().engineeringPage
     const pageSize = options.pageSize ?? get().engineeringPageSize
     const search = options.search ?? get().engineeringSearch
@@ -242,6 +248,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         sortType: 'desc',
         conditions,
       })
+      if (seq !== engineeringRequestSeq) {
+        return
+      }
       const rows = pageData.rows.map(mapEngineeringVoToRecord)
       set({
         mode: 'enterprise',
@@ -254,6 +263,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         engineeringLoading: false,
       })
     } catch (error) {
+      if (seq !== engineeringRequestSeq) {
+        return
+      }
       const classified = classifyEnterpriseApiError(error)
       if (classified.kind === 'unavailable') {
         const fallback = buildFallbackArchivingRecords()
@@ -278,13 +290,17 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async loadEngineeringDetail(id) {
-    if (get().mode === 'fallback' && isStandaloneOfflineMode()) {
-      const fallback = buildFallbackArchivingRecords().engineerings.find((item) => item.id === id) ?? null
+    const normalizedId = toIdString(id)
+    if (get().mode === 'fallback') {
+      const fallback =
+        get().engineerings.find((item) => item.id === normalizedId) ??
+        buildFallbackArchivingRecords().engineerings.find((item) => item.id === normalizedId) ??
+        null
       set({ selectedEngineering: fallback })
       return fallback
     }
     try {
-      const vo = await getEnterpriseEngineeringDetails(id)
+      const vo = await getEnterpriseEngineeringDetails(normalizedId)
       const record = vo ? mapEngineeringVoToRecord(vo) : null
       set({ selectedEngineering: record, mode: 'enterprise', statusKind: 'ready', statusMessage: null })
       if (record && record.ossIds.length > 0) {
@@ -353,6 +369,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async loadProjects(options = {}) {
+    const seq = ++projectRequestSeq
     const engineeringId =
       options.engineeringId !== undefined ? options.engineeringId : get().selectedEngineeringId
     const page = options.page ?? get().projectPage
@@ -384,7 +401,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
     try {
       const conditions = []
       if (engineeringId) {
-        conditions.push(createRuoYiCondition('engineeringId', 'eq', engineeringId))
+        conditions.push(createRuoYiCondition('engineeringId', 'eq', toIdString(engineeringId)))
       }
       if (search.trim()) {
         conditions.push(createRuoYiCondition('projectName', 'like', search.trim()))
@@ -396,6 +413,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         sortType: 'desc',
         conditions,
       })
+      if (seq !== projectRequestSeq) {
+        return
+      }
       const rows = pageData.rows.map(mapProjectVoToRecord)
       set({
         mode: 'enterprise',
@@ -408,6 +428,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         projectLoading: false,
       })
     } catch (error) {
+      if (seq !== projectRequestSeq) {
+        return
+      }
       const classified = classifyEnterpriseApiError(error)
       if (classified.kind === 'unavailable') {
         const fallback = buildFallbackArchivingRecords()
@@ -431,13 +454,17 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async loadProjectDetail(id) {
-    if (get().mode === 'fallback' && isStandaloneOfflineMode()) {
-      const fallback = buildFallbackArchivingRecords().projects.find((item) => item.id === id) ?? null
+    const normalizedId = toIdString(id)
+    if (get().mode === 'fallback') {
+      const fallback =
+        get().projects.find((item) => item.id === normalizedId) ??
+        buildFallbackArchivingRecords().projects.find((item) => item.id === normalizedId) ??
+        null
       set({ selectedProject: fallback })
       return fallback
     }
     try {
-      const vo = await getEnterpriseProjectDetails(id)
+      const vo = await getEnterpriseProjectDetails(normalizedId)
       const record = vo ? mapProjectVoToRecord(vo) : null
       set({ selectedProject: record, mode: 'enterprise', statusKind: 'ready', statusMessage: null })
       if (record && record.ossIds.length > 0) {
@@ -499,15 +526,16 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async deleteProject(id) {
+    const normalizedId = toIdString(id)
     try {
-      await deleteEnterpriseProject(id)
+      await deleteEnterpriseProject(normalizedId)
       set((state) => ({
         mode: 'enterprise',
         statusKind: 'ready',
         statusMessage: null,
-        projects: state.projects.filter((item) => item.id !== id),
+        projects: state.projects.filter((item) => item.id !== normalizedId),
         projectTotal: Math.max(0, state.projectTotal - 1),
-        selectedProject: state.selectedProject?.id === id ? null : state.selectedProject,
+        selectedProject: state.selectedProject?.id === normalizedId ? null : state.selectedProject,
       }))
     } catch (error) {
       const classified = classifyEnterpriseApiError(error)
@@ -520,6 +548,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
     if (!force && (get().referenceLoaded || get().referenceLoading)) {
       return
     }
+    const seq = ++referenceRequestSeq
     if (isStandaloneOfflineMode()) {
       const fallbackUsers = buildFallbackUsersAndDeptTree()
       set({
@@ -533,7 +562,19 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       return
     }
 
-    set({ referenceLoading: true })
+    set((state) => ({
+      referenceLoading: true,
+      ...(force
+        ? {
+            referenceLoaded: false,
+            ...(state.statusKind === 'unavailable' ||
+            state.statusKind === 'unauthorized' ||
+            state.statusKind === 'forbidden'
+              ? { statusKind: 'idle' as ArchivingStatusKind, statusMessage: null }
+              : {}),
+          }
+        : {}),
+    }))
     const dictTypes = Object.values(ENTERPRISE_DICT_TYPES)
     const fallbackDicts = buildFallbackDictionaries()
 
@@ -543,6 +584,10 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         fetchEnterpriseUserList({ pageNum: 1, pageSize: 200 }),
         ...dictTypes.map((dictType) => fetchEnterpriseDictByType(dictType)),
       ])
+
+      if (seq !== referenceRequestSeq) {
+        return
+      }
 
       const allRejected = [deptTreeResult, userListResult, ...dictResults].every(
         (res) => res.status === 'rejected',
@@ -599,15 +644,24 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         users = deduped.size > 0 ? [...deduped.values()] : buildFallbackUsersAndDeptTree().users
       }
 
-      set({
+      set((state) => ({
         referenceSource: 'enterprise',
         referenceLoaded: true,
         referenceLoading: false,
         dictionaries: nextDicts,
         users,
         deptUserTree,
-      })
+        ...(state.statusKind === 'idle' ||
+        state.statusKind === 'unavailable' ||
+        state.statusKind === 'unauthorized' ||
+        state.statusKind === 'forbidden'
+          ? { statusKind: 'ready' as ArchivingStatusKind, statusMessage: null }
+          : {}),
+      }))
     } catch {
+      if (seq !== referenceRequestSeq) {
+        return
+      }
       const fallbackUsers = buildFallbackUsersAndDeptTree()
       set({
         referenceSource: 'fallback',
@@ -648,7 +702,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async resolveAttachments(ossIds) {
-    const normalized = [...new Set(ossIds.map((id) => id.trim()).filter(Boolean))]
+    const normalized = [...new Set(ossIds.map((id) => toIdString(id)).filter(Boolean))]
     if (normalized.length === 0) return []
 
     const cached = get().attachmentsByOssId
@@ -717,6 +771,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   reset() {
+    engineeringRequestSeq += 1
+    projectRequestSeq += 1
+    referenceRequestSeq += 1
     set(buildInitialState())
   },
 }))

@@ -50,6 +50,7 @@ import {
   Trash2,
 } from '@swhi/system-ui/icons'
 import { EnterpriseAttachmentField } from '@/components/EnterpriseAttachmentField'
+import { useSystemHostStatus } from '@/integration/host-status'
 import {
   ENTERPRISE_DICT_TYPES,
   type EngineeringArchiveInput,
@@ -131,6 +132,10 @@ export function EnterpriseArchivingPanel() {
   } = useEnterpriseArchiving()
 
   const confirm = useConfirm()
+  const hosted = useSystemHostStatus((state) => state.hosted)
+  const businessAuth = useSystemHostStatus((state) => state.businessAuth)
+  const waitingHostAuth = hosted && businessAuth === 'idle'
+
   const [engSearchDraft, setEngSearchDraft] = useState(engineeringSearch)
   const [projSearchDraft, setProjSearchDraft] = useState(projectSearch)
   const [deptFilterId, setDeptFilterId] = useState('')
@@ -148,10 +153,14 @@ export function EnterpriseArchivingPanel() {
   const [detailKind, setDetailKind] = useState<'engineering' | 'project' | null>(null)
 
   useEffect(() => {
-    void loadSystemReferenceData()
+    if (waitingHostAuth) {
+      return
+    }
+    const forceReferenceRefresh = businessAuth === 'authenticated'
+    void loadSystemReferenceData(forceReferenceRefresh)
     void loadEngineerings({ page: 1 })
     void loadProjects({ engineeringId: null, page: 1 })
-  }, [loadEngineerings, loadProjects, loadSystemReferenceData])
+  }, [waitingHostAuth, businessAuth, loadEngineerings, loadProjects, loadSystemReferenceData])
 
   const typeOptions = useMemo(
     () =>
@@ -361,6 +370,25 @@ export function EnterpriseArchivingPanel() {
 
   const isMultiTypeEng =
     engForm.engineeringType === '90' || engForm.engineeringType === '多类型组合'
+
+  if (waitingHostAuth) {
+    return (
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-3"
+        data-enterprise-mode={mode}
+        data-enterprise-auth-waiting="true"
+      >
+        <Alert className="shrink-0">
+          <AlertDescription className="text-supporting">
+            正在等待桌面宿主会话握手与鉴权完成，完成后将自动加载企业建档数据…
+          </AlertDescription>
+        </Alert>
+        <ContentSurface variant="card" className="min-h-0 flex-1 p-4" aria-label="正在等待企业会话握手">
+          <Loading />
+        </ContentSurface>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-enterprise-mode={mode}>

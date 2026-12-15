@@ -26,8 +26,18 @@ import {
 import { useSystemHostStatus } from './host-status'
 import {
   ENTERPRISE_DICT_TYPES,
+  mapDeptAndUserTreeVos,
+  mapDictDataVosToOptions,
+  mapEngineeringFormToBo,
+  mapEngineeringVoToRecord,
   mapEnterpriseProjectToDomainView,
+  mapProjectFormToBo,
+  mapProjectVoToRecord,
+  mapSysOssUploadVoToAttachment,
+  mapSysOssVoToAttachment,
+  mapSysUserVosToOptions,
   parseOssIdList,
+  toIdString,
 } from '@/services/enterprise-archiving'
 import { mockDatabase } from '@/services/production'
 import { updateProjectBasics } from '@/services/projects'
@@ -619,6 +629,22 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(nonEnterpriseState.mode).toBe('fallback')
     expect(nonEnterpriseState.statusKind).toBe('unavailable')
     expect(nonEnterpriseState.projects.length).toBeGreaterThan(0)
+
+    // P2: Opening engineering/project detail while mode === 'fallback' (even in hosted/authenticated mode)
+    // must resolve directly from local fallback records with ZERO network fetch calls.
+    const fallbackEngId = degradedState.engineerings[0]!.id
+    const fallbackProjId = nonEnterpriseState.projects[0]!.id
+    expect(fallbackEngId.startsWith('mock-eng-')).toBe(true)
+
+    vi.restoreAllMocks()
+    const detailFetchSpy = vi.spyOn(globalThis, 'fetch')
+    const localEngDetail = await useEnterpriseArchiving.getState().loadEngineeringDetail(fallbackEngId)
+    const localProjDetail = await useEnterpriseArchiving.getState().loadProjectDetail(fallbackProjId)
+    expect(detailFetchSpy).not.toHaveBeenCalled()
+    expect(localEngDetail?.id).toBe(fallbackEngId)
+    expect(localProjDetail?.id).toBe(fallbackProjId)
+    expect(useEnterpriseArchiving.getState().selectedEngineering?.id).toBe(fallbackEngId)
+    expect(useEnterpriseArchiving.getState().selectedProject?.id).toBe(fallbackProjId)
   })
 
   it('5) drives useEnterpriseArchiving store CRUD, attachment resolution, and enterprise-backed updateProjectBasics sync', async () => {
@@ -768,5 +794,239 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
       '/api/v1/ext/pm/project/v1/update',
       '/api/v1/ext/pm/project/v1/delete',
     ])
+  })
+
+  it('6) normalizes RuoYi safe-integer numeric int64 IDs via toIdString without losing 19-digit Snowflake IDs', async () => {
+    expect(toIdString(1)).toBe('1')
+    expect(toIdString(0)).toBe('0')
+    expect(toIdString(100)).toBe('100')
+    expect(toIdString(null)).toBe('')
+    expect(toIdString(undefined)).toBe('')
+    expect(toIdString(SNOWFLAKE_ENG_ID)).toBe(SNOWFLAKE_ENG_ID)
+
+    // Simulate runtime JSON responses where json-int64 leaves safe integers as JS numbers
+    // while keeping 19-digit Snowflake IDs as strings.
+    const numericEngVo = {
+      id: 1001,
+      engineeringCode: 'GC-2026-0001',
+      engineeringName: '内置测试工程',
+      engineeringType: '01',
+      ossId: 5001,
+      projectCount: 3,
+    } as unknown as Parameters<typeof mapEngineeringVoToRecord>[0]
+    const mappedEng = mapEngineeringVoToRecord(numericEngVo)
+    expect(mappedEng.id).toBe('1001')
+    expect(mappedEng.ossIds).toEqual(['5001'])
+    expect(mappedEng.projectCount).toBe('3')
+
+    const numericProjVo = {
+      id: 2001,
+      engineeringId: 1001,
+      chiefUserId: 1,
+      chiefUserName: '管理员',
+      projectCode: 'XM-2026-0001',
+      projectName: '内置测试项目',
+      constructionStage: '可行性研究',
+      contractAmount: 1280.5,
+      ossId: 5001,
+    } as unknown as Parameters<typeof mapProjectVoToRecord>[0]
+    const mappedProj = mapProjectVoToRecord(numericProjVo)
+    expect(mappedProj.id).toBe('2001')
+    expect(mappedProj.engineeringId).toBe('1001')
+    expect(mappedProj.chiefUserId).toBe('1')
+    expect(mappedProj.contractAmount).toBe('1280.5')
+    expect(mappedProj.ossIds).toEqual(['5001'])
+
+    const mappedUsers = mapSysUserVosToOptions([
+      {
+        userId: 1,
+        userName: 'admin',
+        nickName: '管理员',
+        deptId: 100,
+        deptName: '总院',
+      },
+      {
+        userId: SNOWFLAKE_CHIEF_ID,
+        userName: 'chenwy',
+        nickName: '陈文远',
+        deptId: SNOWFLAKE_DEPT_ID,
+        deptName: '水利设计一院',
+      },
+    ] as unknown as Parameters<typeof mapSysUserVosToOptions>[0])
+    expect(mappedUsers[0]).toMatchObject({ userId: '1', deptId: '100', nickName: '管理员' })
+    expect(mappedUsers[1]).toMatchObject({
+      userId: SNOWFLAKE_CHIEF_ID,
+      deptId: SNOWFLAKE_DEPT_ID,
+    })
+
+    // Select control strict string matching works cleanly for both numeric-origin and Snowflake IDs
+    expect(mappedUsers.some((u) => u.userId === mappedProj.chiefUserId)).toBe(true)
+
+    const mappedTree = mapDeptAndUserTreeVos([
+      {
+        deptId: 100,
+        parentId: 0,
+        deptName: '总院',
+        userVos: [{ userId: 1, userName: 'admin', nickName: '管理员' }],
+      },
+      {
+        deptId: SNOWFLAKE_DEPT_ID,
+        parentId: 100,
+        deptName: '水利设计一院',
+        userVos: [{ userId: SNOWFLAKE_CHIEF_ID, userName: 'chenwy', nickName: '陈文远' }],
+      },
+    ] as unknown as Parameters<typeof mapDeptAndUserTreeVos>[0])
+    expect(mappedTree[0]).toMatchObject({ deptId: '100', parentId: '0' })
+    expect(mappedTree[0]?.users[0]).toMatchObject({ userId: '1', deptId: '100' })
+    expect(mappedTree[1]).toMatchObject({ deptId: SNOWFLAKE_DEPT_ID, parentId: '100' })
+    expect(mappedTree[1]?.users[0]).toMatchObject({
+      userId: SNOWFLAKE_CHIEF_ID,
+      deptId: SNOWFLAKE_DEPT_ID,
+    })
+
+    const mappedDicts = mapDictDataVosToOptions(ENTERPRISE_DICT_TYPES.engineeringType, [
+      { dictCode: 10, dictType: ENTERPRISE_DICT_TYPES.engineeringType, dictValue: '01', dictLabel: '水库工程', dictSort: 1 },
+      { dictCode: SNOWFLAKE_ENG_ID, dictType: ENTERPRISE_DICT_TYPES.engineeringType, dictValue: '02', dictLabel: '河道治理', dictSort: 2 },
+    ] as unknown as Parameters<typeof mapDictDataVosToOptions>[1])
+    expect(mappedDicts[0]?.dictCode).toBe('10')
+    expect(mappedDicts[1]?.dictCode).toBe(SNOWFLAKE_ENG_ID)
+
+    const mappedOss = mapSysOssVoToAttachment({
+      ossId: 5001,
+      originalName: '批复.pdf',
+      fileName: '2026/approval.pdf',
+      fileSize: 4096,
+    } as unknown as Parameters<typeof mapSysOssVoToAttachment>[0])
+    expect(mappedOss.ossId).toBe('5001')
+    expect(mappedOss.fileSize).toBe('4096')
+
+    const mappedUpload = mapSysOssUploadVoToAttachment(
+      { ossId: 5002, fileName: 'upload.pdf', fileSize: 2048 } as unknown as Parameters<typeof mapSysOssUploadVoToAttachment>[0],
+      'upload.pdf',
+    )
+    expect(mappedUpload.ossId).toBe('5002')
+    expect(mappedUpload.fileSize).toBe('2048')
+
+    // Editing & submitting payloads with numeric-origin IDs succeeds with zero TypeError
+    const engBo = mapEngineeringFormToBo(
+      {
+        engineeringName: '内置测试工程（改）',
+        engineeringType: '01',
+        ossIds: [5001 as unknown as string, SNOWFLAKE_OSS_1],
+      },
+      1001 as unknown as string,
+    )
+    expect(engBo.id).toBe('1001')
+    expect(engBo.ossId).toBe(`5001,${SNOWFLAKE_OSS_1}`)
+
+    const projBo = mapProjectFormToBo(
+      {
+        engineeringId: 1001 as unknown as string,
+        projectName: '内置测试项目（改）',
+        chiefUserId: 1 as unknown as string,
+        constructionStage: '初步设计',
+        contractAmount: 1280.5 as unknown as string,
+        ossIds: [5001 as unknown as string, SNOWFLAKE_OSS_1],
+      },
+      2001 as unknown as string,
+    )
+    expect(projBo.id).toBe('2001')
+    expect(projBo.engineeringId).toBe('1001')
+    expect(projBo.chiefUserId).toBe('1')
+    expect(projBo.contractAmount).toBe(1280.5)
+    expect(projBo.ossId).toBe(`5001,${SNOWFLAKE_OSS_1}`)
+
+    // End-to-end store round-trip with numeric upstream IDs + Snowflake IDs
+    const submittedBodies: Array<{ path: string; body: unknown }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const req = input instanceof Request ? input : new Request(input)
+      const url = new URL(req.url, 'http://localhost')
+      const raw = req.method === 'POST' ? await req.text() : ''
+      const body = raw ? JSON.parse(raw) : null
+      if (req.method === 'POST') {
+        submittedBodies.push({ path: url.pathname, body })
+      }
+      const json = (payload: unknown) =>
+        new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      if (url.pathname === '/api/v1/ext/pm/project/v1/page') {
+        return json({
+          code: 200,
+          msg: 'ok',
+          current: 1,
+          size: 10,
+          total: 2,
+          rows: [
+            {
+              id: 2001,
+              engineeringId: 1001,
+              chiefUserId: 1,
+              chiefUserName: '管理员',
+              projectCode: 'XM-2026-0001',
+              projectName: '内置测试项目',
+              constructionStage: '可行性研究',
+              ossId: 5001,
+            },
+            {
+              id: SNOWFLAKE_PROJ_ID,
+              engineeringId: SNOWFLAKE_ENG_ID,
+              chiefUserId: SNOWFLAKE_CHIEF_ID,
+              chiefUserName: '陈文远',
+              projectCode: 'XM-2026-0002',
+              projectName: '雪花ID项目',
+              constructionStage: '初步设计',
+              ossId: SNOWFLAKE_OSS_1,
+            },
+          ],
+        })
+      }
+      if (url.pathname === '/api/v1/ext/pm/project/v1/update') {
+        return json({
+          code: 200,
+          msg: 'ok',
+          data: {
+            id: 2001,
+            engineeringId: 1001,
+            chiefUserId: 1,
+            projectName: (body as { projectName?: string })?.projectName,
+            constructionStage: '初步设计',
+          },
+        })
+      }
+      return new Response('Not found', { status: 404 })
+    })
+
+    await useEnterpriseArchiving.getState().loadProjects({ page: 1 })
+    const loadedProjects = useEnterpriseArchiving.getState().projects
+    expect(loadedProjects[0]).toMatchObject({
+      id: '2001',
+      engineeringId: '1001',
+      chiefUserId: '1',
+      ossIds: ['5001'],
+    })
+    expect(loadedProjects[1]).toMatchObject({
+      id: SNOWFLAKE_PROJ_ID,
+      engineeringId: SNOWFLAKE_ENG_ID,
+      chiefUserId: SNOWFLAKE_CHIEF_ID,
+      ossIds: [SNOWFLAKE_OSS_1],
+    })
+
+    const updated = await useEnterpriseArchiving.getState().updateProject(loadedProjects[0]!.id, {
+      engineeringId: loadedProjects[0]!.engineeringId,
+      projectName: '内置测试项目（更新）',
+      chiefUserId: loadedProjects[0]!.chiefUserId,
+      constructionStage: '初步设计',
+      ossIds: loadedProjects[0]!.ossIds,
+    })
+    expect(updated.id).toBe('2001')
+    expect(updated.chiefUserId).toBe('1')
+    expect(submittedBodies.find((b) => b.path === '/api/v1/ext/pm/project/v1/update')?.body).toMatchObject({
+      id: '2001',
+      engineeringId: '1001',
+      chiefUserId: '1',
+      ossId: '5001',
+    })
   })
 })
