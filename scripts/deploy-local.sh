@@ -154,27 +154,93 @@ if [[ "$MODE" == "down" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# App Factory model credential. Never printed, never baked into an image and
-# never passed as an ssh argv (which is visible in process listings): it is
-# written to a 0600 temp file and streamed over ssh stdin after the rsync step.
+# Client-side secret transfer files (App Factory model key & Enterprise auth
+# config). Never printed, never baked into an image and never passed as an ssh
+# argv (which is visible in process listings): each is written to a 0600 temp
+# file and streamed over ssh stdin after the rsync step.
 # ---------------------------------------------------------------------------
 FACTORY_KEY_TMP_LOCAL=""
 FACTORY_KEY_TMP_REMOTE=""
-cleanup_factory_key() {
+ENTERPRISE_ENV_TMP_LOCAL=""
+ENTERPRISE_ENV_TMP_REMOTE=""
+cleanup_deploy_tmp() {
   if [[ -n "$FACTORY_KEY_TMP_LOCAL" ]]; then
     rm -f "$FACTORY_KEY_TMP_LOCAL"
   fi
+  if [[ -n "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
+    rm -f "$ENTERPRISE_ENV_TMP_LOCAL"
+  fi
   if [[ -n "$FACTORY_KEY_TMP_REMOTE" ]]; then
-    ssh "$SSH_HOST" "rm -f '$FACTORY_KEY_TMP_REMOTE'" >/dev/null 2>&1 || true
+    ssh "$SSH_HOST" "rm -f '${FACTORY_KEY_TMP_REMOTE}'" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$ENTERPRISE_ENV_TMP_REMOTE" ]]; then
+    ssh "$SSH_HOST" "rm -f '${ENTERPRISE_ENV_TMP_REMOTE}'" >/dev/null 2>&1 || true
   fi
 }
-trap cleanup_factory_key EXIT
+trap cleanup_deploy_tmp EXIT
 
 if [[ ( "$MODE" == "factory" || "$MODE" == "all" ) && -n "${DEEPSEEK_API_KEY:-}" ]]; then
   FACTORY_KEY_TMP_LOCAL="$(mktemp "${TMPDIR:-/tmp}/swhi-factory-key.XXXXXX")"
   chmod 600 "$FACTORY_KEY_TMP_LOCAL"
   printf 'DEEPSEEK_API_KEY=%s\n' "${DEEPSEEK_API_KEY}" > "$FACTORY_KEY_TMP_LOCAL"
 fi
+
+# Extract ONLY allowlisted enterprise auth/BFF variables from gitignored
+# `.env.enterprise.local` (without sourcing unrelated local-dev vars such as
+# DATABASE_URL or TRUSTED_ORIGINS) plus any explicit invoking-shell overrides.
+read_env_file_var() {
+  local file="$1"
+  local target_key="$2"
+  local line key val found=""
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    key="${line%%=*}"
+    key="${key#"${key%%[![:space:]]*}"}"
+    key="${key%"${key##*[![:space:]]}"}"
+    if [[ "$key" == "$target_key" ]]; then
+      val="${line#*=}"
+      if [[ ${#val} -ge 2 && ( ( "${val:0:1}" == '"' && "${val: -1}" == '"' ) || ( "${val:0:1}" == "'" && "${val: -1}" == "'" ) ) ]]; then
+        val="${val:1:${#val}-2}"
+      fi
+      found="$val"
+    fi
+  done < "$file"
+  printf '%s' "$found"
+}
+
+ENTERPRISE_ALLOWED_KEYS=(
+  AUTH_PROVIDER
+  ENTERPRISE_BASE_URL
+  ENTERPRISE_APP_ID
+  ENTERPRISE_TENANT_ID
+  ENTERPRISE_PUBLIC_KEY
+  ENTERPRISE_CLIENT_ID
+  ENTERPRISE_PM_BASE_URL
+  ENTERPRISE_SYSTEM_BASE_URL
+  ENTERPRISE_RESOURCE_BASE_URL
+  ENTERPRISE_TIMEOUT_MS
+)
+ENTERPRISE_LOCAL_FILE="${ROOT_DIR}/.env.enterprise.local"
+for _ent_key in "${ENTERPRISE_ALLOWED_KEYS[@]}"; do
+  _ent_val="${!_ent_key:-}"
+  if [[ -z "$_ent_val" && -f "$ENTERPRISE_LOCAL_FILE" ]]; then
+    _ent_val="$(read_env_file_var "$ENTERPRISE_LOCAL_FILE" "$_ent_key")"
+  fi
+  if [[ -n "$_ent_val" ]]; then
+    if [[ "$_ent_val" == *$'\n'* ]]; then
+      echo "ERROR: ${_ent_key} must be single-line (base64 DER/SPKI or escaped) for .env.local-server sync." >&2
+      exit 1
+    fi
+    if [[ -z "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
+      ENTERPRISE_ENV_TMP_LOCAL="$(mktemp "${TMPDIR:-/tmp}/swhi-enterprise-env.XXXXXX")"
+      chmod 600 "$ENTERPRISE_ENV_TMP_LOCAL"
+    fi
+    printf '%s=%s\n' "$_ent_key" "$_ent_val" >> "$ENTERPRISE_ENV_TMP_LOCAL"
+  fi
+done
+unset _ent_key _ent_val
 
 echo "==> [1/4] Syncing source changes to ${SSH_HOST}:${REMOTE_DIR} ..."
 ssh "$SSH_HOST" "mkdir -p '$REMOTE_DIR'"
@@ -206,15 +272,20 @@ rsync -az --delete \
   --exclude='.DS_Store' \
   "$ROOT_DIR/" "${SSH_HOST}:${REMOTE_DIR}/"
 
-# Stream the model key after rsync (rsync --delete must not remove it) and keep
-# it out of argv/process listings. The remote env step shreds the file.
+# Stream secret transfer files after rsync (rsync --delete must not remove
+# them) and keep values out of argv/process listings. The remote env step
+# removes each file immediately after reading.
 if [[ -n "$FACTORY_KEY_TMP_LOCAL" ]]; then
   FACTORY_KEY_TMP_REMOTE="${REMOTE_DIR}/.factory-deploy-env.tmp"
   ssh "$SSH_HOST" "umask 077 && cat > '$FACTORY_KEY_TMP_REMOTE'" < "$FACTORY_KEY_TMP_LOCAL"
 fi
+if [[ -n "$ENTERPRISE_ENV_TMP_LOCAL" ]]; then
+  ENTERPRISE_ENV_TMP_REMOTE="${REMOTE_DIR}/.enterprise-deploy-env.tmp"
+  ssh "$SSH_HOST" "umask 077 && cat > '$ENTERPRISE_ENV_TMP_REMOTE'" < "$ENTERPRISE_ENV_TMP_LOCAL"
+fi
 
 echo "==> [2/4] Ensuring remote secrets and dynamic CSP env (${ENV_FILE}) ..."
-ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" "$FACTORY_KEY_TMP_REMOTE" <<'REMOTE_ENV'
+ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$REMOTE_IP" "$SYSTEM_PORT" "$SDK_PORT" "$S01_PORT" "$FILES_PORT" "$FACTORY_PORT" "$FACTORY_API_PORT" "$FACTORY_RUNNER_PORT" "$FACTORY_OFFICIAL_PORT_BASE" "$FACTORY_OFFICIAL_PORT_COUNT" "$FACTORY_PREVIEW_PORT_BASE" "$FACTORY_PREVIEW_PORT_COUNT" "$FACTORY_KEY_TMP_REMOTE" "$ENTERPRISE_ENV_TMP_REMOTE" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -231,14 +302,18 @@ FACTORY_OFFICIAL_PORT_COUNT="${12}"
 FACTORY_PREVIEW_PORT_BASE="${13}"
 FACTORY_PREVIEW_PORT_COUNT="${14}"
 FACTORY_KEY_FILE="${15:-}"
+ENTERPRISE_ENV_FILE="${16:-}"
 cd "$REMOTE_DIR"
 
-cleanup_factory_key() {
+cleanup_remote_tmp() {
   if [[ -n "${FACTORY_KEY_FILE:-}" && -f "$FACTORY_KEY_FILE" ]]; then
     rm -f "$FACTORY_KEY_FILE"
   fi
+  if [[ -n "${ENTERPRISE_ENV_FILE:-}" && -f "$ENTERPRISE_ENV_FILE" ]]; then
+    rm -f "$ENTERPRISE_ENV_FILE"
+  fi
 }
-trap cleanup_factory_key EXIT
+trap cleanup_remote_tmp EXIT
 
 chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || true
 S01_ORIGIN="http://${REMOTE_IP}:${S01_PORT}"
@@ -427,6 +502,36 @@ if [[ -n "${FACTORY_KEY_FILE:-}" && -f "$FACTORY_KEY_FILE" ]]; then
   rm -f "$FACTORY_KEY_FILE"
 fi
 
+# Never echo enterprise auth/BFF values (especially ENTERPRISE_PUBLIC_KEY).
+# Only upsert keys provided in the transfer file; when no local enterprise
+# config was supplied, preserve any existing enterprise settings in ENV_FILE.
+if [[ -n "${ENTERPRISE_ENV_FILE:-}" && -f "$ENTERPRISE_ENV_FILE" ]]; then
+  ENTERPRISE_SYNCED_KEYS=""
+  while IFS= read -r _ent_line || [[ -n "$_ent_line" ]]; do
+    _ent_line="${_ent_line%$'\r'}"
+    [[ -z "$_ent_line" || "$_ent_line" == \#* || "$_ent_line" != *=* ]] && continue
+    _ent_key="${_ent_line%%=*}"
+    _ent_val="${_ent_line#*=}"
+    case "$_ent_key" in
+      AUTH_PROVIDER|ENTERPRISE_BASE_URL|ENTERPRISE_APP_ID|ENTERPRISE_TENANT_ID|ENTERPRISE_PUBLIC_KEY|ENTERPRISE_CLIENT_ID|ENTERPRISE_PM_BASE_URL|ENTERPRISE_SYSTEM_BASE_URL|ENTERPRISE_RESOURCE_BASE_URL|ENTERPRISE_TIMEOUT_MS)
+        if [[ -n "$_ent_val" ]]; then
+          if [[ "$_ent_val" =~ ^[A-Za-z0-9_.:/+=-]+$ ]]; then
+            set_env_var "$_ent_key" "$_ent_val"
+          else
+            _ent_escaped="${_ent_val//\'/\'\\\'\'}"
+            set_env_var "$_ent_key" "'${_ent_escaped}'"
+          fi
+          ENTERPRISE_SYNCED_KEYS="${ENTERPRISE_SYNCED_KEYS:+${ENTERPRISE_SYNCED_KEYS}, }${_ent_key}"
+        fi
+        ;;
+    esac
+  done < "$ENTERPRISE_ENV_FILE"
+  rm -f "$ENTERPRISE_ENV_FILE"
+  if [[ -n "$ENTERPRISE_SYNCED_KEYS" ]]; then
+    echo "    Enterprise config synced to ${ENV_FILE} (keys: ${ENTERPRISE_SYNCED_KEYS}; values not printed)."
+  fi
+fi
+
 # ALLOWED_APP_ORIGINS / CSP_FRAME_SRC_ORIGINS must list every exact Origin the
 # browser may frame or open: Factory UI + all 200 pre-allocated gateway Origins.
 ALLOWED_LINE="$(grep '^ALLOWED_APP_ORIGINS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
@@ -488,8 +593,61 @@ FACTORY_SECRET_HASH="$(printf '%s' "$FACTORY_SECRET_VAL" | sha256sum | awk '{pri
 FACTORY_PUBLISHER_SECRET_VAL="$(grep '^FACTORY_PUBLISHER_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FACTORY_PUBLISHER_SECRET_HASH="$(printf '%s' "$FACTORY_PUBLISHER_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
-SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\"},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"filesystem.workspace\",\"appId\":\"filesystem.workspace\",\"audienceOrigin\":\"${FILESYSTEM_ORIGIN}\",\"secretHash\":\"${FILESYSTEM_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
+SERVICE_CREDS_JSON="[{\"id\":\"s01.production\",\"appId\":\"s01.production\",\"audienceOrigin\":\"${S01_ORIGIN}\",\"secretHash\":\"${S01_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"filesystem.workspace\",\"appId\":\"filesystem.workspace\",\"audienceOrigin\":\"${FILESYSTEM_ORIGIN}\",\"secretHash\":\"${FILESYSTEM_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
 PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"s01.production\",\"id\":\"s01.production.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"s01.production\",\"id\":\"s01.production.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${S01_TOKEN_VAL}\"},{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}]"
+
+# Idempotently merge/upgrade any existing INTERNAL_SERVICE_CREDENTIALS so
+# persisted secrets and custom entries remain intact while s01.production
+# always receives allowEnterpriseUpstreamToken=true (other services stay off).
+EXISTING_CREDS_RAW="$(grep '^INTERNAL_SERVICE_CREDENTIALS=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+if [[ ${#EXISTING_CREDS_RAW} -ge 2 && ( ( "${EXISTING_CREDS_RAW:0:1}" == "'" && "${EXISTING_CREDS_RAW: -1}" == "'" ) || ( "${EXISTING_CREDS_RAW:0:1}" == '"' && "${EXISTING_CREDS_RAW: -1}" == '"' ) ) ]]; then
+  EXISTING_CREDS_RAW="${EXISTING_CREDS_RAW:1:${#EXISTING_CREDS_RAW}-2}"
+fi
+if [[ -n "$EXISTING_CREDS_RAW" ]] && command -v python3 >/dev/null 2>&1; then
+  MERGED_CREDS_JSON="$(printf '%s\n%s\n' "$EXISTING_CREDS_RAW" "$SERVICE_CREDS_JSON" | python3 -c '
+import json, sys
+lines = sys.stdin.read().splitlines()
+existing_raw = (lines[0] if len(lines) > 0 else "").strip()
+managed_raw = (lines[1] if len(lines) > 1 else "[]").strip()
+managed = json.loads(managed_raw)
+try:
+    existing = json.loads(existing_raw) if existing_raw else []
+    if not isinstance(existing, list):
+        existing = []
+except Exception:
+    existing = []
+existing_by_id = {}
+ordered_ids = []
+for item in existing:
+    if isinstance(item, dict) and isinstance(item.get("id"), str):
+        existing_by_id[item["id"]] = item
+        ordered_ids.append(item["id"])
+upgraded_s01 = False
+result = []
+seen = set()
+for item in managed:
+    sid = item["id"]
+    prev = existing_by_id.get(sid)
+    entry = dict(item)
+    if sid == "s01.production":
+        if not (isinstance(prev, dict) and prev.get("allowEnterpriseUpstreamToken") is True):
+            upgraded_s01 = True
+        entry["allowEnterpriseUpstreamToken"] = True
+    else:
+        entry.pop("allowEnterpriseUpstreamToken", None)
+    result.append(entry)
+    seen.add(sid)
+for sid in ordered_ids:
+    if sid not in seen:
+        result.append(existing_by_id[sid])
+if upgraded_s01:
+    sys.stderr.write("    Upgraded INTERNAL_SERVICE_CREDENTIALS: enabled allowEnterpriseUpstreamToken for s01.production (secrets preserved).\n")
+sys.stdout.write(json.dumps(result, separators=(",", ":")))
+')"
+  if [[ -n "$MERGED_CREDS_JSON" ]]; then
+    SERVICE_CREDS_JSON="$MERGED_CREDS_JSON"
+  fi
+fi
 
 set_env_var "INTERNAL_SERVICE_CREDENTIALS" "'${SERVICE_CREDS_JSON}'"
 set_env_var "APP_PROVIDER_ENDPOINTS" "'${PROVIDERS_JSON}'"
@@ -766,6 +924,9 @@ elif [[ "$MODE" == "api" ]]; then
   migrate_production_api
   migrate_file_api
   "${DC[@]}" up -d --no-deps --force-recreate platform-api production-api file-api files-preview
+  # Refresh Nginx frontends so bind-mounted nginx templates and recreated API
+  # container DNS entries are always fresh (without touching Factory Runner/Gateway).
+  "${DC[@]}" up -d --no-deps --force-recreate system-web s01-production files-web >/dev/null 2>&1 || true
 elif [[ "$MODE" == "factory" ]]; then
   # Platform API + System shell are rebuilt because the exact-Origin allowlist,
   # trusted service credentials and CSP frame-src changed with the Factory stack.
