@@ -184,7 +184,12 @@ function cloneJson(value) {
 function redactSecrets(text, token) {
   if (typeof text !== 'string') return '';
   if (typeof token !== 'string' || token.length === 0) return text;
-  return text.split(token).join('[REDACTED]');
+  const secrets = new Set([token, token.trim()].filter((secret) => secret.length > 0));
+  let redacted = text;
+  for (const secret of secrets) {
+    redacted = redacted.split(secret).join('[REDACTED]');
+  }
+  return redacted;
 }
 
 function incrementCount(counter, key) {
@@ -642,7 +647,13 @@ function cleanRetainedSchemas(paths, components, stats) {
 }
 
 function decodePointerToken(token) {
-  return token.replace(/~1/g, '/').replace(/~0/g, '~');
+  let decoded = token;
+  try {
+    decoded = decodeURIComponent(token);
+  } catch {
+    // Keep the raw token when percent escapes are malformed.
+  }
+  return decoded.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
 function extractComponentRefKey(value) {
@@ -672,7 +683,6 @@ function collectComponentRefs(value, refs) {
         const refKey = extractComponentRefKey(mapped);
         if (refKey) refs.add(refKey);
       }
-      continue;
     }
     collectComponentRefs(entry, refs);
   }
@@ -882,7 +892,10 @@ function validateSplitInvariants(split, config) {
       return;
     }
     if (!isPlainObject(value)) return;
-    if (value.type === 'integer' && value.format === 'int64') {
+    const isIntegerType =
+      value.type === 'integer' ||
+      (Array.isArray(value.type) && value.type.includes('integer'));
+    if (isIntegerType && value.format === 'int64') {
       remainingInt64.push(value);
     }
     for (const entry of Object.values(value)) scanInt64(entry);
@@ -944,10 +957,13 @@ export async function exportOpenApiFromApifox({
     Accept: 'application/json',
   };
   const requestBody = {
+    scope: { type: 'ALL' },
+    options: {
+      includeApifoxExtensionProperties: false,
+      addFoldersToTags: true,
+    },
     oasVersion: '3.1',
     exportFormat: 'JSON',
-    includeApifoxExtensionProperties: false,
-    addFoldersToTags: true,
   };
 
   let response;

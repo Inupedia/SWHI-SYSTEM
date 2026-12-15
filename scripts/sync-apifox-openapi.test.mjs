@@ -550,6 +550,67 @@ function splitMap(doc = createFixture()) {
   };
 }
 
+function createEncodedRefFixture() {
+  const pageRequestRef = `#/components/schemas/${encodeURIComponent('分页请求DTO')}`;
+  const pageVoRef = `#/components/schemas/${encodeURIComponent('R«项目VO»')}`;
+  const innerRef = `#/components/schemas/${encodeURIComponent('内层«泛型»DTO')}`;
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Apifox percent-encoded component ref fixture',
+      version: '1.0.0',
+    },
+    servers: [{ url: 'http://encoded-cn.your-api-server.com' }],
+    paths: {
+      '/sw-pm/project/v1/page': {
+        post: {
+          operationId: 'pageProjectEncodedRef',
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: { $ref: pageRequestRef },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: 'OK',
+              content: {
+                'application/json': {
+                  schema: { $ref: pageVoRef },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        '分页请求DTO': {
+          type: 'object',
+          properties: {
+            pageNum: { type: 'integer', format: 'int32' },
+            nested: { $ref: innerRef },
+          },
+        },
+        'R«项目VO»': {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', format: 'int64' },
+            name: { type: 'string' },
+          },
+        },
+        '内层«泛型»DTO': {
+          type: 'object',
+          properties: { ok: { type: 'boolean' } },
+        },
+        '孤立未引用«Schema»': { type: 'object' },
+      },
+    },
+  };
+}
+
 function sortedCopy(value) {
   if (Array.isArray(value)) return value.map(sortedCopy);
   if (value && typeof value === 'object') {
@@ -585,6 +646,20 @@ async function loadOpenApiTypescript() {
   const resolved = require.resolve('openapi-typescript');
   const mod = await import(pathToFileURL(resolved).href);
   return { openapiTS: mod.default, astToString: mod.astToString };
+}
+
+async function compileSpecToDts(spec) {
+  const { openapiTS, astToString } = await loadOpenApiTypescript();
+  const ast = await openapiTS(spec, { alphabetize: true, silent: true });
+  const dts = astToString(ast).replace(/\r\n/g, '\n').trimEnd();
+  const sourceFile = ts.createSourceFile(
+    'generated.d.ts',
+    dts,
+    ts.ScriptTarget.ESNext,
+    true,
+    ts.ScriptKind.TS
+  );
+  return { dts, parseDiagnostics: sourceFile.parseDiagnostics ?? [] };
 }
 
 describe('Apifox legacy OpenAPI strict whitelist split and path rewrite', () => {
@@ -818,6 +893,77 @@ describe('Apifox legacy OpenAPI deterministic sanitization', () => {
   });
 });
 
+describe('Apifox legacy OpenAPI pruning regressions', () => {
+  it('keeps active schemas referenced by percent-encoded Chinese/generic $ref and compiles', async () => {
+    const { pm } = splitMap(createEncodedRefFixture());
+    const schemaNames = Object.keys(pm.spec.components.schemas).sort();
+    expect(schemaNames).toHaveLength(3);
+    expect(schemaNames).toContain('分页请求DTO');
+    expect(schemaNames).toContain('R«项目VO»');
+    expect(schemaNames).toContain('内层«泛型»DTO');
+    expect(pm.spec.components.schemas['孤立未引用«Schema»']).toBeUndefined();
+
+    const { dts, parseDiagnostics } = await compileSpecToDts(pm.spec);
+    expect(parseDiagnostics).toHaveLength(0);
+    expect(dts).toContain('export interface paths');
+    expect(dts).toContain('"/api/v1/ext/pm/project/v1/page"');
+  });
+
+  it('keeps active schemas referenced by properties.mapping.items.$ref and compiles', async () => {
+    const fixture = {
+      openapi: '3.1.0',
+      info: { title: 'Apifox mapping property ref fixture', version: '1.0.0' },
+      paths: {
+        '/sw-pm/project/v1/page': {
+          post: {
+            operationId: 'pageProjectMappingItems',
+            responses: {
+              200: {
+                description: 'OK',
+                content: {
+                  'application/json': {
+                    schema: { $ref: '#/components/schemas/DynamicMappingVO' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          DynamicMappingVO: {
+            type: 'object',
+            properties: {
+              mapping: {
+                type: 'array',
+                items: { $ref: '#/components/schemas/MappedActiveSchema' },
+              },
+            },
+          },
+          MappedActiveSchema: {
+            type: 'object',
+            properties: { value: { type: 'string' } },
+          },
+          OrphanMappingSchema: { type: 'object' },
+        },
+      },
+    };
+
+    const { pm } = splitMap(fixture);
+    expect(Object.keys(pm.spec.components.schemas).sort()).toEqual([
+      'DynamicMappingVO',
+      'MappedActiveSchema',
+    ]);
+    expect(pm.spec.components.schemas.OrphanMappingSchema).toBeUndefined();
+
+    const { dts, parseDiagnostics } = await compileSpecToDts(pm.spec);
+    expect(parseDiagnostics).toHaveLength(0);
+    expect(dts).toContain('export interface paths');
+    expect(dts).toContain('"/api/v1/ext/pm/project/v1/page"');
+  });
+});
+
 describe('Apifox legacy OpenAPI -> openapi-typescript .d.ts compilation', () => {
   it('compiles all three cleaned specs into valid .d.ts via repo openapi-typescript', async () => {
     const { splits } = splitMap();
@@ -924,10 +1070,13 @@ describe('sync-apifox-openapi CLI, online export contract and runners', () => {
     expect(captured.init.headers.Authorization).toBe(`Bearer ${token}`);
     expect(captured.init.headers['X-Apifox-Api-Version']).toBe('2024-03-28');
     expect(JSON.parse(captured.init.body)).toEqual({
+      scope: { type: 'ALL' },
+      options: {
+        includeApifoxExtensionProperties: false,
+        addFoldersToTags: true,
+      },
       oasVersion: '3.1',
       exportFormat: 'JSON',
-      includeApifoxExtensionProperties: false,
-      addFoldersToTags: true,
     });
 
     const failingFetch = async () =>

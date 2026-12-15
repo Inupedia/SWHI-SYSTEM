@@ -40,7 +40,7 @@ pnpm openapi:sync:apifox --input-file ./tmp/apifox-9116383-export.json --no-gene
 
 - 地址：`POST ${APIFOX_API_BASE}/v1/projects/${APIFOX_PROJECT_ID}/export-openapi`（默认 `https://api.apifox.com/v1/projects/9116383/export-openapi`）。
 - 请求头：`Authorization: Bearer ${APIFOX_ACCESS_TOKEN}`、`X-Apifox-Api-Version: 2024-03-28`、`Content-Type: application/json`。
-- 请求体：`{ "oasVersion": "3.1", "exportFormat": "JSON", "includeApifoxExtensionProperties": false, "addFoldersToTags": true }`。
+- 请求体：`{ "scope": { "type": "ALL" }, "options": { "includeApifoxExtensionProperties": false, "addFoldersToTags": true }, "oasVersion": "3.1", "exportFormat": "JSON" }`。
 - 令牌只从环境变量读取；脚本不会接受 `--token` 参数，不会打印令牌，并在错误输出中对令牌做 `[REDACTED]` 脱敏。缺少令牌时输出设置指引并以非零状态退出，不写入任何文件。
 
 ## 2. 输出文件与白名单拆分
