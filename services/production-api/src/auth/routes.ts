@@ -26,7 +26,11 @@ export function registerAuthRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: ProductionApiConfig,
-  platformClient: PlatformAuthClient
+  platformClient: PlatformAuthClient,
+  hooks?: {
+    onSessionInvalidated?: (platformBusinessSessionId: string) => void;
+    onLogout?: (sessionTokenHash: string, platformBusinessSessionId?: string) => void;
+  }
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -159,6 +163,7 @@ export function registerAuthRoutes(
         request.query.forceVerify === '1' || request.query.forceVerify === 'true';
       const session = await requireBusinessSession(request, reply, pool, config, platformClient, {
         forceVerify,
+        onSessionInvalidated: hooks?.onSessionInvalidated,
       });
       if (!session) return;
       return reply.code(200).send({
@@ -191,10 +196,12 @@ export function registerAuthRoutes(
       const rawToken = request.cookies[config.sessionCookieName];
       if (rawToken && rawToken.length >= 32) {
         if (!verifyProductionCsrf(request, reply, productionCsrfToken(rawToken))) return;
-        await pool.query(
-          `UPDATE s01_business_sessions SET revoked_at = now() WHERE token_hash = $1`,
-          [sha256Hex(rawToken)]
+        const tokenHash = sha256Hex(rawToken);
+        const revoked = await pool.query<{ platform_business_session_id?: string }>(
+          `UPDATE s01_business_sessions SET revoked_at = now() WHERE token_hash = $1 RETURNING platform_business_session_id`,
+          [tokenHash]
         );
+        hooks?.onLogout?.(tokenHash, revoked.rows[0]?.platform_business_session_id);
       }
       reply.clearCookie(config.sessionCookieName, { path: '/' });
       return reply.code(200).send({ ok: true });

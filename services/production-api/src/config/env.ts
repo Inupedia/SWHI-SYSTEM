@@ -1,5 +1,24 @@
 import { AppIdSchema, SafeOriginSchema } from '@swhi/system-contracts';
 
+export const DEFAULT_ENTERPRISE_REQUEST_TIMEOUT_MS = 30_000;
+export const DEFAULT_ENTERPRISE_STREAM_TIMEOUT_MS = 300_000;
+export const DEFAULT_ENTERPRISE_MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MiB
+export const MAX_ENTERPRISE_TOKEN_CACHE_TTL_MS = 15_000;
+export const DEFAULT_ENTERPRISE_TOKEN_CACHE_MAX_ENTRIES = 1_000;
+
+export interface EnterpriseUpstreamConfig {
+  pmBaseUrl: string | null;
+  systemBaseUrl: string | null;
+  resourceBaseUrl: string | null;
+  appId: string | null;
+  clientId: string | null;
+  requestTimeoutMs: number;
+  streamTimeoutMs: number;
+  maxUploadBytes: number;
+  tokenCacheTtlMs: number;
+  tokenCacheMaxEntries: number;
+}
+
 export interface ProductionApiConfig {
   nodeEnv: 'development' | 'test' | 'production';
   host: string;
@@ -14,6 +33,115 @@ export interface ProductionApiConfig {
   sessionCookieName: string;
   trustedOrigins: string[];
   statusRevalidateMs: number;
+  enterprise?: EnterpriseUpstreamConfig | null;
+}
+
+function parseOptionalUpstreamBaseUrl(
+  raw: string | undefined,
+  envName: string,
+  isProd: boolean
+): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const parsed = new URL(trimmed);
+  if (
+    (parsed.protocol !== 'https:' && (isProd || parsed.protocol !== 'http:')) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error(
+      `${envName} must be a clean HTTP(S) base URL without credentials, query, or hash (HTTPS required in production)`
+    );
+  }
+  return parsed.href.replace(/\/+$/, '');
+}
+
+function parseClampedInt(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (!raw || !raw.trim()) return fallback;
+  const parsed = Number(raw.trim());
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(parsed)));
+}
+
+function loadEnterpriseUpstreamConfig(
+  env: NodeJS.ProcessEnv,
+  isProd: boolean
+): EnterpriseUpstreamConfig | null {
+  const defaultBaseUrl = parseOptionalUpstreamBaseUrl(
+    env.ENTERPRISE_BASE_URL,
+    'ENTERPRISE_BASE_URL',
+    isProd
+  );
+  const pmBaseUrl =
+    parseOptionalUpstreamBaseUrl(
+      env.ENTERPRISE_PM_BASE_URL,
+      'ENTERPRISE_PM_BASE_URL',
+      isProd
+    ) ?? defaultBaseUrl;
+  const systemBaseUrl =
+    parseOptionalUpstreamBaseUrl(
+      env.ENTERPRISE_SYSTEM_BASE_URL,
+      'ENTERPRISE_SYSTEM_BASE_URL',
+      isProd
+    ) ?? defaultBaseUrl;
+  const resourceBaseUrl =
+    parseOptionalUpstreamBaseUrl(
+      env.ENTERPRISE_RESOURCE_BASE_URL,
+      'ENTERPRISE_RESOURCE_BASE_URL',
+      isProd
+    ) ?? defaultBaseUrl;
+
+  const appId = env.ENTERPRISE_APP_ID?.trim() || null;
+  const clientId = env.ENTERPRISE_CLIENT_ID?.trim() || null;
+
+  if (!pmBaseUrl && !systemBaseUrl && !resourceBaseUrl) {
+    return null;
+  }
+
+  return {
+    pmBaseUrl,
+    systemBaseUrl,
+    resourceBaseUrl,
+    appId,
+    clientId,
+    requestTimeoutMs: parseClampedInt(
+      env.ENTERPRISE_REQUEST_TIMEOUT_MS,
+      DEFAULT_ENTERPRISE_REQUEST_TIMEOUT_MS,
+      1_000,
+      120_000
+    ),
+    streamTimeoutMs: parseClampedInt(
+      env.ENTERPRISE_STREAM_TIMEOUT_MS,
+      DEFAULT_ENTERPRISE_STREAM_TIMEOUT_MS,
+      5_000,
+      600_000
+    ),
+    maxUploadBytes: parseClampedInt(
+      env.ENTERPRISE_MAX_UPLOAD_BYTES,
+      DEFAULT_ENTERPRISE_MAX_UPLOAD_BYTES,
+      1_024,
+      512 * 1024 * 1024
+    ),
+    tokenCacheTtlMs: parseClampedInt(
+      env.ENTERPRISE_TOKEN_CACHE_TTL_MS,
+      MAX_ENTERPRISE_TOKEN_CACHE_TTL_MS,
+      0,
+      MAX_ENTERPRISE_TOKEN_CACHE_TTL_MS
+    ),
+    tokenCacheMaxEntries: parseClampedInt(
+      env.ENTERPRISE_TOKEN_CACHE_MAX_ENTRIES,
+      DEFAULT_ENTERPRISE_TOKEN_CACHE_MAX_ENTRIES,
+      16,
+      10_000
+    ),
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiConfig {
@@ -23,6 +151,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
       : env.NODE_ENV === 'test'
         ? 'test'
         : 'development';
+  const isProd = nodeEnv === 'production';
 
   const databaseUrl = env.DATABASE_URL?.trim() ?? '';
   if (!databaseUrl) {
@@ -68,5 +197,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || 'swhi_s01_session',
     trustedOrigins,
     statusRevalidateMs: Math.max(2_000, Number(env.STATUS_REVALIDATE_MS || 15_000)),
+    enterprise: loadEnterpriseUpstreamConfig(env, isProd),
   };
 }

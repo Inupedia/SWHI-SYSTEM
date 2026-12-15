@@ -3,6 +3,8 @@ import {
   AdminUpsertAppRequestSchema,
   ALLOWED_FILE_ACTION_APP_IDS,
   AppManifestSchema,
+  BusinessSessionUpstreamTokenRequestSchema,
+  BusinessSessionUpstreamTokenResponseSchema,
   isAllowedFileActionAppId,
   RedeemLaunchTicketRequestSchema,
   ResourceIntentCancelPayloadSchema,
@@ -461,5 +463,33 @@ describe('@swhi/system-contracts', () => {
         targetLabel: '项目一群',
       }).success
     ).toBe(true);
+  });
+
+  it('validates ADR-023 internal business-session upstream-token bridge contracts', () => {
+    expect(
+      BusinessSessionUpstreamTokenRequestSchema.safeParse({
+        businessSessionId: '22222222-2222-4222-8222-222222222222',
+      }).success
+    ).toBe(true);
+    expect(
+      BusinessSessionUpstreamTokenRequestSchema.safeParse({
+        businessSessionId: 'not-a-uuid',
+      }).success
+    ).toBe(false);
+
+    expect(
+      BusinessSessionUpstreamTokenResponseSchema.safeParse({
+        accessToken: 'enterprise-token-value',
+        expiresAt: new Date().toISOString(),
+        enterpriseRealm: 'enterprise:abc123',
+      }).success
+    ).toBe(true);
+    expect(
+      BusinessSessionUpstreamTokenResponseSchema.safeParse({
+        accessToken: '',
+        expiresAt: new Date().toISOString(),
+        enterpriseRealm: 'enterprise:abc123',
+      }).success
+    ).toBe(false);
   });
 });

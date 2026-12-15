@@ -39,7 +39,8 @@ export function sendError(
   code: string,
   message: string,
   requestId: string,
-  fieldErrors?: Record<string, string[]>
+  fieldErrors?: Record<string, string[]>,
+  upstreamCode?: number
 ): void {
   void reply.code(statusCode).send({
     error: {
@@ -47,6 +48,7 @@ export function sendError(
       message,
       requestId,
       ...(fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
+      ...(upstreamCode !== undefined ? { upstreamCode } : {}),
     },
   });
 }
@@ -87,7 +89,10 @@ export async function requireBusinessSession(
   pool: Pool,
   config: ProductionApiConfig,
   platformClient: PlatformAuthClient,
-  options?: { forceVerify?: boolean }
+  options?: {
+    forceVerify?: boolean;
+    onSessionInvalidated?: (platformBusinessSessionId: string) => void;
+  }
 ): Promise<AuthenticatedBusinessSession | null> {
   const isMutating = !SAFE_HTTP_METHODS.has(request.method.toUpperCase());
   if (isMutating && !verifyTrustedOrigin(request, reply, config)) {
@@ -137,10 +142,12 @@ export async function requireBusinessSession(
       row.platform_business_session_id
     );
     if (status.status === 'locked') {
+      options?.onSessionInvalidated?.(row.platform_business_session_id);
       sendError(reply, 423, 'SESSION_LOCKED', 'Platform session is locked', request.id);
       return null;
     }
     if (status.status !== 'active') {
+      options?.onSessionInvalidated?.(row.platform_business_session_id);
       await pool.query(`UPDATE s01_business_sessions SET revoked_at = now() WHERE id = $1`, [
         row.id,
       ]);

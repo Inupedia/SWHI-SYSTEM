@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
 import cookie from '@fastify/cookie';
 import swagger from '@fastify/swagger';
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyServerOptions,
+} from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
@@ -47,7 +51,45 @@ export interface BuildPlatformApiOptions {
   authProvider?: AuthProvider;
   widgetProviders?: ServerWidgetProviderRegistry;
   todoAggregator?: TodoAggregatorService;
-  logger?: boolean;
+  logger?: FastifyServerOptions['logger'];
+}
+
+const PLATFORM_LOGGER_REDACT = [
+  'req.headers.cookie',
+  'req.headers.authorization',
+  'req.headers["x-csrf-token"]',
+  'req.headers["x-swhi-service-secret"]',
+  'res.headers.authorization',
+  'res.headers["set-cookie"]',
+  'body.password',
+  'accessToken',
+  '*.accessToken',
+  '*.*.accessToken',
+  'upstreamToken',
+  '*.upstreamToken',
+  'upstream_token_enc',
+  '*.upstream_token_enc',
+  'authorization',
+  '*.authorization',
+  'err.headers.authorization',
+  'err.config.headers.authorization',
+];
+
+function buildPlatformLoggerOption(
+  loggerOption: FastifyServerOptions['logger']
+): FastifyServerOptions['logger'] {
+  if (!loggerOption) return false;
+  if (loggerOption === true) {
+    return { redact: PLATFORM_LOGGER_REDACT };
+  }
+  const existingRedact =
+    typeof loggerOption === 'object' && 'redact' in loggerOption && Array.isArray(loggerOption.redact)
+      ? loggerOption.redact
+      : [];
+  return {
+    ...loggerOption,
+    redact: [...new Set([...PLATFORM_LOGGER_REDACT, ...existingRedact])],
+  };
 }
 
 export interface PlatformApiInstance {
@@ -143,17 +185,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   );
 
   const app = Fastify({
-    logger: options.logger
-      ? {
-          redact: [
-            'req.headers.cookie',
-            'req.headers.authorization',
-            'req.headers["x-csrf-token"]',
-            'req.headers["x-swhi-service-secret"]',
-            'body.password',
-          ],
-        }
-      : false,
+    logger: buildPlatformLoggerOption(options.logger),
     bodyLimit: 128 * 1024, // 128 KiB JSON body limit (plan.md §9.4)
     routerOptions: { maxParamLength: MAX_WIDGET_ID_LENGTH },
     genReqId: () => crypto.randomUUID(),
