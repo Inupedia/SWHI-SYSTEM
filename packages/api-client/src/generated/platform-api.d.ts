@@ -498,6 +498,20 @@ export interface operations {
                                     max: number;
                                     min: number;
                                 };
+                                spotlightCommands?: {
+                                    group?: string;
+                                    id: string;
+                                    /** @default [] */
+                                    keywords: string[];
+                                    /** @enum {string} */
+                                    mode?: "navigate";
+                                    /** @enum {string} */
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                                    requiredPermission?: string;
+                                    route: string;
+                                    subtitle?: string;
+                                    title: string;
+                                }[];
                                 /**
                                  * @default trusted_internal
                                  * @enum {string}
@@ -671,6 +685,20 @@ export interface operations {
                             max: number;
                             min: number;
                         };
+                        spotlightCommands?: {
+                            group?: string;
+                            id: string;
+                            /** @default [] */
+                            keywords?: string[];
+                            /** @enum {string} */
+                            mode?: "navigate";
+                            /** @enum {string} */
+                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                            requiredPermission?: string;
+                            route: string;
+                            subtitle?: string;
+                            title: string;
+                        }[];
                         /**
                          * @default trusted_internal
                          * @enum {string}
@@ -779,6 +807,20 @@ export interface operations {
                                 max: number;
                                 min: number;
                             };
+                            spotlightCommands?: {
+                                group?: string;
+                                id: string;
+                                /** @default [] */
+                                keywords: string[];
+                                /** @enum {string} */
+                                mode?: "navigate";
+                                /** @enum {string} */
+                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                                requiredPermission?: string;
+                                route: string;
+                                subtitle?: string;
+                                title: string;
+                            }[];
                             /**
                              * @default trusted_internal
                              * @enum {string}
@@ -2401,6 +2443,20 @@ export interface operations {
                                     max: number;
                                     min: number;
                                 };
+                                spotlightCommands?: {
+                                    group?: string;
+                                    id: string;
+                                    /** @default [] */
+                                    keywords: string[];
+                                    /** @enum {string} */
+                                    mode?: "navigate";
+                                    /** @enum {string} */
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                                    requiredPermission?: string;
+                                    route: string;
+                                    subtitle?: string;
+                                    title: string;
+                                }[];
                                 /**
                                  * @default trusted_internal
                                  * @enum {string}

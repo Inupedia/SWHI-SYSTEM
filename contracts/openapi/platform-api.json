@@ -223,6 +223,79 @@
                                 ],
                                 "type": "object"
                               },
+                              "spotlightCommands": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "group": {
+                                      "maxLength": 40,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "maxLength": 64,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "keywords": {
+                                      "default": [],
+                                      "items": {
+                                        "maxLength": 40,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    },
+                                    "mode": {
+                                      "enum": [
+                                        "navigate"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "requiredCapability": {
+                                      "enum": [
+                                        "window:title",
+                                        "window:control",
+                                        "theme:read",
+                                        "notification:create",
+                                        "context:write",
+                                        "navigation:receive",
+                                        "session:summary"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "requiredPermission": {
+                                      "maxLength": 100,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "route": {
+                                      "maxLength": 512,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "subtitle": {
+                                      "maxLength": 120,
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "maxLength": 80,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "keywords",
+                                    "route"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 16,
+                                "type": "array"
+                              },
                               "trustMode": {
                                 "default": "trusted_internal",
                                 "enum": [
@@ -789,6 +862,77 @@
                         ],
                         "type": "object"
                       },
+                      "spotlightCommands": {
+                        "items": {
+                          "properties": {
+                            "group": {
+                              "maxLength": 40,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "id": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "keywords": {
+                              "default": [],
+                              "items": {
+                                "maxLength": 40,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "maxItems": 12,
+                              "type": "array"
+                            },
+                            "mode": {
+                              "enum": [
+                                "navigate"
+                              ],
+                              "type": "string"
+                            },
+                            "requiredCapability": {
+                              "enum": [
+                                "window:title",
+                                "window:control",
+                                "theme:read",
+                                "notification:create",
+                                "context:write",
+                                "navigation:receive",
+                                "session:summary"
+                              ],
+                              "type": "string"
+                            },
+                            "requiredPermission": {
+                              "maxLength": 100,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "route": {
+                              "maxLength": 512,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "subtitle": {
+                              "maxLength": 120,
+                              "type": "string"
+                            },
+                            "title": {
+                              "maxLength": 80,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "route"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 16,
+                        "type": "array"
+                      },
                       "trustMode": {
                         "default": "trusted_internal",
                         "enum": [
@@ -1138,6 +1282,79 @@
                             "max"
                           ],
                           "type": "object"
+                        },
+                        "spotlightCommands": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "group": {
+                                "maxLength": 40,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "id": {
+                                "maxLength": 64,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "keywords": {
+                                "default": [],
+                                "items": {
+                                  "maxLength": 40,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "maxItems": 12,
+                                "type": "array"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "navigate"
+                                ],
+                                "type": "string"
+                              },
+                              "requiredCapability": {
+                                "enum": [
+                                  "window:title",
+                                  "window:control",
+                                  "theme:read",
+                                  "notification:create",
+                                  "context:write",
+                                  "navigation:receive",
+                                  "session:summary"
+                                ],
+                                "type": "string"
+                              },
+                              "requiredPermission": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "route": {
+                                "maxLength": 512,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "subtitle": {
+                                "maxLength": 120,
+                                "type": "string"
+                              },
+                              "title": {
+                                "maxLength": 80,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "keywords",
+                              "route"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 16,
+                          "type": "array"
                         },
                         "trustMode": {
                           "default": "trusted_internal",
@@ -6035,6 +6252,79 @@
                                   "max"
                                 ],
                                 "type": "object"
+                              },
+                              "spotlightCommands": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "group": {
+                                      "maxLength": 40,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "maxLength": 64,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "keywords": {
+                                      "default": [],
+                                      "items": {
+                                        "maxLength": 40,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    },
+                                    "mode": {
+                                      "enum": [
+                                        "navigate"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "requiredCapability": {
+                                      "enum": [
+                                        "window:title",
+                                        "window:control",
+                                        "theme:read",
+                                        "notification:create",
+                                        "context:write",
+                                        "navigation:receive",
+                                        "session:summary"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "requiredPermission": {
+                                      "maxLength": 100,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "route": {
+                                      "maxLength": 512,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "subtitle": {
+                                      "maxLength": 120,
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "maxLength": 80,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "keywords",
+                                    "route"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 16,
+                                "type": "array"
                               },
                               "trustMode": {
                                 "default": "trusted_internal",
