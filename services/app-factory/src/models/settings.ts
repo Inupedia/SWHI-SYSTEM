@@ -85,19 +85,44 @@ function decryptSecret(secret: string, encoded: string, primaryAad: string, lega
   }
 }
 
-function effectiveBaseUrl(provider: ModelProvider, storedUrl: string | null): string {
+export function normalizeStoredModelBaseUrl(
+  provider: ModelProvider,
+  storedUrl?: string | null
+): string {
   if (provider !== 'custom') return FACTORY_MODEL_PROVIDERS[provider].baseUrl;
   return storedUrl?.trim() || '';
 }
 
-function toSummary(row: SettingsRow): StoredSettingsSummary {
-  const baseUrl = effectiveBaseUrl(row.provider, row.base_url);
-  const visualBaseUrl = row.visual_provider
-    ? effectiveBaseUrl(row.visual_provider, row.visual_base_url)
-    : '';
+export function normalizeStoredModelSettings(
+  input: Omit<
+    StoredSettingsSummary,
+    'baseUrl' | 'reasoningModel' | 'hasApiKey' | 'visualConnection'
+  > & {
+    baseUrl?: string | null;
+    reasoningModel?: string | null;
+    hasApiKey?: boolean;
+    visualConnection?: StoredSettingsSummary['visualConnection'];
+  }
+): StoredSettingsSummary {
   return {
+    provider: input.provider,
+    baseUrl: normalizeStoredModelBaseUrl(input.provider, input.baseUrl),
+    model: input.model,
+    visualModel: input.visualModel,
+    reasoningModel: input.reasoningModel ?? null,
+    hasApiKey: input.hasApiKey ?? true,
+    visualConnection: input.visualConnection ?? null,
+    updatedAt: input.updatedAt,
+  };
+}
+
+function toSummary(row: SettingsRow): StoredSettingsSummary {
+  const visualBaseUrl = row.visual_provider
+    ? normalizeStoredModelBaseUrl(row.visual_provider, row.visual_base_url)
+    : '';
+  return normalizeStoredModelSettings({
     provider: row.provider,
-    baseUrl,
+    baseUrl: row.base_url,
     model: row.model,
     visualModel: row.visual_model,
     reasoningModel: row.reasoning_model ?? null,
@@ -111,7 +136,7 @@ function toSummary(row: SettingsRow): StoredSettingsSummary {
           }
         : null,
     updatedAt: row.updated_at.toISOString(),
-  };
+  });
 }
 
 interface LegacySettingsRow {
@@ -172,12 +197,12 @@ export async function readDecryptedStoredSettings(
 ): Promise<DecryptedStoredSettings | null> {
   const row = await querySettingsRow(pool);
   if (!row) return null;
-  const baseUrl = effectiveBaseUrl(row.provider, row.base_url);
+  const baseUrl = normalizeStoredModelBaseUrl(row.provider, row.base_url);
   const apiKey = decryptSecret(secret, row.encrypted_key, `${row.provider}|${baseUrl}`, row.provider);
 
   let visualConnection: DecryptedStoredSettings['visualConnection'] = null;
   if (row.visual_provider && row.visual_encrypted_key) {
-    const visualBaseUrl = effectiveBaseUrl(row.visual_provider, row.visual_base_url);
+    const visualBaseUrl = normalizeStoredModelBaseUrl(row.visual_provider, row.visual_base_url);
     if (visualBaseUrl) {
       const visualApiKey = decryptSecret(
         secret,

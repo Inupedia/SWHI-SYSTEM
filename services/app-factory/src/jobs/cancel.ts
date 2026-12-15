@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { JobStage } from '@swhi/app-factory-contracts';
+import type { JobStage, JobStatus } from '@swhi/app-factory-contracts';
 import type { AppFactoryConfig } from '../config/env.js';
 import type { RunnerClient } from '../runner/client.js';
 import type { AuthenticatedFactorySession } from '../auth/session.js';
@@ -7,7 +7,7 @@ import { appendJobEvent } from './events.js';
 
 export interface CancelResult {
   jobId: string;
-  status: string;
+  status: JobStatus;
   operationState: 'requested' | 'draining' | 'stopped' | 'timeout';
 }
 
@@ -27,7 +27,7 @@ export async function cancelJob(
     const result = await client.query<{
       id: string;
       owner_user_id: string;
-      status: string;
+      status: JobStatus;
       stage: JobStage;
       cancel_requested_at: Date | null;
     }>(

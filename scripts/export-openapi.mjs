@@ -66,6 +66,104 @@ function canonicalizeJson(value) {
  */
 const SERVICES = [
   {
+    name: 'app-factory',
+    packageName: '@swhi/app-factory-service',
+    distEntry: 'services/app-factory/dist/app.js',
+    outputFile: 'contracts/openapi/app-factory.json',
+    async createApp(mod, stubPool) {
+      const syntheticConfig = {
+        nodeEnv: 'test',
+        host: '127.0.0.1',
+        port: 3004,
+        logLevel: 'silent',
+        databaseUrl: 'postgresql://offline:offline@127.0.0.1:5432/offline_openapi_export',
+        platformApiInternalUrl: 'http://127.0.0.1:3001',
+        appId: 'factory.workspace',
+        serviceId: 'factory.workspace',
+        serviceSecret: 'offline-openapi-synthetic-factory-service-secret-01',
+        audienceOrigin: 'http://127.0.0.1:3085',
+        sessionCookieName: 'swhi_factory_session',
+        trustedOrigins: ['http://127.0.0.1:3085'],
+        csrfSecret: 'offline-openapi-synthetic-factory-csrf-secret-01',
+        enabled: true,
+        publicOrigin: 'http://127.0.0.1:3085',
+        publicHost: '127.0.0.1',
+        systemOrigin: 'http://127.0.0.1:3080',
+        originScheme: 'http',
+        gatewayInternalHost: null,
+        officialPortBase: 3110,
+        officialPortCount: 100,
+        previewPortBase: 3210,
+        previewPortCount: 100,
+        artifactRoot: '/offline-openapi/artifacts',
+        workspaceRoot: '/offline-openapi/workspaces',
+        dshHomeRoot: '/offline-openapi/dsh-home',
+        templateRoot: '/offline-openapi/template',
+        distributionRoot: '/offline-openapi/distribution',
+        skillsRoot: '/offline-openapi/skills',
+        hiddenTestRoot: '/offline-openapi/hidden-tests',
+        gatewayRegistryPath: '/offline-openapi/gateway/registry.json',
+        gatewayTicketSecret: 'offline-openapi-synthetic-gateway-ticket-secret-01',
+        runnerUrl: 'http://127.0.0.1:3010',
+        runnerToken: 'offline-openapi-synthetic-runner-token-01',
+        callbackBaseUrl: 'http://127.0.0.1:3004',
+        internalToken: 'offline-openapi-synthetic-internal-token-01',
+        publisherServiceId: 'factory.publisher',
+        publisherSecret: 'offline-openapi-synthetic-publisher-secret-01',
+        maxConcurrentJobs: 2,
+        maxActiveSubagents: 3,
+        maxModelCalls: 150,
+        maxTokens: 4_000_000,
+        softTokens: 2_500_000,
+        deadlineMinutes: 30,
+        modelProvider: 'deepseek-official',
+        model: 'deepseek-chat',
+        visualModel: 'deepseek-chat',
+        allowedModelOrigins: [],
+        previewTtlMinutes: 120,
+        requirementsPerDay: 20,
+      };
+      const stubPlatformClient = {
+        async redeemLaunchTicket() {
+          throw new Error('PlatformAuthClient.redeemLaunchTicket() must not be called during OpenAPI export');
+        },
+        async checkBusinessSessionStatus() {
+          throw new Error('PlatformAuthClient.checkBusinessSessionStatus() must not be called during OpenAPI export');
+        },
+        async publishApp() {
+          throw new Error('PlatformAuthClient.publishApp() must not be called during OpenAPI export');
+        },
+        async unpublishApp() {
+          throw new Error('PlatformAuthClient.unpublishApp() must not be called during OpenAPI export');
+        },
+        async getPublishOperation() {
+          throw new Error('PlatformAuthClient.getPublishOperation() must not be called during OpenAPI export');
+        },
+      };
+      const stubRunnerClient = {
+        async start() {
+          throw new Error('RunnerClient.start() must not be called during OpenAPI export');
+        },
+        async cancel() {
+          throw new Error('RunnerClient.cancel() must not be called during OpenAPI export');
+        },
+        async status() {
+          throw new Error('RunnerClient.status() must not be called during OpenAPI export');
+        },
+        async health() {
+          throw new Error('RunnerClient.health() must not be called during OpenAPI export');
+        },
+      };
+      return mod.buildFactoryApp({
+        pool: stubPool,
+        config: syntheticConfig,
+        platformClient: stubPlatformClient,
+        runnerClient: stubRunnerClient,
+        logger: false,
+      });
+    },
+  },
+  {
     name: 'platform-api',
     packageName: '@swhi/platform-api',
     distEntry: 'services/platform-api/dist/app.js',

@@ -141,21 +141,16 @@ export const DiscoverModelsResponseSchema = z.object({
 });
 export type DiscoverModelsResponse = z.infer<typeof DiscoverModelsResponseSchema>;
 
-export const StoredModelSettingsSchema = z
-  .object({
-    provider: ModelProviderSchema,
-    baseUrl: z.string().trim().max(256).optional(),
-    model: ModelIdSchema,
-    visualModel: ModelIdSchema,
-    reasoningModel: ModelIdSchema.nullable().default(null),
-    hasApiKey: z.boolean().default(true),
-    visualConnection: VisualConnectionSummarySchema.nullable().default(null),
-    updatedAt: z.iso.datetime({ offset: true }),
-  })
-  .transform((value) => ({
-    ...value,
-    baseUrl: value.baseUrl?.trim() || FACTORY_MODEL_PROVIDERS[value.provider].baseUrl,
-  }));
+export const StoredModelSettingsSchema = z.object({
+  provider: ModelProviderSchema,
+  baseUrl: z.string().min(1).max(256),
+  model: ModelIdSchema,
+  visualModel: ModelIdSchema,
+  reasoningModel: ModelIdSchema.nullable().default(null),
+  hasApiKey: z.boolean().default(true),
+  visualConnection: VisualConnectionSummarySchema.nullable().default(null),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
 export type StoredModelSettings = z.infer<typeof StoredModelSettingsSchema>;
 
 export const ModelSettingsResponseSchema = z.object({
