@@ -40,7 +40,7 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          "relative grow overflow-hidden rounded-full bg-foreground/12 dark:bg-foreground/16 data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1"
+          "relative grow overflow-hidden rounded-full bg-foreground/[0.14] dark:bg-white/[0.18] data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1"
         )}
       >
         <SliderPrimitive.Range
@@ -56,7 +56,7 @@ function Slider({
           key={index}
           aria-label={label}
           aria-valuetext={valueText}
-          className="block size-4 shrink-0 cursor-grab rounded-full border border-border/80 bg-card shadow-[0_1px_3px_rgb(15_23_42/0.22),0_0.5px_1px_rgb(15_23_42/0.12)] transition-[transform,box-shadow] active:scale-95 active:cursor-grabbing focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+          className="block size-4 shrink-0 cursor-grab rounded-full border border-black/[0.08] bg-white shadow-[0_1px_3px_rgb(0_0_0/0.24),0_0.5px_1px_rgb(0_0_0/0.12)] transition-[transform,box-shadow] active:scale-95 active:cursor-grabbing focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
         />
       ))}
     </SliderPrimitive.Root>

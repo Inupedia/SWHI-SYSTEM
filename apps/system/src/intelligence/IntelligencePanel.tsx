@@ -78,7 +78,7 @@ export const IntelligencePanel: React.FC = () => {
           </div>
 
           {/* Bounded Context Reference Preview */}
-          <div className="mt-3 rounded-2xl border border-foreground/10 bg-card/55 p-3 text-supporting dark:bg-white/[0.05]">
+          <div className="mt-3 rounded-2xl border border-foreground/[0.08] bg-white/60 p-3 text-supporting dark:border-white/[0.10] dark:bg-white/[0.06]">
             <div className="font-semibold text-foreground">当前上下文</div>
             {activeContext ? (
               <div className="mt-1.5 space-y-0.5 text-muted-foreground" data-testid="intelligence-context-preview">

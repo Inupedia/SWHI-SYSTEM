@@ -82,10 +82,10 @@
   --radius-3xl: 24px;
   --radius-4xl: 28px;
 
-  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04);
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 12px -4px rgb(15 23 42 / 0.06);
-  --shadow-float: 0 8px 24px -4px rgb(15 23 42 / 0.09), 0 2px 6px -2px rgb(15 23 42 / 0.04);
-  --shadow-modal: 0 20px 50px -12px rgb(15 23 42 / 0.16);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.07), 0 0.5px 1px rgb(0 0 0 / 0.04);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 12px -4px rgb(0 0 0 / 0.07);
+  --shadow-float: 0 8px 24px -4px rgb(0 0 0 / 0.1), 0 2px 6px -2px rgb(0 0 0 / 0.05);
+  --shadow-modal: 0 20px 50px -12px rgb(0 0 0 / 0.18);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -143,29 +143,29 @@
   /* shadcn/ui Adapter Layer mapped from stable `--swhi-*` Semantic Tokens */
   --canvas: var(--swhi-color-surface-canvas, #ffffff);
   --background: var(--swhi-color-surface-canvas, #ffffff);
-  --foreground: var(--swhi-color-text-primary, #111827);
+  --foreground: var(--swhi-color-text-primary, #1d1d1f);
   --surface: var(--swhi-color-surface-base, #ffffff);
-  --surface-secondary: var(--swhi-color-surface-secondary, #f8f9fc);
+  --surface-secondary: var(--swhi-color-surface-secondary, #f5f5f7);
 
   --card: var(--swhi-color-surface-card, #ffffff);
-  --card-foreground: var(--swhi-color-text-primary, #111827);
+  --card-foreground: var(--swhi-color-text-primary, #1d1d1f);
   --popover: var(--swhi-color-surface-popover, #ffffff);
-  --popover-foreground: var(--swhi-color-text-primary, #111827);
+  --popover-foreground: var(--swhi-color-text-primary, #1d1d1f);
 
   --primary: var(--swhi-color-action-primary, #0a5fd6);
   --primary-hover: var(--swhi-color-action-primary-hover, #084fb3);
   --primary-foreground: var(--swhi-color-action-on-primary, #ffffff);
-  --secondary: var(--swhi-color-action-secondary, #eef0f5);
-  --secondary-foreground: var(--swhi-color-action-on-secondary, #111827);
-  --muted: var(--swhi-color-surface-muted, #eef0f5);
-  --muted-foreground: var(--swhi-color-text-muted, #59606e);
+  --secondary: var(--swhi-color-action-secondary, #f0f0f2);
+  --secondary-foreground: var(--swhi-color-action-on-secondary, #1d1d1f);
+  --muted: var(--swhi-color-surface-muted, #f0f0f2);
+  --muted-foreground: var(--swhi-color-text-muted, #636366);
   --accent: var(--swhi-color-accent-soft, #ebf3ff);
   --accent-foreground: var(--swhi-color-accent-foreground, #084fb3);
   --destructive: var(--swhi-color-status-destructive, #c61a2c);
   --destructive-foreground: var(--swhi-color-status-on-destructive, #ffffff);
 
-  --border: var(--swhi-color-border-default, #e3e6ee);
-  --input: var(--swhi-color-border-input, #cbd0dc);
+  --border: var(--swhi-color-border-default, #e5e5ea);
+  --input: var(--swhi-color-border-input, #d1d1d6);
   --ring: var(--swhi-color-focus-ring, #0a5fd6);
 
   /* Protected Operational Status Semantics (mode luminance only, never polluted by theme) */
@@ -177,8 +177,8 @@
   --danger-soft: var(--swhi-color-status-danger-soft, #fff0f2);
   --info: var(--swhi-color-status-info, #0854bf);
   --info-soft: var(--swhi-color-status-info-soft, #ecf3ff);
-  --neutral: var(--swhi-color-status-neutral, #4f5665);
-  --neutral-soft: var(--swhi-color-status-neutral-soft, #eef0f5);
+  --neutral: var(--swhi-color-status-neutral, #58585e);
+  --neutral-soft: var(--swhi-color-status-neutral-soft, #f0f0f2);
   --domain-water: var(--swhi-color-domain-water, #0284c7);
   --domain-hydro: var(--swhi-color-domain-hydro-normal, #15803d);
   --domain-watch: var(--swhi-color-domain-flood-watch, #ca8a04);
@@ -191,15 +191,15 @@
   --chart-3: var(--swhi-color-chart-3, #4f56a6);
   --chart-4: var(--swhi-color-chart-4, #a15c07);
   --chart-5: var(--swhi-color-chart-5, #b03a5b);
-  --chart-grid: var(--swhi-color-chart-grid, #e6ebf2);
+  --chart-grid: var(--swhi-color-chart-grid, #ebebed);
 
-  --sidebar: var(--swhi-color-sidebar-bg, #f7f8fa);
-  --sidebar-foreground: var(--swhi-color-sidebar-fg, #111827);
+  --sidebar: var(--swhi-color-sidebar-bg, #f5f5f7);
+  --sidebar-foreground: var(--swhi-color-sidebar-fg, #1d1d1f);
   --sidebar-primary: var(--swhi-color-sidebar-primary, #0a5fd6);
   --sidebar-primary-foreground: var(--swhi-color-sidebar-on-primary, #ffffff);
   --sidebar-accent: var(--swhi-color-sidebar-accent, #e8f1ff);
   --sidebar-accent-foreground: var(--swhi-color-sidebar-accent-fg, #0952b8);
-  --sidebar-border: var(--swhi-color-sidebar-border, #e4e7ee);
+  --sidebar-border: var(--swhi-color-sidebar-border, #e5e5ea);
   --sidebar-ring: var(--swhi-color-sidebar-ring, #0a5fd6);
 
   --skin-hairline: var(--swhi-shell-skin-hairline, transparent);
@@ -213,32 +213,32 @@
 .dark {
   --motion-highlight: var(--swhi-color-motion-highlight, #4ea8ff);
 
-  --canvas: var(--swhi-color-surface-canvas, #12151d);
-  --background: var(--swhi-color-surface-canvas, #12151d);
-  --foreground: var(--swhi-color-text-primary, #eef2f8);
-  --surface: var(--swhi-color-surface-base, #181c26);
-  --surface-secondary: var(--swhi-color-surface-secondary, #1e2330);
+  --canvas: var(--swhi-color-surface-canvas, #1c1c1e);
+  --background: var(--swhi-color-surface-canvas, #1c1c1e);
+  --foreground: var(--swhi-color-text-primary, #f5f5f7);
+  --surface: var(--swhi-color-surface-base, #242426);
+  --surface-secondary: var(--swhi-color-surface-secondary, #2c2c2e);
 
-  --card: var(--swhi-color-surface-card, #181c26);
-  --card-foreground: var(--swhi-color-text-primary, #eef2f8);
-  --popover: var(--swhi-color-surface-popover, #1b202c);
-  --popover-foreground: var(--swhi-color-text-primary, #eef2f8);
+  --card: var(--swhi-color-surface-card, #242426);
+  --card-foreground: var(--swhi-color-text-primary, #f5f5f7);
+  --popover: var(--swhi-color-surface-popover, #28282a);
+  --popover-foreground: var(--swhi-color-text-primary, #f5f5f7);
 
   --primary: var(--swhi-color-action-primary, #2563eb);
   --primary-hover: var(--swhi-color-action-primary-hover, #3b82f6);
   --primary-foreground: var(--swhi-color-action-on-primary, #ffffff);
-  --secondary: var(--swhi-color-action-secondary, #232938);
-  --secondary-foreground: var(--swhi-color-action-on-secondary, #e5eaf3);
-  --muted: var(--swhi-color-surface-muted, #212735);
-  --muted-foreground: var(--swhi-color-text-muted, #96a0b5);
-  --accent: var(--swhi-color-accent-soft, #1c2d4a);
+  --secondary: var(--swhi-color-action-secondary, #2c2c2e);
+  --secondary-foreground: var(--swhi-color-action-on-secondary, #f2f2f7);
+  --muted: var(--swhi-color-surface-muted, #2c2c2e);
+  --muted-foreground: var(--swhi-color-text-muted, #98989d);
+  --accent: var(--swhi-color-accent-soft, #1f2f46);
   --accent-foreground: var(--swhi-color-accent-foreground, #7db8ff);
   --destructive: var(--swhi-color-status-destructive, #ef4444);
   --destructive-foreground: var(--swhi-color-status-on-destructive, #ffffff);
 
-  --border: var(--swhi-color-border-default, #272e3f);
-  --input: var(--swhi-color-border-input, #343d52);
-  --ring: var(--swhi-color-focus-ring, #3b8bff);
+  --border: var(--swhi-color-border-default, #38383a);
+  --input: var(--swhi-color-border-input, #48484a);
+  --ring: var(--swhi-color-focus-ring, #409cff);
 
   --success: var(--swhi-color-status-success, #4ade80);
   --success-soft: var(--swhi-color-status-success-soft, rgba(34, 197, 94, 0.14));
@@ -248,8 +248,8 @@
   --danger-soft: var(--swhi-color-status-danger-soft, rgba(239, 68, 68, 0.16));
   --info: var(--swhi-color-status-info, #60a5fa);
   --info-soft: var(--swhi-color-status-info-soft, rgba(59, 130, 246, 0.16));
-  --neutral: var(--swhi-color-status-neutral, #9ca3af);
-  --neutral-soft: var(--swhi-color-status-neutral-soft, rgba(148, 163, 184, 0.14));
+  --neutral: var(--swhi-color-status-neutral, #a1a1a6);
+  --neutral-soft: var(--swhi-color-status-neutral-soft, rgba(161, 161, 166, 0.16));
   --domain-water: var(--swhi-color-domain-water, #38bdf8);
   --domain-hydro: var(--swhi-color-domain-hydro-normal, #4ade80);
   --domain-watch: var(--swhi-color-domain-flood-watch, #facc15);
@@ -262,16 +262,16 @@
   --chart-3: var(--swhi-color-chart-3, #818cf8);
   --chart-4: var(--swhi-color-chart-4, #fbbf24);
   --chart-5: var(--swhi-color-chart-5, #fb7185);
-  --chart-grid: var(--swhi-color-chart-grid, #272e3f);
+  --chart-grid: var(--swhi-color-chart-grid, #323234);
 
-  --sidebar: var(--swhi-color-sidebar-bg, #161a24);
-  --sidebar-foreground: var(--swhi-color-sidebar-fg, #e5eaf3);
-  --sidebar-primary: var(--swhi-color-sidebar-primary, #3b8bff);
+  --sidebar: var(--swhi-color-sidebar-bg, #232325);
+  --sidebar-foreground: var(--swhi-color-sidebar-fg, #f2f2f7);
+  --sidebar-primary: var(--swhi-color-sidebar-primary, #409cff);
   --sidebar-primary-foreground: var(--swhi-color-sidebar-on-primary, #ffffff);
-  --sidebar-accent: var(--swhi-color-sidebar-accent, #1d2f4d);
+  --sidebar-accent: var(--swhi-color-sidebar-accent, #20324c);
   --sidebar-accent-foreground: var(--swhi-color-sidebar-accent-fg, #7cb7ff);
-  --sidebar-border: var(--swhi-color-sidebar-border, #262c3b);
-  --sidebar-ring: var(--swhi-color-sidebar-ring, #3b8bff);
+  --sidebar-border: var(--swhi-color-sidebar-border, #343436);
+  --sidebar-ring: var(--swhi-color-sidebar-ring, #409cff);
 
   --skin-hairline: var(--swhi-shell-skin-hairline, transparent);
   --skin-sidebar-glow: var(--swhi-shell-sidebar-glow, none);
@@ -446,7 +446,7 @@
   backdrop-filter: blur(32px) saturate(185%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.44),
-    0 6px 16px -8px rgba(15, 23, 42, 0.14);
+    0 6px 16px -8px rgba(0, 0, 0, 0.12);
 }
 
 .dark .macos-header-glass[data-header-mode="floating"][data-scrolled="true"] {
@@ -524,6 +524,11 @@ html[data-material="solid"] [data-slot="progressive-blur"] {
 
 html[data-high-contrast="true"] .surface-frame {
   border-width: 1.5px;
+}
+
+html[data-high-contrast="true"] [data-slot="switch"][data-state="unchecked"] {
+  background-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+  box-shadow: inset 0 0 0 1px var(--input);
 }
 
 @media (prefers-reduced-motion: reduce) {

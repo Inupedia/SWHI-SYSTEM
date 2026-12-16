@@ -150,7 +150,7 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="my-3.5 h-px bg-foreground/10" aria-hidden="true" />
+          <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
           {/* Quick Wallpapers (decoupled from active theme) */}
           <div>
@@ -186,7 +186,7 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="my-3.5 h-px bg-foreground/10" aria-hidden="true" />
+          <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
           {/* Accessibility & Dock Switches */}
           <div className="space-y-2.5 text-control">
@@ -239,7 +239,7 @@ export const ControlCenterPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="my-3.5 h-px bg-foreground/10" aria-hidden="true" />
+          <div className="my-3.5 h-px bg-foreground/[0.08] dark:bg-white/[0.10]" aria-hidden="true" />
 
           {/* Quick System Actions */}
           <div className="grid grid-cols-2 gap-2">
@@ -247,7 +247,7 @@ export const ControlCenterPanel: React.FC = () => {
               type="button"
               variant="secondary"
               size="sm"
-              className="border border-foreground/8 bg-card/65 hover:bg-card/90 dark:bg-white/8 dark:hover:bg-white/14"
+              className="border border-foreground/[0.08] bg-white/65 shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0.5px_0_rgb(255_255_255/0.7)] hover:bg-white/85 dark:border-white/[0.10] dark:bg-white/[0.09] dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.08)] dark:hover:bg-white/[0.15]"
               onClick={() => {
                 core.setOverlay('none');
                 core.setSettingsOpen(true);
@@ -260,7 +260,7 @@ export const ControlCenterPanel: React.FC = () => {
               type="button"
               variant="secondary"
               size="sm"
-              className="border border-foreground/8 bg-card/65 hover:bg-card/90 dark:bg-white/8 dark:hover:bg-white/14"
+              className="border border-foreground/[0.08] bg-white/65 shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0.5px_0_rgb(255_255_255/0.7)] hover:bg-white/85 dark:border-white/[0.10] dark:bg-white/[0.09] dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.08)] dark:hover:bg-white/[0.15]"
               onClick={() => {
                 core.setOverlay('none');
                 void workspace.lock();

@@ -818,9 +818,9 @@ test.describe('Unified SDK geometry & surface gates', () => {
         ).toBeLessThanOrEqual(0.5);
       }
 
-      // 2. Unified Light canvas (#ffffff), tinted sidebar (#f7f8fa), and docked 56px frosted-white header
+      // 2. Unified Light canvas (#ffffff), macOS neutral sidebar (#f5f5f7), and docked 56px frosted-white header
       expect(light.canvasRgb).toEqual([255, 255, 255]);
-      expect(light.sidebarTokenRgb).toEqual([247, 248, 250]);
+      expect(light.sidebarTokenRgb).toEqual([245, 245, 247]);
       expect(light.headerMode).toBe('docked');
       expect(light.headerHeight).not.toBeNull();
       expect(Math.abs((light.headerHeight ?? 0) - 56)).toBeLessThanOrEqual(0.5);
@@ -834,11 +834,11 @@ test.describe('Unified SDK geometry & surface gates', () => {
         }
       }
 
-      // 4. Unified Dark canvas (#12151d) and sidebar (#161a24) + Dark SearchInput contrast
+      // 4. Unified Dark neutral charcoal canvas (#1c1c1e) and sidebar (#232325) + Dark SearchInput contrast
       await setThemeMode(page, 'dark');
       const dark = await measureUnifiedGeometry(page);
-      expect(dark.canvasRgb).toEqual([18, 21, 29]);
-      expect(dark.sidebarTokenRgb).toEqual([22, 26, 36]);
+      expect(dark.canvasRgb).toEqual([28, 28, 30]);
+      expect(dark.sidebarTokenRgb).toEqual([35, 35, 37]);
       if (target.requireSearchContrast && dark.searchInputs.length > 0) {
         for (const search of dark.searchInputs) {
           expect(search.textContrast, `${target.name} dark SearchInput text contrast`).toBeGreaterThanOrEqual(4.5);

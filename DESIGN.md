@@ -45,9 +45,9 @@ shared_package: "@swhi/system-ui"
 | `shell.menubar` | `--swhi-shell-menubar-bg` / `.swhi-menubar-glass` | 顶部菜单栏（`28px`） | 默认**全透明**悬浮于壁纸之上，按壁纸顶缘亮度自动切换 `data-menubar-tone="dark" \| "light"` 可读墨色；`frosted` 为轻磨砂；`solid` / `high-contrast` / `reduce-transparency` 退回不透明实色 |
 | `shell.glass.regular` | `--swhi-shell-glass-regular` / `.swhi-glass-regular` | Control Center、Notification Center、Intelligence Panel、悬浮 Dock（`.swhi-dock-glass` + `--swhi-shell-dock-shadow`） | 轻透柔和 Regular Glass（`blur(34px–36px) saturate(185%–190%)`）；Dock 胶囊轻薄且阴影全部 Token 化，`AppIcon` 统一柔和顶光与底影，与胶囊分离 |
 | `shell.glass.clear` | `--swhi-shell-glass-clear` / `.swhi-glass-clear` | Spotlight、App Switcher HUD、桌面小组件（`--swhi-shell-widget-*`） | 更高透明度 Clear Glass（`blur(40px) saturate(195%)`），配高对比文字与明晰内高光边 |
-| `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`，浅色 `#f7f8fa` / 深色 `#161a24`）、应用停靠顶栏（`56px`） | 柔和导航层玻璃；`<AppShell>` 默认采用 `headerMode="docked"` 停靠纯白磨砂顶栏（带底部分隔线，不再因 `scrollStage` 隐式变为灰底浮动顶栏）；仅当显式传入 `headerMode="floating"` 时在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`） |
-| `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（与当前主题 `canvas` 一致，默认浅色 `#ffffff` / 深色 `#12151d`），彻底杜绝全窗毛玻璃与壁纸透色 |
-| `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **纯白工作画布（Option A）**：默认浅色 `#ffffff` / 深色 `#12151d`，与浅灰侧栏（`--sidebar: #f7f8fa` / `#161a24`）形成清晰 L1/L2 中性分层；应用路由根容器严禁私自覆写 `bg-card` / `bg-white` / `bg-canvas` |
+| `shell.glass.frosted` | `--swhi-shell-glass-frosted` / `.swhi-titlebar-glass` / `.macos-sidebar-glass` / `.macos-header-glass` | 窗口标题栏（`40px`）、侧边导航栏（`240px`/`64px`，浅色 `#f5f5f7` / 深色 `#232325`）、应用停靠顶栏（`56px`） | 柔和导航层玻璃；`<AppShell>` 默认采用 `headerMode="docked"` 停靠纯白磨砂顶栏（带底部分隔线，不再因 `scrollStage` 隐式变为灰底浮动顶栏）；仅当显式传入 `headerMode="floating"` 时在滚动时启用 **Scroll Edge Effect**（`data-scrolled="true"`） |
+| `surface.window` | `--swhi-shell-window-surface` / `.swhi-window-body` | 应用窗口内容主体（`WindowFrame`） | **恒为实色**（与当前主题 `canvas` 一致，默认浅色 `#ffffff` / 深色 `#1c1c1e`），彻底杜绝全窗毛玻璃与壁纸透色 |
+| `surface.canvas` | `--swhi-color-surface-canvas` / `.macos-stage-surface` | 应用主舞台画布（`SettingsWindow` / `AppShell`） | **纯白工作画布（Option A）**：默认浅色 `#ffffff` / 深色 `#1c1c1e`，与中性灰侧栏（`--sidebar: #f5f5f7` / `#232325`）形成清晰 L1/L2 中性分层；应用路由根容器严禁私自覆写 `bg-card` / `bg-white` / `bg-canvas` |
 | `surface.card` | `--swhi-color-surface-card` / `<ContentSurface variant="card">` / `.surface-frame` | 数据卡片、表格、表单、GIS 信息面板 | 实色结构化细描边表面（`rounded-2xl border border-border/85 bg-card shadow-soft`），严禁无意义的卡片套卡片 |
 | `surface.popover` | `--swhi-color-surface-popover` / `.macos-popover-glass` | 下拉菜单、右键菜单、选择器浮层 | 轻微透明毛玻璃（`rounded-xl shadow-float`），`solid` 与高对比度时退回实色 |
 
@@ -55,7 +55,7 @@ shared_package: "@swhi/system-ui"
 
 ### 2.2 标准 `<AppShell>`、统一页面骨架与跨应用布局模板
 
-- **侧栏与导航规范**：展开 `240px`（`w-60`）/ 折叠 `64px`（`w-16`），窄屏 `<1024px` 切换左侧 `<Sheet>`；侧栏采用带色差的 L1 中性面（默认 `#f7f8fa` / `#161a24`），与主画布（`#ffffff` / `#12151d`）清晰分离；Sidebar 最多两层主要层级，复杂层级交由 Split View 承载；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
+- **侧栏与导航规范**：展开 `240px`（`w-60`）/ 折叠 `64px`（`w-16`），窄屏 `<1024px` 切换左侧 `<Sheet>`；侧栏采用 macOS 中性灰 L1 表面（默认 `#f5f5f7` / `#232325`），与主画布（`#ffffff` / `#1c1c1e`）清晰分离；Sidebar 最多两层主要层级，复杂层级交由 Split View 承载；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
 - **顶栏与状态徽标**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，与 `scrollStage` 解耦）；`<AuthStatusBadge>`（`h-7`）与 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异。
 - **统一 SDK 页面解剖（全部从 `@swhi/system-ui` 根入口导出）**：
   - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。

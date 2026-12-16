@@ -65,8 +65,8 @@ export function elementPlusAdapter(options: ElementPlusAdapterOptions = {}): The
       const t = snapshot.tokens;
       const isDark = snapshot.resolvedTheme === 'dark';
       const primary = t['--swhi-color-action-primary'];
-      const surfaceMixTarget = isDark ? t['--swhi-color-surface-card'] ?? '#181c26' : '#ffffff';
-      const darkMixTarget = isDark ? '#ffffff' : '#0f172a';
+      const surfaceMixTarget = isDark ? t['--swhi-color-surface-card'] ?? '#242426' : '#ffffff';
+      const darkMixTarget = isDark ? '#ffffff' : '#1d1d1f';
 
       const mapping: Record<string, string | undefined> = {
         '--el-color-primary': primary,

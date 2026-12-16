@@ -4,7 +4,7 @@
 
 ## 页面骨架
 
-所有标准页面骨架均从 `@swhi/system-ui` 根入口导出。工作画布采用纯白实色（默认 `#ffffff` / 深色 `#12151d`）+ 浅灰侧栏（`#f7f8fa` / `#161a24`）+ 停靠纯白磨砂顶栏（`<AppShell headerMode="docked">` 默认）。
+所有标准页面骨架均从 `@swhi/system-ui` 根入口导出。工作画布采用纯白实色（默认 `#ffffff` / 深色 `#1c1c1e`）+ macOS 中性灰侧栏（`#f5f5f7` / `#232325`）+ 停靠纯白磨砂顶栏（`<AppShell headerMode="docked">` 默认）。
 
 | 组件 | 来源 | 用途 |
 |---|---|---|

@@ -208,7 +208,7 @@ export const NotificationCenterPanel: React.FC = () => {
             <form
               aria-label="新建提醒表单"
               onSubmit={handleCreateSelfNote}
-              className="space-y-2 border-b border-border bg-secondary/40 p-3"
+              className="space-y-2 border-b border-border bg-foreground/[0.04] p-3 dark:bg-white/[0.04]"
             >
               <div className="space-y-1">
                 <label
@@ -335,7 +335,7 @@ export const NotificationCenterPanel: React.FC = () => {
                         className={`rounded-2xl border p-3 transition-colors ${
                           unread
                             ? 'border-primary/35 bg-primary/12'
-                            : 'border-foreground/8 bg-card/55 dark:bg-white/[0.05]'
+                            : 'border-foreground/[0.08] bg-white/60 dark:border-white/[0.10] dark:bg-white/[0.06]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-supporting text-muted-foreground">

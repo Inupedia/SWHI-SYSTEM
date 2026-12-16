@@ -426,7 +426,7 @@ describe('@swhi/system-ui control height parity', () => {
     expect(themeCss).toContain('--control-height-sm: 2.25rem;');
     expect(themeCss).toContain('--control-height: 2.5rem;');
     expect(themeCss).toContain('--canvas: var(--swhi-color-surface-canvas, #ffffff);');
-    expect(themeCss).toContain('--sidebar: var(--swhi-color-sidebar-bg, #161a24);');
+    expect(themeCss).toContain('--sidebar: var(--swhi-color-sidebar-bg, #232325);');
   });
 
   it('preserves text-control on primary and outline Buttons alongside text color variants and unified border-input', () => {

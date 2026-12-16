@@ -121,8 +121,8 @@ export const LockScreenOverlay: React.FC = () => {
         style={AUTH_DARK_SURFACE_STYLE}
         className={`dark relative z-10 w-full max-w-[360px] rounded-3xl border p-6 text-white shadow-2xl ${
           reduceTransparency
-            ? 'border-white/20 bg-[#12151d]'
-            : 'border-white/15 bg-[#12151d]/80 backdrop-blur-2xl'
+            ? 'border-white/20 bg-[#1c1c1e]'
+            : 'border-white/15 bg-[#1c1c1e]/80 backdrop-blur-2xl'
         }`}
       >
         <div className="mb-4 flex flex-col items-center text-center">

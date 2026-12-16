@@ -59,7 +59,7 @@ describe('@swhi/system-theme engine', () => {
     const hcLight = engine.resolve({ resolvedTheme: 'light', themeId: 'default', highContrast: true });
     expect(hcLight.tokens['--swhi-shell-menubar-bg']).toBe('#ffffff');
     const hcDark = engine.resolve({ resolvedTheme: 'dark', themeId: 'default', highContrast: true });
-    expect(hcDark.tokens['--swhi-shell-menubar-bg']).toBe('#0b0e14');
+    expect(hcDark.tokens['--swhi-shell-menubar-bg']).toBe('#0c0c0e');
   });
 
   it('validates all built-in DTCG theme packages cleanly', () => {
@@ -105,16 +105,16 @@ describe('@swhi/system-theme engine', () => {
     }
   });
 
-  it('implements Option A surface hierarchy (pure white light canvas + tinted sidebar, separated dark surfaces)', () => {
+  it('implements Option A surface hierarchy (pure white light canvas + macOS neutral sidebar, separated dark charcoal surfaces)', () => {
     const engine = new ThemeEngine(new ThemeRegistry());
     const light = engine.resolve({ resolvedTheme: 'light', themeId: 'default' });
     expect(light.tokens['--swhi-color-surface-canvas']).toBe('#ffffff');
-    expect(light.tokens['--swhi-color-sidebar-bg']).toBe('#f7f8fa');
+    expect(light.tokens['--swhi-color-sidebar-bg']).toBe('#f5f5f7');
     expect(light.tokens['--swhi-color-surface-canvas']).not.toBe(light.tokens['--swhi-color-sidebar-bg']);
 
     const dark = engine.resolve({ resolvedTheme: 'dark', themeId: 'default' });
-    expect(dark.tokens['--swhi-color-surface-canvas']).toBe('#12151d');
-    expect(dark.tokens['--swhi-color-sidebar-bg']).toBe('#161a24');
+    expect(dark.tokens['--swhi-color-surface-canvas']).toBe('#1c1c1e');
+    expect(dark.tokens['--swhi-color-sidebar-bg']).toBe('#232325');
     expect(dark.tokens['--swhi-color-surface-canvas']).not.toBe(dark.tokens['--swhi-color-sidebar-bg']);
   });
 

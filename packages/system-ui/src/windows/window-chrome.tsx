@@ -227,7 +227,7 @@ export function windowSurfaceStyle(
     return {
       border: '1px solid transparent',
       boxShadow:
-        options.effect === 'genie' ? 'none' : '0 18px 40px -14px rgba(15, 23, 42, 0.34)',
+        options.effect === 'genie' ? 'none' : '0 18px 40px -14px rgba(0, 0, 0, 0.34)',
     };
   }
   return {

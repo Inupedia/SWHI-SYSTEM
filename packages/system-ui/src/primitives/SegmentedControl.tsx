@@ -7,7 +7,7 @@ import { useControlSize, type ControlSize } from '../ui/control-size.js';
 import { nextRadioIndex } from '../ui/radio-group.js';
 
 export const segmentedControlVariants = cva(
-  'items-center gap-0.5 border border-border/80 bg-muted/80 shadow-[inset_0_1px_1px_rgb(15_23_42/0.04)]',
+  'items-center gap-0.5 border border-border/80 bg-foreground/[0.055] shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.08] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]',
   {
     variants: {
       size: {
@@ -129,16 +129,17 @@ export function SegmentedControl<T extends string>({
               'app-press relative inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               innerRadius,
               opt.iconOnly ? innerPadding.iconOnly : innerPadding.text,
-              active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+              active ? 'text-foreground' : 'text-foreground/65 hover:text-foreground'
             )}
           >
             {active && (
               <m.span
                 aria-hidden="true"
+                data-slot="segmented-control-pill"
                 layoutId={`segmented-pill-${indicatorId}`}
                 transition={motionTransitions.selection}
                 className={cn(
-                  'pointer-events-none absolute inset-0 border border-border/60 bg-card shadow-soft',
+                  'pointer-events-none absolute inset-0 border border-black/[0.06] bg-card shadow-soft dark:border-white/[0.12] dark:bg-white/[0.16] dark:shadow-[0_1px_2px_rgb(0_0_0/0.28),inset_0_0.5px_0_rgb(255_255_255/0.12)]',
                   innerRadius
                 )}
               />

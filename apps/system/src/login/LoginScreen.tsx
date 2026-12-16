@@ -102,8 +102,8 @@ export const LoginScreen: React.FC = () => {
           style={AUTH_DARK_SURFACE_STYLE}
           className={`dark rounded-3xl border p-6 text-white shadow-2xl ${
             reduceTransparency
-              ? 'border-white/20 bg-[#12151d]'
-              : 'border-white/15 bg-[#12151d]/78 backdrop-blur-2xl'
+              ? 'border-white/20 bg-[#1c1c1e]'
+              : 'border-white/15 bg-[#1c1c1e]/78 backdrop-blur-2xl'
           }`}
         >
           <div className="mb-5 flex items-center gap-3.5">

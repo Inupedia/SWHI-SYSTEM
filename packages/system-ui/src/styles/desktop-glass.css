@@ -12,44 +12,44 @@
 
   /* Desktop Glass & Window Surfaces mapped from `--swhi-shell-*` Theme Engine tokens */
   --swhi-glass: var(--swhi-shell-glass, rgba(255, 255, 255, 0.72));
-  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(250, 252, 255, 0.76));
-  --swhi-glass-regular: var(--swhi-shell-glass-regular, rgba(250, 252, 255, 0.72));
-  --swhi-glass-clear: var(--swhi-shell-glass-clear, rgba(248, 251, 255, 0.6));
-  --swhi-glass-frosted: var(--swhi-shell-glass-frosted, rgba(247, 248, 250, 0.78));
-  --swhi-glass-border: var(--swhi-shell-glass-border, rgba(255, 255, 255, 0.56));
-  --swhi-glass-clear-border: var(--swhi-shell-glass-clear-border, rgba(255, 255, 255, 0.62));
-  --swhi-glass-outline: var(--swhi-shell-glass-outline, rgba(15, 23, 42, 0.08));
+  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(255, 255, 255, 0.78));
+  --swhi-glass-regular: var(--swhi-shell-glass-regular, rgba(255, 255, 255, 0.74));
+  --swhi-glass-clear: var(--swhi-shell-glass-clear, rgba(255, 255, 255, 0.62));
+  --swhi-glass-frosted: var(--swhi-shell-glass-frosted, rgba(246, 246, 248, 0.8));
+  --swhi-glass-border: var(--swhi-shell-glass-border, rgba(255, 255, 255, 0.62));
+  --swhi-glass-clear-border: var(--swhi-shell-glass-clear-border, rgba(255, 255, 255, 0.68));
+  --swhi-glass-outline: var(--swhi-shell-glass-outline, rgba(0, 0, 0, 0.08));
   --swhi-menubar-bg: var(--swhi-shell-menubar-bg, transparent);
-  --swhi-menubar-fg: var(--swhi-shell-menubar-fg, #111827);
-  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(255, 255, 255, 0.36));
-  --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.52));
+  --swhi-menubar-fg: var(--swhi-shell-menubar-fg, #1d1d1f);
+  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(255, 255, 255, 0.42));
+  --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.56));
   --swhi-dock-shadow-fallback:
-    0 12px 32px -10px rgba(15, 23, 42, 0.22),
-    0 2px 8px -2px rgba(15, 23, 42, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.56);
+    0 12px 32px -10px rgba(0, 0, 0, 0.18),
+    0 2px 8px -2px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --swhi-dock-shadow: var(--swhi-shell-dock-shadow, var(--swhi-dock-shadow-fallback));
-  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(247, 248, 250, 0.78));
-  --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(241, 244, 248, 0.72));
+  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(246, 246, 248, 0.82));
+  --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(242, 242, 244, 0.76));
   --swhi-window-surface: var(--swhi-shell-window-surface, var(--background));
   --swhi-window-shadow:
-    0 24px 56px -12px rgba(15, 23, 42, 0.22),
-    0 4px 14px -2px rgba(15, 23, 42, 0.09),
+    0 24px 56px -12px rgba(0, 0, 0, 0.2),
+    0 4px 14px -2px rgba(0, 0, 0, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.65);
   --swhi-window-shadow-inactive:
-    0 12px 28px -10px rgba(15, 23, 42, 0.14),
+    0 12px 28px -10px rgba(0, 0, 0, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.36);
   --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(255, 255, 255, 0.72));
-  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.62));
+  --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.68));
   --swhi-widget-shadow-fallback:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 8px 24px -6px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 8px 24px -6px rgba(0, 0, 0, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
   --swhi-widget-shadow: var(--swhi-shell-widget-shadow, var(--swhi-widget-shadow-fallback));
   --swhi-widget-blur: var(--swhi-shell-widget-blur, 26px);
   --swhi-traffic-red: #ff5f57;
   --swhi-traffic-yellow: #ffbd2e;
   --swhi-traffic-green: #28c840;
-  --swhi-traffic-inactive: rgba(148, 163, 184, 0.55);
+  --swhi-traffic-inactive: rgba(142, 142, 147, 0.5);
   --swhi-traffic-glyph: #3d2914;
 
   /* Paint order. Core window order stays in System Core; these values match the shell classes. */
@@ -74,25 +74,25 @@
 
 .dark {
   /* Desktop Glass & Window Surfaces - Dark fallbacks */
-  --swhi-glass: var(--swhi-shell-glass, rgba(24, 28, 38, 0.66));
-  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(24, 29, 40, 0.72));
-  --swhi-glass-regular: var(--swhi-shell-glass-regular, rgba(24, 29, 40, 0.68));
-  --swhi-glass-clear: var(--swhi-shell-glass-clear, rgba(20, 24, 34, 0.56));
-  --swhi-glass-frosted: var(--swhi-shell-glass-frosted, rgba(21, 25, 34, 0.78));
+  --swhi-glass: var(--swhi-shell-glass, rgba(38, 38, 40, 0.72));
+  --swhi-glass-strong: var(--swhi-shell-glass-strong, rgba(38, 38, 40, 0.78));
+  --swhi-glass-regular: var(--swhi-shell-glass-regular, rgba(38, 38, 40, 0.72));
+  --swhi-glass-clear: var(--swhi-shell-glass-clear, rgba(30, 30, 32, 0.6));
+  --swhi-glass-frosted: var(--swhi-shell-glass-frosted, rgba(34, 34, 36, 0.82));
   --swhi-glass-border: var(--swhi-shell-glass-border, rgba(255, 255, 255, 0.14));
   --swhi-glass-clear-border: var(--swhi-shell-glass-clear-border, rgba(255, 255, 255, 0.18));
   --swhi-glass-outline: var(--swhi-shell-glass-outline, rgba(255, 255, 255, 0.1));
   --swhi-menubar-bg: var(--swhi-shell-menubar-bg, transparent);
-  --swhi-menubar-fg: var(--swhi-shell-menubar-fg, #eef2f8);
-  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(24, 29, 40, 0.4));
+  --swhi-menubar-fg: var(--swhi-shell-menubar-fg, #f5f5f7);
+  --swhi-dock-bg: var(--swhi-shell-dock-bg, rgba(38, 38, 40, 0.46));
   --swhi-dock-border: var(--swhi-shell-dock-border, rgba(255, 255, 255, 0.16));
   --swhi-dock-shadow-fallback:
-    0 14px 36px -10px rgba(0, 0, 0, 0.44),
-    0 2px 8px -2px rgba(0, 0, 0, 0.22),
+    0 14px 36px -10px rgba(0, 0, 0, 0.46),
+    0 2px 8px -2px rgba(0, 0, 0, 0.24),
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
   --swhi-dock-shadow: var(--swhi-shell-dock-shadow, var(--swhi-dock-shadow-fallback));
-  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(21, 25, 34, 0.78));
-  --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(18, 21, 29, 0.7));
+  --swhi-window-chrome: var(--swhi-shell-window-chrome, rgba(34, 34, 36, 0.82));
+  --swhi-window-chrome-inactive: var(--swhi-shell-window-chrome-inactive, rgba(28, 28, 30, 0.76));
   --swhi-window-surface: var(--swhi-shell-window-surface, var(--background));
   --swhi-window-shadow:
     0 28px 68px -12px rgba(0, 0, 0, 0.62),
@@ -101,11 +101,11 @@
   --swhi-window-shadow-inactive:
     0 14px 34px -10px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(24, 28, 38, 0.66));
+  --swhi-widget-bg: var(--swhi-shell-widget-bg, rgba(38, 38, 40, 0.72));
   --swhi-widget-border: var(--swhi-shell-widget-border, rgba(255, 255, 255, 0.18));
   --swhi-widget-shadow-fallback:
-    0 2px 6px rgba(0, 0, 0, 0.22),
-    0 14px 30px -10px rgba(0, 0, 0, 0.4),
+    0 2px 6px rgba(0, 0, 0, 0.24),
+    0 14px 30px -10px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --swhi-widget-shadow: var(--swhi-shell-widget-shadow, var(--swhi-widget-shadow-fallback));
   --swhi-widget-blur: var(--swhi-shell-widget-blur, 26px);
@@ -132,9 +132,9 @@
 }
 
 .swhi-menubar-glass[data-menubar-tone="light"] {
-  color: #0f172a;
-  --swhi-menubar-hover: rgba(15, 23, 42, 0.1);
-  --swhi-menubar-active: rgba(15, 23, 42, 0.16);
+  color: #1d1d1f;
+  --swhi-menubar-hover: rgba(0, 0, 0, 0.09);
+  --swhi-menubar-active: rgba(0, 0, 0, 0.15);
   text-shadow: none;
 }
 
@@ -168,10 +168,43 @@
   isolation: isolate;
   border: 1px solid var(--swhi-glass-border);
   box-shadow:
-    0 4px 14px rgba(15, 23, 42, 0.08),
-    0 22px 48px -12px rgba(15, 23, 42, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    0 4px 14px rgba(0, 0, 0, 0.07),
+    0 22px 48px -12px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52);
   transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
+}
+
+/* Vibrant glass-native controls inside floating Liquid Glass panels */
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-regular [data-slot="segmented-control"],
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-clear [data-slot="segmented-control"] {
+  border-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+html.dark:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-regular [data-slot="segmented-control"],
+html.dark:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-clear [data-slot="segmented-control"],
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .dark .swhi-glass-regular [data-slot="segmented-control"],
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .dark .swhi-glass-clear [data-slot="segmented-control"] {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-regular [data-slot="segmented-control-pill"],
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-clear [data-slot="segmented-control-pill"] {
+  background-color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0.5px 1px rgba(0, 0, 0, 0.05);
+}
+
+html.dark:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-regular [data-slot="segmented-control-pill"],
+html.dark:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-glass-clear [data-slot="segmented-control-pill"],
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .dark .swhi-glass-regular [data-slot="segmented-control-pill"],
+html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .dark .swhi-glass-clear [data-slot="segmented-control-pill"] {
+  background-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.32),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
 }
 
 .dark .swhi-glass,
@@ -191,9 +224,9 @@
   isolation: isolate;
   border: 1px solid var(--swhi-glass-clear-border);
   box-shadow:
-    0 6px 18px rgba(15, 23, 42, 0.1),
-    0 28px 64px -14px rgba(15, 23, 42, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+    0 6px 18px rgba(0, 0, 0, 0.08),
+    0 28px 64px -14px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.56);
   transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
 }
 

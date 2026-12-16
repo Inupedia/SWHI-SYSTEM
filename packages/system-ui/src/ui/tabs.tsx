@@ -11,7 +11,7 @@ import { ScrollArea } from "./scroll-area"
 const Tabs = TabsPrimitive.Root
 
 const tabsListVariants = cva(
-  "relative inline-flex items-center justify-center gap-0.5 border border-border/80 bg-muted/80 text-muted-foreground shadow-[inset_0_1px_1px_rgb(15_23_42/0.04)]",
+  "relative inline-flex items-center justify-center gap-0.5 border border-border/80 bg-foreground/[0.055] text-foreground/65 shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.05)] dark:border-white/[0.08] dark:bg-white/[0.08] dark:shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.22)]",
   {
     variants: {
       size: {
@@ -53,7 +53,7 @@ const TabsTrigger = React.forwardRef<
     ref={ref}
     data-slot="tabs-trigger"
     className={cn(
-      "relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border data-[state=active]:border-border/60 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft",
+      "relative z-10 inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1 text-control font-medium ring-offset-background app-press hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border data-[state=active]:border-black/[0.06] data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-soft dark:data-[state=active]:border-white/[0.12] dark:data-[state=active]:bg-white/[0.16] dark:data-[state=active]:shadow-[0_1px_2px_rgb(0_0_0/0.28),inset_0_0.5px_0_rgb(255_255_255/0.12)]",
       className
     )}
     {...props}

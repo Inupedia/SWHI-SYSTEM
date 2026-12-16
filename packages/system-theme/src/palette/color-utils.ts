@@ -166,7 +166,7 @@ export function ensureMinContrast(
       return nextHex;
     }
   }
-  return dir === 'darker' ? '#111827' : '#f8fafc';
+  return dir === 'darker' ? '#1d1d1f' : '#f5f5f7';
 }
 
 export interface DerivedAccentTokens {
@@ -202,7 +202,7 @@ export function deriveAccentTokens(
     const primaryHover = rgbToHex(
       hslToRgb({ h: primaryHsl.h, s: primaryHsl.s, l: Math.max(0.14, primaryHsl.l - 0.07) })
     );
-    const onPrimary = getContrastRatio('#ffffff', primary) >= 4.5 ? '#ffffff' : '#0f172a';
+    const onPrimary = getContrastRatio('#ffffff', primary) >= 4.5 ? '#ffffff' : '#1d1d1f';
     const accentSoft = mixHex('#ffffff', primary, 0.11);
     const accentForeground = ensureMinContrast(primary, accentSoft, 4.6, 'darker');
     const sidebarAccent = mixHex('#ffffff', primary, 0.13);
