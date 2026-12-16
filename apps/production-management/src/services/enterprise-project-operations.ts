@@ -323,7 +323,7 @@ export function recordActions(section: Section, pmProjectId: string, row: Record
     case '来源材料':
       return [
         read('材料详情', () => pm.sourceMaterial.details(detail(id))),
-        read('材料文件', async () => (await pm.sourceMaterial.details(detail(id))).files ?? [], '材料文件'),
+        read('材料文件', async () => (await pm.sourceMaterial.details(detail(id)))?.files ?? [], '材料文件'),
         write('删除来源材料', '', () => pm.sourceMaterial.delete(detail(id))),
       ]
     case '材料文件':

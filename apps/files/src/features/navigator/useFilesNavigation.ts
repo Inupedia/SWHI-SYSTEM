@@ -109,9 +109,12 @@ export function useFilesNavigation() {
   const go = useCallback((direction: -1 | 1) => {
     setState((previous) => stepNavigationHistory(previous, direction));
   }, []);
+  const reset = useCallback(() => {
+    setState({ history: [personalRoot], index: 0 });
+  }, []);
   return {
     directory: state.history[state.index]!,
-    visit, go,
+    visit, go, reset,
     canGoBack: state.index > 0,
     canGoForward: state.index + 1 < state.history.length,
   };

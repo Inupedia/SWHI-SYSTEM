@@ -7,6 +7,7 @@ import {
   resolveIframeLoadTransition,
   type HostBridgeHandlers,
 } from './host-rpc-bridge';
+import { FILES_WORKSPACE_APP_ID, FilesIntentRouter } from './files-intent-router';
 
 function makeGrantedApp(grantedCapabilities: GrantedApp['grantedCapabilities']): GrantedApp {
   return {
@@ -967,6 +968,242 @@ describe('HostRpcBridge — Adversarial RPC & Port Revocation Tests (T14, T15)',
     expect(stateHistory).toContain('PROBING');
     expect(stateHistory).toContain('UNRESPONSIVE');
     expect(stateHistory).toContain('DISCONNECTED');
+  });
+
+  it('enforces files:* capabilities, files.workspace-only broker settlement, and full files.* RPC routing', async () => {
+    const fileId = '11111111-1111-4111-8111-111111111111';
+    const versionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const launchedRoutes: string[] = [];
+
+    const router = new FilesIntentRouter({
+      host: {
+        isFilesWorkspaceEnabled: () => true,
+        launchFilesWorkspace: (route) => {
+          launchedRoutes.push(route);
+          return { ok: true };
+        },
+        notifyFilesWorkspaceIfOpen: vi.fn(),
+      },
+      createSessionId: () => 'bridge-intent-1',
+    });
+
+    // 1. Caller WITHOUT files:* capabilities is denied with CAPABILITY_DENIED
+    const deniedApp = makeGrantedApp(['window:title']);
+    const deniedBridge = new HostRpcBridge({
+      grantedApp: deniedApp,
+      instanceId: 'inst-denied',
+      windowId: 'win-denied',
+      handlers: {
+        ...makeHandlers(),
+        onFilesPick: (input) =>
+          router.startPick({ callerAppId: deniedApp.manifest.id, callerInstanceId: 'inst-denied' }, input),
+        onFilesOpen: ({ ref }) => router.openReference('open', ref),
+        onFilesPreview: ({ ref }) => router.openReference('preview', ref),
+        onFilesReveal: ({ ref }) => router.openReference('reveal', ref),
+        onFilesIntentResolve: (payload) => router.resolvePickIntent(deniedApp.manifest.id, payload),
+        onFilesIntentCancel: (payload) => router.cancelPickIntent(deniedApp.manifest.id, payload),
+      },
+    });
+    const chDenied = new MessageChannel();
+    deniedBridge.attachPortForTesting(chDenied.port1);
+    chDenied.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: deniedBridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    const deniedPick = await sendAndWait(chDenied.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'files-pick-denied',
+      method: 'files.pick',
+      payload: { purpose: 'reference' },
+    });
+    expect(deniedPick).toMatchObject({
+      ok: false,
+      error: { code: 'CAPABILITY_DENIED' },
+    });
+
+    const deniedResolve = await sendAndWait(chDenied.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'files-resolve-unauth',
+      method: 'files.intent.resolve',
+      payload: {
+        intentSessionId: 'bridge-intent-1',
+        refs: [{ v: 1, resourceId: fileId, revision: { mode: 'pinned', versionId } }],
+      },
+    });
+    expect(deniedResolve).toMatchObject({
+      ok: false,
+      error: { code: 'UNAUTHORIZED' },
+    });
+
+    deniedBridge.dispose();
+    chDenied.port2.close();
+
+    // 2. Authorized caller + files.workspace broker complete a full submission pick & reference actions
+    const callerApp: GrantedApp = {
+      ...makeGrantedApp(['files:pick', 'files:open', 'files:preview', 'files:reveal']),
+      manifest: {
+        ...makeGrantedApp([]).manifest,
+        id: 'production.management',
+      },
+    };
+    const brokerApp: GrantedApp = {
+      ...makeGrantedApp(['window:title']),
+      manifest: {
+        ...makeGrantedApp([]).manifest,
+        id: FILES_WORKSPACE_APP_ID,
+      },
+    };
+
+    const callerBridge = new HostRpcBridge({
+      grantedApp: callerApp,
+      instanceId: 'inst-caller',
+      windowId: 'win-caller',
+      handlers: {
+        ...makeHandlers(),
+        onFilesPick: (input) =>
+          router.startPick(
+            { callerAppId: callerApp.manifest.id, callerInstanceId: 'inst-caller' },
+            input
+          ),
+        onFilesOpen: ({ ref }) => router.openReference('open', ref),
+        onFilesPreview: ({ ref }) => router.openReference('preview', ref),
+        onFilesReveal: ({ ref }) => router.openReference('reveal', ref),
+      },
+    });
+    const brokerBridge = new HostRpcBridge({
+      grantedApp: brokerApp,
+      instanceId: 'inst-files',
+      windowId: 'win-files',
+      handlers: {
+        ...makeHandlers(),
+        onFilesIntentResolve: (payload) =>
+          router.resolvePickIntent(brokerApp.manifest.id, payload),
+        onFilesIntentCancel: (payload) =>
+          router.cancelPickIntent(brokerApp.manifest.id, payload),
+      },
+    });
+
+    const chCaller = new MessageChannel();
+    const chBroker = new MessageChannel();
+    callerBridge.attachPortForTesting(chCaller.port1);
+    brokerBridge.attachPortForTesting(chBroker.port1);
+    chCaller.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: callerBridge.nonce,
+      ok: true,
+    });
+    chBroker.port2.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'handshake:ack',
+      nonce: brokerBridge.nonce,
+      ok: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Caller initiates submission pick
+    const pickResponsePromise = sendAndWait(chCaller.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'files-pick-1',
+      method: 'files.pick',
+      payload: { purpose: 'submission', multiple: false, accept: ['.pdf'] },
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    expect(launchedRoutes[0]).toBe(
+      '/?mode=picker&intentSessionId=bridge-intent-1&purpose=submission&multiple=0&accept=.pdf'
+    );
+
+    // Broker attempts to resolve submission with latest ref -> rejected INVALID_ARGUMENT
+    const badResolve = await sendAndWait(chBroker.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'broker-resolve-bad',
+      method: 'files.intent.resolve',
+      payload: {
+        intentSessionId: 'bridge-intent-1',
+        refs: [{ v: 1, resourceId: fileId, revision: { mode: 'latest' } }],
+      },
+    });
+    expect(badResolve).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_ARGUMENT' },
+    });
+
+    // Broker resolves with valid PinnedFileRef -> succeeds and resolves caller
+    const goodResolve = await sendAndWait(chBroker.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'broker-resolve-ok',
+      method: 'files.intent.resolve',
+      payload: {
+        intentSessionId: 'bridge-intent-1',
+        refs: [{ v: 1, resourceId: fileId, revision: { mode: 'pinned', versionId } }],
+      },
+    });
+    expect(goodResolve).toMatchObject({ ok: true });
+
+    const pickResponse = await pickResponsePromise;
+    expect(pickResponse).toMatchObject({
+      ok: true,
+      result: {
+        status: 'selected',
+        refs: [{ v: 1, resourceId: fileId, revision: { mode: 'pinned', versionId } }],
+      },
+    });
+
+    // Caller calls open, preview, reveal -> safe relative routes dispatched
+    const openRes = await sendAndWait(chCaller.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'files-open-1',
+      method: 'files.open',
+      payload: { ref: { v: 1, resourceId: fileId, revision: { mode: 'latest' } } },
+    });
+    const previewRes = await sendAndWait(chCaller.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'files-preview-1',
+      method: 'files.preview',
+      payload: { ref: { v: 1, resourceId: fileId, revision: { mode: 'pinned', versionId } } },
+    });
+    const revealRes = await sendAndWait(chCaller.port2, {
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'request',
+      requestId: 'files-reveal-1',
+      method: 'files.reveal',
+      payload: { ref: { v: 1, resourceId: fileId, revision: { mode: 'latest' } } },
+    });
+    expect(openRes.ok).toBe(true);
+    expect(previewRes.ok).toBe(true);
+    expect(revealRes.ok).toBe(true);
+    expect(launchedRoutes.slice(1)).toEqual([
+      `/?mode=open&resourceId=${fileId}&revisionMode=latest`,
+      `/?mode=preview&resourceId=${fileId}&revisionMode=pinned&versionId=${versionId}`,
+      `/?mode=reveal&resourceId=${fileId}&revisionMode=latest`,
+    ]);
+
+    callerBridge.dispose();
+    brokerBridge.dispose();
+    chCaller.port2.close();
+    chBroker.port2.close();
   });
 
 });

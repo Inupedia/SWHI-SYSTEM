@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FileNode, StorageLocation } from '@swhi/system-contracts';
+import { FILES_PICK_MAX_ITEMS, type FileNode, type FileRef, type StorageLocation } from '@swhi/system-contracts';
 import {
   AppPage,
   AppShell,
@@ -50,11 +50,16 @@ import {
   Upload,
 } from '@swhi/system-ui/icons';
 import {
+  createFileReference,
   disconnectRemoteLocation,
   fetchFolderShortcuts,
   fetchLocations,
+  fetchNode,
+  getFileVersionContentUrl,
+  resolveFileReference,
   testRemoteLocation,
   updateFolderShortcut,
+  type FileVersion,
   type FolderShortcut,
 } from './api';
 import { QuickLookModal } from './components/QuickLookModal';
@@ -66,6 +71,23 @@ import { FileContextMenu } from './features/file-operations/FileContextMenu';
 import { FileOperationDialogs } from './features/file-operations/FileOperationDialogs';
 import { useFileOperations } from './features/file-operations/useFileOperations';
 import { FileInspector } from './features/inspector/FileInspector';
+import {
+  buildPreviewTargetFromResolvedReference,
+  buildPreviewTargetFromVersion,
+  createReferenceIdempotencyKey,
+  getPickerNodeEligibility,
+  type AvailableReferenceResolution,
+  type FilesIntentRoute,
+  type PickerIntentRoute,
+  type ReferenceIntentRoute,
+} from './features/intents/files-intent';
+import { FilesPickerBanner, FilesPickerFooter } from './features/intents/FilesPickerBar';
+import {
+  ReferenceResolvingView,
+  ReferenceRevealRestrictedView,
+  ReferenceUnavailableView,
+  type ReferenceUnavailableReason,
+} from './features/intents/ReferenceDirectViews';
 import { LocalLocationsView } from './features/local-files/LocalLocationsView';
 import { useLocalLocations } from './features/local-files/useLocalLocations';
 import { NasConnectDialog } from './features/mounts/NasConnectDialog';
@@ -110,15 +132,44 @@ const defaultSortLabels: Partial<Record<keyof typeof smartViewLabels, string>> =
   trash: '按删除时间',
 };
 
+type ReferenceViewState =
+  | { status: 'resolving'; intent: ReferenceIntentRoute }
+  | {
+      status: 'unavailable';
+      reason: ReferenceUnavailableReason;
+      message: string;
+      intent?: ReferenceIntentRoute;
+    }
+  | {
+      status: 'reveal-restricted';
+      resolved: AvailableReferenceResolution;
+      intent: ReferenceIntentRoute;
+    };
+
+function triggerDirectDownload(url: string, fileName: string): void {
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+}
+
 export const App: React.FC = () => {
   const [locations, setLocations] = useState<StorageLocation[]>([]);
   const [shortcuts, setShortcuts] = useState<FolderShortcut[]>([]);
   const [locationError, setLocationError] = useState<string | null>(null);
 
-  const { directory: section, visit, go, canGoBack, canGoForward } = useFilesNavigation();
+  const { directory: section, visit, go, reset: resetNavigation, canGoBack, canGoForward } = useFilesNavigation();
   const parentId = section.kind === 'location' ? section.parentId ?? null : null;
   const focusId = section.kind !== 'local' ? section.focusId : undefined;
   const localFolderPath = section.kind === 'local' ? section.path ?? '' : '';
+
+  const [pickerSession, setPickerSession] = useState<PickerIntentRoute | null>(null);
+  const [pickedNodes, setPickedNodes] = useState<FileNode[]>([]);
+  const [pinReferenceRevision, setPinReferenceRevision] = useState(false);
+  const [pickerSubmitting, setPickerSubmitting] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
+  const [referenceView, setReferenceView] = useState<ReferenceViewState | null>(null);
+  const referenceAbortRef = useRef<AbortController | null>(null);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -219,11 +270,148 @@ export const App: React.FC = () => {
     [locations, section]
   );
 
-  const { authState, authMessage, userSummary, abortRouteRequest } = useFilesSession({
+  const locationsById = useMemo(
+    () => new Map(locations.map((loc) => [loc.id, loc])),
+    [locations]
+  );
+  const locationsByIdRef = useRef(locationsById);
+  locationsByIdRef.current = locationsById;
+
+  const openDirectPreviewRef = useRef<
+    (target: import('./features/preview/types').PreviewTarget, mode?: 'quick' | 'document') => void
+  >(() => {});
+
+  const runResolveReferenceIntent = useCallback(
+    async (intent: ReferenceIntentRoute) => {
+      referenceAbortRef.current?.abort();
+      const controller = new AbortController();
+      referenceAbortRef.current = controller;
+      clearPreviewRef.current();
+      setReferenceView({ status: 'resolving', intent });
+
+      try {
+        const result = await resolveFileReference(intent.ref, controller.signal);
+        if (controller.signal.aborted) return;
+
+        if (result.status === 'unavailable') {
+          clearPreviewRef.current();
+          setReferenceView({
+            status: 'unavailable',
+            reason: result.reason,
+            message: result.message,
+            intent,
+          });
+          return;
+        }
+
+        if (intent.mode === 'reveal') {
+          if (result.actions.includes('reveal')) {
+            const node = await fetchNode(result.metadata.id, controller.signal);
+            if (controller.signal.aborted) return;
+            setReferenceView(null);
+            navigate({
+              kind: 'location',
+              locationId: node.locationId,
+              parentId: node.parentId,
+              focusId: node.id,
+            });
+            setSelectedId(node.id);
+            showToast(
+              intent.ref.revision.mode === 'pinned'
+                ? `已定位文件（引用锁定版本 V${result.metadata.version}）`
+                : `已定位到「${node.name}」`
+            );
+          } else {
+            setReferenceView({ status: 'reveal-restricted', resolved: result, intent });
+          }
+          return;
+        }
+
+        const target = buildPreviewTargetFromResolvedReference(result, locationsByIdRef.current);
+        setReferenceView(null);
+        openDirectPreviewRef.current(target, intent.mode === 'open' ? 'document' : 'quick');
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setReferenceView({
+          status: 'unavailable',
+          reason: 'ERROR',
+          message: err instanceof Error ? err.message : '解析文件引用失败',
+          intent,
+        });
+      }
+    },
+    [navigate, setSelectedId, showToast]
+  );
+
+  const handleIntentRoute = useCallback(
+    (intent: FilesIntentRoute) => {
+      if (intent.kind === 'picker') {
+        referenceAbortRef.current?.abort();
+        setReferenceView(null);
+        clearPreviewRef.current();
+        setPickerSession(intent);
+        setPickedNodes([]);
+        setPinReferenceRevision(false);
+        setPickerError(null);
+        setPickerSubmitting(false);
+        // Ensure picker starts in an eligible managed space rather than local/trash/NAS
+        const isCurrentIneligible =
+          section.kind === 'local' ||
+          (section.kind === 'smart' && section.view === 'trash') ||
+          (section.kind === 'location' && currentLocation?.mode === 'external_ro');
+        if (intent.projectId) {
+          const projectSpace = locations.find((l) => l.category === 'project' && l.mode === 'managed');
+          if (projectSpace) {
+            navigate({ kind: 'location', locationId: projectSpace.id });
+          } else if (isCurrentIneligible) {
+            navigate(personalRoot);
+          }
+        } else if (isCurrentIneligible) {
+          navigate(personalRoot);
+        }
+        return;
+      }
+
+      if (intent.kind === 'picker-cancel') {
+        setPickerSession((current) => {
+          if (current && current.intentSessionId === intent.intentSessionId) {
+            setPickedNodes([]);
+            setPickerError(null);
+            setPickerSubmitting(false);
+            showToast(
+              intent.reason === 'timeout'
+                ? '文件选择会话已超时取消'
+                : '文件选择会话已由发起方取消'
+            );
+            return null;
+          }
+          return current;
+        });
+        return;
+      }
+
+      if (intent.kind === 'invalid-reference') {
+        referenceAbortRef.current?.abort();
+        clearPreviewRef.current();
+        setReferenceView({
+          status: 'unavailable',
+          reason: 'INVALID',
+          message: intent.message,
+        });
+        return;
+      }
+
+      void runResolveReferenceIntent(intent);
+    },
+    [currentLocation?.mode, locations, navigate, runResolveReferenceIntent, section, showToast]
+  );
+
+  const { authState, authMessage, userSummary, abortRouteRequest, resolveIntent, cancelIntent } = useFilesSession({
     section,
     currentLocation,
     localMount,
     onNavigate: navigate,
+    onIntentRoute: handleIntentRoute,
     onNotify: showToast,
   });
   abortRouteRef.current = abortRouteRequest;
@@ -328,6 +516,40 @@ export const App: React.FC = () => {
     notify: showToast,
   });
   clearPreviewRef.current = preview.clearPreview;
+  openDirectPreviewRef.current = preview.openDirectPreview;
+
+  // FS-05: Thoroughly purge navigation, selection, preview, inspector, picker & reference caches on logout or user switch
+  const lastOwnerRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastOwnerRef.current !== null && lastOwnerRef.current !== transferOwner) {
+      referenceAbortRef.current?.abort();
+      setLocations([]);
+      setShortcuts([]);
+      setLocationError(null);
+      resetNavigation();
+      clearSelection();
+      setSearchInput('');
+      setSearchQuery('');
+      setSortBy('view-default');
+      setInspectorOpen(false);
+      setCachedInspectedNode(null);
+      setCachedSelectionCount(0);
+      setPickerSession(null);
+      setPickedNodes([]);
+      setPinReferenceRevision(false);
+      setPickerSubmitting(false);
+      setPickerError(null);
+      setReferenceView(null);
+      preview.clearPreview();
+    }
+    lastOwnerRef.current = transferOwner;
+  }, [clearSelection, preview, resetNavigation, transferOwner]);
+
+  useEffect(() => {
+    return () => {
+      referenceAbortRef.current?.abort();
+    };
+  }, []);
 
   const ops = useFileOperations({
     section,
@@ -426,7 +648,117 @@ export const App: React.FC = () => {
   const selectionFor = (node: FileNode) => (selectionIds.includes(node.id) ? selectedNodes : [node]);
   const fileDrag = useFileDrag((items, destination) => void ops.transferFiles({ mode: 'move', items }, destination));
 
+  const pickedIdSet = useMemo(() => new Set(pickedNodes.map((n) => n.id)), [pickedNodes]);
+
+  const pickerItemState = useMemo(() => {
+    if (!pickerSession) return undefined;
+    return (node: FileNode) => {
+      const eligibility = getPickerNodeEligibility(node, locationsById, pickerSession);
+      return {
+        eligible: eligibility.eligible,
+        selected: pickedIdSet.has(node.id),
+        reason: eligibility.reason,
+      };
+    };
+  }, [locationsById, pickedIdSet, pickerSession]);
+
+  const handleConfirmPicker = useCallback(async () => {
+    if (!pickerSession || pickedNodes.length === 0 || pickerSubmitting) return;
+    setPickerSubmitting(true);
+    setPickerError(null);
+    const effectiveMode: 'latest' | 'pinned' =
+      pickerSession.purpose === 'submission'
+        ? 'pinned'
+        : pinReferenceRevision
+          ? 'pinned'
+          : 'latest';
+    try {
+      const refs: FileRef[] = [];
+      for (const node of pickedNodes) {
+        const created = await createFileReference(
+          {
+            nodeId: node.id,
+            purpose: pickerSession.purpose,
+            mode: effectiveMode,
+          },
+          {
+            idempotencyKey: createReferenceIdempotencyKey(
+              pickerSession.intentSessionId,
+              node.id,
+              pickerSession.purpose,
+              effectiveMode
+            ),
+          }
+        );
+        refs.push(created.ref);
+      }
+      await resolveIntent({
+        intentSessionId: pickerSession.intentSessionId,
+        refs,
+      });
+      setPickerSession(null);
+      setPickedNodes([]);
+      setPinReferenceRevision(false);
+      setPickerError(null);
+      showToast(
+        pickerSession.purpose === 'submission'
+          ? `已锁定并提交 ${refs.length} 个提资文件`
+          : `已选择 ${refs.length} 个文件引用`
+      );
+    } catch (err) {
+      setPickerError(err instanceof Error ? err.message : '生成或回传文件引用失败，请重试或取消');
+    } finally {
+      setPickerSubmitting(false);
+    }
+  }, [pickedNodes, pickerSession, pickerSubmitting, pinReferenceRevision, resolveIntent, showToast]);
+
+  const handleCancelPicker = useCallback(async () => {
+    if (!pickerSession || pickerSubmitting) return;
+    const intentSessionId = pickerSession.intentSessionId;
+    setPickerSubmitting(true);
+    setPickerError(null);
+    try {
+      await cancelIntent({ intentSessionId });
+    } catch {
+      // Allow exiting picker cleanly even if host connection was interrupted
+    } finally {
+      setPickerSubmitting(false);
+      setPickerSession(null);
+      setPickedNodes([]);
+      setPinReferenceRevision(false);
+      setPickerError(null);
+    }
+  }, [cancelIntent, pickerSession, pickerSubmitting]);
+
   const rowSelection = (node: FileNode, event: React.MouseEvent) => {
+    if (pickerSession) {
+      if (node.kind === 'folder') {
+        setSelectedId(node.id);
+        return;
+      }
+      const eligibility = getPickerNodeEligibility(node, locationsById, pickerSession);
+      if (!eligibility.eligible) {
+        showToast(eligibility.reason ?? '该文件当前不可选择');
+        return;
+      }
+      setPickerError(null);
+      setSelectedId(node.id);
+      if (!pickerSession.multiple) {
+        setPickedNodes([node]);
+        return;
+      }
+      setPickedNodes((prev) => {
+        if (prev.some((item) => item.id === node.id)) {
+          return prev.filter((item) => item.id !== node.id);
+        }
+        if (prev.length >= FILES_PICK_MAX_ITEMS) {
+          showToast(`单次最多选择 ${FILES_PICK_MAX_ITEMS} 个文件`);
+          return prev;
+        }
+        return [...prev, node];
+      });
+      return;
+    }
     toggleSelection(node.id, nodes.map((item) => item.id), event.shiftKey, event.metaKey || event.ctrlKey);
   };
 
@@ -438,8 +770,15 @@ export const App: React.FC = () => {
 
   useFilesShortcuts({
     disabled: Boolean(
-      preview.previewTarget || ops.hasOpenOperationDialog || transfersOpen || mountsOpen || Boolean(connectNasTarget) || searchDialogOpen
+      preview.previewTarget ||
+        ops.hasOpenOperationDialog ||
+        transfersOpen ||
+        mountsOpen ||
+        Boolean(connectNasTarget) ||
+        searchDialogOpen ||
+        Boolean(referenceView)
     ),
+    pickerMode: Boolean(pickerSession),
     section,
     viewMode,
     gridColumns,
@@ -513,6 +852,11 @@ export const App: React.FC = () => {
 
   const downloadPreview = () => {
     if (!preview.previewTarget?.allowDownload) return;
+    if (preview.previewTarget.directDownloadUrl) {
+      triggerDirectDownload(preview.previewTarget.directDownloadUrl, preview.previewTarget.name);
+      showToast('已开始下载文件');
+      return;
+    }
     downloads.enqueue({ kind: 'file', id: preview.previewTarget.id }, preview.previewTarget.name);
     showToast('已加入下载队列');
   };
@@ -529,11 +873,24 @@ export const App: React.FC = () => {
           : currentLocation?.name ?? '文件资源';
 
   const currentCount = section.kind === 'local' ? localVisibleEntries.length : total;
-  const showInspector = Boolean(selectedNode && (viewMode === 'split' || inspectorOpen));
-  const showSplitPlaceholder = Boolean(!selectedNode && viewMode === 'split' && section.kind !== 'local' && !needsRemoteAuth);
+  const showInspector = Boolean(selectedNode && !referenceView && (viewMode === 'split' || inspectorOpen));
+  const showSplitPlaceholder = Boolean(!selectedNode && !referenceView && viewMode === 'split' && section.kind !== 'local' && !needsRemoteAuth);
   const inspectorPanelOpen = showInspector || showSplitPlaceholder;
   const inspectorNode = selectedNode ?? cachedInspectedNode;
   const hasSelection = selectionCount > 0;
+  const pickerIneligibleSectionHint = !pickerSession
+    ? null
+    : section.kind === 'local'
+      ? pickerSession.purpose === 'submission'
+        ? '正式提资不支持本地电脑目录中的未托管文件，请切换到企业托管空间。'
+        : '本地电脑目录中的文件未托管，请切换到企业托管空间进行选择。'
+      : section.kind === 'smart' && section.view === 'trash'
+        ? '回收站中的非活跃文件不可选择，请切换到企业托管空间。'
+        : section.kind === 'location' && currentLocation?.mode === 'external_ro'
+          ? pickerSession.purpose === 'submission'
+            ? '正式提资仅支持企业托管空间活跃文件，不支持 NAS 只读来源。'
+            : 'NAS 只读来源暂不支持生成跨应用引用，请切换到企业托管空间。'
+          : null;
 
   return (
     <>
@@ -645,6 +1002,8 @@ export const App: React.FC = () => {
             localMounts={localLocations.mounts}
             localMount={localMount}
             dropHandlers={fileDrag.dropHandlers}
+            pickerPurpose={pickerSession?.purpose}
+            onNotify={showToast}
             onNavigate={navigate}
           />
         )}
@@ -823,6 +1182,15 @@ export const App: React.FC = () => {
             }
           />
 
+          {pickerSession && (
+            <FilesPickerBanner
+              picker={pickerSession}
+              pinReferenceRevision={pinReferenceRevision}
+              onPinReferenceRevisionChange={setPinReferenceRevision}
+              ineligibleSectionHint={pickerIneligibleSectionHint}
+            />
+          )}
+
           {errorMsg && (
             <div role="alert" className="shrink-0 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2 text-control text-danger">
               {errorMsg}
@@ -882,7 +1250,57 @@ export const App: React.FC = () => {
             <PageBody>
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                {section.kind === 'local' ? (
+                {referenceView ? (
+                  referenceView.status === 'resolving' ? (
+                    <ReferenceResolvingView />
+                  ) : referenceView.status === 'unavailable' ? (
+                    <div className="flex min-h-0 flex-1 overflow-auto p-4">
+                      <ReferenceUnavailableView
+                        reason={referenceView.reason}
+                        message={referenceView.message}
+                        resourceId={referenceView.intent?.ref.resourceId}
+                        versionId={
+                          referenceView.intent?.ref.revision.mode === 'pinned'
+                            ? referenceView.intent.ref.revision.versionId
+                            : undefined
+                        }
+                        onRetry={
+                          referenceView.intent
+                            ? () => void runResolveReferenceIntent(referenceView.intent!)
+                            : undefined
+                        }
+                        onBackToBrowse={() => setReferenceView(null)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex min-h-0 flex-1 overflow-auto p-4">
+                      <ReferenceRevealRestrictedView
+                        resolved={referenceView.resolved}
+                        onPreview={() => {
+                          const target = buildPreviewTargetFromResolvedReference(
+                            referenceView.resolved,
+                            locationsById
+                          );
+                          preview.openDirectPreview(target, 'document');
+                        }}
+                        onDownload={() => {
+                          const target = buildPreviewTargetFromResolvedReference(
+                            referenceView.resolved,
+                            locationsById
+                          );
+                          if (target.directDownloadUrl) {
+                            triggerDirectDownload(target.directDownloadUrl, target.name);
+                            showToast('已开始下载文件');
+                          }
+                        }}
+                        onBackToBrowse={() => {
+                          setReferenceView(null);
+                          navigate(personalRoot);
+                        }}
+                      />
+                    </div>
+                  )
+                ) : section.kind === 'local' ? (
                   <LocalLocationsView
                     directoryMode={directoryMode}
                     showDirectoryFallback={showDirectoryFallback}
@@ -971,13 +1389,20 @@ export const App: React.FC = () => {
                       nodes={nodes}
                       mode={viewMode === 'grid' ? 'grid' : 'list'}
                       selected={selectionIds}
+                      pickerItemState={pickerItemState}
                       activeId={selectedId}
                       focusNonce={browserFocusNonce}
                       total={total}
                       onSelect={rowSelection}
-                      onClearSelection={clearSelection}
+                      onClearSelection={pickerSession ? undefined : clearSelection}
                       onColumnsChange={setGridColumns}
-                      onOpen={(node) => preview.openRemotePreview(node, 'document')}
+                      onOpen={(node) => {
+                        if (pickerSession && node.kind === 'file') {
+                          preview.openRemotePreview(node, 'quick');
+                          return;
+                        }
+                        preview.openRemotePreview(node, 'document');
+                      }}
                       onContextSelect={(node) => {
                         if (!selectionIds.includes(node.id)) setSelectedId(node.id);
                       }}
@@ -1061,10 +1486,13 @@ export const App: React.FC = () => {
                   </div>
                 ) : inspectorNode ? (
                   <FileInspector
-                    key={inspectorNode.id}
+                    key={`${transferOwner ?? 'anon'}:${inspectorNode.id}`}
                     embedded
                     node={inspectorNode}
                     location={locations.find((location) => location.id === inspectorNode.locationId)?.name ?? inspectorNode.locationId}
+                    isManagedLocation={
+                      locations.find((location) => location.id === inspectorNode.locationId)?.mode === 'managed'
+                    }
                     onPreview={() => preview.openRemotePreview(inspectorNode)}
                     onChange={refreshNodes}
                     onClose={
@@ -1072,9 +1500,22 @@ export const App: React.FC = () => {
                         ? undefined
                         : () => setInspectorOpen(false)
                     }
-                    onVersionDownload={(version) => {
-                      downloads.enqueue({ kind: 'file', id: inspectorNode.id, version }, inspectorNode.name);
-                      showToast('已加入下载队列');
+                    onVersionPreview={(version: FileVersion) => {
+                      const locName =
+                        locations.find((location) => location.id === inspectorNode.locationId)?.name ??
+                        inspectorNode.locationId;
+                      const target = buildPreviewTargetFromVersion(inspectorNode, version, locName);
+                      preview.openDirectPreview(target, 'document');
+                    }}
+                    onVersionDownload={(version: FileVersion) => {
+                      triggerDirectDownload(
+                        getFileVersionContentUrl(inspectorNode.id, version.versionId, {
+                          download: true,
+                          recordRecent: false,
+                        }),
+                        inspectorNode.name
+                      );
+                      showToast(`已开始下载历史版本 V${version.version}`);
                     }}
                     onVersionUpload={(file) => {
                       uploads.enqueue([file], { locationId: inspectorNode.locationId, parentId: inspectorNode.parentId }, false, inspectorNode.id);
@@ -1103,8 +1544,23 @@ export const App: React.FC = () => {
               </div>
             )}
 
+            {pickerSession && (
+              <FilesPickerFooter
+                picker={pickerSession}
+                pickedNodes={pickedNodes}
+                submitting={pickerSubmitting}
+                error={pickerError}
+                onRemovePicked={(nodeId) =>
+                  setPickedNodes((prev) => prev.filter((item) => item.id !== nodeId))
+                }
+                onClearPicked={() => setPickedNodes([])}
+                onCancel={() => void handleCancelPicker()}
+                onConfirm={() => void handleConfirmPicker()}
+              />
+            )}
+
             <FloatingActionBar
-              open={hasSelection}
+              open={hasSelection && !pickerSession && !referenceView}
               variant="docked"
               controlSize="sm"
               ariaLabel="选中项操作"

@@ -7,6 +7,7 @@ import type { Directory } from '../features/navigator/useFilesNavigation';
 
 export interface UseFilesShortcutsOptions {
   disabled: boolean;
+  pickerMode?: boolean;
   section: Directory;
   viewMode: 'list' | 'grid' | 'split';
   gridColumns: number;
@@ -32,7 +33,8 @@ export interface UseFilesShortcutsOptions {
   onPurge: (items: FileNode[]) => void;
 }
 
-const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
+const EDITABLE_SELECTOR =
+  'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"]';
 const OPEN_OVERLAY_SELECTOR =
   '[role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]';
 const INTERACTIVE_ACTIVATION_SELECTOR =
@@ -75,7 +77,7 @@ export function handleFilesShortcutKeyDown(
 ): void {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || state.disabled) return;
   const target = (event.target as HTMLElement | null) ?? null;
-  if (target?.closest?.(EDITABLE_SELECTOR)) return;
+  if (target?.isContentEditable || target?.closest?.(EDITABLE_SELECTOR)) return;
   if (typeof document !== 'undefined' && document.querySelector?.(OPEN_OVERLAY_SELECTOR)) {
     return;
   }
@@ -92,16 +94,18 @@ export function handleFilesShortcutKeyDown(
   if (event.metaKey || event.ctrlKey) {
     const key = event.key.toLowerCase();
     if (key === 'a') {
+      if (state.pickerMode) return;
       event.preventDefault();
       void state.onSelectAll();
     } else if (key === 'c' || key === 'x') {
+      if (state.pickerMode) return;
       const textSelection = typeof window !== 'undefined' ? window.getSelection?.()?.toString() : '';
       if (textSelection && textSelection.trim().length > 0) return;
       if (state.selectedNodes.length) {
         event.preventDefault();
         state.onCopyOrCut(state.selectedNodes, key === 'c' ? 'copy' : 'move');
       }
-    } else if (key === 'v' && state.clipboard && state.currentDestination && state.canWriteHere) {
+    } else if (key === 'v' && !state.pickerMode && state.clipboard && state.currentDestination && state.canWriteHere) {
       event.preventDefault();
       void state.onPaste(state.clipboard, state.currentDestination);
     }
@@ -177,7 +181,9 @@ export function handleFilesShortcutKeyDown(
   }
 
   if (event.key === 'Delete' && state.selectedNodes.length) {
+    if (state.pickerMode) return;
     if (target?.closest?.(INTERACTIVE_ACTIVATION_SELECTOR)) return;
+    if (!isTargetInBrowserOrNeutral(target)) return;
     event.preventDefault();
     if (state.section.kind === 'smart' && state.section.view === 'trash') {
       const purgeable = state.selectedNodes.filter((n) => n.capabilities.includes('purge'));

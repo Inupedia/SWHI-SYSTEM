@@ -49,6 +49,8 @@ export function useFilePreview({
 
   useEffect(() => {
     setThumbnailFrames(new Map());
+    setPreviewTarget(null);
+    setLocalObjectUrl(null);
   }, [transferOwner]);
 
   const thumbnailKey = previewTarget?.thumbnailKey;
@@ -110,6 +112,15 @@ export function useFilePreview({
       });
     },
     [inRecentView, locations, navigate, notify]
+  );
+
+  const openDirectPreview = useCallback(
+    (target: PreviewTarget, mode: 'quick' | 'document' = 'quick') => {
+      setLocalObjectUrl(null);
+      setPreviewMode(mode);
+      setPreviewTarget(target);
+    },
+    []
   );
 
   const openLocalPreview = useCallback(
@@ -211,6 +222,7 @@ export function useFilePreview({
     previewMode,
     setPreviewMode,
     openRemotePreview,
+    openDirectPreview,
     openLocalPreview,
     stepImage,
     stepQuickLook,

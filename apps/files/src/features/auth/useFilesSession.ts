@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StorageLocation } from '@swhi/system-contracts';
+import type {
+  FilesIntentCancelPayload,
+  FilesIntentResolvePayload,
+  StorageLocation,
+} from '@swhi/system-contracts';
 import {
   createWorkspaceClient,
   type SdkUserSummary,
@@ -13,6 +17,7 @@ import {
 } from '@swhi/system-theme-adapters';
 import { checkFileSession, logoutFileSession, redeemFileLaunchTicket } from '../../api';
 import type { LocalMountState } from '../../local-fs';
+import { parseFilesIntentRoute, type FilesIntentRoute } from '../intents/files-intent';
 import { resolveFilesRoute, type Directory } from '../navigator/useFilesNavigation';
 
 const SPOTLIGHT_COMMANDS: SpotlightCommandItem[] = [
@@ -30,6 +35,7 @@ export interface UseFilesSessionOptions {
   currentLocation: StorageLocation | null;
   localMount: LocalMountState | undefined;
   onNavigate: (directory: Directory) => void;
+  onIntentRoute?: (intent: FilesIntentRoute) => void;
   onNotify: (message: string) => void;
 }
 
@@ -38,6 +44,7 @@ export function useFilesSession({
   currentLocation,
   localMount,
   onNavigate,
+  onIntentRoute,
   onNotify,
 }: UseFilesSessionOptions) {
   const [authState, setAuthState] = useState<'connecting' | 'authenticated' | 'error'>('connecting');
@@ -47,11 +54,13 @@ export function useFilesSession({
   const sdkClientRef = useRef<WorkspaceClient | null>(null);
   const routeRequestRef = useRef<AbortController | null>(null);
   const navigateRef = useRef(onNavigate);
+  const intentRouteRef = useRef(onIntentRoute);
   const notifyRef = useRef(onNotify);
   useEffect(() => {
     navigateRef.current = onNavigate;
+    intentRouteRef.current = onIntentRoute;
     notifyRef.current = onNotify;
-  }, [onNavigate, onNotify]);
+  }, [onNavigate, onIntentRoute, onNotify]);
 
   const abortRouteRequest = useCallback(() => {
     routeRequestRef.current?.abort();
@@ -85,6 +94,13 @@ export function useFilesSession({
 
     const handleDeepLinkRoute = (route: string) => {
       routeRequestRef.current?.abort();
+      const intent = parseFilesIntentRoute(route);
+      if (intent) {
+        if (!ac.signal.aborted) {
+          intentRouteRef.current?.(intent);
+        }
+        return;
+      }
       const request = new AbortController();
       routeRequestRef.current = request;
       void resolveFilesRoute(route, request.signal).then((destination) => {
@@ -130,7 +146,13 @@ export function useFilesSession({
           unsubTheme = bindWorkspaceTheme(client, {
             adapter: shadcnAdapter(),
           });
-          let pendingRoute = boot.initialRoute;
+          const windowRoute = window.location.pathname + window.location.search;
+          let pendingRoute =
+            boot.initialRoute && boot.initialRoute !== '/'
+              ? boot.initialRoute
+              : parseFilesIntentRoute(windowRoute)
+                ? windowRoute
+                : boot.initialRoute;
           let routeReady = false;
           const activateRoute = () => {
             routeReady = true;
@@ -228,10 +250,26 @@ export function useFilesSession({
     void client.spotlight.setCommands(SPOTLIGHT_COMMANDS).catch(() => {});
   }, [authState, section, currentLocation, localMount]);
 
+  const resolveIntent = useCallback(async (payload: FilesIntentResolvePayload) => {
+    const client = sdkClientRef.current;
+    if (!client) {
+      throw new Error('未连接到系统工作空间宿主，无法回传选择结果');
+    }
+    await client.files.resolveIntent(payload);
+  }, []);
+
+  const cancelIntent = useCallback(async (payload: FilesIntentCancelPayload) => {
+    const client = sdkClientRef.current;
+    if (!client) return;
+    await client.files.cancelIntent(payload);
+  }, []);
+
   return {
     authState,
     authMessage,
     userSummary,
     abortRouteRequest,
+    resolveIntent,
+    cancelIntent,
   };
 }

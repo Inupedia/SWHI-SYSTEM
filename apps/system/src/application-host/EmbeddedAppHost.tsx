@@ -20,6 +20,7 @@ import {
   resolveHandshakeReadyAction,
   resolveIframeLoadTransition,
 } from './host-rpc-bridge';
+import { FilesIntentError } from './files-intent-router';
 
 export interface EmbeddedAppHostProps {
   win: WindowInstance;
@@ -224,6 +225,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
         bridgeRef.current.dispose();
         unregisterSpotlightWindowExecutor(win.id, previousToken);
         core.clearWindowCommands(win.id);
+        workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_reloaded');
       }
       generationRef.current += 1;
       loadSeenForCurrentBridgeRef.current = opts?.loadAlreadyObserved ?? false;
@@ -334,6 +336,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
           },
           onConfirmedDisconnected: () => {
             if (isStale() || bridgeRef.current !== bridge || bridge.isDisposed()) return;
+            workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_disconnected');
             resetBridgeForDisconnectedRef.current?.();
           },
           onFactoryRefreshCatalog: async () => {
@@ -347,6 +350,48 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
               throw new Error('Stale window generation or session epoch');
             }
             await workspace.openPreview(previewId);
+          },
+          onFilesPick: async (input) => {
+            if (isStale()) {
+              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
+            }
+            return workspace.filesIntentRouter.startPick(
+              {
+                callerAppId: currentApp.manifest.id,
+                callerInstanceId: win.instanceId,
+              },
+              input
+            );
+          },
+          onFilesOpen: ({ ref }) => {
+            if (isStale()) {
+              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
+            }
+            workspace.filesIntentRouter.openReference('open', ref);
+          },
+          onFilesPreview: ({ ref }) => {
+            if (isStale()) {
+              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
+            }
+            workspace.filesIntentRouter.openReference('preview', ref);
+          },
+          onFilesReveal: ({ ref }) => {
+            if (isStale()) {
+              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
+            }
+            workspace.filesIntentRouter.openReference('reveal', ref);
+          },
+          onFilesIntentResolve: (payload) => {
+            if (isStale()) {
+              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
+            }
+            workspace.filesIntentRouter.resolvePickIntent(currentApp.manifest.id, payload);
+          },
+          onFilesIntentCancel: (payload) => {
+            if (isStale()) {
+              throw new FilesIntentError('DISCONNECTED', 'Stale window generation or session epoch');
+            }
+            workspace.filesIntentRouter.cancelPickIntent(currentApp.manifest.id, payload);
           },
         },
       });
@@ -451,6 +496,7 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       const previousToken = bridgeRef.current?.bridgeToken;
       unregisterSpotlightWindowExecutor(win.id, previousToken ?? generationRef.current);
       core.clearWindowCommands(win.id);
+      workspace.filesIntentRouter.cancelByCallerInstance(win.instanceId, 'iframe_unmounted');
       generationRef.current += 1;
       bridgeRef.current?.dispose();
       bridgeRef.current = null;

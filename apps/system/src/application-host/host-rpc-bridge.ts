@@ -1,6 +1,12 @@
 import {
   BootInfoSchema,
   FactoryPreviewOpenPayloadSchema,
+  FilesIntentCancelPayloadSchema,
+  FilesIntentResolvePayloadSchema,
+  FilesOpenPayloadSchema,
+  FilesPickInputSchema,
+  FilesPreviewPayloadSchema,
+  FilesRevealPayloadSchema,
   RPC_DEFAULT_TIMEOUT_MS,
   RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
@@ -18,6 +24,13 @@ import {
   WorkspaceContextRefSchema,
   type AppCapability,
   type BootInfo,
+  type FilesIntentCancelPayload,
+  type FilesIntentResolvePayload,
+  type FilesOpenPayload,
+  type FilesPickInput,
+  type FilesPickResult,
+  type FilesPreviewPayload,
+  type FilesRevealPayload,
   type GrantedApp,
   type RpcErrorCode,
   type RpcEventName,
@@ -31,6 +44,7 @@ import {
   type SpotlightRegisteredCommandItem,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
+import { FILES_WORKSPACE_APP_ID, FilesIntentError } from './files-intent-router';
 
 const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'window.setTitle': 'window:title',
@@ -81,6 +95,14 @@ export interface HostBridgeHandlers {
   /** Reserved for `factory.workspace`; re-gated in the dispatcher below. */
   onFactoryRefreshCatalog?(): Promise<void>;
   onFactoryOpenPreview?(input: { previewId: string }): Promise<void>;
+  /** Cross-app file intent actions routed via Host `FilesIntentRouter` to `files.workspace`. */
+  onFilesPick?(input: FilesPickInput): Promise<FilesPickResult>;
+  onFilesOpen?(input: FilesOpenPayload): Promise<void> | void;
+  onFilesPreview?(input: FilesPreviewPayload): Promise<void> | void;
+  onFilesReveal?(input: FilesRevealPayload): Promise<void> | void;
+  /** Reserved exclusively for `files.workspace`; re-gated in the dispatcher below. */
+  onFilesIntentResolve?(input: FilesIntentResolvePayload): Promise<void> | void;
+  onFilesIntentCancel?(input: FilesIntentCancelPayload): Promise<void> | void;
 }
 
 const FACTORY_WORKSPACE_APP_ID = 'factory.workspace';
@@ -308,6 +330,18 @@ export class HostRpcBridge {
       !this.disposed &&
       !this.frozen &&
       this.opts.grantedApp.manifest.id === FACTORY_WORKSPACE_APP_ID
+    );
+  }
+
+  /**
+   * Files intent settlement/cancellation is exclusively reserved for the first-party
+   * `files.workspace` broker app, and never while locked/disposed.
+   */
+  private canInvokeFilesBrokerHandler(): boolean {
+    return (
+      !this.disposed &&
+      !this.frozen &&
+      this.opts.grantedApp.manifest.id === FILES_WORKSPACE_APP_ID
     );
   }
 
@@ -1214,13 +1248,181 @@ export class HostRpcBridge {
           return;
         }
 
-        case 'files.pick':
-        case 'files.open':
-        case 'files.preview':
-        case 'files.reveal':
-        case 'files.intent.resolve':
+        case 'files.pick': {
+          if (!this.opts.handlers.onFilesPick) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Files picker routing is not configured on this Host');
+            return;
+          }
+          const parsed = FilesPickInputSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(
+              requestId,
+              'INVALID_ARGUMENT',
+              parsed.error.issues[0]?.message ?? 'Invalid files.pick payload'
+            );
+            return;
+          }
+          try {
+            const result = await this.opts.handlers.onFilesPick(parsed.data);
+            if (this.disposed || this.frozen) return;
+            this.replyOk(requestId, result);
+          } catch (err) {
+            if (this.disposed || this.frozen) return;
+            if (err instanceof FilesIntentError) {
+              this.replyError(requestId, err.code, err.message);
+            } else {
+              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.pick request');
+            }
+          }
+          return;
+        }
+
+        case 'files.open': {
+          if (!this.opts.handlers.onFilesOpen) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Files open routing is not configured on this Host');
+            return;
+          }
+          const parsed = FilesOpenPayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid files.open payload');
+            return;
+          }
+          try {
+            await this.opts.handlers.onFilesOpen(parsed.data);
+            if (this.disposed || this.frozen) return;
+            this.replyOk(requestId, { ok: true });
+          } catch (err) {
+            if (this.disposed || this.frozen) return;
+            if (err instanceof FilesIntentError) {
+              this.replyError(requestId, err.code, err.message);
+            } else {
+              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.open request');
+            }
+          }
+          return;
+        }
+
+        case 'files.preview': {
+          if (!this.opts.handlers.onFilesPreview) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Files preview routing is not configured on this Host');
+            return;
+          }
+          const parsed = FilesPreviewPayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid files.preview payload');
+            return;
+          }
+          try {
+            await this.opts.handlers.onFilesPreview(parsed.data);
+            if (this.disposed || this.frozen) return;
+            this.replyOk(requestId, { ok: true });
+          } catch (err) {
+            if (this.disposed || this.frozen) return;
+            if (err instanceof FilesIntentError) {
+              this.replyError(requestId, err.code, err.message);
+            } else {
+              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.preview request');
+            }
+          }
+          return;
+        }
+
+        case 'files.reveal': {
+          if (!this.opts.handlers.onFilesReveal) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Files reveal routing is not configured on this Host');
+            return;
+          }
+          const parsed = FilesRevealPayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid files.reveal payload');
+            return;
+          }
+          try {
+            await this.opts.handlers.onFilesReveal(parsed.data);
+            if (this.disposed || this.frozen) return;
+            this.replyOk(requestId, { ok: true });
+          } catch (err) {
+            if (this.disposed || this.frozen) return;
+            if (err instanceof FilesIntentError) {
+              this.replyError(requestId, err.code, err.message);
+            } else {
+              this.replyError(requestId, 'INTERNAL', 'Host failed to process files.reveal request');
+            }
+          }
+          return;
+        }
+
+        case 'files.intent.resolve': {
+          if (!this.canInvokeFilesBrokerHandler()) {
+            this.replyError(
+              requestId,
+              'UNAUTHORIZED',
+              `Files intent resolution is reserved for "${FILES_WORKSPACE_APP_ID}"`
+            );
+            return;
+          }
+          if (!this.opts.handlers.onFilesIntentResolve) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Files intent resolution is not configured on this Host');
+            return;
+          }
+          const parsed = FilesIntentResolvePayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(
+              requestId,
+              'INVALID_ARGUMENT',
+              parsed.error.issues[0]?.message ?? 'Invalid files.intent.resolve payload'
+            );
+            return;
+          }
+          try {
+            await this.opts.handlers.onFilesIntentResolve(parsed.data);
+            if (this.disposed || this.frozen) return;
+            this.replyOk(requestId, { ok: true });
+          } catch (err) {
+            if (this.disposed || this.frozen) return;
+            if (err instanceof FilesIntentError) {
+              this.replyError(requestId, err.code, err.message);
+            } else {
+              this.replyError(requestId, 'INTERNAL', 'Host failed to resolve file pick intent');
+            }
+          }
+          return;
+        }
+
         case 'files.intent.cancel': {
-          this.replyError(requestId, 'NOT_SUPPORTED', `Files intent method "${method}" is not yet enabled on this Host`);
+          if (!this.canInvokeFilesBrokerHandler()) {
+            this.replyError(
+              requestId,
+              'UNAUTHORIZED',
+              `Files intent cancellation is reserved for "${FILES_WORKSPACE_APP_ID}"`
+            );
+            return;
+          }
+          if (!this.opts.handlers.onFilesIntentCancel) {
+            this.replyError(requestId, 'NOT_SUPPORTED', 'Files intent cancellation is not configured on this Host');
+            return;
+          }
+          const parsed = FilesIntentCancelPayloadSchema.safeParse(payload);
+          if (!parsed.success) {
+            this.replyError(
+              requestId,
+              'INVALID_ARGUMENT',
+              parsed.error.issues[0]?.message ?? 'Invalid files.intent.cancel payload'
+            );
+            return;
+          }
+          try {
+            await this.opts.handlers.onFilesIntentCancel(parsed.data);
+            if (this.disposed || this.frozen) return;
+            this.replyOk(requestId, { ok: true });
+          } catch (err) {
+            if (this.disposed || this.frozen) return;
+            if (err instanceof FilesIntentError) {
+              this.replyError(requestId, err.code, err.message);
+            } else {
+              this.replyError(requestId, 'INTERNAL', 'Host failed to cancel file pick intent');
+            }
+          }
           return;
         }
 

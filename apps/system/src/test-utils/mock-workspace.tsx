@@ -7,6 +7,10 @@ import {
 import { createSystem, type SystemCore } from '@swhi/system-core';
 import { ThemeEngine, defaultThemeRegistry } from '@swhi/system-theme';
 import { WorkspaceProvider } from '../bindings/WorkspaceProvider';
+import {
+  FILES_WORKSPACE_APP_ID,
+  FilesIntentRouter,
+} from '../application-host/files-intent-router';
 import type {
   WorkspaceController,
   WorkspaceRuntimeSnapshot,
@@ -89,8 +93,25 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     ...options.snapshotOverrides,
   };
 
+  const filesIntentRouter = new FilesIntentRouter({
+    host: {
+      isFilesWorkspaceEnabled: () => Boolean(core.getState().catalog[FILES_WORKSPACE_APP_ID]?.enabled),
+      launchFilesWorkspace: (route) => {
+        const res = core.launchApp(FILES_WORKSPACE_APP_ID, { route });
+        return res.ok ? { ok: true } : { ok: false, code: res.code, message: res.message };
+      },
+      notifyFilesWorkspaceIfOpen: (route) => {
+        const filesWin = Object.values(core.getState().windows).find(
+          (w) => w.appId === FILES_WORKSPACE_APP_ID && w.runtimeState !== 'unloaded'
+        );
+        if (filesWin) core.setWindowRoute(filesWin.id, route);
+      },
+    },
+  });
+
   const controller = {
     core,
+    filesIntentRouter,
     runtime: {
       kind: 'web',
       getCapabilities: async () => ({

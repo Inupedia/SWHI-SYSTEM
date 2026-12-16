@@ -37,6 +37,10 @@ import {
   type PendingDeepLink,
 } from './pending-deep-link';
 import { PlatformApiClient, PlatformApiError } from './platform-api-client';
+import {
+  FILES_WORKSPACE_APP_ID,
+  FilesIntentRouter,
+} from '../application-host/files-intent-router';
 
 export type { PendingDeepLink };
 export type SyncState = 'idle' | 'saving' | 'unsynced' | 'conflict';
@@ -90,6 +94,7 @@ export class WorkspaceController {
   readonly runtime: SystemRuntime;
   readonly api: PlatformApiClient;
   readonly themeEngine: ThemeEngine;
+  readonly filesIntentRouter: FilesIntentRouter;
 
   private readonly hostThemeAdapter = shadcnAdapter();
   private state: WorkspaceRuntimeSnapshot;
@@ -111,6 +116,27 @@ export class WorkspaceController {
     const viewport = this.runtime.lifecycle.getViewportSize();
     this.core = createSystem({
       initialWorkArea: computeWorkArea(viewport, initialPrefs.dock),
+    });
+
+    this.filesIntentRouter = new FilesIntentRouter({
+      host: {
+        isFilesWorkspaceEnabled: () => {
+          const entry = this.core.getState().catalog[FILES_WORKSPACE_APP_ID];
+          return Boolean(entry && entry.enabled);
+        },
+        launchFilesWorkspace: (route) => {
+          const res = this.core.launchApp(FILES_WORKSPACE_APP_ID, { route });
+          return res.ok ? { ok: true } : { ok: false, code: res.code, message: res.message };
+        },
+        notifyFilesWorkspaceIfOpen: (route) => {
+          const filesWin = Object.values(this.core.getState().windows).find(
+            (w) => w.appId === FILES_WORKSPACE_APP_ID && w.runtimeState !== 'unloaded'
+          );
+          if (filesWin) {
+            this.core.setWindowRoute(filesWin.id, route);
+          }
+        },
+      },
     });
 
     this.api = new PlatformApiClient(apiBaseUrl, (status) => {
@@ -289,6 +315,26 @@ export class WorkspaceController {
       this.disposers.push(this.core.events.on(evt, scheduleWindowRestoreSync));
     }
 
+    this.disposers.push(
+      this.core.events.on('window.closed', ({ instanceId, appId }) => {
+        this.filesIntentRouter.cancelByCallerInstance(instanceId, 'window_closed');
+        if (appId === FILES_WORKSPACE_APP_ID) {
+          const hasRemainingFilesWindow = Object.values(this.core.getState().windows).some(
+            (w) => w.appId === FILES_WORKSPACE_APP_ID
+          );
+          if (!hasRemainingFilesWindow) {
+            this.filesIntentRouter.cancelAll('picker_closed', { notifyBroker: false });
+          }
+        }
+      })
+    );
+
+    this.disposers.push(
+      this.core.events.on('app.terminated', ({ instanceId }) => {
+        this.filesIntentRouter.cancelByCallerInstance(instanceId, 'app_terminated');
+      })
+    );
+
     if (typeof window !== 'undefined' && window.matchMedia) {
       const mql = window.matchMedia('(prefers-color-scheme: dark)');
       const onMediaChange = () => {
@@ -397,6 +443,7 @@ export class WorkspaceController {
       // Cross-tab lock / 423 lock must dismiss Spotlight and all other overlays uniformly
       // just like local lock() so Spotlight cannot remain open or intercept LockScreen input.
       if (info.status === 'locked') {
+        this.filesIntentRouter.cancelAll('session_locked');
         this.core.setOverlay('none');
       }
 
@@ -483,6 +530,7 @@ export class WorkspaceController {
 
   async lock(): Promise<void> {
     const info = await this.api.lock();
+    this.filesIntentRouter.cancelAll('session_locked');
     this.core.setOverlay('none');
     this.patchState({ session: info });
     this.runtime.lifecycle.broadcastSignal({ type: 'session.locked', timestamp: Date.now() });
@@ -549,6 +597,7 @@ export class WorkspaceController {
       window.clearTimeout(this.windowRestoreTimer);
       this.windowRestoreTimer = null;
     }
+    this.filesIntentRouter.cancelAll(reason, { notifyBroker: false });
     this.api.setCsrfToken(null);
     this.runtime.storage.clearUserPreferences();
     this.core.resetSession(reason);
@@ -821,6 +870,7 @@ export class WorkspaceController {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.filesIntentRouter.cancelAll('host_disposed', { notifyBroker: false });
     for (const d of this.disposers.splice(0)) d();
     await this.core.services.disposeScope('session');
     await this.core.services.disposeScope('process');

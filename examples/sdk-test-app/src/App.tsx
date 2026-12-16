@@ -3,6 +3,7 @@ import {
   createWorkspaceClient,
   WorkspaceSdkError,
   type BootInfo,
+  type FileRef,
   type SdkThemeState,
   type WorkspaceClient,
 } from '@swhi/system-sdk';
@@ -45,6 +46,7 @@ export const App: React.FC = () => {
   const [dirty, setDirty] = useState(false);
   const [titleInput, setTitleInput] = useState('SDK 验证 · 自定义标题');
   const [lastResult, setLastResult] = useState<string>('');
+  const [pickedFileRef, setPickedFileRef] = useState<FileRef | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const clientRef = useRef<WorkspaceClient | null>(null);
@@ -513,6 +515,90 @@ export const App: React.FC = () => {
               }}
             >
               iframe 内部刷新（测重握手）
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            <button
+              type="button"
+              data-testid="sdk-btn-files-pick-ref"
+              disabled={status !== 'connected'}
+              onClick={() =>
+                void runAction('选择普通文件引用', async (c) => {
+                  const res = await c.files.pick({ purpose: 'reference', multiple: true });
+                  if (res.status === 'cancelled') return '用户取消了文件选择';
+                  setPickedFileRef(res.refs[0]);
+                  return `已选择 ${res.refs.length} 个引用：${JSON.stringify(res.refs)}`;
+                })
+              }
+              style={primaryBtnStyle}
+            >
+              files.pick (普通引用)
+            </button>
+
+            <button
+              type="button"
+              data-testid="sdk-btn-files-pick-submission"
+              disabled={status !== 'connected'}
+              onClick={() =>
+                void runAction('选择正式提资锁定版本', async (c) => {
+                  const res = await c.files.pick({ purpose: 'submission', multiple: true });
+                  if (res.status === 'cancelled') return '用户取消了提资选择';
+                  setPickedFileRef(res.refs[0]);
+                  return `已锁定 ${res.refs.length} 个提资版本：${JSON.stringify(res.refs)}`;
+                })
+              }
+              style={primaryBtnStyle}
+            >
+              files.pick (正式提资)
+            </button>
+
+            <button
+              type="button"
+              data-testid="sdk-btn-files-preview"
+              disabled={status !== 'connected' || !pickedFileRef}
+              onClick={() =>
+                void runAction('直达预览引用', async (c) => {
+                  if (!pickedFileRef) return '请先选择一个文件引用';
+                  await c.files.preview({ ref: pickedFileRef });
+                  return `已请求预览：${pickedFileRef.resourceId}`;
+                })
+              }
+              style={primaryBtnStyle}
+            >
+              files.preview
+            </button>
+
+            <button
+              type="button"
+              data-testid="sdk-btn-files-open"
+              disabled={status !== 'connected' || !pickedFileRef}
+              onClick={() =>
+                void runAction('直达打开引用', async (c) => {
+                  if (!pickedFileRef) return '请先选择一个文件引用';
+                  await c.files.open({ ref: pickedFileRef });
+                  return `已请求打开：${pickedFileRef.resourceId}`;
+                })
+              }
+              style={primaryBtnStyle}
+            >
+              files.open
+            </button>
+
+            <button
+              type="button"
+              data-testid="sdk-btn-files-reveal"
+              disabled={status !== 'connected' || !pickedFileRef}
+              onClick={() =>
+                void runAction('在目录中定位引用', async (c) => {
+                  if (!pickedFileRef) return '请先选择一个文件引用';
+                  await c.files.reveal({ ref: pickedFileRef });
+                  return `已请求定位：${pickedFileRef.resourceId}`;
+                })
+              }
+              style={primaryBtnStyle}
+            >
+              files.reveal
             </button>
           </div>
         </section>

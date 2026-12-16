@@ -1,4 +1,4 @@
-import type { StorageLocation } from '@swhi/system-contracts';
+import type { FilesPickPurpose, StorageLocation } from '@swhi/system-contracts';
 import { AppShellNavGroup, AppShellNavItem, ToneBadge } from '@swhi/system-ui';
 import {
   BookOpen,
@@ -60,6 +60,8 @@ export interface FilesSidebarProps {
     destination: FileDestination,
     parentPath?: string
   ) => FileDropHandlers;
+  pickerPurpose?: FilesPickPurpose;
+  onNotify?: (message: string) => void;
   onNavigate: (directory: Directory) => void;
 }
 
@@ -74,8 +76,12 @@ export function FilesSidebar({
   localMounts,
   localMount,
   dropHandlers,
+  pickerPurpose,
+  onNotify,
   onNavigate,
 }: FilesSidebarProps) {
+  const isSubmissionPicker = pickerPurpose === 'submission';
+  const isPicker = Boolean(pickerPurpose);
   const indicatorGroup = `files-nav-${closeMobile ? 'mobile' : 'desktop'}`;
   const writableLocationIds = new Set(enterpriseSpaces.filter((loc) => loc.canCreate).map((loc) => loc.id));
   const activeShortcutLocationId =
@@ -93,21 +99,34 @@ export function FilesSidebar({
             { view: 'shared', label: '与我共享', Icon: Users },
             { view: 'trash', label: '回收站', Icon: Trash2 },
           ] as const
-        ).map(({ view, label, Icon }) => (
-          <AppShellNavItem
-            key={view}
-            testId={`sidebar-smart-${view}`}
-            active={section.kind === 'smart' && section.view === view}
-            collapsed={collapsed}
-            indicatorGroup={indicatorGroup}
-            icon={<Icon size={16} aria-hidden="true" />}
-            label={label}
-            onClick={() => {
-              onNavigate({ kind: 'smart', view, label: smartViewLabels[view] });
-              closeMobile?.();
-            }}
-          />
-        ))}
+        ).map(({ view, label, Icon }) => {
+          const disabledInPicker = isPicker && view === 'trash';
+          return (
+            <AppShellNavItem
+              key={view}
+              testId={`sidebar-smart-${view}`}
+              active={section.kind === 'smart' && section.view === view}
+              collapsed={collapsed}
+              indicatorGroup={indicatorGroup}
+              icon={<Icon size={16} aria-hidden="true" />}
+              label={label}
+              badge={disabledInPicker ? <ToneBadge tone="neutral">不可选</ToneBadge> : undefined}
+              className={disabledInPicker ? 'opacity-50 cursor-not-allowed' : undefined}
+              onClick={() => {
+                if (disabledInPicker) {
+                  onNotify?.(
+                    isSubmissionPicker
+                      ? '正式提资不支持选择回收站中的文件，请从企业托管空间选择。'
+                      : '回收站中的文件不可用于跨应用选择，请从企业托管空间选择。'
+                  );
+                  return;
+                }
+                onNavigate({ kind: 'smart', view, label: smartViewLabels[view] });
+                closeMobile?.();
+              }}
+            />
+          );
+        })}
       </AppShellNavGroup>
 
       {shortcuts.length > 0 && (
@@ -162,22 +181,40 @@ export function FilesSidebar({
       </AppShellNavGroup>
 
       <AppShellNavGroup label="存储位置" collapsed={collapsed}>
-        {externalLocations.map((loc) => (
-          <AppShellNavItem
-            key={loc.id}
-            testId={`sidebar-loc-${loc.id}`}
-            active={section.kind === 'location' && section.locationId === loc.id}
-            collapsed={collapsed}
-            indicatorGroup={indicatorGroup}
-            icon={<SpaceGlyph category={loc.category} />}
-            label={loc.name}
-            badge={<ExternalLocationBadge location={loc} />}
-            onClick={() => {
-              onNavigate({ kind: 'location', locationId: loc.id });
-              closeMobile?.();
-            }}
-          />
-        ))}
+        {externalLocations.map((loc) => {
+          const disabledInPicker = isSubmissionPicker || (isPicker && loc.mode === 'external_ro');
+          return (
+            <AppShellNavItem
+              key={loc.id}
+              testId={`sidebar-loc-${loc.id}`}
+              active={section.kind === 'location' && section.locationId === loc.id}
+              collapsed={collapsed}
+              indicatorGroup={indicatorGroup}
+              icon={<SpaceGlyph category={loc.category} />}
+              label={loc.name}
+              badge={
+                disabledInPicker ? (
+                  <ToneBadge tone="neutral">{isSubmissionPicker ? '提资禁选' : '不可选'}</ToneBadge>
+                ) : (
+                  <ExternalLocationBadge location={loc} />
+                )
+              }
+              className={disabledInPicker ? 'opacity-50 cursor-not-allowed' : undefined}
+              onClick={() => {
+                if (disabledInPicker) {
+                  onNotify?.(
+                    isSubmissionPicker
+                      ? '正式提资仅支持企业托管空间活跃文件，不支持 NAS 只读来源。'
+                      : 'NAS 只读来源暂不支持生成跨应用引用，请从企业托管空间选择。'
+                  );
+                  return;
+                }
+                onNavigate({ kind: 'location', locationId: loc.id });
+                closeMobile?.();
+              }}
+            />
+          );
+        })}
 
         <AppShellNavItem
           testId="sidebar-local-computer"
@@ -188,11 +225,22 @@ export function FilesSidebar({
           label="本地电脑"
           count={localMounts.length > 0 ? localMounts.length : undefined}
           badge={
-            localMount ? (
+            isPicker ? (
+              <ToneBadge tone="neutral">{isSubmissionPicker ? '提资禁选' : '不可选'}</ToneBadge>
+            ) : localMount ? (
               <span className="size-2 rounded-full bg-success" title="已打开本地目录" />
             ) : undefined
           }
+          className={isPicker ? 'opacity-50 cursor-not-allowed' : undefined}
           onClick={() => {
+            if (isPicker) {
+              onNotify?.(
+                isSubmissionPicker
+                  ? '正式提资不支持本地电脑未托管文件，请从企业托管空间选择。'
+                  : '本地电脑目录未托管，请从企业托管空间选择文件。'
+              );
+              return;
+            }
             onNavigate({ kind: 'local' });
             closeMobile?.();
           }}

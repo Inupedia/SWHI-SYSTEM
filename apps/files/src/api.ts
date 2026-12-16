@@ -10,7 +10,7 @@ import {
   createFileApiClient,
   type FileApiOperations,
 } from '@swhi/api-client/files';
-import type { FileListResponse, FileNode, FileTag, StorageLocation } from '@swhi/system-contracts';
+import type { FileListResponse, FileNode, FileRef, FileTag, StorageLocation } from '@swhi/system-contracts';
 
 export type FileAuthMeResponse =
   FileApiOperations['getFileAuthMe']['responses'][200]['content']['application/json'];
@@ -29,6 +29,18 @@ export type FileSharing =
 
 export type FileVersion =
   FileApiOperations['listNodeVersions']['responses'][200]['content']['application/json']['versions'][number];
+
+export type CreateReferenceRequest =
+  FileApiOperations['createFileReference']['requestBody']['content']['application/json'];
+
+export type CreateReferenceResponse =
+  FileApiOperations['createFileReference']['responses'][201]['content']['application/json'];
+
+export type ResolveReferenceResponse =
+  FileApiOperations['resolveFileReference']['responses'][200]['content']['application/json'];
+
+export type ResourceLink =
+  FileApiOperations['listReferenceLinks']['responses'][200]['content']['application/json']['links'][number];
 
 export type FolderShortcut =
   FileApiOperations['listFolderShortcuts']['responses'][200]['content']['application/json']['shortcuts'][number];
@@ -640,6 +652,69 @@ export function getFilePreviewUrl(
   representation: FilePreviewRepresentation
 ): string {
   return `/api/v1/files/${encodeURIComponent(nodeId)}/preview/${encodeURIComponent(representation)}`;
+}
+
+/** Binary/streaming URL builder for `GET /api/v1/files/{id}/versions/{versionId}/content` (`200`/`206` or `410 VERSION_GONE`). */
+export function getFileVersionContentUrl(
+  nodeId: string,
+  versionId: string,
+  options: { download?: boolean; recordRecent?: boolean } = {}
+): string {
+  const { download, recordRecent = false } = options;
+  const params = new URLSearchParams();
+  if (download) params.set('download', '1');
+  if (!recordRecent) params.set('recordRecent', '0');
+  return `/api/v1/files/${encodeURIComponent(nodeId)}/versions/${encodeURIComponent(versionId)}/content${params.size ? `?${params.toString()}` : ''}`;
+}
+
+/** Preview stream URL builder for `GET /api/v1/files/{id}/versions/{versionId}/preview/{representation}`. */
+export function getFileVersionPreviewUrl(
+  nodeId: string,
+  versionId: string,
+  representation: FilePreviewRepresentation
+): string {
+  return `/api/v1/files/${encodeURIComponent(nodeId)}/versions/${encodeURIComponent(versionId)}/preview/${encodeURIComponent(representation)}`;
+}
+
+export async function createFileReference(
+  body: CreateReferenceRequest,
+  options: { idempotencyKey: string; signal?: AbortSignal }
+): Promise<CreateReferenceResponse> {
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/references', {
+      body,
+      headers: { 'Idempotency-Key': options.idempotencyKey },
+      signal: options.signal,
+    }),
+    '无法生成文件引用'
+  );
+}
+
+export async function resolveFileReference(
+  ref: FileRef,
+  signal?: AbortSignal
+): Promise<ResolveReferenceResponse> {
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/references/resolve', {
+      body: { ref },
+      signal,
+    }),
+    '无法解析文件引用'
+  );
+}
+
+export async function fetchReferenceLinks(
+  resourceId: string,
+  signal?: AbortSignal
+): Promise<ResourceLink[]> {
+  const data = unwrapFileResult(
+    await fileApiClient.GET('/api/v1/references/{resourceId}/links', {
+      params: { path: { resourceId } },
+      signal,
+    }),
+    '无法加载文件关联引用'
+  );
+  return data.links;
 }
 
 export async function fetchFolderShortcuts(): Promise<FolderShortcut[]> {

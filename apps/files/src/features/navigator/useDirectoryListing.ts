@@ -63,6 +63,11 @@ export function useDirectoryListing(query: ListNodesParams | null) {
 
   useEffect(() => {
     committedKey.current = key;
+    if (!key) {
+      setState(undefined);
+      setActivity(undefined);
+      return;
+    }
     void load(1, 'reset', true);
     return () => {
       committedKey.current = '';

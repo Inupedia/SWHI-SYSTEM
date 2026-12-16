@@ -22,6 +22,12 @@ import { TAG_COLORS } from '../inspector/FileInspector';
 import { FileGlyph } from './FileGlyph';
 import type { FileDropHandlers } from './useFileDrag';
 
+export interface PickerItemVisualState {
+  eligible: boolean;
+  selected: boolean;
+  reason?: string;
+}
+
 export interface NodesBrowserProps {
   mode: 'grid' | 'list';
   nodes: FileNode[];
@@ -29,6 +35,7 @@ export interface NodesBrowserProps {
   focusNonce?: number;
   total: number;
   selected: string[];
+  pickerItemState?: (node: FileNode) => PickerItemVisualState;
   onSelect: (node: FileNode, event: MouseEvent) => void;
   onClearSelection?: () => void;
   onColumnsChange?: (columns: number) => void;
@@ -59,7 +66,8 @@ export function focusBrowserNodeElement(id: string): boolean {
 }
 
 export function NodesBrowser(props: NodesBrowserProps) {
-  const { nodes, selected, mode, activeId, focusNonce = 0, total, renderMenu, thumbnail, onClearSelection, onColumnsChange } = props;
+  const { nodes, selected, mode, activeId, focusNonce = 0, total, pickerItemState, renderMenu, thumbnail, onClearSelection, onColumnsChange } = props;
+  const inPickerMode = Boolean(pickerItemState);
   const scroll = useRef<HTMLDivElement>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
   const lastFocusNonceRef = useRef<number>(focusNonce);
@@ -132,21 +140,28 @@ export function NodesBrowser(props: NodesBrowserProps) {
 
   const interaction = (node: FileNode) => {
     const isRoving = node.id === rovingTabStopId;
+    const pickerState = pickerItemState?.(node);
+    const isDisabledInPicker = Boolean(pickerState && !pickerState.eligible && node.kind !== 'folder');
+    const isSelected = pickerState ? pickerState.selected : selected.includes(node.id);
     return {
       id: `file-node-${node.id}`,
       'data-node-id': node.id,
-      'aria-selected': selected.includes(node.id),
+      'aria-selected': isSelected,
+      ...(isDisabledInPicker ? { 'aria-disabled': true as const, 'data-picker-disabled': 'true' } : {}),
+      ...(pickerState?.reason ? { title: pickerState.reason } : {}),
       tabIndex: isRoving ? 0 : -1,
-      draggable: node.capabilities.includes('move'),
+      draggable: !inPickerMode && node.capabilities.includes('move'),
       onClick: (event: MouseEvent) => {
         event.stopPropagation();
         props.onSelect(node, event);
       },
       onDoubleClick: () => props.onOpen(node),
       onContextMenu: () => props.onContextSelect(node),
-      onDragStart: (event: DragEvent) => props.onDragStart(node, event),
+      onDragStart: (event: DragEvent) => {
+        if (!inPickerMode) props.onDragStart(node, event);
+      },
       onDragEnd: props.onDragEnd,
-      ...(node.capabilities.includes('createChild') ? props.dropHandlers(node) : {}),
+      ...(!inPickerMode && node.capabilities.includes('createChild') ? props.dropHandlers(node) : {}),
     };
   };
 
@@ -192,6 +207,9 @@ export function NodesBrowser(props: NodesBrowserProps) {
             >
               {nodes.slice(row.index * columns, (row.index + 1) * columns).map((node) => {
                 const image = thumbnail?.(node);
+                const pickerState = pickerItemState?.(node);
+                const isSelected = pickerState ? pickerState.selected : selected.includes(node.id);
+                const isDisabledInPicker = Boolean(pickerState && !pickerState.eligible && node.kind !== 'folder');
                 return (
                   <ContextMenu key={node.id}>
                     <ContextMenuTrigger asChild>
@@ -201,8 +219,9 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         role="option"
                         data-testid={`file-item-${node.name}`}
                         className={cn(
-                          'app-lift flex min-w-0 cursor-pointer select-none flex-col items-center rounded-xl border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
-                          selected.includes(node.id) ? 'border-primary bg-accent/60' : 'border-border bg-card hover:bg-surface-secondary/50'
+                          'app-lift flex min-w-0 select-none flex-col items-center rounded-xl border p-3 text-center transition-[background-color,border-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[drop-target=true]:border-primary data-[drop-target=true]:bg-accent/80 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/35',
+                          isDisabledInPicker ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+                          isSelected ? 'border-primary bg-accent/60' : 'border-border bg-card hover:bg-surface-secondary/50'
                         )}
                       >
                         {image ? (
@@ -256,6 +275,9 @@ export function NodesBrowser(props: NodesBrowserProps) {
             {virtualRows.map((row) => {
               const node = nodes[row.index]!;
               const actionTabIndex = node.id === rovingTabStopId ? 0 : -1;
+              const pickerState = pickerItemState?.(node);
+              const isSelected = pickerState ? pickerState.selected : selected.includes(node.id);
+              const isDisabledInPicker = Boolean(pickerState && !pickerState.eligible && node.kind !== 'folder');
               return (
                 <ContextMenu key={node.id}>
                   <ContextMenuTrigger asChild>
@@ -265,8 +287,11 @@ export function NodesBrowser(props: NodesBrowserProps) {
                       data-index={row.index}
                       ref={virtualizer.measureElement}
                       data-testid={`file-row-${node.name}`}
-                      data-state={selected.includes(node.id) ? 'selected' : undefined}
-                      className="h-11 cursor-pointer select-none transition-[background-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[drop-target=true]:bg-accent/75 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary/45"
+                      data-state={isSelected ? 'selected' : undefined}
+                      className={cn(
+                        'h-11 select-none transition-[background-color,box-shadow] duration-(--motion-feedback) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[drop-target=true]:bg-accent/75 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary/45',
+                        isDisabledInPicker ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                      )}
                     >
                       <TableCell className="max-w-0 truncate font-medium">
                         <div className="flex items-center gap-2">
@@ -287,6 +312,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                           {node.isFavorite && <Star className="size-3.5 shrink-0 fill-warning text-warning" />}
                           {node.status === 'missing' && <ToneBadge tone="danger">已缺失</ToneBadge>}
                           {node.sharedBy && <ToneBadge tone="brand">来自 {node.sharedBy}</ToneBadge>}
+                          {isDisabledInPicker && <ToneBadge tone="neutral">不可选</ToneBadge>}
                         </div>
                       </TableCell>
                       <TableCell className="hidden font-mono text-supporting text-muted-foreground tabular md:table-cell">
@@ -318,7 +344,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                               <Eye className="size-4" />
                             </Button>
                           )}
-                          {node.capabilities.includes('favorite') && (
+                          {!inPickerMode && node.capabilities.includes('favorite') && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -332,7 +358,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                               <Star className={cn('size-4', node.isFavorite && 'fill-warning text-warning')} />
                             </Button>
                           )}
-                          {node.capabilities.includes('trash') && (
+                          {!inPickerMode && node.capabilities.includes('trash') && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -345,7 +371,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                               <Trash2 className="size-4" />
                             </Button>
                           )}
-                          {node.capabilities.includes('restore') && (
+                          {!inPickerMode && node.capabilities.includes('restore') && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -358,7 +384,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                               <RotateCcw className="size-4" />
                             </Button>
                           )}
-                          {node.capabilities.includes('purge') && (
+                          {!inPickerMode && node.capabilities.includes('purge') && (
                             <Button
                               type="button"
                               variant="ghost"

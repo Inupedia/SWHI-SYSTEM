@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FileNode, FileTag } from '@swhi/system-contracts';
 import {
   AnimatedDisclosure,
@@ -10,8 +10,15 @@ import {
   Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
-import { Download, Eye, Upload, X } from '@swhi/system-ui/icons';
-import { fetchFileVersions, restoreFileVersion, updateFileTags, type FileVersion } from '../../api';
+import { Download, Eye, Link2, Lock, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
+import {
+  fetchFileVersions,
+  fetchReferenceLinks,
+  restoreFileVersion,
+  updateFileTags,
+  type FileVersion,
+  type ResourceLink,
+} from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { FileGlyph } from '../browser/FileGlyph';
 
@@ -25,41 +32,117 @@ export const TAG_COLORS: Record<FileTag['color'], { label: string; swatch: strin
   purple: { label: '紫色', swatch: 'var(--chart-3)' },
 };
 
-export function FileInspector({ node, location, onPreview, onVersionUpload, onVersionDownload, onChange, onClose, embedded = false }: {
+export interface FileInspectorProps {
   node: FileNode;
   location: string;
+  /** Whether the node belongs to a managed space (enables read-only version history viewing). */
+  isManagedLocation?: boolean;
   onPreview: () => void;
   onVersionUpload: (file: File) => void;
-  onVersionDownload: (version: number) => void;
+  onVersionPreview?: (version: FileVersion) => void;
+  onVersionDownload: (version: FileVersion) => void;
   onChange: () => Promise<void>;
   onClose?: () => void;
   embedded?: boolean;
-}) {
-  const canVersion = node.capabilities.includes('version');
+}
+
+export function FileInspector({
+  node,
+  location,
+  isManagedLocation,
+  onPreview,
+  onVersionUpload,
+  onVersionPreview,
+  onVersionDownload,
+  onChange,
+  onClose,
+  embedded = false,
+}: FileInspectorProps) {
+  const canManageVersions = node.capabilities.includes('version');
+  const canViewVersions =
+    node.kind === 'file' &&
+    node.status === 'active' &&
+    Boolean(isManagedLocation ?? (canManageVersions || node.capabilities.includes('copy')));
+  const canViewLinks = node.kind === 'file' && node.status === 'active';
   const canTag = node.capabilities.includes('tag');
+
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
+
+  const [links, setLinks] = useState<ResourceLink[]>([]);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [linksError, setLinksError] = useState<string | null>(null);
+  const [linksOpen, setLinksOpen] = useState(false);
+
   const [newTag, setNewTag] = useState('');
   const [color, setColor] = useState<FileTag['color']>('blue');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const versionPicker = useRef<HTMLInputElement>(null);
 
+  const loadVersions = useCallback(
+    (signal: AbortSignal) => {
+      setVersionsLoading(true);
+      setVersionsError(null);
+      void fetchFileVersions(node.id, signal)
+        .then((rows) => {
+          if (!signal.aborted) setVersions(rows);
+        })
+        .catch((err: unknown) => {
+          if (!signal.aborted) {
+            setVersionsError(err instanceof Error ? err.message : '无法读取历史版本');
+          }
+        })
+        .finally(() => {
+          if (!signal.aborted) setVersionsLoading(false);
+        });
+    },
+    [node.id]
+  );
+
+  const loadLinks = useCallback(
+    (signal: AbortSignal) => {
+      setLinksLoading(true);
+      setLinksError(null);
+      void fetchReferenceLinks(node.id, signal)
+        .then((rows) => {
+          if (!signal.aborted) setLinks(rows);
+        })
+        .catch((err: unknown) => {
+          if (!signal.aborted) {
+            setLinksError(err instanceof Error ? err.message : '无法加载关联引用');
+          }
+        })
+        .finally(() => {
+          if (!signal.aborted) setLinksLoading(false);
+        });
+    },
+    [node.id]
+  );
+
   useEffect(() => {
-    if (!canVersion || !versionsOpen) return;
+    setVersions([]);
+    setVersionsError(null);
+    setLinks([]);
+    setLinksError(null);
+    setMessage('');
+  }, [node.id]);
+
+  useEffect(() => {
+    if (!canViewVersions || !versionsOpen) return;
     const controller = new AbortController();
-    setVersionsLoading(true);
-    void fetchFileVersions(node.id, controller.signal)
-      .then((rows) => { if (!controller.signal.aborted) setVersions(rows); })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setMessage(err instanceof Error ? err.message : '无法读取版本');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setVersionsLoading(false);
-      });
+    loadVersions(controller.signal);
     return () => controller.abort();
-  }, [canVersion, node.id, node.version, versionsOpen]);
+  }, [canViewVersions, loadVersions, node.version, versionsOpen]);
+
+  useEffect(() => {
+    if (!canViewLinks || !linksOpen) return;
+    const controller = new AbortController();
+    loadLinks(controller.signal);
+    return () => controller.abort();
+  }, [canViewLinks, linksOpen, loadLinks]);
 
   const commit = async (action: () => Promise<void>) => {
     setMessage('');
@@ -101,7 +184,9 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           <FileGlyph kind={node.kind} extension={node.extension} className="size-7 shrink-0" />
           <div className="min-w-0">
             <div className="truncate font-medium">{node.name}</div>
-            <span className="text-caption text-muted-foreground">{node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}</span>
+            <span className="text-caption text-muted-foreground">
+              {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
+            </span>
           </div>
         </div>
         {onClose && (
@@ -111,11 +196,31 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
         )}
       </div>
       <dl className="mt-4 space-y-2">
-        <div><dt className="text-caption text-muted-foreground">所在位置</dt><dd className="break-all">{location}{node.virtualPath}</dd></div>
-        <div><dt className="text-caption text-muted-foreground">所有者</dt><dd>{node.ownerLogin}</dd></div>
-        <div><dt className="text-caption text-muted-foreground">创建时间</dt><dd className="tabular">{new Date(node.createdAt).toLocaleString('zh-CN')}</dd></div>
-        <div><dt className="text-caption text-muted-foreground">修改时间</dt><dd className="tabular">{new Date(node.updatedAt).toLocaleString('zh-CN')}</dd></div>
-        {node.kind === 'file' && <div><dt className="text-caption text-muted-foreground">当前版本</dt><dd className="tabular">V{node.version}</dd></div>}
+        <div>
+          <dt className="text-caption text-muted-foreground">所在位置</dt>
+          <dd className="break-all">
+            {location}
+            {node.virtualPath}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-caption text-muted-foreground">所有者</dt>
+          <dd>{node.ownerLogin}</dd>
+        </div>
+        <div>
+          <dt className="text-caption text-muted-foreground">创建时间</dt>
+          <dd className="tabular">{new Date(node.createdAt).toLocaleString('zh-CN')}</dd>
+        </div>
+        <div>
+          <dt className="text-caption text-muted-foreground">修改时间</dt>
+          <dd className="tabular">{new Date(node.updatedAt).toLocaleString('zh-CN')}</dd>
+        </div>
+        {node.kind === 'file' && (
+          <div>
+            <dt className="text-caption text-muted-foreground">当前版本</dt>
+            <dd className="tabular">V{node.version}</dd>
+          </div>
+        )}
         <div>
           <dt className="text-caption text-muted-foreground">访问权限</dt>
           <dd>
@@ -138,8 +243,15 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           <h2 className="font-medium">标签</h2>
           <ul className="flex flex-wrap gap-1">
             {node.tags.map((tag) => (
-              <li key={tag.name} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-caption">
-                <span style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }} className="size-2 rounded-full" />{tag.name}
+              <li
+                key={tag.name}
+                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-caption"
+              >
+                <span
+                  style={{ backgroundColor: TAG_COLORS[tag.color]?.swatch ?? 'var(--primary)' }}
+                  className="size-2 rounded-full"
+                />
+                {tag.name}
                 {canTag && (
                   <Button
                     type="button"
@@ -148,7 +260,14 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
                     aria-label={`移除 ${tag.name}`}
                     disabled={busy}
                     className="size-4 p-0 text-muted-foreground hover:text-foreground"
-                    onClick={() => void commit(() => updateFileTags(node.id, node.tags.filter((item) => item.name !== tag.name)))}
+                    onClick={() =>
+                      void commit(() =>
+                        updateFileTags(
+                          node.id,
+                          node.tags.filter((item) => item.name !== tag.name)
+                        )
+                      )
+                    }
                   >
                     <X className="size-3" />
                   </Button>
@@ -158,7 +277,13 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           </ul>
           {canTag && (
             <form onSubmit={addTag} className="space-y-2">
-              <Input aria-label="新标签" placeholder="输入标签名称" maxLength={40} value={newTag} onChange={(event) => setNewTag(event.target.value)} />
+              <Input
+                aria-label="新标签"
+                placeholder="输入标签名称"
+                maxLength={40}
+                value={newTag}
+                onChange={(event) => setNewTag(event.target.value)}
+              />
               <div className="flex items-center gap-2">
                 <SelectControl
                   label="标签颜色"
@@ -167,69 +292,160 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
                   className="min-w-0 flex-1"
                   value={color}
                   onChange={(value) => setColor(value as FileTag['color'])}
-                  options={Object.entries(TAG_COLORS).map(([id, definition]) => ({ value: id, label: definition.label }))}
+                  options={Object.entries(TAG_COLORS).map(([id, definition]) => ({
+                    value: id,
+                    label: definition.label,
+                  }))}
                 />
-                <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>添加</Button>
+                <Button type="submit" size="sm" disabled={busy || !newTag.trim()}>
+                  添加
+                </Button>
               </div>
             </form>
           )}
         </section>
       )}
 
-      {canVersion && (
-        <section className="mt-4 space-y-2 border-t border-border pt-3">
+      {canViewVersions && (
+        <section
+          data-testid="inspector-versions-section"
+          className="mt-4 space-y-2 border-t border-border pt-3"
+        >
           <div className="flex items-center justify-between gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
+              data-testid="inspector-versions-toggle"
               aria-expanded={versionsOpen}
               onClick={() => setVersionsOpen((open) => !open)}
             >
               历史版本
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => versionPicker.current?.click()}>
-              <Upload className="size-3" />新版本
-            </Button>
+            {canManageVersions && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => versionPicker.current?.click()}
+              >
+                <Upload className="size-3" />
+                新版本
+              </Button>
+            )}
           </div>
-          <input
-            type="file"
-            className="hidden"
-            ref={versionPicker}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) onVersionUpload(file);
-              event.target.value = '';
-            }}
-          />
+          {canManageVersions && (
+            <input
+              type="file"
+              className="hidden"
+              ref={versionPicker}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) onVersionUpload(file);
+                event.target.value = '';
+              }}
+            />
+          )}
           <AnimatedDisclosure open={versionsOpen}>
             {versionsLoading ? (
-              <div role="status" aria-busy="true" aria-label="正在加载历史版本" className="space-y-2 py-1">
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="正在加载历史版本"
+                className="space-y-2 py-1"
+              >
                 <span className="sr-only">正在加载历史版本</span>
                 <Skeleton className="h-3.5 w-32 rounded" />
                 <Skeleton className="h-3 w-40 rounded" />
                 <Skeleton className="h-3.5 w-28 rounded" />
               </div>
+            ) : versionsError ? (
+              <div role="alert" className="space-y-1.5 py-1 text-caption text-danger">
+                <p>{versionsError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => loadVersions(new AbortController().signal)}
+                >
+                  <RefreshCw className="size-3" />
+                  重试
+                </Button>
+              </div>
             ) : versions.length === 0 ? (
               <p className="text-caption text-muted-foreground">暂无历史版本记录</p>
             ) : (
-              <ScrollArea className="max-h-52">
+              <ScrollArea className="max-h-60">
                 <ul className="divide-y">
                   {versions.map((revision) => (
-                    <li key={revision.version} className="space-y-1 py-2">
-                      <div className="text-caption">V{revision.version} · {revision.authorLogin}</div>
-                      <time className="text-caption tabular text-muted-foreground">{new Date(revision.createdAt).toLocaleString('zh-CN')}</time>
-                      <div className="flex flex-wrap gap-1">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => onVersionDownload(revision.version)}>
-                          <Download className="size-3" />下载
-                        </Button>
-                        {revision.version !== node.version && (
+                    <li
+                      key={revision.versionId}
+                      data-testid={`inspector-version-${revision.version}`}
+                      className="space-y-1 py-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                        <span className="tabular font-medium">V{revision.version}</span>
+                        <span className="text-muted-foreground">· {revision.authorLogin}</span>
+                        {revision.retentionState === 'pinned_submission' && (
+                          <ToneBadge tone="brand" data-testid={`version-pinned-badge-${revision.version}`}>
+                            <span className="inline-flex items-center gap-0.5">
+                              <Lock className="size-2.5" aria-hidden="true" />
+                              提资锁定
+                            </span>
+                          </ToneBadge>
+                        )}
+                        {revision.retentionState === 'archived' && (
+                          <ToneBadge tone="neutral">已归档</ToneBadge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground tabular">
+                        <time>{new Date(revision.createdAt).toLocaleString('zh-CN')}</time>
+                        <span>· {formatBytes(revision.sizeBytes)}</span>
+                      </div>
+                      {revision.sha256 && (
+                        <div
+                          className="truncate font-mono text-caption text-muted-foreground"
+                          title={revision.sha256}
+                          data-testid={`version-sha256-${revision.version}`}
+                        >
+                          SHA-256: {revision.sha256.slice(0, 12)}…
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {onVersionPreview && node.capabilities.includes('preview') && (
                           <Button
                             type="button"
                             variant="ghost"
-                            size="sm"
+                            size="xs"
+                            data-testid={`version-preview-${revision.version}`}
+                            onClick={() => onVersionPreview(revision)}
+                          >
+                            <Eye className="size-3" />
+                            预览
+                          </Button>
+                        )}
+                        {node.capabilities.includes('download') && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            data-testid={`version-download-${revision.version}`}
+                            onClick={() => onVersionDownload(revision)}
+                          >
+                            <Download className="size-3" />
+                            下载
+                          </Button>
+                        )}
+                        {canManageVersions && revision.version !== node.version && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
                             disabled={busy}
-                            onClick={() => void commit(() => restoreFileVersion(node.id, revision.version))}
+                            onClick={() =>
+                              void commit(() => restoreFileVersion(node.id, revision.version))
+                            }
                           >
                             恢复为新版本
                           </Button>
@@ -243,7 +459,88 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
           </AnimatedDisclosure>
         </section>
       )}
-      {message && <p className="py-2 text-control text-danger" role="alert">{message}</p>}
+
+      {canViewLinks && (
+        <section
+          data-testid="inspector-links-section"
+          className="mt-4 space-y-2 border-t border-border pt-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="inspector-links-toggle"
+              aria-expanded={linksOpen}
+              onClick={() => setLinksOpen((open) => !open)}
+            >
+              <Link2 className="size-3.5" aria-hidden="true" />
+              关联引用
+            </Button>
+          </div>
+          <AnimatedDisclosure open={linksOpen}>
+            {linksLoading ? (
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="正在加载关联引用"
+                className="space-y-2 py-1"
+              >
+                <span className="sr-only">正在加载关联引用</span>
+                <Skeleton className="h-3.5 w-36 rounded" />
+                <Skeleton className="h-3 w-28 rounded" />
+              </div>
+            ) : linksError ? (
+              <div role="alert" className="space-y-1.5 py-1 text-caption text-danger">
+                <p>{linksError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => loadLinks(new AbortController().signal)}
+                >
+                  <RefreshCw className="size-3" />
+                  重试
+                </Button>
+              </div>
+            ) : links.length === 0 ? (
+              <p className="text-caption text-muted-foreground" data-testid="inspector-links-empty">
+                暂无业务关联引用
+              </p>
+            ) : (
+              <ScrollArea className="max-h-52">
+                <ul className="divide-y" data-testid="inspector-links-list">
+                  {links.map((link) => (
+                    <li key={link.id} className="space-y-1 py-2 text-caption">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ToneBadge tone={link.purpose === 'submission' ? 'brand' : 'neutral'}>
+                          {link.purpose === 'submission' ? '正式提资' : '普通引用'}
+                        </ToneBadge>
+                        <span className="font-medium text-foreground break-all">
+                          {link.targetType} · {link.targetId}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                        <span>{link.versionId ? `锁定版本 (${link.versionId.slice(0, 8)})` : '跟随最新版'}</span>
+                        {link.projectId && <span>· 项目 {link.projectId}</span>}
+                      </div>
+                      <time className="block tabular text-muted-foreground">
+                        {new Date(link.createdAt).toLocaleString('zh-CN')}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              </ScrollArea>
+            )}
+          </AnimatedDisclosure>
+        </section>
+      )}
+
+      {message && (
+        <p className="py-2 text-control text-danger" role="alert">
+          {message}
+        </p>
+      )}
       <AnimatedDisclosure
         summary="高级属性"
         className="mt-4 border-t border-border pt-3"
@@ -251,9 +548,22 @@ export function FileInspector({ node, location, onPreview, onVersionUpload, onVe
         contentClassName="pt-2"
       >
         <dl className="space-y-2 text-caption">
-          <div><dt>Resource ID</dt><dd className="break-all font-mono">{node.resourceRef.resourceId}</dd></div>
-          {node.sha256 && <div><dt>SHA-256</dt><dd className="break-all font-mono">{node.sha256}</dd></div>}
-          {node.etag && <div><dt>ETag</dt><dd className="break-all font-mono">{node.etag}</dd></div>}
+          <div>
+            <dt>Resource ID</dt>
+            <dd className="break-all font-mono">{node.resourceRef.resourceId}</dd>
+          </div>
+          {node.sha256 && (
+            <div>
+              <dt>SHA-256</dt>
+              <dd className="break-all font-mono">{node.sha256}</dd>
+            </div>
+          )}
+          {node.etag && (
+            <div>
+              <dt>ETag</dt>
+              <dd className="break-all font-mono">{node.etag}</dd>
+            </div>
+          )}
         </dl>
       </AnimatedDisclosure>
     </ScrollArea>
