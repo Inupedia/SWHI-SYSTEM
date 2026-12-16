@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createWorkspaceClient, type WorkspaceClient } from '@swhi/system-sdk';
 import { bindStandaloneTheme, bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters';
 import { FsChrome } from './layout/FsChrome';
+import { resolveFilesystemAccess } from './lib/permissions';
 import { readHostRouteParams, resolveMode } from './route';
 import { useFsBrowser } from './state/useFsBrowser';
 
@@ -16,6 +17,7 @@ export function App() {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [sdkReady, setSdkReady] = useState(false);
+  const [grantedPermissions, setGrantedPermissions] = useState<string[] | null>(null);
   const [intentBusy, setIntentBusy] = useState(false);
   const [intentMessage, setIntentMessage] = useState<string | null>(null);
   const sdkRef = useRef<WorkspaceClient | null>(null);
@@ -45,6 +47,18 @@ export function App() {
         void client.window.setTitle(
           mode === 'picker' ? '选择文件' : mode === 'save' ? '另存为' : '文件系统'
         );
+        void client.session
+          .getPermissions()
+          .then((perms) => {
+            if (!ac.signal.aborted) {
+              setGrantedPermissions(Array.isArray(perms) ? perms : []);
+            }
+          })
+          .catch(() => {
+            if (!ac.signal.aborted) {
+              setGrantedPermissions(null);
+            }
+          });
       })
       .catch(() => {
         setSdkReady(false);
@@ -108,10 +122,13 @@ export function App() {
     }
   };
 
+  const access = useMemo(() => resolveFilesystemAccess(grantedPermissions), [grantedPermissions]);
+
   return (
     <FsChrome
       mode={mode}
       browser={browser}
+      access={access}
       sdkReady={sdkReady}
       intentBusy={intentBusy}
       intentMessage={intentMessage}

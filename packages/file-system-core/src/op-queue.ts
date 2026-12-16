@@ -1,4 +1,4 @@
-import type { OpTask, OpTaskKind, OpTaskWeight } from '@swhi/file-system-contracts';
+import { createFsUuid, type OpTask, type OpTaskKind, type OpTaskWeight } from '@swhi/file-system-contracts';
 
 export class OperationQueue {
   private tasks: OpTask[] = [];
@@ -9,7 +9,7 @@ export class OperationQueue {
 
   enqueue(kind: OpTaskKind, weight: OpTaskWeight = 'Light'): OpTask {
     const task: OpTask = {
-      id: crypto.randomUUID(),
+      id: createFsUuid(),
       kind,
       weight,
       status: 'queued',

@@ -8,7 +8,7 @@ import {
   parseSearchQuery,
   type CompareMark,
 } from '@swhi/file-system-core';
-import type { FsEntry, OpTask } from '@swhi/file-system-contracts';
+import { createFsUuid, type FsEntry, type OpTask } from '@swhi/file-system-contracts';
 import { createWebRuntimePorts, type WebFsRuntimePorts } from '@swhi/file-system-runtime';
 import type { ResourceRef } from '@swhi/system-contracts';
 import type { FsViewMode } from '@swhi/system-ui';
@@ -341,7 +341,7 @@ export function useFsBrowser() {
         const gen = ++loadGen.current;
         try {
           const relative = localRelativeFromEntryId(parentId, mount.id);
-          let nextEntries = await listLocalMountEntries(mount, relative, { light: true });
+          const nextEntries = await listLocalMountEntries(mount, relative, { light: true });
           if (gen !== loadGen.current) return;
           setEntries(nextEntries);
           dirCache.set(cacheKey, nextEntries);
@@ -683,7 +683,7 @@ export function useFsBrowser() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- warm once per folder listing
+    // Warm thumbnails once per folder listing
   }, [viewMode, browseable, currentParentId, visibleEntries.length]);
 
   const activateEntry = useCallback(
@@ -891,7 +891,7 @@ export function useFsBrowser() {
     if (ids.length === 0) return;
     const result = await ports.trash.trash(ids);
     pushOp({
-      id: crypto.randomUUID(),
+      id: createFsUuid(),
       kind: 'trash',
       weight: 'Light',
       status: 'completed',
@@ -908,7 +908,7 @@ export function useFsBrowser() {
     if (ids.length === 0) return;
     const result = await ports.trash.restore(ids);
     pushOp({
-      id: crypto.randomUUID(),
+      id: createFsUuid(),
       kind: 'restore',
       weight: 'Light',
       status: 'completed',
@@ -925,7 +925,7 @@ export function useFsBrowser() {
     if (ids.length === 0) return;
     const result = await ports.trash.purge(ids);
     pushOp({
-      id: crypto.randomUUID(),
+      id: createFsUuid(),
       kind: 'purge',
       weight: 'Light',
       status: 'completed',
@@ -1227,7 +1227,6 @@ export function useFsBrowser() {
       const parentRel = relative.includes('/')
         ? relative.slice(0, relative.lastIndexOf('/'))
         : '';
-      const parentId = `local:${mountId}:${parentRel}`;
       const stack: PathFrame[] = [
         { id: null, label: sectionLabel('local') },
         { id: localMountRootEntryId(mountId), label: mount.rootName },

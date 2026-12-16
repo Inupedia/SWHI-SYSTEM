@@ -1,18 +1,36 @@
 import { FavoriteTileGrid } from '@swhi/system-ui';
 import { Folder } from '@swhi/system-ui/icons';
 import { activateQuick, visibleQuickTiles } from '../config/fsNav';
-import type { FsBrowserState } from '../state/useFsBrowser';
+import { resolveFilesystemAccess, type FilesystemAccess } from '../lib/permissions';
+import type { BrowserSection, FsBrowserState } from '../state/useFsBrowser';
 
 export interface HomeDashboardProps {
   browser: FsBrowserState;
+  access?: FilesystemAccess;
 }
 
-export function HomeDashboard({ browser }: HomeDashboardProps) {
-  const tiles = visibleQuickTiles(browser).map((t) => ({
-    id: t.id,
-    label: t.label,
-    icon: t.icon,
-  }));
+export function HomeDashboard({ browser, access: providedAccess }: HomeDashboardProps) {
+  const access = providedAccess ?? resolveFilesystemAccess(null);
+  const tiles = visibleQuickTiles(browser)
+    .filter((t) => {
+      if (t.id === 'quick-personal' || t.id === 'quick-photos') {
+        return access.canViewSection('personal');
+      }
+      if (t.id === 'quick-local') return access.canViewSection('local');
+      return true;
+    })
+    .map((t) => ({
+      id: t.id,
+      label: t.label,
+      icon: t.icon,
+    }));
+  const visibleSpaces = browser.spaces.filter((space) => {
+    const key = space.key;
+    if (key === 'personal' || key === 'project' || key === 'shared' || key === 'nas') {
+      return access.canViewSection(key as BrowserSection);
+    }
+    return true;
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-3">
@@ -55,11 +73,11 @@ export function HomeDashboard({ browser }: HomeDashboardProps) {
 
       {browser.spacesError ? (
         <p className="px-0.5 text-caption text-muted-foreground">{browser.spacesError}</p>
-      ) : browser.spaces.length > 0 ? (
+      ) : visibleSpaces.length > 0 ? (
         <div>
           <h2 className="mb-1.5 px-0.5 text-caption font-medium text-muted-foreground/80">企业空间</h2>
           <ul className="flex flex-col gap-0.5">
-            {browser.spaces.map((space, index) => (
+            {visibleSpaces.map((space, index) => (
               <li key={space.id ?? space.key ?? String(index)}>
                 <button
                   type="button"

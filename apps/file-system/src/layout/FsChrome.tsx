@@ -28,6 +28,7 @@ import { useFsLayoutPrefs } from '../hooks/useFsLayoutPrefs';
 import { useFsShortcuts } from '../hooks/useFsShortcuts';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { typeLabelFor } from '../lib/format';
+import { resolveFilesystemAccess, type FilesystemAccess } from '../lib/permissions';
 import { menuSourceFromSection } from '../menu/buildFsMenu';
 import { PreviewViewport } from '../preview/PreviewViewport';
 import { findAdjacentPreviewable, useFsPreview } from '../preview/useFsPreview';
@@ -46,6 +47,7 @@ import { FsSidebarHost } from './FsSidebarHost';
 export interface FsChromeProps {
   mode: Mode;
   browser: FsBrowserState;
+  access?: FilesystemAccess;
   sdkReady: boolean;
   intentBusy: boolean;
   intentMessage: string | null;
@@ -71,6 +73,7 @@ function promptRename(browser: FsBrowserState) {
 export function FsChrome({
   mode,
   browser,
+  access: providedAccess,
   sdkReady,
   intentBusy,
   intentMessage,
@@ -94,7 +97,10 @@ export function FsChrome({
   const [inspectorRatio, setInspectorRatio] = useState(readInspectorRatio);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const localCompatInputRef = useRef<HTMLInputElement>(null);
+  const access = providedAccess ?? resolveFilesystemAccess(null);
   const enterpriseBrowse = isEnterpriseBrowse(browser.section);
+  const canUploadHere = enterpriseBrowse && access.canUpload;
+  const sectionAllowed = access.canViewSection(browser.section);
 
   const onInspectorRatioChange = useCallback((next: number) => {
     setInspectorRatio(next);
@@ -111,12 +117,18 @@ export function FsChrome({
   useFsShortcuts({
     browser,
     onQuickLook: () => setPreviewOpen(true),
-    onRename: () => promptRename(browser),
+    onRename: () => {
+      if (access.canEdit) promptRename(browser);
+    },
     onToggleSidebar: () => setSidebarOpen((v) => !v),
     onOpenPalette: () => setPaletteOpen(true),
   });
 
   const onPickUpload = async (fileList: FileList | null) => {
+    if (!access.canUpload) {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     const file = fileList?.[0];
     if (!file) return;
     const ok = await confirmUpload(file);
@@ -140,7 +152,7 @@ export function FsChrome({
       : null;
 
   const menuSource = menuSourceFromSection(browser.section) ?? 'enterprise';
-  const canWrite = isEnterpriseBrowse(browser.section);
+  const canWrite = isEnterpriseBrowse(browser.section) && access.canEdit;
 
   const stageProps = {
     viewMode: browser.viewMode,
@@ -177,16 +189,32 @@ export function FsChrome({
     onAddToShelf: () => browser.addSelectedToShelf(),
     onInspect: () => browser.setInspectorOpen(true),
     onCopyRef: () => void browser.copySelectedResourceRef(),
-    onDownload: () => void browser.downloadSelected(),
-    onTrash: () => void confirmTrash(),
-    onRestore: () => void confirmRestore(),
-    onPurge: () => void confirmPurge(),
-    onCut: () => browser.cutSelected(),
+    onDownload: () => {
+      if (access.canDownload) void browser.downloadSelected();
+    },
+    onTrash: () => {
+      if (access.canDelete) void confirmTrash();
+    },
+    onRestore: () => {
+      if (access.canDelete) void confirmRestore();
+    },
+    onPurge: () => {
+      if (access.canDelete) void confirmPurge();
+    },
+    onCut: () => {
+      if (access.canEdit) browser.cutSelected();
+    },
     onCopy: () => browser.copySelected(),
-    onRename: () => promptRename(browser),
-    onBatchRename: () => void browser.batchRenameSelected(),
+    onRename: () => {
+      if (access.canEdit) promptRename(browser);
+    },
+    onBatchRename: () => {
+      if (access.canEdit) void browser.batchRenameSelected();
+    },
     onClearSelection: () => browser.setSelectedId(null),
-    onPaste: () => void browser.pasteClipboard(),
+    onPaste: () => {
+      if (access.canEdit) void browser.pasteClipboard();
+    },
     onRefresh: () => void browser.loadDir(browser.currentParentId),
     onSelectAll: () => browser.selectAllEntries(),
     onAuthorizeLocal: () => {
@@ -213,10 +241,16 @@ export function FsChrome({
     browser.localDirectoryMode === 'embedded' ||
     browser.localDirectoryMode === 'unsupported';
 
-  const listBody =
-    browser.section === 'home' || browser.section === 'favorites' ? (
+  const listBody = !sectionAllowed ? (
+    <FsStageBody>
+      <FsStageEmpty
+        title="暂无此区域访问权限"
+        detail="当前企业角色未授权访问该文件空间，如需使用请联系平台管理员在企业权限中心配置。"
+      />
+    </FsStageBody>
+  ) : browser.section === 'home' || browser.section === 'favorites' ? (
       <FsStageBody>
-        <HomeDashboard browser={browser} />
+        <HomeDashboard browser={browser} access={access} />
       </FsStageBody>
     ) : browser.section === 'local' && browser.localMounts.length === 0 ? (
       <FsStageBody>
@@ -266,7 +300,7 @@ export function FsChrome({
   const mainPane = (
     <FsMainPane
       browser={browser}
-      enterpriseBrowse={enterpriseBrowse}
+      enterpriseBrowse={canUploadHere}
       narrowInspector={narrowInspector}
       fileInputRef={fileInputRef}
       onPickUpload={(files) => void onPickUpload(files)}
@@ -285,7 +319,7 @@ export function FsChrome({
     <div className="fs-pane-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <FsBrowseToolbar
         browser={browser}
-        enterpriseBrowse={enterpriseBrowse}
+        enterpriseBrowse={canUploadHere}
         narrowInspector={narrowInspector}
         fileInputRef={fileInputRef}
         onPickUpload={(files) => void onPickUpload(files)}
@@ -302,7 +336,7 @@ export function FsChrome({
         left={
           <FsMainPane
             browser={browser}
-            enterpriseBrowse={enterpriseBrowse}
+            enterpriseBrowse={canUploadHere}
             narrowInspector={narrowInspector}
             fileInputRef={fileInputRef}
             onPickUpload={(files) => void onPickUpload(files)}
@@ -387,7 +421,7 @@ export function FsChrome({
         onOpenSidebar={() => setSidebarOpen(true)}
         opsOpen={opsOpen}
         onOpsOpenChange={setOpsOpen}
-        enterpriseBrowse={enterpriseBrowse}
+        enterpriseBrowse={canUploadHere}
         onUploadClick={() => fileInputRef.current?.click()}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenLayoutEditor={() => layout.setLayoutEditorOpen(true)}
@@ -417,13 +451,14 @@ export function FsChrome({
       <div className="flex min-h-0 flex-1">
         <FsSidebarHost
           browser={browser}
+          access={access}
           narrow={narrowSidebar}
           open={sidebarOpen}
           onOpenChange={setSidebarOpen}
           blockOrder={layout.blockOrder}
           hiddenBlocks={layout.hiddenBlocks}
           compact={browser.splitLocal}
-          onAddLocalMount={authorizeLocal}
+          onAddLocalMount={access.canViewSection('local') ? authorizeLocal : undefined}
           onToggleSplit={() => browser.setSplitLocal((v) => !v)}
         />
         <main className="macos-stage-surface flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-1">

@@ -1,5 +1,6 @@
 import {
   SHELF_MAX_ITEMS,
+  createFsUuid,
   type ShelfItem,
   type ShelfSourceKind,
 } from '@swhi/file-system-contracts';
@@ -23,7 +24,7 @@ export class ShelfStore {
       throw new Error('enterprise shelf items require ResourceRef');
     }
     const item: ShelfItem = {
-      bindingId: input.bindingId ?? crypto.randomUUID(),
+      bindingId: input.bindingId ?? createFsUuid(),
       sourceKind: input.sourceKind,
       ref: input.ref,
       fingerprint: input.fingerprint,

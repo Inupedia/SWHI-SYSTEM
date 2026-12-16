@@ -16,11 +16,13 @@ import {
 } from '../config/fsNav';
 import { FS_ENTRIES_DRAG_MIME, parseFsEntriesDrag } from '../lib/fsDrag';
 import { localMountRootEntryId } from '../lib/local-grants';
+import { resolveFilesystemAccess, type FilesystemAccess } from '../lib/permissions';
 import { FsShelfContextMenu } from '../menu/FsShelfContextMenu';
-import type { FsBrowserState } from '../state/useFsBrowser';
+import type { BrowserSection, FsBrowserState } from '../state/useFsBrowser';
 
 export interface FsSidebarHostProps {
   browser: FsBrowserState;
+  access?: FilesystemAccess;
   narrow: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -33,6 +35,7 @@ export interface FsSidebarHostProps {
 
 export function FsSidebarHost({
   browser,
+  access: providedAccess,
   narrow,
   open,
   onOpenChange,
@@ -97,13 +100,25 @@ export function FsSidebarHost({
     if (closeOnNavigate) onOpenChange(false);
   };
 
-  const quickTiles = visibleQuickTiles(browser).map((t) => ({
-    id: t.id,
-    label: t.label,
-    icon: t.icon,
-  }));
+  const access = providedAccess ?? resolveFilesystemAccess(null);
 
-  const placesLinks = FS_PLACES_LINKS.map((l) => ({
+  const quickTiles = visibleQuickTiles(browser)
+    .filter((t) => {
+      if (t.id === 'quick-personal' || t.id === 'quick-photos') {
+        return access.canViewSection('personal');
+      }
+      if (t.id === 'quick-local') return access.canViewSection('local');
+      return true;
+    })
+    .map((t) => ({
+      id: t.id,
+      label: t.label,
+      icon: t.icon,
+    }));
+
+  const placesLinks = FS_PLACES_LINKS.filter((l) =>
+    access.canViewSection(l.id as BrowserSection)
+  ).map((l) => ({
     id: l.id,
     label: l.label,
     icon: l.icon,
@@ -134,11 +149,15 @@ export function FsSidebarHost({
         activatePlace(browser, id);
         closeIfNeeded(closeOnNavigate);
       }}
-      localMounts={browser.localMounts.map((m) => ({
-        id: m.id,
-        label: m.rootName,
-        badge: m.mode === 'snapshot' ? '本次' : '已授权',
-      }))}
+      localMounts={
+        access.canViewSection('local')
+          ? browser.localMounts.map((m) => ({
+              id: m.id,
+              label: m.rootName,
+              badge: m.mode === 'snapshot' ? '本次' : '已授权',
+            }))
+          : []
+      }
       activeLocalMountId={activeLocalMountId}
       onLocalMountSelect={(mountId) => {
         const mount = browser.localMounts.find((m) => m.id === mountId);

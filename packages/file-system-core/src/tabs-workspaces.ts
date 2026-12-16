@@ -1,3 +1,5 @@
+import { createFsUuid } from '@swhi/file-system-contracts';
+
 export interface PaneState {
   locationKey: string;
   parentId: string | null;
@@ -32,7 +34,7 @@ export class TabWorkspaceStore {
 
   openTab(title: string, pane: PaneState): TabState {
     const tab: TabState = {
-      id: crypto.randomUUID(),
+      id: createFsUuid(),
       title,
       pinned: false,
       split: {

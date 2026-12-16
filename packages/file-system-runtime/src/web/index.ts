@@ -1,5 +1,6 @@
 import {
   WEB_FS_CAPABILITIES,
+  createFsUuid,
   type FsEntry,
   type FsRuntimePorts,
   type OpTask,
@@ -147,7 +148,7 @@ export function createWebRuntimePorts(options: { apiBaseUrl: string }): WebFsRun
     operations: {
       async enqueue(task) {
         const created: OpTask = {
-          id: task.id ?? crypto.randomUUID(),
+          id: task.id ?? createFsUuid(),
           kind: task.kind,
           weight: task.weight ?? 'Light',
           status: 'queued',
