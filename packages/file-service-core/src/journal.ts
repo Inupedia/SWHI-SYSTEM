@@ -1,4 +1,26 @@
-import type { JournalEvent } from '@swhi/file-system-contracts';
+export type JournalEventKind = 'Changed' | 'CaughtUp' | 'Lost' | 'Disconnected';
+
+export type JournalEvent =
+  | {
+      kind: 'Changed';
+      journalSeq: number;
+      spaceId: string;
+      parentId?: string | null;
+      nodeIds?: string[];
+      opKind?: string;
+    }
+  | {
+      kind: 'CaughtUp';
+      journalSeq: number;
+    }
+  | {
+      kind: 'Lost';
+      reason?: string;
+    }
+  | {
+      kind: 'Disconnected';
+      reason?: string;
+    };
 
 export interface JournalCursorState {
   journalSeq: number;

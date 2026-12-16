@@ -1,15 +1,6 @@
 import {
   BootInfoSchema,
   FactoryPreviewOpenPayloadSchema,
-  ResourceAddToShelfPayloadSchema,
-  ResourceIntentCancelPayloadSchema,
-  ResourceIntentResolvePayloadSchema,
-  ResourceOpenPayloadSchema,
-  ResourcePickPayloadSchema,
-  ResourcePickResultSchema,
-  ResourcePreviewPayloadSchema,
-  ResourceRevealPayloadSchema,
-  ResourceSaveAsPayloadSchema,
   RPC_DEFAULT_TIMEOUT_MS,
   RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
@@ -28,8 +19,6 @@ import {
   type AppCapability,
   type BootInfo,
   type GrantedApp,
-  type ResourcePickResult,
-  type ResourceRef,
   type RpcErrorCode,
   type RpcEventName,
   type RpcMethod,
@@ -42,11 +31,6 @@ import {
   type SpotlightRegisteredCommandItem,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
-import {
-  cancelResourcePick,
-  FILESYSTEM_WORKSPACE_APP_ID,
-  resolveResourcePick,
-} from './resource-intent-router';
 
 const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'window.setTitle': 'window:title',
@@ -62,12 +46,6 @@ const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'session.getPermissions': 'session:summary',
   'spotlight.setCommands': 'navigation:receive',
   'spotlight.commandResult': 'navigation:receive',
-  'resource.pick': 'resource:pick',
-  'resource.saveAs': 'resource:save',
-  'resource.preview': 'resource:preview',
-  'resource.open': 'resource:open',
-  'resource.reveal': 'resource:reveal',
-  'resource.addToShelf': 'resource:pick',
 };
 
 export interface HostBridgeHandlers {
@@ -99,30 +77,6 @@ export interface HostBridgeHandlers {
   /** Reserved for `factory.workspace`; re-gated in the dispatcher below. */
   onFactoryRefreshCatalog?(): Promise<void>;
   onFactoryOpenPreview?(input: { previewId: string }): Promise<void>;
-  /** Non-singleton resource Intent Session handlers (filesystem.workspace mediated). */
-  onResourcePick?(input: {
-    intentSessionId: string;
-    requestId: string;
-    multiple: boolean;
-    accept?: string[];
-    startLocationId?: string;
-    allowLocalUpload: boolean;
-  }): Promise<ResourcePickResult>;
-  onResourceSaveAs?(input: {
-    intentSessionId: string;
-    requestId: string;
-    suggestedName: string;
-    mimeType?: string;
-    startLocationId?: string;
-  }): Promise<{ resource: ResourceRef }>;
-  onResourcePreview?(input: { intentSessionId: string; requestId: string; resource: ResourceRef }): Promise<void>;
-  onResourceOpen?(input: { intentSessionId: string; requestId: string; resource: ResourceRef }): Promise<void>;
-  onResourceReveal?(input: { intentSessionId: string; requestId: string; resource: ResourceRef }): Promise<void>;
-  onResourceAddToShelf?(input: {
-    intentSessionId: string;
-    requestId: string;
-    resources: ResourceRef[];
-  }): Promise<void>;
 }
 
 const FACTORY_WORKSPACE_APP_ID = 'factory.workspace';
@@ -294,11 +248,6 @@ export class HostRpcBridge {
   private readyReceived = false;
   private frozen = false;
   private disposed = false;
-  /** Active Intent Sessions keyed by intentSessionId (non-singleton Picker). */
-  private readonly intentSessions = new Map<
-    string,
-    { requestId: string; method: RpcMethod; createdAt: number }
-  >();
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: HostRpcBridgeOptions) {
@@ -355,15 +304,6 @@ export class HostRpcBridge {
       !this.disposed &&
       !this.frozen &&
       this.opts.grantedApp.manifest.id === FACTORY_WORKSPACE_APP_ID
-    );
-  }
-
-  /** Intent resolve/cancel is reserved for the first-party filesystem workspace mediator. */
-  private canInvokeFilesystemMediator(): boolean {
-    return (
-      !this.disposed &&
-      !this.frozen &&
-      this.opts.grantedApp.manifest.id === FILESYSTEM_WORKSPACE_APP_ID
     );
   }
 
@@ -860,7 +800,6 @@ export class HostRpcBridge {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.intentSessions.clear();
     if (this.handshakeTimer !== null) {
       clearTimeout(this.handshakeTimer);
       this.handshakeTimer = null;
@@ -1268,182 +1207,6 @@ export class HostRpcBridge {
           }
           if (this.disposed || this.frozen) return;
           this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'resource.pick': {
-          const parsed = ResourcePickPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid resource.pick payload');
-            return;
-          }
-          if (this.intentSessions.has(parsed.data.intentSessionId)) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Intent session already in use');
-            return;
-          }
-          this.intentSessions.set(parsed.data.intentSessionId, {
-            requestId,
-            method,
-            createdAt: Date.now(),
-          });
-          try {
-            if (!this.opts.handlers.onResourcePick) {
-              this.replyError(requestId, 'NOT_SUPPORTED', 'resource.pick host mediation is not configured');
-              return;
-            }
-            const result = await this.opts.handlers.onResourcePick({
-              ...parsed.data,
-              requestId,
-            });
-            const checked = ResourcePickResultSchema.safeParse(result);
-            if (!checked.success) {
-              this.replyError(requestId, 'INTERNAL', 'Invalid resource.pick result');
-              return;
-            }
-            // Ensure no path-like fields leaked: ResourceRef schema only.
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, checked.data);
-          } catch (err) {
-            if (this.disposed || this.frozen) {
-              this.replyError(requestId, 'UNAUTHORIZED', 'Intent cancelled due to session lock');
-              return;
-            }
-            const message = err instanceof Error ? err.message : 'resource.pick failed';
-            if (/cancelled|APP_UNAUTHORIZED|not in catalog|not configured/i.test(message)) {
-              this.replyError(requestId, 'UNAUTHORIZED', message);
-              return;
-            }
-            this.replyError(requestId, 'INTERNAL', 'Host failed to process resource.pick');
-          } finally {
-            this.intentSessions.delete(parsed.data.intentSessionId);
-          }
-          return;
-        }
-
-        case 'resource.intent.resolve': {
-          if (!this.canInvokeFilesystemMediator()) {
-            this.replyError(
-              requestId,
-              'UNAUTHORIZED',
-              'Intent resolve is reserved for filesystem.workspace'
-            );
-            return;
-          }
-          const parsed = ResourceIntentResolvePayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid resource.intent.resolve payload');
-            return;
-          }
-          const ok = resolveResourcePick(parsed.data);
-          if (!ok) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'No matching pending Intent Session');
-            return;
-          }
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'resource.intent.cancel': {
-          if (!this.canInvokeFilesystemMediator()) {
-            this.replyError(
-              requestId,
-              'UNAUTHORIZED',
-              'Intent cancel is reserved for filesystem.workspace'
-            );
-            return;
-          }
-          const parsed = ResourceIntentCancelPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid resource.intent.cancel payload');
-            return;
-          }
-          const ok = cancelResourcePick(
-            parsed.data.intentSessionId,
-            parsed.data.requestId,
-            parsed.data.reason ?? 'Intent cancelled by picker'
-          );
-          if (!ok) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'No matching pending Intent Session');
-            return;
-          }
-          this.replyOk(requestId, { ok: true });
-          return;
-        }
-
-        case 'resource.saveAs': {
-          const parsed = ResourceSaveAsPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid resource.saveAs payload');
-            return;
-          }
-          this.intentSessions.set(parsed.data.intentSessionId, { requestId, method, createdAt: Date.now() });
-          try {
-            if (!this.opts.handlers.onResourceSaveAs) {
-              this.replyError(requestId, 'NOT_SUPPORTED', 'resource.saveAs is not configured');
-              return;
-            }
-            const result = await this.opts.handlers.onResourceSaveAs({ ...parsed.data, requestId });
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, result);
-          } finally {
-            this.intentSessions.delete(parsed.data.intentSessionId);
-          }
-          return;
-        }
-
-        case 'resource.preview':
-        case 'resource.open':
-        case 'resource.reveal': {
-          const schema =
-            method === 'resource.preview'
-              ? ResourcePreviewPayloadSchema
-              : method === 'resource.open'
-                ? ResourceOpenPayloadSchema
-                : ResourceRevealPayloadSchema;
-          const parsed = schema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', `Invalid ${method} payload`);
-            return;
-          }
-          this.intentSessions.set(parsed.data.intentSessionId, { requestId, method, createdAt: Date.now() });
-          try {
-            const handler =
-              method === 'resource.preview'
-                ? this.opts.handlers.onResourcePreview
-                : method === 'resource.open'
-                  ? this.opts.handlers.onResourceOpen
-                  : this.opts.handlers.onResourceReveal;
-            if (!handler) {
-              this.replyError(requestId, 'NOT_SUPPORTED', `${method} is not configured`);
-              return;
-            }
-            await handler({ ...parsed.data, requestId });
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } finally {
-            this.intentSessions.delete(parsed.data.intentSessionId);
-          }
-          return;
-        }
-
-        case 'resource.addToShelf': {
-          const parsed = ResourceAddToShelfPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid resource.addToShelf payload');
-            return;
-          }
-          this.intentSessions.set(parsed.data.intentSessionId, { requestId, method, createdAt: Date.now() });
-          try {
-            if (!this.opts.handlers.onResourceAddToShelf) {
-              this.replyError(requestId, 'NOT_SUPPORTED', 'resource.addToShelf is not configured');
-              return;
-            }
-            await this.opts.handlers.onResourceAddToShelf({ ...parsed.data, requestId });
-            if (this.disposed || this.frozen) return;
-            this.replyOk(requestId, { ok: true });
-          } finally {
-            this.intentSessions.delete(parsed.data.intentSessionId);
-          }
           return;
         }
 

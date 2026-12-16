@@ -365,11 +365,6 @@
   @apply rounded-2xl border border-border bg-card shadow-soft;
 }
 
-/** File-system explorer panes: near-square paper (Arke geometry, SWHI tokens). */
-@utility fs-pane-surface {
-  @apply rounded-[4px] border border-border/70 bg-card shadow-none;
-}
-
 /* Touch Hit Area Expansion (Apple HIG 44x44pt coarse-pointer target without inflating desktop icons) */
 @utility touch-target {
   position: relative;

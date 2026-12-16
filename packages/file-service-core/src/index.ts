@@ -15,4 +15,6 @@ export {
   createJournalCursor,
   nextJournalEvent,
   type JournalCursorState,
+  type JournalEvent,
+  type JournalEventKind,
 } from './journal.js';

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
 import { FontScaleSchema, SkinIdSchema } from './preferences.js';
-import { ResourceRefSchema } from './resource.js';
 import {
   AccentColorIdSchema,
   AppearanceSupportLevelSchema,
@@ -57,15 +56,6 @@ export const RpcMethodSchema = z.enum([
   'spotlight.commandResult',
   'factory.refreshCatalog',
   'factory.openPreview',
-  'resource.pick',
-  'resource.saveAs',
-  'resource.preview',
-  'resource.open',
-  'resource.reveal',
-  'resource.addToShelf',
-  /** Mediator-only: filesystem.workspace completes a Host Intent Session. */
-  'resource.intent.resolve',
-  'resource.intent.cancel',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 
@@ -286,94 +276,3 @@ export const LifecycleStateChangedEventSchema = z.object({
   state: z.enum(['active', 'idle']),
 });
 export type LifecycleStateChangedEvent = z.infer<typeof LifecycleStateChangedEventSchema>;
-
-/** Short-lived Host Intent Session for non-singleton resource.* calls. */
-export const ResourceIntentSessionSchema = z.object({
-  intentSessionId: z.string().min(8).max(128),
-  requestId: z.string().min(1).max(128),
-  requestingAppId: AppIdSchema,
-  expiresAt: z.string().datetime().optional(),
-});
-export type ResourceIntentSession = z.infer<typeof ResourceIntentSessionSchema>;
-
-export const ResourcePickPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    multiple: z.boolean().default(false),
-    accept: z.array(z.string().min(1).max(80)).max(32).optional(),
-    startLocationId: z.string().min(1).max(80).optional(),
-    allowLocalUpload: z.boolean().default(true),
-  })
-  .strict();
-export type ResourcePickPayload = z.infer<typeof ResourcePickPayloadSchema>;
-
-export const ResourcePickResultSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    requestId: z.string().min(1).max(128),
-    resources: z.array(ResourceRefSchema).max(100),
-  })
-  .strict();
-export type ResourcePickResult = z.infer<typeof ResourcePickResultSchema>;
-
-export const ResourceSaveAsPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    suggestedName: z.string().trim().min(1).max(255),
-    mimeType: z.string().max(160).optional(),
-    startLocationId: z.string().min(1).max(80).optional(),
-  })
-  .strict();
-export type ResourceSaveAsPayload = z.infer<typeof ResourceSaveAsPayloadSchema>;
-
-export const ResourcePreviewPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    resource: ResourceRefSchema,
-  })
-  .strict();
-export type ResourcePreviewPayload = z.infer<typeof ResourcePreviewPayloadSchema>;
-
-export const ResourceOpenPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    resource: ResourceRefSchema,
-  })
-  .strict();
-export type ResourceOpenPayload = z.infer<typeof ResourceOpenPayloadSchema>;
-
-export const ResourceRevealPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    resource: ResourceRefSchema,
-  })
-  .strict();
-export type ResourceRevealPayload = z.infer<typeof ResourceRevealPayloadSchema>;
-
-export const ResourceAddToShelfPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    resources: z.array(ResourceRefSchema).min(1).max(100),
-  })
-  .strict();
-export type ResourceAddToShelfPayload = z.infer<typeof ResourceAddToShelfPayloadSchema>;
-
-/** filesystem.workspace → Host: complete a pending resource.pick Intent Session. */
-export const ResourceIntentResolvePayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    requestId: z.string().min(1).max(128),
-    resources: z.array(ResourceRefSchema).max(100),
-  })
-  .strict();
-export type ResourceIntentResolvePayload = z.infer<typeof ResourceIntentResolvePayloadSchema>;
-
-/** filesystem.workspace → Host: cancel a pending Intent Session (user dismiss / lock). */
-export const ResourceIntentCancelPayloadSchema = z
-  .object({
-    intentSessionId: z.string().min(8).max(128),
-    requestId: z.string().min(1).max(128),
-    reason: z.string().trim().max(120).optional(),
-  })
-  .strict();
-export type ResourceIntentCancelPayload = z.infer<typeof ResourceIntentCancelPayloadSchema>;

@@ -55,14 +55,6 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
         meta: { perms: 'swhi:app:files.workspace' },
         children: [{ path: 'files/personal', meta: { perms: 'files:personal:view' } }],
       },
-      {
-        path: '/filesystem.workspace',
-        meta: { perms: 'swhi:app:filesystem.workspace' },
-        children: [
-          { path: 'filesystem/personal', meta: { perms: 'filesystem:personal:view' } },
-          { path: 'filesystem/project', meta: { perms: 'filesystem:project:view' } },
-        ],
-      },
     ];
 
     const getInfoPerms = [
@@ -75,11 +67,6 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
       'swhi:app:files.workspace',
       'files:personal:view',
       'files:node:upload',
-      'swhi:app:filesystem.workspace',
-      'filesystem:personal:view',
-      'filesystem:project:view',
-      'filesystem:node:upload',
-      'filesystem:node:download',
       'factory:models:manage',
     ];
 
@@ -94,25 +81,12 @@ describe('extractEnterpriseAuthorization & hasPermission', () => {
         appId: 'files.workspace',
         permissions: ['files:node:upload', 'files:personal:view'],
       },
-      {
-        appId: 'filesystem.workspace',
-        permissions: [
-          'filesystem:node:download',
-          'filesystem:node:upload',
-          'filesystem:personal:view',
-          'filesystem:project:view',
-        ],
-      },
     ]);
 
     const pmPerms = summary.appGrants[0]!.permissions;
-    const fsPerms = summary.appGrants[2]!.permissions;
     expect(hasPermission(pmPerms, 'pm:tasks:execute')).toBe(true);
     expect(hasPermission(pmPerms, 'pm:tasks:dispatch')).toBe(false);
     expect(hasPermission(pmPerms, 'files:node:upload')).toBe(false);
-    expect(hasPermission(fsPerms, 'filesystem:node:upload')).toBe(true);
-    expect(hasPermission(fsPerms, 'filesystem:nas:view')).toBe(false);
-    expect(hasPermission(fsPerms, 'files:node:upload')).toBe(false);
     expect(hasPermission(['pm:*'], 'pm:tasks:dispatch')).toBe(true);
   });
 

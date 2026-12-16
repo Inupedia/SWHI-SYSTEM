@@ -10,7 +10,6 @@ set -euo pipefail
 #   pnpm deploy:local:web                   # Ultra-fast System shell frontend-only rebuild & hot swap
 #   pnpm deploy:local:production            # Ultra-fast Production Management (API + web) rebuild & hot swap
 #   pnpm deploy:local:files                 # Files + Office preview and required System host / Platform updates
-#   pnpm deploy:local -- --filesystem       # File System app (filesystem-api/web) + Catalog register
 #   pnpm deploy:local:api                   # Ultra-fast API-only rebuild, migrate & hot swap
 #   pnpm deploy:local -- --factory          # App Factory V1 stack (DB, BFF, Runner, Gateway, UI, origins/CSP)
 #   pnpm deploy:local:sdk                   # Deploy with optional independent-origin SDK test app
@@ -43,7 +42,6 @@ SYSTEM_PORT="${SYSTEM_HTTP_PORT:-3080}"
 SDK_PORT="${SDK_TEST_HTTP_PORT:-3081}"
 PRODUCTION_PORT="${PRODUCTION_HTTP_PORT:-3082}"
 FILES_PORT="${FILES_HTTP_PORT:-3083}"
-FILESYSTEM_PORT="${FILESYSTEM_HTTP_PORT:-3086}"
 FACTORY_PORT="${FACTORY_HTTP_PORT:-3085}"
 FACTORY_API_PORT="${FACTORY_API_PORT:-3004}"
 FACTORY_RUNNER_PORT="${FACTORY_RUNNER_PORT:-3010}"
@@ -87,10 +85,6 @@ while [[ $# -gt 0 ]]; do
       ;;
     --files)
       MODE="files"
-      shift
-      ;;
-    --filesystem)
-      MODE="filesystem"
       shift
       ;;
     --factory)
@@ -320,12 +314,6 @@ trap cleanup_remote_tmp EXIT
 chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || true
 PRODUCTION_ORIGIN="http://${REMOTE_IP}:${PRODUCTION_PORT}"
 FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
-# filesystem.workspace web port (default 3086); prefer persisted env when present.
-FILESYSTEM_PORT_EFFECTIVE="3086"
-if [[ -f "$ENV_FILE" ]] && grep -q '^FILESYSTEM_HTTP_PORT=' "$ENV_FILE"; then
-  FILESYSTEM_PORT_EFFECTIVE="$(grep '^FILESYSTEM_HTTP_PORT=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
-fi
-FILESYSTEM_ORIGIN="http://${REMOTE_IP}:${FILESYSTEM_PORT_EFFECTIVE}"
 FACTORY_ORIGIN="http://${REMOTE_IP}:${FACTORY_PORT}"
 FACTORY_ORIGIN_SCHEME="${FACTORY_ORIGIN%%://*}"
 GATEWAY_ORIGINS=""
@@ -450,11 +438,6 @@ if ! grep -q '^NAS_CREDENTIALS_SECRET=' "$ENV_FILE"; then
 fi
 set_env_var "FILES_PUBLIC_ORIGIN" "${FILES_ORIGIN}"
 
-# File System App (filesystem.workspace) — thin facade :3005 / web :3086
-ensure_env_var "FILESYSTEM_HTTP_PORT" "${FILESYSTEM_PORT_EFFECTIVE}"
-ensure_env_var "FILESYSTEM_SERVICE_SECRET" "$(openssl rand -hex 24)"
-set_env_var "FILESYSTEM_PUBLIC_ORIGIN" "${FILESYSTEM_ORIGIN}"
-
 # ---------------------------------------------------------------------------
 # App Factory V1: isolated DB role, service/publisher/runner/internal secrets,
 # stable Origin allocation and model routing. Existing values are preserved;
@@ -559,7 +542,6 @@ add_allowed_origin() {
 }
 add_allowed_origin "${PRODUCTION_ORIGIN}"
 add_allowed_origin "${FILES_ORIGIN}"
-add_allowed_origin "${FILESYSTEM_ORIGIN}"
 add_allowed_origin "${FACTORY_ORIGIN}"
 for gateway_origin in ${GATEWAY_ORIGINS//,/ }; do
   add_allowed_origin "${gateway_origin}"
@@ -589,15 +571,12 @@ FILES_SECRET_VAL="$(grep '^FILES_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -
 FILES_TOKEN_VAL="$(grep '^FILES_PROVIDER_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FILES_SECRET_HASH="$(printf '%s' "$FILES_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
-FILESYSTEM_SECRET_VAL="$(grep '^FILESYSTEM_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
-FILESYSTEM_SECRET_HASH="$(printf '%s' "$FILESYSTEM_SECRET_VAL" | sha256sum | awk '{print $1}')"
-
 FACTORY_SECRET_VAL="$(grep '^FACTORY_SERVICE_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FACTORY_SECRET_HASH="$(printf '%s' "$FACTORY_SECRET_VAL" | sha256sum | awk '{print $1}')"
 FACTORY_PUBLISHER_SECRET_VAL="$(grep '^FACTORY_PUBLISHER_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 FACTORY_PUBLISHER_SECRET_HASH="$(printf '%s' "$FACTORY_PUBLISHER_SECRET_VAL" | sha256sum | awk '{print $1}')"
 
-SERVICE_CREDS_JSON="[{\"id\":\"production.management\",\"appId\":\"production.management\",\"audienceOrigin\":\"${PRODUCTION_ORIGIN}\",\"secretHash\":\"${PRODUCTION_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"filesystem.workspace\",\"appId\":\"filesystem.workspace\",\"audienceOrigin\":\"${FILESYSTEM_ORIGIN}\",\"secretHash\":\"${FILESYSTEM_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
+SERVICE_CREDS_JSON="[{\"id\":\"production.management\",\"appId\":\"production.management\",\"audienceOrigin\":\"${PRODUCTION_ORIGIN}\",\"secretHash\":\"${PRODUCTION_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true},{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"},{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"},{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}]"
 PROVIDERS_JSON="[{\"kind\":\"widget\",\"appId\":\"production.management\",\"id\":\"production.management.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"},{\"kind\":\"todo\",\"appId\":\"production.management\",\"id\":\"production.management.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"},{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}]"
 
 # Idempotently merge/upgrade any existing INTERNAL_SERVICE_CREDENTIALS so
@@ -887,15 +866,6 @@ register_factory_app() {
     platform-api node services/platform-api/dist/scripts/register-app-factory.js </dev/null
 }
 
-register_filesystem_app() {
-  "${DC[@]}" run -T --rm --no-deps \
-    -e "DATABASE_URL=${MIGRATION_URL}" \
-    -e "FILESYSTEM_PUBLIC_ORIGIN=${FILESYSTEM_PUBLIC_ORIGIN:?required}" \
-    -e "FILESYSTEM_APP_GRANT_LOGINS=${FILESYSTEM_APP_GRANT_LOGINS:-}" \
-    -e "FILESYSTEM_CALLER_APP_IDS=${FILESYSTEM_CALLER_APP_IDS:-example.sdk-test}" \
-    platform-api node services/platform-api/dist/scripts/register-filesystem.js </dev/null
-}
-
 if [[ "$MODE" == "web" ]]; then
   "${DC[@]}" build system-web
   "${DC[@]}" up -d --no-deps --force-recreate system-web
@@ -913,16 +883,10 @@ elif [[ "$MODE" == "production" ]]; then
   migrate_production_api
   "${DC[@]}" up -d --no-deps --force-recreate production-api production-management
 elif [[ "$MODE" == "files" ]]; then
-  "${DC[@]}" build platform-api system-web file-api files-web files-preview filesystem-api filesystem-web </dev/null
+  "${DC[@]}" build platform-api system-web file-api files-web files-preview </dev/null
   migrate_file_api
   migrate_platform_api
-  register_filesystem_app || true
-  "${DC[@]}" up -d --no-deps --force-recreate platform-api system-web files-preview file-api files-web filesystem-api filesystem-web </dev/null
-elif [[ "$MODE" == "filesystem" ]]; then
-  "${DC[@]}" build platform-api system-web filesystem-api filesystem-web </dev/null
-  migrate_platform_api
-  register_filesystem_app
-  "${DC[@]}" up -d --no-deps --force-recreate platform-api system-web filesystem-api filesystem-web </dev/null
+  "${DC[@]}" up -d --no-deps --force-recreate platform-api system-web files-preview file-api files-web </dev/null
 elif [[ "$MODE" == "api" ]]; then
   "${DC[@]}" up -d postgres
   wait_for_postgres
@@ -966,7 +930,6 @@ else
   migrate_file_api
   migrate_factory_api
   register_factory_app
-  register_filesystem_app || true
   "${DC[@]}" up -d --remove-orphans
   # Recreate Nginx frontends after API containers come up so bind-mounted
   # nginx templates and upstream container DNS entries are always fresh.
@@ -999,15 +962,6 @@ for i in $(seq 1 30); do
         continue
       fi
       echo "    Files health check PASSED: $(curl -fsS "http://127.0.0.1:${FILES_PORT}/health/ready")"
-    fi
-    if [[ "$MODE" == "filesystem" || "$MODE" == "files" || "$MODE" == "all" ]]; then
-      FILESYSTEM_PORT_CHECK="$(grep '^FILESYSTEM_HTTP_PORT=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
-      FILESYSTEM_PORT_CHECK="${FILESYSTEM_PORT_CHECK:-3086}"
-      if ! curl -fsS "http://127.0.0.1:${FILESYSTEM_PORT_CHECK}/health" >/dev/null 2>&1; then
-        sleep 1
-        continue
-      fi
-      echo "    File System health check PASSED: $(curl -fsS "http://127.0.0.1:${FILESYSTEM_PORT_CHECK}/health")"
     fi
     echo "    Health check PASSED: $(curl -sS "http://127.0.0.1:${SYSTEM_PORT}/health/ready")"
     system_ok=1

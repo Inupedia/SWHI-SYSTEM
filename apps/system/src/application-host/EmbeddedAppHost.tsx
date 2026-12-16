@@ -20,12 +20,6 @@ import {
   resolveHandshakeReadyAction,
   resolveIframeLoadTransition,
 } from './host-rpc-bridge';
-import {
-  beginResourcePick,
-  cancelAllResourcePicks,
-  cancelResourcePick,
-  FILESYSTEM_WORKSPACE_APP_ID,
-} from './resource-intent-router';
 
 export interface EmbeddedAppHostProps {
   win: WindowInstance;
@@ -354,44 +348,6 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             }
             await workspace.openPreview(previewId);
           },
-          onResourcePick: async (input) => {
-            if (isStale()) {
-              throw new Error('Stale window generation or session epoch');
-            }
-            const catalog = core.getState().catalog;
-            if (!catalog[FILESYSTEM_WORKSPACE_APP_ID]?.enabled) {
-              throw new Error('filesystem.workspace is not in catalog');
-            }
-            const pending = beginResourcePick({
-              intentSessionId: input.intentSessionId,
-              requestId: input.requestId,
-              requestingAppId: currentApp.manifest.id,
-              multiple: input.multiple,
-            });
-            const params = new URLSearchParams({
-              mode: 'picker',
-              intentSessionId: input.intentSessionId,
-              requestId: input.requestId,
-              multiple: input.multiple ? '1' : '0',
-            });
-            if (input.accept?.length) {
-              params.set('accept', input.accept.join(','));
-            }
-            if (input.startLocationId) {
-              params.set('startLocationId', input.startLocationId);
-            }
-            const route = `/?${params.toString()}`;
-            const launched = core.launchApp(FILESYSTEM_WORKSPACE_APP_ID, { route });
-            if (!launched.ok) {
-              cancelResourcePick(
-                input.intentSessionId,
-                input.requestId,
-                launched.message || 'APP_UNAUTHORIZED'
-              );
-              throw new Error(launched.message || 'APP_UNAUTHORIZED');
-            }
-            return pending;
-          },
         },
       });
 
@@ -532,10 +488,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
     const bridge = bridgeRef.current;
     if (!bridge) return;
     if (!user || sessionStatus === 'unauthenticated') {
-      cancelAllResourcePicks('Session ended');
       bridge.dispose();
     } else if (sessionStatus === 'locked') {
-      cancelAllResourcePicks('Intent cancelled due to session lock');
       bridge.setFrozen(true);
     } else if (sessionStatus === 'authenticated') {
       bridge.setFrozen(false);

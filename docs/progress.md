@@ -1,12 +1,8 @@
 # SWHI System 实施进度（docs/progress.md）
 
 > **基准计划**：`plan.md` v1.0 + Phase 1.1 架构审阅整改（基于提交 `829572c`）  
-> **最后更新**：2026-12-15
-> **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）、Phase 3.2（平台级 Theme System 重构 T01–T07）与 **UX2 / UX2.1（System Motion & Desktop UX 2.1）** 已完成并完成真实 PostgreSQL + Chromium 实机验收。**文件系统新应用轨道（FS-S0…）已启动**（[ADR-022](adr/ADR-022-file-system-app-and-independent-vfs.md)、[FS-plan](sprints/FS-plan.md)、[FS-validation](sprints/FS-validation.md)）。
-
-## FS · 独立「文件系统」应用（FS-S0 起）
-
-落地共享 `file-service-core` + 薄 Facade、`resource.*` Intent Session、双点 `allowFileActions` 白名单、`@swhi/file-system-*` 包、`apps/file-system`（`:5177`/`:3086`）与 `services/filesystem-api`（`:3005`）。增量：demo 企业目录列表 / Journal SSE；Host→Picker Intent；nginx + deploy-local Origins/凭证/`--filesystem`；Playwright smoke（服务未起则 skip）；**FS-S4.7–S5 / HF / UI-align / geom-lookalike**；**FS-arke-assets**（授权引入 Arke files/icons SVG、近直角、无底栏、顶栏对齐）。详见 [FS-validation](sprints/FS-validation.md)、[FS-gap-arke](sprints/FS-gap-arke.md)。
+> **最后更新**：2026-12-16
+> **阶段状态**：Phase 3（F01–F07）、Phase 3.1（文件底座加固）、Phase 3.2（平台级 Theme System 重构 T01–T07）与 **UX2 / UX2.1（System Motion & Desktop UX 2.1）** 已完成并完成真实 PostgreSQL + Chromium 实机验收。
 
 ## AUTH-01 · 企业账号登录与菜单权限同步
 

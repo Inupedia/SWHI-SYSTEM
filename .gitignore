@@ -27,4 +27,3 @@ infra/app-factory/distribution/*
 !infra/app-factory/distribution/.gitkeep
 infra/app-factory/ms-playwright/
 .pnpm-store/
-filessysdemo/

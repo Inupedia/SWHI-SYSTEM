@@ -83,34 +83,3 @@
 聚焦窗口：Ctrl/⌘W 关闭，Ctrl/⌘M 最小化，Ctrl/⌘⌥F 缩放，Ctrl/⌘` 切换。未保存内容会先确认。Ctrl/⌘K 打开全局搜索。
 
 `containTabKey(event, container)` 把 Tab 留在模态层内。启动台、全局搜索、快速预览和锁屏使用它。锁屏打开时，后面的桌面标记为不可交互。
-
-## 文件系统原语（FS-S1）
-
-来源：`@swhi/system-ui`（或 `@swhi/system-ui/patterns`）。令牌类名遵循 `text-body`、`text-control`、`bg-card`、`border-border` 等平台样式，禁止应用内复制。
-
-| 组件 | 主要属性 |
-|---|---|
-| `SplitPane` | `left` / `right` 子树；`ratio` / `onRatioChange`；`minLeftWidth` / `minRightWidth`；分隔条拖拽与 `ArrowLeft` / `ArrowRight`；`onActivePaneChange` |
-| `StatusStrip` | `left` / `center` / `right` 三槽页脚状态条 |
-| `EditablePathBar` | `segments`（`id`、`label`、`onActivate`）；`editValue` / `onSubmitPath`；`Ctrl+L` 或 `Alt+D` 进入编辑，`Esc` 取消 |
-| `TokenSearchField` | `tokens` / `onTokensChange`；`draft` / `onDraftChange`；`Space` 提交词元、`Backspace` 删除末尾词元；可选 `collapsedTokenCount` |
-| `StagingShelf` | `items`；`onRemoveItem` / `onClear`；标题区显示计数 |
-| `SidebarTabList` | `tabs`（`pinned`、`closable`）；`activeId` / `onSelect` / `onClose` / `onPinToggle` |
-| `ContextMenuActionRow` | 最多 4 项 `actions`（`icon`、`label`、`onSelect`）；可 `attachBottom` 适配向上展开的菜单 |
-| `CommandPalette` | `open` / `commands` / `query`；对话框内 `containTabKey`；分组列表与 `shortcut` 展示 |
-| `QuickLookDialog` | `title` / `children` / `onOpenChange`；`onPrevious` / `onNext`；`containTabKey` 与关闭后焦点归还 |
-| `ResourceRefCard` | `resource: ResourceRef`；可选 `status`（`ok` / `missing` / `forbidden`）与预览/打开/定位/解绑回调 |
-| `ResourceAttachmentList` | `resources: ResourceRef[]`；行级预览/打开/解绑 |
-| `ResourcePickerTrigger` | 选择器触发按钮；`label` / `detail` / `onClick` |
-
-## 文件系统原语（FS-S4 壳增量）
-
-| 组件 | 主要属性 |
-|---|---|
-| `FavoriteTileGrid` | `items`（`id`/`label`/`icon`）；`columns` 2\|3；`onActivate`（本轮无 dnd） |
-| `FsSidebarNav` | 首页 / 收藏瓷贴 / `sections` 链接组 / `StagingShelf` / 底部 `SidebarTabList` |
-| `FsPaneToolbar` | 上级/刷新/路径槽/新建上传/视图 `SegmentedControl`（details\|list\|grid\|photos）/分栏 |
-| `FsEntryTable` | Details 表：`rows` + `selectedId`/`selectedIds` + `onActivate`（replace/toggle/range）/ `onOpen`；inset 行选；`paneFocused`；行内 `FileGlyph` |
-| `MasonryPhotoWall` | `items`（`groupLabel`/`src`/`aspectRatio`）；粘性分组头；非虚拟化 demo 量级 |
-| `FileGlyph` | 授权例外：Arke `files/*-s|l.svg` 类型图（AGPL NOTICE）；folder 用 Arke `folder` mask + Token 色；`data-variant` / `data-arke-art` |
-| `ArkeIcon` | 授权例外：Arke chrome `icons/*.svg` CSS mask + `currentColor`（无橙） |

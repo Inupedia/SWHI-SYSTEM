@@ -21,19 +21,11 @@ export const AppCapabilitySchema = z.enum([
   'context:write',
   'navigation:receive',
   'session:summary',
-  'resource:pick',
-  'resource:save',
-  'resource:preview',
-  'resource:open',
-  'resource:reveal',
 ]);
 export type AppCapability = z.infer<typeof AppCapabilitySchema>;
 
 /** Dual-point allowFileActions whitelist (contracts + EmbeddedAppHost must share this). */
-export const ALLOWED_FILE_ACTION_APP_IDS = new Set<string>([
-  'files.workspace',
-  'filesystem.workspace',
-]);
+export const ALLOWED_FILE_ACTION_APP_IDS = new Set<string>(['files.workspace']);
 
 export function isAllowedFileActionAppId(appId: string): boolean {
   return ALLOWED_FILE_ACTION_APP_IDS.has(appId);
@@ -242,8 +234,7 @@ export const AppManifestSchema = z
     ) {
       ctx.addIssue({
         code: 'custom',
-        message:
-          'Downloads and printing require a trusted file-class app (files.workspace or filesystem.workspace)',
+        message: 'Files downloads and printing require the trusted Files app',
         path: ['sandbox', 'allowFileActions'],
       });
     }

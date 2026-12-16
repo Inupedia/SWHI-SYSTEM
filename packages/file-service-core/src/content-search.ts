@@ -1,6 +1,9 @@
-import { CONTENT_SEARCH_LIMITS } from '@swhi/file-system-contracts';
-
-export const CONTENT_SEARCH_POLICY = CONTENT_SEARCH_LIMITS;
+export const CONTENT_SEARCH_POLICY = {
+  timeoutMs: 3_000,
+  maxHits: 200,
+  maxExtractBytes: 1_048_576,
+  allowedMimePrefixes: ['text/', 'application/pdf', 'application/json'] as const,
+} as const;
 
 export function assertContentSearchAllowed(mimeType: string | undefined, extractBytes: number): void {
   if (extractBytes > CONTENT_SEARCH_POLICY.maxExtractBytes) {

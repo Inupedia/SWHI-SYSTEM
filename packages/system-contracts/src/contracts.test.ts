@@ -7,13 +7,8 @@ import {
   BusinessSessionUpstreamTokenResponseSchema,
   isAllowedFileActionAppId,
   RedeemLaunchTicketRequestSchema,
-  ResourceIntentCancelPayloadSchema,
-  ResourceIntentResolvePayloadSchema,
-  ResourcePickPayloadSchema,
-  ResourcePickResultSchema,
   SafeRelativeRouteSchema,
   RpcRequestEnvelopeSchema,
-  RPC_MAX_MESSAGE_BYTES,
   RPC_PROTOCOL,
   RPC_VERSION,
   SetSpotlightCommandsPayloadSchema,
@@ -188,9 +183,9 @@ describe('@swhi/system-contracts', () => {
     ).toBe(true);
   });
 
-  it('allowFileActions dual-point whitelist accepts files and filesystem apps only', () => {
+  it('allowFileActions dual-point whitelist accepts files.workspace only', () => {
     expect(isAllowedFileActionAppId('files.workspace')).toBe(true);
-    expect(isAllowedFileActionAppId('filesystem.workspace')).toBe(true);
+    expect(isAllowedFileActionAppId('example.sdk-test')).toBe(false);
     expect(ALLOWED_FILE_ACTION_APP_IDS.has('files.workspace')).toBe(true);
     expect(
       AppManifestSchema.safeParse({
@@ -204,97 +199,9 @@ describe('@swhi/system-contracts', () => {
     expect(
       AppManifestSchema.safeParse({
         ...validManifest,
-        id: 'filesystem.workspace',
-        entry: 'http://127.0.0.1:5177/',
-        allowedOrigins: ['http://127.0.0.1:5177'],
-        sandbox: { allowSameOrigin: true, allowForms: true, allowFileActions: true },
-      }).success
-    ).toBe(true);
-    expect(
-      AppManifestSchema.safeParse({
-        ...validManifest,
         sandbox: { allowSameOrigin: true, allowForms: true, allowFileActions: true },
       }).success
     ).toBe(false);
-  });
-
-  it('validates resource.* Intent Session payloads and keeps 64 KiB RPC ceiling', () => {
-    expect(RPC_MAX_MESSAGE_BYTES).toBe(64 * 1024);
-    const pick = ResourcePickPayloadSchema.safeParse({
-      intentSessionId: 'intent-session-1',
-      multiple: true,
-      accept: ['application/pdf'],
-    });
-    expect(pick.success).toBe(true);
-    expect(
-      RpcRequestEnvelopeSchema.safeParse({
-        protocol: RPC_PROTOCOL,
-        version: RPC_VERSION,
-        kind: 'request',
-        requestId: 'req-pick-1',
-        method: 'resource.pick',
-        payload: pick.success ? pick.data : undefined,
-      }).success
-    ).toBe(true);
-    expect(
-      ResourcePickResultSchema.safeParse({
-        intentSessionId: 'intent-session-1',
-        requestId: 'req-pick-1',
-        resources: [
-          {
-            resourceId: 'node-1',
-            kind: 'file',
-            appId: 'filesystem.workspace',
-            locationId: 'personal',
-            name: '说明.pdf',
-            mimeType: 'application/pdf',
-            sizeBytes: 1024,
-          },
-        ],
-      }).success
-    ).toBe(true);
-    expect(
-      AppManifestSchema.safeParse({
-        ...validManifest,
-        capabilities: ['resource:pick', 'resource:preview'],
-      }).success
-    ).toBe(true);
-    expect(
-      ResourceIntentResolvePayloadSchema.safeParse({
-        intentSessionId: 'intent-session-1',
-        requestId: 'req-pick-1',
-        resources: [
-          {
-            resourceId: 'node-1',
-            kind: 'file',
-            appId: 'filesystem.workspace',
-            locationId: 'personal',
-            name: '说明.pdf',
-          },
-        ],
-      }).success
-    ).toBe(true);
-    expect(
-      ResourceIntentCancelPayloadSchema.safeParse({
-        intentSessionId: 'intent-session-1',
-        requestId: 'req-pick-1',
-        reason: 'User cancelled',
-      }).success
-    ).toBe(true);
-    expect(
-      RpcRequestEnvelopeSchema.safeParse({
-        protocol: RPC_PROTOCOL,
-        version: RPC_VERSION,
-        kind: 'request',
-        requestId: 'req-resolve-1',
-        method: 'resource.intent.resolve',
-        payload: {
-          intentSessionId: 'intent-session-1',
-          requestId: 'req-pick-1',
-          resources: [],
-        },
-      }).success
-    ).toBe(true);
   });
 
   it('validates launch ticket and unified TodoProvider contracts (P0-02, P1-03)', () => {

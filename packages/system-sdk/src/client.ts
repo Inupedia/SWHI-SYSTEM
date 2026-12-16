@@ -3,15 +3,6 @@ import {
   FactoryPreviewOpenPayloadSchema,
   LifecycleStateChangedEventSchema,
   NavigationOpenRouteEventSchema,
-  ResourceAddToShelfPayloadSchema,
-  ResourceIntentCancelPayloadSchema,
-  ResourceIntentResolvePayloadSchema,
-  ResourceOpenPayloadSchema,
-  ResourcePickPayloadSchema,
-  ResourcePickResultSchema,
-  ResourcePreviewPayloadSchema,
-  ResourceRevealPayloadSchema,
-  ResourceSaveAsPayloadSchema,
   SdkLaunchTicketSchema,
   SdkNotificationPayloadSchema,
   SdkPermissionsSchema,
@@ -25,8 +16,6 @@ import {
   SpotlightExecuteCommandEventSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
-  type ResourcePickResult,
-  type ResourceRef,
   type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
@@ -90,38 +79,6 @@ export interface WorkspaceClient {
   readonly factory: {
     refreshCatalog(): Promise<void>;
     openPreview(input: { previewId: string }): Promise<void>;
-  };
-  /** Host-mediated resource Intent Session APIs (zero binary / no absolute paths). */
-  readonly resource: {
-    pick(input: {
-      intentSessionId: string;
-      multiple?: boolean;
-      accept?: string[];
-      startLocationId?: string;
-      allowLocalUpload?: boolean;
-    }): Promise<ResourcePickResult>;
-    saveAs(input: {
-      intentSessionId: string;
-      suggestedName: string;
-      mimeType?: string;
-      startLocationId?: string;
-    }): Promise<{ resource: ResourceRef }>;
-    preview(input: { intentSessionId: string; resource: ResourceRef }): Promise<void>;
-    open(input: { intentSessionId: string; resource: ResourceRef }): Promise<void>;
-    reveal(input: { intentSessionId: string; resource: ResourceRef }): Promise<void>;
-    addToShelf(input: { intentSessionId: string; resources: ResourceRef[] }): Promise<void>;
-    /** Mediator-only (`filesystem.workspace`): complete a pending pick Intent. */
-    resolveIntent(input: {
-      intentSessionId: string;
-      requestId: string;
-      resources: ResourceRef[];
-    }): Promise<void>;
-    /** Mediator-only (`filesystem.workspace`): cancel a pending pick Intent. */
-    cancelIntent(input: {
-      intentSessionId: string;
-      requestId: string;
-      reason?: string;
-    }): Promise<void>;
   };
   isConnected(): boolean;
   dispose(): void;
@@ -394,90 +351,6 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
           );
         }
         await transport.request('factory.openPreview', parsed.data);
-      },
-    },
-
-    resource: {
-      async pick(input) {
-        const parsed = ResourcePickPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.pick payload'
-          );
-        }
-        const res = await transport.request('resource.pick', parsed.data);
-        return ResourcePickResultSchema.parse(res);
-      },
-      async saveAs(input) {
-        const parsed = ResourceSaveAsPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.saveAs payload'
-          );
-        }
-        return (await transport.request('resource.saveAs', parsed.data)) as { resource: ResourceRef };
-      },
-      async preview(input) {
-        const parsed = ResourcePreviewPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.preview payload'
-          );
-        }
-        await transport.request('resource.preview', parsed.data);
-      },
-      async open(input) {
-        const parsed = ResourceOpenPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.open payload'
-          );
-        }
-        await transport.request('resource.open', parsed.data);
-      },
-      async reveal(input) {
-        const parsed = ResourceRevealPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.reveal payload'
-          );
-        }
-        await transport.request('resource.reveal', parsed.data);
-      },
-      async addToShelf(input) {
-        const parsed = ResourceAddToShelfPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.addToShelf payload'
-          );
-        }
-        await transport.request('resource.addToShelf', parsed.data);
-      },
-      async resolveIntent(input) {
-        const parsed = ResourceIntentResolvePayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.intent.resolve payload'
-          );
-        }
-        await transport.request('resource.intent.resolve', parsed.data);
-      },
-      async cancelIntent(input) {
-        const parsed = ResourceIntentCancelPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid resource.intent.cancel payload'
-          );
-        }
-        await transport.request('resource.intent.cancel', parsed.data);
       },
     },
 

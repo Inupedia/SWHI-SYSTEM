@@ -50,24 +50,7 @@ const ALLOWED_WORKSPACE_DEPS = {
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
-  '@swhi/file-system-contracts': ['@swhi/system-contracts'],
-  '@swhi/file-system-core': ['@swhi/system-contracts', '@swhi/file-system-contracts'],
-  '@swhi/file-system-runtime': ['@swhi/system-contracts', '@swhi/file-system-contracts'],
-  '@swhi/file-service-core': ['@swhi/system-contracts', '@swhi/file-system-contracts'],
-  '@swhi/filesystem-api': [
-    '@swhi/system-contracts',
-    '@swhi/file-system-contracts',
-    '@swhi/file-service-core',
-  ],
-  '@swhi/file-system': [
-    '@swhi/system-contracts',
-    '@swhi/system-sdk',
-    '@swhi/system-theme-adapters',
-    '@swhi/system-ui',
-    '@swhi/file-system-contracts',
-    '@swhi/file-system-core',
-    '@swhi/file-system-runtime',
-  ],
+  '@swhi/file-service-core': ['@swhi/system-contracts'],
   '@swhi/app-factory-contracts': ['@swhi/system-contracts'],
   '@swhi/app-factory-service': ['@swhi/system-contracts', '@swhi/app-factory-contracts'],
   '@swhi/app-factory-gateway': [],
@@ -97,7 +80,6 @@ const FORBIDDEN_PACKAGES = [
 const FIRST_PARTY_UI_APPS = new Set([
   '@swhi/system',
   '@swhi/files',
-  '@swhi/file-system',
   '@swhi/production-management',
   '@swhi/app-factory',
 ]);
@@ -180,10 +162,7 @@ for (const [name, { json }] of packages.entries()) {
     name === '@swhi/production-domain' ||
     name === '@swhi/production-api' ||
     name === '@swhi/file-api' ||
-    name === '@swhi/filesystem-api' ||
-    name === '@swhi/file-service-core' ||
-    name === '@swhi/file-system-contracts' ||
-    name === '@swhi/file-system-core'
+    name === '@swhi/file-service-core'
   ) {
     for (const forbidden of ['react', 'react-dom', 'react-router-dom']) {
       if (allDeps[forbidden]) {
@@ -272,8 +251,6 @@ for (const [name, { dir }] of packages.entries()) {
         name === '@swhi/system-contracts' ||
         name === '@swhi/system-theme' ||
         name === '@swhi/production-domain' ||
-        name === '@swhi/file-system-contracts' ||
-        name === '@swhi/file-system-core' ||
         name === '@swhi/file-service-core') &&
       !/\.test\.ts$/.test(file)
     ) {
