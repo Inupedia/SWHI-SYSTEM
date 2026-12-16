@@ -666,6 +666,21 @@ async function compileSpecToDts(spec) {
 }
 
 describe('Apifox legacy OpenAPI strict whitelist split and path rewrite', () => {
+  it('keeps PM relative operations without admitting arbitrary paths from other modules', () => {
+    const doc = createFixture();
+    const operation = { post: { responses: { 200: { description: 'OK' } } } };
+    doc.paths = Object.fromEntries(
+      ['/meeting/page', '/sourceFolder/tree', '/exchange/details', '/meeting/unrelated'].map(
+        (path) => [path, structuredClone(operation)]
+      )
+    );
+    const { pm } = splitMap(doc);
+    expect(Object.keys(JSON.parse(pm.serialized).paths).sort()).toEqual([
+      '/api/v1/ext/pm/exchange/details',
+      '/api/v1/ext/pm/meeting/page',
+      '/api/v1/ext/pm/sourceFolder/tree',
+    ]);
+  });
   it('keeps only /sw-pm/** GET/POST/PUT/DELETE and rewrites to /api/v1/ext/pm/*', () => {
     const { pm } = splitMap();
     const expectedPaths = [

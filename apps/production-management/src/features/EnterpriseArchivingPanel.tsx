@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { EnterpriseProjectDetails } from './EnterpriseProjectDetails'
 import {
   Alert,
   AlertDescription,
@@ -361,7 +362,8 @@ export function EnterpriseArchivingPanel() {
 
   async function handleInspectProject(record: ProjectArchiveRecord) {
     try {
-      await loadProjectDetail(record.id)
+      const project = await loadProjectDetail(record.id)
+      if (!project) return
       setDetailKind('project')
     } catch (error) {
       notify.error(messageOf(error, '获取项目详情失败。'))
@@ -701,6 +703,8 @@ export function EnterpriseArchivingPanel() {
                                   variant="ghost"
                                   size="sm"
                                   aria-label={`删除项目 ${proj.projectName}`}
+                                  disabled
+                                  title="企业接口标注本期不支持项目删除"
                                   onClick={() => void handleDeleteProject(proj)}
                                 >
                                   <Trash2 size={14} aria-hidden="true" />
@@ -954,7 +958,7 @@ export function EnterpriseArchivingPanel() {
 
       {/* Detail Dialog */}
       <Dialog open={detailKind !== null} onOpenChange={(open) => !open && setDetailKind(null)}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>
               {detailKind === 'engineering'
@@ -1004,6 +1008,7 @@ export function EnterpriseArchivingPanel() {
                   </KeyValue>
                 </dl>
               </Panel>
+              {mode === 'enterprise' && <EnterpriseProjectDetails key={selectedProject.id} projectId={selectedProject.id} />}
               <EnterpriseAttachmentField ossIds={selectedProject.ossIds} readOnly />
             </div>
           )}

@@ -36,7 +36,10 @@ export type JsonNode = components['schemas']["JsonNode"];
 export type MapObject = components['schemas']["MapObject"];
 export type PageDataVoPmCollectTaskVo = components['schemas']["PageDataVoPmCollectTaskVo"];
 export type PageDataVoPmDeliverableVo = components['schemas']["PageDataVoPmDeliverableVo"];
+export type PageDataVoPmDocumentOverviewVo = components['schemas']["PageDataVoPmDocumentOverviewVo"];
 export type PageDataVoPmEngineeringVo = components['schemas']["PageDataVoPmEngineeringVo"];
+export type PageDataVoPmExchangeHandoverVo = components['schemas']["PageDataVoPmExchangeHandoverVo"];
+export type PageDataVoPmMeetingVo = components['schemas']["PageDataVoPmMeetingVo"];
 export type PageDataVoPmPlanNodeVo = components['schemas']["PageDataVoPmPlanNodeVo"];
 export type PageDataVoPmProjectSpecialtyVo = components['schemas']["PageDataVoPmProjectSpecialtyVo"];
 export type PageDataVoPmProjectVo = components['schemas']["PageDataVoPmProjectVo"];
@@ -45,19 +48,38 @@ export type PageDataVoPmSourceMaterialVo = components['schemas']["PageDataVoPmSo
 export type PageDataVoPmSurveyAssigneeVo = components['schemas']["PageDataVoPmSurveyAssigneeVo"];
 export type PageDataVoPmSurveyRecordVo = components['schemas']["PageDataVoPmSurveyRecordVo"];
 export type PageDataVoPmTaskReviewVo = components['schemas']["PageDataVoPmTaskReviewVo"];
+export type PageDataVoPmTimeAdjustmentVo = components['schemas']["PageDataVoPmTimeAdjustmentVo"];
 export type PageQueryBo = components['schemas']["PageQueryBo"];
+export type PmBasemapConfigBo = components['schemas']["PmBasemapConfigBo"];
+export type PmBasemapConfigVo = components['schemas']["PmBasemapConfigVo"];
+export type PmCalendarItemVo = components['schemas']["PmCalendarItemVo"];
+export type PmCalendarQueryBo = components['schemas']["PmCalendarQueryBo"];
 export type PmCollectTask = components['schemas']["PmCollectTask"];
 export type PmCollectTaskBo = components['schemas']["PmCollectTaskBo"];
 export type PmCollectTaskImportVo = components['schemas']["PmCollectTaskImportVo"];
 export type PmCollectTaskVo = components['schemas']["PmCollectTaskVo"];
 export type PmDeliverable = components['schemas']["PmDeliverable"];
+export type PmDeliverableBatchBo = components['schemas']["PmDeliverableBatchBo"];
+export type PmDeliverableBatchVo = components['schemas']["PmDeliverableBatchVo"];
 export type PmDeliverableBo = components['schemas']["PmDeliverableBo"];
 export type PmDeliverableImportVo = components['schemas']["PmDeliverableImportVo"];
 export type PmDeliverableVersionVo = components['schemas']["PmDeliverableVersionVo"];
 export type PmDeliverableVo = components['schemas']["PmDeliverableVo"];
+export type PmDocumentOverviewVo = components['schemas']["PmDocumentOverviewVo"];
 export type PmEngineeringBo = components['schemas']["PmEngineeringBo"];
 export type PmEngineeringImportVo = components['schemas']["PmEngineeringImportVo"];
 export type PmEngineeringVo = components['schemas']["PmEngineeringVo"];
+export type PmExchangeHandoverVo = components['schemas']["PmExchangeHandoverVo"];
+export type PmExchangeProvideBo = components['schemas']["PmExchangeProvideBo"];
+export type PmExchangeSignBo = components['schemas']["PmExchangeSignBo"];
+export type PmExchangeSignLogVo = components['schemas']["PmExchangeSignLogVo"];
+export type PmExchangeVersionVo = components['schemas']["PmExchangeVersionVo"];
+export type PmMapOverviewVo = components['schemas']["PmMapOverviewVo"];
+export type PmMapProjectDetailVo = components['schemas']["PmMapProjectDetailVo"];
+export type PmMapProjectItemVo = components['schemas']["PmMapProjectItemVo"];
+export type PmMapProjectQueryBo = components['schemas']["PmMapProjectQueryBo"];
+export type PmMeetingBo = components['schemas']["PmMeetingBo"];
+export type PmMeetingVo = components['schemas']["PmMeetingVo"];
 export type PmPlanNode = components['schemas']["PmPlanNode"];
 export type PmPlanNodeBo = components['schemas']["PmPlanNodeBo"];
 export type PmPlanNodeImportVo = components['schemas']["PmPlanNodeImportVo"];
@@ -66,6 +88,8 @@ export type PmPlanNodeTaskBo = components['schemas']["PmPlanNodeTaskBo"];
 export type PmPlanNodeVo = components['schemas']["PmPlanNodeVo"];
 export type PmProjectBo = components['schemas']["PmProjectBo"];
 export type PmProjectImportVo = components['schemas']["PmProjectImportVo"];
+export type PmProjectRoleCandidateBo = components['schemas']["PmProjectRoleCandidateBo"];
+export type PmProjectRoleCandidateVo = components['schemas']["PmProjectRoleCandidateVo"];
 export type PmProjectSpecialty = components['schemas']["PmProjectSpecialty"];
 export type PmProjectSpecialtyBo = components['schemas']["PmProjectSpecialtyBo"];
 export type PmProjectSpecialtyImportVo = components['schemas']["PmProjectSpecialtyImportVo"];
@@ -82,6 +106,9 @@ export type PmSourceFileItem = components['schemas']["PmSourceFileItem"];
 export type PmSourceFileVersionBo = components['schemas']["PmSourceFileVersionBo"];
 export type PmSourceFileVersionVo = components['schemas']["PmSourceFileVersionVo"];
 export type PmSourceFileVo = components['schemas']["PmSourceFileVo"];
+export type PmSourceFolder = components['schemas']["PmSourceFolder"];
+export type PmSourceFolderBo = components['schemas']["PmSourceFolderBo"];
+export type PmSourceFolderVo = components['schemas']["PmSourceFolderVo"];
 export type PmSourceMaterial = components['schemas']["PmSourceMaterial"];
 export type PmSourceMaterialBo = components['schemas']["PmSourceMaterialBo"];
 export type PmSourceMaterialImportVo = components['schemas']["PmSourceMaterialImportVo"];
@@ -92,11 +119,13 @@ export type PmSurveyAssignee = components['schemas']["PmSurveyAssignee"];
 export type PmSurveyAssigneeBo = components['schemas']["PmSurveyAssigneeBo"];
 export type PmSurveyAssigneeImportVo = components['schemas']["PmSurveyAssigneeImportVo"];
 export type PmSurveyAssigneeVo = components['schemas']["PmSurveyAssigneeVo"];
+export type PmSurveyNotifyLogVo = components['schemas']["PmSurveyNotifyLogVo"];
 export type PmSurveyRecord = components['schemas']["PmSurveyRecord"];
 export type PmSurveyRecordBo = components['schemas']["PmSurveyRecordBo"];
 export type PmSurveyRecordImportVo = components['schemas']["PmSurveyRecordImportVo"];
 export type PmSurveyRecordVo = components['schemas']["PmSurveyRecordVo"];
 export type PmTaskAssigneeBo = components['schemas']["PmTaskAssigneeBo"];
+export type PmTaskGanttRowVo = components['schemas']["PmTaskGanttRowVo"];
 export type PmTaskHandleBo = components['schemas']["PmTaskHandleBo"];
 export type PmTaskHandleVo = components['schemas']["PmTaskHandleVo"];
 export type PmTaskReplyBo = components['schemas']["PmTaskReplyBo"];
@@ -104,11 +133,19 @@ export type PmTaskReview = components['schemas']["PmTaskReview"];
 export type PmTaskReviewBo = components['schemas']["PmTaskReviewBo"];
 export type PmTaskReviewImportVo = components['schemas']["PmTaskReviewImportVo"];
 export type PmTaskReviewVo = components['schemas']["PmTaskReviewVo"];
+export type PmTaskStagePlanBo = components['schemas']["PmTaskStagePlanBo"];
+export type PmTaskStagePlanVo = components['schemas']["PmTaskStagePlanVo"];
+export type PmTimeAdjustmentBo = components['schemas']["PmTimeAdjustmentBo"];
+export type PmTimeAdjustmentHandleBo = components['schemas']["PmTimeAdjustmentHandleBo"];
+export type PmTimeAdjustmentVo = components['schemas']["PmTimeAdjustmentVo"];
 export type QueryBo = components['schemas']["QueryBo"];
 export type RJsonNode = components['schemas']["RJsonNode"];
 export type RListLong = components['schemas']["RListLong"];
+export type RListPmBasemapConfigVo = components['schemas']["RListPmBasemapConfigVo"];
+export type RListPmCalendarItemVo = components['schemas']["RListPmCalendarItemVo"];
 export type RListPmCollectTaskImportVo = components['schemas']["RListPmCollectTaskImportVo"];
 export type RListPmCollectTaskVo = components['schemas']["RListPmCollectTaskVo"];
+export type RListPmDeliverableBatchVo = components['schemas']["RListPmDeliverableBatchVo"];
 export type RListPmDeliverableImportVo = components['schemas']["RListPmDeliverableImportVo"];
 export type RListPmDeliverableVersionVo = components['schemas']["RListPmDeliverableVersionVo"];
 export type RListPmDeliverableVo = components['schemas']["RListPmDeliverableVo"];
@@ -117,28 +154,39 @@ export type RListPmEngineeringVo = components['schemas']["RListPmEngineeringVo"]
 export type RListPmPlanNodeImportVo = components['schemas']["RListPmPlanNodeImportVo"];
 export type RListPmPlanNodeVo = components['schemas']["RListPmPlanNodeVo"];
 export type RListPmProjectImportVo = components['schemas']["RListPmProjectImportVo"];
+export type RListPmProjectRoleCandidateVo = components['schemas']["RListPmProjectRoleCandidateVo"];
 export type RListPmProjectSpecialtyImportVo = components['schemas']["RListPmProjectSpecialtyImportVo"];
 export type RListPmProjectSpecialtyVo = components['schemas']["RListPmProjectSpecialtyVo"];
 export type RListPmProjectVo = components['schemas']["RListPmProjectVo"];
 export type RListPmProvideTaskImportVo = components['schemas']["RListPmProvideTaskImportVo"];
 export type RListPmProvideTaskVo = components['schemas']["RListPmProvideTaskVo"];
+export type RListPmSourceFolderVo = components['schemas']["RListPmSourceFolderVo"];
 export type RListPmSourceMaterialImportVo = components['schemas']["RListPmSourceMaterialImportVo"];
 export type RListPmSourceMaterialVo = components['schemas']["RListPmSourceMaterialVo"];
 export type RListPmSpecialtyVo = components['schemas']["RListPmSpecialtyVo"];
 export type RListPmSurveyAssigneeImportVo = components['schemas']["RListPmSurveyAssigneeImportVo"];
 export type RListPmSurveyAssigneeVo = components['schemas']["RListPmSurveyAssigneeVo"];
+export type RListPmSurveyNotifyLogVo = components['schemas']["RListPmSurveyNotifyLogVo"];
 export type RListPmSurveyRecordImportVo = components['schemas']["RListPmSurveyRecordImportVo"];
 export type RListPmSurveyRecordVo = components['schemas']["RListPmSurveyRecordVo"];
+export type RListPmTaskGanttRowVo = components['schemas']["RListPmTaskGanttRowVo"];
 export type RListPmTaskReviewImportVo = components['schemas']["RListPmTaskReviewImportVo"];
 export type RListPmTaskReviewVo = components['schemas']["RListPmTaskReviewVo"];
+export type RListPmTaskStagePlanVo = components['schemas']["RListPmTaskStagePlanVo"];
+export type RPmBasemapConfigVo = components['schemas']["RPmBasemapConfigVo"];
 export type RPmCollectTask = components['schemas']["RPmCollectTask"];
 export type RPmCollectTaskVo = components['schemas']["RPmCollectTaskVo"];
 export type RPmDeliverable = components['schemas']["RPmDeliverable"];
 export type RPmDeliverableVersionVo = components['schemas']["RPmDeliverableVersionVo"];
 export type RPmDeliverableVo = components['schemas']["RPmDeliverableVo"];
 export type RPmEngineeringVo = components['schemas']["RPmEngineeringVo"];
+export type RPmExchangeHandoverVo = components['schemas']["RPmExchangeHandoverVo"];
+export type RPmMapOverviewVo = components['schemas']["RPmMapOverviewVo"];
+export type RPmMapProjectDetailVo = components['schemas']["RPmMapProjectDetailVo"];
+export type RPmMeetingVo = components['schemas']["RPmMeetingVo"];
 export type RPmPlanNode = components['schemas']["RPmPlanNode"];
 export type RPmPlanNodeVo = components['schemas']["RPmPlanNodeVo"];
+export type RPmProjectRoleCandidateVo = components['schemas']["RPmProjectRoleCandidateVo"];
 export type RPmProjectSpecialty = components['schemas']["RPmProjectSpecialty"];
 export type RPmProjectSpecialtyVo = components['schemas']["RPmProjectSpecialtyVo"];
 export type RPmProjectTeamVo = components['schemas']["RPmProjectTeamVo"];
@@ -146,6 +194,7 @@ export type RPmProjectVo = components['schemas']["RPmProjectVo"];
 export type RPmProvideTask = components['schemas']["RPmProvideTask"];
 export type RPmProvideTaskVo = components['schemas']["RPmProvideTaskVo"];
 export type RPmSourceFileVersionVo = components['schemas']["RPmSourceFileVersionVo"];
+export type RPmSourceFolder = components['schemas']["RPmSourceFolder"];
 export type RPmSourceMaterial = components['schemas']["RPmSourceMaterial"];
 export type RPmSourceMaterialVo = components['schemas']["RPmSourceMaterialVo"];
 export type RPmSurveyAssignee = components['schemas']["RPmSurveyAssignee"];
@@ -155,9 +204,11 @@ export type RPmSurveyRecordVo = components['schemas']["RPmSurveyRecordVo"];
 export type RPmTaskHandleVo = components['schemas']["RPmTaskHandleVo"];
 export type RPmTaskReview = components['schemas']["RPmTaskReview"];
 export type RPmTaskReviewVo = components['schemas']["RPmTaskReviewVo"];
+export type RPmTimeAdjustmentVo = components['schemas']["RPmTimeAdjustmentVo"];
 export type RStartProcessInstanceVo = components['schemas']["RStartProcessInstanceVo"];
 export type RString = components['schemas']["RString"];
 export type RVoid = components['schemas']["RVoid"];
+export type StageItem = components['schemas']["StageItem"];
 export type StartProcessInstanceVo = components['schemas']["StartProcessInstanceVo"];
 export type StartWorkflowBoPmCollectTaskBo = components['schemas']["StartWorkflowBoPmCollectTaskBo"];
 export type StartWorkflowBoPmDeliverableBo = components['schemas']["StartWorkflowBoPmDeliverableBo"];
@@ -244,9 +295,18 @@ export function createEnterprisePmSdk(
       /** archive (POST /sw-pm/deliverable/archive) */
       archive: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/deliverable/archive"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.page<NonNullable<components['schemas']["PageDataVoPmDeliverableVo"]['rows']>[number]>("post", "/api/v1/ext/pm/deliverable/archive", { body: createRuoYiPageQuery(body) }, options),
+      /** 按指定版本执行归档操作并生成归档记录 (POST /sw-pm/deliverable/archiveAction) */
+      archiveAction: (body?: NonNullable<paths["/api/v1/ext/pm/deliverable/archiveAction"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmDeliverableBatchVo"]['data']>[number]>("post", "/api/v1/ext/pm/deliverable/archiveAction", body !== undefined ? { body } : undefined, options),
+      /** 查询交付/归档批次明细（供标准表单带入明细、数量及锁定版本） (POST /sw-pm/deliverable/batchDetails) */
+      batchDetails: (body?: NonNullable<paths["/api/v1/ext/pm/deliverable/batchDetails"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmDeliverableBatchVo"]['data']>[number]>("post", "/api/v1/ext/pm/deliverable/batchDetails", body !== undefined ? { body } : undefined, options),
       /** 通用根据ID删除数据 (POST /sw-pm/deliverable/v1/delete) */
       delete: (body: NonNullable<paths["/api/v1/ext/pm/deliverable/v1/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.void("post", "/api/v1/ext/pm/deliverable/v1/delete", { body }, options),
+      /** 按指定版本执行交付操作并生成交付批次 (POST /sw-pm/deliverable/deliver) */
+      deliver: (body?: NonNullable<paths["/api/v1/ext/pm/deliverable/deliver"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmDeliverableBatchVo"]['data']>[number]>("post", "/api/v1/ext/pm/deliverable/deliver", body !== undefined ? { body } : undefined, options),
       /** 通用根据ID查询详情 (POST /sw-pm/deliverable/v1/details) */
       details: (body: NonNullable<paths["/api/v1/ext/pm/deliverable/v1/details"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmDeliverableVo"]['data']>>("post", "/api/v1/ext/pm/deliverable/v1/details", { body }, options),
@@ -274,6 +334,9 @@ export function createEnterprisePmSdk(
       /** 通用数据转pdf文件 (GET /sw-pm/deliverable/v1/pdf/download) */
       pdfDownload: (query: NonNullable<paths["/api/v1/ext/pm/deliverable/v1/pdf/download"]["get"]['parameters']['query']>, options?: RuoYiCallOptions) =>
         transport.blob("get", "/api/v1/ext/pm/deliverable/v1/pdf/download", { params: { query } }, options),
+      /** 分页查询待处理成果列表 (POST /sw-pm/deliverable/pending) */
+      pending: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/deliverable/pending"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmDeliverableVo"]['rows']>[number]>("post", "/api/v1/ext/pm/deliverable/pending", { body: createRuoYiPageQuery(body) }, options),
       /** print (POST /sw-pm/deliverable/print) */
       print: (body: NonNullable<paths["/api/v1/ext/pm/deliverable/print"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmDeliverableVersionVo"]['data']>>("post", "/api/v1/ext/pm/deliverable/print", { body }, options),
@@ -298,6 +361,11 @@ export function createEnterprisePmSdk(
       /** 发起工作流接口 (POST /sw-pm/deliverable/v1/workflow/start) */
       workflowStart: (body: NonNullable<paths["/api/v1/ext/pm/deliverable/v1/workflow/start"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RStartProcessInstanceVo"]['data']>>("post", "/api/v1/ext/pm/deliverable/v1/workflow/start", { body }, options),
+    },
+    documentOverview: {
+      /** 资料总览只读聚合查询 (POST /sw-pm/documentOverview/page) */
+      page: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/documentOverview/page"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmDocumentOverviewVo"]['rows']>[number]>("post", "/api/v1/ext/pm/documentOverview/page", { body: createRuoYiPageQuery(body) }, options),
     },
     engineering: {
       /** 建立工程 (POST /sw-pm/engineering/v1/add) */
@@ -349,10 +417,73 @@ export function createEnterprisePmSdk(
       workflowStart: (body: NonNullable<paths["/api/v1/ext/pm/engineering/v1/workflow/start"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RStartProcessInstanceVo"]['data']>>("post", "/api/v1/ext/pm/engineering/v1/workflow/start", { body }, options),
     },
+    exchange: {
+      /** 查看本专业负责的收资工作包 (POST /sw-pm/exchange/collect/packages) */
+      collectPackages: (body?: NonNullable<paths["/api/v1/ext/pm/exchange/collect/packages"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmPlanNodeVo"]['data']>[number]>("post", "/api/v1/ext/pm/exchange/collect/packages", body !== undefined ? { body } : undefined, options),
+      /** 分页查询本专业接收的收资交接列表（与提资侧共享同一记录） (POST /sw-pm/exchange/collect/page) */
+      collectPage: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/exchange/collect/page"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmExchangeHandoverVo"]['rows']>[number]>("post", "/api/v1/ext/pm/exchange/collect/page", { body: createRuoYiPageQuery(body) }, options),
+      /** 收资侧按具体版本号签收或退回 (POST /sw-pm/exchange/collect/sign) */
+      collectSign: (body?: NonNullable<paths["/api/v1/ext/pm/exchange/collect/sign"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmExchangeHandoverVo"]['data']>>("post", "/api/v1/ext/pm/exchange/collect/sign", body !== undefined ? { body } : undefined, options),
+      /** 查看跨专业交接详情（含全部版本与签收退回历史） (POST /sw-pm/exchange/details) */
+      details: (body?: NonNullable<paths["/api/v1/ext/pm/exchange/details"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmExchangeHandoverVo"]['data']>>("post", "/api/v1/ext/pm/exchange/details", body !== undefined ? { body } : undefined, options),
+      /** 查看本专业负责的提资工作包 (POST /sw-pm/exchange/provide/packages) */
+      providePackages: (body?: NonNullable<paths["/api/v1/ext/pm/exchange/provide/packages"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmPlanNodeVo"]['data']>[number]>("post", "/api/v1/ext/pm/exchange/provide/packages", body !== undefined ? { body } : undefined, options),
+      /** 分页查询本专业提供的提资交接列表 (POST /sw-pm/exchange/provide/page) */
+      providePage: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/exchange/provide/page"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmExchangeHandoverVo"]['rows']>[number]>("post", "/api/v1/ext/pm/exchange/provide/page", { body: createRuoYiPageQuery(body) }, options),
+      /** 保存提资草稿 (POST /sw-pm/exchange/provide/saveDraft) */
+      provideSaveDraft: (body?: NonNullable<paths["/api/v1/ext/pm/exchange/provide/saveDraft"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmExchangeHandoverVo"]['data']>>("post", "/api/v1/ext/pm/exchange/provide/saveDraft", body !== undefined ? { body } : undefined, options),
+      /** 正式发送提资或修订发送新版本 (POST /sw-pm/exchange/provide/send) */
+      provideSend: (body?: NonNullable<paths["/api/v1/ext/pm/exchange/provide/send"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmExchangeHandoverVo"]['data']>>("post", "/api/v1/ext/pm/exchange/provide/send", body !== undefined ? { body } : undefined, options),
+    },
     hello: {
       /** 探活并回显当前登录用户 (GET /sw-pm/hello/) */
       get: (options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RString"]['data']>>("get", "/api/v1/ext/pm/hello/", undefined, options),
+    },
+    map: {
+      /** 查询底图服务配置列表（授权参数已掩码脱敏） (POST /sw-pm/map/basemap/list) */
+      basemapList: (options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmBasemapConfigVo"]['data']>[number]>("post", "/api/v1/ext/pm/map/basemap/list", undefined, options),
+      /** 恢复默认底图设置 (POST /sw-pm/map/basemap/resetDefault) */
+      basemapResetDefault: (options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmBasemapConfigVo"]['data']>[number]>("post", "/api/v1/ext/pm/map/basemap/resetDefault", undefined, options),
+      /** 保存底图服务配置（天地图等授权参数支持脱敏回显） (POST /sw-pm/map/basemap/save) */
+      basemapSave: (body?: NonNullable<paths["/api/v1/ext/pm/map/basemap/save"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmBasemapConfigVo"]['data']>>("post", "/api/v1/ext/pm/map/basemap/save", body !== undefined ? { body } : undefined, options),
+      /** 检测底图服务连通性 (POST /sw-pm/map/basemap/test) */
+      basemapTest: (body?: NonNullable<paths["/api/v1/ext/pm/map/basemap/test"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmBasemapConfigVo"]['data']>>("post", "/api/v1/ext/pm/map/basemap/test", body !== undefined ? { body } : undefined, options),
+      /** 查询单项目地图详情（含建设阶段与踏勘点位） (POST /sw-pm/map/project/detail) */
+      projectDetail: (body?: NonNullable<paths["/api/v1/ext/pm/map/project/detail"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapProjectDetailVo"]['data']>>("post", "/api/v1/ext/pm/map/project/detail", body !== undefined ? { body } : undefined, options),
+      /** 查询全局一张图项目点位清单及数量统计 (POST /sw-pm/map/projects) */
+      projects: (body?: NonNullable<paths["/api/v1/ext/pm/map/projects"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMapOverviewVo"]['data']>>("post", "/api/v1/ext/pm/map/projects", body !== undefined ? { body } : undefined, options),
+    },
+    meeting: {
+      /** 新增会议事项 (POST /sw-pm/meeting/add) */
+      add: (body?: NonNullable<paths["/api/v1/ext/pm/meeting/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMeetingVo"]['data']>>("post", "/api/v1/ext/pm/meeting/add", body !== undefined ? { body } : undefined, options),
+      /** 取消会议事项 (POST /sw-pm/meeting/cancel) */
+      cancel: (body?: NonNullable<paths["/api/v1/ext/pm/meeting/cancel"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMeetingVo"]['data']>>("post", "/api/v1/ext/pm/meeting/cancel", body !== undefined ? { body } : undefined, options),
+      /** 查看会议详情 (POST /sw-pm/meeting/details) */
+      details: (body?: NonNullable<paths["/api/v1/ext/pm/meeting/details"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMeetingVo"]['data']>>("post", "/api/v1/ext/pm/meeting/details", body !== undefined ? { body } : undefined, options),
+      /** 分页查询会议列表 (POST /sw-pm/meeting/page) */
+      page: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/meeting/page"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmMeetingVo"]['rows']>[number]>("post", "/api/v1/ext/pm/meeting/page", { body: createRuoYiPageQuery(body) }, options),
+      /** 编辑会议事项 (POST /sw-pm/meeting/update) */
+      update: (body?: NonNullable<paths["/api/v1/ext/pm/meeting/update"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmMeetingVo"]['data']>>("post", "/api/v1/ext/pm/meeting/update", body !== undefined ? { body } : undefined, options),
     },
     planNode: {
       /** 通用新增数据 (POST /sw-pm/planNode/v1/add) */
@@ -397,9 +528,15 @@ export function createEnterprisePmSdk(
       /** assignees (POST /sw-pm/planNode/task/assignees) */
       taskAssignees: (body: NonNullable<paths["/api/v1/ext/pm/planNode/task/assignees"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmTaskHandleVo"]['data']>>("post", "/api/v1/ext/pm/planNode/task/assignees", { body }, options),
+      /** 查询项目分阶段甘特视图 (POST /sw-pm/planNode/task/gantt) */
+      taskGantt: (body?: NonNullable<paths["/api/v1/ext/pm/planNode/task/gantt"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmTaskGanttRowVo"]['data']>[number]>("post", "/api/v1/ext/pm/planNode/task/gantt", body !== undefined ? { body } : undefined, options),
       /** handle (POST /sw-pm/planNode/task/handle) */
       taskHandle: (body: NonNullable<paths["/api/v1/ext/pm/planNode/task/handle"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmTaskHandleVo"]['data']>>("post", "/api/v1/ext/pm/planNode/task/handle", { body }, options),
+      /** 保存设计/校核/审查分阶段甘特计划 (POST /sw-pm/planNode/task/stagePlans/save) */
+      taskStagePlansSave: (body?: NonNullable<paths["/api/v1/ext/pm/planNode/task/stagePlans/save"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmTaskStagePlanVo"]['data']>[number]>("post", "/api/v1/ext/pm/planNode/task/stagePlans/save", body !== undefined ? { body } : undefined, options),
       /** tree (POST /sw-pm/planNode/tree) */
       tree: (body: NonNullable<paths["/api/v1/ext/pm/planNode/tree"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.list<NonNullable<components['schemas']["RListPmPlanNodeVo"]['data']>[number]>("post", "/api/v1/ext/pm/planNode/tree", { body }, options),
@@ -469,6 +606,17 @@ export function createEnterprisePmSdk(
       workflowStart: (body: NonNullable<paths["/api/v1/ext/pm/project/v1/workflow/start"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RStartProcessInstanceVo"]['data']>>("post", "/api/v1/ext/pm/project/v1/workflow/start", { body }, options),
     },
+    projectRoleCandidate: {
+      /** 移除岗位候选人 (POST /sw-pm/projectRoleCandidate/delete) */
+      delete: (body?: NonNullable<paths["/api/v1/ext/pm/projectRoleCandidate/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.void("post", "/api/v1/ext/pm/projectRoleCandidate/delete", body !== undefined ? { body } : undefined, options),
+      /** 查询项目岗位候选人列表 (POST /sw-pm/projectRoleCandidate/list) */
+      list: (body?: NonNullable<paths["/api/v1/ext/pm/projectRoleCandidate/list"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmProjectRoleCandidateVo"]['data']>[number]>("post", "/api/v1/ext/pm/projectRoleCandidate/list", body !== undefined ? { body } : undefined, options),
+      /** 配置本专业设计/校核/审查岗位候选人 (POST /sw-pm/projectRoleCandidate/save) */
+      save: (body?: NonNullable<paths["/api/v1/ext/pm/projectRoleCandidate/save"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmProjectRoleCandidateVo"]['data']>>("post", "/api/v1/ext/pm/projectRoleCandidate/save", body !== undefined ? { body } : undefined, options),
+    },
     projectSpecialty: {
       /** 通用新增数据 (POST /sw-pm/projectSpecialty/v1/add) */
       add: (body: NonNullable<paths["/api/v1/ext/pm/projectSpecialty/v1/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
@@ -485,6 +633,9 @@ export function createEnterprisePmSdk(
       /** 通用导出数据 (POST /sw-pm/projectSpecialty/v1/export) */
       export: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/projectSpecialty/v1/export"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.blob("post", "/api/v1/ext/pm/projectSpecialty/v1/export", { body: createRuoYiPageQuery(body) }, options),
+      /** 查看专业负责人历史任命与交接记录 (POST /sw-pm/projectSpecialty/history) */
+      history: (body?: NonNullable<paths["/api/v1/ext/pm/projectSpecialty/history"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmProjectSpecialtyVo"]['data']>[number]>("post", "/api/v1/ext/pm/projectSpecialty/history", body !== undefined ? { body } : undefined, options),
       /** 通用导入数据 (POST /sw-pm/projectSpecialty/v1/importData) */
       importData: (input: { query: NonNullable<paths["/api/v1/ext/pm/projectSpecialty/v1/importData"]["post"]['parameters']['query']>; body?: FormData }, options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RString"]['data']>>("post", "/api/v1/ext/pm/projectSpecialty/v1/importData", { params: { ...(input?.query !== undefined ? { query: input.query } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
@@ -578,6 +729,20 @@ export function createEnterprisePmSdk(
       workflowStart: (body: NonNullable<paths["/api/v1/ext/pm/provideTask/v1/workflow/start"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RStartProcessInstanceVo"]['data']>>("post", "/api/v1/ext/pm/provideTask/v1/workflow/start", { body }, options),
     },
+    sourceFolder: {
+      /** 新增材料目录 (POST /sw-pm/sourceFolder/add) */
+      add: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmSourceFolder"]['data']>>("post", "/api/v1/ext/pm/sourceFolder/add", body !== undefined ? { body } : undefined, options),
+      /** 删除空材料目录 (POST /sw-pm/sourceFolder/delete) */
+      delete: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.void("post", "/api/v1/ext/pm/sourceFolder/delete", body !== undefined ? { body } : undefined, options),
+      /** 查询项目来源材料树状目录（商务/设计） (POST /sw-pm/sourceFolder/tree) */
+      tree: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/tree"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmSourceFolderVo"]['data']>[number]>("post", "/api/v1/ext/pm/sourceFolder/tree", body !== undefined ? { body } : undefined, options),
+      /** 修改材料目录 (POST /sw-pm/sourceFolder/update) */
+      update: (body?: NonNullable<paths["/api/v1/ext/pm/sourceFolder/update"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmSourceFolder"]['data']>>("post", "/api/v1/ext/pm/sourceFolder/update", body !== undefined ? { body } : undefined, options),
+    },
     sourceMaterial: {
       /** 通用新增数据 (POST /sw-pm/sourceMaterial/v1/add) */
       add: (body: NonNullable<paths["/api/v1/ext/pm/sourceMaterial/v1/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
@@ -670,6 +835,9 @@ export function createEnterprisePmSdk(
       /** notifyAgain (POST /sw-pm/surveyAssignee/notify) */
       notify: (body: NonNullable<paths["/api/v1/ext/pm/surveyAssignee/notify"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.void("post", "/api/v1/ext/pm/surveyAssignee/notify", { body }, options),
+      /** 查看踏勘工作包的两次通知记录 (POST /sw-pm/surveyAssignee/notifyLogs) */
+      notifyLogs: (body?: NonNullable<paths["/api/v1/ext/pm/surveyAssignee/notifyLogs"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmSurveyNotifyLogVo"]['data']>[number]>("post", "/api/v1/ext/pm/surveyAssignee/notifyLogs", body !== undefined ? { body } : undefined, options),
       /** 通用分页查询接口 (POST /sw-pm/surveyAssignee/v1/page) */
       page: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/surveyAssignee/v1/page"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.page<NonNullable<components['schemas']["PageDataVoPmSurveyAssigneeVo"]['rows']>[number]>("post", "/api/v1/ext/pm/surveyAssignee/v1/page", { body: createRuoYiPageQuery(body) }, options),
@@ -798,10 +966,29 @@ export function createEnterprisePmSdk(
       workflowStart: (body: NonNullable<paths["/api/v1/ext/pm/taskReview/v1/workflow/start"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RStartProcessInstanceVo"]['data']>>("post", "/api/v1/ext/pm/taskReview/v1/workflow/start", { body }, options),
     },
+    timeAdjustment: {
+      /** 受影响人员确认已采纳的时间调整 (POST /sw-pm/timeAdjustment/confirm) */
+      confirm: (body?: NonNullable<paths["/api/v1/ext/pm/timeAdjustment/confirm"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmTimeAdjustmentVo"]['data']>>("post", "/api/v1/ext/pm/timeAdjustment/confirm", body !== undefined ? { body } : undefined, options),
+      /** 处理时间调整建议（采纳、退回、转计划变更、生效） (POST /sw-pm/timeAdjustment/handle) */
+      handle: (body?: NonNullable<paths["/api/v1/ext/pm/timeAdjustment/handle"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmTimeAdjustmentVo"]['data']>>("post", "/api/v1/ext/pm/timeAdjustment/handle", body !== undefined ? { body } : undefined, options),
+      /** 分页查询时间调整建议记录 (POST /sw-pm/timeAdjustment/page) */
+      page: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/timeAdjustment/page"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmTimeAdjustmentVo"]['rows']>[number]>("post", "/api/v1/ext/pm/timeAdjustment/page", { body: createRuoYiPageQuery(body) }, options),
+      /** 提出时间调整建议 (POST /sw-pm/timeAdjustment/submit) */
+      submit: (body?: NonNullable<paths["/api/v1/ext/pm/timeAdjustment/submit"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.data<NonNullable<components['schemas']["RPmTimeAdjustmentVo"]['data']>>("post", "/api/v1/ext/pm/timeAdjustment/submit", body !== undefined ? { body } : undefined, options),
+    },
     v1: {
       /** 获取配置文件内容 (GET /sw-pm/v1/config/{configName}) */
       configByConfigName: (params: NonNullable<paths["/api/v1/ext/pm/v1/config/{configName}"]["get"]['parameters']['path']>, options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RJsonNode"]['data']>>("get", "/api/v1/ext/pm/v1/config/{configName}", { params: { path: params } }, options),
+    },
+    workbench: {
+      /** 查询工作台日历事项 (POST /sw-pm/workbench/calendar) */
+      calendar: (body?: NonNullable<paths["/api/v1/ext/pm/workbench/calendar"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.list<NonNullable<components['schemas']["RListPmCalendarItemVo"]['data']>[number]>("post", "/api/v1/ext/pm/workbench/calendar", body !== undefined ? { body } : undefined, options),
     },
   };
 }

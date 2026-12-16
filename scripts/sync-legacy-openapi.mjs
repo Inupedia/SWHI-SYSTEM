@@ -37,6 +37,49 @@ const CRUD_METHODS = new Set(['get', 'post', 'put', 'delete']);
 const SYSTEM_READONLY_PREFIXES = ['/system/dict/', '/system/user/', '/system/dept/'];
 const SYSTEM_FORBIDDEN_PREFIXES = ['/auth/', '/system/role/', '/system/menu/'];
 const RESOURCE_OSS_PREFIX = '/resource/oss/';
+// Explicit service-relative routes from the PM module. Do not import unrelated modules.
+const PM_RELATIVE_ROUTES = new Set([
+  '/deliverable/archiveAction',
+  '/deliverable/batchDetails',
+  '/deliverable/deliver',
+  '/deliverable/pending',
+  '/documentOverview/page',
+  '/exchange/collect/packages',
+  '/exchange/collect/page',
+  '/exchange/collect/sign',
+  '/exchange/details',
+  '/exchange/provide/packages',
+  '/exchange/provide/page',
+  '/exchange/provide/saveDraft',
+  '/exchange/provide/send',
+  '/map/basemap/list',
+  '/map/basemap/resetDefault',
+  '/map/basemap/save',
+  '/map/basemap/test',
+  '/map/project/detail',
+  '/map/projects',
+  '/meeting/add',
+  '/meeting/cancel',
+  '/meeting/details',
+  '/meeting/page',
+  '/meeting/update',
+  '/planNode/task/gantt',
+  '/planNode/task/stagePlans/save',
+  '/projectRoleCandidate/delete',
+  '/projectRoleCandidate/list',
+  '/projectRoleCandidate/save',
+  '/projectSpecialty/history',
+  '/sourceFolder/add',
+  '/sourceFolder/delete',
+  '/sourceFolder/tree',
+  '/sourceFolder/update',
+  '/surveyAssignee/notifyLogs',
+  '/timeAdjustment/confirm',
+  '/timeAdjustment/handle',
+  '/timeAdjustment/page',
+  '/timeAdjustment/submit',
+  '/workbench/calendar',
+]);
 // Some exports keep "工程与项目建档" endpoints as service-relative paths without /sw-pm.
 const PM_PROJECT_ARCHIVE_PREFIXES = ['/project/v1/', '/engineering/v1/'];
 const OSS_FORBIDDEN_SEGMENT =
@@ -94,10 +137,11 @@ export const SPLIT_CONFIGS = [
     name: 'enterprise-pm',
     fileName: 'enterprise-pm.json',
     label:
-      '/sw-pm/** + /project/v1/**, /engineering/v1/** (GET/POST/PUT/DELETE) -> /api/v1/ext/pm/*',
+      '/sw-pm/** + PM_RELATIVE_ROUTES + /project/v1/**, /engineering/v1/** (GET/POST/PUT/DELETE) -> /api/v1/ext/pm/*',
     allowedMethods: CRUD_METHODS,
     matchesPath: (pathKey) =>
       (pathKey.startsWith('/sw-pm/') && pathKey.length > '/sw-pm/'.length) ||
+      PM_RELATIVE_ROUTES.has(pathKey) ||
       PM_PROJECT_ARCHIVE_PREFIXES.some(
         (prefix) => pathKey.startsWith(prefix) && pathKey.length > prefix.length
       ),

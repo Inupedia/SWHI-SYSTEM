@@ -143,7 +143,7 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
       Object.defineProperty(window, 'matchMedia', {
         writable: true,
         configurable: true,
-        value: vi.fn().mockImplementation((query: string) => ({
+        value: (query: string) => ({
           matches: false,
           media: query,
           onchange: null,
@@ -152,7 +152,7 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
           addEventListener: vi.fn(),
           removeEventListener: vi.fn(),
           dispatchEvent: vi.fn(),
-        })),
+        }),
       })
     }
     if (typeof globalThis.ResizeObserver !== 'function') {

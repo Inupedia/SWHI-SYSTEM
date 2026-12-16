@@ -358,6 +358,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/deliverable/archiveAction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 按指定版本执行归档操作并生成归档记录
+         * @description 按指定版本执行归档操作并生成归档记录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmDeliverableBatchBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmDeliverableBatchVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/deliverable/batchDetails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询交付/归档批次明细（供标准表单带入明细、数量及锁定版本）
+         * @description 查询交付/归档批次明细（供标准表单带入明细、数量及锁定版本）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmDeliverableBatchBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmDeliverableBatchVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/deliverable/deliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 按指定版本执行交付操作并生成交付批次
+         * @description 按指定版本执行交付操作并生成交付批次
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmDeliverableBatchBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmDeliverableBatchVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/deliverable/list": {
         parameters: {
             query?: never;
@@ -372,6 +498,48 @@ export interface paths {
          * @description 查询列表
          */
         post: operations["list_9"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/deliverable/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询待处理成果列表
+         * @description 分页查询待处理成果列表
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmDeliverableVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -723,6 +891,49 @@ export interface paths {
         put?: never;
         /** versions */
         post: operations["versions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/documentOverview/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 资料总览只读聚合查询
+         * @description 资料总览只读聚合查询
+         *     统一引用来源材料、跨专业交接、踏勘记录及成果交付物原记录，不复制文件副本
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmDocumentOverviewVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1161,6 +1372,344 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/exchange/collect/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查看本专业负责的收资工作包
+         * @description 查看本专业负责的收资工作包
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmExchangeProvideBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmPlanNodeVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/collect/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询本专业接收的收资交接列表（与提资侧共享同一记录）
+         * @description 分页查询本专业接收的收资交接列表（与提资侧共享同一记录）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmExchangeHandoverVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/collect/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 收资侧按具体版本号签收或退回
+         * @description 收资侧按具体版本号签收或退回
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmExchangeSignBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmExchangeHandoverVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查看跨专业交接详情（含全部版本与签收退回历史）
+         * @description 查看跨专业交接详情（含全部版本与签收退回历史）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmExchangeProvideBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmExchangeHandoverVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/provide/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查看本专业负责的提资工作包
+         * @description 查看本专业负责的提资工作包
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmExchangeProvideBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmPlanNodeVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/provide/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询本专业提供的提资交接列表
+         * @description 分页查询本专业提供的提资交接列表
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmExchangeHandoverVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/provide/saveDraft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 保存提资草稿
+         * @description 保存提资草稿
+         *     草稿允许先填写信息，暂不校验附件
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmExchangeProvideBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmExchangeHandoverVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/exchange/provide/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 正式发送提资或修订发送新版本
+         * @description 正式发送提资或修订发送新版本
+         *     发送前强制校验附件非空，版本号自增
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmExchangeProvideBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmExchangeHandoverVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/hello/": {
         parameters: {
             query?: never;
@@ -1175,6 +1724,462 @@ export interface paths {
         get: operations["index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/basemap/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询底图服务配置列表（授权参数已掩码脱敏）
+         * @description 查询底图服务配置列表（授权参数已掩码脱敏）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmBasemapConfigVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/basemap/resetDefault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 恢复默认底图设置
+         * @description 恢复默认底图设置
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmBasemapConfigVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/basemap/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 保存底图服务配置（天地图等授权参数支持脱敏回显）
+         * @description 保存底图服务配置（天地图等授权参数支持脱敏回显）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmBasemapConfigBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmBasemapConfigVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/basemap/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 检测底图服务连通性
+         * @description 检测底图服务连通性
+         *     如实返回可用、授权参数无效、服务不可达或未配置，不伪造连通成功
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmBasemapConfigBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmBasemapConfigVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/project/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询单项目地图详情（含建设阶段与踏勘点位）
+         * @description 查询单项目地图详情（含建设阶段与踏勘点位）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapProjectQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapProjectDetailVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/map/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询全局一张图项目点位清单及数量统计
+         * @description 查询全局一张图项目点位清单及数量统计
+         *     区分筛选总数、已定位数与待定位数；无坐标项目保留在清单且经纬度为空
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMapProjectQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMapOverviewVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/meeting/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 新增会议事项
+         * @description 新增会议事项
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMeetingBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMeetingVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/meeting/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 取消会议事项
+         * @description 取消会议事项
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMeetingBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMeetingVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/meeting/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查看会议详情
+         * @description 查看会议详情
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMeetingVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/meeting/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询会议列表
+         * @description 分页查询会议列表
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmMeetingVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/meeting/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 编辑会议事项
+         * @description 编辑会议事项
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmMeetingBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmMeetingVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1252,6 +2257,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/planNode/task/gantt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询项目分阶段甘特视图
+         * @description 查询项目分阶段甘特视图
+         *     保留工作包/任务层级，展开设计/校核/审查环节，未配置时提示待配置
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmPlanNodeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmTaskGanttRowVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/planNode/task/handle": {
         parameters: {
             query?: never;
@@ -1263,6 +2311,49 @@ export interface paths {
         put?: never;
         /** handle */
         post: operations["handle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/planNode/task/stagePlans/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 保存设计/校核/审查分阶段甘特计划
+         * @description 保存设计/校核/审查分阶段甘特计划
+         *     受任务与工作包范围约束，允许有依据的并行重叠
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTaskStagePlanBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmTaskStagePlanVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2018,6 +3109,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/projectRoleCandidate/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 移除岗位候选人
+         * @description 移除岗位候选人
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectRoleCandidateBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/projectRoleCandidate/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询项目岗位候选人列表
+         * @description 查询项目岗位候选人列表
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectRoleCandidateBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmProjectRoleCandidateVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/projectRoleCandidate/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 配置本专业设计/校核/审查岗位候选人
+         * @description 配置本专业设计/校核/审查岗位候选人
+         *     岗位与人员必填，岗位职责选填，支持同岗位多人
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectRoleCandidateBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmProjectRoleCandidateVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/projectSpecialty/current": {
         parameters: {
             query?: never;
@@ -2029,6 +3247,48 @@ export interface paths {
         put?: never;
         /** current */
         post: operations["current"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/projectSpecialty/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查看专业负责人历史任命与交接记录
+         * @description 查看专业负责人历史任命与交接记录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmProjectSpecialtySaveBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmProjectSpecialtyVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2709,6 +3969,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/sourceFolder/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 新增材料目录
+         * @description 新增材料目录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceFolderBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSourceFolder"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/sourceFolder/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 删除空材料目录
+         * @description 删除空材料目录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceFolderBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/sourceFolder/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询项目来源材料树状目录（商务/设计）
+         * @description 查询项目来源材料树状目录（商务/设计）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceFolderBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmSourceFolderVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/sourceFolder/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 修改材料目录
+         * @description 修改材料目录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSourceFolderBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmSourceFolder"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/sourceMaterial/list": {
         parameters: {
             query?: never;
@@ -3111,6 +4539,48 @@ export interface paths {
         put?: never;
         /** notifyAgain */
         post: operations["notifyAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/surveyAssignee/notifyLogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查看踏勘工作包的两次通知记录
+         * @description 查看踏勘工作包的两次通知记录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmSurveyAssigneeBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmSurveyNotifyLogVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4091,6 +5561,175 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/timeAdjustment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 受影响人员确认已采纳的时间调整
+         * @description 受影响人员确认已采纳的时间调整
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTimeAdjustmentHandleBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTimeAdjustmentVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/timeAdjustment/handle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 处理时间调整建议（采纳、退回、转计划变更、生效）
+         * @description 处理时间调整建议（采纳、退回、转计划变更、生效）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTimeAdjustmentHandleBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTimeAdjustmentVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/timeAdjustment/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询时间调整建议记录
+         * @description 分页查询时间调整建议记录
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmTimeAdjustmentVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/timeAdjustment/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提出时间调整建议
+         * @description 提出时间调整建议
+         *     保留原批准日期与建议日期，不直接覆盖当前计划
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmTimeAdjustmentBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmTimeAdjustmentVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/v1/config/{configName}": {
         parameters: {
             query?: never;
@@ -4105,6 +5744,49 @@ export interface paths {
         get: operations["getConfig"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/workbench/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询工作台日历事项
+         * @description 查询工作台日历事项
+         *     聚合设计校审、踏勘与会议事项，支持时间区间、项目及类型/状态/优先级独立筛选
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmCalendarQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmCalendarItemVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4468,6 +6150,20 @@ export interface components {
             /** @description 总记录数 */
             total?: number;
         };
+        PageDataVoPmDocumentOverviewVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 当前页 */
+            current?: number;
+            /** @description 消息内容 */
+            msg?: string;
+            /** @description 列表数据 */
+            rows?: components["schemas"]["PmDocumentOverviewVo"][];
+            /** @description 每页大小 */
+            size?: number;
+            /** @description 总记录数 */
+            total?: number;
+        };
         /** @description 表格分页数据对象 */
         PageDataVoPmEngineeringVo: {
             /** @description 消息状态码 */
@@ -4478,6 +6174,34 @@ export interface components {
             msg?: string;
             /** @description 列表数据 */
             rows?: components["schemas"]["PmEngineeringVo"][];
+            /** @description 每页大小 */
+            size?: number;
+            /** @description 总记录数 */
+            total?: number;
+        };
+        PageDataVoPmExchangeHandoverVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 当前页 */
+            current?: number;
+            /** @description 消息内容 */
+            msg?: string;
+            /** @description 列表数据 */
+            rows?: components["schemas"]["PmExchangeHandoverVo"][];
+            /** @description 每页大小 */
+            size?: number;
+            /** @description 总记录数 */
+            total?: number;
+        };
+        PageDataVoPmMeetingVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 当前页 */
+            current?: number;
+            /** @description 消息内容 */
+            msg?: string;
+            /** @description 列表数据 */
+            rows?: components["schemas"]["PmMeetingVo"][];
             /** @description 每页大小 */
             size?: number;
             /** @description 总记录数 */
@@ -4639,6 +6363,20 @@ export interface components {
             /** @description 总记录数 */
             total?: number;
         };
+        PageDataVoPmTimeAdjustmentVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 当前页 */
+            current?: number;
+            /** @description 消息内容 */
+            msg?: string;
+            /** @description 列表数据 */
+            rows?: components["schemas"]["PmTimeAdjustmentVo"][];
+            /** @description 每页大小 */
+            size?: number;
+            /** @description 总记录数 */
+            total?: number;
+        };
         /** @description 分页请求DTO */
         PageQueryBo: {
             /** @description 通用查询参数 */
@@ -4658,6 +6396,61 @@ export interface components {
              * @default desc
              */
             sortType: string;
+        };
+        PmBasemapConfigBo: {
+            authToken?: string;
+            coordSystem?: string;
+            id?: string;
+            isDefault?: string;
+            layerName?: string;
+            remark?: string;
+            serviceName?: string;
+            serviceType?: string;
+            serviceUrl?: string;
+        };
+        PmBasemapConfigVo: {
+            authTokenMasked?: string;
+            connectStatus?: string;
+            coordSystem?: string;
+            hasAuthToken?: boolean;
+            id?: string;
+            isDefault?: string;
+            lastTestTime?: string;
+            layerName?: string;
+            remark?: string;
+            serviceName?: string;
+            serviceType?: string;
+            serviceUrl?: string;
+            updateTime?: string;
+        };
+        PmCalendarItemVo: {
+            constructionStage?: string;
+            detailSummary?: string;
+            endTime?: string;
+            /** @description 处理状态：待办、设计中、校核中、审查中、已安排、已完成、已取消。 */
+            handleStatus?: string;
+            /** @description 事项类型：设计校审、踏勘、会议、出差、设代。 */
+            itemType?: string;
+            location?: string;
+            pmProjectId?: string;
+            /** @description 优先级：普通、紧急。 */
+            priority?: string;
+            projectName?: string;
+            sourceId?: string;
+            sourceModule?: string;
+            startTime?: string;
+            title?: string;
+        };
+        PmCalendarQueryBo: {
+            endDate?: string;
+            /** @description 处理状态筛选：待办、设计中、校核中、审查中、已安排、已完成、已取消。 */
+            handleStatus?: string;
+            /** @description 事项类型筛选：设计校审、踏勘、会议、出差、设代。 */
+            itemType?: string;
+            pmProjectId?: string;
+            /** @description 优先级筛选：普通、紧急。 */
+            priority?: string;
+            startDate?: string;
         };
         /** @description 收资任务。 */
         PmCollectTask: {
@@ -4744,6 +6537,28 @@ export interface components {
              */
             updateTime?: string;
         };
+        PmDeliverableBatchBo: {
+            batchNo?: string;
+            pmProjectId?: string;
+            remark?: string;
+            versionIds?: number[];
+        };
+        PmDeliverableBatchVo: {
+            batchNo?: string;
+            batchType?: string;
+            deliverableId?: string;
+            deliverableName?: string;
+            id?: string;
+            operateTime?: string;
+            operatorUserId?: string;
+            operatorUserName?: string;
+            ossId?: string;
+            pmProjectId?: string;
+            remark?: string;
+            specialtyValue?: string;
+            versionId?: string;
+            versionNo?: number;
+        };
         PmDeliverableBo: {
             deliverableName?: string;
             id?: string;
@@ -4772,6 +6587,23 @@ export interface components {
             planNodeId?: string;
             specialtyValue?: string;
             versionId?: string;
+            versionNo?: number;
+        };
+        PmDocumentOverviewVo: {
+            businessStatus?: string;
+            businessUsage?: string;
+            constructionStage?: string;
+            documentName?: string;
+            fileFormat?: string;
+            folderCategory?: string;
+            ossId?: string;
+            pmProjectId?: string;
+            projectName?: string;
+            sourceId?: string;
+            /** @description 业务来源模块：SOURCE_MATERIAL、EXCHANGE、SURVEY_RECORD、DELIVERABLE。 */
+            sourceModule?: string;
+            specialtyValue?: string;
+            updateTime?: string;
             versionNo?: number;
         };
         /** @description 工程入参。 */
@@ -4817,6 +6649,137 @@ export interface components {
             ownerName?: string;
             projectCount?: string;
             updateBy?: string;
+            updateTime?: string;
+        };
+        PmExchangeHandoverVo: {
+            collectNodeId?: string;
+            content?: string;
+            createTime?: string;
+            currentVersionNo?: number;
+            id?: string;
+            ossId?: string;
+            pmProjectId?: string;
+            provideNodeId?: string;
+            provideSpecialty?: string;
+            receiveSpecialty?: string;
+            signLogs?: components["schemas"]["PmExchangeSignLogVo"][];
+            status?: string;
+            title?: string;
+            updateTime?: string;
+            versions?: components["schemas"]["PmExchangeVersionVo"][];
+        };
+        PmExchangeProvideBo: {
+            changeNote?: string;
+            collectNodeId?: string;
+            content?: string;
+            fileName?: string;
+            fileSize?: string;
+            id?: string;
+            ossId?: string;
+            pmProjectId?: string;
+            provideNodeId?: string;
+            provideSpecialty?: string;
+            receiveSpecialty?: string;
+            title?: string;
+        };
+        PmExchangeSignBo: {
+            /** @description 动作：签收、退回。 */
+            action?: string;
+            handoverId?: string;
+            opinion?: string;
+            versionNo?: number;
+        };
+        PmExchangeSignLogVo: {
+            action?: string;
+            handoverId?: string;
+            id?: string;
+            operateTime?: string;
+            operatorUserId?: string;
+            operatorUserName?: string;
+            opinion?: string;
+            versionNo?: number;
+        };
+        PmExchangeVersionVo: {
+            changeNote?: string;
+            fileName?: string;
+            fileSize?: string;
+            handoverId?: string;
+            id?: string;
+            ossId?: string;
+            sendTime?: string;
+            sendUserId?: string;
+            sendUserName?: string;
+            versionNo?: number;
+        };
+        PmMapOverviewVo: {
+            locatedCount?: number;
+            projects?: components["schemas"]["PmMapProjectItemVo"][];
+            totalCount?: number;
+            unlocatedCount?: number;
+        };
+        PmMapProjectDetailVo: {
+            project?: components["schemas"]["PmMapProjectItemVo"];
+            surveyPoints?: components["schemas"]["PmSurveyRecordVo"][];
+        };
+        PmMapProjectItemVo: {
+            constructionNature?: string;
+            constructionStage?: string;
+            engineeringCode?: string;
+            engineeringGrade?: string;
+            engineeringId?: string;
+            engineeringName?: string;
+            engineeringScale?: string;
+            engineeringType?: string;
+            engineeringTypeName?: string;
+            latitude?: number;
+            located?: boolean;
+            location?: string;
+            locationHint?: string;
+            longitude?: number;
+            ownerName?: string;
+            projectCode?: string;
+            projectId?: string;
+            projectName?: string;
+        };
+        PmMapProjectQueryBo: {
+            constructionStage?: string;
+            engineeringType?: string;
+            keyword?: string;
+            projectId?: string;
+        };
+        PmMeetingBo: {
+            constructionStage?: string;
+            endTime?: string;
+            id?: string;
+            location?: string;
+            meetingName?: string;
+            meetingType?: string;
+            organizerUserId?: string;
+            ossId?: string;
+            participantUserIds?: string;
+            pmProjectId?: string;
+            priority?: string;
+            remark?: string;
+            startTime?: string;
+        };
+        PmMeetingVo: {
+            constructionStage?: string;
+            createTime?: string;
+            endTime?: string;
+            id?: string;
+            location?: string;
+            meetingName?: string;
+            meetingStatus?: string;
+            meetingType?: string;
+            organizerUserId?: string;
+            organizerUserName?: string;
+            ossId?: string;
+            participantUserIds?: string;
+            pmProjectId?: string;
+            priority?: string;
+            projectName?: string;
+            remark?: string;
+            startTime?: string;
             updateTime?: string;
         };
         /** @description 策划树上的分组、工作包或子任务。 */
@@ -4961,6 +6924,30 @@ export interface components {
         PmProjectImportVo: {
             designStage?: string;
             projectName?: string;
+        };
+        PmProjectRoleCandidateBo: {
+            /** @description 岗位职责，选填，允许为空。 */
+            dutyDesc?: string;
+            id?: string;
+            pmProjectId?: string;
+            qualificationNo?: string;
+            roleType?: string;
+            specialtyValue?: string;
+            userId?: string;
+            validUntil?: string;
+        };
+        PmProjectRoleCandidateVo: {
+            createTime?: string;
+            dutyDesc?: string;
+            id?: string;
+            pmProjectId?: string;
+            qualificationNo?: string;
+            roleType?: string;
+            specialtyLabel?: string;
+            specialtyValue?: string;
+            userId?: string;
+            userName?: string;
+            validUntil?: string;
         };
         /** @description 项目选用的专业和负责人。离任记录保留。 */
         PmProjectSpecialty: {
@@ -5157,6 +7144,45 @@ export interface components {
             materialId?: string;
             versions?: components["schemas"]["PmSourceFileVersionVo"][];
         };
+        PmSourceFolder: {
+            /** @description 创建者 */
+            createBy?: string;
+            /** @description 创建部门 */
+            createDept?: string;
+            /** @description 创建时间 */
+            createTime?: string;
+            delFlag?: string;
+            folderCategory?: string;
+            folderName?: string;
+            id?: string;
+            /** @description 请求参数 */
+            params?: components["schemas"]["MapObject"];
+            parentId?: string;
+            pmProjectId?: string;
+            sortNo?: number;
+            /** @description 更新者 */
+            updateBy?: string;
+            /** @description 更新时间 */
+            updateTime?: string;
+        };
+        PmSourceFolderBo: {
+            folderCategory?: string;
+            folderName?: string;
+            id?: string;
+            parentId?: string;
+            pmProjectId?: string;
+            sortNo?: number;
+        };
+        PmSourceFolderVo: {
+            children?: components["schemas"]["PmSourceFolderVo"][];
+            folderCategory?: string;
+            folderName?: string;
+            id?: string;
+            materialCount?: string;
+            parentId?: string;
+            pmProjectId?: string;
+            sortNo?: number;
+        };
         /** @description 来源材料。 */
         PmSourceMaterial: {
             /** @description 创建者 */
@@ -5310,6 +7336,17 @@ export interface components {
             specialtyValue?: string;
             userId?: string;
         };
+        PmSurveyNotifyLogVo: {
+            id?: string;
+            message?: string;
+            notifyRound?: number;
+            notifyTime?: string;
+            planNodeId?: string;
+            receiverUserIds?: string;
+            specialtyValue?: string;
+            triggerUserId?: string;
+            triggerUserName?: string;
+        };
         /** @description 踏勘记录。附件写在 ossId。 */
         PmSurveyRecord: {
             content?: string;
@@ -5368,6 +7405,23 @@ export interface components {
             designUserId?: string;
             reviewUserId?: string;
             taskNodeId?: string;
+        };
+        PmTaskGanttRowVo: {
+            delayed?: boolean;
+            handleStatus?: string;
+            id?: string;
+            level?: number;
+            nodeName?: string;
+            nodeType?: string;
+            nodeUsage?: string;
+            parentId?: string;
+            plannedEndDate?: string;
+            plannedStartDate?: string;
+            returned?: boolean;
+            sortPath?: string;
+            stageConfigured?: boolean;
+            stages?: components["schemas"]["PmTaskStagePlanVo"][];
+            taskType?: string;
         };
         /** @description 设计办理。submit 提交，return 退回。 */
         PmTaskHandleBo: {
@@ -5435,6 +7489,58 @@ export interface components {
             reviewStage?: string;
             taskNodeId?: string;
         };
+        PmTaskStagePlanBo: {
+            stages?: components["schemas"]["StageItem"][];
+            taskNodeId?: string;
+        };
+        PmTaskStagePlanVo: {
+            actualEndDate?: string;
+            actualStartDate?: string;
+            assigneeUserId?: string;
+            assigneeUserName?: string;
+            id?: string;
+            parallelReason?: string;
+            plannedEndDate?: string;
+            plannedStartDate?: string;
+            stageStatus?: string;
+            stageType?: string;
+            taskNodeId?: string;
+        };
+        PmTimeAdjustmentBo: {
+            impactDesc?: string;
+            planNodeId?: string;
+            proposedEndDate?: string;
+            proposedStartDate?: string;
+            reason?: string;
+        };
+        PmTimeAdjustmentHandleBo: {
+            /** @description 动作：采纳、退回、转计划变更、生效。 */
+            action?: string;
+            handleRemark?: string;
+            id?: string;
+        };
+        PmTimeAdjustmentVo: {
+            affectedConfirmed?: string;
+            createTime?: string;
+            handleRemark?: string;
+            handlerUserId?: string;
+            handlerUserName?: string;
+            id?: string;
+            impactDesc?: string;
+            nodeName?: string;
+            nodeType?: string;
+            oldEndDate?: string;
+            oldStartDate?: string;
+            planNodeId?: string;
+            pmProjectId?: string;
+            proposedEndDate?: string;
+            proposedStartDate?: string;
+            proposerUserId?: string;
+            proposerUserName?: string;
+            reason?: string;
+            status?: string;
+            updateTime?: string;
+        };
         /** @description 通用查询条件DTO */
         QueryBo: {
             /** @description 通用查询参数 */
@@ -5460,6 +7566,22 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmBasemapConfigVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmBasemapConfigVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RListPmCalendarItemVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmCalendarItemVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RListPmCollectTaskImportVo: {
             /**
@@ -5481,6 +7603,14 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmCollectTaskVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RListPmDeliverableBatchVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmDeliverableBatchVo"][];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -5574,6 +7704,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmProjectRoleCandidateVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmProjectRoleCandidateVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RListPmProjectSpecialtyImportVo: {
             /**
@@ -5628,6 +7766,14 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmProvideTaskVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RListPmSourceFolderVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmSourceFolderVo"][];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -5688,6 +7834,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmSurveyNotifyLogVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmSurveyNotifyLogVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RListPmSurveyRecordImportVo: {
             /**
@@ -5712,6 +7866,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmTaskGanttRowVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmTaskGanttRowVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RListPmTaskReviewImportVo: {
             /**
@@ -5733,6 +7895,22 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmTaskReviewVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RListPmTaskStagePlanVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmTaskStagePlanVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmBasemapConfigVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmBasemapConfigVo"];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -5796,6 +7974,38 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RPmExchangeHandoverVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmExchangeHandoverVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapOverviewVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapOverviewVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMapProjectDetailVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMapProjectDetailVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmMeetingVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmMeetingVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RPmPlanNode: {
             /** @description 消息状态码 */
@@ -5811,6 +8021,14 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmPlanNodeVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmProjectRoleCandidateVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmProjectRoleCandidateVo"];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -5882,6 +8100,14 @@ export interface components {
             code?: number;
             /** @description 数据对象 */
             data?: components["schemas"]["PmSourceFileVersionVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
+        RPmSourceFolder: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmSourceFolder"];
             /** @description 消息内容 */
             msg?: string;
         };
@@ -5976,6 +8202,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RPmTimeAdjustmentVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmTimeAdjustmentVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RStartProcessInstanceVo: {
             /**
@@ -6004,6 +8238,14 @@ export interface components {
             data?: null;
             /** @description 消息内容 */
             msg?: string;
+        };
+        StageItem: {
+            assigneeUserId?: string;
+            /** @description 与前一环节存在时间重叠并行时的依据说明，可空。 */
+            parallelReason?: string;
+            plannedEndDate?: string;
+            plannedStartDate?: string;
+            stageType?: string;
         };
         /** @description 开始流程实例返回体 */
         StartProcessInstanceVo: {

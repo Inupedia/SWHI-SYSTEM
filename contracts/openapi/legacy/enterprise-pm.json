@@ -862,6 +862,39 @@
         },
         "type": "object"
       },
+      "PageDataVoPmDocumentOverviewVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "current": {
+            "description": "当前页",
+            "type": "integer"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          },
+          "rows": {
+            "description": "列表数据",
+            "items": {
+              "$ref": "#/components/schemas/PmDocumentOverviewVo",
+              "description": "资料总览只读聚合返回（引用各业务模块原记录，不复制文件副本）。"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "每页大小",
+            "type": "integer"
+          },
+          "total": {
+            "description": "总记录数",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PageDataVoPmEngineeringVo": {
         "description": "表格分页数据对象",
         "properties": {
@@ -882,6 +915,72 @@
             "items": {
               "$ref": "#/components/schemas/PmEngineeringVo",
               "description": "工程返回。"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "每页大小",
+            "type": "integer"
+          },
+          "total": {
+            "description": "总记录数",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PageDataVoPmExchangeHandoverVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "current": {
+            "description": "当前页",
+            "type": "integer"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          },
+          "rows": {
+            "description": "列表数据",
+            "items": {
+              "$ref": "#/components/schemas/PmExchangeHandoverVo",
+              "description": "跨专业交接统一视图（提资侧与收资侧共享同一记录）。"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "每页大小",
+            "type": "integer"
+          },
+          "total": {
+            "description": "总记录数",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PageDataVoPmMeetingVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "current": {
+            "description": "当前页",
+            "type": "integer"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          },
+          "rows": {
+            "description": "列表数据",
+            "items": {
+              "$ref": "#/components/schemas/PmMeetingVo",
+              "description": "会议事项返回。"
             },
             "type": "array"
           },
@@ -1177,6 +1276,39 @@
         },
         "type": "object"
       },
+      "PageDataVoPmTimeAdjustmentVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "current": {
+            "description": "当前页",
+            "type": "integer"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          },
+          "rows": {
+            "description": "列表数据",
+            "items": {
+              "$ref": "#/components/schemas/PmTimeAdjustmentVo",
+              "description": "时间调整建议返回（保留原批准日期与拟改日期）。"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "每页大小",
+            "type": "integer"
+          },
+          "total": {
+            "description": "总记录数",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PageQueryBo": {
         "description": "分页请求DTO",
         "properties": {
@@ -1206,6 +1338,195 @@
           "sortType": {
             "default": "desc",
             "description": "排序方式，多个以英文逗号分隔，与 sortField 一一对应，如 \"desc\" 或 \"desc,asc\"；\n 缺少对应关系时默认 asc",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmBasemapConfigBo": {
+        "properties": {
+          "authToken": {
+            "description": "",
+            "type": "string"
+          },
+          "coordSystem": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "isDefault": {
+            "description": "",
+            "type": "string"
+          },
+          "layerName": {
+            "description": "",
+            "type": "string"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "serviceName": {
+            "description": "",
+            "type": "string"
+          },
+          "serviceType": {
+            "description": "",
+            "type": "string"
+          },
+          "serviceUrl": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmBasemapConfigVo": {
+        "properties": {
+          "authTokenMasked": {
+            "description": "",
+            "type": "string"
+          },
+          "connectStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "coordSystem": {
+            "description": "",
+            "type": "string"
+          },
+          "hasAuthToken": {
+            "description": "",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "isDefault": {
+            "description": "",
+            "type": "string"
+          },
+          "lastTestTime": {
+            "description": "",
+            "type": "string"
+          },
+          "layerName": {
+            "description": "",
+            "type": "string"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "serviceName": {
+            "description": "",
+            "type": "string"
+          },
+          "serviceType": {
+            "description": "",
+            "type": "string"
+          },
+          "serviceUrl": {
+            "description": "",
+            "type": "string"
+          },
+          "updateTime": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmCalendarItemVo": {
+        "properties": {
+          "constructionStage": {
+            "description": "",
+            "type": "string"
+          },
+          "detailSummary": {
+            "description": "",
+            "type": "string"
+          },
+          "endTime": {
+            "description": "",
+            "type": "string"
+          },
+          "handleStatus": {
+            "description": "处理状态：待办、设计中、校核中、审查中、已安排、已完成、已取消。",
+            "type": "string"
+          },
+          "itemType": {
+            "description": "事项类型：设计校审、踏勘、会议、出差、设代。",
+            "type": "string"
+          },
+          "location": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "priority": {
+            "description": "优先级：普通、紧急。",
+            "type": "string"
+          },
+          "projectName": {
+            "description": "",
+            "type": "string"
+          },
+          "sourceId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceModule": {
+            "description": "",
+            "type": "string"
+          },
+          "startTime": {
+            "description": "",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmCalendarQueryBo": {
+        "properties": {
+          "endDate": {
+            "description": "",
+            "type": "string"
+          },
+          "handleStatus": {
+            "description": "处理状态筛选：待办、设计中、校核中、审查中、已安排、已完成、已取消。",
+            "type": "string"
+          },
+          "itemType": {
+            "description": "事项类型筛选：设计校审、踏勘、会议、出差、设代。",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "priority": {
+            "description": "优先级筛选：普通、紧急。",
+            "type": "string"
+          },
+          "startDate": {
+            "description": "",
             "type": "string"
           }
         },
@@ -1408,6 +1729,97 @@
         },
         "type": "object"
       },
+      "PmDeliverableBatchBo": {
+        "properties": {
+          "batchNo": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "versionIds": {
+            "description": "",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PmDeliverableBatchVo": {
+        "properties": {
+          "batchNo": {
+            "description": "",
+            "type": "string"
+          },
+          "batchType": {
+            "description": "",
+            "type": "string"
+          },
+          "deliverableId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "deliverableName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "operateTime": {
+            "description": "",
+            "type": "string"
+          },
+          "operatorUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "operatorUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "specialtyValue": {
+            "description": "",
+            "type": "string"
+          },
+          "versionId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PmDeliverableBo": {
         "description": "",
         "properties": {
@@ -1521,6 +1933,69 @@
             "description": "",
             "type": "string",
             "x-swhi-original-format": "int64"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmDocumentOverviewVo": {
+        "properties": {
+          "businessStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "businessUsage": {
+            "description": "",
+            "type": "string"
+          },
+          "constructionStage": {
+            "description": "",
+            "type": "string"
+          },
+          "documentName": {
+            "description": "",
+            "type": "string"
+          },
+          "fileFormat": {
+            "description": "",
+            "type": "string"
+          },
+          "folderCategory": {
+            "description": "",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectName": {
+            "description": "",
+            "type": "string"
+          },
+          "sourceId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sourceModule": {
+            "description": "业务来源模块：SOURCE_MATERIAL、EXCHANGE、SURVEY_RECORD、DELIVERABLE。",
+            "type": "string"
+          },
+          "specialtyValue": {
+            "description": "",
+            "type": "string"
+          },
+          "updateTime": {
+            "description": "",
+            "type": "string"
           },
           "versionNo": {
             "description": "",
@@ -1685,6 +2160,535 @@
             "description": "",
             "type": "string",
             "x-swhi-original-format": "int64"
+          },
+          "updateTime": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmExchangeHandoverVo": {
+        "properties": {
+          "collectNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "content": {
+            "description": "",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "",
+            "type": "string"
+          },
+          "currentVersionNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "provideNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "provideSpecialty": {
+            "description": "",
+            "type": "string"
+          },
+          "receiveSpecialty": {
+            "description": "",
+            "type": "string"
+          },
+          "signLogs": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmExchangeSignLogVo",
+              "description": "跨专业交接签收/退回历史明细。"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          },
+          "updateTime": {
+            "description": "",
+            "type": "string"
+          },
+          "versions": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmExchangeVersionVo",
+              "description": "跨专业交接版本明细。"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PmExchangeProvideBo": {
+        "properties": {
+          "changeNote": {
+            "description": "",
+            "type": "string"
+          },
+          "collectNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "content": {
+            "description": "",
+            "type": "string"
+          },
+          "fileName": {
+            "description": "",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "provideNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "provideSpecialty": {
+            "description": "",
+            "type": "string"
+          },
+          "receiveSpecialty": {
+            "description": "",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmExchangeSignBo": {
+        "properties": {
+          "action": {
+            "description": "动作：签收、退回。",
+            "type": "string"
+          },
+          "handoverId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "opinion": {
+            "description": "",
+            "type": "string"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmExchangeSignLogVo": {
+        "properties": {
+          "action": {
+            "description": "",
+            "type": "string"
+          },
+          "handoverId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "operateTime": {
+            "description": "",
+            "type": "string"
+          },
+          "operatorUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "operatorUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "opinion": {
+            "description": "",
+            "type": "string"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmExchangeVersionVo": {
+        "properties": {
+          "changeNote": {
+            "description": "",
+            "type": "string"
+          },
+          "fileName": {
+            "description": "",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "handoverId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "sendTime": {
+            "description": "",
+            "type": "string"
+          },
+          "sendUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sendUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "versionNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapOverviewVo": {
+        "properties": {
+          "locatedCount": {
+            "description": "",
+            "type": "integer"
+          },
+          "projects": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmMapProjectItemVo",
+              "description": "项目一张图单项目点位信息（无坐标项目保留在清单中且 located=false，绝不虚构坐标）。"
+            },
+            "type": "array"
+          },
+          "totalCount": {
+            "description": "",
+            "type": "integer"
+          },
+          "unlocatedCount": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapProjectDetailVo": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/PmMapProjectItemVo",
+            "description": ""
+          },
+          "surveyPoints": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmSurveyRecordVo",
+              "description": "cn.swhi.cloud.pm.domain.vo.PmSurveyRecordVo"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapProjectItemVo": {
+        "properties": {
+          "constructionNature": {
+            "description": "",
+            "type": "string"
+          },
+          "constructionStage": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringCode": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringGrade": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "engineeringName": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringScale": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringType": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringTypeName": {
+            "description": "",
+            "type": "string"
+          },
+          "latitude": {
+            "description": "",
+            "type": "number"
+          },
+          "located": {
+            "description": "",
+            "type": "boolean"
+          },
+          "location": {
+            "description": "",
+            "type": "string"
+          },
+          "locationHint": {
+            "description": "",
+            "type": "string"
+          },
+          "longitude": {
+            "description": "",
+            "type": "number"
+          },
+          "ownerName": {
+            "description": "",
+            "type": "string"
+          },
+          "projectCode": {
+            "description": "",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "projectName": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMapProjectQueryBo": {
+        "properties": {
+          "constructionStage": {
+            "description": "",
+            "type": "string"
+          },
+          "engineeringType": {
+            "description": "",
+            "type": "string"
+          },
+          "keyword": {
+            "description": "",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmMeetingBo": {
+        "properties": {
+          "constructionStage": {
+            "description": "",
+            "type": "string"
+          },
+          "endTime": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "location": {
+            "description": "",
+            "type": "string"
+          },
+          "meetingName": {
+            "description": "",
+            "type": "string"
+          },
+          "meetingType": {
+            "description": "",
+            "type": "string"
+          },
+          "organizerUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "participantUserIds": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "priority": {
+            "description": "",
+            "type": "string"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "startTime": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmMeetingVo": {
+        "properties": {
+          "constructionStage": {
+            "description": "",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "",
+            "type": "string"
+          },
+          "endTime": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "location": {
+            "description": "",
+            "type": "string"
+          },
+          "meetingName": {
+            "description": "",
+            "type": "string"
+          },
+          "meetingStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "meetingType": {
+            "description": "",
+            "type": "string"
+          },
+          "organizerUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "organizerUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "ossId": {
+            "description": "",
+            "type": "string"
+          },
+          "participantUserIds": {
+            "description": "",
+            "type": "string"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "priority": {
+            "description": "",
+            "type": "string"
+          },
+          "projectName": {
+            "description": "",
+            "type": "string"
+          },
+          "remark": {
+            "description": "",
+            "type": "string"
+          },
+          "startTime": {
+            "description": "",
+            "type": "string"
           },
           "updateTime": {
             "description": "",
@@ -2189,6 +3193,98 @@
             "type": "string"
           },
           "projectName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmProjectRoleCandidateBo": {
+        "properties": {
+          "dutyDesc": {
+            "description": "岗位职责，选填，允许为空。",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "qualificationNo": {
+            "description": "",
+            "type": "string"
+          },
+          "roleType": {
+            "description": "",
+            "type": "string"
+          },
+          "specialtyValue": {
+            "description": "",
+            "type": "string"
+          },
+          "userId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "validUntil": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmProjectRoleCandidateVo": {
+        "properties": {
+          "createTime": {
+            "description": "",
+            "type": "string"
+          },
+          "dutyDesc": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "qualificationNo": {
+            "description": "",
+            "type": "string"
+          },
+          "roleType": {
+            "description": "",
+            "type": "string"
+          },
+          "specialtyLabel": {
+            "description": "",
+            "type": "string"
+          },
+          "specialtyValue": {
+            "description": "",
+            "type": "string"
+          },
+          "userId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "userName": {
+            "description": "",
+            "type": "string"
+          },
+          "validUntil": {
+            "description": "",
             "type": "string"
           }
         },
@@ -2786,6 +3882,145 @@
         },
         "type": "object"
       },
+      "PmSourceFolder": {
+        "properties": {
+          "createBy": {
+            "description": "创建者",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "createDept": {
+            "description": "创建部门",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "创建时间",
+            "type": "string"
+          },
+          "delFlag": {
+            "description": "",
+            "type": "string"
+          },
+          "folderCategory": {
+            "description": "",
+            "type": "string"
+          },
+          "folderName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "params": {
+            "$ref": "#/components/schemas/MapObject",
+            "description": "请求参数"
+          },
+          "parentId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          },
+          "updateBy": {
+            "description": "更新者",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "updateTime": {
+            "description": "更新时间",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmSourceFolderBo": {
+        "properties": {
+          "folderCategory": {
+            "description": "",
+            "type": "string"
+          },
+          "folderName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "parentId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PmSourceFolderVo": {
+        "properties": {
+          "children": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmSourceFolderVo",
+              "description": "来源材料树状目录节点。"
+            },
+            "type": "array"
+          },
+          "folderCategory": {
+            "description": "",
+            "type": "string"
+          },
+          "folderName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "materialCount": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "parentId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "sortNo": {
+            "description": "",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PmSourceMaterial": {
         "description": "来源材料。",
         "properties": {
@@ -3240,6 +4475,50 @@
         },
         "type": "object"
       },
+      "PmSurveyNotifyLogVo": {
+        "properties": {
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "message": {
+            "description": "",
+            "type": "string"
+          },
+          "notifyRound": {
+            "description": "",
+            "type": "integer"
+          },
+          "notifyTime": {
+            "description": "",
+            "type": "string"
+          },
+          "planNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "receiverUserIds": {
+            "description": "",
+            "type": "string"
+          },
+          "specialtyValue": {
+            "description": "",
+            "type": "string"
+          },
+          "triggerUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "triggerUserName": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PmSurveyRecord": {
         "description": "踏勘记录。附件写在 ossId。",
         "properties": {
@@ -3442,6 +4721,77 @@
         },
         "type": "object"
       },
+      "PmTaskGanttRowVo": {
+        "properties": {
+          "delayed": {
+            "description": "",
+            "type": "boolean"
+          },
+          "handleStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "level": {
+            "description": "",
+            "type": "integer"
+          },
+          "nodeName": {
+            "description": "",
+            "type": "string"
+          },
+          "nodeType": {
+            "description": "",
+            "type": "string"
+          },
+          "nodeUsage": {
+            "description": "",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "plannedEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "plannedStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "returned": {
+            "description": "",
+            "type": "boolean"
+          },
+          "sortPath": {
+            "description": "",
+            "type": "string"
+          },
+          "stageConfigured": {
+            "description": "",
+            "type": "boolean"
+          },
+          "stages": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/PmTaskStagePlanVo",
+              "description": "设计子任务分阶段甘特明细。"
+            },
+            "type": "array"
+          },
+          "taskType": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PmTaskHandleBo": {
         "description": "设计办理。submit 提交，return 退回。",
         "properties": {
@@ -3616,6 +4966,210 @@
         },
         "type": "object"
       },
+      "PmTaskStagePlanBo": {
+        "properties": {
+          "stages": {
+            "description": "",
+            "items": {
+              "$ref": "#/components/schemas/StageItem",
+              "description": "cn.swhi.cloud.pm.domain.bo.PmTaskStagePlanBo.StageItem"
+            },
+            "type": "array"
+          },
+          "taskNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmTaskStagePlanVo": {
+        "properties": {
+          "actualEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "actualStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "assigneeUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "assigneeUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "parallelReason": {
+            "description": "",
+            "type": "string"
+          },
+          "plannedEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "plannedStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "stageStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "stageType": {
+            "description": "",
+            "type": "string"
+          },
+          "taskNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmTimeAdjustmentBo": {
+        "properties": {
+          "impactDesc": {
+            "description": "",
+            "type": "string"
+          },
+          "planNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "proposedEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "proposedStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "reason": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PmTimeAdjustmentHandleBo": {
+        "properties": {
+          "action": {
+            "description": "动作：采纳、退回、转计划变更、生效。",
+            "type": "string"
+          },
+          "handleRemark": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          }
+        },
+        "type": "object"
+      },
+      "PmTimeAdjustmentVo": {
+        "properties": {
+          "affectedConfirmed": {
+            "description": "",
+            "type": "string"
+          },
+          "createTime": {
+            "description": "",
+            "type": "string"
+          },
+          "handleRemark": {
+            "description": "",
+            "type": "string"
+          },
+          "handlerUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "handlerUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "impactDesc": {
+            "description": "",
+            "type": "string"
+          },
+          "nodeName": {
+            "description": "",
+            "type": "string"
+          },
+          "nodeType": {
+            "description": "",
+            "type": "string"
+          },
+          "oldEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "oldStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "planNodeId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "pmProjectId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "proposedEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "proposedStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "proposerUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "proposerUserName": {
+            "description": "",
+            "type": "string"
+          },
+          "reason": {
+            "description": "",
+            "type": "string"
+          },
+          "status": {
+            "description": "",
+            "type": "string"
+          },
+          "updateTime": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "QueryBo": {
         "description": "通用查询条件DTO",
         "properties": {
@@ -3669,6 +5223,48 @@
         },
         "type": "object"
       },
+      "RListPmBasemapConfigVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmBasemapConfigVo",
+              "description": "底图服务配置返回（authToken 须以掩码脱敏回显，绝不返回明文密钥）。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmCalendarItemVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmCalendarItemVo",
+              "description": "工作台日历事项返回。事项类型、处理状态、优先级三维度独立展示，不混为同一枚举。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RListPmCollectTaskImportVo": {
         "description": "响应信息主体",
         "properties": {
@@ -3703,6 +5299,27 @@
             "description": "数据对象",
             "items": {
               "$ref": "#/components/schemas/PmCollectTaskVo"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmDeliverableBatchVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmDeliverableBatchVo",
+              "description": "成果交付/归档批次明细（供标准表单带入产品明细、数量及锁定版本）。"
             },
             "type": "array"
           },
@@ -3889,6 +5506,27 @@
         },
         "type": "object"
       },
+      "RListPmProjectRoleCandidateVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmProjectRoleCandidateVo",
+              "description": "本专业岗位候选人返回。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RListPmProjectSpecialtyImportVo": {
         "description": "响应信息主体",
         "properties": {
@@ -3989,6 +5627,27 @@
             "description": "数据对象",
             "items": {
               "$ref": "#/components/schemas/PmProvideTaskVo"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmSourceFolderVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmSourceFolderVo",
+              "description": "来源材料树状目录节点。"
             },
             "type": "array"
           },
@@ -4109,6 +5768,27 @@
         },
         "type": "object"
       },
+      "RListPmSurveyNotifyLogVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmSurveyNotifyLogVo",
+              "description": "踏勘通知留痕返回。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RListPmSurveyRecordImportVo": {
         "description": "响应信息主体",
         "properties": {
@@ -4143,6 +5823,27 @@
             "description": "数据对象",
             "items": {
               "$ref": "#/components/schemas/PmSurveyRecordVo"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmTaskGanttRowVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmTaskGanttRowVo",
+              "description": "甘特视图单行返回：保留工作包/任务层级，并在任务下展开设计、校核、审查分阶段计划。"
             },
             "type": "array"
           },
@@ -4189,6 +5890,44 @@
               "$ref": "#/components/schemas/PmTaskReviewVo"
             },
             "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RListPmTaskStagePlanVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "description": "数据对象",
+            "items": {
+              "$ref": "#/components/schemas/PmTaskStagePlanVo",
+              "description": "设计子任务分阶段甘特明细。"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmBasemapConfigVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmBasemapConfigVo",
+            "description": "数据对象"
           },
           "msg": {
             "description": "消息内容",
@@ -4305,6 +6044,74 @@
         },
         "type": "object"
       },
+      "RPmExchangeHandoverVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmExchangeHandoverVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapOverviewVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapOverviewVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMapProjectDetailVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMapProjectDetailVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmMeetingVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmMeetingVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RPmPlanNode": {
         "description": "响应信息主体",
         "properties": {
@@ -4332,6 +6139,23 @@
           },
           "data": {
             "$ref": "#/components/schemas/PmPlanNodeVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmProjectRoleCandidateVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmProjectRoleCandidateVo",
             "description": "数据对象"
           },
           "msg": {
@@ -4458,6 +6282,23 @@
           },
           "data": {
             "$ref": "#/components/schemas/PmSourceFileVersionVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RPmSourceFolder": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmSourceFolder",
             "description": "数据对象"
           },
           "msg": {
@@ -4629,6 +6470,23 @@
         },
         "type": "object"
       },
+      "RPmTimeAdjustmentVo": {
+        "properties": {
+          "code": {
+            "description": "消息状态码",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmTimeAdjustmentVo",
+            "description": "数据对象"
+          },
+          "msg": {
+            "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RStartProcessInstanceVo": {
         "description": "响应信息主体",
         "properties": {
@@ -4678,6 +6536,32 @@
           },
           "msg": {
             "description": "消息内容",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StageItem": {
+        "properties": {
+          "assigneeUserId": {
+            "description": "",
+            "type": "string",
+            "x-swhi-original-format": "int64"
+          },
+          "parallelReason": {
+            "description": "与前一环节存在时间重叠并行时的依据说明，可空。",
+            "type": "string"
+          },
+          "plannedEndDate": {
+            "description": "",
+            "type": "string"
+          },
+          "plannedStartDate": {
+            "description": "",
+            "type": "string"
+          },
+          "stageType": {
+            "description": "",
             "type": "string"
           }
         },
@@ -5326,7 +7210,7 @@
     "title": "项目管理",
     "version": "1.0"
   },
-  "openapi": "3.1.0",
+  "openapi": "3.0.1",
   "paths": {
     "/api/v1/ext/pm/collectTask/list": {
       "post": {
@@ -6052,6 +7936,114 @@
       },
       "x-swhi-upstream-path": "/sw-pm/deliverable/archive"
     },
+    "/api/v1/ext/pm/deliverable/archiveAction": {
+      "post": {
+        "deprecated": false,
+        "description": "按指定版本执行归档操作并生成归档记录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmDeliverableBatchBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmDeliverableBatchVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "按指定版本执行归档操作并生成归档记录",
+        "tags": [
+          "8. 成果交付与归档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/deliverable/archiveAction"
+      },
+      "x-swhi-upstream-path": "/sw-pm/deliverable/archiveAction"
+    },
+    "/api/v1/ext/pm/deliverable/batchDetails": {
+      "post": {
+        "deprecated": false,
+        "description": "查询交付/归档批次明细（供标准表单带入明细、数量及锁定版本）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmDeliverableBatchBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmDeliverableBatchVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询交付/归档批次明细（供标准表单带入明细、数量及锁定版本）",
+        "tags": [
+          "8. 成果交付与归档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/deliverable/batchDetails"
+      },
+      "x-swhi-upstream-path": "/sw-pm/deliverable/batchDetails"
+    },
+    "/api/v1/ext/pm/deliverable/deliver": {
+      "post": {
+        "deprecated": false,
+        "description": "按指定版本执行交付操作并生成交付批次",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmDeliverableBatchBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmDeliverableBatchVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "按指定版本执行交付操作并生成交付批次",
+        "tags": [
+          "8. 成果交付与归档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/deliverable/deliver"
+      },
+      "x-swhi-upstream-path": "/sw-pm/deliverable/deliver"
+    },
     "/api/v1/ext/pm/deliverable/list": {
       "post": {
         "deprecated": false,
@@ -6089,6 +8081,42 @@
         "x-swhi-upstream-path": "/sw-pm/deliverable/list"
       },
       "x-swhi-upstream-path": "/sw-pm/deliverable/list"
+    },
+    "/api/v1/ext/pm/deliverable/pending": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询待处理成果列表",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmDeliverableVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询待处理成果列表",
+        "tags": [
+          "8. 成果交付与归档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/deliverable/pending"
+      },
+      "x-swhi-upstream-path": "/sw-pm/deliverable/pending"
     },
     "/api/v1/ext/pm/deliverable/print": {
       "post": {
@@ -6814,6 +8842,42 @@
       },
       "x-swhi-upstream-path": "/sw-pm/deliverable/versions"
     },
+    "/api/v1/ext/pm/documentOverview/page": {
+      "post": {
+        "deprecated": false,
+        "description": "资料总览只读聚合查询\n统一引用来源材料、跨专业交接、踏勘记录及成果交付物原记录，不复制文件副本",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmDocumentOverviewVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "资料总览只读聚合查询",
+        "tags": [
+          "4. 来源材料与资料总览"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/documentOverview/page"
+      },
+      "x-swhi-upstream-path": "/sw-pm/documentOverview/page"
+    },
     "/api/v1/ext/pm/engineering/list": {
       "post": {
         "deprecated": false,
@@ -7452,6 +9516,294 @@
       },
       "x-swhi-upstream-path": "/sw-pm/engineering/v1/workflow/start"
     },
+    "/api/v1/ext/pm/exchange/collect/packages": {
+      "post": {
+        "deprecated": false,
+        "description": "查看本专业负责的收资工作包",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmExchangeProvideBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmPlanNodeVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查看本专业负责的收资工作包",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/collect/packages"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/collect/packages"
+    },
+    "/api/v1/ext/pm/exchange/collect/page": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询本专业接收的收资交接列表（与提资侧共享同一记录）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmExchangeHandoverVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询本专业接收的收资交接列表（与提资侧共享同一记录）",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/collect/page"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/collect/page"
+    },
+    "/api/v1/ext/pm/exchange/collect/sign": {
+      "post": {
+        "deprecated": false,
+        "description": "收资侧按具体版本号签收或退回",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmExchangeSignBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmExchangeHandoverVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "收资侧按具体版本号签收或退回",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/collect/sign"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/collect/sign"
+    },
+    "/api/v1/ext/pm/exchange/details": {
+      "post": {
+        "deprecated": false,
+        "description": "查看跨专业交接详情（含全部版本与签收退回历史）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmExchangeProvideBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmExchangeHandoverVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查看跨专业交接详情（含全部版本与签收退回历史）",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/details"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/details"
+    },
+    "/api/v1/ext/pm/exchange/provide/packages": {
+      "post": {
+        "deprecated": false,
+        "description": "查看本专业负责的提资工作包",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmExchangeProvideBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmPlanNodeVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查看本专业负责的提资工作包",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/provide/packages"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/provide/packages"
+    },
+    "/api/v1/ext/pm/exchange/provide/page": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询本专业提供的提资交接列表",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmExchangeHandoverVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询本专业提供的提资交接列表",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/provide/page"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/provide/page"
+    },
+    "/api/v1/ext/pm/exchange/provide/saveDraft": {
+      "post": {
+        "deprecated": false,
+        "description": "保存提资草稿\n草稿允许先填写信息，暂不校验附件",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmExchangeProvideBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmExchangeHandoverVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "保存提资草稿",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/provide/saveDraft"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/provide/saveDraft"
+    },
+    "/api/v1/ext/pm/exchange/provide/send": {
+      "post": {
+        "deprecated": false,
+        "description": "正式发送提资或修订发送新版本\n发送前强制校验附件非空，版本号自增",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmExchangeProvideBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmExchangeHandoverVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "正式发送提资或修订发送新版本",
+        "tags": [
+          "7. 跨专业收资与提资协同"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/exchange/provide/send"
+      },
+      "x-swhi-upstream-path": "/sw-pm/exchange/provide/send"
+    },
     "/api/v1/ext/pm/hello/": {
       "get": {
         "deprecated": false,
@@ -7479,6 +9831,382 @@
         "x-swhi-upstream-path": "/sw-pm/hello/"
       },
       "x-swhi-upstream-path": "/sw-pm/hello/"
+    },
+    "/api/v1/ext/pm/map/basemap/list": {
+      "post": {
+        "deprecated": false,
+        "description": "查询底图服务配置列表（授权参数已掩码脱敏）",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmBasemapConfigVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询底图服务配置列表（授权参数已掩码脱敏）",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/basemap/list"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/basemap/list"
+    },
+    "/api/v1/ext/pm/map/basemap/resetDefault": {
+      "post": {
+        "deprecated": false,
+        "description": "恢复默认底图设置",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmBasemapConfigVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "恢复默认底图设置",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/basemap/resetDefault"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/basemap/resetDefault"
+    },
+    "/api/v1/ext/pm/map/basemap/save": {
+      "post": {
+        "deprecated": false,
+        "description": "保存底图服务配置（天地图等授权参数支持脱敏回显）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmBasemapConfigBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmBasemapConfigVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "保存底图服务配置（天地图等授权参数支持脱敏回显）",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/basemap/save"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/basemap/save"
+    },
+    "/api/v1/ext/pm/map/basemap/test": {
+      "post": {
+        "deprecated": false,
+        "description": "检测底图服务连通性\n如实返回可用、授权参数无效、服务不可达或未配置，不伪造连通成功",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmBasemapConfigBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmBasemapConfigVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "检测底图服务连通性",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/basemap/test"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/basemap/test"
+    },
+    "/api/v1/ext/pm/map/project/detail": {
+      "post": {
+        "deprecated": false,
+        "description": "查询单项目地图详情（含建设阶段与踏勘点位）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapProjectQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapProjectDetailVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询单项目地图详情（含建设阶段与踏勘点位）",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/project/detail"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/project/detail"
+    },
+    "/api/v1/ext/pm/map/projects": {
+      "post": {
+        "deprecated": false,
+        "description": "查询全局一张图项目点位清单及数量统计\n区分筛选总数、已定位数与待定位数；无坐标项目保留在清单且经纬度为空",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMapProjectQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMapOverviewVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询全局一张图项目点位清单及数量统计",
+        "tags": [
+          "9. 项目一张图与底图配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/map/projects"
+      },
+      "x-swhi-upstream-path": "/sw-pm/map/projects"
+    },
+    "/api/v1/ext/pm/meeting/add": {
+      "post": {
+        "deprecated": false,
+        "description": "新增会议事项",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMeetingBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMeetingVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "新增会议事项",
+        "tags": [
+          "1. 工作台日历与会议事项"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/meeting/add"
+      },
+      "x-swhi-upstream-path": "/sw-pm/meeting/add"
+    },
+    "/api/v1/ext/pm/meeting/cancel": {
+      "post": {
+        "deprecated": false,
+        "description": "取消会议事项",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMeetingBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMeetingVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "取消会议事项",
+        "tags": [
+          "1. 工作台日历与会议事项"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/meeting/cancel"
+      },
+      "x-swhi-upstream-path": "/sw-pm/meeting/cancel"
+    },
+    "/api/v1/ext/pm/meeting/details": {
+      "post": {
+        "deprecated": false,
+        "description": "查看会议详情",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMeetingVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查看会议详情",
+        "tags": [
+          "1. 工作台日历与会议事项"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/meeting/details"
+      },
+      "x-swhi-upstream-path": "/sw-pm/meeting/details"
+    },
+    "/api/v1/ext/pm/meeting/page": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询会议列表",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmMeetingVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询会议列表",
+        "tags": [
+          "1. 工作台日历与会议事项"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/meeting/page"
+      },
+      "x-swhi-upstream-path": "/sw-pm/meeting/page"
+    },
+    "/api/v1/ext/pm/meeting/update": {
+      "post": {
+        "deprecated": false,
+        "description": "编辑会议事项",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmMeetingBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmMeetingVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "编辑会议事项",
+        "tags": [
+          "1. 工作台日历与会议事项"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/meeting/update"
+      },
+      "x-swhi-upstream-path": "/sw-pm/meeting/update"
     },
     "/api/v1/ext/pm/planNode/list": {
       "post": {
@@ -7632,6 +10360,42 @@
       },
       "x-swhi-upstream-path": "/sw-pm/planNode/task/assignees"
     },
+    "/api/v1/ext/pm/planNode/task/gantt": {
+      "post": {
+        "deprecated": false,
+        "description": "查询项目分阶段甘特视图\n保留工作包/任务层级，展开设计/校核/审查环节，未配置时提示待配置",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmPlanNodeBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmTaskGanttRowVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询项目分阶段甘特视图",
+        "tags": [
+          "5. 项目策划与设计办理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/planNode/task/gantt"
+      },
+      "x-swhi-upstream-path": "/sw-pm/planNode/task/gantt"
+    },
     "/api/v1/ext/pm/planNode/task/handle": {
       "post": {
         "deprecated": false,
@@ -7669,6 +10433,42 @@
         "x-swhi-upstream-path": "/sw-pm/planNode/task/handle"
       },
       "x-swhi-upstream-path": "/sw-pm/planNode/task/handle"
+    },
+    "/api/v1/ext/pm/planNode/task/stagePlans/save": {
+      "post": {
+        "deprecated": false,
+        "description": "保存设计/校核/审查分阶段甘特计划\n受任务与工作包范围约束，允许有依据的并行重叠",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmTaskStagePlanBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmTaskStagePlanVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "保存设计/校核/审查分阶段甘特计划",
+        "tags": [
+          "5. 项目策划与设计办理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/planNode/task/stagePlans/save"
+      },
+      "x-swhi-upstream-path": "/sw-pm/planNode/task/stagePlans/save"
     },
     "/api/v1/ext/pm/planNode/tree": {
       "post": {
@@ -8956,6 +11756,114 @@
       },
       "x-swhi-upstream-path": "/sw-pm/project/v1/workflow/start"
     },
+    "/api/v1/ext/pm/projectRoleCandidate/delete": {
+      "post": {
+        "deprecated": false,
+        "description": "移除岗位候选人",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectRoleCandidateBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RVoid"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "移除岗位候选人",
+        "tags": [
+          "3. 项目团队与专业配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/projectRoleCandidate/delete"
+      },
+      "x-swhi-upstream-path": "/sw-pm/projectRoleCandidate/delete"
+    },
+    "/api/v1/ext/pm/projectRoleCandidate/list": {
+      "post": {
+        "deprecated": false,
+        "description": "查询项目岗位候选人列表",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectRoleCandidateBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmProjectRoleCandidateVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询项目岗位候选人列表",
+        "tags": [
+          "3. 项目团队与专业配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/projectRoleCandidate/list"
+      },
+      "x-swhi-upstream-path": "/sw-pm/projectRoleCandidate/list"
+    },
+    "/api/v1/ext/pm/projectRoleCandidate/save": {
+      "post": {
+        "deprecated": false,
+        "description": "配置本专业设计/校核/审查岗位候选人\n岗位与人员必填，岗位职责选填，支持同岗位多人",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectRoleCandidateBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmProjectRoleCandidateVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "配置本专业设计/校核/审查岗位候选人",
+        "tags": [
+          "3. 项目团队与专业配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/projectRoleCandidate/save"
+      },
+      "x-swhi-upstream-path": "/sw-pm/projectRoleCandidate/save"
+    },
     "/api/v1/ext/pm/projectSpecialty/current": {
       "post": {
         "deprecated": false,
@@ -8993,6 +11901,42 @@
         "x-swhi-upstream-path": "/sw-pm/projectSpecialty/current"
       },
       "x-swhi-upstream-path": "/sw-pm/projectSpecialty/current"
+    },
+    "/api/v1/ext/pm/projectSpecialty/history": {
+      "post": {
+        "deprecated": false,
+        "description": "查看专业负责人历史任命与交接记录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmProjectSpecialtySaveBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmProjectSpecialtyVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查看专业负责人历史任命与交接记录",
+        "tags": [
+          "3. 项目团队与专业配置"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/projectSpecialty/history"
+      },
+      "x-swhi-upstream-path": "/sw-pm/projectSpecialty/history"
     },
     "/api/v1/ext/pm/projectSpecialty/list": {
       "post": {
@@ -10366,6 +13310,150 @@
       },
       "x-swhi-upstream-path": "/sw-pm/provideTask/v1/workflow/start"
     },
+    "/api/v1/ext/pm/sourceFolder/add": {
+      "post": {
+        "deprecated": false,
+        "description": "新增材料目录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmSourceFolderBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmSourceFolder"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "新增材料目录",
+        "tags": [
+          "4. 来源材料与资料总览"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/sourceFolder/add"
+      },
+      "x-swhi-upstream-path": "/sw-pm/sourceFolder/add"
+    },
+    "/api/v1/ext/pm/sourceFolder/delete": {
+      "post": {
+        "deprecated": false,
+        "description": "删除空材料目录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmSourceFolderBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RVoid"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "删除空材料目录",
+        "tags": [
+          "4. 来源材料与资料总览"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/sourceFolder/delete"
+      },
+      "x-swhi-upstream-path": "/sw-pm/sourceFolder/delete"
+    },
+    "/api/v1/ext/pm/sourceFolder/tree": {
+      "post": {
+        "deprecated": false,
+        "description": "查询项目来源材料树状目录（商务/设计）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmSourceFolderBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmSourceFolderVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询项目来源材料树状目录（商务/设计）",
+        "tags": [
+          "4. 来源材料与资料总览"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/sourceFolder/tree"
+      },
+      "x-swhi-upstream-path": "/sw-pm/sourceFolder/tree"
+    },
+    "/api/v1/ext/pm/sourceFolder/update": {
+      "post": {
+        "deprecated": false,
+        "description": "修改材料目录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmSourceFolderBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmSourceFolder"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "修改材料目录",
+        "tags": [
+          "4. 来源材料与资料总览"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/sourceFolder/update"
+      },
+      "x-swhi-upstream-path": "/sw-pm/sourceFolder/update"
+    },
     "/api/v1/ext/pm/sourceMaterial/list": {
       "post": {
         "deprecated": false,
@@ -11193,6 +14281,42 @@
         "x-swhi-upstream-path": "/sw-pm/surveyAssignee/notify"
       },
       "x-swhi-upstream-path": "/sw-pm/surveyAssignee/notify"
+    },
+    "/api/v1/ext/pm/surveyAssignee/notifyLogs": {
+      "post": {
+        "deprecated": false,
+        "description": "查看踏勘工作包的两次通知记录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmSurveyAssigneeBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmSurveyNotifyLogVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查看踏勘工作包的两次通知记录",
+        "tags": [
+          "6. 踏勘管理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/surveyAssignee/notifyLogs"
+      },
+      "x-swhi-upstream-path": "/sw-pm/surveyAssignee/notifyLogs"
     },
     "/api/v1/ext/pm/surveyAssignee/save": {
       "post": {
@@ -13176,6 +16300,150 @@
       },
       "x-swhi-upstream-path": "/sw-pm/taskReview/v1/workflow/start"
     },
+    "/api/v1/ext/pm/timeAdjustment/confirm": {
+      "post": {
+        "deprecated": false,
+        "description": "受影响人员确认已采纳的时间调整",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmTimeAdjustmentHandleBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmTimeAdjustmentVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "受影响人员确认已采纳的时间调整",
+        "tags": [
+          "5. 项目策划与设计办理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/timeAdjustment/confirm"
+      },
+      "x-swhi-upstream-path": "/sw-pm/timeAdjustment/confirm"
+    },
+    "/api/v1/ext/pm/timeAdjustment/handle": {
+      "post": {
+        "deprecated": false,
+        "description": "处理时间调整建议（采纳、退回、转计划变更、生效）",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmTimeAdjustmentHandleBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmTimeAdjustmentVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "处理时间调整建议（采纳、退回、转计划变更、生效）",
+        "tags": [
+          "5. 项目策划与设计办理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/timeAdjustment/handle"
+      },
+      "x-swhi-upstream-path": "/sw-pm/timeAdjustment/handle"
+    },
+    "/api/v1/ext/pm/timeAdjustment/page": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询时间调整建议记录",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmTimeAdjustmentVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询时间调整建议记录",
+        "tags": [
+          "5. 项目策划与设计办理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/timeAdjustment/page"
+      },
+      "x-swhi-upstream-path": "/sw-pm/timeAdjustment/page"
+    },
+    "/api/v1/ext/pm/timeAdjustment/submit": {
+      "post": {
+        "deprecated": false,
+        "description": "提出时间调整建议\n保留原批准日期与建议日期，不直接覆盖当前计划",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmTimeAdjustmentBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RPmTimeAdjustmentVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "提出时间调整建议",
+        "tags": [
+          "5. 项目策划与设计办理"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/timeAdjustment/submit"
+      },
+      "x-swhi-upstream-path": "/sw-pm/timeAdjustment/submit"
+    },
     "/api/v1/ext/pm/v1/config/{configName}": {
       "get": {
         "deprecated": false,
@@ -13214,6 +16482,42 @@
         "x-swhi-upstream-path": "/sw-pm/v1/config/{configName}"
       },
       "x-swhi-upstream-path": "/sw-pm/v1/config/{configName}"
+    },
+    "/api/v1/ext/pm/workbench/calendar": {
+      "post": {
+        "deprecated": false,
+        "description": "查询工作台日历事项\n聚合设计校审、踏勘与会议事项，支持时间区间、项目及类型/状态/优先级独立筛选",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmCalendarQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RListPmCalendarItemVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "查询工作台日历事项",
+        "tags": [
+          "1. 工作台日历与会议事项"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/workbench/calendar"
+      },
+      "x-swhi-upstream-path": "/sw-pm/workbench/calendar"
     }
   },
   "security": [],

@@ -142,6 +142,7 @@ function buildInitialState() {
 
 let engineeringRequestSeq = 0
 let projectRequestSeq = 0
+let projectDetailSeq = 0
 let referenceRequestSeq = 0
 
 function isStandaloneOfflineMode(): boolean {
@@ -444,6 +445,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async loadProjectDetail(id) {
+    const seq = ++projectDetailSeq
     const normalizedId = toIdString(id)
     if (get().mode === 'fallback') {
       const fallback =
@@ -457,7 +459,12 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       const vo = await enterpriseApi.pm.project.details({
         conditions: [createRuoYiCondition('id', 'eq', normalizedId)],
       })
+      if (seq !== projectDetailSeq) return null
       const record = vo ? mapProjectVoToRecord(vo) : null
+      if (!record || record.id !== normalizedId) {
+        set({ selectedProject: null })
+        throw new Error('项目详情与所选项目不一致，请刷新后重试。')
+      }
       set({ selectedProject: record, mode: 'enterprise', statusKind: 'ready', statusMessage: null })
       if (record && record.ossIds.length > 0) {
         void get().resolveAttachments(record.ossIds)
@@ -773,6 +780,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   reset() {
     engineeringRequestSeq += 1
     projectRequestSeq += 1
+    projectDetailSeq += 1
     referenceRequestSeq += 1
     set(buildInitialState())
   },
