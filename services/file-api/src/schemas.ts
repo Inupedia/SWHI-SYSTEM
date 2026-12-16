@@ -2,6 +2,8 @@ import {
   ApiErrorEnvelopeSchema,
   FileListResponseSchema,
   FileNodeSchema,
+  FileRefSchema,
+  FileRevisionSchema,
   FileTagSchema,
   StorageLocationSchema,
   StorageLocationsResponseSchema,
@@ -13,6 +15,8 @@ export {
   ApiErrorEnvelopeSchema,
   FileListResponseSchema,
   FileNodeSchema,
+  FileRefSchema,
+  FileRevisionSchema,
   FileTagSchema,
   StorageLocationSchema,
   StorageLocationsResponseSchema,
@@ -211,14 +215,35 @@ export const FilePreviewParamsSchema = z.object({
   representation: z.enum(['office', 'drawing', 'worksheet']),
 });
 
+export const FileVersionContentParamsSchema = z.object({
+  id: z.uuid(),
+  versionId: z.uuid(),
+});
+
+export const FileVersionContentQuerySchema = z.object({
+  download: z.string().max(16).optional(),
+  recordRecent: z.literal('0').optional(),
+});
+
+export const FileVersionPreviewParamsSchema = z.object({
+  id: z.uuid(),
+  versionId: z.uuid(),
+  representation: z.enum(['office', 'drawing', 'worksheet']),
+});
+
 // ---------------------------------------------------------------------------
 // File Versions & Tags
 // ---------------------------------------------------------------------------
 
+export const VersionRetentionStateSchema = z.enum(['standard', 'pinned_submission', 'archived']);
+
 export const FileVersionSummarySchema = z.object({
+  versionId: z.uuid(),
   version: z.number().int().positive(),
   sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().max(64).nullable(),
   authorLogin: z.string().min(1).max(80),
+  retentionState: VersionRetentionStateSchema,
   createdAt: z.string().datetime(),
 });
 
@@ -233,6 +258,7 @@ export const NodeVersionParamsSchema = z.object({
 
 export const RestoreNodeVersionResponseSchema = z.object({
   version: z.number().int().positive(),
+  versionId: z.uuid().optional(),
 });
 
 export const ReplaceNodeTagsBodySchema = z.object({
@@ -442,4 +468,125 @@ export const ProviderWidgetSummaryBodySchema = z.object({
   userId: z.string().max(128).optional(),
   userLogin: z.string().max(64).optional(),
   userRoles: z.array(z.string().max(64)).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// References & Business Resource Links (Route A M1)
+// ---------------------------------------------------------------------------
+
+export const CreateReferenceBodySchema = z.object({
+  nodeId: z.uuid(),
+  mode: z.enum(['latest', 'pinned']).default('latest'),
+  purpose: z.enum(['reference', 'submission']).default('reference'),
+  versionId: z.uuid().optional(),
+});
+
+export const CreateReferenceResponseSchema = z.object({
+  ref: FileRefSchema,
+  retentionState: VersionRetentionStateSchema.optional(),
+});
+
+export const ResolveReferenceBodySchema = z.object({
+  ref: FileRefSchema,
+});
+
+export const ResolvedReferenceActionSchema = z.enum([
+  'open',
+  'preview',
+  'download',
+  'reveal',
+  'versions',
+  'copy',
+  'share',
+]);
+
+export const ResolvedReferenceMetadataSchema = z.object({
+  id: z.uuid(),
+  locationId: z.string().min(1).max(80),
+  name: z.string().min(1).max(255),
+  mimeType: z.string().max(160),
+  extension: z.string().max(32),
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().max(64).nullable(),
+  etag: z.string().max(128).nullable(),
+  version: z.number().int().positive(),
+  versionId: z.uuid().nullable(),
+  retentionState: VersionRetentionStateSchema.nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  contentUrl: z.string().min(1),
+  previewRepresentation: z.enum(['office', 'drawing', 'worksheet']).nullable(),
+  previewUrl: z.string().min(1).nullable(),
+});
+
+export const ResolveReferenceResponseSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('available'),
+    ref: FileRefSchema,
+    resolvedRevision: FileRevisionSchema,
+    metadata: ResolvedReferenceMetadataSchema,
+    actions: z.array(ResolvedReferenceActionSchema),
+  }),
+  z.object({
+    status: z.literal('unavailable'),
+    ref: FileRefSchema,
+    reason: z.enum(['FORBIDDEN', 'NOT_FOUND', 'VERSION_GONE']),
+    message: z.string().min(1).max(400),
+    actions: z.array(ResolvedReferenceActionSchema),
+  }),
+]);
+
+export const ResourceLinkSchema = z.object({
+  id: z.uuid(),
+  nodeId: z.uuid(),
+  versionId: z.uuid().nullable(),
+  targetType: z.string().min(1).max(80),
+  targetId: z.string().min(1).max(160),
+  projectId: z.string().max(128).nullable(),
+  purpose: z.enum(['reference', 'submission']),
+  createdByUserId: z.uuid(),
+  createdAt: z.string().datetime(),
+});
+
+export const ResourceLinksParamsSchema = z.object({
+  resourceId: z.uuid(),
+});
+
+export const ResourceLinksQuerySchema = z.object({
+  userId: z.uuid().optional(),
+  userLogin: z.string().trim().min(1).max(80).optional(),
+  projectId: z.string().trim().min(1).max(128).optional(),
+});
+
+export const ResourceLinksResponseSchema = z.object({
+  links: z.array(ResourceLinkSchema),
+});
+
+export const CreateInternalLinkBodySchema = z.object({
+  actorUserId: z.uuid(),
+  actorLogin: z.string().trim().min(1).max(80).optional(),
+  ref: FileRefSchema,
+  targetType: z.string().trim().min(1).max(80),
+  targetId: z.string().trim().min(1).max(160),
+  projectId: z.string().trim().min(1).max(128).optional(),
+  purpose: z.enum(['reference', 'submission']).default('reference'),
+});
+
+export const CreateInternalLinkResponseSchema = z.object({
+  link: ResourceLinkSchema,
+  created: z.boolean(),
+});
+
+export const DeleteInternalLinkParamsSchema = z.object({
+  id: z.uuid(),
+});
+
+export const DeleteInternalLinkQuerySchema = z.object({
+  actorUserId: z.uuid(),
+  actorLogin: z.string().trim().min(1).max(80).optional(),
+});
+
+export const DeleteInternalLinkResponseSchema = z.object({
+  ok: z.literal(true),
+  deleted: z.literal(true),
 });

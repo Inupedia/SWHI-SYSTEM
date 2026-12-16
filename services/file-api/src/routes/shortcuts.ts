@@ -3,7 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
-import { checkNodeAccess } from '../auth/scope.js';
+import { checkNodeAccess, membershipActorMatchSql, personalOwnerMatchSql } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -57,8 +57,8 @@ export function registerFolderShortcuts(
          JOIN fs_nodes n ON n.id = s.node_id
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled
          WHERE s.user_id = $1 AND n.kind = 'folder' AND n.status = 'active' AND NOT fs_hidden_by_parent(n.parent_id)
-           AND ((l.category = 'personal' AND n.owner_login = $2) OR (l.category <> 'personal' AND EXISTS (
-             SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND m.user_login = $2 AND m.active
+           AND ((l.category = 'personal' AND ${personalOwnerMatchSql('n', '$1', '$2')}) OR (l.category <> 'personal' AND EXISTS (
+             SELECT 1 FROM fs_space_memberships m WHERE m.location_id = l.id AND ${membershipActorMatchSql('m', '$1', '$2')} AND m.active
            )))
          ORDER BY s.created_at DESC, n.id`,
         [session.user.id, session.user.login]
@@ -92,18 +92,21 @@ export function registerFolderShortcuts(
       if (!session) return;
       const { id } = request.params;
 
-      return withFileTransaction(pool, async (db) => {
+      const pinned = await withFileTransaction(pool, async (db) => {
         await lockNodeLocation(db, id);
         const access = await checkNodeAccess(db, session.user, id, 'read');
         if (access.node?.kind !== 'folder' || access.node.status !== 'active') {
-          return sendError(reply, 403, 'FORBIDDEN', 'Folder is unavailable', request.id);
+          sendError(reply, 403, 'FORBIDDEN', 'Folder is unavailable', request.id);
+          return false;
         }
         await db.query(
           'INSERT INTO fs_folder_shortcuts (user_id, node_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
           [session.user.id, id]
         );
-        return reply.code(200).send({ ok: true });
+        return true;
       });
+      if (!pinned) return;
+      return reply.code(200).send({ ok: true });
     }
   );
 

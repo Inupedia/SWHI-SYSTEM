@@ -5,6 +5,7 @@ import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess, resolveLocationPermission } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
+import { extractIfMatchHeader, matchesIfMatch, runIdempotentJson } from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
   NodeIdParamsSchema,
@@ -53,103 +54,142 @@ export function registerMoveRoutes(
       const { id } = request.params;
       const { locationId, parentId, conflict } = request.body;
 
-      return withFileTransaction(pool, async (db) => {
-        await lockStorageReferences(db);
-        await db.query(
-          `SELECT id FROM fs_locations WHERE id = $1 OR id = (SELECT location_id FROM fs_nodes WHERE id = $2)
-           ORDER BY id FOR UPDATE`,
-          [locationId, id]
-        );
+      const ifMatch = extractIfMatchHeader(request);
 
-        const source = await checkNodeAccess(db, session.user, id, 'write');
-        const node = source.node;
-        if (!node || node.status !== 'active' || node.location_adapter_kind !== 'managed_posix') {
-          return sendError(
-            reply,
-            source.reason === 'NOT_FOUND' ? 404 : 403,
-            source.reason ?? 'FORBIDDEN',
-            'Cannot move this file to another space',
-            request.id
-          );
-        }
-        if (node.location_id === locationId) {
-          return sendError(
-            reply,
-            400,
-            'VALIDATION_ERROR',
-            'Use a directory move within the existing space',
-            request.id
-          );
-        }
-        const crossSpacePermission = await resolveLocationPermission(db, session.user, node.location_id);
-        if (node.location_category !== 'personal' && crossSpacePermission.permission !== 'admin') {
-          return sendError(
-            reply,
-            403,
-            'FORBIDDEN',
-            'Source space administrator permission is required',
-            request.id
-          );
-        }
+      return runIdempotentJson(
+        pool,
+        request,
+        reply,
+        {
+          actorUserId: session.user.id,
+          route: '/api/v1/nodes/:id/relocate',
+          requestPayload: { id, locationId, parentId, conflict, ifMatch },
+        },
+        () =>
+          withFileTransaction(pool, async (db) => {
+            await lockStorageReferences(db);
+            await db.query(
+              `SELECT id FROM fs_locations WHERE id = $1 OR id = (SELECT location_id FROM fs_nodes WHERE id = $2)
+               ORDER BY id FOR UPDATE`,
+              [locationId, id]
+            );
 
-        const { location, permission } = await resolveLocationPermission(db, session.user, locationId);
-        if (
-          !location ||
-          location.readOnly ||
-          location.adapterKind !== 'managed_posix' ||
-          (permission !== 'write' && permission !== 'admin')
-        ) {
-          return sendError(reply, 403, 'FORBIDDEN', 'Move destination is not writable', request.id);
-        }
-        let basePath = '';
-        if (parentId) {
-          const target = await checkNodeAccess(db, session.user, parentId, 'write');
-          if (
-            target.node?.kind !== 'folder' ||
-            target.node.status !== 'active' ||
-            target.node.location_id !== locationId
-          ) {
-            return sendError(reply, 403, 'FORBIDDEN', 'Invalid destination directory', request.id);
-          }
-          basePath = target.node.virtual_path;
-        }
-        const owner = location.category === 'personal' ? session.user.login : null;
-        const name =
-          conflict === 'keepBoth'
-            ? await availableSiblingName(db, { locationId, parentId, owner }, node.name, node.kind === 'file')
-            : node.name;
-        const targetPath = `${basePath}/${name}`;
-        await db.query('SET CONSTRAINTS fs_nodes_validate_hierarchy DEFERRED');
-        await db.query(
-          `WITH RECURSIVE paths(id, destination) AS (
-             SELECT id, $2::text FROM fs_nodes WHERE id = $1
-             UNION ALL
-             SELECT n.id, p.destination || '/' || n.name
-             FROM fs_nodes n JOIN paths p ON n.parent_id = p.id
-           )
-           UPDATE fs_nodes n
-           SET location_id = $3, virtual_path = p.destination, updated_at = now(),
-               parent_id = CASE WHEN n.id = $1 THEN $4 ELSE n.parent_id END,
-               name = CASE WHEN n.id = $1 THEN $5 ELSE n.name END,
-               owner_login = COALESCE($6, n.owner_login)
-           FROM paths p WHERE n.id = p.id`,
-          [id, targetPath, locationId, parentId, name, owner]
-        );
-        await db.query(`${subtreeSql} DELETE FROM fs_shares WHERE node_id IN (SELECT id FROM subtree)`, [id]);
-        await db.query(
-          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-           VALUES ($1, $2, 'files.node.relocate', $3, $4, 'success', $5, $6::jsonb)`,
-          [
-            session.user.id,
-            session.user.login,
-            node.kind,
-            id,
-            request.id,
-            JSON.stringify({ sourceLocation: node.location_id, destinationLocation: locationId }),
-          ]
-        );
-        return reply.code(200).send({ nodeId: id, name });
-      });
+            const source = await checkNodeAccess(db, session.user, id, 'write');
+            const node = source.node;
+            if (!node || node.status !== 'active' || node.location_adapter_kind !== 'managed_posix') {
+              sendError(
+                reply,
+                source.reason === 'NOT_FOUND' ? 404 : 403,
+                source.reason ?? 'FORBIDDEN',
+                'Cannot move this file to another space',
+                request.id
+              );
+              return null;
+            }
+            if (!matchesIfMatch(ifMatch, node.etag)) {
+              sendError(
+                reply,
+                409,
+                'CONFLICT',
+                'If-Match ETag does not match current resource version',
+                request.id
+              );
+              return null;
+            }
+            if (node.location_id === locationId) {
+              sendError(
+                reply,
+                400,
+                'VALIDATION_ERROR',
+                'Use a directory move within the existing space',
+                request.id
+              );
+              return null;
+            }
+            const crossSpacePermission = await resolveLocationPermission(db, session.user, node.location_id);
+            if (node.location_category !== 'personal' && crossSpacePermission.permission !== 'admin') {
+              sendError(
+                reply,
+                403,
+                'FORBIDDEN',
+                'Source space administrator permission is required',
+                request.id
+              );
+              return null;
+            }
+
+            const { location, permission } = await resolveLocationPermission(db, session.user, locationId);
+            if (
+              !location ||
+              location.readOnly ||
+              location.adapterKind !== 'managed_posix' ||
+              (permission !== 'write' && permission !== 'admin')
+            ) {
+              sendError(reply, 403, 'FORBIDDEN', 'Move destination is not writable', request.id);
+              return null;
+            }
+            let basePath = '';
+            if (parentId) {
+              const target = await checkNodeAccess(db, session.user, parentId, 'write');
+              if (
+                target.node?.kind !== 'folder' ||
+                target.node.status !== 'active' ||
+                target.node.location_id !== locationId
+              ) {
+                sendError(reply, 403, 'FORBIDDEN', 'Invalid destination directory', request.id);
+                return null;
+              }
+              basePath = target.node.virtual_path;
+            }
+            const ownerLogin = location.category === 'personal' ? session.user.login : null;
+            const ownerUserId = location.category === 'personal' ? session.user.id : null;
+            const name =
+              conflict === 'keepBoth'
+                ? await availableSiblingName(
+                    db,
+                    {
+                      locationId,
+                      parentId,
+                      owner: ownerLogin ? { userId: ownerUserId, login: ownerLogin } : null,
+                    },
+                    node.name,
+                    node.kind === 'file'
+                  )
+                : node.name;
+            const targetPath = `${basePath}/${name}`;
+            await db.query('SET CONSTRAINTS fs_nodes_validate_hierarchy DEFERRED');
+            await db.query(
+              `WITH RECURSIVE paths(id, destination) AS (
+                 SELECT id, $2::text FROM fs_nodes WHERE id = $1
+                 UNION ALL
+                 SELECT n.id, p.destination || '/' || n.name
+                 FROM fs_nodes n JOIN paths p ON n.parent_id = p.id
+               )
+               UPDATE fs_nodes n
+               SET location_id = $3, virtual_path = p.destination, updated_at = now(),
+                   parent_id = CASE WHEN n.id = $1 THEN $4 ELSE n.parent_id END,
+                   name = CASE WHEN n.id = $1 THEN $5 ELSE n.name END,
+                   owner_login = COALESCE($6, n.owner_login),
+                   owner_user_id = COALESCE($7::uuid, n.owner_user_id)
+               FROM paths p WHERE n.id = p.id`,
+              [id, targetPath, locationId, parentId, name, ownerLogin, ownerUserId]
+            );
+            await db.query(`${subtreeSql} DELETE FROM fs_shares WHERE node_id IN (SELECT id FROM subtree)`, [id]);
+            await db.query(
+              `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+               VALUES ($1, $2, 'files.node.relocate', $3, $4, 'success', $5, $6::jsonb)`,
+              [
+                session.user.id,
+                session.user.login,
+                node.kind,
+                id,
+                request.id,
+                JSON.stringify({ sourceLocation: node.location_id, destinationLocation: locationId }),
+              ]
+            );
+            return { statusCode: 200, body: { nodeId: id, name } };
+          })
+      );
     }
   );
 }

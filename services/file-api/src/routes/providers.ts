@@ -2,6 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
+import {
+  favoriteActorMatchSql,
+  membershipActorMatchSql,
+  personalOwnerMatchSql,
+  type FileActor,
+} from '../auth/scope.js';
 import { sendError, timingSafeEqualString } from '../auth/session.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -9,7 +15,13 @@ import {
   WidgetMetricDataSchema,
 } from '../schemas.js';
 
-function requireProviderToken(
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string | null | undefined): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+}
+
+export function requireProviderToken(
   request: FastifyRequest,
   reply: FastifyReply,
   config: FileApiConfig
@@ -27,14 +39,18 @@ function requireProviderToken(
   return true;
 }
 
-interface ProviderBody {
+export interface ProviderActorInput {
   userId?: string;
   userLogin?: string;
   userRoles?: string[];
 }
 
-async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<{ login: string } | null> {
+export async function resolveProviderActor(
+  pool: Pool,
+  body: ProviderActorInput
+): Promise<{ id: string | null; login: string } | null> {
   const userId = body.userId?.trim() || null;
+  const validUserId = isUuid(userId) ? userId : null;
   const bodyLogin = body.userLogin?.trim() || null;
   const bodyRoles = Array.isArray(body.userRoles) ? body.userRoles : null;
 
@@ -53,7 +69,7 @@ async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<{ l
         )
         .catch(() => {});
     }
-    return { login: bodyLogin };
+    return { id: validUserId, login: bodyLogin };
   }
 
   if (userId) {
@@ -63,10 +79,26 @@ async function resolveProviderActor(pool: Pool, body: ProviderBody): Promise<{ l
     );
     const row = res.rows[0];
     if (row) {
-      return { login: row.user_login };
+      return { id: validUserId, login: row.user_login };
+    }
+    if (validUserId) {
+      const sess = await pool.query<{ user_login: string }>(
+        `SELECT user_login FROM fs_business_sessions WHERE user_id = $1::uuid ORDER BY created_at DESC LIMIT 1`,
+        [validUserId]
+      );
+      if (sess.rows[0]) {
+        return { id: validUserId, login: sess.rows[0].user_login };
+      }
+      // Valid UUID without prior Files login can still be checked by UUID-only identity
+      return { id: validUserId, login: '' };
     }
   }
   return null;
+}
+
+export function toFileActor(actor: { id: string | null; login: string }): FileActor | null {
+  if (!actor.id || !isUuid(actor.id)) return null;
+  return { id: actor.id, login: actor.login };
 }
 
 function formatCompactBytes(bytes: number): string {
@@ -120,23 +152,33 @@ export function registerProviderRoutes(
         });
       }
 
+      const ownerCond = actor.id
+        ? personalOwnerMatchSql('n', '$1', '$2')
+        : '(n.owner_user_id IS NULL AND n.owner_login = $2)';
+      const memberCond = actor.id
+        ? membershipActorMatchSql('m', '$1', '$2')
+        : '(m.user_id IS NULL AND m.user_login = $2)';
+      const favCond = actor.id
+        ? favoriteActorMatchSql('f', '$1', '$2')
+        : '(f.user_id IS NULL AND f.user_login = $2)';
+
       const stats = await pool.query<{ file_count: string; total_bytes: string; fav_count: string }>(
         `SELECT
            COUNT(*) FILTER (WHERE n.kind = 'file' AND n.status = 'active')::text AS file_count,
            COALESCE(SUM(n.size_bytes) FILTER (WHERE n.kind = 'file' AND n.status = 'active'), 0)::text AS total_bytes,
-           (SELECT COUNT(*) FROM fs_favorites f WHERE f.user_login = $1)::text AS fav_count
+           (SELECT COUNT(*) FROM fs_favorites f WHERE ${favCond})::text AS fav_count
          FROM fs_nodes n
          JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
          WHERE NOT fs_hidden_by_parent(n.parent_id) AND (
-           (l.category = 'personal' AND n.owner_login = $1)
+           (l.category = 'personal' AND ${ownerCond})
            OR (l.category <> 'personal' AND (
              EXISTS (
                SELECT 1 FROM fs_space_memberships m
-               WHERE m.location_id = l.id AND m.user_login = $1 AND m.active = true
+               WHERE m.location_id = l.id AND ${memberCond} AND m.active = true
              )
            ))
          )`,
-        [actor.login]
+        [actor.id, actor.login]
       );
 
       const fileCount = Number(stats.rows[0]?.file_count ?? 0);

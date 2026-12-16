@@ -1,6 +1,15 @@
 import {
   BootInfoSchema,
+  FILES_PICK_TIMEOUT_MS,
   FactoryPreviewOpenPayloadSchema,
+  FilesIntentCancelPayloadSchema,
+  FilesIntentResolvePayloadSchema,
+  FilesOpenPayloadSchema,
+  FilesPickInputSchema,
+  FilesPickResultSchema,
+  FilesPickSubmissionResultSchema,
+  FilesPreviewPayloadSchema,
+  FilesRevealPayloadSchema,
   LifecycleStateChangedEventSchema,
   NavigationOpenRouteEventSchema,
   SdkLaunchTicketSchema,
@@ -16,6 +25,14 @@ import {
   SpotlightExecuteCommandEventSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
+  type FilesIntentCancelPayload,
+  type FilesIntentResolvePayload,
+  type FilesOpenPayload,
+  type FilesPickInput,
+  type FilesPickResult,
+  type FilesPickSubmissionResult,
+  type FilesPreviewPayload,
+  type FilesRevealPayload,
   type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
@@ -35,6 +52,18 @@ import {
 export type SpotlightCommandHandler = (
   invocation: SpotlightExecuteCommandEvent
 ) => Promise<SpotlightCommandHandlerResult> | SpotlightCommandHandlerResult;
+
+export interface FilesSdk {
+  pick(input: FilesPickInput & { purpose: 'submission' }): Promise<FilesPickSubmissionResult>;
+  pick(input: FilesPickInput): Promise<FilesPickResult>;
+  open(input: FilesOpenPayload): Promise<void>;
+  preview(input: FilesPreviewPayload): Promise<void>;
+  reveal(input: FilesRevealPayload): Promise<void>;
+  /** Reserved for `files.workspace` to settle an active Host-brokered pick intent session. */
+  resolveIntent(input: FilesIntentResolvePayload): Promise<void>;
+  /** Reserved for `files.workspace` to cancel an active Host-brokered pick intent session. */
+  cancelIntent(input: FilesIntentCancelPayload): Promise<void>;
+}
 
 export interface WorkspaceClient {
   readonly app: {
@@ -80,6 +109,8 @@ export interface WorkspaceClient {
     refreshCatalog(): Promise<void>;
     openPreview(input: { previewId: string }): Promise<void>;
   };
+  /** Cross-app file picking, opening, previewing, and reveal facade routed via Host to `files.workspace`. */
+  readonly files: FilesSdk;
   isConnected(): boolean;
   dispose(): void;
 }
@@ -351,6 +382,73 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
           );
         }
         await transport.request('factory.openPreview', parsed.data);
+      },
+    },
+
+    files: {
+      pick: (async (input: FilesPickInput) => {
+        const parsed = FilesPickInputSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid files.pick payload'
+          );
+        }
+        const raw = await transport.request('files.pick', parsed.data, FILES_PICK_TIMEOUT_MS);
+        if (parsed.data.purpose === 'submission') {
+          return FilesPickSubmissionResultSchema.parse(raw);
+        }
+        return FilesPickResultSchema.parse(raw);
+      }) as FilesSdk['pick'],
+      async open(input: FilesOpenPayload) {
+        const parsed = FilesOpenPayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid files.open payload'
+          );
+        }
+        await transport.request('files.open', parsed.data);
+      },
+      async preview(input: FilesPreviewPayload) {
+        const parsed = FilesPreviewPayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid files.preview payload'
+          );
+        }
+        await transport.request('files.preview', parsed.data);
+      },
+      async reveal(input: FilesRevealPayload) {
+        const parsed = FilesRevealPayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid files.reveal payload'
+          );
+        }
+        await transport.request('files.reveal', parsed.data);
+      },
+      async resolveIntent(input: FilesIntentResolvePayload) {
+        const parsed = FilesIntentResolvePayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid files.intent.resolve payload'
+          );
+        }
+        await transport.request('files.intent.resolve', parsed.data);
+      },
+      async cancelIntent(input: FilesIntentCancelPayload) {
+        const parsed = FilesIntentCancelPayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid files.intent.cancel payload'
+          );
+        }
+        await transport.request('files.intent.cancel', parsed.data);
       },
     },
 

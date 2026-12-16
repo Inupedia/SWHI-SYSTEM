@@ -1,5 +1,6 @@
+import { createHash, randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -694,5 +695,690 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       { id: oldId, status: 'missing' }, { id: expect.any(String), status: 'active' },
     ]);
   });
+
+  it('enforces M1 UUID isolation, pinned submission versions, 410 VERSION_GONE, retention-safe purge, Idempotency-Key, If-Match, and dual-auth resource links', async () => {
+    const previewSocketPath = path.join(tmpStorageDir, `m1-preview-${randomUUID().slice(0, 8)}.sock`);
+    const previewServer = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.once('end', () => {
+        const body = Buffer.concat(chunks);
+        const hash = createHash('sha256').update(body).digest('hex');
+        if (req.url === '/docx') {
+          res.writeHead(200, { 'Content-Type': 'application/pdf' });
+          res.end(Buffer.from(`%PDF-1.7-HASH:${hash}`));
+          return;
+        }
+        res.writeHead(415);
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => previewServer.listen(previewSocketPath, resolve));
+
+    const managed = new ManagedPosixStorageAdapter(config.managedStorageRoot);
+    const app = await buildApp({
+      pool,
+      config: { ...config, officePreviewSocket: previewSocketPath },
+      platformClient,
+      logger: false,
+      enableBackgroundWorkers: false,
+      adapters: {
+        managed,
+        externalNas: new MountedDirectoryAdapter(config.externalNasRoot),
+      },
+    });
+
+    try {
+      const m1Alice = {
+        id: '44444444-4444-4444-8444-444444444444',
+        login: 'm1_alice',
+        displayName: '提资发起人',
+        roles: ['employee'],
+      };
+      const m1Bob = {
+        id: '55555555-5555-4555-8555-555555555555',
+        login: 'm1_bob',
+        displayName: '校审工程师',
+        roles: ['employee'],
+      };
+      const m1Charlie = {
+        id: '66666666-6666-4666-8666-666666666666',
+        login: 'm1_charlie',
+        displayName: '外部无关用户',
+        roles: ['employee'],
+      };
+
+      const sessA = randomUUID();
+      const sessB = randomUUID();
+      const sessC = randomUUID();
+      registerTicket('d'.repeat(40), m1Alice, sessA);
+      registerTicket('e'.repeat(40), m1Bob, sessB);
+      registerTicket('f'.repeat(40), m1Charlie, sessC);
+
+      const redeem = async (ticket: string) => {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/redeem-ticket',
+          headers: { origin: config.audienceOrigin },
+          payload: { ticket },
+        });
+        expect(res.statusCode).toBe(200);
+        return {
+          cookie: String(res.headers['set-cookie']).split(';')[0]!,
+          origin: config.audienceOrigin,
+          'x-csrf-token': res.json().csrfToken as string,
+        };
+      };
+
+      const alice = await redeem('d'.repeat(40));
+      const bob = await redeem('e'.repeat(40));
+      const charlie = await redeem('f'.repeat(40));
+
+      const uploadFile = async (
+        headers: Record<string, string>,
+        filename: string,
+        content: string,
+        query = 'locationId=space.personal',
+        extraHeaders: Record<string, string> = {}
+      ) => {
+        const boundary = `m1-boundary-${randomUUID().slice(0, 8)}`;
+        const payload = [
+          `--${boundary}`,
+          `Content-Disposition: form-data; name="file"; filename="${filename}"`,
+          'Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          '',
+          content,
+          `--${boundary}--`,
+          '',
+        ].join('\r\n');
+        return app.inject({
+          method: 'POST',
+          url: `/api/v1/files/upload?${query}`,
+          headers: {
+            ...headers,
+            ...extraHeaders,
+            'content-type': `multipart/form-data; boundary=${boundary}`,
+          },
+          payload,
+        });
+      };
+
+      // 1. UUID isolation + Chinese / '#' / space filename + SHA-256 verification
+      const v1Content = 'V1-工程提资成果正文-0123456789ABCDEF';
+      const v1Sha = createHash('sha256').update(Buffer.from(v1Content, 'utf8')).digest('hex');
+      const v2Content = 'V2-修改后最新正文-FEDCBA9876543210-UPDATED';
+      const v2Sha = createHash('sha256').update(Buffer.from(v2Content, 'utf8')).digest('hex');
+
+      const specialName = '清源水库 #12 提资报告 (终版).docx';
+      const up1 = await uploadFile(alice, specialName, v1Content);
+      expect(up1.statusCode, up1.body).toBe(201);
+      const docNode = up1.json().node;
+      expect(docNode.name).toBe(specialName);
+      expect(docNode.sha256).toBe(v1Sha);
+
+      // Verify owner_user_id (UUID) was written to DB
+      const ownerRow = await pool.query<{ owner_user_id: string | null }>(
+        'SELECT owner_user_id FROM fs_nodes WHERE id = $1',
+        [docNode.id]
+      );
+      expect(ownerRow.rows[0]?.owner_user_id).toBe(m1Alice.id);
+
+      // Bob (different UUID) cannot read, list versions, download, or preview Alice's file
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${docNode.id}/content`, headers: bob })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${docNode.id}/preview/office`, headers: bob })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/nodes/${docNode.id}/versions`, headers: bob })).statusCode).toBe(403);
+
+      // 2. Mint latest + submission (forced pinned) references on V1
+      const latestRefRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references',
+        headers: alice,
+        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'reference' },
+      });
+      expect(latestRefRes.statusCode, latestRefRes.body).toBe(201);
+      const latestRef = latestRefRes.json().ref;
+      expect(latestRef).toEqual({
+        v: 1,
+        resourceId: docNode.id,
+        revision: { mode: 'latest' },
+      });
+
+      // Submission forces pinned even when mode='latest' is passed, and locks retention_state='pinned_submission'
+      const pinnedRefRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references',
+        headers: { ...alice, 'idempotency-key': 'idem-ref-sub-1' },
+        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'submission' },
+      });
+      expect(pinnedRefRes.statusCode, pinnedRefRes.body).toBe(201);
+      expect(pinnedRefRes.json().retentionState).toBe('pinned_submission');
+      const pinnedRef = pinnedRefRes.json().ref;
+      expect(pinnedRef.revision.mode).toBe('pinned');
+      const v1VersionId = pinnedRef.revision.versionId as string;
+      expect(v1VersionId).toMatch(/^[0-9a-f-]{36}$/i);
+
+      // Idempotency replay & conflict on POST /api/v1/references
+      const pinnedRefReplay = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references',
+        headers: { ...alice, 'idempotency-key': 'idem-ref-sub-1' },
+        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'submission' },
+      });
+      expect(pinnedRefReplay.statusCode).toBe(201);
+      expect(pinnedRefReplay.headers['idempotency-replayed']).toBe('true');
+      expect(pinnedRefReplay.json().ref).toEqual(pinnedRef);
+
+      const pinnedRefConflict = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references',
+        headers: { ...alice, 'idempotency-key': 'idem-ref-sub-1' },
+        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'reference' },
+      });
+      expect(pinnedRefConflict.statusCode).toBe(409);
+      expect(pinnedRefConflict.json().error).toMatchObject({ code: 'CONFLICT', retryable: false });
+
+      // Submission rejects folders & external NAS mount files
+      const folderRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/folders',
+        headers: { ...alice, 'idempotency-key': 'idem-folder-1' },
+        payload: { locationId: 'space.personal', name: '提资目录' },
+      });
+      expect(folderRes.statusCode).toBe(201);
+      const folderId = folderRes.json().node.id as string;
+
+      // Folder Idempotency-Key replay & different-params 409
+      const folderReplay = await app.inject({
+        method: 'POST',
+        url: '/api/v1/folders',
+        headers: { ...alice, 'idempotency-key': 'idem-folder-1' },
+        payload: { locationId: 'space.personal', name: '提资目录' },
+      });
+      expect(folderReplay.statusCode).toBe(201);
+      expect(folderReplay.headers['idempotency-replayed']).toBe('true');
+      expect(folderReplay.json().node.id).toBe(folderId);
+
+      const folderIdemConflict = await app.inject({
+        method: 'POST',
+        url: '/api/v1/folders',
+        headers: { ...alice, 'idempotency-key': 'idem-folder-1' },
+        payload: { locationId: 'space.personal', name: '另一个目录' },
+      });
+      expect(folderIdemConflict.statusCode).toBe(409);
+      expect(folderIdemConflict.json().error).toMatchObject({ code: 'CONFLICT', retryable: false });
+
+      // Concurrent pending Idempotency-Key returns 409 CONFLICT with retryable: true
+      await pool.query(
+        `INSERT INTO fs_idempotency_keys
+           (actor_user_id, operation_key, method, route, request_hash, state, expires_at)
+         VALUES ($1, 'idem-pending-1', 'POST', '/api/v1/folders', $2, 'pending', now() + interval '1 hour')`,
+        [
+          m1Alice.id,
+          createHash('sha256')
+            .update(
+              JSON.stringify({
+                method: 'POST',
+                payload: { locationId: 'space.personal', name: '并发测试目录', parentId: null, reuse: false },
+                route: '/api/v1/folders',
+              })
+            )
+            .digest('hex'),
+        ]
+      );
+      const pendingRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/folders',
+        headers: { ...alice, 'idempotency-key': 'idem-pending-1' },
+        payload: { locationId: 'space.personal', name: '并发测试目录' },
+      });
+      expect(pendingRes.statusCode).toBe(409);
+      expect(pendingRes.json().error).toMatchObject({ code: 'CONFLICT', retryable: true });
+
+      const folderSubRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references',
+        headers: alice,
+        payload: { nodeId: folderId, mode: 'pinned', purpose: 'submission' },
+      });
+      expect(folderSubRes.statusCode).toBe(400);
+
+      // 3. Upgrade file to V2 (also verify If-Match conflict protection on replace upload)
+      const badIfMatchUpload = await uploadFile(
+        alice,
+        specialName,
+        v2Content,
+        `locationId=space.personal&replaceId=${docNode.id}`,
+        { 'if-match': '"wrong-etag-000"' }
+      );
+      expect(badIfMatchUpload.statusCode).toBe(409);
+      expect(badIfMatchUpload.json().error.code).toBe('CONFLICT');
+
+      const up2 = await uploadFile(
+        alice,
+        specialName,
+        v2Content,
+        `locationId=space.personal&replaceId=${docNode.id}`,
+        { 'if-match': docNode.etag }
+      );
+      expect(up2.statusCode, up2.body).toBe(201);
+      const v2Node = up2.json().node;
+      expect(v2Node.version).toBe(2);
+      expect(v2Node.sha256).toBe(v2Sha);
+
+      // Resolve latest -> V2; resolve pinned -> V1 with exact SHA-256
+      const resLatest = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: alice,
+        payload: { ref: latestRef },
+      });
+      expect(resLatest.statusCode).toBe(200);
+      expect(resLatest.json()).toMatchObject({
+        status: 'available',
+        metadata: { version: 2, sha256: v2Sha },
+      });
+
+      const resPinned = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: alice,
+        payload: { ref: pinnedRef },
+      });
+      expect(resPinned.statusCode).toBe(200);
+      expect(resPinned.json()).toMatchObject({
+        status: 'available',
+        metadata: {
+          version: 1,
+          versionId: v1VersionId,
+          sha256: v1Sha,
+          retentionState: 'pinned_submission',
+          contentUrl: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content`,
+          previewUrl: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/preview/office`,
+        },
+      });
+
+      // Download V1 by versionId: full content + SHA-256 + Range 206 + Range 416
+      const v1Download = await app.inject({
+        method: 'GET',
+        url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content?download=1&recordRecent=0`,
+        headers: { cookie: alice.cookie },
+      });
+      expect(v1Download.statusCode).toBe(200);
+      expect(v1Download.body).toBe(v1Content);
+      expect(createHash('sha256').update(v1Download.rawPayload).digest('hex')).toBe(v1Sha);
+
+      const v1Range206 = await app.inject({
+        method: 'GET',
+        url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content?download=1&recordRecent=0`,
+        headers: { cookie: alice.cookie, range: 'bytes=0-4' },
+      });
+      expect(v1Range206.statusCode).toBe(206);
+      expect(v1Range206.headers['content-range']).toBe(`bytes 0-4/${Buffer.byteLength(v1Content, 'utf8')}`);
+      expect(v1Range206.body).toBe('V1-工'.slice(0, 5) ? Buffer.from(v1Content, 'utf8').subarray(0, 5).toString('utf8') : '');
+      expect(v1Range206.rawPayload.equals(Buffer.from(v1Content, 'utf8').subarray(0, 5))).toBe(true);
+
+      const v1Range416 = await app.inject({
+        method: 'GET',
+        url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content?download=1&recordRecent=0`,
+        headers: { cookie: alice.cookie, range: 'bytes=9999-10000' },
+      });
+      expect(v1Range416.statusCode).toBe(416);
+
+      // Preview V1 by versionId -> sidecar converts exact V1 bytes (verified via hash!)
+      const v1Preview = await app.inject({
+        method: 'GET',
+        url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/preview/office`,
+        headers: { cookie: alice.cookie },
+      });
+      expect(v1Preview.statusCode, v1Preview.body).toBe(200);
+      expect(v1Preview.headers['content-type']).toBe('application/pdf');
+      expect(v1Preview.body).toBe(`%PDF-1.7-HASH:${v1Sha}`);
+
+      // 4. Share -> Read-only user reads versions/content/preview -> Revoke -> Both content & preview denied
+      const bobDeniedResolve = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: bob,
+        payload: { ref: pinnedRef },
+      });
+      expect(bobDeniedResolve.statusCode).toBe(200);
+      expect(bobDeniedResolve.json()).toMatchObject({ status: 'unavailable', reason: 'FORBIDDEN', actions: [] });
+
+      const grantRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/nodes/${docNode.id}/share`,
+        headers: alice,
+        payload: { recipientId: m1Bob.id },
+      });
+      expect(grantRes.statusCode, grantRes.body).toBe(201);
+
+      // Bob (read-only share recipient) can list versions, resolve pinned ref, download V1, and preview V1
+      const bobVersions = await app.inject({
+        method: 'GET',
+        url: `/api/v1/nodes/${docNode.id}/versions`,
+        headers: bob,
+      });
+      expect(bobVersions.statusCode, bobVersions.body).toBe(200);
+      expect(bobVersions.json().versions).toHaveLength(2);
+      expect(bobVersions.json().versions.find((v: { versionId: string }) => v.versionId === v1VersionId)).toMatchObject({
+        version: 1,
+        sha256: v1Sha,
+        retentionState: 'pinned_submission',
+      });
+
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: '/api/v1/references/resolve',
+            headers: bob,
+            payload: { ref: pinnedRef },
+          })
+        ).json().status
+      ).toBe('available');
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content?recordRecent=0`,
+            headers: { cookie: bob.cookie },
+          })
+        ).statusCode
+      ).toBe(200);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/preview/office`,
+            headers: { cookie: bob.cookie },
+          })
+        ).statusCode
+      ).toBe(200);
+
+      // 5. Internal links + visibility filtering
+      const noTokenLink = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/links',
+        payload: {
+          actorUserId: m1Alice.id,
+          ref: pinnedRef,
+          targetType: 'pm.submission',
+          targetId: 'SUB-2026-001',
+          projectId: 'PROJ-100',
+          purpose: 'submission',
+        },
+      });
+      expect(noTokenLink.statusCode).toBe(401);
+
+      const charlieForbiddenLink = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/links',
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: {
+          actorUserId: m1Charlie.id,
+          ref: pinnedRef,
+          targetType: 'pm.submission',
+          targetId: 'SUB-UNAUTH',
+          purpose: 'submission',
+        },
+      });
+      expect(charlieForbiddenLink.statusCode).toBe(403);
+
+      const aliceLinkRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/links',
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: {
+          actorUserId: m1Alice.id,
+          ref: pinnedRef,
+          targetType: 'pm.submission',
+          targetId: 'SUB-2026-001',
+          projectId: 'PROJ-100',
+          purpose: 'submission',
+        },
+      });
+      expect(aliceLinkRes.statusCode, aliceLinkRes.body).toBe(201);
+      const aliceLinkId = aliceLinkRes.json().link.id as string;
+
+      // Dedup repeat registration returns 200 created: false
+      const dupLinkRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/links',
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: {
+          actorUserId: m1Alice.id,
+          ref: pinnedRef,
+          targetType: 'pm.submission',
+          targetId: 'SUB-2026-001',
+          projectId: 'PROJ-100',
+          purpose: 'submission',
+        },
+      });
+      expect(dupLinkRes.statusCode).toBe(200);
+      expect(dupLinkRes.json().created).toBe(false);
+      expect(dupLinkRes.json().link.id).toBe(aliceLinkId);
+
+      // Bob (direct share recipient) creates his own reference link; he only sees his own link, whereas Alice sees both
+      const bobLinkRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/links',
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: {
+          actorUserId: m1Bob.id,
+          ref: latestRef,
+          targetType: 'pm.review',
+          targetId: 'REV-009',
+          projectId: 'PROJ-100',
+          purpose: 'reference',
+        },
+      });
+      expect(bobLinkRes.statusCode, bobLinkRes.body).toBe(201);
+      const bobLinkId = bobLinkRes.json().link.id as string;
+
+      // Alice sees both links via cookie session AND via PROVIDER_TOKEN + userId
+      const aliceLinksCookie = await app.inject({
+        method: 'GET',
+        url: `/api/v1/references/${docNode.id}/links`,
+        headers: { cookie: alice.cookie },
+      });
+      expect(aliceLinksCookie.statusCode).toBe(200);
+      expect(aliceLinksCookie.json().links).toHaveLength(2);
+
+      const aliceLinksProvider = await app.inject({
+        method: 'GET',
+        url: `/api/v1/references/${docNode.id}/links?userId=${m1Alice.id}&projectId=PROJ-100`,
+        headers: { authorization: `Bearer ${config.providerToken}` },
+      });
+      expect(aliceLinksProvider.statusCode).toBe(200);
+      expect(aliceLinksProvider.json().links).toHaveLength(2);
+
+      // Bob (direct share, not space member) only sees his own link (visibility filter)
+      const bobLinksCookie = await app.inject({
+        method: 'GET',
+        url: `/api/v1/references/${docNode.id}/links`,
+        headers: { cookie: bob.cookie },
+      });
+      expect(bobLinksCookie.statusCode).toBe(200);
+      expect(bobLinksCookie.json().links.map((l: { id: string }) => l.id)).toEqual([bobLinkId]);
+
+      // Charlie cannot list (via cookie or provider token) or delete links
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/references/${docNode.id}/links`,
+            headers: { cookie: charlie.cookie },
+          })
+        ).statusCode
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/references/${docNode.id}/links?userId=${m1Charlie.id}`,
+            headers: { authorization: `Bearer ${config.providerToken}` },
+          })
+        ).statusCode
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'DELETE',
+            url: `/api/v1/internal/links/${aliceLinkId}?actorUserId=${m1Charlie.id}`,
+            headers: { authorization: `Bearer ${config.providerToken}` },
+          })
+        ).statusCode
+      ).toBe(403);
+
+      // Revoke Bob's share -> Bob immediately loses content, version content, preview, version preview, resolve, and links
+      const grants = (await app.inject({ method: 'GET', url: `/api/v1/nodes/${docNode.id}/share`, headers: alice })).json().grants;
+      const grantId = grants[0].id as string;
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${docNode.id}/share/${grantId}`, headers: alice })).statusCode).toBe(200);
+
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${docNode.id}/content`, headers: bob })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${docNode.id}/preview/office`, headers: bob })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content`, headers: bob })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/preview/office`, headers: bob })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'POST', url: '/api/v1/references/resolve', headers: bob, payload: { ref: pinnedRef } })).json().reason).toBe('FORBIDDEN');
+
+      // 6. If-Match conflict on PATCH /nodes/:id and POST /nodes/:id/versions/:version/restore
+      const badPatchIfMatch = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/nodes/${docNode.id}`,
+        headers: { ...alice, 'if-match': '"stale-etag"' },
+        payload: { name: '不应该改名.docx' },
+      });
+      expect(badPatchIfMatch.statusCode).toBe(409);
+      expect(badPatchIfMatch.json().error.code).toBe('CONFLICT');
+
+      const badRestoreIfMatch = await app.inject({
+        method: 'POST',
+        url: `/api/v1/nodes/${docNode.id}/versions/1/restore`,
+        headers: { ...alice, 'if-match': '"stale-etag"' },
+      });
+      expect(badRestoreIfMatch.statusCode).toBe(409);
+      expect(badRestoreIfMatch.json().error.code).toBe('CONFLICT');
+
+      // 7. Retention & fs_resource_links purge protection
+      // Trash docNode -> attempt permanent purge -> MUST fail 409 CONFLICT (never 500) & keep physical objects intact
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${docNode.id}`, headers: alice })).statusCode).toBe(200);
+      const blockedPurge = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/nodes/${docNode.id}?permanent=1`,
+        headers: alice,
+      });
+      expect(blockedPurge.statusCode, blockedPurge.body).toBe(409);
+      expect(blockedPurge.json().error).toMatchObject({ code: 'CONFLICT', retryable: false });
+
+      // Deleting link does NOT delete the source file
+      const delAliceLink = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/internal/links/${aliceLinkId}?actorUserId=${m1Alice.id}`,
+        headers: { authorization: `Bearer ${config.providerToken}` },
+      });
+      expect(delAliceLink.statusCode).toBe(200);
+      const delBobLink = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/internal/links/${bobLinkId}?actorUserId=${m1Bob.id}`,
+        headers: { authorization: `Bearer ${config.providerToken}` },
+      });
+      expect(delBobLink.statusCode).toBe(200);
+
+      // Even after removing all links, pinned_submission retention_state STILL blocks purge!
+      const stillBlockedByRetention = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/nodes/${docNode.id}?permanent=1`,
+        headers: alice,
+      });
+      expect(stillBlockedByRetention.statusCode).toBe(409);
+
+      // Restore docNode from Trash cleanly (purge_started_at was NOT stuck set!)
+      expect((await app.inject({ method: 'POST', url: `/api/v1/nodes/${docNode.id}/restore`, headers: alice })).statusCode).toBe(200);
+
+      // Verify V1 physical object is still intact after blocked purges
+      const v1StorageRow = await pool.query<{ storage_key: string }>(
+        'SELECT storage_key FROM fs_file_versions WHERE id = $1',
+        [v1VersionId]
+      );
+      const v1StorageKey = v1StorageRow.rows[0]!.storage_key;
+      expect((await managed.stat(v1StorageKey)).exists).toBe(true);
+
+      // 8. Simulate V1 physical object loss -> resolve returns VERSION_GONE, version download & preview return 410 VERSION_GONE (never fall back to V2!)
+      await managed.deleteObject(v1StorageKey);
+
+      const goneResolve = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: alice,
+        payload: { ref: pinnedRef },
+      });
+      expect(goneResolve.statusCode).toBe(200);
+      expect(goneResolve.json()).toMatchObject({
+        status: 'unavailable',
+        reason: 'VERSION_GONE',
+        actions: [],
+      });
+
+      const goneContent = await app.inject({
+        method: 'GET',
+        url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content`,
+        headers: { cookie: alice.cookie },
+      });
+      expect(goneContent.statusCode).toBe(410);
+      expect(goneContent.json().error).toMatchObject({ code: 'VERSION_GONE', retryable: false });
+
+      const gonePreview = await app.inject({
+        method: 'GET',
+        url: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/preview/office`,
+        headers: { cookie: alice.cookie },
+      });
+      expect(gonePreview.statusCode).toBe(410);
+      expect(gonePreview.json().error).toMatchObject({ code: 'VERSION_GONE', retryable: false });
+
+      // Meanwhile latest ref STILL resolves & serves V2 cleanly
+      const latestStillOk = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: alice,
+        payload: { ref: latestRef },
+      });
+      expect(latestStillOk.statusCode).toBe(200);
+      expect(latestStillOk.json()).toMatchObject({ status: 'available', metadata: { version: 2, sha256: v2Sha } });
+
+      // Also verify an unpinned file with a reference link is blocked from purge while linked, then purgeable once unlinked
+      const tempUp = await uploadFile(alice, 'link-only.docx', 'TEMP-LINK-ONLY');
+      expect(tempUp.statusCode).toBe(201);
+      const tempNodeId = tempUp.json().node.id as string;
+      const tempLinkRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/internal/links',
+        headers: { authorization: `Bearer ${config.providerToken}` },
+        payload: {
+          actorUserId: m1Alice.id,
+          ref: { v: 1, resourceId: tempNodeId, revision: { mode: 'latest' } },
+          targetType: 'pm.task',
+          targetId: 'TASK-77',
+          purpose: 'reference',
+        },
+      });
+      expect(tempLinkRes.statusCode).toBe(201);
+      const tempLinkId = tempLinkRes.json().link.id as string;
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${tempNodeId}`, headers: alice })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${tempNodeId}?permanent=1`, headers: alice })).statusCode).toBe(409);
+      expect(
+        (
+          await app.inject({
+            method: 'DELETE',
+            url: `/api/v1/internal/links/${tempLinkId}?actorUserId=${m1Alice.id}`,
+            headers: { authorization: `Bearer ${config.providerToken}` },
+          })
+        ).statusCode
+      ).toBe(200);
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${tempNodeId}?permanent=1`, headers: alice })).statusCode).toBe(200);
+    } finally {
+      await app.close();
+      await new Promise<void>((resolve) => previewServer.close(() => resolve()));
+    }
+  }, 20_000);
 
 });

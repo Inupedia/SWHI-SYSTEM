@@ -123,7 +123,7 @@ interface SwaggerOperation {
 }
 
 describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime verification', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 40 public operations, 0 internal paths, 0 DB queries, 0 disk I/O, and clean shutdown', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 45 public operations, 0 internal paths, 0 DB queries, 0 disk I/O, and clean shutdown', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -181,6 +181,8 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/files/{id}/content',
         '/api/v1/files/{id}/extract',
         '/api/v1/files/{id}/preview/{representation}',
+        '/api/v1/files/{id}/versions/{versionId}/content',
+        '/api/v1/files/{id}/versions/{versionId}/preview/{representation}',
         '/api/v1/folder-shortcuts',
         '/api/v1/folder-shortcuts/{id}',
         '/api/v1/folders',
@@ -198,6 +200,9 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/nodes/{id}/tags',
         '/api/v1/nodes/{id}/versions',
         '/api/v1/nodes/{id}/versions/{version}/restore',
+        '/api/v1/references',
+        '/api/v1/references/resolve',
+        '/api/v1/references/{resourceId}/links',
         '/api/v1/uploads',
         '/api/v1/uploads/{id}',
         '/api/v1/uploads/{id}/complete',
@@ -208,7 +213,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(40);
+      expect(operations).toHaveLength(45);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -243,6 +248,15 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       expect(contentOp?.responses?.['200']?.headers).toHaveProperty('ETag');
       expect(contentOp?.responses?.['304']).toBeDefined();
 
+      // 2b. GET /api/v1/files/{id}/versions/{versionId}/content
+      const versionContentOp = doc.paths?.['/api/v1/files/{id}/versions/{versionId}/content']?.get;
+      expect(versionContentOp?.responses?.['200']?.content?.['application/octet-stream']?.schema).toMatchObject({
+        type: 'string',
+        format: 'binary',
+      });
+      expect(versionContentOp?.responses?.['206']?.headers).toHaveProperty('Content-Range');
+      expect(versionContentOp?.responses?.['410']).toBeDefined();
+
       // 3. GET /api/v1/files/archive
       const archiveGetOp = doc.paths?.['/api/v1/files/archive']?.get;
       expect(archiveGetOp?.responses?.['200']?.content?.['application/zip']?.schema).toMatchObject({
@@ -264,6 +278,15 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       expect(previewOp?.responses?.['200']?.content?.['application/json']?.schema).toMatchObject({
         type: 'object',
       });
+
+      // 4b. GET /api/v1/files/{id}/versions/{versionId}/preview/{representation}
+      const versionPreviewOp =
+        doc.paths?.['/api/v1/files/{id}/versions/{versionId}/preview/{representation}']?.get;
+      expect(versionPreviewOp?.responses?.['200']?.content?.['application/pdf']?.schema).toMatchObject({
+        type: 'string',
+        format: 'binary',
+      });
+      expect(versionPreviewOp?.responses?.['410']).toBeDefined();
 
       // 5. PATCH /api/v1/uploads/{id}
       const patchUploadOp = doc.paths?.['/api/v1/uploads/{id}']?.patch;

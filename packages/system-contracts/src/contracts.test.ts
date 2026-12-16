@@ -2,11 +2,27 @@ import { describe, expect, it } from 'vitest';
 import {
   AdminUpsertAppRequestSchema,
   ALLOWED_FILE_ACTION_APP_IDS,
+  ApiErrorEnvelopeSchema,
+  AppCapabilitySchema,
   AppManifestSchema,
   BusinessSessionUpstreamTokenRequestSchema,
   BusinessSessionUpstreamTokenResponseSchema,
+  FileRefSchema,
+  FileRevisionSchema,
+  FILES_PICK_MAX_ITEMS,
+  FILES_PICK_TIMEOUT_MS,
+  FilesIntentCancelPayloadSchema,
+  FilesIntentResolvePayloadSchema,
+  FilesOpenPayloadSchema,
+  FilesPickInputSchema,
+  FilesPickResultSchema,
+  FilesPickSubmissionResultSchema,
+  FilesPreviewPayloadSchema,
+  FilesRevealPayloadSchema,
   isAllowedFileActionAppId,
+  PinnedFileRefSchema,
   RedeemLaunchTicketRequestSchema,
+  RpcMethodSchema,
   SafeRelativeRouteSchema,
   RpcRequestEnvelopeSchema,
   RPC_PROTOCOL,
@@ -398,5 +414,90 @@ describe('@swhi/system-contracts', () => {
         enterpriseRealm: 'enterprise:abc123',
       }).success
     ).toBe(false);
+  });
+
+  it('validates cross-app files intent schemas, capabilities, RPC methods, and ApiErrorEnvelope retryable', () => {
+    expect(FILES_PICK_TIMEOUT_MS).toBe(600_000);
+    expect(FILES_PICK_MAX_ITEMS).toBe(20);
+
+    // Capabilities: files:* allowed, resource:* forbidden
+    for (const cap of ['files:pick', 'files:open', 'files:preview', 'files:reveal'] as const) {
+      expect(AppCapabilitySchema.safeParse(cap).success).toBe(true);
+    }
+    expect(AppCapabilitySchema.safeParse('resource:pick').success).toBe(false);
+    expect(AppCapabilitySchema.safeParse('resource:open').success).toBe(false);
+
+    // RPC methods
+    for (const method of [
+      'files.pick',
+      'files.open',
+      'files.preview',
+      'files.reveal',
+      'files.intent.resolve',
+      'files.intent.cancel',
+    ] as const) {
+      expect(RpcMethodSchema.safeParse(method).success).toBe(true);
+    }
+
+    const resourceId = '11111111-1111-4111-8111-111111111111';
+    const versionId = '22222222-2222-4222-8222-222222222222';
+    const latestRef = { v: 1 as const, resourceId, revision: { mode: 'latest' as const } };
+    const pinnedRef = { v: 1 as const, resourceId, revision: { mode: 'pinned' as const, versionId } };
+
+    expect(FileRevisionSchema.safeParse({ mode: 'latest' }).success).toBe(true);
+    expect(FileRevisionSchema.safeParse({ mode: 'pinned', versionId }).success).toBe(true);
+    expect(FileRevisionSchema.safeParse({ mode: 'pinned', versionId: 'not-a-uuid' }).success).toBe(false);
+
+    expect(FileRefSchema.safeParse(latestRef).success).toBe(true);
+    expect(FileRefSchema.safeParse(pinnedRef).success).toBe(true);
+    expect(PinnedFileRefSchema.safeParse(pinnedRef).success).toBe(true);
+    expect(PinnedFileRefSchema.safeParse(latestRef).success).toBe(false);
+
+    expect(
+      FilesPickInputSchema.safeParse({
+        purpose: 'submission',
+        accept: ['.pdf', 'application/pdf'],
+        multiple: true,
+        projectId: 'proj-001',
+      }).success
+    ).toBe(true);
+    expect(FilesPickResultSchema.safeParse({ status: 'cancelled' }).success).toBe(true);
+    expect(FilesPickResultSchema.safeParse({ status: 'selected', refs: [latestRef] }).success).toBe(true);
+    expect(FilesPickResultSchema.safeParse({ status: 'selected', refs: [] }).success).toBe(false);
+    expect(
+      FilesPickResultSchema.safeParse({
+        status: 'selected',
+        refs: Array.from({ length: 21 }, () => latestRef),
+      }).success
+    ).toBe(false);
+
+    expect(
+      FilesPickSubmissionResultSchema.safeParse({ status: 'selected', refs: [pinnedRef] }).success
+    ).toBe(true);
+    expect(
+      FilesPickSubmissionResultSchema.safeParse({ status: 'selected', refs: [latestRef] }).success
+    ).toBe(false);
+
+    expect(FilesOpenPayloadSchema.safeParse({ ref: latestRef }).success).toBe(true);
+    expect(FilesPreviewPayloadSchema.safeParse({ ref: pinnedRef }).success).toBe(true);
+    expect(FilesRevealPayloadSchema.safeParse({ ref: latestRef }).success).toBe(true);
+    expect(
+      FilesIntentResolvePayloadSchema.safeParse({ intentSessionId: 'intent-1', refs: [pinnedRef] }).success
+    ).toBe(true);
+    expect(
+      FilesIntentCancelPayloadSchema.safeParse({ intentSessionId: 'intent-1', reason: 'user_cancelled' }).success
+    ).toBe(true);
+
+    // ApiErrorEnvelope backward compatible without retryable and supports retryable boolean
+    expect(
+      ApiErrorEnvelopeSchema.safeParse({
+        error: { code: 'NOT_FOUND', message: 'missing', requestId: 'req-1' },
+      }).success
+    ).toBe(true);
+    expect(
+      ApiErrorEnvelopeSchema.safeParse({
+        error: { code: 'UNAVAILABLE', message: 'busy', requestId: 'req-2', retryable: true },
+      }).success
+    ).toBe(true);
   });
 });

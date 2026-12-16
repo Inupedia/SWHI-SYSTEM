@@ -64,11 +64,11 @@ export interface StorageAdapter {
 }
 
 export class StorageError extends Error {
-  readonly code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED' | 'MOUNT_UNAVAILABLE';
+  readonly code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED' | 'CONFLICT' | 'MOUNT_UNAVAILABLE';
   readonly statusCode: number;
 
   constructor(
-    code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED' | 'MOUNT_UNAVAILABLE',
+    code: 'READ_ONLY_MOUNT' | 'PATH_TRAVERSAL' | 'NOT_FOUND' | 'PAYLOAD_TOO_LARGE' | 'INVALID_RANGE' | 'RESOURCE_CHANGED' | 'CONFLICT' | 'MOUNT_UNAVAILABLE',
     message: string,
     statusCode: number
   ) {

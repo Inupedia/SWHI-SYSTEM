@@ -153,11 +153,16 @@ export function createMessagePortTransport(
     request<TResult = unknown>(
       method: RpcMethod,
       payload?: unknown,
-      timeoutMs = defaultTimeoutMs
+      timeoutMs?: number
     ): Promise<TResult> {
       if (disposed) {
         return Promise.reject(new WorkspaceSdkError('DISCONNECTED', 'Workspace SDK client is disposed'));
       }
+
+      const effectiveTimeoutMs =
+        typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0
+          ? timeoutMs
+          : defaultTimeoutMs;
 
       seq += 1;
       const requestId = `sdk-${Date.now().toString(36)}-${seq}`;
@@ -182,8 +187,13 @@ export function createMessagePortTransport(
       return new Promise<TResult>((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(requestId);
-          reject(new WorkspaceSdkError('TIMEOUT', `RPC request "${method}" timed out after ${timeoutMs}ms`));
-        }, timeoutMs);
+          reject(
+            new WorkspaceSdkError(
+              'TIMEOUT',
+              `RPC request "${method}" timed out after ${effectiveTimeoutMs}ms`
+            )
+          );
+        }, effectiveTimeoutMs);
 
         pending.set(requestId, {
           resolve: resolve as (v: unknown) => void,

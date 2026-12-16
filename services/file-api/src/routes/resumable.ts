@@ -10,6 +10,7 @@ import {
   sendError,
   verifyTrustedOrigin,
 } from '../auth/session.js';
+import { extractIfMatchHeader, runIdempotentJson } from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
   CompleteResumableUploadBodySchema,
@@ -77,6 +78,7 @@ export function registerResumableUploads(
           400: ApiErrorEnvelopeSchema,
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
+          409: ApiErrorEnvelopeSchema,
           413: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
@@ -93,27 +95,55 @@ export function registerResumableUploads(
       if (input.sizeBytes > config.maxUploadBytes) {
         return sendError(reply, 413, 'PAYLOAD_TOO_LARGE', 'File is too large', request.id);
       }
-      const id = randomUUID();
-      return withFileTransaction(pool, async (db) => {
-        if (!(await getUploadDestination(db, session, input))) {
-          return sendError(reply, 403, 'FORBIDDEN', 'Invalid upload destination', request.id);
+      const ifMatch = extractIfMatchHeader(request);
+      return runIdempotentJson(
+        pool,
+        request,
+        reply,
+        {
+          actorUserId: session.user.id,
+          route: '/api/v1/uploads',
+          requestPayload: { ...input, name, ifMatch },
+        },
+        async () => {
+          const id = randomUUID();
+          try {
+            return await withFileTransaction(pool, async (db) => {
+              if (!(await getUploadDestination(db, session, { ...input, ifMatch }))) {
+                sendError(reply, 403, 'FORBIDDEN', 'Invalid upload destination', request.id);
+                return null;
+              }
+              await db.query(
+                `INSERT INTO fs_resumable_uploads (id,user_id,location_id,parent_id,replace_id,name,mime_type,size_bytes)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+                [
+                  id,
+                  session.user.id,
+                  input.locationId,
+                  input.parentId,
+                  input.replaceId ?? null,
+                  name,
+                  input.mime,
+                  input.sizeBytes,
+                ]
+              );
+              return { statusCode: 201, body: { id, offset: 0 } };
+            });
+          } catch (error) {
+            if (error instanceof StorageError) {
+              sendError(
+                reply,
+                error.statusCode,
+                error.statusCode === 409 ? 'CONFLICT' : error.code,
+                error.message,
+                request.id
+              );
+              return null;
+            }
+            throw error;
+          }
         }
-        await db.query(
-          `INSERT INTO fs_resumable_uploads (id,user_id,location_id,parent_id,replace_id,name,mime_type,size_bytes)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [
-            id,
-            session.user.id,
-            input.locationId,
-            input.parentId,
-            input.replaceId ?? null,
-            name,
-            input.mime,
-            input.sizeBytes,
-          ]
-        );
-        return reply.code(201).send({ id, offset: 0 });
-      });
+      );
     }
   );
 
@@ -245,6 +275,7 @@ export function registerResumableUploads(
       if (!session) return;
       const { id } = request.params;
       const conflict = request.body?.conflict ?? 'fail';
+      const ifMatch = extractIfMatchHeader(request);
       const objectId = randomUUID();
       const claim = await withFileTransaction(pool, async (db) => {
         const { rows: [record] } = await db.query<UploadRecord>(
@@ -297,6 +328,7 @@ export function registerResumableUploads(
               locationId: claim.location_id,
               parentId: claim.parent_id,
               replaceId: claim.replace_id,
+              ifMatch,
               conflict,
               name: claim.name,
               mime: claim.mime_type,

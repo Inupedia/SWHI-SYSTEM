@@ -3,10 +3,13 @@ import {
   connectIframePortTransport,
   createMessagePortTransport,
   createWorkspaceClient,
+  createWorkspaceClientFromTransport,
   defineWorkspaceApp,
+  FILES_PICK_TIMEOUT_MS,
   RPC_PROTOCOL,
   RPC_VERSION,
   WorkspaceSdkError,
+  type RpcTransport,
 } from './index.js';
 
 describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', () => {
@@ -583,6 +586,97 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
     unsub2();
     unsubCancel();
     client.dispose();
+    channel.port1.close();
+  });
+
+  it('supports client.files.{pick, open, preview, reveal, resolveIntent, cancelIntent} with 10-minute pick timeout', async () => {
+    const resourceId = '11111111-1111-4111-8111-111111111111';
+    const versionId = '22222222-2222-4222-8222-222222222222';
+    const pinnedRef = { v: 1 as const, resourceId, revision: { mode: 'pinned' as const, versionId } };
+    const latestRef = { v: 1 as const, resourceId, revision: { mode: 'latest' as const } };
+
+    const calls: Array<{ method: string; payload: unknown; timeoutMs: number | undefined }> = [];
+    const mockTransport: RpcTransport = {
+      request: vi.fn(async (method, payload, timeoutMs) => {
+        calls.push({ method, payload, timeoutMs });
+        if (method === 'files.pick') {
+          const input = payload as { purpose?: string };
+          if (input.purpose === 'submission') {
+            return { status: 'selected', refs: [pinnedRef] };
+          }
+          return { status: 'selected', refs: [latestRef] };
+        }
+        return { ok: true };
+      }) as RpcTransport['request'],
+      onEvent: () => () => {},
+      isConnected: () => true,
+      dispose: () => {},
+    };
+
+    const client = createWorkspaceClientFromTransport(mockTransport);
+
+    const subResult = await client.files.pick({ purpose: 'submission', multiple: true, accept: ['.pdf'] });
+    expect(subResult).toEqual({ status: 'selected', refs: [pinnedRef] });
+    expect(calls[0]).toEqual({
+      method: 'files.pick',
+      payload: { purpose: 'submission', multiple: true, accept: ['.pdf'] },
+      timeoutMs: FILES_PICK_TIMEOUT_MS,
+    });
+    expect(FILES_PICK_TIMEOUT_MS).toBe(600_000);
+
+    const refResult = await client.files.pick({ purpose: 'reference', projectId: 'proj-1' });
+    expect(refResult).toEqual({ status: 'selected', refs: [latestRef] });
+    expect(calls[1]?.timeoutMs).toBe(600_000);
+
+    await client.files.open({ ref: latestRef });
+    await client.files.preview({ ref: pinnedRef });
+    await client.files.reveal({ ref: latestRef });
+    await client.files.resolveIntent({ intentSessionId: 'intent-abc', refs: [pinnedRef] });
+    await client.files.cancelIntent({ intentSessionId: 'intent-abc', reason: 'cancelled' });
+
+    expect(calls.slice(2).map((c) => c.method)).toEqual([
+      'files.open',
+      'files.preview',
+      'files.reveal',
+      'files.intent.resolve',
+      'files.intent.cancel',
+    ]);
+    // Regular calls use transport default timeout (undefined), not 10 minutes
+    for (const call of calls.slice(2)) {
+      expect(call.timeoutMs).toBeUndefined();
+    }
+
+    // Client-side validation rejects invalid payloads before hitting transport
+    await expect(
+      client.files.open({ ref: { v: 1, resourceId: 'bad-id', revision: { mode: 'latest' } } })
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(
+      client.files.resolveIntent({ intentSessionId: 'intent-1', refs: [] })
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+
+    // MessagePort transport honors per-call custom timeout longer than defaultTimeoutMs
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (event: MessageEvent) => {
+      const msg = event.data as { kind: string; requestId: string; method: string };
+      if (msg.kind !== 'request') return;
+      setTimeout(() => {
+        channel.port1.postMessage({
+          protocol: RPC_PROTOCOL,
+          version: RPC_VERSION,
+          kind: 'response',
+          requestId: msg.requestId,
+          ok: true,
+          result: { status: 'cancelled' },
+        });
+      }, 90);
+    };
+    const shortDefaultTransport = createMessagePortTransport(channel.port2, { timeoutMs: 40 });
+    const portClient = createWorkspaceClientFromTransport(shortDefaultTransport);
+    // Would time out under 40ms default, succeeds because files.pick passes 600_000ms
+    const res = await portClient.files.pick({ purpose: 'reference' });
+    expect(res).toEqual({ status: 'cancelled' });
+
+    portClient.dispose();
     channel.port1.close();
   });
 });

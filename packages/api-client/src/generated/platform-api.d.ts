@@ -471,7 +471,7 @@ export interface operations {
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
-                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                                 /**
                                  * @default productivity
                                  * @enum {string}
@@ -506,7 +506,7 @@ export interface operations {
                                     /** @enum {string} */
                                     mode?: "navigate";
                                     /** @enum {string} */
-                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
                                     requiredPermission?: string;
                                     route: string;
                                     subtitle?: string;
@@ -576,6 +576,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -594,6 +595,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -612,6 +614,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -657,7 +660,7 @@ export interface operations {
                             tokenVersion?: number;
                         };
                         /** @default [] */
-                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                        capabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                         /**
                          * @default productivity
                          * @enum {string}
@@ -693,7 +696,7 @@ export interface operations {
                             /** @enum {string} */
                             mode?: "navigate";
                             /** @enum {string} */
-                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                            requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
                             requiredPermission?: string;
                             route: string;
                             subtitle?: string;
@@ -780,7 +783,7 @@ export interface operations {
                                 tokenVersion: number;
                             };
                             /** @default [] */
-                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                            capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                             /**
                              * @default productivity
                              * @enum {string}
@@ -815,7 +818,7 @@ export interface operations {
                                 /** @enum {string} */
                                 mode?: "navigate";
                                 /** @enum {string} */
-                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                                requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
                                 requiredPermission?: string;
                                 route: string;
                                 subtitle?: string;
@@ -882,6 +885,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -900,6 +904,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -918,6 +923,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -936,6 +942,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -953,7 +960,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @default [] */
-                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                    allowedCapabilities?: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                     appId: string;
                     /** Format: uuid */
                     userId: string;
@@ -987,6 +994,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1005,6 +1013,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1023,6 +1032,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1041,6 +1051,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1090,6 +1101,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1108,6 +1120,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1126,6 +1139,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1144,6 +1158,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1193,6 +1208,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1211,6 +1227,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1229,6 +1246,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1290,6 +1308,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1308,6 +1327,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1326,6 +1346,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1344,6 +1365,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1362,6 +1384,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1415,6 +1438,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1433,6 +1457,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1451,6 +1476,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1469,6 +1495,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1487,6 +1514,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1533,6 +1561,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1551,6 +1580,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1569,6 +1599,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1587,6 +1618,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1605,6 +1637,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1653,6 +1686,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1671,6 +1705,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1689,6 +1724,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1707,6 +1743,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1725,6 +1762,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1783,6 +1821,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1801,6 +1840,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1866,6 +1906,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1884,6 +1925,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1902,6 +1944,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1920,6 +1963,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1938,6 +1982,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1979,6 +2024,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2037,6 +2083,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2101,6 +2148,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2119,6 +2167,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2137,6 +2186,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2155,6 +2205,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2173,6 +2224,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2199,7 +2251,7 @@ export interface operations {
                     "application/json": {
                         appId: string;
                         artifactSha256: string;
-                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                        capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                         /** Format: uuid */
                         creationId: string;
                         entry: string;
@@ -2256,6 +2308,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2274,6 +2327,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2292,6 +2346,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2310,6 +2365,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2328,6 +2384,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2346,6 +2403,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2364,6 +2422,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2390,7 +2449,7 @@ export interface operations {
                     "application/json": {
                         apps: {
                             enabled: boolean;
-                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                            grantedCapabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                             grantedPermissions?: string[];
                             manifest: {
                                 accentColor?: string;
@@ -2416,7 +2475,7 @@ export interface operations {
                                     tokenVersion: number;
                                 };
                                 /** @default [] */
-                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary")[];
+                                capabilities: ("window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal")[];
                                 /**
                                  * @default productivity
                                  * @enum {string}
@@ -2451,7 +2510,7 @@ export interface operations {
                                     /** @enum {string} */
                                     mode?: "navigate";
                                     /** @enum {string} */
-                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary";
+                                    requiredCapability?: "window:title" | "window:control" | "theme:read" | "notification:create" | "context:write" | "navigation:receive" | "session:summary" | "files:pick" | "files:open" | "files:preview" | "files:reveal";
                                     requiredPermission?: string;
                                     route: string;
                                     subtitle?: string;
@@ -2519,6 +2578,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2537,6 +2597,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2555,6 +2616,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2573,6 +2635,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2616,6 +2679,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2634,6 +2698,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2652,6 +2717,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2670,6 +2736,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2688,6 +2755,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2706,6 +2774,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2724,6 +2793,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2791,6 +2861,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2809,6 +2880,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2827,6 +2899,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2903,6 +2976,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2921,6 +2995,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2939,6 +3014,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2957,6 +3033,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2975,6 +3052,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3025,6 +3103,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3043,6 +3122,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3061,6 +3141,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3079,6 +3160,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3097,6 +3179,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3137,6 +3220,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3155,6 +3239,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3173,6 +3258,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3338,6 +3424,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3356,6 +3443,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3652,6 +3740,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3670,6 +3759,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3688,6 +3778,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3707,6 +3798,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3725,6 +3817,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3802,6 +3895,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3820,6 +3914,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3838,6 +3933,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3931,6 +4027,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3949,6 +4046,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3967,6 +4065,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3985,6 +4084,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4003,6 +4103,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4021,6 +4122,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4076,6 +4178,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4094,6 +4197,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };

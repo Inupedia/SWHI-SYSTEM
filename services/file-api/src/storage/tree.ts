@@ -37,14 +37,39 @@ export async function lockStorageReferences(db: PoolClient): Promise<void> {
   await db.query('SELECT pg_advisory_xact_lock(701928413)');
 }
 
+export interface SiblingOwnerScope {
+  userId?: string | null;
+  login: string;
+}
+
 export async function availableSiblingName(
-  db: Pick<PoolClient, 'query'>, destination: { locationId: string; parentId: string | null; owner: string | null },
-  name: string, file: boolean
+  db: Pick<PoolClient, 'query'>,
+  destination: {
+    locationId: string;
+    parentId: string | null;
+    owner: SiblingOwnerScope | null;
+  },
+  name: string,
+  file: boolean
 ): Promise<string> {
   const { rows } = await db.query<{ name: string }>(
-    `SELECT name FROM fs_nodes WHERE location_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
-       AND ($3::text IS NULL OR owner_login = $3) AND status = 'active'`,
-    [destination.locationId, destination.parentId, destination.owner]
+    `SELECT name FROM fs_nodes
+     WHERE location_id = $1
+       AND parent_id IS NOT DISTINCT FROM $2::uuid
+       AND (
+         $3::text IS NULL
+         OR (
+           ($4::uuid IS NOT NULL AND owner_user_id IS NOT NULL AND owner_user_id = $4::uuid)
+           OR (($4::uuid IS NULL OR owner_user_id IS NULL) AND owner_login = $3)
+         )
+       )
+       AND status = 'active'`,
+    [
+      destination.locationId,
+      destination.parentId,
+      destination.owner?.login ?? null,
+      destination.owner?.userId ?? null,
+    ]
   );
   const existing = new Set(rows.map((row) => row.name));
   if (!existing.has(name)) return name;

@@ -41,19 +41,43 @@ export function timingSafeEqualString(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
+export function defaultErrorRetryable(statusCode: number, code: string): boolean {
+  if (
+    statusCode === 429 ||
+    statusCode === 500 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504
+  ) {
+    return true;
+  }
+  if (
+    code === 'RATE_LIMITED' ||
+    code === 'UNAVAILABLE' ||
+    code === 'EXTRACTION_BUSY' ||
+    code === 'PURGE_PENDING'
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function sendError(
   reply: FastifyReply,
   statusCode: number,
   code: string,
   message: string,
   requestId: string,
-  fieldErrors?: Record<string, string[]>
+  fieldErrors?: Record<string, string[]>,
+  options?: { retryable?: boolean }
 ): void {
+  const retryable = options?.retryable ?? defaultErrorRetryable(statusCode, code);
   void reply.code(statusCode).send({
     error: {
       code,
       message,
       requestId,
+      retryable,
       ...(fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
     },
   });

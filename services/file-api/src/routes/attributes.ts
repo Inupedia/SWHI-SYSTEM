@@ -5,6 +5,7 @@ import { checkNodeAccess } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import type { FileApiConfig } from '../config/env.js';
+import { extractIfMatchHeader, matchesIfMatch, runIdempotentJson } from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
   NodeIdParamsSchema,
@@ -34,7 +35,7 @@ export function registerAttributeRoutes(
     {
       schema: {
         tags: ['Versions'],
-        summary: 'List revision history for an active managed file',
+        summary: 'List revision history for an active managed file (read permission sufficient)',
         operationId: 'listNodeVersions',
         security: [{ sessionCookie: [] }],
         params: NodeIdParamsSchema,
@@ -43,6 +44,7 @@ export function registerAttributeRoutes(
           400: ApiErrorEnvelopeSchema,
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -54,9 +56,18 @@ export function registerAttributeRoutes(
       if (!session) return;
       const { id } = request.params;
 
-      const access = await checkNodeAccess(pool, session.user, id, 'write');
+      const access = await checkNodeAccess(pool, session.user, id, 'read');
+      if (!access.allowed || !access.node) {
+        return sendError(
+          reply,
+          access.reason === 'NOT_FOUND' ? 404 : 403,
+          access.reason ?? 'FORBIDDEN',
+          access.reason === 'NOT_FOUND' ? 'File not found' : 'Access denied',
+          request.id
+        );
+      }
       if (
-        access.node?.kind !== 'file' ||
+        access.node.kind !== 'file' ||
         access.node.location_adapter_kind !== 'managed_posix' ||
         access.node.status !== 'active'
       ) {
@@ -64,26 +75,34 @@ export function registerAttributeRoutes(
           reply,
           403,
           'FORBIDDEN',
-          'Version history requires write permission on an active managed file',
+          'Version history is only available for active managed files',
           request.id
         );
       }
 
       const { rows } = await pool.query<{
+        id: string;
         version: number;
         size_bytes: string;
+        sha256: string | null;
         author_login: string;
+        retention_state: 'standard' | 'pinned_submission' | 'archived';
         created_at: Date;
       }>(
-        `SELECT version, size_bytes, author_login, created_at FROM fs_file_versions
-         WHERE node_id = $1 ORDER BY version DESC`,
+        `SELECT id, version, size_bytes, sha256, author_login, retention_state, created_at
+         FROM fs_file_versions
+         WHERE node_id = $1
+         ORDER BY version DESC`,
         [id]
       );
       return reply.code(200).send({
         versions: rows.map((row) => ({
+          versionId: row.id,
           version: row.version,
           sizeBytes: Number(row.size_bytes),
+          sha256: row.sha256,
           authorLogin: row.author_login,
+          retentionState: row.retention_state,
           createdAt: row.created_at.toISOString(),
         })),
       });
@@ -105,6 +124,7 @@ export function registerAttributeRoutes(
           401: ApiErrorEnvelopeSchema,
           403: ApiErrorEnvelopeSchema,
           404: ApiErrorEnvelopeSchema,
+          409: ApiErrorEnvelopeSchema,
           423: ApiErrorEnvelopeSchema,
           503: ApiErrorEnvelopeSchema,
         },
@@ -115,31 +135,74 @@ export function registerAttributeRoutes(
       const session = request.fileSession;
       if (!session) return;
       const { id, version } = request.params;
+      const ifMatch = extractIfMatchHeader(request);
 
-      return withFileTransaction(pool, async (db) => {
-        await lockNodeLocation(db, id);
-        const access = await checkNodeAccess(db, session.user, id, 'write');
-        if (
-          access.node?.kind !== 'file' ||
-          access.node.location_adapter_kind !== 'managed_posix' ||
-          access.node.status !== 'active'
-        ) {
-          return sendError(reply, 403, 'FORBIDDEN', 'Cannot restore this file version', request.id);
-        }
-        const { rows: [revision] } = await db.query<FileRevision>(
-          `SELECT version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions
-           WHERE node_id = $1 AND version = $2`,
-          [id, version]
-        );
-        if (!revision) return sendError(reply, 404, 'NOT_FOUND', 'Version not found', request.id);
-        const created = await appendFileRevision(db, id, session.user.login, revision);
-        await db.query(
-          `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-           VALUES ($1, $2, 'files.version.restore', 'file', $3, 'success', $4, $5::jsonb)`,
-          [session.user.id, session.user.login, id, request.id, JSON.stringify({ from: version, to: created })]
-        );
-        return reply.code(200).send({ version: created });
-      });
+      return runIdempotentJson(
+        pool,
+        request,
+        reply,
+        {
+          actorUserId: session.user.id,
+          route: '/api/v1/nodes/:id/versions/:version/restore',
+          requestPayload: { id, version, ifMatch },
+        },
+        () =>
+          withFileTransaction(pool, async (db) => {
+            await lockNodeLocation(db, id);
+            const access = await checkNodeAccess(db, session.user, id, 'write');
+            if (
+              access.node?.kind !== 'file' ||
+              access.node.location_adapter_kind !== 'managed_posix' ||
+              access.node.status !== 'active'
+            ) {
+              sendError(reply, 403, 'FORBIDDEN', 'Cannot restore this file version', request.id);
+              return null;
+            }
+            if (!matchesIfMatch(ifMatch, access.node.etag)) {
+              sendError(
+                reply,
+                409,
+                'CONFLICT',
+                'If-Match ETag does not match current resource version',
+                request.id
+              );
+              return null;
+            }
+            const { rows: [revision] } = await db.query<FileRevision>(
+              `SELECT id, version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions
+               WHERE node_id = $1 AND version = $2`,
+              [id, version]
+            );
+            if (!revision) {
+              sendError(reply, 404, 'NOT_FOUND', 'Version not found', request.id);
+              return null;
+            }
+            const created = await appendFileRevision(
+              db,
+              id,
+              { id: session.user.id, login: session.user.login },
+              revision
+            );
+            await db.query(
+              `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+               VALUES ($1, $2, 'files.version.restore', 'file', $3, 'success', $4, $5::jsonb)`,
+              [
+                session.user.id,
+                session.user.login,
+                id,
+                request.id,
+                JSON.stringify({ from: version, to: created.version, versionId: created.versionId }),
+              ]
+            );
+            return {
+              statusCode: 200,
+              body: {
+                version: created.version,
+                ...(created.versionId ? { versionId: created.versionId } : {}),
+              },
+            };
+          })
+      );
     }
   );
 
@@ -170,11 +233,12 @@ export function registerAttributeRoutes(
       const { id } = request.params;
       const tags = [...new Map(request.body.tags.map((tag) => [tag.name.toLowerCase(), tag])).values()];
 
-      return withFileTransaction(pool, async (db) => {
+      const saved = await withFileTransaction(pool, async (db) => {
         await lockNodeLocation(db, id);
         const access = await checkNodeAccess(db, session.user, id, 'write');
         if (access.node?.status !== 'active') {
-          return sendError(reply, 403, 'FORBIDDEN', 'Cannot edit file tags', request.id);
+          sendError(reply, 403, 'FORBIDDEN', 'Cannot edit file tags', request.id);
+          return false;
         }
         await db.query('DELETE FROM fs_node_tags WHERE node_id = $1', [id]);
         await db.query(
@@ -186,8 +250,10 @@ export function registerAttributeRoutes(
            VALUES ($1, $2, 'files.node.tags', $3, $4, 'success', $5)`,
           [session.user.id, session.user.login, access.node.kind, id, request.id]
         );
-        return reply.code(200).send({ tags });
+        return true;
       });
+      if (!saved) return;
+      return reply.code(200).send({ tags });
     }
   );
 }

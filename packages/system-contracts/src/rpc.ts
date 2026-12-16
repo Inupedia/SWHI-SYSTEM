@@ -56,6 +56,12 @@ export const RpcMethodSchema = z.enum([
   'spotlight.commandResult',
   'factory.refreshCatalog',
   'factory.openPreview',
+  'files.pick',
+  'files.open',
+  'files.preview',
+  'files.reveal',
+  'files.intent.resolve',
+  'files.intent.cancel',
 ]);
 export type RpcMethod = z.infer<typeof RpcMethodSchema>;
 

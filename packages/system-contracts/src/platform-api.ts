@@ -7,6 +7,7 @@ export const ApiErrorEnvelopeSchema = z.object({
     code: z.string().min(1).max(64),
     message: z.string().min(1).max(400),
     requestId: z.string().min(1).max(128),
+    retryable: z.boolean().optional(),
     fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
   }),
 });

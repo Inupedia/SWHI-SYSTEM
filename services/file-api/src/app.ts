@@ -28,6 +28,7 @@ import { registerDownloads } from './routes/downloads.js';
 import { registerCopyRoutes } from './routes/copies.js';
 import { registerShareRoutes } from './routes/shares.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerReferenceRoutes } from './routes/references.js';
 import { registerRemoteLocationRoutes } from './routes/remote-locations.js';
 import {
   HealthDegradedResponseSchema,
@@ -115,9 +116,13 @@ function enrichNonJsonOpenApiOperations(doc: MutableOpenApiDocument): void {
     };
   }
 
-  // 2. GET /api/v1/files/{id}/content (binary stream with RFC 9110 Range / 206 / 304)
-  const contentOp = paths['/api/v1/files/{id}/content']?.get;
-  if (contentOp) {
+  // 2. GET /api/v1/files/{id}/content & GET /api/v1/files/{id}/versions/{versionId}/content (binary stream with RFC 9110 Range / 206 / 304)
+  for (const contentPath of [
+    '/api/v1/files/{id}/content',
+    '/api/v1/files/{id}/versions/{versionId}/content',
+  ]) {
+    const contentOp = paths[contentPath]?.get;
+    if (!contentOp) continue;
     const existingParams = Array.isArray(contentOp.parameters) ? contentOp.parameters : [];
     contentOp.parameters = [
       ...existingParams,
@@ -227,9 +232,13 @@ function enrichNonJsonOpenApiOperations(doc: MutableOpenApiDocument): void {
     };
   }
 
-  // 4. GET /api/v1/files/{id}/preview/{representation} (polymorphic sidecar preview stream)
-  const previewOp = paths['/api/v1/files/{id}/preview/{representation}']?.get;
-  if (previewOp) {
+  // 4. GET /api/v1/files/{id}/preview/{representation} & GET /api/v1/files/{id}/versions/{versionId}/preview/{representation}
+  for (const previewPath of [
+    '/api/v1/files/{id}/preview/{representation}',
+    '/api/v1/files/{id}/versions/{versionId}/preview/{representation}',
+  ]) {
+    const previewOp = paths[previewPath]?.get;
+    if (!previewOp) continue;
     previewOp.responses = {
       ...(previewOp.responses ?? {}),
       '200': {
@@ -341,7 +350,11 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
         },
         {
           name: 'Versions',
-          description: 'Managed file revision history and version restoration',
+          description: 'Managed file revision history, immutable version content/preview streaming, and version restoration',
+        },
+        {
+          name: 'References',
+          description: 'Cross-app FileRef minting, live per-user reference resolution, and business resource links',
         },
         {
           name: 'Tags',
@@ -419,6 +432,20 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
         409,
         'DUPLICATE_NAME',
         'An item with this name already exists',
+        request.id
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      error.code === '23503'
+    ) {
+      return sendError(
+        reply,
+        409,
+        'CONFLICT',
+        'Resource is referenced by an active link or retained version',
         request.id
       );
     }
@@ -557,6 +584,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerZipExtraction(app, pool, config, platformClient, adapters);
   registerFolderShortcuts(app, pool, config, platformClient);
   registerOfficePreview(app, pool, config, platformClient, adapters, remoteStorage);
+  registerReferenceRoutes(app, pool, config, platformClient, adapters);
   registerResumableUploads(app, pool, config, platformClient, adapters.managed);
 
   if (options.enableBackgroundWorkers ?? true) {

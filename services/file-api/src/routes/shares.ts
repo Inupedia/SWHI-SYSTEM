@@ -153,9 +153,9 @@ export function registerShareRoutes(
       const { id } = request.params;
       const { recipientId } = request.body;
 
-      return withFileTransaction(pool, async (db) => {
+      const granted = await withFileTransaction(pool, async (db) => {
         await lockNodeLocation(db, id);
-        if (!(await authorizeSharing(db, session, id, request, reply))) return;
+        if (!(await authorizeSharing(db, session, id, request, reply))) return false;
 
         const { rows: [recipient] } = await db.query<{ user_login: string }>(
           `SELECT user_login FROM fs_platform_users u WHERE platform_user_id = $1 AND platform_user_id <> $2
@@ -163,24 +163,28 @@ export function registerShareRoutes(
           [recipientId, session.user.id]
         );
         if (!recipient) {
-          return sendError(reply, 400, 'INVALID_RECIPIENT', 'Choose a different, verified Files user', request.id);
+          sendError(reply, 400, 'INVALID_RECIPIENT', 'Choose a different, verified Files user', request.id);
+          return false;
         }
 
         await db.query(
-          `INSERT INTO fs_shares (id, node_id, shared_by_login, shared_with_login, permission, recipient_user_id)
-           VALUES ($1, $2, $3, $4, 'read', $5)
+          `INSERT INTO fs_shares (id, node_id, shared_by_login, shared_by_user_id, shared_with_login, permission, recipient_user_id)
+           VALUES ($1, $2, $3, $4, $5, 'read', $6)
            ON CONFLICT (node_id, recipient_user_id) DO UPDATE
            SET permission = 'read', shared_by_login = EXCLUDED.shared_by_login,
+               shared_by_user_id = EXCLUDED.shared_by_user_id,
                shared_with_login = EXCLUDED.shared_with_login, created_at = now()`,
-          [randomUUID(), id, session.user.login, recipient.user_login, recipientId]
+          [randomUUID(), id, session.user.login, session.user.id, recipient.user_login, recipientId]
         );
         await db.query(
           `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
            VALUES ($1, $2, 'files.node.share', 'file', $3, 'success', $4, $5::jsonb)`,
           [session.user.id, session.user.login, id, request.id, JSON.stringify({ recipientId })]
         );
-        return reply.code(201).send({ ok: true });
+        return true;
       });
+      if (!granted) return;
+      return reply.code(201).send({ ok: true });
     }
   );
 
@@ -210,9 +214,9 @@ export function registerShareRoutes(
       if (!session) return;
       const { id, grantId } = request.params;
 
-      return withFileTransaction(pool, async (db) => {
+      const revoked = await withFileTransaction(pool, async (db) => {
         await lockNodeLocation(db, id);
-        if (!(await authorizeSharing(db, session, id, request, reply))) return;
+        if (!(await authorizeSharing(db, session, id, request, reply))) return false;
 
         const removed = await db.query('DELETE FROM fs_shares WHERE node_id = $1 AND id = $2', [id, grantId]);
         if (removed.rowCount) {
@@ -222,8 +226,10 @@ export function registerShareRoutes(
             [session.user.id, session.user.login, id, request.id, JSON.stringify({ grantId })]
           );
         }
-        return reply.code(200).send({ ok: true });
+        return true;
       });
+      if (!revoked) return;
+      return reply.code(200).send({ ok: true });
     }
   );
 }

@@ -46,6 +46,10 @@ const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'session.getPermissions': 'session:summary',
   'spotlight.setCommands': 'navigation:receive',
   'spotlight.commandResult': 'navigation:receive',
+  'files.pick': 'files:pick',
+  'files.open': 'files:open',
+  'files.preview': 'files:preview',
+  'files.reveal': 'files:reveal',
 };
 
 export interface HostBridgeHandlers {
@@ -1207,6 +1211,16 @@ export class HostRpcBridge {
           }
           if (this.disposed || this.frozen) return;
           this.replyOk(requestId, { ok: true });
+          return;
+        }
+
+        case 'files.pick':
+        case 'files.open':
+        case 'files.preview':
+        case 'files.reveal':
+        case 'files.intent.resolve':
+        case 'files.intent.cancel': {
+          this.replyError(requestId, 'NOT_SUPPORTED', `Files intent method "${method}" is not yet enabled on this Host`);
           return;
         }
 

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Readable } from 'node:stream';
 import type { Pool } from 'pg';
+import { purgeExpiredIdempotencyKeys } from '../http/idempotency.js';
 import type { ManagedPosixStorageAdapter } from './adapter.js';
 import { withFileTransaction } from './tree.js';
 
@@ -71,6 +72,9 @@ export function registerAbandonedUploadCleanup(
         await db.query('DELETE FROM fs_resumable_uploads WHERE id = $1', [id]);
       }
     });
+    await purgeExpiredIdempotencyKeys(pool).catch((err: unknown) =>
+      app.log.warn({ err }, 'Could not purge expired idempotency keys')
+    );
   };
 
   app.addHook('onReady', async () => {

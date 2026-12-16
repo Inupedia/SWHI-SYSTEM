@@ -141,6 +141,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}/versions/{versionId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream a specific immutable file version by UUID versionId with RFC 9110 Range (206/416) support */
+        get: operations["getFileVersionContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/versions/{versionId}/preview/{representation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream a converted preview representation for a specific immutable file versionId */
+        get: operations["getFileVersionPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/archive": {
         parameters: {
             query?: never;
@@ -443,7 +477,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List revision history for an active managed file */
+        /** List revision history for an active managed file (read permission sufficient) */
         get: operations["listNodeVersions"];
         put?: never;
         post?: never;
@@ -464,6 +498,57 @@ export interface paths {
         put?: never;
         /** Restore a previous revision of a managed file as a new latest version */
         post: operations["restoreNodeVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a latest or pinned FileRef for an active managed file (submission forces pinned retention lock) */
+        post: operations["createFileReference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/references/{resourceId}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List business resource links visible to the authenticated user for a file resource */
+        get: operations["listReferenceLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/references/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a FileRef against the current user live permissions without silently downgrading missing versions */
+        post: operations["resolveFileReference"];
         delete?: never;
         options?: never;
         head?: never;
@@ -603,6 +688,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -661,6 +747,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -679,6 +766,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -697,6 +785,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -757,6 +846,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -775,6 +865,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -793,6 +884,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -849,6 +941,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -867,6 +960,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -885,6 +979,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -903,6 +998,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -921,6 +1017,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -939,6 +1036,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -957,6 +1055,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1003,6 +1102,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1021,6 +1121,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1039,6 +1140,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1057,6 +1159,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1075,6 +1178,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1118,6 +1222,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1136,6 +1241,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1154,6 +1260,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1172,6 +1279,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1190,6 +1298,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1208,6 +1317,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1298,6 +1408,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1316,6 +1427,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1334,6 +1446,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1352,6 +1465,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1370,6 +1484,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1388,6 +1503,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1406,6 +1522,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1424,6 +1541,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1481,6 +1599,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1499,6 +1618,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1517,6 +1637,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1535,6 +1656,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1553,6 +1675,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1571,6 +1694,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1589,6 +1713,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1607,6 +1732,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1625,6 +1751,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1643,6 +1770,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1661,6 +1789,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1679,6 +1808,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1728,6 +1858,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1746,6 +1877,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1764,6 +1896,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1782,6 +1915,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1800,6 +1934,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1818,6 +1953,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1836,6 +1972,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1854,6 +1991,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1872,6 +2010,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1890,6 +2029,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1908,6 +2048,490 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getFileVersionContent: {
+        parameters: {
+            query?: {
+                download?: string;
+                recordRecent?: "0";
+            };
+            header?: {
+                /** @description Optional strong ETag precondition for Range requests */
+                "If-Range"?: string;
+                /** @description Optional RFC 9110 byte range header (e.g. bytes=0-1023) */
+                Range?: string;
+            };
+            path: {
+                id: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full binary file content stream (or safe inline media type) */
+            200: {
+                headers: {
+                    /** @description Supported range unit */
+                    "Accept-Ranges"?: "bytes";
+                    /** @description Inline or attachment filename disposition */
+                    "Content-Disposition"?: string;
+                    /** @description Byte length of the streamed body */
+                    "Content-Length"?: string;
+                    /** @description Sandbox policy applied to downloaded or inline content */
+                    "Content-Security-Policy"?: string;
+                    /** @description Entity tag for cache and If-Range validation */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial binary file content stream satisfying the requested Range */
+            206: {
+                headers: {
+                    /** @description Supported range unit */
+                    "Accept-Ranges"?: "bytes";
+                    /** @description Inline or attachment filename disposition */
+                    "Content-Disposition"?: string;
+                    /** @description Byte length of the streamed body */
+                    "Content-Length"?: string;
+                    /** @description Byte range returned in the form bytes start-end/total */
+                    "Content-Range"?: string;
+                    /** @description Sandbox policy applied to downloaded or inline content */
+                    "Content-Security-Policy"?: string;
+                    /** @description Entity tag for cache and If-Range validation */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    /** @description Entity tag matching the client cache validator */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getFileVersionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                representation: "office" | "drawing" | "worksheet";
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Converted preview stream: office -> application/pdf, drawing -> application/dxf, worksheet -> application/json */
+            200: {
+                headers: {
+                    /** @description Optional byte length forwarded from the preview sidecar */
+                    "Content-Length"?: string;
+                    /** @description Sandbox policy applied to preview streams */
+                    "Content-Security-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/dxf": string;
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                    "application/pdf": string;
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1951,6 +2575,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1969,6 +2594,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -1987,6 +2613,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2005,6 +2632,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2023,6 +2651,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2041,6 +2670,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2059,6 +2689,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2077,6 +2708,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2095,6 +2727,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2150,6 +2783,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2168,6 +2802,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2186,6 +2821,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2204,6 +2840,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2222,6 +2859,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2240,6 +2878,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2258,6 +2897,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2276,6 +2916,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2294,6 +2935,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2398,6 +3040,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2416,6 +3059,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2434,6 +3078,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2452,6 +3097,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2470,6 +3116,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2488,6 +3135,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2506,6 +3154,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2524,6 +3173,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2570,6 +3220,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2588,6 +3239,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2606,6 +3258,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2649,6 +3302,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2667,6 +3321,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2685,6 +3340,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2703,6 +3359,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2721,6 +3378,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2764,6 +3422,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2782,6 +3441,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2800,6 +3460,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2818,6 +3479,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2836,6 +3498,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -2993,6 +3656,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3011,6 +3675,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3029,6 +3694,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3047,6 +3713,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3065,6 +3732,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3083,6 +3751,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3101,6 +3770,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3175,6 +3845,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3193,6 +3864,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3211,6 +3883,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3300,6 +3973,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3318,6 +3992,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3336,6 +4011,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3354,6 +4030,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3372,6 +4049,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3390,6 +4068,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3433,6 +4112,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3451,6 +4131,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3469,6 +4150,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3487,6 +4169,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3505,6 +4188,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3523,6 +4207,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3566,6 +4251,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3584,6 +4270,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3602,6 +4289,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3620,6 +4308,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3638,6 +4327,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3656,6 +4346,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3732,6 +4423,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3750,6 +4442,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3768,6 +4461,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3786,6 +4480,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3804,6 +4499,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3822,6 +4518,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3938,6 +4635,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3956,6 +4654,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3974,6 +4673,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -3992,6 +4692,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4010,6 +4711,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4028,6 +4730,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4118,6 +4821,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4136,6 +4840,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4154,6 +4859,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4172,6 +4878,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4190,6 +4897,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4208,6 +4916,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4260,6 +4969,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4278,6 +4988,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4296,6 +5007,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4314,6 +5026,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4332,6 +5045,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4350,6 +5064,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4368,6 +5083,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4471,6 +5187,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4489,6 +5206,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4507,6 +5225,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4525,6 +5244,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4543,6 +5263,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4561,6 +5282,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4579,6 +5301,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4635,6 +5358,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4653,6 +5377,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4671,6 +5396,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4689,6 +5415,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4707,6 +5434,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4725,6 +5453,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4743,6 +5472,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4799,6 +5529,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4817,6 +5548,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4835,6 +5567,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4853,6 +5586,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4871,6 +5605,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4889,6 +5624,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4907,6 +5643,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4952,6 +5689,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4970,6 +5708,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -4988,6 +5727,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5006,6 +5746,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5024,6 +5765,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5042,6 +5784,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5060,6 +5803,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5117,6 +5861,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5135,6 +5880,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5153,6 +5899,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5171,6 +5918,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5189,6 +5937,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5207,6 +5956,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5262,6 +6012,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5280,6 +6031,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5298,6 +6050,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5316,6 +6069,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5334,6 +6088,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5352,6 +6107,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5396,6 +6152,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5414,6 +6171,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5432,6 +6190,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5450,6 +6209,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5468,6 +6228,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5486,6 +6247,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5542,6 +6304,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5560,6 +6323,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5578,6 +6342,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5596,6 +6361,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5614,6 +6380,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5642,8 +6409,13 @@ export interface operations {
                             authorLogin: string;
                             /** Format: date-time */
                             createdAt: string;
+                            /** @enum {string} */
+                            retentionState: "standard" | "pinned_submission" | "archived";
+                            sha256: string | null;
                             sizeBytes: number;
                             version: number;
+                            /** Format: uuid */
+                            versionId: string;
                         }[];
                     };
                 };
@@ -5662,6 +6434,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5680,6 +6453,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5698,6 +6472,26 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5716,6 +6510,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5734,6 +6529,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5760,6 +6556,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         version: number;
+                        /** Format: uuid */
+                        versionId?: string;
                     };
                 };
             };
@@ -5777,6 +6575,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5795,6 +6594,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5813,6 +6613,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5831,6 +6632,26 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5849,6 +6670,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5867,6 +6689,579 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createFileReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default latest
+                     * @enum {string}
+                     */
+                    mode?: "latest" | "pinned";
+                    /** Format: uuid */
+                    nodeId: string;
+                    /**
+                     * @default reference
+                     * @enum {string}
+                     */
+                    purpose?: "reference" | "submission";
+                    /** Format: uuid */
+                    versionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ref: {
+                            /** Format: uuid */
+                            resourceId: string;
+                            revision: {
+                                /** @enum {string} */
+                                mode: "latest";
+                            } | {
+                                /** @enum {string} */
+                                mode: "pinned";
+                                /** Format: uuid */
+                                versionId: string;
+                            };
+                            /** @enum {number} */
+                            v: 1;
+                        };
+                        /** @enum {string} */
+                        retentionState?: "standard" | "pinned_submission" | "archived";
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listReferenceLinks: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                userId?: string;
+                userLogin?: string;
+            };
+            header?: never;
+            path: {
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        links: {
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdByUserId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            nodeId: string;
+                            projectId: string | null;
+                            /** @enum {string} */
+                            purpose: "reference" | "submission";
+                            targetId: string;
+                            targetType: string;
+                            versionId: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    resolveFileReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ref: {
+                        /** Format: uuid */
+                        resourceId: string;
+                        revision: {
+                            /** @enum {string} */
+                            mode: "latest";
+                        } | {
+                            /** @enum {string} */
+                            mode: "pinned";
+                            /** Format: uuid */
+                            versionId: string;
+                        };
+                        /** @enum {number} */
+                        v: 1;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        actions: ("open" | "preview" | "download" | "reveal" | "versions" | "copy" | "share")[];
+                        metadata: {
+                            contentUrl: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            etag: string | null;
+                            extension: string;
+                            /** Format: uuid */
+                            id: string;
+                            locationId: string;
+                            mimeType: string;
+                            name: string;
+                            previewRepresentation: ("office" | "drawing" | "worksheet") | null;
+                            previewUrl: string | null;
+                            retentionState: ("standard" | "pinned_submission" | "archived") | null;
+                            sha256: string | null;
+                            sizeBytes: number;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                            versionId: string | null;
+                        };
+                        ref: {
+                            /** Format: uuid */
+                            resourceId: string;
+                            revision: {
+                                /** @enum {string} */
+                                mode: "latest";
+                            } | {
+                                /** @enum {string} */
+                                mode: "pinned";
+                                /** Format: uuid */
+                                versionId: string;
+                            };
+                            /** @enum {number} */
+                            v: 1;
+                        };
+                        resolvedRevision: {
+                            /** @enum {string} */
+                            mode: "latest";
+                        } | {
+                            /** @enum {string} */
+                            mode: "pinned";
+                            /** Format: uuid */
+                            versionId: string;
+                        };
+                        /** @enum {string} */
+                        status: "available";
+                    } | {
+                        actions: ("open" | "preview" | "download" | "reveal" | "versions" | "copy" | "share")[];
+                        message: string;
+                        /** @enum {string} */
+                        reason: "FORBIDDEN" | "NOT_FOUND" | "VERSION_GONE";
+                        ref: {
+                            /** Format: uuid */
+                            resourceId: string;
+                            revision: {
+                                /** @enum {string} */
+                                mode: "latest";
+                            } | {
+                                /** @enum {string} */
+                                mode: "pinned";
+                                /** Format: uuid */
+                                versionId: string;
+                            };
+                            /** @enum {number} */
+                            v: 1;
+                        };
+                        /** @enum {string} */
+                        status: "unavailable";
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5921,6 +7316,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5939,6 +7335,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5957,6 +7354,26 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5975,6 +7392,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -5993,6 +7411,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6011,6 +7430,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6056,6 +7476,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6074,6 +7495,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6092,6 +7514,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6110,6 +7533,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6128,6 +7552,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6177,6 +7602,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6195,6 +7621,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6213,6 +7640,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6231,6 +7659,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6249,6 +7678,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6267,6 +7697,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6285,6 +7716,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6303,6 +7735,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6356,6 +7789,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6374,6 +7808,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6392,6 +7827,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6410,6 +7846,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6428,6 +7865,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6446,6 +7884,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };
@@ -6464,6 +7903,7 @@ export interface operations {
                             };
                             message: string;
                             requestId: string;
+                            retryable?: boolean;
                         };
                     };
                 };

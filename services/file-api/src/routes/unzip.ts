@@ -175,7 +175,10 @@ export function registerZipExtraction(
                   db,
                   {
                     ...destination,
-                    owner: target.category === 'personal' ? session.user.login : null,
+                    owner:
+                      target.category === 'personal'
+                        ? { userId: session.user.id, login: session.user.login }
+                        : null,
                   },
                   name,
                   false
@@ -203,12 +206,12 @@ export function registerZipExtraction(
           ];
           await db.query(
             `INSERT INTO fs_nodes (id, location_id, parent_id, kind, name, virtual_path, storage_key,
-               mime_type, extension, size_bytes, sha256, etag, owner_login)
+               mime_type, extension, size_bytes, sha256, etag, owner_login, owner_user_id)
              SELECT id, $2, parent_id, kind, name, virtual_path, storage_key, coalesce(mime_type, 'inode/directory'),
-                    coalesce(extension, ''), coalesce(size_bytes, 0), sha256, etag, $3
+                    coalesce(extension, ''), coalesce(size_bytes, 0), sha256, etag, $3, $4::uuid
              FROM jsonb_to_recordset($1::jsonb) AS r(id uuid, parent_id uuid, kind text, name text, virtual_path text,
                    storage_key text, mime_type text, extension text, size_bytes bigint, sha256 text, etag text)`,
-            [JSON.stringify(records), destination.locationId, session.user.login]
+            [JSON.stringify(records), destination.locationId, session.user.login, session.user.id]
           );
           await db.query('DELETE FROM fs_pending_uploads WHERE id = ANY($1::uuid[])', [leaseIds]);
           await db.query(

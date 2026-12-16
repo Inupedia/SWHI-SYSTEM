@@ -21,6 +21,10 @@ export const AppCapabilitySchema = z.enum([
   'context:write',
   'navigation:receive',
   'session:summary',
+  'files:pick',
+  'files:open',
+  'files:preview',
+  'files:reveal',
 ]);
 export type AppCapability = z.infer<typeof AppCapabilitySchema>;
 
