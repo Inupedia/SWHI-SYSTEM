@@ -151,10 +151,11 @@ describe('企业台账使用生成的 SDK 和实际请求序列化', () => {
         action: '发起',
         template: 'template-1',
       })
+      if (!start?.processInstanceId) throw new Error('Expected processInstanceId from workflow start')
       for (const action of ['同意', '拒绝'] as const)
         await submitWorkflow(kind, scope, row, {
           action,
-          instance: start.processInstanceId!,
+          instance: start.processInstanceId,
           comments: action,
         })
       expect(http.map(path)).toEqual(['start', 'agree', 'refuse'].map((op) => kind + '/v1/workflow/' + op))

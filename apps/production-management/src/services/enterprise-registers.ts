@@ -125,7 +125,7 @@ export function importTarget(scope: Scope, modelId: string, bidId: string) {
 async function preview<T extends BusinessRow>(
   api: {
     importPreview: (body: FormData) => Promise<T[]>
-    importDataSave: (data: ImportTarget & { dataList: T[] }) => Promise<string>
+    importDataSave: (data: ImportTarget & { dataList: T[] }) => Promise<string | undefined>
   },
   file: File,
   target: ImportTarget,

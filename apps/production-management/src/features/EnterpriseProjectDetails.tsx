@@ -555,7 +555,7 @@ export function ProjectSection({
           if (!active) return
           if (taskId) {
             const selected = Array.isArray(value)
-              ? value.filter((row) => isRecord(row) && row.id === taskId)
+              ? value.filter((row) => isRecord(row) && 'id' in row && row.id === taskId)
               : []
             if (selected.length !== 1) setError('任务不存在或不属于当前项目。')
             else setData(selected)

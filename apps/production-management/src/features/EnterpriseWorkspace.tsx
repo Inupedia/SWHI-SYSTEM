@@ -303,6 +303,7 @@ export function EnterpriseDirectory({ kind }: { kind: RootPage }) {
       .details({ conditions: [createRuoYiCondition('id', 'eq', target)] })
       .then((vo) => {
         if (!active) return
+        if (!vo) throw new Error('项目不存在')
         const record = mapProjectVoToRecord(vo)
         if (record.id !== target) throw new Error('项目编号不一致')
         setLinked(record)
