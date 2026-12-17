@@ -11,14 +11,14 @@ Specs: [`docs/app-factory/plan.md`](../../docs/app-factory/plan.md) §2 §5 ·
 [`architecture.md`](../../docs/app-factory/architecture.md) §1 §6 ·
 [`security.md`](../../docs/app-factory/security.md) §1–§2 ·
 [`v1-implementation-contract.md`](../../docs/app-factory/v1-implementation-contract.md).
-Compose: [`infra/compose.local-server.yml`](../compose.local-server.yml).
-Deploy: [`scripts/deploy-local.sh`](../../scripts/deploy-local.sh) `--factory`.
+Compose: [`infra/compose.yml`](../compose.yml) + [`infra/compose.factory.yml`](../compose.factory.yml).
+Deploy: [`scripts/deploy-local.sh`](../../scripts/deploy-local.sh) `--factory` (or `pnpm deploy:local:full`).
 
 ## 1. Units, ports and Origins
 
 | Unit | Compose service | Port | Exposure |
 | --- | --- | --- | --- |
-| Factory UI (nginx, `apps/app-factory`) | `factory-web` | `8080` internal → `FACTORY_HTTP_PORT` (3085) host | browser |
+| Factory UI (static release via `swhi-web`, `apps/app-factory`) | `swhi-web` | `8085` internal → `FACTORY_HTTP_PORT` (3085) host | browser |
 | Engineering Service / BFF (`services/app-factory`) | `factory-api` | `3004` internal | **never published**; reached via UI nginx `/api/` |
 | SDK Runner (`services/app-factory/runner`) | `factory-runner` | `3010` internal | **never published**; BFF only |
 | Artifact gateway (`services/app-factory/gateway`) | `factory-gateway` | `3110–3309` host (200 origins) | browser |
@@ -40,12 +40,12 @@ Origins**, and injects `factory.workspace` + `factory.publisher` hashes into
 `frame-src`, the Factory UI's `frame-ancestors` and the generated apps'
 `frame-ancestors` must agree. Do not add an Origin by hand on only one side.
 Changing the base/count requires changing the published range in
-`compose.local-server.yml`, re-running `--factory`, and re-validating headers.
+`compose.factory.yml`, re-running `--factory`, and re-validating headers.
 
 The Factory UI is embedded by System, so
-[`infra/proxy/nginx.app-factory.conf.template`](../proxy/nginx.app-factory.conf.template)
+[`infra/web/conf.d/factory.conf.template`](../web/conf.d/factory.conf.template)
 uses `frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}` and **must not** send
-`X-Frame-Options: DENY`. The UI nginx also hard-denies `/api/v1/internal/`.
+`X-Frame-Options: DENY`. The UI nginx also hard-denies `/api/v1/internal/` and `/internal/`.
 
 ## 2. Dedicated data volume (outside Git and images)
 
@@ -189,8 +189,8 @@ Keep the artifact, workspace and DSH home volumes when replacing the runner.
 `GATEWAY_ORIGIN_SCHEME`. `/health/live` is served on every artifact port and on
 the control port; `/health/ready` is on the control port.
 
-**factory-web** — nginx envsubst filter `FACTORY_API_UPSTREAM|SYSTEM_PUBLIC_ORIGIN`;
-`FACTORY_API_UPSTREAM=http://factory-api:3004`, `SYSTEM_PUBLIC_ORIGIN`.
+**swhi-web (Factory server `:8085`)** — nginx envsubst filter `^(CSP_FRAME_SRC_ORIGINS_[1-8]|SYSTEM_PUBLIC_ORIGIN|FACTORY_API_UPSTREAM)$`;
+`FACTORY_API_UPSTREAM=factory-api:3004`, `SYSTEM_PUBLIC_ORIGIN`. Serves static releases from `runtime/web/app-factory/current`.
 
 **platform-api additions** — `APP_FACTORY_INTERNAL_URL`,
 `APP_FACTORY_INTERNAL_TOKEN`, `FACTORY_GATEWAY_TICKET_SECRET`,
@@ -200,8 +200,8 @@ COUNT`, `FACTORY_PREVIEW_PORT_BASE/COUNT`. `ALLOWED_APP_ORIGINS` /
 
 ## 5. Network and isolation trade-off
 
-- `factory-api`, `factory-gateway`, `factory-web` join the existing `internal`
-  bridge only. Only `factory-web` (`3085`) and `factory-gateway`
+- `factory-api`, `factory-gateway`, `swhi-web` join the existing `internal`
+  bridge only. Only `swhi-web` (`3080/3082/3083/3085`) and `factory-gateway`
   (`3110–3309`) publish ports.
 - `factory-runner` joins **both** `internal` (to call `factory-api`) and
   `factory-runner-net`, a normal bridge. It needs outbound TLS to
@@ -243,10 +243,11 @@ pnpm deploy:local -- --status       # compose ps
 pnpm deploy:local -- --logs factory-runner
 ```
 
-`--factory` also rebuilds `platform-api` and `system-web` (Origin allowlist,
-service credentials, CSP and Publisher routes changed) and runs the platform
-migration before Factory migrations. Health checks after deploy:
-`factory-web /health/ready`, `factory-api /health/ready`,
+`--factory` also updates `platform-api` and refreshes `swhi-web` config (Origin allowlist,
+service credentials, CSP and Publisher routes changed), publishes the `app-factory`
+static bundle to `runtime/web/app-factory/`, and runs the platform migration before
+Factory migrations. Health checks after deploy:
+Factory UI `:3085/health/ready`, `factory-api /health/ready`,
 `factory-runner /health/ready` (internal `docker compose exec`),
 `factory-gateway /health/live` (control `:3399`, or a bound official port when
 one exists), plus System `/health/ready`.
@@ -256,21 +257,22 @@ Migrations:
 
 ```bash
 # executed by deploy-local.sh (migrator role, inside the postgres network)
-docker compose --env-file .env.local-server -f infra/compose.local-server.yml \
+docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.factory.yml \
   run -T --rm --no-deps -e "DATABASE_URL=postgresql://<migrator>:<pass>@postgres:5432/swhi_factory" \
   factory-api node services/app-factory/dist/scripts/migrate.js
 ```
 
 ## 7. Rollback, retention and recovery
 
-- **Image rollback:** check out the previous commit on the deploy host and
-  re-run `pnpm deploy:local -- --factory` (or `docker compose up -d
-  --force-recreate factory-api factory-runner factory-gateway factory-web` with
+- **Image / static rollback:** for UI-only rollback, run `pnpm deploy:local:rollback -- app-factory`;
+  for backend rollback, check out the previous commit on the deploy host and
+  re-run `pnpm deploy:local:factory` (or `docker compose up -d
+  --force-recreate factory-api factory-runner factory-gateway` with
   the previous images). Migrations follow expand-contract; take a Factory DB
   backup before destructive migrations.
 - **DB backup / restore drill:**
   ```bash
-  docker compose --env-file .env.local-server -f infra/compose.local-server.yml \
+  docker compose --env-file .env.local-server -f infra/compose.yml \
     exec -T postgres pg_dump -U swhi_migrator -d swhi_factory --format=custom > factory.dump
   # restore only into an isolated database after approval; never overwrite prod blindly
   ```
@@ -320,10 +322,10 @@ docker compose --env-file .env.local-server -f infra/compose.local-server.yml \
    binds artifact ports lazily from `registry.json`, so a fresh install has no
    listener on 3110 yet; compose/deploy health accept the control listener as
    the readiness signal.
-5. **UI:** package `@swhi/app-factory` (see `apps/app-factory/Dockerfile`),
+5. **UI:** package `@swhi/app-factory` (deployed as static release via `pnpm deploy:local:factory-web` into `runtime/web/app-factory/`),
    `vite build` → `apps/app-factory/dist`, API base `/api/v1`, same-origin
    `POST /api/v1/app-factory/auth/exchange`; no absolute BFF URL baked in.
-6. **Health/CSP headers:** `factory-web` must let `SYSTEM_PUBLIC_ORIGIN` frame it
+6. **Health/CSP headers:** `swhi-web` (`:8085`) must let `SYSTEM_PUBLIC_ORIGIN` frame it
    (no `X-Frame-Options`), and generated app artifacts must allow only their
    assigned System Origin in `frame-ancestors`.
 7. **Platform API:** consume the Factory internal env additions and maintain the

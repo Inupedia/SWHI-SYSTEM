@@ -1,0 +1,66 @@
+# Rendered dynamically at swhi-web container startup via envsubst.
+# Serves SWHI System shell (:8080 -> host ${SYSTEM_HTTP_PORT:-3080}) and
+# same-origin reverse proxy to @swhi/platform-api.
+# CSP frame-src stays strictly synchronized with Platform API ALLOWED_APP_ORIGINS.
+server {
+    listen 8080;
+
+    # Platform CSP includes every exact pre-allocated app origin and can exceed
+    # Nginx's 4 KiB default upstream-header buffer.
+    proxy_buffer_size 8k;
+    proxy_buffers 8 8k;
+    proxy_busy_buffers_size 16k;
+
+    root /srv/swhi/system/current;
+
+    # Keep each substituted allowlist chunk below Nginx's parser token limit;
+    # empty chunks are valid when optional modules (e.g. App Factory) are off.
+    set $factory_frame_origins_1 "${CSP_FRAME_SRC_ORIGINS_1}";
+    set $factory_frame_origins_2 "${CSP_FRAME_SRC_ORIGINS_2}";
+    set $factory_frame_origins_3 "${CSP_FRAME_SRC_ORIGINS_3}";
+    set $factory_frame_origins_4 "${CSP_FRAME_SRC_ORIGINS_4}";
+    set $factory_frame_origins_5 "${CSP_FRAME_SRC_ORIGINS_5}";
+    set $factory_frame_origins_6 "${CSP_FRAME_SRC_ORIGINS_6}";
+    set $factory_frame_origins_7 "${CSP_FRAME_SRC_ORIGINS_7}";
+    set $factory_frame_origins_8 "${CSP_FRAME_SRC_ORIGINS_8}";
+
+    set $swhi_x_frame_options "DENY";
+    set $swhi_permissions_policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+    set $swhi_csp "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self' $factory_frame_origins_1 $factory_frame_origins_2 $factory_frame_origins_3 $factory_frame_origins_4 $factory_frame_origins_5 $factory_frame_origins_6 $factory_frame_origins_7 $factory_frame_origins_8; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self';";
+
+    include /etc/nginx/snippets/common.conf;
+
+    # Local container-only liveness probe (decoupled from optional backends).
+    location = /__web_health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Internal service-to-service routes must never be reachable from the browser.
+    location ^~ /api/v1/internal/ {
+        return 404;
+    }
+
+    # Same-origin Platform API reverse proxy (dynamic DNS; no trailing slash to preserve raw $request_uri).
+    location ^~ /api/ {
+        set $upstream "platform-api:3001";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+    }
+
+    location ^~ /health/ {
+        set $upstream "platform-api:3001";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+    }
+
+    # Immutable hashed static assets: read current first, fall back to shared-assets hard-link pool
+    # so open browser tabs dynamically importing chunks from recent releases never hit 404.
+    location ~ ^/assets/(.+)$ {
+        root /srv/swhi/system;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files /current/assets/$1 /shared-assets/$1 =404;
+    }
+}

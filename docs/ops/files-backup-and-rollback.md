@@ -29,7 +29,7 @@ bash scripts/files-backup.sh \
 ### 2.2 Docker 容器内 PostgreSQL 模式（如测试服 / 单机部署）
 ```bash
 bash scripts/files-backup.sh \
-  --pg-container "swhi-system-postgres" \
+  --pg-container "swhi-system-postgres-1" \
   --pg-user "swhi_migrator" \
   --pg-db "swhi_files" \
   --managed-root "/data/swhi-files/SWHI-Managed" \
@@ -54,7 +54,7 @@ bash scripts/files-backup.sh \
 # Docker 容器 PostgreSQL 示例（自动创建临时隔离库并在退出时清理）
 bash scripts/files-restore-verify.sh \
   --bundle-dir "/var/backups/swhi-files/files-backup-20261217T093000Z" \
-  --pg-container "swhi-system-postgres" \
+  --pg-container "swhi-system-postgres-1" \
   --pg-user "swhi_migrator"
 
 # 直连 PostgreSQL 示例
@@ -75,8 +75,8 @@ bash scripts/files-restore-verify.sh \
 
 ### 4.1 仅应用代码回退（数据库迁移向前兼容场景）
 `0013_parallel_multipart_uploads.sql` 为严格增量迁移（新增可空/带默认值列、新增 `fs_upload_parts` 表及只读复合索引，未删除或破坏旧列）：
-1. 停止当前 `file-api` 与 `files-web` 容器；
-2. 切回上一个稳定镜像/Tag（或上一个稳定 Git Commit）并启动服务；
+1. 如需仅回退前端静态产物，可直接执行 `pnpm deploy:local:rollback -- files`（秒级原子切回上一版本，零容器重启）；如需同步回退后端，停止当前 `file-api` 容器；
+2. 切回上一个稳定镜像/Tag（或上一个稳定 Git Commit）并启动 `file-api` 服务；
 3. 核验 `GET /health/ready` 返回 `200 ok`，且现有 `FileRef` / 历史版本读取与下载正常。
 
 ### 4.2 完整数据回退（需要回滚到发布前数据快照）
@@ -84,7 +84,7 @@ bash scripts/files-restore-verify.sh \
 2. 确认待恢复的发布前备份包已通过 `scripts/files-restore-verify.sh` 校验；
 3. 对当前故障库改名保留现场（例如 `ALTER DATABASE swhi_files RENAME TO swhi_files_pre_rollback_<ts>;`），新建空白 `swhi_files` 库并执行 `pg_restore --no-owner --no-privileges --exit-on-error` 恢复 `db.dump`；
 4. 如对象目录有损坏，将 `objects.tar.gz` 解压覆盖到新目录并原子切换目录软链/挂载点（不直接覆盖尚未保留现场的旧目录）；
-5. 启动回退版本的 `file-api` 与 `files-web`，抽检活跃文件、`pinned` 提资快照读取及 SHA-256 一致性；
+5. 启动回退版本的 `file-api`（并按需通过 `pnpm deploy:local:rollback -- files` 回退前端静态版本，统一前端网关为 `swhi-web`），抽检活跃文件、`pinned` 提资快照读取及 SHA-256 一致性；
 6. 确认业务恢复后归档并按留存策略清理 `swhi_files_pre_rollback_*` 现场库。
 
 ### 4.3 切换至内网 MinIO / S3 后端时的补充说明

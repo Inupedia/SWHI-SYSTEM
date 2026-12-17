@@ -1,0 +1,20 @@
+# SWHI System — Opt-in SDK verification app (+1 container: sdk-test-app)
+# Combine with infra/compose.yml:
+#   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.sdk-demo.yml ...
+
+services:
+  # Independent-origin SDK verification app (opt-in via `pnpm deploy:local:sdk` or `--with-sdk-demo`)
+  sdk-test-app:
+    build:
+      context: ..
+      dockerfile: examples/sdk-test-app/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${SDK_TEST_HTTP_PORT:-3081}:8080'
+    environment:
+      NGINX_ENVSUBST_FILTER: 'SYSTEM_PUBLIC_ORIGIN'
+      SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+    volumes:
+      - ./proxy/nginx.sdk-test-app.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks:
+      - internal
