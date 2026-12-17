@@ -19,9 +19,39 @@ SWHI System 是面向企业的统一 Web 桌面工作空间，为未来 20+ 独�
 
 - Node.js `22.22.2`（见 `.nvmrc`）
 - pnpm `10.33.2`（见 `packageManager`）
-- Docker（运行本地 PostgreSQL 16 容器）
+- 日常前端开发（连接远端 Local Server 后端）：**无需本地 Docker 或本地 PostgreSQL**
+- 如需本地运行后端集成测试 / E2E：PostgreSQL 16（本机或 Docker）
 
-## 从零启动指南
+## 日常本地前端开发（零 Docker，直连 Local Server 后端）
+
+推荐的日常开发方式：后端与数据库继续运行在局域网测试机（Local Server，配置见 `.env.deploy.local`），本机仅运行 Vite 前端热更新；后端有改动时直接执行 `pnpm deploy:local:api`（或模块部署命令）推送即可，无需重启本地前端。
+
+```bash
+# 1. 安装依赖（首次或锁文件变更时）
+pnpm install --frozen-lockfile
+
+# 2. 启动本地前端热更新（自动读取 .env.deploy.local，直连远端 Local Server 后端）
+pnpm dev:web              # 默认：system + pm + files 本地 Vite HMR，factory 透传代理
+pnpm dev:web:system       # 仅 System Shell 本地热更新，其余业务应用透传远端
+pnpm dev:web:pm           # 仅生产管理本地热更新，System 与其余应用透传远端
+pnpm dev:web:files        # 仅文件管理本地热更新，System 与其余应用透传远端
+pnpm dev:web:factory      # 仅应用工厂本地热更新，System 与其余应用透传远端
+pnpm dev:web:all          # 全部 4 个官方前端本地热更新
+pnpm dev:web -- pm files  # 任意组合指定本地热更新的应用
+
+# 如未配置 SSH 别名，也可手动指定远端地址或先做健康探测：
+pnpm dev:web -- --remote <local-server-ip>
+pnpm dev:web -- --check-only
+```
+
+启动后在浏览器打开 **`http://127.0.0.1:5173`**（请使用 `127.0.0.1` 而非 `localhost`，以保持与 `127.0.0.1:5175~5177` 子应用 iframe 的同站 `SameSite=Lax` Cookie 行为一致）。
+
+工作原理：
+- `scripts/dev-web.mjs` 会自动在本地 `127.0.0.1` 维护轻量代理桥，完成 `Origin`/`Referer` 改写、`/api/v1/me/apps` 入口映射与透传应用的 CSP `frame-ancestors`/`frame-src` 适配，**不修改远端服务器配置、Nginx 或数据库**；
+- 真实登录（本地/企业登录）、跨源 iframe SDK 握手、Launch Ticket 单点登录、CSRF、SSE（`/api/v1/events`）与分片上传全部直接走远端真实后端；
+- 修改 `packages/system-ui` 组件会即时触发 Vite HMR；修改其他 `packages/*` 共享包时可加 `--build-deps` 重建。
+
+## 从零启动全栈（本地后端 + 数据库）
 
 ```bash
 # 1. 安装冻结依赖

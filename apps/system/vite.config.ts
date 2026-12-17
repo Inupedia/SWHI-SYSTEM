@@ -16,11 +16,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    strictPort: true,
     host: '127.0.0.1',
     proxy: {
       '/api': {
         target: apiTarget,
         changeOrigin: false,
+        timeout: 0,
+        proxyTimeout: 0,
       },
       '/health': {
         target: apiTarget,

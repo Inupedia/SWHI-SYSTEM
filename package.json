@@ -28,6 +28,12 @@
     }
   },
   "scripts": {
+    "dev:web": "node scripts/dev-web.mjs",
+    "dev:web:system": "node scripts/dev-web.mjs system",
+    "dev:web:pm": "node scripts/dev-web.mjs pm",
+    "dev:web:files": "node scripts/dev-web.mjs files",
+    "dev:web:factory": "node scripts/dev-web.mjs factory",
+    "dev:web:all": "node scripts/dev-web.mjs all",
     "dev:enterprise": "pnpm --parallel --filter @swhi/platform-api --filter @swhi/system run dev:enterprise",
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",

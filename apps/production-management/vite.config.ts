@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
 
+const apiTarget =
+  process.env.API_PROXY_TARGET ?? process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:3002'
+
 export default defineConfig({
   base: '/',
   plugins: [react(), tailwindcss()],
@@ -17,7 +20,13 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: {
       '/api': {
-        target: process.env.API_PROXY_TARGET ?? 'http://localhost:3002',
+        target: apiTarget,
+        changeOrigin: false,
+        timeout: 0,
+        proxyTimeout: 0,
+      },
+      '/health': {
+        target: apiTarget,
         changeOrigin: false,
       },
     },
