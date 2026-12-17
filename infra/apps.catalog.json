@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "apps": [
+    {
+      "key": "system",
+      "aliases": ["system", "web"],
+      "appId": null,
+      "pkg": "@swhi/system",
+      "dir": "apps/system",
+      "label": "System Shell",
+      "localPort": 5173,
+      "remotePortEnv": "SYSTEM_HTTP_PORT",
+      "defaultRemotePort": 3080,
+      "proxyEnvVar": "VITE_DEV_API_TARGET",
+      "role": "system",
+      "module": "core",
+      "healthPath": "/health/ready",
+      "defaultSelected": true,
+      "requiredRemote": true
+    },
+    {
+      "key": "production-management",
+      "aliases": ["production-management", "pm", "production"],
+      "appId": "production.management",
+      "pkg": "@swhi/production-management",
+      "dir": "apps/production-management",
+      "label": "Production Management",
+      "localPort": 5177,
+      "remotePortEnv": "PRODUCTION_HTTP_PORT",
+      "defaultRemotePort": 3082,
+      "proxyEnvVar": "API_PROXY_TARGET",
+      "role": "app",
+      "module": "production",
+      "healthPath": "/health/ready",
+      "defaultSelected": true,
+      "requiredRemote": false
+    },
+    {
+      "key": "files",
+      "aliases": ["files", "files-web"],
+      "appId": "files.workspace",
+      "pkg": "@swhi/files",
+      "dir": "apps/files",
+      "label": "Files Workspace",
+      "localPort": 5175,
+      "remotePortEnv": "FILES_HTTP_PORT",
+      "defaultRemotePort": 3083,
+      "proxyEnvVar": "VITE_DEV_API_TARGET",
+      "role": "app",
+      "module": "files",
+      "healthPath": "/health/ready",
+      "defaultSelected": true,
+      "requiredRemote": false
+    },
+    {
+      "key": "app-factory",
+      "aliases": ["app-factory", "factory", "factory-web"],
+      "appId": "factory.workspace",
+      "pkg": "@swhi/app-factory",
+      "dir": "apps/app-factory",
+      "label": "App Factory",
+      "localPort": 5176,
+      "remotePortEnv": "FACTORY_HTTP_PORT",
+      "defaultRemotePort": 3085,
+      "proxyEnvVar": "VITE_DEV_API_TARGET",
+      "role": "app",
+      "module": "factory",
+      "healthPath": "/health/ready",
+      "defaultSelected": false,
+      "requiredRemote": false
+    }
+  ]
+}

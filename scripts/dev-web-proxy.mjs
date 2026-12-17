@@ -1,5 +1,8 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import path from 'node:path';
+import tls from 'node:tls';
 
 /**
  * Pure helper & HTTP bridge library for local frontend development against a remote
@@ -130,7 +133,23 @@ export function rewriteCspHeader(csp, options) {
 }
 
 /**
- * Strips the `; Secure` flag from `Set-Cookie` headers only when bridging onto local `http://`
+ * Determines whether `Set-Cookie` `Secure` attribute stripping is allowed.
+ * Stripping is strictly restricted to HTTPS upstream bridged onto the `127.0.0.1` HTTP loopback.
+ *
+ * @param {{ isRemoteHttps: boolean; bindHost: string; localOrigin: string }} options
+ * @returns {boolean}
+ */
+export function shouldStripSecureCookie(options) {
+  return Boolean(
+    options.isRemoteHttps &&
+      options.bindHost === '127.0.0.1' &&
+      typeof options.localOrigin === 'string' &&
+      options.localOrigin.startsWith('http://127.0.0.1:')
+  );
+}
+
+/**
+ * Strips the `; Secure` flag from `Set-Cookie` headers only when bridging onto local `http://127.0.0.1`
  * so Safari/WebKit also persists cookies on `http://127.0.0.1:517x`.
  *
  * @param {string | string[] | undefined} setCookie
@@ -269,6 +288,212 @@ export function isMeAppsCatalogRequest(method, rawUrl) {
 }
 
 /**
+ * Loads and validates a PEM-encoded CA certificate file.
+ * Fails immediately with a descriptive error if the file is missing, unreadable, or not PEM.
+ *
+ * @param {string} caCertPath
+ * @param {string} [cwd]
+ * @returns {{ resolvedPath: string; pem: string }}
+ */
+export function loadCaCertPem(caCertPath, cwd = process.cwd()) {
+  const trimmed = caCertPath.trim();
+  if (!trimmed) {
+    throw new Error('CA certificate path cannot be empty.');
+  }
+  const resolvedPath = path.resolve(cwd, trimmed);
+  let pem;
+  try {
+    pem = fs.readFileSync(resolvedPath, 'utf8');
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`Failed to read CA certificate file "${trimmed}" (${resolvedPath}): ${message}`);
+  }
+  if (!pem.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error(
+      `Invalid CA certificate file "${trimmed}" (${resolvedPath}): expected a PEM-encoded certificate containing "-----BEGIN CERTIFICATE-----".`
+    );
+  }
+  return { resolvedPath, pem };
+}
+
+/**
+ * Combines Node's built-in root certificates (plus `NODE_EXTRA_CA_CERTS` when readable)
+ * with custom CA PEM content so trusting an internal CA does not drop public roots.
+ *
+ * @param {string | Buffer | Array<string | Buffer>} customCa
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {Array<string | Buffer>}
+ */
+function mergeRootAndCustomCa(customCa, env = process.env) {
+  /** @type {Array<string | Buffer>} */
+  const combined = [...tls.rootCertificates];
+  const extraCaPath = env?.NODE_EXTRA_CA_CERTS?.trim();
+  if (extraCaPath) {
+    try {
+      const extraPem = fs.readFileSync(extraCaPath, 'utf8');
+      if (extraPem.trim()) {
+        combined.push(extraPem);
+      }
+    } catch {
+      // Ignore unreadable NODE_EXTRA_CA_CERTS here; Node's own startup handles its warning.
+    }
+  }
+  if (Array.isArray(customCa)) {
+    combined.push(...customCa);
+  } else {
+    combined.push(customCa);
+  }
+  return combined;
+}
+
+/**
+ * Resolves HTTPS/TLS verification settings for local dev proxy & health probes.
+ *
+ * - Default: `rejectUnauthorized: true` using Node's default trust store (preserving `NODE_EXTRA_CA_CERTS`).
+ * - Custom CA: CLI `--ca-cert` > env `SWHI_DEV_CA_CERT` > `.env.deploy.local` `SWHI_DEV_CA_CERT`,
+ *   merged with `tls.rootCertificates`.
+ * - Insecure opt-in: ONLY when `insecureTls: true` (`--insecure-tls`) or `SWHI_DEV_INSECURE_TLS=1`.
+ *
+ * @param {{
+ *   scheme?: 'http' | 'https';
+ *   caCertPath?: string;
+ *   caCert?: string | Buffer | Array<string | Buffer>;
+ *   insecureTls?: boolean;
+ *   fileEnv?: Record<string, string | undefined>;
+ *   env?: Record<string, string | undefined>;
+ *   cwd?: string;
+ * }} [options]
+ */
+export function resolveTlsConfig(options = {}) {
+  const env = options.env ?? process.env;
+  const fileEnv = options.fileEnv ?? {};
+  const scheme = options.scheme ?? 'https';
+
+  const cliCaCertPath = options.caCertPath?.trim() || '';
+  const envCaCertPath = env.SWHI_DEV_CA_CERT?.trim() || '';
+  const fileCaCertPath = fileEnv.SWHI_DEV_CA_CERT?.trim() || '';
+  const effectiveCaCertPath = cliCaCertPath || envCaCertPath || fileCaCertPath;
+  const caSource = cliCaCertPath
+    ? '--ca-cert'
+    : envCaCertPath
+      ? 'SWHI_DEV_CA_CERT'
+      : fileCaCertPath
+        ? '.env.deploy.local (SWHI_DEV_CA_CERT)'
+        : '';
+
+  const envInsecure = env.SWHI_DEV_INSECURE_TLS?.trim() === '1';
+  const insecureTls = Boolean(options.insecureTls || envInsecure);
+  const insecureSource = options.insecureTls
+    ? '--insecure-tls'
+    : envInsecure
+      ? 'SWHI_DEV_INSECURE_TLS=1'
+      : '';
+
+  /** @type {Array<string | Buffer> | undefined} */
+  let ca;
+  let resolvedCaCertPath = '';
+  if (effectiveCaCertPath) {
+    const loaded = loadCaCertPem(effectiveCaCertPath, options.cwd);
+    resolvedCaCertPath = loaded.resolvedPath;
+    ca = mergeRootAndCustomCa(loaded.pem, env);
+  } else if (options.caCert) {
+    ca = mergeRootAndCustomCa(options.caCert, env);
+  }
+
+  const rejectUnauthorized = !insecureTls;
+  let mode;
+  if (scheme === 'http') {
+    mode = 'n/a (http)';
+  } else if (insecureTls) {
+    mode = `insecure (${insecureSource})`;
+  } else if (effectiveCaCertPath) {
+    mode = `custom-ca (${effectiveCaCertPath})`;
+  } else if (options.caCert) {
+    mode = 'custom-ca (inline)';
+  } else if (env.NODE_EXTRA_CA_CERTS?.trim()) {
+    mode = `strict (default, NODE_EXTRA_CA_CERTS=${env.NODE_EXTRA_CA_CERTS.trim()})`;
+  } else {
+    mode = 'strict (default)';
+  }
+
+  return {
+    rejectUnauthorized,
+    insecureTls,
+    insecureSource,
+    ca,
+    caCertPath: effectiveCaCertPath,
+    resolvedCaCertPath,
+    caSource,
+    mode,
+  };
+}
+
+/**
+ * Normalizes TLS request options for Node `https.request` / `https.Agent`.
+ * Defaults to strict verification (`rejectUnauthorized: true`) unless explicitly disabled.
+ *
+ * @param {{
+ *   tls?: {
+ *     rejectUnauthorized?: boolean;
+ *     ca?: string | Buffer | Array<string | Buffer>;
+ *     caCertPath?: string;
+ *     caCert?: string | Buffer | Array<string | Buffer>;
+ *     insecureTls?: boolean;
+ *   };
+ *   caCertPath?: string;
+ *   caCert?: string | Buffer | Array<string | Buffer>;
+ *   insecureTls?: boolean;
+ *   env?: Record<string, string | undefined>;
+ *   cwd?: string;
+ * }} [options]
+ * @returns {{ rejectUnauthorized: boolean; ca?: string | Buffer | Array<string | Buffer> }}
+ */
+export function buildHttpsRequestTlsOptions(options = {}) {
+  const tlsOpt = options.tls;
+  const hasTopLevelCaCertPath = Boolean(options.caCertPath);
+  const hasTopLevelCaCert = Boolean(options.caCert);
+  const hasExplicitInsecure =
+    options.insecureTls === true ||
+    tlsOpt?.insecureTls === true ||
+    tlsOpt?.rejectUnauthorized === false;
+
+  // Reuse pre-resolved CA array when no top-level CA override is provided.
+  if (tlsOpt && tlsOpt.ca !== undefined && !hasTopLevelCaCertPath && !hasTopLevelCaCert) {
+    return {
+      rejectUnauthorized: !hasExplicitInsecure,
+      ca: tlsOpt.ca,
+    };
+  }
+
+  if (
+    tlsOpt &&
+    !hasTopLevelCaCertPath &&
+    !hasTopLevelCaCert &&
+    !tlsOpt.caCertPath &&
+    !tlsOpt.caCert &&
+    typeof tlsOpt.rejectUnauthorized === 'boolean' &&
+    options.env === undefined
+  ) {
+    return {
+      rejectUnauthorized: !hasExplicitInsecure,
+    };
+  }
+
+  const resolved = resolveTlsConfig({
+    scheme: 'https',
+    caCertPath: options.caCertPath ?? tlsOpt?.caCertPath,
+    caCert: options.caCert ?? tlsOpt?.caCert,
+    insecureTls: hasExplicitInsecure,
+    env: options.env,
+    cwd: options.cwd,
+  });
+
+  return resolved.ca
+    ? { rejectUnauthorized: resolved.rejectUnauthorized, ca: resolved.ca }
+    : { rejectUnauthorized: resolved.rejectUnauthorized };
+}
+
+/**
  * Creates a pure-Node HTTP proxy server bound exclusively to `127.0.0.1`.
  *
  * - `mode: 'api-bridge'`: listens on an ephemeral port (`listenPort: 0`) behind Vite's
@@ -286,6 +511,18 @@ export function isMeAppsCatalogRequest(method, rawUrl) {
  *   systemLocalOrigin: string;
  *   appLocalOrigins: readonly string[];
  *   appOriginMap?: Record<string, string>;
+ *   tls?: {
+ *     rejectUnauthorized?: boolean;
+ *     ca?: string | Buffer | Array<string | Buffer>;
+ *     caCertPath?: string;
+ *     caCert?: string | Buffer | Array<string | Buffer>;
+ *     insecureTls?: boolean;
+ *   };
+ *   caCertPath?: string;
+ *   caCert?: string | Buffer | Array<string | Buffer>;
+ *   insecureTls?: boolean;
+ *   env?: Record<string, string | undefined>;
+ *   cwd?: string;
  *   onError?: (err: Error) => void;
  * }} options
  * @returns {Promise<{ server: http.Server; listenPort: number; close: () => Promise<void> }>}
@@ -297,6 +534,15 @@ export async function createRemoteProxyServer(options) {
   const localOrigin = `http://${LOCAL_DEV_HOST}:${options.localPort}`;
   const localOrigins = buildLocalOriginAliases(options.localPort);
   const appOriginMap = options.appOriginMap ?? {};
+  const stripSecureCookie = shouldStripSecureCookie({
+    isRemoteHttps,
+    bindHost: LOCAL_DEV_HOST,
+    localOrigin,
+  });
+  const httpsTlsOptions = isRemoteHttps ? buildHttpsRequestTlsOptions(options) : null;
+  const httpsAgent = httpsTlsOptions
+    ? new https.Agent({ keepAlive: true, ...httpsTlsOptions })
+    : undefined;
 
   const server = http.createServer((req, res) => {
     req.setTimeout(0);
@@ -360,7 +606,8 @@ export async function createRemoteProxyServer(options) {
         method: req.method,
         path: reqUrl,
         headers: outboundHeaders,
-        rejectUnauthorized: false,
+        ...(httpsAgent ? { agent: httpsAgent } : {}),
+        ...(httpsTlsOptions ?? {}),
       },
       (upstreamRes) => {
         const statusCode = upstreamRes.statusCode ?? 502;
@@ -369,7 +616,7 @@ export async function createRemoteProxyServer(options) {
 
         if (responseHeaders['set-cookie']) {
           responseHeaders['set-cookie'] = rewriteSetCookieHeaders(responseHeaders['set-cookie'], {
-            stripSecure: isRemoteHttps,
+            stripSecure: stripSecureCookie,
           });
         }
 
@@ -475,6 +722,94 @@ export async function createRemoteProxyServer(options) {
     req.pipe(upstreamReq);
   });
 
+  // Forward WebSocket / protocol upgrades using the exact same Origin/Referer and TLS configuration.
+  server.on('upgrade', (req, socket, head) => {
+    const reqUrl = req.url || '/';
+    /** @type {Record<string, string | string[] | undefined>} */
+    const outboundHeaders = { ...req.headers };
+    outboundHeaders.host = remoteUrl.host;
+
+    if (typeof outboundHeaders.origin === 'string') {
+      outboundHeaders.origin = rewriteOriginHeader(
+        outboundHeaders.origin,
+        localOrigins,
+        remoteUrl.origin
+      );
+    }
+    if (typeof outboundHeaders.referer === 'string') {
+      outboundHeaders.referer = rewriteRefererHeader(
+        outboundHeaders.referer,
+        localOrigins,
+        remoteUrl.origin
+      );
+    }
+
+    const upstreamReq = transport.request({
+      protocol: remoteUrl.protocol,
+      hostname: remoteUrl.hostname,
+      port: remoteUrl.port || (isRemoteHttps ? 443 : 80),
+      method: req.method,
+      path: reqUrl,
+      headers: outboundHeaders,
+      ...(httpsAgent ? { agent: httpsAgent } : {}),
+      ...(httpsTlsOptions ?? {}),
+    });
+
+    upstreamReq.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
+      const statusCode = upstreamRes.statusCode ?? 101;
+      const statusMessage = upstreamRes.statusMessage ?? 'Switching Protocols';
+      const headerLines = [`HTTP/1.1 ${statusCode} ${statusMessage}`];
+      for (const [key, value] of Object.entries(upstreamRes.headers)) {
+        if (value === undefined) continue;
+        if (Array.isArray(value)) {
+          for (const item of value) {
+            headerLines.push(`${key}: ${item}`);
+          }
+        } else {
+          headerLines.push(`${key}: ${value}`);
+        }
+      }
+      socket.write(`${headerLines.join('\r\n')}\r\n\r\n`);
+      if (upstreamHead.length > 0) {
+        socket.write(upstreamHead);
+      }
+      if (head.length > 0) {
+        upstreamSocket.write(head);
+      }
+      upstreamSocket.pipe(socket);
+      socket.pipe(upstreamSocket);
+
+      const cleanup = () => {
+        if (!socket.destroyed) socket.destroy();
+        if (!upstreamSocket.destroyed) upstreamSocket.destroy();
+      };
+      socket.on('error', cleanup);
+      upstreamSocket.on('error', cleanup);
+      socket.on('close', cleanup);
+      upstreamSocket.on('close', cleanup);
+    });
+
+    upstreamReq.on('response', (upstreamRes) => {
+      upstreamRes.resume();
+      socket.write(`HTTP/1.1 ${upstreamRes.statusCode ?? 502} ${upstreamRes.statusMessage ?? 'Bad Gateway'}\r\n\r\n`);
+      socket.destroy();
+    });
+
+    upstreamReq.on('error', (err) => {
+      options.onError?.(err);
+      if (!socket.destroyed) {
+        socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+        socket.destroy();
+      }
+    });
+
+    socket.on('error', () => {
+      upstreamReq.destroy();
+    });
+
+    upstreamReq.end();
+  });
+
   const listenPort = options.listenPort ?? (options.mode === 'api-bridge' ? 0 : options.localPort);
 
   await new Promise((resolve, reject) => {
@@ -496,6 +831,7 @@ export async function createRemoteProxyServer(options) {
 
   const close = () =>
     new Promise((resolve) => {
+      httpsAgent?.destroy();
       server.closeAllConnections?.();
       server.close(() => resolve());
     });
