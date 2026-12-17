@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,10 @@ const IGNORED_DIRS = new Set([
   'playwright-report',
   '.cache',
   'runtime',
+  '.factory-dev',
+  '.factory-runtime',
+  '.tools',
+  'vendor',
 ]);
 
 const BINARY_EXTENSIONS = new Set([
@@ -78,6 +83,65 @@ function toPosix(relPath) {
 
 function isUnderArchive(relPosix) {
   return relPosix === 'docs/archive' || relPosix.startsWith('docs/archive/');
+}
+
+const GIT_MAX_BUFFER = 32 * 1024 * 1024;
+
+function listGitFiles(rootDir) {
+  if (!fs.existsSync(path.join(rootDir, '.git'))) {
+    return null;
+  }
+
+  try {
+    const topLevel = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+
+    if (!topLevel || fs.realpathSync(topLevel) !== fs.realpathSync(rootDir)) {
+      return null;
+    }
+
+    const raw = execFileSync(
+      'git',
+      ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+      {
+        cwd: rootDir,
+        encoding: 'utf8',
+        maxBuffer: GIT_MAX_BUFFER,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }
+    );
+
+    const files = [];
+    const seen = new Set();
+    for (const entry of raw.split('\0')) {
+      if (!entry) continue;
+      const relPosix = toPosix(entry);
+      if (seen.has(relPosix) || isUnderArchive(relPosix)) continue;
+      seen.add(relPosix);
+
+      const fullPath = path.join(rootDir, relPosix);
+      if (!fs.existsSync(fullPath)) continue;
+      let stat;
+      try {
+        stat = fs.lstatSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (!stat.isFile()) continue;
+
+      files.push({ fullPath, relPosix });
+    }
+    return files;
+  } catch {
+    return null;
+  }
+}
+
+function collectFiles(rootDir) {
+  return listGitFiles(rootDir) ?? walkFiles(rootDir);
 }
 
 function walkFiles(rootDir, currentDir = rootDir, out = []) {
@@ -378,7 +442,7 @@ export function runDocChecks(rootDir = DEFAULT_ROOT) {
   const startedAt = performance.now();
   const violations = [];
 
-  const files = walkFiles(rootDir);
+  const files = collectFiles(rootDir);
   const { mdCount, linkCount } = checkDeadLinks(rootDir, files, violations);
   const { scriptRefCount } = checkPackageScripts(rootDir, violations);
   const { scannedTextFiles } = checkBlacklist(files, violations);

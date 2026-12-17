@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -124,5 +125,68 @@ describe('runDocChecks', () => {
     const result = runDocChecks(root);
     expect(result.ok).toBe(true);
     expect(result.violations).toEqual([]);
+  });
+
+  it('ignores local tool/vendor/factory-dev directories in non-git fallback mode', () => {
+    const lanIp = ['10', '20', '148', '209'].join('.');
+    const root = createFixtureRepo({
+      'package.json': JSON.stringify({ scripts: {} }),
+      'README.md': '# Clean\nSee [guide](docs/guide.md).\n',
+      'docs/guide.md': '# Guide\n',
+      '.factory-dev/debug.log': `host=${lanIp}\n`,
+      '.factory-dev/notes.md': '[broken](./missing.md)\n',
+      '.factory-runtime/session.log': `host=${lanIp}\n`,
+      '.tools/node24/CHANGELOG.md': '[broken](CHANGELOG_V23.md)\n',
+      'infra/template/vendor/pkg/README.md': `[broken](../../../missing.md) ${lanIp}\n`,
+      'runtime/state.log': `host=${lanIp}\n`,
+    });
+
+    const result = runDocChecks(root);
+    expect(result.ok).toBe(true);
+    expect(result.violations).toEqual([]);
+    expect(result.stats.mdCount).toBe(2);
+  });
+
+  it('respects .gitignore in git repos, skips unstaged deletions, and still catches untracked dirty docs', () => {
+    const lanIp = ['10', '20', '148', '209'].join('.');
+    const root = createFixtureRepo({
+      '.gitignore': ['.factory-dev/', '.tools/', 'vendor/', 'local-scratch/'].join('\n') + '\n',
+      'package.json': JSON.stringify({ scripts: {} }),
+      'README.md': '# Repo\nSee [guide](docs/guide.md).\n',
+      'docs/guide.md': '# Guide\n',
+      'docs/to-delete.md': '# Temporary tracked doc\n',
+      '.factory-dev/e2e.log': `host=${lanIp}\n`,
+      '.tools/node24/README.md': '[broken](./GOVERNANCE.md)\n',
+      'infra/template/vendor/reui/README.md': '[broken](../../../missing.md)\n',
+      'local-scratch/notes.md': `[broken](./nope.md) ${lanIp}\n`,
+    });
+
+    execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['add', '.gitignore', 'package.json', 'README.md', 'docs/guide.md', 'docs/to-delete.md'], {
+      cwd: root,
+      stdio: 'ignore',
+    });
+
+    // Simulate an unstaged deletion of a tracked file
+    fs.unlinkSync(path.join(root, 'docs/to-delete.md'));
+
+    // Clean git repo with ignored dirty directories must pass
+    const cleanResult = runDocChecks(root);
+    expect(cleanResult.ok).toBe(true);
+    expect(cleanResult.violations).toEqual([]);
+
+    // Adding an untracked, non-ignored dirty doc must still be caught
+    fs.writeFileSync(
+      path.join(root, 'docs/untracked-dirty.md'),
+      `# Dirty\n[missing](./does-not-exist.md)\nHost: ${lanIp}\n`,
+      'utf8'
+    );
+
+    const dirtyResult = runDocChecks(root);
+    expect(dirtyResult.ok).toBe(false);
+    const rules = new Set(dirtyResult.violations.map((v) => v.rule));
+    expect(rules.has('dead-link')).toBe(true);
+    expect(rules.has('blacklist-lan-ip')).toBe(true);
+    expect(dirtyResult.violations.every((v) => v.file === 'docs/untracked-dirty.md')).toBe(true);
   });
 });
