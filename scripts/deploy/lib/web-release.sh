@@ -182,7 +182,7 @@ case "$APP" in
     fi
     ;;
   production-management)
-    [[ -s "${RELEASE_DIR}/icons.svg" ]] || fail_validation "production-management bundle missing icons.svg"
+    [[ -s "${RELEASE_DIR}/favicon.svg" ]] || fail_validation "production-management bundle missing favicon.svg"
     ;;
 esac
 

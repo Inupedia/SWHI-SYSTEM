@@ -13,14 +13,6 @@ export const formGridClass = 'grid gap-3 sm:grid-cols-2'
 
 export type CommercialWorkspace = 'basis' | 'allocation' | 'cost' | 'improvement' | 'portfolio'
 
-export const commercialWorkspaceLabels: Record<CommercialWorkspace, string> = {
-  basis: '生产依据',
-  allocation: '产值分配',
-  cost: '成本归属',
-  improvement: '偏差改进',
-  portfolio: '授权项目汇总',
-}
-
 export function scrollToWorkspaceForm(selector: string) {
   document.querySelector(selector)?.scrollIntoView({
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',

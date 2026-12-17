@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { Button, Skeleton } from '@swhi/system-ui'
 import { Failure } from '@swhi/system-ui/patterns'
 import type { ServiceError } from '../services/production'
+import { useSystemHostStatus } from '../integration/host-status'
 import { useProduction } from '../stores/production'
 import { DOMAIN_LABELS, useDomainStores, type DomainStoreKey } from './domain-stores'
 
@@ -107,6 +108,7 @@ export function DomainGate({
  * so the shell and healthy routes mount immediately without blocking on all 6 secondary stores.
  */
 export function DataGate({ children }: { children: ReactNode }) {
+  const hosted = useSystemHostStatus((state) => state.hosted)
   const { data, error, loading, load } = useProduction(
     useShallow((state) => ({
       data: state.data,
@@ -117,10 +119,14 @@ export function DataGate({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    if (!data && !loading && !error) {
+    if (!hosted && !data && !loading && !error) {
       void load()
     }
-  }, [data, loading, error, load])
+  }, [hosted, data, loading, error, load])
+
+  if (hosted) {
+    return children
+  }
 
   if (error) {
     return (

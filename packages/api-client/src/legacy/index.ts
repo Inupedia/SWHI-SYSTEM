@@ -2,6 +2,10 @@ import { createCsrfTokenStore, type CsrfTokenStore } from '../csrf.js';
 import {
   createEnterprisePmSdk,
   type EnterprisePmSdk,
+  type PmEngineeringBo,
+  type PmEngineeringVo,
+  type PmProjectBo,
+  type PmProjectVo,
 } from '../generated/legacy/enterprise-pm.sdk.js';
 import {
   createEnterpriseResourceSdk,
@@ -121,6 +125,10 @@ export function createEnterpriseSdk(options: EnterpriseSdkOptions = {}): Enterpr
 export {
   createEnterprisePmSdk,
   type EnterprisePmSdk,
+  type PmEngineeringBo,
+  type PmEngineeringVo,
+  type PmProjectBo,
+  type PmProjectVo,
   createEnterpriseSystemSdk,
   type EnterpriseSystemSdk,
   createEnterpriseResourceSdk,

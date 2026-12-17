@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { AppPage, Button, Input, Panel } from '@swhi/system-ui'
-import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
+import { createRuoYiCondition } from '@swhi/api-client/legacy'
 import type { EnterpriseScope } from '@/app/enterprise-scope'
 import { enterpriseApi, classifyEnterpriseApiError } from '@/integration/enterprise-api'
 import { mapProjectVoToRecord, type ProjectArchiveRecord } from '@/services/enterprise-archiving'

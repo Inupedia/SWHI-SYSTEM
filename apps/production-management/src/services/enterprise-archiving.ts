@@ -3,7 +3,7 @@ import type {
   PmEngineeringVo,
   PmProjectBo,
   PmProjectVo,
-} from '@swhi/api-client/legacy/enterprise-pm'
+} from '@swhi/api-client/legacy'
 import type {
   SysDeptAndUserVo,
   SysDictDataVo,

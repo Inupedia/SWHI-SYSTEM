@@ -80,12 +80,32 @@ const WORKFLOW_ONLY: readonly DomainStoreKey[] = ['workflow']
 const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
+function HostedSettingsUnavailable() {
+  return (
+    <AppPage layout="viewport">
+      <Empty
+        fill
+        variant="locked"
+        title="系统配置由平台统一管理"
+        detail="宿主模式下不开放本地演示配置与演练页，请在桌面系统设置或企业管理后台进行配置与审计。"
+        action={
+          <Button asChild variant="outline">
+            <Link to="/workbench">返回工作台</Link>
+          </Button>
+        }
+      />
+    </AppPage>
+  )
+}
+
 function App() {
-  const hosted=useSystemHostStatus(s=>s.hosted)
+  const hosted = useSystemHostStatus((s) => s.hosted)
   const load = useProduction((s) => s.load)
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!hosted) {
+      void load()
+    }
+  }, [hosted, load])
   return (
     <SystemUIProvider>
       <BrowserRouter>
@@ -98,7 +118,7 @@ function App() {
             <Route path="hours" element={hosted ? <EnterpriseSession><EnterpriseReferences key="hours" kind="hours" /></EnterpriseSession> : <DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
             <Route path="hours-review" element={hosted ? <EnterpriseSession><EnterpriseReferences key="hours-review" kind="hours-review" /></EnterpriseSession> : <DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
             <Route path="map" element={hosted ? <EnterpriseSession><EnterpriseDirectory kind="map" /></EnterpriseSession> : <DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
-            <Route path="settings" element={<DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="settings" element={hosted ? <EnterpriseSession><HostedSettingsUnavailable /></EnterpriseSession> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={hosted ? <EnterpriseSession><EnterpriseDirectory kind="projects" /></EnterpriseSession> : <DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
             <Route path="applications" element={hosted ? <EnterpriseSession><EnterpriseReferences key="applications" kind="applications" /></EnterpriseSession> : <Applications />} />
             <Route path="applications/new" element={hosted ? <Navigate to="/applications" replace /> : <ApplicationDetail />} />

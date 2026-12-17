@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
+import { createRuoYiCondition } from '@swhi/api-client/legacy'
 import { enterpriseApi, classifyEnterpriseApiError } from '@/integration/enterprise-api'
 import { mapEnterpriseProjectToDomainView } from '@/services/enterprise-archiving'
 

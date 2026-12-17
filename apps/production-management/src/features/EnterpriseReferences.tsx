@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AppPage, Button, Input, Panel, SelectControl } from '@swhi/system-ui'
+import { AnimatedDisclosure, AppPage, Button, Input, Panel, SelectControl } from '@swhi/system-ui'
 import { Link } from 'react-router-dom'
 import { enterpriseApi, classifyEnterpriseApiError } from '@/integration/enterprise-api'
 import { fetchServerWorkbenchSummary } from '@/integration/production-api'
-import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
+import { createRuoYiCondition } from '@swhi/api-client/legacy'
 import { EnterpriseRegister } from './EnterpriseRegister'
 
 type Load<T> = { key: string; value?: T; error?: string }
@@ -84,8 +84,7 @@ export function WorkbenchSummary() {
           </div>
         </>
       )}
-      <details>
-        <summary>企业服务检查</summary>
+      <AnimatedDisclosure summary="企业服务检查">
         <div className="flex flex-wrap gap-2 py-2">
           <Button size="sm" variant="outline" onClick={() => submit('hello')}>
             验证会话
@@ -108,7 +107,7 @@ export function WorkbenchSummary() {
         </div>
         {diagnostic.status}
         {diagnostic.value}
-      </details>
+      </AnimatedDisclosure>
     </Panel>
   )
 }

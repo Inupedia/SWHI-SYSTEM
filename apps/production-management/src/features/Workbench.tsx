@@ -142,8 +142,10 @@ export function Workbench() {
   const planning = usePlanning((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
   const hostStatus = useSystemHostStatus()
-  const person = data.people.find((item) => item.id === actorId)
-  const greetingName = (hostStatus.hosted && hostStatus.userSummary?.displayName) || person?.name || '陈文远'
+  const person = hostStatus.hosted ? undefined : data.people.find((item) => item.id === actorId)
+  const greetingName = hostStatus.hosted
+    ? hostStatus.userSummary?.displayName || hostStatus.userSummary?.login || '用户'
+    : person?.name || '陈文远'
   const recentIds = useProduction((s) => s.recentIds)
   const [params, setParams] = useSearchParams()
   const search = params.get('q') ?? ''
