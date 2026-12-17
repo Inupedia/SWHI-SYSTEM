@@ -8,6 +8,7 @@ services:
   # Engineering Service / BFF (@swhi/app-factory-service): control plane, job
   # dispatch, Publisher role, artifact + workspace ownership.
   factory-api:
+    image: swhi-system-factory-api:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: services/app-factory/Dockerfile
@@ -99,6 +100,7 @@ services:
   # Isolated Node 24 + DSH SDK Runner. No published ports. Joins the internal
   # network for BFF callbacks and a normal bridge for model/NPM egress.
   factory-runner:
+    image: swhi-system-factory-runner:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: services/app-factory/runner/Dockerfile
@@ -189,6 +191,7 @@ services:
   # Static artifact gateway. One listener per pre-allocated official/preview
   # Origin; serves the read-only registry + verified `dist` only.
   factory-gateway:
+    image: swhi-system-factory-gateway:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: services/app-factory/gateway/Dockerfile

@@ -47,6 +47,9 @@ load_local_deploy_config() {
   FACTORY_OFFICIAL_PORT_COUNT="${FACTORY_OFFICIAL_PORT_COUNT:-20}"
   FACTORY_PREVIEW_PORT_BASE="${FACTORY_PREVIEW_PORT_BASE:-3210}"
   FACTORY_PREVIEW_PORT_COUNT="${FACTORY_PREVIEW_PORT_COUNT:-20}"
+  SWHI_IMAGE_KEEP="${SWHI_IMAGE_KEEP:-3}"
+  SWHI_BUILDER_CACHE_KEEP_UNTIL="${SWHI_BUILDER_CACHE_KEEP_UNTIL:-24h}"
+  SWHI_SKIP_IMAGE_PRUNE="${SWHI_SKIP_IMAGE_PRUNE:-0}"
   ENV_FILE=".env.local-server"
 
   if [[ -z "$SSH_HOST" || -z "$REMOTE_DIR" ]]; then
@@ -59,6 +62,29 @@ load_local_deploy_config() {
   if [[ -z "$REMOTE_IP" ]]; then
     REMOTE_IP="$SSH_HOST"
   fi
+}
+
+# Resolve an immutable Docker image tag for SWHI self-built services.
+# Format mirrors web-release.sh & host convention: YYYYMMDD-HHMMSS-<git-short7>[-dirty].
+# Honors an explicit SWHI_IMAGE_TAG override when provided.
+resolve_swhi_image_tag() {
+  if [[ -n "${SWHI_IMAGE_TAG:-}" ]]; then
+    if [[ ! "$SWHI_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]]; then
+      log_err "Invalid SWHI_IMAGE_TAG '${SWHI_IMAGE_TAG}' (must match Docker tag syntax)."
+      exit 1
+    fi
+    return 0
+  fi
+
+  local ts sha dirty_suffix=""
+  ts="$(date -u +%Y%m%d-%H%M%S)"
+  sha="$(git -C "$ROOT_DIR" rev-parse --short=7 HEAD 2>/dev/null || echo 'nogit')"
+  if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if [[ -n "$(git -C "$ROOT_DIR" status --porcelain --untracked-files=no 2>/dev/null || true)" ]]; then
+      dirty_suffix="-dirty"
+    fi
+  fi
+  SWHI_IMAGE_TAG="${ts}-${sha}${dirty_suffix}"
 }
 
 # Normalize user-facing app aliases to canonical runtime/web/<app> directory names.

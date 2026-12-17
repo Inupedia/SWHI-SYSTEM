@@ -30,6 +30,7 @@ services:
       retries: 15
 
   platform-api:
+    image: swhi-system-platform-api:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: services/platform-api/Dockerfile
@@ -88,6 +89,7 @@ services:
   # Unified multi-port Nginx gateway serving pre-built static releases for all 4 official frontends.
   # Depends only on platform-api; optional backend modules resolve dynamically via Docker DNS.
   swhi-web:
+    image: swhi-system-swhi-web:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ./web
       dockerfile: Dockerfile

@@ -5,6 +5,7 @@
 services:
   # Independent Production Management business backend (@swhi/production-api, isolated swhi_production DB)
   production-api:
+    image: swhi-system-production-api:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: services/production-api/Dockerfile

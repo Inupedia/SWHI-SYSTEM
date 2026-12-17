@@ -120,8 +120,14 @@ compose_deploy_stack() {
   local with_factory="$4"
   local with_sdk="$5"
   local prune_orphans="$6"
+  local image_tag="${7:-${SWHI_IMAGE_TAG:-}}"
 
-  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, pm=${with_production}, files=${with_files}, factory=${with_factory}, sdk=${with_sdk}) ..."
+  if [[ -z "$image_tag" ]]; then
+    resolve_swhi_image_tag
+    image_tag="$SWHI_IMAGE_TAG"
+  fi
+
+  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, pm=${with_production}, files=${with_files}, factory=${with_factory}, sdk=${with_sdk}) ..."
 
   local migrate_helpers
   migrate_helpers="$(emit_remote_migrate_helpers)"
@@ -134,7 +140,8 @@ compose_deploy_stack() {
     "$with_files" \
     "$with_factory" \
     "$with_sdk" \
-    "$prune_orphans" <<EOF
+    "$prune_orphans" \
+    "$image_tag" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"
 ENV_FILE="\$2"
@@ -144,10 +151,8 @@ WITH_FILES="\$5"
 WITH_FACTORY="\$6"
 WITH_SDK="\$7"
 PRUNE_ORPHANS="\$8"
+IMAGE_TAG="\$9"
 cd "\$REMOTE_DIR"
-
-export DOCKER_BUILDKIT=1
-export COMPOSE_DOCKER_CLI_BUILD=1
 
 mkdir -p "\${REMOTE_DIR}/runtime/web"
 chmod 0755 "\${REMOTE_DIR}/runtime" "\${REMOTE_DIR}/runtime/web"
@@ -156,6 +161,16 @@ set -a
 # shellcheck disable=SC1090
 source "\$ENV_FILE"
 set +a
+
+# Enforce immutable tag & disable Buildx default provenance attestations AFTER
+# sourcing \$ENV_FILE so cached rebuilds on Docker 29 + containerd snapshotter
+# never mint phantom OCI Image Indexes or decouple running containers to hex IDs.
+export SWHI_IMAGE_TAG="\$IMAGE_TAG"
+export DOCKER_BUILDKIT=1
+export COMPOSE_DOCKER_CLI_BUILD=1
+export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+
+echo "    Remote build env: SWHI_IMAGE_TAG=\${SWHI_IMAGE_TAG}, DOCKER_BUILDKIT=\${DOCKER_BUILDKIT}, BUILDX_NO_DEFAULT_ATTESTATIONS=\${BUILDX_NO_DEFAULT_ATTESTATIONS}"
 
 DC=(docker compose --env-file "\$ENV_FILE" -f infra/compose.yml)
 if [[ "\$WITH_PRODUCTION" == "1" ]]; then

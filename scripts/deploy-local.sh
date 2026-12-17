@@ -32,6 +32,7 @@ set -euo pipefail
 #   --with-pm | --with-files | --with-factory | --with-sdk-demo
 #                                           # Add optional modules to --core / default / --full deploys
 #   --prune                                 # Pass --remove-orphans on stack profile deploys (never on partial updates)
+#   --skip-image-prune                      # Skip post-deploy SWHI image retention & build-cache governance
 #
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +50,8 @@ source "${DEPLOY_LIB_DIR}/migrate.sh"
 source "${DEPLOY_LIB_DIR}/compose.sh"
 # shellcheck source=scripts/deploy/lib/verify.sh
 source "${DEPLOY_LIB_DIR}/verify.sh"
+# shellcheck source=scripts/deploy/lib/prune.sh
+source "${DEPLOY_LIB_DIR}/prune.sh"
 
 MODE="default"
 WITH_PRODUCTION=0
@@ -57,6 +60,7 @@ WITH_FACTORY=0
 WITH_SDK_DEMO=0
 REMOTE_BUILD=0
 PRUNE_ORPHANS=0
+SKIP_IMAGE_PRUNE=0
 LOG_SERVICE=""
 ROLLBACK_APP=""
 ROLLBACK_RELEASE=""
@@ -161,6 +165,10 @@ while [[ $# -gt 0 ]]; do
       PRUNE_ORPHANS=1
       shift
       ;;
+    --skip-image-prune)
+      SKIP_IMAGE_PRUNE=1
+      shift
+      ;;
     --web-config)
       MODE="web-config"
       shift
@@ -209,6 +217,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 load_local_deploy_config
+if [[ "$SKIP_IMAGE_PRUNE" -eq 1 ]]; then
+  SWHI_SKIP_IMAGE_PRUNE=1
+fi
 trap cleanup_deploy_tmp EXIT
 
 # Operational shortcuts
@@ -300,37 +311,44 @@ case "$MODE" in
 esac
 
 # Execute requested container/module deployment
+resolve_swhi_image_tag
+
 case "$MODE" in
   web-config)
     sync_source_to_remote
-    compose_deploy_stack "web-config" 0 0 0 0 0
+    compose_deploy_stack "web-config" 0 0 0 0 0 "$SWHI_IMAGE_TAG"
     verify_deployment 1 0 0 0 0
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   sdk-demo)
     sync_source_to_remote
     sync_remote_env 0 0 0
-    compose_deploy_stack "sdk-demo" 0 0 0 1 0
+    compose_deploy_stack "sdk-demo" 0 0 0 1 0 "$SWHI_IMAGE_TAG"
     verify_deployment 0 0 0 0 1
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   production)
     sync_source_to_remote
     sync_remote_env 1 0 0
-    compose_deploy_stack "production" 1 0 0 "$WITH_SDK_DEMO" 0
+    compose_deploy_stack "production" 1 0 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG"
     release_web_app "production-management" 0
     verify_deployment 0 1 0 0 "$WITH_SDK_DEMO"
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   files)
     sync_source_to_remote
     sync_remote_env 0 1 0
-    compose_deploy_stack "files" 0 1 0 "$WITH_SDK_DEMO" 0
+    compose_deploy_stack "files" 0 1 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG"
     release_web_app "files" 0
     verify_deployment 0 0 1 0 "$WITH_SDK_DEMO"
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   api)
     sync_source_to_remote
     sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" 0
-    compose_deploy_stack "api" "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" 0
+    compose_deploy_stack "api" "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG"
     verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO"
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   factory)
     sync_source_to_remote
@@ -338,8 +356,9 @@ case "$MODE" in
     # Stage static bundles before swhi-web apply so first-time migration has releases on disk.
     release_web_app "system" 1
     release_web_app "app-factory" 1
-    compose_deploy_stack "factory" 0 0 1 "$WITH_SDK_DEMO" 0
+    compose_deploy_stack "factory" 0 0 1 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG"
     verify_deployment 1 0 0 1 "$WITH_SDK_DEMO"
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   core|default|full)
     sync_source_to_remote
@@ -355,14 +374,16 @@ case "$MODE" in
     if [[ "$WITH_FACTORY" -eq 1 ]]; then
       release_web_app "app-factory" 1
     fi
-    compose_deploy_stack "$MODE" "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$PRUNE_ORPHANS"
+    compose_deploy_stack "$MODE" "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO" "$PRUNE_ORPHANS" "$SWHI_IMAGE_TAG"
     verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY" "$WITH_SDK_DEMO"
+    prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
 esac
 
 echo ""
 echo "=========================================================="
 echo " SWHI System deployed on ${SSH_HOST} (${REMOTE_IP}) [mode=${MODE}]"
+echo " Image Tag                 : ${SWHI_IMAGE_TAG}"
 echo " Web System URL            : http://${REMOTE_IP}:${SYSTEM_PORT}"
 if [[ "$WITH_PRODUCTION" -eq 1 ]]; then
   echo " Production Management URL : http://${REMOTE_IP}:${PRODUCTION_PORT}"

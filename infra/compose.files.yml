@@ -6,6 +6,7 @@ services:
   # Isolated LibreOffice preview sandbox: zero network egress, read-only rootfs,
   # strict memory/PID/capability limits, Unix Socket IPC only.
   files-preview:
+    image: swhi-system-files-preview:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ../services/file-preview
     network_mode: none
@@ -25,6 +26,7 @@ services:
 
   # Independent Resource & File Service (@swhi/file-api, isolated swhi_files DB, SWHI-Managed + Enterprise NAS / S3)
   file-api:
+    image: swhi-system-file-api:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: services/file-api/Dockerfile

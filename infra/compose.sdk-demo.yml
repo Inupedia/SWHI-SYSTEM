@@ -5,6 +5,7 @@
 services:
   # Independent-origin SDK verification app (opt-in via `pnpm deploy:local:sdk` or `--with-sdk-demo`)
   sdk-test-app:
+    image: swhi-system-sdk-test-app:${SWHI_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: examples/sdk-test-app/Dockerfile
