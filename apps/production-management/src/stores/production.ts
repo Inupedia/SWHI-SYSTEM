@@ -1,11 +1,12 @@
 import { create } from 'zustand'
-import { mockDatabase, productionService, ServiceError } from '../services/production'
+import { enterpriseApi, classifyEnterpriseApiError } from '../integration/enterprise-api'
+import { loadProjectDirectory } from '../services/enterprise-directory'
+import { buildEnterpriseSnapshot } from '../services/enterprise-snapshot'
+import { clearEnterpriseSnapshot, installEnterpriseSnapshot, mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
 import { useSystemHostStatus } from '../integration/host-status'
 import {
-  exportServerProjects,
   ProductionApiError,
-  queryServerProjects,
   type ServerProjectItem,
 } from '../integration/production-api'
 import { CURRENT_PERSON, type Database, type PageResult, type Project, type ProjectQuery, type Scenario, type Stage } from '../types/domain'
@@ -25,6 +26,7 @@ interface State {
   serverProjects: ServerProjectItem[] | null
   listSource: 'api' | 'mock'
   listLoading: boolean
+  directoryError: ServiceError | null
   listError: ServiceError | null
   projectQuery: ProjectQuery
   recentIds: string[]
@@ -87,6 +89,7 @@ export const useProduction = create<State>((set, get) => ({
   actorId: initialActor(),
   list: { ids: [], total: 0 },
   serverProjects: null,
+  directoryError: null,
   listSource: 'mock',
   listLoading: false,
   listError: null,
@@ -94,7 +97,35 @@ export const useProduction = create<State>((set, get) => ({
   recentIds: ['project-1', 'project-2', 'project-3'],
   async load() {
     const version = ++bootstrapVersion
-    set({ loading: true, error: null })
+    const host = useSystemHostStatus.getState()
+    const user = host.userSummary
+    if (host.hosted) {
+      ++queryVersion
+      set({ loading: true, data: null, error: null, list: { ids: [], total: 0 }, serverProjects: null,
+        listSource: 'api', listError: null, listLoading: false, recentIds: [] })
+      if (host.businessAuth !== 'authenticated' || !user) {
+        clearEnterpriseSnapshot()
+        if (host.businessAuth === 'sdk_only') set({ loading: false, error: new ServiceError('FORBIDDEN', '正在验证生产管理会话，请稍候或重新打开应用。') })
+        return
+      }
+      const active = () => version === bootstrapVersion && useSystemHostStatus.getState().userSummary?.id === user.id &&
+        useSystemHostStatus.getState().businessAuth === 'authenticated'
+      const [directory, profile] = await Promise.allSettled([
+        loadProjectDirectory(active),
+        enterpriseApi.system.user.getInfo(),
+      ])
+      if (!active()) return
+      const { data, actorId } = buildEnterpriseSnapshot(directory.status === 'fulfilled' ? directory.value : [],
+        user, profile.status === 'fulfilled' ? profile.value?.user : undefined)
+      const failure = directory.status === 'rejected' ? classifyEnterpriseApiError(directory.reason) : null
+      installEnterpriseSnapshot(data, actorId)
+      set({ data: structuredClone(data), loading: false, actorId, scenario: 'normal',
+        recentIds: [], directoryError: failure
+          ? new ServiceError(failure.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', failure.message) : null })
+      return
+    }
+    clearEnterpriseSnapshot()
+    set({ loading: true, error: null, directoryError: null })
     try {
       const data = await productionService.bootstrap(get().scenario)
       if (version === bootstrapVersion) {
@@ -120,19 +151,13 @@ export const useProduction = create<State>((set, get) => ({
     const useRealApi =
       get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
     try {
-      if (useRealApi) {
-        // Fix 2: Authoritative server DTOs — NEVER silently fall back to Mock on 401/403/5xx!
-        const res = await queryServerProjects(query)
-        if (version === queryVersion) {
-          set({
-            list: { ids: res.ids, total: res.total },
-            serverProjects: res.items,
-            listSource: 'api',
-            listLoading: false,
-          })
-        }
+      if (useRealApi && useSystemHostStatus.getState().hosted && useSystemHostStatus.getState().userSummary) {
+        if (get().directoryError) throw get().directoryError
+        const list = await productionService.queryProjects(query, 'normal', get().actorId)
+        if (version === queryVersion) set({ list, serverProjects: null, listSource: 'api', listLoading: false })
         return
       }
+      if (useRealApi) throw new ServiceError('SERVICE_ERROR', '请从主应用进入生产项目管理。')
       const list = await productionService.queryProjects(query, get().scenario, get().actorId)
       if (version === queryVersion) {
         set({
@@ -177,40 +202,11 @@ export const useProduction = create<State>((set, get) => ({
   async exportProjects(query) {
     const useRealApi =
       get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
-    if (useRealApi) {
-      try {
-        const items = await exportServerProjects(query)
-        return items.map((item) => ({
-          id: item.id,
-          code: item.code,
-          name: item.name,
-          type: item.type,
-          region: item.region,
-          basin: item.basin,
-          owner: item.owner,
-          contract: item.contract,
-          leadId: item.leadId,
-          leadName: item.leadName,
-          status: item.status,
-          currentStageId: item.currentStageId,
-          stageIds: [item.currentStageId],
-          stageName: item.currentStageName,
-          stageStart: item.currentStageStart,
-          stageEnd: item.currentStageEnd,
-          accessible: true,
-          updatedAt: item.updatedAt,
-          description: item.description,
-        }))
-      } catch (error) {
-        if (error instanceof ProductionApiError) {
-          throw new ServiceError(
-            error.status === 403 ? 'FORBIDDEN' : 'SERVICE_ERROR',
-            error.message,
-          )
-        }
-        throw error
-      }
+    if (useRealApi && useSystemHostStatus.getState().hosted && useSystemHostStatus.getState().userSummary) {
+      if (get().directoryError) throw get().directoryError
+      return productionService.exportProjects(query, 'normal', get().actorId)
     }
+    if (useRealApi) throw new ServiceError('SERVICE_ERROR', '请从主应用进入生产项目管理。')
     return productionService.exportProjects(query, get().scenario, get().actorId)
   },
   async updateProjectBasics(projectId, input) {

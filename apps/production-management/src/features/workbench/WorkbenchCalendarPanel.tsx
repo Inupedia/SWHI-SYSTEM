@@ -1,4 +1,7 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { enterpriseApi, classifyEnterpriseApiError } from '@/integration/enterprise-api'
+import { useSystemHostStatus } from '@/integration/host-status'
+import { calendarItem, meetingDetail, saveEnterpriseMeeting } from '@/services/enterprise-calendar'
+import { useEffect, useRef, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CalendarDays,
@@ -160,14 +163,32 @@ export function WorkbenchCalendarPanel({
   const anchorDate = parseIso(anchorIso)
   const projectNameById = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects])
   const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people])
+  const enterprise = useSystemHostStatus(s => s.hosted && s.businessAuth === 'authenticated')
+  const [events, setEvents] = useState<CalendarEventItem[]>([])
+  const cells = calView === 'month' ? getMonthGrid(anchorDate) : getWeekGrid(anchorDate)
+  const startDate = isoDate(cells[0]!)
+  const endDate = isoDate(cells[cells.length - 1]!)
+  const request = useRef(0)
+  useEffect(() => {
+    if (!enterprise) return
+    let active = true
+    enterpriseApi.pm.workbench.calendar({startDate, endDate, pmProjectId: projectIdFilter || undefined})
+      .then(items => {
+        if (active) setEvents((items ?? []).map(calendarItem).filter(item => item != null))
+      })
+      .catch(error => {
+        if (active) { setEvents([]); notify.error(classifyEnterpriseApiError(error).message) }
+      })
+    return () => { active = false; request.current++ }
+  }, [enterprise, startDate, endDate, projectIdFilter, rev])
   const meetings = useMemo(() => {
     void rev
     return listWorkbenchMeetings()
   }, [rev])
 
   const allEvents = useMemo(
-    () => buildWorkbenchCalendarEvents(pendingItems, handledItems, meetings, projectNameById),
-    [pendingItems, handledItems, meetings, projectNameById],
+    () => enterprise ? events : buildWorkbenchCalendarEvents(pendingItems, handledItems, meetings, projectNameById),
+    [enterprise, events, pendingItems, handledItems, meetings, projectNameById],
   )
 
   const filteredEvents = useMemo(
@@ -180,8 +201,6 @@ export function WorkbenchCalendarPanel({
       }),
     [allEvents, projectIdFilter, typeFilter, urgentOnly],
   )
-
-  const cells = calView === 'month' ? getMonthGrid(anchorDate) : getWeekGrid(anchorDate)
 
   const stepPeriod = (delta: -1 | 1) => {
     const next = new Date(anchorDate)
@@ -236,10 +255,17 @@ export function WorkbenchCalendarPanel({
     setMeetingDialogOpen(true)
   }
 
-  const saveMeeting = (event: FormEvent) => {
+  const saving = useRef(false)
+  const saveMeeting = async (event: FormEvent) => {
     event.preventDefault()
+    if (saving.current) return
+    saving.current = true
     try {
-      if (editingMeetingId) {
+      if (enterprise) {
+        const stage = stages.find(s => s.projectId === meetingForm.projectId && (!meetingForm.stageId || s.id === meetingForm.stageId))
+        await saveEnterpriseMeeting(meetingForm, editingMeetingId ?? undefined, stage?.name)
+        notify.success('会议事项已同步至工作日历')
+      } else if (editingMeetingId) {
         updateWorkbenchMeeting(editingMeetingId, meetingForm)
         notify.success('会议事项已更新并同步至工作日历')
       } else {
@@ -250,6 +276,8 @@ export function WorkbenchCalendarPanel({
       setRev((v) => v + 1)
     } catch (error) {
       notify.error(messageOf(error, '保存会议失败'))
+    } finally {
+      saving.current = false
     }
   }
 
@@ -258,7 +286,13 @@ export function WorkbenchCalendarPanel({
       navigate(evt.routeTo)
       return
     }
+    const version = ++request.current
     setSelectedEvent(evt)
+    if (enterprise && evt.meetingId) {
+      meetingDetail(evt).then(meeting => {
+        if (version === request.current) setSelectedEvent(current => current === evt ? {...evt, meeting} : current)
+      }).catch(error => { if (version === request.current) notify.error(classifyEnterpriseApiError(error).message) })
+    }
   }
 
   const projectStages = stages.filter((s) => s.projectId === meetingForm.projectId)
@@ -511,8 +545,17 @@ export function WorkbenchCalendarPanel({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => {
-                      cancelWorkbenchMeeting(selectedEvent.meeting!.id)
+                    onClick={async () => {
+                      const meeting = selectedEvent.meeting!
+                      if (enterprise) {
+                        try {
+                          if (!meeting.projectId) throw new Error('缺少会议所属项目。')
+                          await enterpriseApi.pm.meeting.cancel({ id: meeting.id, pmProjectId: meeting.projectId })
+                        } catch (error) {
+                          notify.error(classifyEnterpriseApiError(error).message)
+                          return
+                        }
+                      } else cancelWorkbenchMeeting(meeting.id)
                       setSelectedEvent(null)
                       setRev((v) => v + 1)
                       notify.info('会议已标记为取消并同步更新日历')

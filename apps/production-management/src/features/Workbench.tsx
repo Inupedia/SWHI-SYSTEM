@@ -653,7 +653,7 @@ export function Workbench() {
                   {milestones.map((milestone) => (
                     <Link
                       key={milestone.id}
-                      to={stagePath(milestone.project.id, milestone.stage.id)}
+                      to={milestone.stage.id ? stagePath(milestone.project.id, milestone.stage.id) : '/projects'}
                       className="flex items-start gap-3 border-b border-border/80 px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-secondary"
                     >
                       <time

@@ -110,6 +110,8 @@ function buildEnterpriseFetchMock(capturedPaths: string[], capturedCsrfByPath: R
       })
     }
     if (url.pathname === '/api/v1/ext/pm/project/v1/page') {
+      const body = await req.json()
+      expect(body.conditions).toContainEqual({ field: 'engineeringId', operator: 'eq', value: SNOWFLAKE_ENG_ID })
       return json({
         code: 200,
         msg: 'ok',

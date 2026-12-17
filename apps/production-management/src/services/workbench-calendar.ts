@@ -38,6 +38,7 @@ export interface CalendarEventItem {
   projectName?: string
   stageId?: string
   routeTo?: string
+  meetingId?: string
   meeting?: WorkbenchMeeting
   subtitle?: string
 }

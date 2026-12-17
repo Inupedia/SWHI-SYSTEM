@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { projectPage } from '@/services/enterprise-directory'
 import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
 import {
   classifyEnterpriseApiError,
@@ -36,6 +37,7 @@ export type ArchivingDataMode = 'enterprise' | 'fallback'
 export type ArchivingStatusKind = 'idle' | 'ready' | EnterpriseErrorKind
 
 interface LoadEngineeringsOptions {
+  selectSoleEngineering?: boolean
   page?: number
   pageSize?: number
   search?: string
@@ -90,7 +92,6 @@ export interface EnterpriseArchivingState {
   loadProjectDetail: (id: string) => Promise<ProjectArchiveRecord | null>
   createProject: (input: ProjectArchiveInput) => Promise<ProjectArchiveRecord>
   updateProject: (id: string, input: ProjectArchiveInput) => Promise<ProjectArchiveRecord>
-  deleteProject: (id: string) => Promise<void>
 
   loadSystemReferenceData: (force?: boolean) => Promise<void>
   uploadAttachment: (file: Blob, fileName?: string) => Promise<EnterpriseAttachment>
@@ -251,6 +252,9 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         engineeringPageSize: pageData.size || pageSize,
         engineeringLoading: false,
       })
+      if (options.selectSoleEngineering && pageData.total === 1 && rows.length === 1 && rows[0]?.id && !get().selectedEngineeringId) {
+        await get().selectEngineering(rows[0].id)
+      }
     } catch (error) {
       if (seq !== engineeringRequestSeq) {
         return
@@ -355,7 +359,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async selectEngineering(engineeringId) {
-    set({ selectedEngineeringId: engineeringId, projectPage: 1 })
+    set({ selectedEngineeringId: engineeringId, projectPage: 1, selectedProject: null, projects: [], projectTotal: 0 })
     await get().loadProjects({ engineeringId, page: 1 })
   },
 
@@ -390,20 +394,11 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
     }
 
     try {
-      const conditions = []
-      if (engineeringId) {
-        conditions.push(createRuoYiCondition('engineeringId', 'eq', toIdString(engineeringId)))
+      if (!engineeringId?.trim()) {
+        set({ projects: [], selectedProject: null, projectTotal: 0, projectLoading: false })
+        return
       }
-      if (search.trim()) {
-        conditions.push(createRuoYiCondition('projectName', 'like', search.trim()))
-      }
-      const pageData = await enterpriseApi.pm.project.page({
-        pageNum: page,
-        pageSize,
-        sortField: 'createTime',
-        sortType: 'desc',
-        conditions,
-      })
+      const pageData = await projectPage(engineeringId.trim(), page, pageSize, search)
       if (seq !== projectRequestSeq) {
         return
       }
@@ -517,27 +512,6 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         selectedProject: state.selectedProject?.id === record.id ? record : state.selectedProject,
       }))
       return record
-    } catch (error) {
-      const classified = classifyEnterpriseApiError(error)
-      set({ statusKind: classified.kind, statusMessage: classified.message })
-      throw error
-    }
-  },
-
-  async deleteProject(id) {
-    const normalizedId = toIdString(id)
-    try {
-      await enterpriseApi.pm.project.delete({
-        conditions: [createRuoYiCondition('id', 'eq', normalizedId)],
-      })
-      set((state) => ({
-        mode: 'enterprise',
-        statusKind: 'ready',
-        statusMessage: null,
-        projects: state.projects.filter((item) => item.id !== normalizedId),
-        projectTotal: Math.max(0, state.projectTotal - 1),
-        selectedProject: state.selectedProject?.id === normalizedId ? null : state.selectedProject,
-      }))
     } catch (error) {
       const classified = classifyEnterpriseApiError(error)
       set({ statusKind: classified.kind, statusMessage: classified.message })

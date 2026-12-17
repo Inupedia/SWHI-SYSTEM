@@ -28,6 +28,12 @@ import {
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// Windows cannot spawn pnpm.cmd directly. Reuse the CLI running this script without a shell.
+const pnpmCli = process.platform === 'win32' && /[/\\]pnpm\.[cm]?js$/i.test(process.env.npm_execpath ?? '')
+  ? process.env.npm_execpath : undefined;
+const pnpmBinary = pnpmCli ? process.execPath : 'pnpm';
+const pnpmArgs = pnpmCli ? [pnpmCli] : [];
+
 export const DEFAULT_APPS_CATALOG_PATH = path.join(ROOT_DIR, 'infra', 'apps.catalog.json');
 
 const WORKSPACE_DIST_SENTINELS = [
@@ -874,7 +880,7 @@ function ensureWorkspacePackageBuilds(force) {
       ? '==> Rebuilding shared workspace packages (packages/*) ...'
       : `==> Building missing workspace packages (${missing.length} dist outputs missing) ...`
   );
-  execFileSync('pnpm', ['turbo', 'run', 'build', '--filter=./packages/*'], {
+  execFileSync(pnpmBinary, [...pnpmArgs, 'turbo', 'run', 'build', '--filter=./packages/*'], {
     cwd: ROOT_DIR,
     stdio: 'inherit',
   });
@@ -1037,7 +1043,7 @@ async function main() {
       proxies.push(bridge);
 
       const bridgeUrl = `http://${LOCAL_DEV_HOST}:${bridge.listenPort}`;
-      const child = spawn('pnpm', ['--filter', app.pkg, 'dev'], {
+      const child = spawn(pnpmBinary, [...pnpmArgs, '--filter', app.pkg, 'dev'], {
         cwd: ROOT_DIR,
         env: {
           ...process.env,

@@ -38,7 +38,6 @@ import {
   RecordTableRow,
   SectionHeading,
   TableViewport,
-  useConfirm,
 } from '@swhi/system-ui/patterns'
 import {
   Building2,
@@ -128,11 +127,9 @@ export function EnterpriseArchivingPanel() {
     loadProjectDetail,
     createProject,
     updateProject,
-    deleteProject,
     loadSystemReferenceData,
   } = useEnterpriseArchiving()
 
-  const confirm = useConfirm()
   const hosted = useSystemHostStatus((state) => state.hosted)
   const businessAuth = useSystemHostStatus((state) => state.businessAuth)
   const waitingHostAuth = hosted && businessAuth === 'idle'
@@ -159,8 +156,8 @@ export function EnterpriseArchivingPanel() {
     }
     const forceReferenceRefresh = businessAuth === 'authenticated'
     void loadSystemReferenceData(forceReferenceRefresh)
-    void loadEngineerings({ page: 1 })
     void loadProjects({ engineeringId: null, page: 1 })
+    void loadEngineerings({ page: 1, selectSoleEngineering: true })
   }, [waitingHostAuth, businessAuth, loadEngineerings, loadProjects, loadSystemReferenceData])
 
   const typeOptions = useMemo(
@@ -332,22 +329,6 @@ export function EnterpriseArchivingPanel() {
       notify.error(messageOf(error, '保存项目建档信息失败，请重试。'))
     } finally {
       setProjSaving(false)
-    }
-  }
-
-  async function handleDeleteProject(record: ProjectArchiveRecord) {
-    const accepted = await confirm({
-      title: '确认删除项目档案',
-      description: `将调用企业后端删除项目「${record.projectName}」（ID: ${record.id}），如后端当前版本限制删除将返回提示。`,
-      confirmLabel: '确认删除',
-      tone: 'danger',
-    })
-    if (!accepted) return
-    try {
-      await deleteProject(record.id)
-      notify.success(`已删除项目「${record.projectName}」`)
-    } catch (error) {
-      notify.error(messageOf(error, '删除项目失败。'))
     }
   }
 
@@ -705,7 +686,6 @@ export function EnterpriseArchivingPanel() {
                                   aria-label={`删除项目 ${proj.projectName}`}
                                   disabled
                                   title="企业接口标注本期不支持项目删除"
-                                  onClick={() => void handleDeleteProject(proj)}
                                 >
                                   <Trash2 size={14} aria-hidden="true" />
                                 </Button>
@@ -1008,7 +988,7 @@ export function EnterpriseArchivingPanel() {
                   </KeyValue>
                 </dl>
               </Panel>
-              {mode === 'enterprise' && <EnterpriseProjectDetails key={selectedProject.id} projectId={selectedProject.id} />}
+              {mode === 'enterprise' && <EnterpriseProjectDetails key={selectedProject.id} projectId={selectedProject.id} engineeringId={selectedProject.engineeringId} />}
               <EnterpriseAttachmentField ossIds={selectedProject.ossIds} readOnly />
             </div>
           )}

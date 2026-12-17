@@ -224,8 +224,6 @@ export function SystemSdkBridge() {
                   ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                 },
               })
-              const prod = useProduction.getState()
-              void prod.queryProjects(prod.projectQuery)
               return
             }
 
@@ -250,8 +248,6 @@ export function SystemSdkBridge() {
                     ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                   },
                 })
-                const prod = useProduction.getState()
-                void prod.queryProjects(prod.projectQuery)
               }
             } catch {
               // Keep sdk_only if backend ticket service is not enabled in local preview

@@ -70,13 +70,42 @@ function buildEnterpriseFallbackMessage(response: Response, defaultMessage?: str
  * `enterpriseApi.system.<module>.<op>(...)`, and `enterpriseApi.resource.*`
  * directly with zero per-endpoint wrapper boilerplate.
  */
-export const enterpriseApi = createEnterpriseSdk({
+const sdk = createEnterpriseSdk({
   csrfStore: productionApiClient.csrf,
   onUnauthorized: sharedEnterpriseReauth,
   clearCsrfOnUnauthorized: true,
   fallbackMessage: buildEnterpriseFallbackMessage,
   mapError: (error) => ProductionApiError.fromSwhiApiError(error),
 })
+
+// Only publish operations from the nine numbered PM groups. Archive deletion is unsupported.
+function pick<T extends object, K extends keyof T>(source: T, ...keys: K[]): Pick<T, K> {
+  return Object.fromEntries(keys.map(key => [key, source[key]])) as Pick<T, K>
+}
+
+export const enterpriseApi = {
+  ...sdk,
+  pm: {
+    exchange: pick(sdk.pm.exchange, 'providePackages', 'provideSaveDraft', 'provideSend', 'providePage', 'collectPackages', 'collectPage', 'collectSign', 'details'),
+    deliverable: pick(sdk.pm.deliverable, 'version', 'pending', 'deliver', 'archiveAction', 'archive', 'versions', 'batchDetails', 'print'),
+    engineering: pick(sdk.pm.engineering, 'add', 'update', 'page', 'details'),
+    project: pick(sdk.pm.project, 'add', 'update', 'page', 'details'),
+    surveyAssignee: pick(sdk.pm.surveyAssignee, 'save', 'notify', 'notifyLogs'),
+    surveyRecord: pick(sdk.pm.surveyRecord, 'add', 'page'),
+    map: pick(sdk.pm.map, 'projects', 'projectDetail', 'basemapList', 'basemapSave', 'basemapResetDefault', 'basemapTest'),
+    workbench: pick(sdk.pm.workbench, 'calendar'),
+    meeting: pick(sdk.pm.meeting, 'add', 'update', 'cancel', 'page', 'details'),
+    specialty: pick(sdk.pm.specialty, 'list'),
+    projectSpecialty: pick(sdk.pm.projectSpecialty, 'save', 'current', 'history'),
+    projectRoleCandidate: pick(sdk.pm.projectRoleCandidate, 'save', 'list', 'delete'),
+    planNode: pick(sdk.pm.planNode, 'tree', 'add', 'update', 'delete', 'page', 'details', 'package', 'task', 'taskAssignees', 'taskHandle', 'taskStagePlansSave', 'taskGantt'),
+    taskReview: pick(sdk.pm.taskReview, 'reply', 'page', 'details'),
+    timeAdjustment: pick(sdk.pm.timeAdjustment, 'submit', 'handle', 'confirm', 'page'),
+    sourceFolder: pick(sdk.pm.sourceFolder, 'tree', 'add', 'update', 'delete'),
+    sourceMaterial: pick(sdk.pm.sourceMaterial, 'register', 'version', 'page', 'details', 'delete'),
+    documentOverview: pick(sdk.pm.documentOverview, 'page'),
+  },
+}
 
 export function classifyEnterpriseApiError(error: unknown): ClassifiedEnterpriseError {
   if (isEnterpriseUpstreamUnavailableError(error)) {

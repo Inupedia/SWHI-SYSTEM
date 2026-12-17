@@ -145,6 +145,12 @@ export function Projects() {
     view,
   }
 
+  function refreshProjects() {
+    const store = useProduction.getState()
+    if (store.listSource === 'api' && !store.serverProjects) void store.load()
+    else void queryProjects(query)
+  }
+
   const correctPage = useEffectEvent((lastPage: number) => {
     setParams(
       (old) => {
@@ -364,8 +370,8 @@ export function Projects() {
   const activeFilterCount = [query.status, query.type, query.region, query.basin, query.leadId, query.stage].filter(Boolean)
     .length
   const accessibleProjects = data.projects.filter((project) => canAccessProject(project.id, actorId))
-  const regions = [...new Set(accessibleProjects.map((project) => project.region))].sort()
-  const basins = [...new Set(accessibleProjects.map((project) => project.basin))].sort()
+  const regions = [...new Set(accessibleProjects.map((project) => project.region).filter(Boolean))].sort()
+  const basins = [...new Set(accessibleProjects.map((project) => project.basin).filter(Boolean))].sort()
   const stageNames = [
     ...new Set(
       data.stages
@@ -525,7 +531,7 @@ export function Projects() {
             <Button
               variant="outline"
               className="max-sm:w-(--control-height-sm) max-sm:gap-0 max-sm:px-0"
-              onClick={() => void queryProjects(query)}
+              onClick={refreshProjects}
               disabled={listLoading}
               title="刷新项目列表"
             >
@@ -777,7 +783,7 @@ export function Projects() {
 
         {listError ? (
           <div className="p-3">
-            <Failure error={listError} retry={() => void queryProjects(query)} />
+            <Failure error={listError} retry={refreshProjects} />
           </div>
         ) : null}
 

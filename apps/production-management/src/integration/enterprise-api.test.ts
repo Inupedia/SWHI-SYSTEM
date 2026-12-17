@@ -64,7 +64,7 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     })
   })
 
-  it('1) executes engineering & project page/details/add/update/delete with lossless 19-digit Snowflake string IDs', async () => {
+  it('1) executes engineering & project page/details/add/update with lossless 19-digit Snowflake string IDs', async () => {
     const calls: Array<{ path: string; method: string; csrf: string | null; body: unknown }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -188,8 +188,6 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
               ossId: (parsedBody as { ossId?: string })?.ossId,
             },
           })
-        case '/api/v1/ext/pm/project/v1/delete':
-          return json({ code: 200, msg: '操作成功', data: null })
         default:
           return new Response('Not found', { status: 404 })
       }
@@ -257,14 +255,7 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     })
     expect(projUpdated?.id).toBe(SNOWFLAKE_PROJ_ID)
 
-    await enterpriseApi.pm.project.delete({
-      conditions: [createRuoYiCondition('id', 'eq', SNOWFLAKE_PROJ_ID)],
-    })
-
     expect(calls.every((c) => c.method === 'POST' && c.csrf === 'csrf-enterprise-initial-token')).toBe(true)
-    expect(calls.find((c) => c.path === '/api/v1/ext/pm/project/v1/delete')?.body).toEqual({
-      conditions: [{ field: 'id', operator: 'eq', value: SNOWFLAKE_PROJ_ID }],
-    })
   })
 
   it('2) reads enterprise-system dictionaries, user list, and dept/user tree strictly via GET', async () => {
@@ -624,7 +615,7 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
       ),
     )
 
-    await useEnterpriseArchiving.getState().loadProjects({ page: 1 })
+    await useEnterpriseArchiving.getState().loadProjects({ engineeringId: degradedState.engineerings[0]!.id, page: 1 })
     const nonEnterpriseState = useEnterpriseArchiving.getState()
     expect(nonEnterpriseState.mode).toBe('fallback')
     expect(nonEnterpriseState.statusKind).toBe('unavailable')
@@ -647,7 +638,7 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(useEnterpriseArchiving.getState().selectedProject?.id).toBe(fallbackProjId)
   })
 
-  it('5) drives useEnterpriseArchiving store CRUD, attachment resolution, and enterprise-backed updateProjectBasics sync', async () => {
+  it('5) drives useEnterpriseArchiving store create/read/update, attachment resolution, and enterprise-backed updateProjectBasics sync', async () => {
     const sentPaths: string[] = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -704,9 +695,6 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
             constructionStage: '初步设计',
           },
         })
-      }
-      if (url.pathname === '/api/v1/ext/pm/project/v1/delete') {
-        return json({ code: 200, msg: 'ok', data: null })
       }
       if (url.pathname === `/api/v1/ext/resource/oss/listByIds/${SNOWFLAKE_OSS_1}`) {
         return json({
@@ -785,14 +773,12 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
       if (idx >= 0) mockDatabase.projects.splice(idx, 1)
     }
 
-    await useEnterpriseArchiving.getState().deleteProject(SNOWFLAKE_PROJ_ID)
-    expect(useEnterpriseArchiving.getState().projects.some((p) => p.id === SNOWFLAKE_PROJ_ID)).toBe(false)
+    expect(useEnterpriseArchiving.getState()).not.toHaveProperty('deleteProject')
     expect(sentPaths).toEqual([
       '/api/v1/ext/pm/engineering/v1/add',
       '/api/v1/ext/pm/project/v1/add',
       `/api/v1/ext/resource/oss/listByIds/${SNOWFLAKE_OSS_1}`,
       '/api/v1/ext/pm/project/v1/update',
-      '/api/v1/ext/pm/project/v1/delete',
     ])
   })
 
@@ -952,12 +938,13 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
           headers: { 'content-type': 'application/json' },
         })
       if (url.pathname === '/api/v1/ext/pm/project/v1/page') {
+        const owner = body.conditions.find((condition: { field: string }) => condition.field === 'engineeringId').value
         return json({
           code: 200,
           msg: 'ok',
           current: 1,
           size: 10,
-          total: 2,
+          total: 1,
           rows: [
             {
               id: 2001,
@@ -979,7 +966,7 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
               constructionStage: '初步设计',
               ossId: SNOWFLAKE_OSS_1,
             },
-          ],
+          ].filter(row => String(row.engineeringId) === owner),
         })
       }
       if (url.pathname === '/api/v1/ext/pm/project/v1/update') {
@@ -998,8 +985,10 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
       return new Response('Not found', { status: 404 })
     })
 
-    await useEnterpriseArchiving.getState().loadProjects({ page: 1 })
-    const loadedProjects = useEnterpriseArchiving.getState().projects
+    await useEnterpriseArchiving.getState().selectEngineering('1001')
+    const loadedProjects = [...useEnterpriseArchiving.getState().projects]
+    await useEnterpriseArchiving.getState().selectEngineering(SNOWFLAKE_ENG_ID)
+    loadedProjects.push(...useEnterpriseArchiving.getState().projects)
     expect(loadedProjects[0]).toMatchObject({
       id: '2001',
       engineeringId: '1001',

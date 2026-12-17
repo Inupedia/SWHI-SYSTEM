@@ -14,7 +14,25 @@ export interface ProductionService {
   queryProjects(query: ProjectQuery, scenario: Scenario, actorId?: string): Promise<PageResult>
   exportProjects(query: ProjectQuery, scenario: Scenario, actorId?: string): Promise<Database['projects']>
 }
-export const mockDatabase = createDatabase()
+// Existing domain services read this shared snapshot. Only standalone previews use the fixture.
+export let mockDatabase = createDatabase()
+let enterpriseActor: string | undefined
+
+export function installEnterpriseSnapshot(data: Database, actorId: string) {
+  enterpriseActor = actorId
+  // A local-only operation must not silently save to the enterprise read model.
+  for (const collection of Object.values(data)) {
+    if (Array.isArray(collection)) collection.forEach(item => Object.freeze(item))
+    if (typeof collection === 'object') Object.freeze(collection)
+  }
+  mockDatabase = Object.freeze(data)
+}
+
+export function clearEnterpriseSnapshot() {
+  if (enterpriseActor === undefined) return
+  enterpriseActor = undefined
+  mockDatabase = createDatabase()
+}
 type ProjectScopePermission = NonNullable<Database['projects'][number]['scopeGrants']>[number]['permissions'] extends (infer Permission)[] | undefined ? Permission : never
 
 export function hasProjectScopePermission(projectId: string, actorId: string, permission: ProjectScopePermission, stageId?: string) {
@@ -45,6 +63,7 @@ export function canAccessProjectStage(projectId: string, stageId: string, actorI
   const project = mockDatabase.projects.find((item) => item.id === projectId && item.accessible)
   const stage = mockDatabase.stages.find((item) => item.id === stageId && item.projectId === projectId)
   if (!project || !stage) return false
+  if (enterpriseActor !== undefined) return actorId === enterpriseActor && project.sourceSystem === 'enterprise-pm' && project.currentStageId === stageId
   if (project.leadId === actorId) return true
   if (project.scopeGrants?.some((grant) =>
     grant.active && grant.personId === actorId &&
@@ -61,6 +80,7 @@ export function canAccessProjectStage(projectId: string, stageId: string, actorI
 export function canAccessProject(projectId: string, actorId: string) {
   const project = mockDatabase.projects.find((item) => item.id === projectId && item.accessible)
   if (!project) return false
+  if (enterpriseActor !== undefined) return canAccessProjectStage(projectId, project.currentStageId, actorId)
   if (project.leadId === actorId || project.scopeGrants?.some((grant) => grant.active && grant.personId === actorId && grant.scope === '项目')) return true
   return project.stageIds.some((stageId) => canAccessProjectStage(project.id, stageId, actorId))
 }
@@ -103,6 +123,7 @@ function matchingProjects(query: ProjectQuery, actorId: string) {
 
 export const productionService: ProductionService = {
   async bootstrap(scenario) {
+    if (enterpriseActor !== undefined) return structuredClone(mockDatabase)
     await simulate(scenario)
     const data = structuredClone(mockDatabase)
     if (scenario === 'empty') {
@@ -181,7 +202,7 @@ export const productionService: ProductionService = {
     return data
   },
   async queryProjects(query, scenario, actorId = CURRENT_PERSON) {
-    await simulate(scenario)
+    if (!enterpriseActor) await simulate(scenario)
     if (scenario === 'empty') return { ids: [], total: 0 }
     const filtered = matchingProjects(query, actorId)
     return {
@@ -192,7 +213,7 @@ export const productionService: ProductionService = {
     }
   },
   async exportProjects(query, scenario, actorId = CURRENT_PERSON) {
-    await simulate(scenario)
+    if (!enterpriseActor) await simulate(scenario)
     if (scenario === 'empty') return []
     return structuredClone(matchingProjects(query, actorId))
   },

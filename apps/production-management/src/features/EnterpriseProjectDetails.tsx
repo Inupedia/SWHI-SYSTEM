@@ -1,6 +1,8 @@
 import { useEffect, useState, useRef } from 'react'
 import { Button, Input, SelectControl, Textarea, notify } from '@swhi/system-ui'
 import { useConfirm } from '@swhi/system-ui/patterns'
+import { EnterpriseRegister } from './EnterpriseRegister'
+import { registers, type Register } from '@/services/enterprise-registers'
 import { EnterpriseAttachmentField } from '@/components/EnterpriseAttachmentField'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { classifyEnterpriseApiError } from '@/integration/enterprise-api'
@@ -367,9 +369,7 @@ function Actions({
                       ? ['普通', '紧急']
                       : key === 'action' && action.title === '处理时间调整'
                         ? ['采纳', '退回', '转计划变更', '生效']
-                        : key === 'action' && action.title === '办理设计任务'
-                          ? ['submit', 'return']
-                          : null
+                        : null
                 if (choices)
                   return <Choice key={key} field={key} initial={props.defaultValue} options={choices} />
                 return (
@@ -414,7 +414,6 @@ function Actions({
 
 function Results({
   data,
-  pageTitle,
   parentId,
   section,
   projectId,
@@ -423,7 +422,6 @@ function Results({
   change,
 }: {
   data: unknown
-  pageTitle?: string
   parentId?: unknown
   section?: Section
   projectId: string
@@ -490,21 +488,7 @@ function Results({
             <Actions
               projectId={projectId}
               row={row}
-              actions={recordActions(section, projectId, row).filter((action) => {
-                if (section === '策划树' && pageTitle) return pageTitle === '现场服务'
-                if (section !== '甘特计划' || !pageTitle) return true
-                switch (pageTitle) {
-                  case '任务分解与派工':
-                    return action.title === '指定设计、校核和审查人'
-                  case '任务办理':
-                    return action.title === '办理设计任务' || action.child === '校审意见'
-                  case '进度与变更':
-                  case '项目策划':
-                    return action.title === '保存阶段计划'
-                  default:
-                    return false
-                }
-              })}
+              actions={recordActions(section, projectId, row)}
               refresh={refresh}
             />
           )}
@@ -526,10 +510,8 @@ function Results({
   )
 }
 
-export type MainSection = (typeof sections)[number]
-export function ProjectSection({
-  pageTitle,
-  taskId,
+type MainSection = (typeof sections)[number]
+function ProjectSection({
   projectId,
   section,
   page,
@@ -538,8 +520,6 @@ export function ProjectSection({
 }: {
   projectId: string
   section: MainSection
-  pageTitle?: string
-  taskId?: string
   page: number
   refresh: () => void
   change: (n: number) => void
@@ -552,14 +532,7 @@ export function ProjectSection({
       [section]()
       .then(
         (value) => {
-          if (!active) return
-          if (taskId) {
-            const selected = Array.isArray(value)
-              ? value.filter((row) => isRecord(row) && 'id' in row && row.id === taskId)
-              : []
-            if (selected.length !== 1) setError('任务不存在或不属于当前项目。')
-            else setData(selected)
-          } else setData(value ?? [])
+          if (active) setData(value ?? [])
         },
         (reason) => {
           if (active) setError(errorText(reason))
@@ -568,7 +541,7 @@ export function ProjectSection({
     return () => {
       active = false
     }
-  }, [projectId, section, page, taskId])
+  }, [projectId, section, page])
   if (error)
     return (
       <div role="alert">
@@ -581,12 +554,9 @@ export function ProjectSection({
   if (data === undefined) return <p role="status">正在加载{section}…</p>
   return (
     <>
-      {pageTitle !== '现场服务' && pageTitle !== '项目概况' && (
-        <Actions actions={projectActions(section, projectId)} projectId={projectId} refresh={refresh} />
-      )}
+      <Actions actions={projectActions(section, projectId)} projectId={projectId} refresh={refresh} />
       <Results
         section={section}
-        pageTitle={pageTitle}
         data={data}
         page={page}
         change={change}
@@ -597,7 +567,9 @@ export function ProjectSection({
   )
 }
 
-export function EnterpriseProjectDetails({ projectId }: { projectId: string }) {
+export function EnterpriseProjectDetails({ projectId, engineeringId }: { projectId: string; engineeringId: string }) {
+  const [register, setRegister] = useState<Register>()
+  const keys = Object.keys(registers) as Register[]
   const [section, setSection] = useState<MainSection>()
   const [page, change] = useState(1)
   const [revision, reload] = useState(0)
@@ -607,16 +579,19 @@ export function EnterpriseProjectDetails({ projectId }: { projectId: string }) {
       <SelectControl
         label="关联项目资料"
         width="full"
-        value={section ?? ''}
+        value={register ?? section ?? ''}
         options={[
           { label: '选择项目业务', value: '' },
           ...sections.map((value) => ({ label: value, value })),
+          ...keys.map((value) => ({ label: registers[value] + '台账', value })),
         ]}
         onChange={(value) => {
+          setRegister(keys.find((key) => key === value))
           setSection(sections.find((s) => s === value))
           change(1)
         }}
       />
+      {register && <EnterpriseRegister key={register} kind={register} projectId={projectId} engineeringId={engineeringId} />}
       {section && (
         <ProjectSection
           key={[projectId, section, page, revision].join('/')}

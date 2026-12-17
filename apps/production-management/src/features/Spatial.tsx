@@ -1,3 +1,5 @@
+import { loadMapProjects } from '@/services/enterprise-map'
+import { useSystemHostStatus } from '@/integration/host-status'
 import { useEffect, useState } from 'react'
 import type { BasemapConfig, SpatialObject } from '@/types/domain'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -110,7 +112,20 @@ function ObjectDetails({ item, className }: { item: SpatialObject; className?: s
 function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   const production = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
-  const data = useS8((state) => state.data)
+  const spatial = useS8((state) => state.data)
+  const enterprise = useSystemHostStatus(s => s.hosted && s.businessAuth === 'authenticated')
+  const [points, setPoints] = useState<Awaited<ReturnType<typeof loadMapProjects>>>()
+  const catalog = spatial?.projects
+  useEffect(() => {
+    if (!enterprise || !catalog) return
+    let active = true
+    loadMapProjects(catalog, onlyProjectId).then(
+      value => { if (active) setPoints(value) },
+      error => { if (active) notify.error(messageOf(error, '项目点位加载失败')) },
+    )
+    return () => { active = false }
+  }, [catalog, enterprise, onlyProjectId])
+  const data = enterprise && spatial && points ? { ...spatial, ...points } : spatial
   const importGeoJson = useS8((state) => state.importGeoJson)
   const saveLayerPreference = useS8((state) => state.saveLayerPreference)
   const [params, setParams] = useSearchParams()
@@ -311,7 +326,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
         filters={({ isCompact }) => {
           const regionOptions = [
             { value: '', label: '全部区域' },
-            ...[...new Set(projects.map((item) => item.region))].map((value) => ({
+            ...[...new Set(projects.map((item) => item.region).filter(Boolean))].map((value) => ({
               value,
               label: value,
             })),
@@ -351,7 +366,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                     onChange={(basin) => updateDraft({ basin })}
                     options={[
                       { value: '', label: '全部流域' },
-                      ...[...new Set(projects.map((item) => item.basin))].map((value) => ({
+                      ...[...new Set(projects.map((item) => item.basin).filter(Boolean))].map((value) => ({
                         value,
                         label: value,
                       })),
@@ -387,7 +402,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                     onChange={(projectType) => updateDraft({ projectType })}
                     options={[
                       { value: '', label: '全部类型' },
-                      ...[...new Set(projects.map((item) => item.type))].map((value) => ({
+                      ...[...new Set(projects.map((item) => item.type).filter(Boolean))].map((value) => ({
                         value,
                         label: value,
                       })),
