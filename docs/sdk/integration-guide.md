@@ -8,10 +8,10 @@
 
 - 业务应用独立构建、独立部署于受控独立 origin（例如 `https://production.apps.example.internal`），由 SWHI System 的 `Application Host` 通过沙箱 `iframe` 挂载，且 origin 必须列入部署侧 `ALLOWED_APP_ORIGINS` 白名单（与反向代理 CSP `frame-src` 同步）。
 - 业务应用 **只需安装 `@swhi/system-sdk`**，严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime` 内部源码。
-- **身份与授权边界（见 ADR-011）**：
-  - Host **绝不**通过 SDK 透传平台 Session Cookie、access token 或 refresh token。
-  - `session.getUserSummary()` 仅用于展示当前登录员工姓名/账号，**严禁**作为业务后端接口的认证依据。
-  - 业务系统（如 Production Management）接入统一身份时，使用企业 OIDC SSO 或同站点独立子域的 Launch Assertion Ticket。业务 BFF 通过独立服务凭据核销票据，并在每次受保护请求前核验业务会话状态。Host 向业务 iframe 交付票据、BFF 签发业务 Cookie 与端到端验收随 Production Management 实际接入完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)。
+- **身份与授权边界（见 ADR-011 / ADR-022 / ADR-023）**：
+  - Host **绝不**通过 SDK 透传平台 Session Cookie、access token 或企业上游 Bearer Token。
+  - `session.getUserSummary()` 与 `session.getPermissions()` 仅用于前端界面展示与交互引导，**严禁**作为业务后端接口的认证或越权校验依据。
+  - 业务系统（如 Production Management、Files、App Factory）统一通过 `session.getLaunchTicket()` 申请 30 秒一次性 Launch Assertion Ticket，由各自业务 BFF 经独立服务凭据向 Platform API 原子核销并签发隔离的 host-only `HttpOnly` Cookie，且在受保护请求前逐请求核验平台会话族与锁屏状态；若需访问企业上游，必须由后端经 ADR-023 受控代理完成。详见 [ADR-011](../adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](../adr/ADR-022-enterprise-login.md) 与 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md)。
 - **显式信任模式（`trustMode`）**：
   - `trusted_internal`（Phase 1.1 默认支持）：经过审核的独立 Origin 企业内部应用，必须配置 `sandbox.allowSameOrigin: true` 且严禁与宿主同源，允许建立完整受控 SDK 通信。
   - `external_link`（Phase 1.1 支持）：在新标签页以 `noopener,noreferrer` 打开，不嵌入 iframe、不建立 SDK 通信（`capabilities` 与 `widgets` 必须为空）。
@@ -67,10 +67,11 @@
 }
 ```
 
-## 3. 快速接入示例（含 React 18 StrictMode 兼容）
+## 3. 快速接入示例（含主题适配器与 React StrictMode 兼容）
 
 ```ts
 import { createWorkspaceClient, WorkspaceSdkError } from '@swhi/system-sdk';
+import { bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters';
 
 // 在 React useEffect 中建议传入 AbortController.signal，确保 StrictMode 卸载时安全中止握手
 const ac = new AbortController();
@@ -82,11 +83,24 @@ const client = await createWorkspaceClient({
 });
 
 const boot = await client.app.getBootInfo();
-const unsubTheme = client.theme.subscribe((next) => {
-  applyTheme(next.resolvedTheme, next.reducedMotion);
+// 推荐通过 @swhi/system-theme-adapters 一行绑定全量主题（深浅色、强调色、材质、字号、高对比度与减弱动效）
+const unbindTheme = bindWorkspaceTheme(client, {
+  adapters: [shadcnAdapter],
 });
 const unsubNav = client.navigation.onOpenRoute((route) => {
   router.navigate(route);
+});
+
+// 注册应用内 Spotlight 命令（⌘K 全局搜索命中后经 onExecuteCommand 回调）
+await client.spotlight.setCommands([
+  { id: 'open-projects', title: '全部项目', keywords: ['xiangmu', 'projects'] },
+]);
+const unsubSpotlight = client.spotlight.onExecuteCommand(async (invocation) => {
+  if (invocation.commandId === 'open-projects') {
+    router.navigate('/projects');
+    return { status: 'executed' };
+  }
+  return { status: 'not_found' };
 });
 
 await client.window.setTitle('项目概况');
@@ -95,26 +109,39 @@ await client.window.setTitle('项目概况');
 // Host 会自动递增 Window Generation、吊销旧端口并重新建立干净的 MessagePort 握手。
 window.addEventListener('beforeunload', () => {
   ac.abort();
-  unsubTheme();
+  unbindTheme();
   unsubNav();
+  unsubSpotlight();
   client.dispose();
 });
 ```
+
+> **多框架主题适配（`@swhi/system-theme-adapters`）**：除 React/shadcn 用的 `shadcnAdapter` 外，还提供原生 CSS 变量、Element Plus、Ant Design 及 GIS/ECharts 自定义适配能力（见 [ADR-015](../adr/ADR-015-platform-theme-system.md)）；业务应用在 Manifest 中声明 `appearance.support: "full"` 即可在切换外观时保持运行态不重载。
 
 ## 4. V1 方法与能力权限矩阵
 
 | 方法 / 订阅 | 所需 Capability | 行为与限制 |
 |---|---|---|
-| `app.getBootInfo()` | 无（基础握手） | 返回 `appId`、`instanceId`、有效能力列表、`initialRoute`、主题与语言；不含任何认证凭据 |
+| `app.getBootInfo()` | 无（基础握手） | 返回 `appId`、`instanceId`、有效能力列表、`initialRoute`、主题快照与语言；不含任何认证凭据 |
 | `app.ready()` | 无（默认由 `createWorkspaceClient` 自动调用） | 通知宿主就绪并释放待投递深链队列 |
 | `window.setTitle(title)` | `window:title` | 更新当前窗口标题（纯文本，限 120 字符），不可修改其他窗口 |
-| `window.setDirty(dirty)` | `window:control` | 声明未保存状态；用户关闭窗口时宿主弹出确认框，绝不静默提交 |
+| `window.setDirty(dirty, reason?)` | `window:control` | 声明未保存状态；用户关闭窗口时宿主弹出确认框，绝不静默提交 |
 | `window.minimize() / focus() / requestClose()` | `window:control` | 仅作用于当前窗口实例 |
-| `theme.get() / theme.subscribe(cb)` | `theme:read` | 读取并实时订阅宿主浅色/深色与 `reducedMotion` 偏好 |
+| `theme.get() / theme.subscribe(cb)` | `theme:read` | 读取并实时订阅宿主完整主题状态（深浅色、强调色、材质、字号、高对比度与 `reducedMotion`）；建议配合 `@swhi/system-theme-adapters` 的 `bindWorkspaceTheme` 使用 |
 | `notification.create({ title, body, route? })` | `notification:create` | 发送仅归属当前用户的低信任 UI 消息，限长防频控，严禁当作正式审批证据 |
 | `context.publish(ref)` | `context:write` | 发布有限结构化对象引用（≤12 标量字段），按窗口与会话隔离 |
 | `navigation.onOpenRoute(cb)` | `navigation:receive` | 接收 `/open?app=<id>&route=<encoded>` 校验后的相对路由，不重挂载 iframe |
-| `session.getUserSummary()` | `session:summary` | 返回脱敏用户摘要（`id`、`login`、`displayName`），严禁用于替代 App 后端鉴权 |
+| `lifecycle.onStateChange(cb)` | 无（基础生命周期） | 接收窗口 `active` / `idle` 状态切换事件，最小化时暂停非必要轮询或动画 |
+| `session.getUserSummary()` | `session:summary` | 返回脱敏用户摘要（`id`、`login`、`displayName`、`enterpriseLogin` 等），严禁用于替代 App 后端鉴权 |
+| `session.getLaunchTicket()` | `session:summary` | 申请 30 秒一次性 Launch Assertion Ticket，仅用于交由本应用 BFF 向 Platform API 原子核销建立隔离业务会话 |
+| `session.getPermissions()` | `session:summary` | 读取当前用户在本应用内获授的细粒度权限码数组（来自企业菜单同步的 `app_grants.granted_permissions`，见 ADR-022），仅作 UI 引导，服务端必须复验 |
+| `spotlight.setCommands(items) / open() / onExecuteCommand(fn) / onCancelCommand(fn)` | 无（基础协同，按当前实例隔离） | 向系统全局 Spotlight (`⌘K`) 注册/更新本应用可检索命令并接收执行/取消回调；系统内置静态 Provider（`apps`、`commands`、`files`、`projects` 等）由 `apps/system` 的 `registerSpotlightProvider` 统一聚合，均不直接读取应用内部状态 |
+| `files.pick(input)` | `files:pick` | 经 Host 路由至 `files.workspace` 打开受控文件选择器并返回 `ResourceRef`；传入 `purpose: 'submission'` 时执行不可变提资版本锁定（零二进制经 `MessagePort`） |
+| `files.open(input)` | `files:open` | 经 Host 路由至 `files.workspace` 打开指定 `ResourceRef` |
+| `files.preview(input)` | `files:preview` | 经 Host 路由至 `files.workspace` 触发 Quick Look 预览 |
+| `files.reveal(input)` | `files:reveal` | 经 Host 路由至 `files.workspace` 在目录树中定位目标资源 |
+| `files.resolveIntent / cancelIntent` | 仅限 `files.workspace` | 专供受信任文件应用结算或取消 Host 编排的跨应用选文会话（`ALLOWED_FILE_ACTION_APP_IDS` 白名单强制限定） |
+| `factory.refreshCatalog / openPreview` | 仅限 `factory.workspace` | 专供 App Factory 触发宿主目录刷新与打开隔离预览窗口（详见 [`docs/app-factory/architecture.md`](../app-factory/architecture.md#41-host-rpc-扩展仅授权-factoryworkspace)） |
 
 ## 5. 标准错误码
 

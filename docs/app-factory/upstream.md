@@ -40,6 +40,6 @@
 
 1. `engineering/upstream.lock.json` 记录每项 repo、tag、完整 commit、实际引入或仅参考路径、对应文件摘要、许可证路径、适配 patch 与检测结果。npm 另记录精确 package/version/source URL/integrity 和运行要求。所有兼容结果附可复查证据，未经验证的候选维持候选状态。
 2. `engineering/upstream/integration-map.md` 列出当前被实际应用的方法及对应 SWHI 源码位置。当前没有 `engineering/upstream/{bmad,superpowers,gstack}/` 导入目录，也没有复制上游 Skill。若未来要 vendoring，先登记每个源文件 SHA-256、许可证和适配差异，再更新仓根 `THIRD_PARTY_NOTICES.md`。规则沿用 [ADR-001](../adr/ADR-001-upstream-selection-and-sync.md)。
-3. `engineering/patches/` 记录宿主适配，`engineering/scripts/sync-upstream.ts` 从白名单和完整 SHA 下载、比较、校验、生成差异并经审查再应用。不得执行上游安装器、自动下载到生产 DSH home、自动采用分支 HEAD 或携带无明确许可素材。
+3. 上游版本锁由 `services/app-factory/engineering/upstream.lock.json` 与 `services/app-factory/engineering/upstream/integration-map.md` 人工审查登记维护；若未来需要自动化同步，须经完整 SHA 校验与人工评审后再合入。不得执行上游安装器、自动下载到生产 DSH home、自动采用分支 HEAD 或携带无明确许可素材。
 4. 更新单个上游先在独立环境验证打包、加载、工具 allowlist 和具体 workflow/Skill 调用，并检查 license diff。升级 DSH 时锁定同版 SDK/Runtime，实测服务启动、stdio、真实模型、Session 恢复、后代、整体限额、取消、视觉模型和隔离。备份原 Session home 和制品元数据，恢复历史兼容需要用已脱敏的实际格式验证。
 5. 执行真实计算器生成与 [A/B 对照](acceptance.md#6-preset-对照实验) 的既定口径，记录成功率、质量、成本、耗时、资源峰值。升级通过后才替换生产锁。运行失败保留既有镜像、锁、Profile、存储快照，将接单和新版本部署退回上一个合格环境。已有合格 App 按稳定制品与目录机制继续提供服务。

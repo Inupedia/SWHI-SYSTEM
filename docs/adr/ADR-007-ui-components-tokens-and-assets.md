@@ -1,6 +1,8 @@
 # ADR-007：shadcn/ThanasOS 组件策略、设计 Tokens 与自托管资产
 
-- **状态**：已采纳
+> **Superseded / Evolved 注记**：本 ADR 记录 Phase 1 初始组件与 Token 基线（原位保留以维持 ADR 连续编号）。现役主题引擎、DTCG Token 分层、跨框架适配器、统一页面骨架（`<AppShell>`/`<AppPage>`）与动效体系已演进至 [ADR-015](ADR-015-platform-theme-system.md)、[ADR-021](ADR-021-system-motion-and-desktop-ux-2.md)、[`DESIGN.md`](../../DESIGN.md) 与 [`docs/design/component-api.md`](../design/component-api.md)。
+
+- **状态**：已采纳（已由 ADR-015 / ADR-021 / `DESIGN.md` 演进替代部分细则）
 - **日期**：2026-12-07
 - **相关规范**：`plan.md` §5、§8.2、§13.2
 

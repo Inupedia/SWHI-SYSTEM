@@ -1,0 +1,154 @@
+# SWHI System 部署、运维与备份恢复手册
+
+> **归口位置**：`docs/ops/deployment-and-recovery.md`（全仓运维手册统一收口于 `docs/ops/`，详见配套 Files 专项手册 [`docs/ops/files-backup-and-rollback.md`](files-backup-and-rollback.md)）。
+
+## 1. 现役容器与静态网关拓扑
+
+SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 5 份模块化 Compose 编排 + 4 个显式锁定持久卷」**架构；所有容器构建与运行均在远端 Linux Local Server 或生产主机执行，**严禁在开发机 Mac / OrbStack 上启动 Docker / PostgreSQL 容器**。
+
+### 1.1 官方前端统一清单与 `swhi-web` 多端口静态网关
+
+全部 4 个官方前端应用由唯一权威清单 [`infra/apps.catalog.json`](../../infra/apps.catalog.json) 定义，统一由单容器 `swhi-web`（`infra/web/Dockerfile` + `infra/web/conf.d/*.conf.template`）挂载只读目录 `${SWHI_WEB_RUNTIME_DIR:-../runtime/web}:/srv/swhi:ro` 提供原子化静态发布与秒级回滚，无需为每个前端维护独立 Nginx 容器：
+
+| 应用 Key | App ID | 本地 `dev:web` 端口 | 远端 `swhi-web` 宿主机端口 | Nginx 配置模板 |
+| --- | --- | --- | --- | --- |
+| `system` | —（桌面宿主） | `5173` | `${SYSTEM_HTTP_PORT:-3080}` → `8080` | `infra/web/conf.d/system.conf.template` |
+| `production-management` | `production.management` | `5177` | `${PRODUCTION_HTTP_PORT:-3082}` → `8082` | `infra/web/conf.d/production.conf.template` |
+| `files` | `files.workspace` | `5175` | `${FILES_HTTP_PORT:-3083}` → `8083` | `infra/web/conf.d/files.conf.template` |
+| `app-factory` | `factory.workspace` | `5176` | `${FACTORY_HTTP_PORT:-3085}` → `8085` | `infra/web/conf.d/factory.conf.template` |
+
+### 1.2 5 份模块化 Compose 编排文件
+
+| 文件 | 角色与包含服务 | 说明 |
+| --- | --- | --- |
+| `infra/compose.yml` | **Core 最小 3 容器栈**：`postgres`、`platform-api`、`swhi-web` | 零 `FACTORY_*` 必填依赖；对外统一提供 4 个前端端口与动态 CSP `CSP_FRAME_SRC_ORIGINS_1..8` |
+| `infra/compose.production.yml` | **Production 模块（+1）**：`production-api` | 独立库 `swhi_production`、ADR-011 统一认证与 ADR-023 企业上游白名单 BFF |
+| `infra/compose.files.yml` | **Files 模块（+2）**：`file-api`、`files-preview` | 独立库 `swhi_files`；`files-preview` 为 `network_mode: none` 只读无网 Office 预览沙箱，通过 Unix Socket IPC 通信 |
+| `infra/compose.factory.yml` | **App Factory 模块（+3）**：`factory-api`、`factory-runner`、`factory-gateway` | 隔离 Node 24 SDK Runner 与预分配只读静态制品网关（默认 `3110–3129` 正式 + `3210–3229` 预览） |
+| `infra/compose.sdk-demo.yml` | **SDK 验证模块（+1，仅测试环境）**：`sdk-test-app`（`:3081`） | 仅开发/QA 显式启用，严禁进入生产部署 |
+
+*(辅助参考：`infra/compose.dev.yml` 用于隔离数据库开发测试参考，`infra/compose.prod.example.yml` 为生产 TLS/安全基线示例。)*
+
+### 1.3 4 个显式锁定持久卷
+
+为防止 Compose 项目名漂移导致生产/测试数据卷孤立或重建，全部核心持久卷均在对应 Compose 文件中以 `name:` 显式锁定：
+
+1. `swhi-system_swhi_pgdata_local`（`infra/compose.yml`）：PostgreSQL 16 主数据卷（承载 `swhi_system`、`swhi_production`、`swhi_files`、`swhi_factory` 各隔离库）。
+2. `swhi-system_swhi_files_data_local`（`infra/compose.files.yml`）：`file-api` 托管对象存储（`SWHI-Managed`）与外部挂载根目录 `/data/swhi-files`。
+3. `swhi-system_swhi_preview_socket`（`infra/compose.files.yml`）：`files-preview` 与 `file-api` 间的 Unix Domain Socket IPC 卷（`/run/swhi-preview`）。
+4. `swhi_factory_data`（`infra/compose.factory.yml`）：App Factory 仓外工作区、隔离 `dsh-home`、不可变制品与网关注册表卷（`/data/app-factory`）。
+
+### 1.4 镜像不可变标签、配置隔离与安全红线
+
+- **不可变镜像标签**：全部自研服务镜像均通过 `SWHI_IMAGE_TAG` 显式打标（由 `scripts/deploy-local.sh` 结合 Git SHA 与时间戳生成），避免无版本 `latest` 覆盖导致无法回溯；发布完成后由 `scripts/deploy/lib/prune.sh` 按保留策略清理过期镜像与缓存（可加 `--skip-image-prune` 跳过）。
+- **敏感配置解耦**：私有内网主机、SSH 别名与远端目录收口于被 `.gitignore` 忽略的 `.env.deploy.local`（模板见 `.env.deploy.example`），服务器运行密钥收口于远端 `.env.local-server`，严禁写入受版本控制的源码或文档。
+- **运行时隔离**：`platform-api`、`production-api`、`file-api`、`files-preview` 等后端均以非 root（`10001:10001`）、`read_only: true`、`no-new-privileges:true` 与最小权限数据库账号运行；测试库强制以 `_test` 结尾并由 `assertIsolatedTestDatabaseUrl()` 防护。
+- **严禁事项**：生产环境严禁部署 Vite dev server、`examples/sdk-test-app`、测试 fixture 或预设弱密码账号。
+
+---
+
+## 2. 原子静态发布、模块化部署与秒级回滚
+
+部署入口统一为 `scripts/deploy-local.sh`（通过根 `package.json` `deploy:local*` 命令调用）：
+
+```bash
+# 全栈 / 模块化容器编排（在远端 SSH 主机构建与切换）
+pnpm deploy:local                         # 日常 6 容器栈（core + production + files）
+pnpm deploy:local:core                    # 最小 3 容器栈（postgres + platform-api + swhi-web）
+pnpm deploy:local:full                    # 全量 9 容器栈（含 App Factory）
+pnpm deploy:local:production              # 仅更新 Production 后端 + 前端静态发布
+pnpm deploy:local:files                   # 仅更新 Files 后端/预览沙箱 + 前端静态发布
+pnpm deploy:local:factory                 # 仅更新 App Factory 栈 + 校验 swhi-web 配置
+pnpm deploy:local:factory:down            # 仅停止并移除 App Factory 容器（保留数据卷与其他模块）
+pnpm deploy:local:api                     # 仅更新全部后端 API 容器并执行幂等迁移
+
+# 零容器重启静态前端原子发布（默认本机纯 Node 构建 + rsync，--remote-build 切远端构建）
+pnpm deploy:local:web                     # System Shell 静态发布
+pnpm deploy:local:pm                      # Production Management 静态发布
+pnpm deploy:local:files-web               # Files 静态发布
+pnpm deploy:local:factory-web             # App Factory 静态发布
+pnpm deploy:local:frontends               # 一次发布全部 4 个官方前端
+
+# 秒级原子回滚（切换 current 软链并立即健康核验，零容器重启）
+pnpm deploy:local:rollback -- <app> [release_id]
+# 示例：pnpm deploy:local:rollback -- production-management
+
+# 运维检查与 Nginx 配置热校验
+pnpm deploy:local -- --web-config         # nginx -t 校验并应用 swhi-web 配置
+pnpm deploy:local -- --status             # 查看容器状态与各应用健康检查
+pnpm deploy:local -- --logs [service]     # 查看服务日志
+pnpm deploy:local -- --down               # 停止容器（保留全部锁定数据卷）
+```
+
+**原子发布与自动回退机制（`scripts/deploy/lib/web-release.sh`）**：
+1. 每次前端构建产物写入不可变目录 `runtime/web/<app>/releases/<release_id>/`，校验关键入口（`index.html`、`assets/` 及各应用必选静态资产，如 `production-management` 校验 `favicon.svg`）；
+2. 通过 `ln -sfn` 原子切换 `current` 软链，并在发布后立即执行远端健康与静态资源回归探测；
+3. 若校验失败则自动切回上一健康版本（`previous`），确保持续可用；历史发布目录按保留窗口清理。
+
+---
+
+## 3. 初始化、迁移与业务 BFF 凭据轮换
+
+```bash
+# 1. 使用独立迁移账号执行向前兼容 SQL 迁移（带 advisory lock 与 SHA-256 checksum 校验）
+DATABASE_MIGRATION_URL="postgresql://swhi_migrator:<secret>@<pg-host>:5432/swhi_system" \
+  pnpm db:migrate
+
+# 2. 首次部署初始化平台管理员（显式强密码 >= 12 位，无默认弱密码）
+DATABASE_URL="postgresql://swhi_app:<secret>@<pg-host>:5432/swhi_system" \
+BOOTSTRAP_ADMIN_LOGIN="sysadmin" \
+BOOTSTRAP_ADMIN_DISPLAY_NAME="平台管理员" \
+BOOTSTRAP_ADMIN_PASSWORD="<strong-secret>" \
+  pnpm bootstrap:admin
+```
+
+### 3.1 业务 BFF 凭据与轮换（ADR-011 / ADR-023）
+
+- `INTERNAL_SERVICE_CREDENTIALS` 接收 JSON 数组。每项包含 `id`、`appId`、`audienceOrigin`、`secretHash`（随机 256-bit 密钥文本的无换行 SHA-256 小写十六进制摘要）以及可选 `allowEnterpriseUpstreamToken`（布尔值，默认 `false`；仅对已授权访问企业上游 Token 桥接的服务如 `production.management` 开启，见 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md)）。
+- 公共 Nginx 路由屏蔽 `/api/v1/internal/`。业务 BFF 经私网通道携带 `X-SWHI-Service-Id` 与 `X-SWHI-Service-Secret` 调用 Platform API。
+- 轮换流程：先为同一 `appId` 与 `audienceOrigin` 增配新 `id` 与 `secretHash`，待全部 `platform-api` 实例加载后切换业务 BFF 密钥，最后移除旧 `id`。
+
+### 3.2 业务 Widget / Todo Provider（ADR-012）
+
+- `APP_PROVIDER_ENDPOINTS` 接收 JSON 数组，每项包含 `kind`（`widget` 或 `todo`）、`id`、`appId`、`endpoint`、`token`（Todo 另需 `label`）。
+- Platform API 向固定端点发起携带 `Authorization: Bearer <token>` 的 JSON POST，严格按当前已认证用户的 `userId` 隔离数据权限。
+
+---
+
+## 4. 日常运维操作
+
+- **账号与授权管理**：管理员通过 `POST /api/v1/admin/users`、`PATCH /api/v1/admin/users/:id`、`PUT /api/v1/admin/apps/:appId`（生产环境自动拒绝 `category: "testing"`）及 `POST/DELETE /api/v1/admin/grants` 管理账号、应用目录与能力授权；停用账号或重置密码自动在事务内撤销全部活跃会话。
+- **健康检查与请求追踪**：
+  - 存活检查：`GET /health/live`
+  - 就绪检查（含 DB / 依赖探测）：`GET /health/ready`
+  - 所有响应均附带 `X-Request-Id` 并与 `audit_events` 及脱敏结构化日志关联。
+
+---
+
+## 5. PostgreSQL 备份与隔离恢复演练
+
+> Files 托管对象存储（POSIX / S3）与 `swhi_files` 一致性备份及自动 SHA-256 恢复核验，请同时遵循专项手册 [`docs/ops/files-backup-and-rollback.md`](files-backup-and-rollback.md)。
+
+```bash
+# 1. 在远端服务器对 PostgreSQL 逻辑一致转储（以 swhi_system 为例，其余库同理）
+docker exec swhi-system-postgres-1 \
+  pg_dump -U swhi_migrator -d swhi_system --format=custom --file=/tmp/swhi_backup.dump
+
+# 2. 在空白隔离库验证恢复（严禁直接在运行库覆盖测试）
+docker exec swhi-system-postgres-1 psql -U swhi_migrator -d postgres \
+  -c "DROP DATABASE IF EXISTS swhi_restore_drill;" \
+  -c "CREATE DATABASE swhi_restore_drill;"
+docker exec swhi-system-postgres-1 \
+  pg_restore -U swhi_migrator -d swhi_restore_drill --no-owner --exit-on-error /tmp/swhi_backup.dump
+
+# 3. 核验关键表与迁移记录，演练结束后清理临时库
+docker exec swhi-system-postgres-1 psql -U swhi_migrator -d swhi_restore_drill \
+  -c "SELECT count(*) AS users FROM users; SELECT count(*) AS migrations FROM schema_migrations;"
+docker exec swhi-system-postgres-1 psql -U swhi_migrator -d postgres \
+  -c "DROP DATABASE IF EXISTS swhi_restore_drill;"
+```
+
+**回滚原则**：
+1. 前端静态回归异常：直接执行 `pnpm deploy:local:rollback -- <app>` 秒级原子回切；
+2. 后端服务回归异常：切回上一不可变镜像标签（`SWHI_IMAGE_TAG`）；数据库迁移遵循 expand-contract 向前兼容原则，旧版本后端可安全兼容新增列/表；
+3. 极端数据故障：先对通过隔离恢复核验的备份包在新库重建，再停写切换，严禁未经核验直接覆盖现场库。

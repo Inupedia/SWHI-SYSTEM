@@ -2,7 +2,7 @@
 
 - **状态**：Accepted
 - **日期**：2026-12-12
-- **关联**：[ADR-016](ADR-016-app-factory-runtime-and-release.md)、[ADR-018](ADR-018-app-factory-job-recovery.md)、[ADR-019](ADR-019-dsh-runner-orchestration.md)、[AF-S15 计划](../sprints/AF-S15-plan.md)
+- **关联**：[ADR-016](ADR-016-app-factory-runtime-and-release.md)、[ADR-018](ADR-018-app-factory-job-recovery.md)、[ADR-019](ADR-019-dsh-runner-orchestration.md)、[AF-S15 计划](../archive/sprints/AF-S15-plan.md)
 
 ## 背景
 

@@ -441,11 +441,11 @@ sync_source_to_remote() {
     --exclude='**/coverage' \
     --exclude='test-results' \
     --exclude='playwright-report' \
-    --exclude='docs/sprints/s7-screenshots' \
-    --exclude='docs/sprints/af-screenshots' \
+    --exclude='docs/archive/sprints/s7-screenshots' \
+    --exclude='docs/archive/sprints/af-screenshots' \
     --exclude='docs/app-design/screenshots' \
     --exclude='tests/e2e/__screenshots__' \
-    --exclude='docs/upstream/screenshots' \
+    --exclude='docs/archive/upstream/screenshots' \
     --exclude='infra/app-factory/template/*' \
     --exclude='infra/app-factory/skills/*' \
     --exclude='infra/app-factory/hidden-tests/*' \

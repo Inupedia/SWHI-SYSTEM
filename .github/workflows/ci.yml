@@ -44,6 +44,8 @@ jobs:
         run: pnpm check:boundaries
       - name: Check design-system gates
         run: pnpm check:design
+      - name: Check active docs, script refs, and anti-regression blacklist
+        run: pnpm check:docs
       - name: Lint
         run: pnpm lint
       - name: Typecheck

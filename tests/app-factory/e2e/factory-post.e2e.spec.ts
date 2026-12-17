@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const LOGIN = process.env.FACTORY_TEST_LOGIN ?? '';
 const PASSWORD = process.env.FACTORY_TEST_PASSWORD ?? '';
-const SHOTS = path.resolve(process.env.FACTORY_E2E_SCREENSHOT_DIR || 'docs/sprints/af-screenshots');
+const SHOTS = path.resolve(process.env.FACTORY_E2E_SCREENSHOT_DIR || 'docs/archive/sprints/af-screenshots');
 
 async function login(page: Page): Promise<void> {
   await page.goto('/desktop');

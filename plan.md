@@ -1,12 +1,14 @@
 # SWHI System — 企业数字工作空间建设计划
 
+> **历史基线提示**：本文件保留为 **Phase 1 原始建设计划基线**（供源码注释中 `plan.md §...` 溯源与审计对照，保持原位不迁移）。现役全栈架构、产品真相、部署运维与最新进展请以 [`README.md`](README.md)、[`AGENTS.md`](AGENTS.md)、[`PRODUCT.md`](PRODUCT.md)、[`DESIGN.md`](DESIGN.md)、[`docs/progress.md`](docs/progress.md)、[`docs/ops/deployment-and-recovery.md`](docs/ops/deployment-and-recovery.md) 及 [`docs/adr/`](docs/adr/)（ADR-001 ~ ADR-023）为准。
+
 > **文件定位**：System 第一阶段架构基线、实施计划与智能体执行契约  
 > **版本**：1.0 · 2026-12-07  
 > **阶段**：Phase 1 / Web System  
-> **状态**：拟定实施基线；上游源码、许可、运行性能须在 S0 实证  
+> **状态**：历史基线（Phase 1 已完成，后续阶段见 `docs/progress.md`）  
 > **核心原则**：Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready
 
-> **后续阶段**：[App Factory V1 开发总计划](docs/app-factory/plan.md) · [调研](docs/research/2026-12-09-app-factory.md)。本页保留 Phase 1 基线，App Factory 按独立阶段授权及验收管理。
+> **后续阶段**：[App Factory V1 开发总计划](docs/app-factory/plan.md) · [调研（已归档）](docs/archive/research/2026-12-09-app-factory.md)。本页保留 Phase 1 基线，App Factory 按独立阶段授权及验收管理。
 
 ---
 

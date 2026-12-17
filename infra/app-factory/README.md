@@ -8,9 +8,8 @@ paths (`services/app-factory/**`, `apps/app-factory/**`, `tests/app-factory/**`)
 and are only referenced/mounted here.
 
 Specs: [`docs/app-factory/plan.md`](../../docs/app-factory/plan.md) §2 §5 ·
-[`architecture.md`](../../docs/app-factory/architecture.md) §1 §6 ·
-[`security.md`](../../docs/app-factory/security.md) §1–§2 ·
-[`v1-implementation-contract.md`](../../docs/app-factory/v1-implementation-contract.md).
+[`architecture.md`](../../docs/app-factory/architecture.md) §1 §3–§4 §6 ·
+[`security.md`](../../docs/app-factory/security.md) §1–§2.
 Compose: [`infra/compose.yml`](../compose.yml) + [`infra/compose.factory.yml`](../compose.factory.yml).
 Deploy: [`scripts/deploy-local.sh`](../../scripts/deploy-local.sh) `--factory` (or `pnpm deploy:local:full`).
 
@@ -331,7 +330,7 @@ docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compos
 7. **Platform API:** consume the Factory internal env additions and maintain the
    exact-Origin allowlist, publisher namespace (`factory.generated.*`), preview
    descriptor endpoint and gateway access-ticket endpoint described in
-   `v1-implementation-contract.md` §5.
+   [`docs/app-factory/architecture.md`](../../docs/app-factory/architecture.md#42-platform-api-内部与预览票据接口) §4.2.
 8. **No test fixtures / hidden tests / demo accounts / model keys** in any
    production image. Hidden tests are read-only mounts, never copied into
    `dist` or `apps/app-factory/dist`.

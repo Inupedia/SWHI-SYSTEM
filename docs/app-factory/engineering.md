@@ -21,7 +21,7 @@ DSH Skills 是六个公开入口，内部引用短的 References、Scripts 或 T
 | Build | Agent 更新同一 `src/`、`tests/` 与声明式 Manifest；可信 Runner 写构建/测试报告，独立只读审查写 `code-review.json` | 冻结清单不可变；静态规则、依赖、Manifest、单元测试、生产构建和独立代码审查均通过 | 功能/代码问题回 Build；规格错误回 Design 并使下游证据过期 |
 | Ship | 可信 Runner 对最终构建在 Chromium/WebKit 执行每条冻结标准、固定 UI 矩阵并截图；独立会话审图；Ship 只读候选并写 evidence summary；服务生成 release report | 动态标准完整覆盖、两浏览器无失败、UI 矩阵通过、视觉审查确实查看每张截图、静态和所有必需证据通过 | Ship 验收失败时保留 QA/视觉证据，自动回到同一 Build 会话只修复受影响部分，并重新执行独立代码审查、可信构建与双浏览器 QA（最多 2 轮）；规格错误才回 Design。Ship 会话无源代码写权限 |
 
-可信工作流只接受有版本的证据结构。报告至少记录 `schemaVersion`、`jobId`、`stage`、`attempt`、开始/结束时间、生产者、规格/源码/制品摘要、关联测试 ID、判定、脱敏证据位置及失败原因。Design Reviewer 可补充与现有 REQ 关联的 bounded 标准，宿主验证并冻结后交给 Build；Builder 不可写冻结文件。可信验证器从独立执行结果重算 gate 决策。Review FAIL、blocker/major、机器门禁失败、标准缺测和截图未查看均不能激活。隐藏测试与可信判定没有 Worker 写权限。上游来源和本地实现映射见 [integration map](../../services/app-factory/engineering/upstream/integration-map.md)。
+可信工作流只接受有版本的证据结构。报告至少记录 `schemaVersion`、`jobId`、`stage`、`attempt`、开始/结束时间、生产者、规格/源码/制品摘要、关联测试 ID、判定、脱敏证据位置及失败原因。Design Reviewer 可补充与现有 REQ 关联的 bounded 标准，宿主验证并冻结后交给 Build；Builder 不可写冻结文件。Design 阶段完成后可开放受控隔离原型预览（`stage: 'design'`，仅用于早期交互确认，不可直接安装）。可信验证器从独立执行结果重算 gate 决策。Review FAIL、blocker/major、机器门禁失败、标准缺测和截图未查看均不能激活。隐藏测试与可信判定没有 Worker 写权限。上游来源和本地实现映射见 [integration map](../../services/app-factory/engineering/upstream/integration-map.md)。
 
 优先在 AF-S2 验证宿主持有的 DSH 原生 Workflow 定义。验证项涵盖固定三阶段、独立后代、结构化判定、跨阶段失败回退、kill 后恢复以及模型无法写晋级。原生工具由模型提交的脚本不具授权。原生 Workflow 若不能覆盖生命周期，Engineering Service 只补三个阶段的持久状态、租约与 gate 转移，以官方 SDK 驱动 Agent，继续复用 Subagents 等原生能力。两种设计均使用同一证据契约和验收。AF-S2 记录实测结果及选定路径。
 
@@ -41,7 +41,7 @@ Runner 将通过的阶段、验收契约哈希和可恢复的 DSH 会话保存�
 
 `services/app-factory/engineering/templates/app-template/` 提供 `src/{App.tsx,bootstrap.tsx,index.css,features/}`、`tests/`、`app.manifest.json`、`package.json`、`tsconfig.json`、`vite.config.ts`，加可复现锁文件与构建输入说明。使用 React/TS/Vite，接入真实 `@swhi/system-ui`、SDK、主题 Token 与适配器。模板负责 ready、首个主题快照、订阅/断连、窗口与清理。应用通过 `appearance.support: full` 和 `theme:read` 接收主题。所有列表、表单与基础控件从公开入口导入。业务布局可组合组件，主题各维度切换不重载 iframe。
 
-V1 默认由可信构建器从固定 SWHI 提交生成受控的 `pnpm pack` 包及只读分发目录，转换 workspace 依赖为精确发行输入，记录完整 SWHI 依赖 DAG、包摘要和外部工程锁文件。现有 `system-ui` 是 private 包，公开入口指向 TS/TSX/CSS，`build` 只做类型检查。不得假设有可复制的 `dist`。包输入须包含公开 TS 源码/声明、样式、Token 与许可，并在仓外验证真实模块解析、CSS/Tailwind 扫描范围及产物加载。禁止依赖主仓 `workspace:*`、指向生产路径的软链接、隐式全局 pnpm store、未经许可的下载以及任意安装生命周期脚本。应用无需扩展公共组件即可生成。缺新的共享组件走独立平台贡献流程。模板不放任何计算器业务、示例计算引擎、其他预制业务、生产密钥或测试 fixture。以空模板基线和实际生成 diff 证明来源。[现有 UI 包配置](../../packages/system-ui/package.json)
+V1 由根脚本 `pnpm app-factory:prepare-template`（[`scripts/app-factory-prepare-template.mjs`](../../scripts/app-factory-prepare-template.mjs)）配合可信构建器从固定 SWHI 提交生成受控的 `pnpm pack` 包及只读分发目录，转换 workspace 依赖为精确发行输入，记录完整 SWHI 依赖 DAG、包摘要和外部工程锁文件。现有 `system-ui` 是 private 包，公开入口指向 TS/TSX/CSS，`build` 只做类型检查。不得假设有可复制的 `dist`。包输入须包含公开 TS 源码/声明、样式、Token 与许可，并在仓外验证真实模块解析、CSS/Tailwind 扫描范围及产物加载。禁止依赖主仓 `workspace:*`、指向生产路径的软链接、隐式全局 pnpm store、未经许可的下载以及任意安装生命周期脚本。应用无需扩展公共组件即可生成。缺新的共享组件走独立平台贡献流程。模板不放任何计算器业务、示例计算引擎、其他预制业务、生产密钥或测试 fixture。以空模板基线和实际生成 diff 证明来源。[现有 UI 包配置](../../packages/system-ui/package.json)
 
 ## 4. 通用可信验证器
 

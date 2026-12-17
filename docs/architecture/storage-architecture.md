@@ -4,35 +4,40 @@
 
 | 开源方案 | 核心借鉴点 | 在 InupediaOS 中的落地方式 |
 | --- | --- | --- |
-| **OpenCloud / REVA (CS3)** | 将 **Storage Spaces（空间）** 与底层存储解耦，元数据与大文件二进制分离，数据流通过独立数据面传输 | 在 PostgreSQL（`swhi_files` 隔离库）管理目录树/ACL/索引/审计，大文件正文零入库，经 `StorageAdapter` + HTTP 流式传输 |
-| **Nextcloud External Storage** | 区分「外部挂载存储」与「系统托管存储」，通过适配器抽象 SMB/NFS/S3/WebDAV | `StorageAdapter` 统一端口；首期提供 `ManagedPosixStorageAdapter`（读写）与 `MountedDirectoryAdapter`（模拟/对接企业 NAS 只读挂载），后续可平滑扩展 S3 / SMB / WebDAV Adapter |
-| **SFTPGo VFS** | 虚拟目录映射、多后端统一命名空间、路径穿越与符号链接越狱防护 | 统一规范化虚拟路径 + 物理 `realpath` 严格越界拦截（Jail Guard） |
+| **OpenCloud / REVA (CS3)** | 将 **Storage Spaces（空间）** 与底层存储解耦，元数据与大文件二进制分离，数据流通过独立数据面传输 | 在 PostgreSQL（`swhi_files` 隔离库）管理目录树/ACL/版本/引用/审计，大文件正文零入库，经 `StorageAdapter` + HTTP 流式传输 |
+| **Nextcloud External Storage** | 区分「外部挂载存储」与「系统托管存储」，通过适配器抽象 POSIX / S3 / SMB / WebDAV | `StorageAdapter` 统一端口；已落地 `ManagedPosixStorageAdapter`、`S3StorageAdapter`（M3，内网 MinIO/S3）、`MountedDirectoryAdapter`（企业 NAS 只读挂载）及远端 SMB/WebDAV 适配器 |
+| **SFTPGo VFS** | 虚拟目录映射、多后端统一命名空间、路径穿越与符号链接越狱防护 | 独立抽离 `@swhi/file-service-core`（`path-jail.ts` + `archive-safety.ts`）强制规范化虚拟路径与物理 `realpath` 越界拦截 |
 | **PDF.js (`pdfjs-dist`)** | 配合 HTTP `Accept-Ranges: bytes` + `206 Partial Content` + `disableAutoFetch` / `disableStream`，支持百 MB 级 PDF 按页懒加载 | `GET /api/v1/files/:id/content` 完整支持 RFC 9110 `Range` 分段流式响应，前端 Vite 本地 Worker 无外部 CDN |
 
-## 2. 三层架构与物理存储布局
+## 2. 四层架构与物理存储布局（Files M1–M4）
 
-1. **Files App（`apps/files`）**：Finder 风格 UI（常用位置 / 企业空间 / Locations）、视图切换（图标/列表/分栏）、Quick Look（Space）、本地文件夹访问（File System Access API + `webkitdirectory` 降级）。
-2. **File Service（`services/file-api`）**：ADR-011 统一认证（Launch Ticket → `HttpOnly` Cookie + `?forceVerify=1`）、目录树与权限、服务端分页、流式上传/下载、外部挂载变化检测、审计日志、ADR-012 桌面 Widget Provider。
-3. **Resource & Storage Adapters**：
+1. **Files App（`apps/files`）**：Finder 风格 UI（常用位置 / 企业空间 / Locations）、视图切换（图标/列表/分栏）、Quick Look（Space）、并发分片续传、历史版本管理、本地文件夹访问（File System Access API + `webkitdirectory` 降级）以及响应宿主 `client.files.*` 跨应用选文/预览意图。
+2. **File Service（`services/file-api`）**：ADR-011 统一认证（Launch Ticket → `HttpOnly` Cookie + 逐请求核验）、目录树与共享权限、服务端分页、并发分片续传（`0013_parallel_multipart_uploads.sql`）、历史版本与 `pinned_submission` 不可变提资锁定、外部挂载变化检测、审计日志、ADR-012 桌面 Widget Provider。
+3. **无网 Office 预览沙箱（`services/file-preview`）**：独立容器以 `network_mode: none`、只读根文件系统、内存/PID 限额与 `cap_drop: [ALL]` 运行 LibreOffice 与表格解析，经共享 Unix Socket 卷（`swhi-system_swhi_preview_socket`）接收 `file-api` 转换请求，不接触主库或外部网络。
+4. **Resource & Storage Adapters（POSIX / S3 / 外部挂载）**：
 
 ```text
+# FILE_MANAGED_BACKEND=posix（默认，挂载锁定卷 swhi-system_swhi_files_data_local）
 /data/swhi-files/
-├── Enterprise-Shared/     # 外部挂载只读区（对应企业 NAS 共享盘，允许外部修改，按需扫描与失效检测）
+├── Enterprise-Shared/     # 外部挂载只读区（对应企业 NAS 共享盘，按需扫描与失效检测）
 │   ├── 工程资料/
 │   ├── 技术规范/
 │   └── 历史档案/
-└── SWHI-Managed/          # 系统托管读写区（内容按 UUID/分片落盘，数据库维护目录树、权限与软删回收站）
+└── SWHI-Managed/          # 系统托管读写区（不可变分片落盘，数据库维护目录树、版本与软删回收站）
     └── objects/
         └── <shard>/<objectId>
+
+# FILE_MANAGED_BACKEND=s3（M3 可选内网 MinIO / S3，通过 S3StorageAdapter 接入）
+s3://<S3_BUCKET>/objects/<shard>/<objectId>
 ```
 
-> **关于对象存储（MinIO/S3）**：不强制提前引入 MinIO。通过 `StorageAdapter` 接口，当前物理落盘在挂载卷/NAS 的 `SWHI-Managed/` 目录，未来接入 S3 兼容存储时仅需新增 `S3StorageAdapter`，上层零改动。
+> **关于托管存储切换与备份核验**：默认 `FILE_MANAGED_BACKEND=posix`；切换至 `FILE_MANAGED_BACKEND=s3` 时须完整提供 `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`（缺一即 fail-closed 拒绝启动）。一致性备份与空白隔离库 SHA-256 恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
 
 ## 3. 外部挂载（NAS）变化与安全约束
 
-- **初期只读**：所有外部挂载（`mode: 'external_ro'`）拒绝写/删/重命名请求（返回 `403 READ_ONLY_MOUNT`）。
+- **只读挂载保护**：所有只读外部挂载（`mode: 'external_ro'`）拒绝写/删/重命名请求（返回 `403 READ_ONLY_MOUNT`）。
 - **稳定性与失效处理**：外部文件记录规范化相对路径 + `dev:ino` / `mtime:size` 指纹；扫描时若原文件在 NAS 上被移动或删除，明确标记状态为 `missing` 并在 UI 提示「资源已移动或不存在」，不靠文件名猜测合并。
 - **安全红线**：
-  - 禁止路径穿越（`..`、空字节、反斜杠），所有物理访问经过 `path.resolve` + `fs.realpath` 前缀强校验。
-  - 上传流式写入临时文件并实时计算 SHA-256，校验大小上限后原子 `rename`；下载/预览响应强制附带 `X-Content-Type-Options: nosniff`。
-  - 本地电脑文件（F06）完全在用户浏览器内读取与预览，原件不上传服务器。
+  - 禁止路径穿越（`..`、空字节、反斜杠），所有物理访问经过 `@swhi/file-service-core` 的 `path.resolve` + `fs.realpath` 前缀强校验与 Zip Slip 归档安全校验。
+  - 上传流式写入临时区并实时计算 SHA-256，校验大小上限后原子发布为不可变对象；下载/预览响应强制附带 `X-Content-Type-Options: nosniff`。
+  - 本地电脑文件完全在用户浏览器内读取与预览，原件不上传服务器。

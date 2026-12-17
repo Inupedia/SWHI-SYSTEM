@@ -2,7 +2,7 @@
 
 - **状态**：Accepted
 - **日期**：2026-12-13
-- **关联文档**：[ADR-002](ADR-002-monorepo-and-package-boundaries.md)、[ADR-007](ADR-007-ui-components-tokens-and-assets.md)、[ADR-015](ADR-015-platform-theme-system.md)、[UX2 实施计划](../sprints/UX2-plan.md)
+- **关联文档**：[ADR-002](ADR-002-monorepo-and-package-boundaries.md)、[ADR-007](ADR-007-ui-components-tokens-and-assets.md)、[ADR-015](ADR-015-platform-theme-system.md)、[UX2 实施计划](../archive/sprints/UX2-plan.md)
 
 ## 1. 背景与问题
 
@@ -64,7 +64,7 @@
 2. **单一分段控件**：`primitives/SegmentedControl`（`radiogroup` + 漫游焦点 + 可见轨道边框）是唯一的单选分段控件；`patterns/SegmentedControl` 为其适配层。无 `TabsContent` 的 `Tabs` 不得用作分段控件，由 `check:design` 门禁强制。
 3. **门禁**：`apps/system` 与 `system-ui` 的 `ui/`、`primitives/` 禁止 `transition-all`。
 
-详见 [UX2.2 计划](../sprints/UX2.2-plan.md) 与 [验收](../sprints/UX2.2-validation.md)。
+详见 [UX2.2 计划](../archive/sprints/UX2.2-plan.md) 与 [验收](../archive/sprints/UX2.2-validation.md)。
 
 ## 5. 后果与验证要求
 

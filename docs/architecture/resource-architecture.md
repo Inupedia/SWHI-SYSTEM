@@ -1,41 +1,37 @@
 # Resource-Centric Architecture（资源中心架构设计）
 
-> **定位**：InupediaOS / SWHI System 的统一资源抽象层，决定 Files、Message、Knowledge、AI、Print 与业务应用（Production Management 等）如何以「同一个资源对象」自由协作。
+> **定位**：InupediaOS / SWHI System 的统一资源抽象层，决定 Files、Production Management、App Factory 及未来 Message、Knowledge、Print 等业务应用如何以「同一个资源对象」自由协作。
 
 ## 1. 核心理念：从 App-Centric 转向 Resource-Centric
 
 传统企业门户以应用为孤岛：聊天附件、知识库文档、项目资料各自上传拷贝一份，权限割裂、版本失真。
 InupediaOS 确立**单一权威来源（Single Source of Truth）**原则：
 
-- **同一份文件只有一个权威 `resourceId`（`ResourceRef`）**，保存在其所属存储适配器中（企业 NAS 或 `SWHI-Managed`）。
-- 业务应用（生产项目管理、Message、Knowledge、AI、Print）只持有 `ResourceRef` 与必要的派生数据（如知识库切片/向量、预览缩略图），不重复复制原始大文件。
-- **严禁通过 System SDK `MessagePort` 传输大文件二进制载荷**：SDK 通道仅传递 `ResourceRef`、轻量元数据、打开/选择意图与状态通知；真实文件流经由受权 HTTP 端点（支持 `Range` 206 流式读取）直接进入 Viewer。
+- **同一份文件只有一个权威 `resourceId`（`ResourceRef`）**，保存在其所属存储适配器中（`SWHI-Managed` POSIX/S3 或企业外部挂载 NAS/SMB/WebDAV）。
+- 业务应用（Production Management 等）只持有 `ResourceRef` 与必要的业务关联记录（`fs_resource_links` / `pinned_submission` 提资版本锁定），不重复复制原始大文件。
+- **严禁通过 System SDK `MessagePort` 传输大文件二进制载荷**：SDK 通道仅传递 `ResourceRef`、轻量元数据、打开/选择/预览意图与状态通知；真实文件流经由受权 HTTP 端点（支持 RFC 9110 `Range` 206 流式读取）直接进入 Viewer。
 
-## 2. 统一资源契约（`@swhi/system-contracts`）
+## 2. 统一资源契约与安全核心
 
-- **`ResourceRef`**：`{ resourceId, kind: 'file' | 'folder' | 'business_object', appId, locationId, name, mimeType?, sizeBytes?, etag?, version? }`
-- **`StorageLocation`**：区分逻辑**企业空间**（`personal` 我的文件 / `department` 部门空间 / `project` 项目空间 / `knowledge` 知识库 / `chat` 聊天文件）与物理**存储位置 Locations**（`managed` 系统托管存储 / `external_ro` 企业 NAS 只读挂载 / `local_browser` 浏览器授权本地目录）。
-- **`FileHandler`（文件处理器注册表）**：
+- **`@swhi/system-contracts`**：
+  - **`ResourceRef`**：`{ resourceId, kind: 'file' | 'folder' | 'business_object', appId, locationId, name, mimeType?, sizeBytes?, etag?, version? }`
+  - **`StorageLocation`**：区分逻辑**企业空间**（`personal` 我的文件 / `department` 部门空间 / `project` 项目空间 / `knowledge` 知识库 / `chat` 聊天文件）与物理**存储位置 Locations**（`managed` 系统托管 POSIX 或 S3 / `external_ro` 企业 NAS 只读挂载 / 远端 SMB & WebDAV 挂载 / `local_browser` 浏览器授权本地目录）。
+  - **`FileHandler`（文件处理器注册表）**：统一声明扩展名、MIME 与 `preview | open | edit | print` 能力。
+- **`@swhi/file-service-core`**：独立抽离的纯 TS 路径越狱防护（`path-jail.ts`）与归档安全校验（`archive-safety.ts`，防 Zip Slip / 归档炸弹）。
 
-```ts
-export interface FileHandler {
-  id: string;
-  appId: string;
-  label: string;
-  extensions: string[];
-  mimeTypes: string[];
-  capabilities: Array<'preview' | 'open' | 'edit' | 'print'>;
-  priority: number;
-}
-```
+## 3. Files M1–M4 预览与跨应用协议（已落地）
 
-第一阶段内置 P0 处理器：PDF（`pdfjs-dist` Range 分段渲染）、图片（原生缩放）、Markdown / 纯文本 / 代码、JSON / CSV（表格视图）、音视频（Range 播放）；P1/P2 预留 Office 转换服务、ONLYOFFICE、BIM/IFC、CAD/DWG、GIS/GeoJSON 独立应用注册。
+- **内置前端与工程预览**：PDF（`pdfjs-dist` Range 按页懒加载，无外部 CDN）、图片、Markdown / 纯文本 / 代码、JSON / CSV、音视频（Range 播放）、CAD 图层查看。
+- **无网 Office 预览沙箱（`services/file-preview`）**：独立容器以 `network_mode: none`、只读根文件系统、严格内存/PID 限额与 `cap_drop: [ALL]` 运行 LibreOffice / 工作表解析，仅经共享 Unix Socket 卷（`swhi-system_swhi_preview_socket`）与 `services/file-api` 通信，杜绝预览转换期的 SSRF 与外联泄漏。
+- **跨应用文件协作 SDK（`client.files.*`，M4）**：
+  - 业务应用经 `@swhi/system-sdk` 调用 `client.files.pick`（含 `purpose: 'submission'` 不可变提资锁定）、`client.files.open`、`client.files.preview`、`client.files.reveal`（对应最小权限 `files:pick` / `files:open` / `files:preview` / `files:reveal`）；
+  - Host 仅将选文/操作意图路由至受信的 `files.workspace`（由 `ALLOWED_FILE_ACTION_APP_IDS` 双端白名单强制限定），由 `files.workspace` 经 `resolveIntent` / `cancelIntent` 结算返回受控 `ResourceRef`。
 
-## 3. 跨应用流转与权限边界
+## 4. 跨应用流转与权限边界
 
 | 能力 | 交互方式 | 权限权威 |
 | --- | --- | --- |
-| `Files` 管理与 Quick Look | 独立 Origin 应用 `apps/files` (`:3083`) + `services/file-api` (`:3003`) | `file-api` 校验平台会话（ADR-011）与空间/节点 ACL |
-| `Production Management` / `Message` / `Knowledge` 引用 | 持有 `ResourceRef`，读取时由后端核验当前用户对该资源的读权限 | 不信任前端透传 `userId` 或 URL |
+| `Files` 管理与 Quick Look | 独立 Origin 应用 `apps/files`（`swhi-web :3083`）+ `services/file-api`（`:3003`）+ `services/file-preview` | `file-api` 逐请求核验平台会话（ADR-011）与空间/节点 ACL |
+| 跨应用选文/提资/预览 | `@swhi/system-sdk` `client.files.*` 经 Host 路由至 `files.workspace` | Host 校验能力授权交集，`file-api` 校验当前用户对目标 `ResourceRef` 的读/锁定权限 |
 | `Spotlight` 发现与 `Widget` 概览 | 通过 ADR-012 Remote Provider 返回用户维度文件统计与快捷入口 | 服务端 Bearer Token + `userId/userLogin/userRoles` 严格隔离 |
-| `Print` 输出 | 第一阶段通过浏览器 `window.print()`；后续独立 `Print Service`（CUPS/IPP）消费 `ResourceRef` | 打印服务独立于 `file-api` |
+| `Print` 输出 | 浏览器 `window.print()`；后续独立打印服务消费 `ResourceRef` | 打印服务独立于 `file-api` |
