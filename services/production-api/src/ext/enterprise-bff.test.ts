@@ -224,7 +224,12 @@ describe('ADR-023: UpstreamTokenCache & production-api enterprise env config', (
       tokenCacheMaxEntries: 100,
     };
 
+    expect(parseAndAuthorizeExtRequest('/api/v1/ext/pm/hello/', 'GET', enterprise)).toMatchObject({
+      ok: true, upstreamPath: '/sw-pm/hello/',
+    });
     const traversalCases = [
+      '/api/v1/ext/pm/project/',
+      '/api/v1/ext/pm/hello//',
       '/api/v1/ext/pm/../auth/login',
       '/api/v1/ext/pm/./project',
       '/api/v1/ext/pm/%2e%2e/auth/login',

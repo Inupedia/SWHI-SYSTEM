@@ -172,7 +172,9 @@ export function parseAndAuthorizeExtRequest(
     return routeNotAllowed('Upstream domain and path are required');
   }
 
-  const rawSegments = relativeRaw.split('/');
+  // The PM login echo operation is published with a literal trailing slash.
+  const pmEcho = rawMethod.toUpperCase() === 'GET' && relativeRaw === 'pm/hello/';
+  const rawSegments = (pmEcho ? 'pm/hello' : relativeRaw).split('/');
   const normalizedSegments: string[] = [];
 
   for (const seg of rawSegments) {
@@ -268,7 +270,7 @@ export function parseAndAuthorizeExtRequest(
   }
 
   const baseUrl = new URL(baseUrlRaw);
-  const upstreamPath = `${upstreamPrefix}/${subSegments.join('/')}`;
+  const upstreamPath = `${upstreamPrefix}/${subSegments.join('/')}${pmEcho ? '/' : ''}`;
   const basePathname = baseUrl.pathname.replace(/\/+$/, '');
   const expectedFullPathname = `${basePathname}${upstreamPath}`;
 
