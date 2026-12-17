@@ -90,6 +90,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subscribe to permission-isolated lightweight SSE directory invalidation events */
+        get: operations["streamFileEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{id}/content": {
         parameters: {
             query?: never;
@@ -564,7 +581,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Initialize a resumable chunked upload session */
+        /** Initialize a resumable sequential or parallel multipart upload session */
         post: operations["createResumableUpload"];
         delete?: never;
         options?: never;
@@ -579,14 +596,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect current byte offset and completion state of a resumable upload session */
+        /** Inspect current progress, uploaded parts, and resumability of an upload session */
         get: operations["getResumableUpload"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Cancel an active resumable or multipart upload session and purge staged parts */
+        delete: operations["cancelResumableUpload"];
         options?: never;
         head?: never;
-        /** Append a binary chunk at the expected offset of a resumable upload session */
+        /** Append a binary chunk at the expected offset of a sequential resumable upload session */
         patch: operations["uploadResumableChunk"];
         trace?: never;
     };
@@ -599,8 +617,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Finalize a fully uploaded resumable session and publish the file node */
+        /** Finalize a fully uploaded sequential or multipart session and publish the file node */
         post: operations["completeResumableUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{id}/parts/{partIndex}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stream a binary part for a parallel multipart upload session (idempotent per partIndex) */
+        put: operations["uploadResumablePart"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1206,6 +1241,144 @@ export interface operations {
                         /** @enum {string} */
                         status: "waiting" | "downloading" | "complete" | "canceled" | "failed";
                     };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    streamFileEvents: {
+        parameters: {
+            query?: {
+                locationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events stream delivering permission-isolated node.changed invalidation notices and keep-alive heartbeats */
+            200: {
+                headers: {
+                    /** @description Disables proxy/browser caching for the live event stream */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             /** @description Default Response */
@@ -3798,7 +3971,7 @@ export interface operations {
                             authMode?: "none" | "per_user";
                             availableBytes?: number;
                             /** @enum {string} */
-                            backing?: "directory" | "mount" | "smb" | "synology";
+                            backing?: "directory" | "mount" | "smb" | "synology" | "s3";
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
@@ -3926,7 +4099,7 @@ export interface operations {
                             authMode?: "none" | "per_user";
                             availableBytes?: number;
                             /** @enum {string} */
-                            backing?: "directory" | "mount" | "smb" | "synology";
+                            backing?: "directory" | "mount" | "smb" | "synology" | "s3";
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
@@ -4376,7 +4549,7 @@ export interface operations {
                             authMode?: "none" | "per_user";
                             availableBytes?: number;
                             /** @enum {string} */
-                            backing?: "directory" | "mount" | "smb" | "synology";
+                            backing?: "directory" | "mount" | "smb" | "synology" | "s3";
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
@@ -4528,11 +4701,13 @@ export interface operations {
     listNodes: {
         parameters: {
             query?: {
+                cursor?: string;
                 extension?: string;
                 focusId?: string;
                 foldersOnly?: "1";
                 imageStep?: "previous" | "next";
                 kind?: "file" | "folder";
+                limit?: number;
                 locationId?: string;
                 maxSize?: number;
                 minSize?: number;
@@ -4615,6 +4790,7 @@ export interface operations {
                             version: number;
                             virtualPath: string;
                         }[];
+                        nextCursor?: string | null;
                         page: number;
                         pageSize: number;
                         total: number;
@@ -7278,10 +7454,16 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @enum {string} */
+                    conflictPolicy?: "ask" | "keepBoth" | "skip" | "replace";
+                    ifMatch?: string;
                     locationId: string;
                     mime: string;
+                    /** @enum {string} */
+                    mode?: "sequential" | "multipart";
                     name: string;
                     parentId: string | null;
+                    partSize?: number;
                     /** Format: uuid */
                     replaceId?: string;
                     sizeBytes: number;
@@ -7296,9 +7478,16 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** Format: date-time */
+                        expiresAt: string;
                         /** Format: uuid */
                         id: string;
+                        maxConcurrency: number;
+                        /** @enum {string} */
+                        mode: "sequential" | "multipart";
                         offset: number;
+                        partSize: number;
+                        resumable: boolean;
                     };
                 };
             };
@@ -7455,10 +7644,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        acknowledgedBytes: number;
+                        /** Format: date-time */
+                        expiresAt: string;
                         /** Format: uuid */
                         id: string;
+                        maxConcurrency: number;
+                        /** @enum {string} */
+                        mode: "sequential" | "multipart";
                         nodeId: string | null;
                         offset: number;
+                        partSize: number;
+                        restartRequired: boolean;
+                        resumable: boolean;
+                        uploadedParts: {
+                            etag: string | null;
+                            partIndex: number;
+                            sizeBytes: number;
+                        }[];
                     };
                 };
             };
@@ -7502,6 +7705,166 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    cancelResumableUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        canceled: true;
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7758,7 +8121,7 @@ export interface operations {
                      * @default fail
                      * @enum {string}
                      */
-                    conflict?: "fail" | "keepBoth";
+                    conflict?: "fail" | "ask" | "keepBoth" | "skip" | "replace";
                 };
             };
         };
@@ -7853,6 +8216,191 @@ export interface operations {
             };
             /** @description Default Response */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    uploadResumablePart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partIndex: number;
+            };
+            cookie?: never;
+        };
+        /** @description Raw binary part stream (1 MiB to 16 MiB per part, streamed directly without RAM buffering). */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        etag: string;
+                        partIndex: number;
+                        sha256: string;
+                        sizeBytes: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

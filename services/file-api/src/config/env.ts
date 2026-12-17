@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import type { S3StorageConfig } from '../storage/s3-adapter.js';
 
 const MountsSchema = z.record(
   z.string().min(1).max(80),
@@ -49,6 +50,8 @@ export interface FileApiConfig {
   sessionCookieName: string;
   trustedOrigins: string[];
   managedStorageRoot: string;
+  managedBackend?: 'posix' | 's3';
+  s3?: S3StorageConfig;
   externalNasRoot: string;
   externalNasRequireMount?: boolean;
   externalMounts?: z.infer<typeof MountsSchema>;
@@ -82,6 +85,46 @@ export function loadFileApiConfig(): FileApiConfig {
     ? RemoteLocationsListSchema.parse(JSON.parse(remoteLocationsRaw))
     : [];
 
+  const rawBackend = (process.env.FILE_MANAGED_BACKEND?.trim() || 'posix').toLowerCase();
+  if (rawBackend !== 'posix' && rawBackend !== 's3') {
+    throw new Error(`Invalid FILE_MANAGED_BACKEND "${rawBackend}" (expected "posix" or "s3")`);
+  }
+  const managedBackend: 'posix' | 's3' = rawBackend;
+
+  let s3: S3StorageConfig | undefined;
+  if (managedBackend === 's3') {
+    const endpoint = requiredEnv('S3_ENDPOINT');
+    try {
+      new URL(endpoint);
+    } catch {
+      throw new Error(`Invalid S3_ENDPOINT URL: ${endpoint}`);
+    }
+    const bucket = requiredEnv('S3_BUCKET');
+    const region = requiredEnv('S3_REGION');
+    const accessKeyId = requiredEnv('S3_ACCESS_KEY_ID');
+    const secretAccessKey = requiredEnv('S3_SECRET_ACCESS_KEY');
+    const forcePathStyleRaw = process.env.S3_FORCE_PATH_STYLE?.trim();
+    const forcePathStyle =
+      forcePathStyleRaw === undefined || forcePathStyleRaw === ''
+        ? true
+        : forcePathStyleRaw === '1' || forcePathStyleRaw.toLowerCase() === 'true';
+    s3 = {
+      endpoint,
+      bucket,
+      region,
+      accessKeyId,
+      secretAccessKey,
+      forcePathStyle,
+    };
+  }
+
+  const defaultMaxUploadBytes = 5 * 1024 * 1024 * 1024;
+  const maxUploadBytesRaw = process.env.MAX_UPLOAD_BYTES?.trim();
+  const maxUploadBytes = maxUploadBytesRaw ? Number(maxUploadBytesRaw) : defaultMaxUploadBytes;
+  if (!Number.isFinite(maxUploadBytes) || maxUploadBytes <= 0) {
+    throw new Error(`Invalid MAX_UPLOAD_BYTES: ${maxUploadBytesRaw}`);
+  }
+
   return {
     nodeEnv,
     host: process.env.FILE_API_HOST?.trim() || '0.0.0.0',
@@ -99,6 +142,8 @@ export function loadFileApiConfig(): FileApiConfig {
     managedStorageRoot: path.resolve(
       process.env.FILE_MANAGED_ROOT?.trim() || path.join(dataBase, 'SWHI-Managed')
     ),
+    managedBackend,
+    s3,
     externalNasRoot: path.resolve(
       process.env.FILE_EXTERNAL_NAS_ROOT?.trim() || path.join(dataBase, 'Enterprise-Shared')
     ),
@@ -106,6 +151,6 @@ export function loadFileApiConfig(): FileApiConfig {
     externalMounts: MountsSchema.parse(JSON.parse(process.env.FILE_NAS_MOUNTS?.trim() || '{}')),
     remoteLocations,
     officePreviewSocket: process.env.FILE_PREVIEW_SOCKET?.trim() || undefined,
-    maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 256 * 1024 * 1024),
+    maxUploadBytes,
   };
 }

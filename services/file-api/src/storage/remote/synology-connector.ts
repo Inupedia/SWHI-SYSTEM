@@ -314,17 +314,25 @@ export class SynologyConnector implements RemoteStorageConnector {
       return { exists: true, kind: 'folder', sizeBytes: 0, updatedAt: new Date(), etag: null };
     }
     const synoPath = this.toSynoPath(clean);
-    const data = await this.callApi<{ files: Array<SynoFileItem & { code?: number }> }>(
-      {
-        api: 'SYNO.FileStation.List',
-        version: '2',
-        method: 'getinfo',
-        path: JSON.stringify([synoPath]),
-        additional: JSON.stringify(['size', 'time']),
-      },
-      credentials,
-      signal
-    );
+    let data: { files: Array<SynoFileItem & { code?: number }> };
+    try {
+      data = await this.callApi<{ files: Array<SynoFileItem & { code?: number }> }>(
+        {
+          api: 'SYNO.FileStation.List',
+          version: '2',
+          method: 'getinfo',
+          path: JSON.stringify([synoPath]),
+          additional: JSON.stringify(['size', 'time']),
+        },
+        credentials,
+        signal
+      );
+    } catch (err) {
+      if (err instanceof StorageError && err.code === 'NOT_FOUND') {
+        return { exists: false, kind: 'file', sizeBytes: 0, updatedAt: new Date(0), etag: null };
+      }
+      throw err;
+    }
     const item = data.files?.[0];
     if (!item || item.code) {
       return { exists: false, kind: 'file', sizeBytes: 0, updatedAt: new Date(0), etag: null };

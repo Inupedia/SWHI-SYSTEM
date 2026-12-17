@@ -5,6 +5,7 @@ import { checkNodeAccess } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import type { FileApiConfig } from '../config/env.js';
+import type { FileEventBus } from '../events/node-events.js';
 import { extractIfMatchHeader, matchesIfMatch, runIdempotentJson } from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -22,7 +23,8 @@ export function registerAttributeRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: FileApiConfig,
-  platformClient: PlatformAuthClient
+  platformClient: PlatformAuthClient,
+  eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireReadSession = createFileSessionGuard(pool, config, platformClient);
@@ -146,8 +148,15 @@ export function registerAttributeRoutes(
           route: '/api/v1/nodes/:id/versions/:version/restore',
           requestPayload: { id, version, ifMatch },
         },
-        () =>
-          withFileTransaction(pool, async (db) => {
+        async () => {
+          const restoredMetas: Array<{
+            locationId: string;
+            locationCategory: string;
+            ownerUserId: string | null;
+            ownerLogin: string;
+            parentId: string | null;
+          }> = [];
+          const result = await withFileTransaction(pool, async (db) => {
             await lockNodeLocation(db, id);
             const access = await checkNodeAccess(db, session.user, id, 'write');
             if (
@@ -194,6 +203,13 @@ export function registerAttributeRoutes(
                 JSON.stringify({ from: version, to: created.version, versionId: created.versionId }),
               ]
             );
+            restoredMetas.push({
+              locationId: access.node.location_id,
+              locationCategory: access.node.location_category,
+              ownerUserId: access.node.owner_user_id ?? null,
+              ownerLogin: access.node.owner_login,
+              parentId: access.node.parent_id,
+            });
             return {
               statusCode: 200,
               body: {
@@ -201,7 +217,26 @@ export function registerAttributeRoutes(
                 ...(created.versionId ? { versionId: created.versionId } : {}),
               },
             };
-          })
+          });
+          if (result && eventBus) {
+            for (const restoredMeta of restoredMetas) {
+              eventBus.publish({
+                type: 'node.changed',
+                locationId: restoredMeta.locationId,
+                parentId: restoredMeta.parentId,
+                nodeId: id,
+                action: 'version.restore',
+                at: new Date().toISOString(),
+                visibility: {
+                  locationCategory: restoredMeta.locationCategory,
+                  ownerUserId: restoredMeta.ownerUserId,
+                  ownerLogin: restoredMeta.ownerLogin,
+                },
+              });
+            }
+          }
+          return result;
+        }
       );
     }
   );

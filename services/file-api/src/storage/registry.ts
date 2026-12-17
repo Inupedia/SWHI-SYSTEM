@@ -1,19 +1,39 @@
 import type { FileApiConfig } from '../config/env.js';
-import { ManagedPosixStorageAdapter, MountedDirectoryAdapter, StorageError, type StorageAdapter } from './adapter.js';
+import {
+  ManagedPosixStorageAdapter,
+  MountedDirectoryAdapter,
+  StorageError,
+  type ManagedStorageAdapter,
+  type StorageAdapter,
+} from './adapter.js';
+import { S3StorageAdapter } from './s3-adapter.js';
 
 export interface FileRouteAdapters {
-  managed: ManagedPosixStorageAdapter;
+  managed: ManagedStorageAdapter;
   externalNas: MountedDirectoryAdapter;
   mounts?: ReadonlyMap<string, MountedDirectoryAdapter>;
 }
 
 export function createStorageRegistry(config: FileApiConfig): FileRouteAdapters {
+  let managed: ManagedStorageAdapter;
+  if (config.managedBackend === 's3') {
+    if (!config.s3) {
+      throw new Error('FILE_MANAGED_BACKEND=s3 requires complete s3 configuration');
+    }
+    managed = new S3StorageAdapter(config.s3);
+  } else {
+    managed = new ManagedPosixStorageAdapter(config.managedStorageRoot);
+  }
+
   return {
-    managed: new ManagedPosixStorageAdapter(config.managedStorageRoot),
+    managed,
     externalNas: new MountedDirectoryAdapter(config.externalNasRoot, config.externalNasRequireMount),
-    mounts: new Map(Object.entries(config.externalMounts ?? {}).map(([id, mount]) => [
-      id, new MountedDirectoryAdapter(mount.root, mount.requireMount),
-    ])),
+    mounts: new Map(
+      Object.entries(config.externalMounts ?? {}).map(([id, mount]) => [
+        id,
+        new MountedDirectoryAdapter(mount.root, mount.requireMount),
+      ])
+    ),
   };
 }
 

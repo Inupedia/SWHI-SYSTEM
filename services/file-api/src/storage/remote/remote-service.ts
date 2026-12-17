@@ -357,7 +357,26 @@ export class RemoteStorageService {
     parentId: string | null,
     entries: RemoteEntry[]
   ): Promise<RemoteNodeRecord[]> {
-    if (!entries.length) return [];
+    const livePaths = entries.map((item) => item.remotePath);
+
+    // Prune stale cached children under this parent when a remote NAS file/folder was deleted or renamed (FS-31).
+    if (livePaths.length === 0) {
+      await this.pool.query(
+        `DELETE FROM fs_remote_node_refs
+         WHERE location_id = $1 AND owner_scope = $2 AND parent_id IS NOT DISTINCT FROM $3::uuid`,
+        [locationId, ownerScope, parentId]
+      );
+      return [];
+    }
+
+    await this.pool.query(
+      `DELETE FROM fs_remote_node_refs
+       WHERE location_id = $1
+         AND owner_scope = $2
+         AND parent_id IS NOT DISTINCT FROM $3::uuid
+         AND NOT (remote_path = ANY($4::text[]))`,
+      [locationId, ownerScope, parentId, livePaths]
+    );
 
     const ids: string[] = [];
     const paths: string[] = [];
@@ -563,7 +582,32 @@ export class RemoteStorageService {
     if (!found || found.record.kind !== 'file') return null;
     const creds = await this.resolveCredentialsFor(found.entry, session);
     const st = await found.entry.connector.stat(found.record.remote_path, creds);
-    if (!st.exists || st.kind !== 'file') return null;
-    return { record: found.record, sizeBytes: st.sizeBytes };
+    if (!st.exists || st.kind !== 'file') {
+      // Remote file was deleted or renamed outside SWHI; prune stale ref so subsequent lookups see honest missing state
+      await this.pool
+        .query('DELETE FROM fs_remote_node_refs WHERE id = $1', [found.record.id])
+        .catch(() => {});
+      return null;
+    }
+    const updatedRecord: RemoteNodeRecord = {
+      ...found.record,
+      size_bytes: String(st.sizeBytes),
+      etag: st.etag ?? found.record.etag,
+      updated_at: st.updatedAt,
+    };
+    if (
+      String(st.sizeBytes) !== String(found.record.size_bytes) ||
+      (st.etag && st.etag !== found.record.etag)
+    ) {
+      await this.pool
+        .query(
+          `UPDATE fs_remote_node_refs
+           SET size_bytes = $2, etag = $3, updated_at = $4
+           WHERE id = $1`,
+          [found.record.id, st.sizeBytes, updatedRecord.etag, st.updatedAt]
+        )
+        .catch(() => {});
+    }
+    return { record: updatedRecord, sizeBytes: st.sizeBytes };
   }
 }

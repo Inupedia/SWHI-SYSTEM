@@ -58,6 +58,8 @@ import type { RemoteStorageService } from '../storage/remote/remote-service.js';
 import { RemoteAuthError } from '../storage/remote/types.js';
 import type { FileRevision } from '../storage/versions.js';
 import { publishManagedUpload } from '../storage/publish-upload.js';
+import type { FileEventBus } from '../events/node-events.js';
+import { buildKeysetPredicate, decodeAndVerifyNodesCursor, encodeNodesCursor } from './cursor.js';
 import type { TrackDownload } from './downloads.js';
 
 async function resolveListingPage(
@@ -118,6 +120,7 @@ interface RawNodeRow {
   status: 'active' | 'trashed' | 'missing';
   created_at: Date;
   updated_at: Date;
+  updated_at_us?: string;
   trashed_at: Date | null;
   location_read_only: boolean;
   location_adapter_kind: string;
@@ -199,7 +202,8 @@ export function registerFileRoutes(
   platformClient: PlatformAuthClient,
   adapters: FileRouteAdapters,
   trackDownload: TrackDownload,
-  remoteStorage?: RemoteStorageService
+  remoteStorage?: RemoteStorageService,
+  eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireReadSession = createFileSessionGuard(pool, config, platformClient);
@@ -397,6 +401,9 @@ export function registerFileRoutes(
             : `n.kind DESC, n.name ASC`;
 
       if (q.view === 'search') {
+        if (q.cursor !== undefined) {
+          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor for search view', request.id);
+        }
         const params: unknown[] = [session.user.id, login];
         const conditions = [
           "n.status = 'active'",
@@ -450,11 +457,15 @@ export function registerFileRoutes(
           canCreate: false,
           ...position,
           pageSize: q.pageSize,
+          nextCursor: null,
         });
       }
 
       // Smart view: Shared with me (F07)
       if (q.view === 'shared') {
+        if (q.cursor !== undefined) {
+          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor for shared view', request.id);
+        }
         const params: unknown[] = [session.user.id];
         if (searchPattern) params.push(searchPattern);
         const order = q.sort ? orderSql : 's.created_at DESC';
@@ -486,11 +497,15 @@ export function registerFileRoutes(
           canCreate: false,
           ...position,
           pageSize: q.pageSize,
+          nextCursor: null,
         });
       }
 
       // Smart views: recent / favorites / trash across all spaces authorized for this user
       if (q.view === 'recent' || q.view === 'favorites' || q.view === 'trash') {
+        if (q.cursor !== undefined) {
+          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor for smart view', request.id);
+        }
         const params: unknown[] = [session.user.id, login];
         const allowedMemberships = q.view === 'trash' ? "AND m.permission IN ('write', 'admin')" : '';
         const accessSql = `(
@@ -553,12 +568,16 @@ export function registerFileRoutes(
           canCreate: false,
           ...position,
           pageSize: q.pageSize,
+          nextCursor: null,
         });
       }
 
       // Standard directory browse inside a specific location
       const locationId = q.locationId?.trim() || 'space.personal';
       if (remoteStorage?.hasLocation(locationId)) {
+        if (q.cursor !== undefined) {
+          return sendError(reply, 400, 'VALIDATION_ERROR', 'Cursor pagination is not supported for remote NAS locations', request.id);
+        }
         try {
           const result = await remoteStorage.listDirectory(
             {
@@ -570,11 +589,11 @@ export function registerFileRoutes(
               sort: q.sort,
               foldersOnly: q.foldersOnly === '1',
               page: q.page,
-              pageSize: q.pageSize,
+              pageSize: q.limit ?? q.pageSize,
             },
             session
           );
-          return reply.code(200).send(result);
+          return reply.code(200).send({ ...result, nextCursor: null });
         } catch (err) {
           if (err instanceof RemoteAuthError) {
             return sendError(reply, err.statusCode, err.code, err.message, request.id);
@@ -624,8 +643,13 @@ export function registerFileRoutes(
       const conditions: string[] = [
         `n.location_id = $1`,
         `n.status IN ('active', 'missing')`,
-        `NOT fs_hidden_by_parent(n.parent_id)`,
       ];
+
+      // When browsing a specific parent directory (!searchPattern), parentId was already verified as active
+      // and not hidden by any trashed ancestor (or is root parent_id IS NULL), so per-row recursive CTE is unnecessary.
+      if (searchPattern) {
+        conditions.push(`NOT fs_hidden_by_parent(n.parent_id)`);
+      }
 
       if (q.foldersOnly) conditions.push("n.kind = 'folder' AND n.status = 'active'");
 
@@ -644,31 +668,121 @@ export function registerFileRoutes(
         conditions.push(`n.parent_id IS NULL`);
       }
 
+      const cursorSort: 'name' | 'updated' | 'size' =
+        q.sort === 'updated' ? 'updated' : q.sort === 'size' ? 'size' : 'name';
+      const cursorScope = {
+        userId: session.user.id,
+        locationId: location.id,
+        parentId: q.parentId ?? null,
+        sort: cursorSort,
+        search: searchTerm ?? '',
+        foldersOnly: q.foldersOnly === '1',
+      };
+
+      const useCursorMode = q.cursor !== undefined || q.limit !== undefined;
+      if (q.cursor !== undefined && q.sort === 'relevance') {
+        return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid cursor sort mode', request.id);
+      }
+
+      let decodedCursor = null;
+      if (q.cursor !== undefined) {
+        decodedCursor = decodeAndVerifyNodesCursor(q.cursor, cursorScope, config.serviceSecret);
+        if (!decodedCursor) {
+          return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid or mismatched pagination cursor', request.id);
+        }
+      }
+
       const filtered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
         WHERE ${conditions.join(' AND ')}`;
+
+      const buildNextCursor = (row: RawNodeRow): string =>
+        encodeNodesCursor(
+          {
+            v: 1,
+            ...cursorScope,
+            kind: row.kind,
+            name: row.name,
+            ...(cursorSort === 'updated'
+              ? { updatedAtUs: row.updated_at_us ?? row.updated_at.toISOString() }
+              : {}),
+            ...(cursorSort === 'size' ? { sizeBytes: Number(row.size_bytes ?? 0) } : {}),
+            id: row.id,
+          },
+          config.serviceSecret
+        );
+
+      if (useCursorMode) {
+        const effectiveLimit = q.limit ?? 100;
+        const countRes = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${filtered}`, params);
+        const keysetParams = [...params];
+        const keysetConditions = [...conditions];
+        if (decodedCursor) {
+          keysetConditions.push(buildKeysetPredicate(decodedCursor, keysetParams));
+        }
+        const keysetFiltered = `FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id
+          WHERE ${keysetConditions.join(' AND ')}`;
+        const favUserIdIdx = keysetParams.length + 1;
+        const favLoginIdx = keysetParams.length + 2;
+        const limitIdx = keysetParams.length + 3;
+        const listParams = [...keysetParams, session.user.id, login, effectiveLimit + 1];
+        const rows = await pool.query<RawNodeRow>(
+          `SELECT n.*,
+                  to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
+                  ${nodeAuthorityColumns(`$${favUserIdIdx}`, `$${favLoginIdx}`)},
+                  EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', `$${favUserIdIdx}`, `$${favLoginIdx}`)} AND f.node_id = n.id) AS is_favorite
+           ${keysetFiltered}
+           ORDER BY ${orderSql}, n.id ASC
+           LIMIT $${limitIdx}`,
+          listParams
+        );
+        const hasMore = rows.rows.length > effectiveLimit;
+        const pageRows = hasMore ? rows.rows.slice(0, effectiveLimit) : rows.rows;
+        const lastRow = pageRows[pageRows.length - 1];
+        const nextCursor = hasMore && lastRow ? buildNextCursor(lastRow) : null;
+
+        return reply.code(200).send({
+          items: pageRows.map((r) => mapFileNode(r, config.appId, session.user)),
+          breadcrumbs,
+          total: Number(countRes.rows[0]?.total ?? 0),
+          canCreate,
+          page: 1,
+          pageSize: effectiveLimit,
+          nextCursor,
+        });
+      }
+
       const countRes = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${filtered}`, params);
+      const total = Number(countRes.rows[0]?.total ?? 0);
       const position = await resolveListingPage(pool, q, filtered, orderSql, params);
-      const listParams = [...params, session.user.id, login, q.pageSize, (position.page - 1) * q.pageSize];
+      const offset = (position.page - 1) * q.pageSize;
+      const listParams = [...params, session.user.id, login, q.pageSize + 1, offset];
       const favUserIdIdx = params.length + 1;
       const favLoginIdx = params.length + 2;
       const limitIdx = params.length + 3;
       const offsetIdx = params.length + 4;
       const rows = await pool.query<RawNodeRow>(
-        `SELECT n.*, ${nodeAuthorityColumns(`$${favUserIdIdx}`, `$${favLoginIdx}`)},
+        `SELECT n.*,
+                to_char(n.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_us,
+                ${nodeAuthorityColumns(`$${favUserIdIdx}`, `$${favLoginIdx}`)},
                 EXISTS (SELECT 1 FROM fs_favorites f WHERE ${favoriteActorMatchSql('f', `$${favUserIdIdx}`, `$${favLoginIdx}`)} AND f.node_id = n.id) AS is_favorite
          ${filtered}
-         ORDER BY ${orderSql}, n.id
+         ORDER BY ${orderSql}, n.id ASC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
         listParams
       );
+      const hasMore = rows.rows.length > q.pageSize;
+      const pageRows = hasMore ? rows.rows.slice(0, q.pageSize) : rows.rows;
+      const lastRow = pageRows[pageRows.length - 1];
+      const nextCursor = hasMore && lastRow ? buildNextCursor(lastRow) : null;
 
       return reply.code(200).send({
-        items: rows.rows.map((r) => mapFileNode(r, config.appId, session.user)),
+        items: pageRows.map((r) => mapFileNode(r, config.appId, session.user)),
         breadcrumbs,
-        total: Number(countRes.rows[0]?.total ?? 0),
+        total,
         canCreate,
         ...position,
         pageSize: q.pageSize,
+        nextCursor,
       });
     }
   );
@@ -777,8 +891,9 @@ export function registerFileRoutes(
             reuse: body.reuse,
           },
         },
-        () =>
-          withFileTransaction(pool, async (db) => {
+        async () => {
+          const createdEvents: Array<{ locationId: string; locationCategory: string; parentId: string | null; nodeId: string }> = [];
+          const result = await withFileTransaction(pool, async (db) => {
             await lockFileLocation(db, body.locationId);
             const { location, permission } = await resolveLocationPermission(
               db,
@@ -853,11 +968,36 @@ export function registerFileRoutes(
                FROM fs_nodes n JOIN fs_locations l ON l.id = n.location_id WHERE n.id = $1`,
               [id, session.user.id, session.user.login]
             );
+            createdEvents.push({
+              locationId: location.id,
+              locationCategory: location.category,
+              parentId,
+              nodeId: id,
+            });
             return {
               statusCode: 201,
               body: { node: mapFileNode(created.rows[0]!, config.appId, session.user) },
             };
-          })
+          });
+          if (result && eventBus) {
+            for (const ev of createdEvents) {
+              eventBus.publish({
+                type: 'node.changed',
+                locationId: ev.locationId,
+                parentId: ev.parentId,
+                nodeId: ev.nodeId,
+                action: 'folder.create',
+                at: new Date().toISOString(),
+                visibility: {
+                  locationCategory: ev.locationCategory,
+                  ownerUserId: session.user.id,
+                  ownerLogin: session.user.login,
+                },
+              });
+            }
+          }
+          return result;
+        }
       );
     }
   );
@@ -1000,6 +1140,19 @@ export function registerFileRoutes(
               { node }
             );
           }
+          eventBus?.publish({
+            type: 'node.changed',
+            locationId: node.locationId,
+            parentId: node.parentId,
+            nodeId: node.id,
+            action: replaceId ? 'version.upload' : 'file.upload',
+            at: new Date().toISOString(),
+            visibility: {
+              locationCategory: location.category,
+              ownerUserId: session.user.id,
+              ownerLogin: session.user.login,
+            },
+          });
           return reply.code(201).send({ node });
         }
         if (idempotencyAcquired) {
@@ -1273,8 +1426,17 @@ export function registerFileRoutes(
           route: '/api/v1/nodes/:id',
           requestPayload: { id, body, ifMatch },
         },
-        () =>
-          withFileTransaction(pool, async (db) => {
+        async () => {
+          const pendingEvents: Array<{
+            locationId: string;
+            locationCategory: string;
+            ownerUserId: string | null;
+            ownerLogin: string;
+            parentId: string | null;
+            nodeId: string;
+            action: string;
+          }> = [];
+          const result = await withFileTransaction(pool, async (db) => {
             await lockNodeLocation(db, id);
             const wantsMutation = body.name !== undefined || body.parentId !== undefined;
             const access = await checkNodeAccess(db, session.user, id, wantsMutation ? 'write' : 'read');
@@ -1409,6 +1571,28 @@ export function registerFileRoutes(
                   JSON.stringify({ from: node.virtual_path, to: nextVirtualPath }),
                 ]
               );
+
+              const actionName = nextParentId !== node.parent_id ? 'node.move' : 'node.rename';
+              pendingEvents.push({
+                locationId: node.location_id,
+                locationCategory: node.location_category,
+                ownerUserId: node.owner_user_id ?? null,
+                ownerLogin: node.owner_login,
+                parentId: nextParentId,
+                nodeId: node.id,
+                action: actionName,
+              });
+              if (nextParentId !== node.parent_id) {
+                pendingEvents.push({
+                  locationId: node.location_id,
+                  locationCategory: node.location_category,
+                  ownerUserId: node.owner_user_id ?? null,
+                  ownerLogin: node.owner_login,
+                  parentId: node.parent_id,
+                  nodeId: node.id,
+                  action: actionName,
+                });
+              }
             }
 
             if (body.isFavorite !== undefined) {
@@ -1442,7 +1626,27 @@ export function registerFileRoutes(
               statusCode: 200,
               body: { node: mapFileNode(updated.rows[0]!, config.appId, session.user) },
             };
-          })
+          });
+          if (result && eventBus) {
+            const at = new Date().toISOString();
+            for (const ev of pendingEvents) {
+              eventBus.publish({
+                type: 'node.changed',
+                locationId: ev.locationId,
+                parentId: ev.parentId,
+                nodeId: ev.nodeId,
+                action: ev.action,
+                at,
+                visibility: {
+                  locationCategory: ev.locationCategory,
+                  ownerUserId: ev.ownerUserId,
+                  ownerLogin: ev.ownerLogin,
+                },
+              });
+            }
+          }
+          return result;
+        }
       );
     }
   );
@@ -1556,7 +1760,22 @@ export function registerFileRoutes(
         return target;
       });
       if (!node) return;
-      if (!permanent) return reply.code(200).send({ ok: true, trashed: true });
+      if (!permanent) {
+        eventBus?.publish({
+          type: 'node.changed',
+          locationId: node.location_id,
+          parentId: node.parent_id,
+          nodeId: node.id,
+          action: 'node.trash',
+          at: new Date().toISOString(),
+          visibility: {
+            locationCategory: node.location_category,
+            ownerUserId: node.owner_user_id ?? null,
+            ownerLogin: node.owner_login,
+          },
+        });
+        return reply.code(200).send({ ok: true, trashed: true });
+      }
 
       try {
         let blockedByRetention = false;
@@ -1651,6 +1870,19 @@ export function registerFileRoutes(
         request.log.error({ err, nodeId: id }, 'File purge is pending retry');
         return sendError(reply, 503, 'PURGE_PENDING', 'Purge incomplete. Retry permanent deletion.', request.id);
       }
+      eventBus?.publish({
+        type: 'node.changed',
+        locationId: node.location_id,
+        parentId: node.parent_id,
+        nodeId: node.id,
+        action: 'node.purge',
+        at: new Date().toISOString(),
+        visibility: {
+          locationCategory: node.location_category,
+          ownerUserId: node.owner_user_id ?? null,
+          ownerLogin: node.owner_login,
+        },
+      });
       return reply.code(200).send({ ok: true, purged: true });
     }
   );
@@ -1693,8 +1925,15 @@ export function registerFileRoutes(
           route: '/api/v1/nodes/:id/restore',
           requestPayload: { id, ifMatch },
         },
-        () =>
-          withFileTransaction(pool, async (db) => {
+        async () => {
+          const restoredNodes: Array<{
+            locationId: string;
+            locationCategory: string;
+            ownerUserId: string | null;
+            ownerLogin: string;
+            parentId: string | null;
+          }> = [];
+          const result = await withFileTransaction(pool, async (db) => {
             await lockNodeLocation(db, id);
             const access = await checkNodeAccess(db, session.user, id, 'write', { allowTrash: true });
             if (!access.allowed || !access.node) {
@@ -1734,8 +1973,34 @@ export function registerFileRoutes(
                VALUES ($1, $2, 'files.node.restore', $3, $4, 'success', $5)`,
               [session.user.id, session.user.login, access.node.kind, id, request.id]
             );
+            restoredNodes.push({
+              locationId: access.node.location_id,
+              locationCategory: access.node.location_category,
+              ownerUserId: access.node.owner_user_id ?? null,
+              ownerLogin: access.node.owner_login,
+              parentId: access.node.parent_id,
+            });
             return { statusCode: 200, body: { ok: true, restored: true } };
-          })
+          });
+          if (result && eventBus) {
+            for (const restoredNode of restoredNodes) {
+              eventBus.publish({
+                type: 'node.changed',
+                locationId: restoredNode.locationId,
+                parentId: restoredNode.parentId,
+                nodeId: id,
+                action: 'node.restore',
+                at: new Date().toISOString(),
+                visibility: {
+                  locationCategory: restoredNode.locationCategory,
+                  ownerUserId: restoredNode.ownerUserId,
+                  ownerLogin: restoredNode.ownerLogin,
+                },
+              });
+            }
+          }
+          return result;
+        }
       );
     }
   );

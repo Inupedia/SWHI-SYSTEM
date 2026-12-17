@@ -30,6 +30,8 @@ import { registerShareRoutes } from './routes/shares.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { registerReferenceRoutes } from './routes/references.js';
 import { registerRemoteLocationRoutes } from './routes/remote-locations.js';
+import { registerEventRoutes, type EventRoutesOptions } from './routes/events.js';
+import { InMemoryFileEventBus, type FileEventBus } from './events/node-events.js';
 import {
   HealthDegradedResponseSchema,
   HealthLiveResponseSchema,
@@ -46,6 +48,8 @@ export interface BuildFileAppOptions {
   platformClient?: PlatformAuthClient;
   adapters?: FileRouteAdapters;
   remoteConnectors?: Map<string, RemoteStorageConnector>;
+  eventBus?: FileEventBus;
+  eventRoutesOptions?: EventRoutesOptions;
   logger?: boolean;
   enableBackgroundWorkers?: boolean;
 }
@@ -294,12 +298,55 @@ function enrichNonJsonOpenApiOperations(doc: MutableOpenApiDocument): void {
       },
     };
   }
+
+  // 6. PUT /api/v1/uploads/{id}/parts/{partIndex} (raw application/octet-stream streaming multipart part)
+  const partUploadOp = paths['/api/v1/uploads/{id}/parts/{partIndex}']?.put;
+  if (partUploadOp) {
+    partUploadOp.requestBody = {
+      required: true,
+      description: 'Raw binary part stream (1 MiB to 16 MiB per part, streamed directly without RAM buffering).',
+      content: {
+        'application/octet-stream': {
+          schema: {
+            type: 'string',
+            format: 'binary',
+          },
+        },
+      },
+    };
+  }
+
+  // 7. GET /api/v1/events (SSE lightweight directory invalidation stream)
+  const eventsOp = paths['/api/v1/events']?.get;
+  if (eventsOp) {
+    eventsOp.responses = {
+      ...(eventsOp.responses ?? {}),
+      '200': {
+        description:
+          'Server-Sent Events stream delivering permission-isolated node.changed invalidation notices and keep-alive heartbeats',
+        headers: {
+          'Cache-Control': {
+            description: 'Disables proxy/browser caching for the live event stream',
+            schema: { type: 'string' },
+          },
+        },
+        content: {
+          'text/event-stream': {
+            schema: {
+              type: 'string',
+            },
+          },
+        },
+      },
+    };
+  }
 }
 
 export async function buildApp(options: BuildFileAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
   const adapters = options.adapters ?? createStorageRegistry(config);
+  const eventBus = options.eventBus ?? new InMemoryFileEventBus();
   const remoteStorage = new RemoteStorageService(pool, config, options.remoteConnectors);
   await adapters.managed.ensureReady();
 
@@ -378,7 +425,11 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
         },
         {
           name: 'Uploads',
-          description: 'Resumable chunked binary upload sessions',
+          description: 'Resumable sequential and parallel multipart streaming upload sessions',
+        },
+        {
+          name: 'Events',
+          description: 'Permission-isolated Server-Sent Events (SSE) directory invalidation stream',
         },
       ],
       components: {
@@ -573,19 +624,20 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
 
   registerAuthRoutes(app, pool, config, platformClient, (sessionId) => remoteStorage.clearSession(sessionId));
   const trackDownload = registerDownloads(app, pool, config, platformClient, remoteStorage);
-  registerFileRoutes(app, pool, config, platformClient, adapters, trackDownload, remoteStorage);
+  registerFileRoutes(app, pool, config, platformClient, adapters, trackDownload, remoteStorage, eventBus);
   registerRemoteLocationRoutes(app, pool, config, platformClient, remoteStorage);
   registerProviderRoutes(app, pool, config);
   registerShareRoutes(app, pool, config, platformClient);
-  registerCopyRoutes(app, pool, config, platformClient);
-  registerMoveRoutes(app, pool, config, platformClient);
-  registerAttributeRoutes(app, pool, config, platformClient);
-  registerArchiveRoutes(app, pool, config, platformClient, adapters, trackDownload);
-  registerZipExtraction(app, pool, config, platformClient, adapters);
+  registerCopyRoutes(app, pool, config, platformClient, eventBus);
+  registerMoveRoutes(app, pool, config, platformClient, eventBus);
+  registerAttributeRoutes(app, pool, config, platformClient, eventBus);
+  registerArchiveRoutes(app, pool, config, platformClient, adapters, trackDownload, eventBus);
+  registerZipExtraction(app, pool, config, platformClient, adapters, eventBus);
   registerFolderShortcuts(app, pool, config, platformClient);
   registerOfficePreview(app, pool, config, platformClient, adapters, remoteStorage);
   registerReferenceRoutes(app, pool, config, platformClient, adapters);
-  registerResumableUploads(app, pool, config, platformClient, adapters.managed);
+  registerResumableUploads(app, pool, config, platformClient, adapters.managed, eventBus);
+  registerEventRoutes(app, pool, config, platformClient, eventBus, options.eventRoutesOptions);
 
   if (options.enableBackgroundWorkers ?? true) {
     registerAbandonedUploadCleanup(app, pool, adapters.managed);

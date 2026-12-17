@@ -123,7 +123,7 @@ interface SwaggerOperation {
 }
 
 describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime verification', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 45 public operations, 0 internal paths, 0 DB queries, 0 disk I/O, and clean shutdown', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 48 public operations, 0 internal paths, 0 DB queries, 0 disk I/O, and clean shutdown', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -176,6 +176,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/auth/redeem-ticket',
         '/api/v1/downloads',
         '/api/v1/downloads/{id}',
+        '/api/v1/events',
         '/api/v1/files/archive',
         '/api/v1/files/upload',
         '/api/v1/files/{id}/content',
@@ -206,6 +207,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/uploads',
         '/api/v1/uploads/{id}',
         '/api/v1/uploads/{id}/complete',
+        '/api/v1/uploads/{id}/parts/{partIndex}',
         '/health/live',
         '/health/ready',
       ]);
@@ -213,7 +215,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(45);
+      expect(operations).toHaveLength(48);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -295,6 +297,21 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         format: 'binary',
       });
       expect(patchUploadOp?.responses?.['200']?.content?.['application/json']).toBeDefined();
+
+      // 6. PUT /api/v1/uploads/{id}/parts/{partIndex} & DELETE /api/v1/uploads/{id}
+      const putPartOp = doc.paths?.['/api/v1/uploads/{id}/parts/{partIndex}']?.put;
+      expect(putPartOp?.requestBody?.content?.['application/octet-stream']?.schema).toMatchObject({
+        type: 'string',
+        format: 'binary',
+      });
+      expect(putPartOp?.responses?.['200']?.content?.['application/json']).toBeDefined();
+      expect(doc.paths?.['/api/v1/uploads/{id}']?.delete?.responses?.['200']).toBeDefined();
+
+      // 7. GET /api/v1/events (text/event-stream)
+      const eventsOp = doc.paths?.['/api/v1/events']?.get;
+      expect(eventsOp?.responses?.['200']?.content?.['text/event-stream']?.schema).toMatchObject({
+        type: 'string',
+      });
     } finally {
       await app.close();
     }

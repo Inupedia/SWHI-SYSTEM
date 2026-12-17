@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess } from '../auth/scope.js';
 import { createFileSessionGuard, requireFileSession, sendError } from '../auth/session.js';
+import type { FileEventBus } from '../events/node-events.js';
 import type { FileApiConfig } from '../config/env.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -26,7 +27,8 @@ export function registerZipExtraction(
   pool: Pool,
   config: FileApiConfig,
   platform: PlatformAuthClient,
-  adapters: FileRouteAdapters
+  adapters: FileRouteAdapters,
+  eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireMutationSession = createFileSessionGuard(pool, config, platform, {
@@ -158,10 +160,12 @@ export function registerZipExtraction(
           );
         }
         const rootId = randomUUID();
+        let extractedCategory = 'personal';
         const saved = await withFileTransaction(pool, async (db) => {
           await lockFileLocation(db, destination.locationId);
           const target = await getUploadDestination(db, session, destination);
           if (!target) return false;
+          extractedCategory = target.category;
           const leases = await db.query(
             'SELECT id FROM fs_pending_uploads WHERE id = ANY($1::uuid[]) FOR UPDATE',
             [leaseIds]
@@ -225,6 +229,19 @@ export function registerZipExtraction(
           return sendError(reply, 403, 'FORBIDDEN', 'Destination cannot accept extracted files', request.id);
         }
         published = true;
+        eventBus?.publish({
+          type: 'node.changed',
+          locationId: destination.locationId,
+          parentId: destination.parentId,
+          nodeId: rootId,
+          action: 'archive.extract',
+          at: new Date().toISOString(),
+          visibility: {
+            locationCategory: extractedCategory,
+            ownerUserId: session.user.id,
+            ownerLogin: session.user.login,
+          },
+        });
         return reply.code(201).send({ nodeId: rootId, entries: entries.length });
       } catch (error) {
         if (controller.signal.aborted) return;

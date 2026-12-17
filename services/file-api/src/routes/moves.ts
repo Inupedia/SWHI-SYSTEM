@@ -5,6 +5,7 @@ import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess, resolveLocationPermission } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
+import type { FileEventBus } from '../events/node-events.js';
 import { extractIfMatchHeader, matchesIfMatch, runIdempotentJson } from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -18,7 +19,8 @@ export function registerMoveRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: FileApiConfig,
-  platformClient: PlatformAuthClient
+  platformClient: PlatformAuthClient,
+  eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
@@ -65,8 +67,15 @@ export function registerMoveRoutes(
           route: '/api/v1/nodes/:id/relocate',
           requestPayload: { id, locationId, parentId, conflict, ifMatch },
         },
-        () =>
-          withFileTransaction(pool, async (db) => {
+        async () => {
+          let relocatedEvents: Array<{
+            locationId: string;
+            locationCategory: string;
+            ownerUserId: string | null;
+            ownerLogin: string;
+            parentId: string | null;
+          }> = [];
+          const result = await withFileTransaction(pool, async (db) => {
             await lockStorageReferences(db);
             await db.query(
               `SELECT id FROM fs_locations WHERE id = $1 OR id = (SELECT location_id FROM fs_nodes WHERE id = $2)
@@ -187,8 +196,44 @@ export function registerMoveRoutes(
                 JSON.stringify({ sourceLocation: node.location_id, destinationLocation: locationId }),
               ]
             );
+            relocatedEvents = [
+              {
+                locationId: node.location_id,
+                locationCategory: node.location_category,
+                ownerUserId: node.owner_user_id ?? null,
+                ownerLogin: node.owner_login,
+                parentId: node.parent_id,
+              },
+              {
+                locationId,
+                locationCategory: location.category,
+                ownerUserId: ownerUserId ?? node.owner_user_id ?? null,
+                ownerLogin: ownerLogin ?? node.owner_login,
+                parentId,
+              },
+            ];
             return { statusCode: 200, body: { nodeId: id, name } };
-          })
+          });
+          if (result && eventBus) {
+            const at = new Date().toISOString();
+            for (const ev of relocatedEvents) {
+              eventBus.publish({
+                type: 'node.changed',
+                locationId: ev.locationId,
+                parentId: ev.parentId,
+                nodeId: id,
+                action: 'node.relocate',
+                at,
+                visibility: {
+                  locationCategory: ev.locationCategory,
+                  ownerUserId: ev.ownerUserId,
+                  ownerLogin: ev.ownerLogin,
+                },
+              });
+            }
+          }
+          return result;
+        }
       );
     }
   );

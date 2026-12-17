@@ -7,12 +7,47 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # Individual multipart part uploads are bounded to 16 MiB (legacy single-shot uploads up to 512 MiB).
     client_max_body_size 512m;
 
     # Allow embedding ONLY by the configured System Host origin; support local Vite PDF.js worker & local blob previews
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:;" always;
+
+    # SSE lightweight invalidation stream: disable proxy buffering & caching, keep HTTP/1.1 keep-alive open
+    location = /api/v1/events {
+        proxy_pass http://file-api:3003;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding on;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        add_header X-Accel-Buffering "no" always;
+    }
+
+    # Resumable / parallel multipart uploads (5 GiB streaming part writes + completion assembly)
+    location /api/v1/uploads {
+        client_max_body_size 32m;
+        proxy_pass http://file-api:3003;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 600s;
+        proxy_read_timeout 600s;
+    }
 
     location /api/ {
         proxy_pass http://file-api:3003;
@@ -23,6 +58,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_send_timeout 300s;
         proxy_read_timeout 300s;
     }
 
