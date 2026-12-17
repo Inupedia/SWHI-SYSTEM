@@ -265,10 +265,10 @@ case "$MODE" in
     exit 0
     ;;
   frontends)
-    release_web_app "system" 0
-    release_web_app "production-management" 0
-    release_web_app "files" 0
-    release_web_app "app-factory" 0
+    while IFS= read -r app_key; do
+      [[ -z "$app_key" ]] && continue
+      release_web_app "$app_key" 0
+    done < <(web_app_keys)
     exit 0
     ;;
 esac
@@ -332,7 +332,7 @@ case "$MODE" in
     sync_remote_env 1 0 0
     compose_deploy_stack "production" 1 0 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG"
     release_web_app "production-management" 0
-    verify_deployment 0 1 0 0 "$WITH_SDK_DEMO"
+    verify_deployment 1 1 0 0 "$WITH_SDK_DEMO"
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   files)
@@ -340,7 +340,7 @@ case "$MODE" in
     sync_remote_env 0 1 0
     compose_deploy_stack "files" 0 1 0 "$WITH_SDK_DEMO" 0 "$SWHI_IMAGE_TAG"
     release_web_app "files" 0
-    verify_deployment 0 0 1 0 "$WITH_SDK_DEMO"
+    verify_deployment 1 0 1 0 "$WITH_SDK_DEMO"
     prune_swhi_images_and_cache "$SWHI_IMAGE_TAG"
     ;;
   api)

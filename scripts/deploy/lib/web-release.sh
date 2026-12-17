@@ -110,10 +110,11 @@ REMOTE_BUILD_EOF
 release_web_app() {
   local raw_app="$1"
   local skip_http_check="${2:-0}"
-  local app port sha ts release_id
+  local app port sha ts release_id supported_apps
 
   if ! app="$(normalize_web_app "$raw_app")"; then
-    log_err "Unknown web app: ${raw_app} (expected: system, production-management|pm, files, app-factory|factory)"
+    supported_apps="$(web_app_keys | paste -sd', ' -)"
+    log_err "Unknown web app: ${raw_app} (supported: ${supported_apps})"
     return 1
   fi
   port="$(web_app_port "$app")"
@@ -129,8 +130,16 @@ release_web_app() {
   fi
 
   # Validate staged release, normalize permissions, refresh shared-assets hard-link pool,
-  # atomically swap `current`, prune old releases, and smoke-check HTTP 200.
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$app" "$release_id" "$port" "$WEB_RELEASE_KEEP" "$skip_http_check" <<'REMOTE_ACTIVATE'
+  # atomically swap `current`, IMMEDIATELY verify HTTP 200 + <script (auto-rolling back on
+  # failure without touching .release-history or pruning), and only then record history & prune.
+  ssh "$SSH_HOST" bash -s -- \
+    "$REMOTE_DIR" \
+    "$app" \
+    "$release_id" \
+    "$port" \
+    "$WEB_RELEASE_KEEP" \
+    "$skip_http_check" \
+    "${SWHI_WEB_RELEASE_SMOKE_URL:-__DEFAULT__}" <<'REMOTE_ACTIVATE'
 set -euo pipefail
 REMOTE_DIR="$1"
 APP="$2"
@@ -138,6 +147,8 @@ RELEASE_ID="$3"
 PORT="$4"
 KEEP_RELEASES="$5"
 SKIP_HTTP_CHECK="$6"
+SMOKE_URL_OVERRIDE="${7:-__DEFAULT__}"
+[[ "$SMOKE_URL_OVERRIDE" == "__DEFAULT__" ]] && SMOKE_URL_OVERRIDE=""
 
 APP_DIR="${REMOTE_DIR}/runtime/web/${APP}"
 RELEASE_DIR="${APP_DIR}/releases/${RELEASE_ID}"
@@ -198,9 +209,36 @@ link_release_assets() {
   )
 }
 
+# Re-link all retained releases oldest->newest so valid copies own each shared-assets
+# hard-link (nlink >= 2), then delete any orphaned files whose link count dropped to 1.
+rebuild_shared_assets_and_prune_orphans() {
+  while IFS= read -r kept_dir; do
+    [[ -z "$kept_dir" ]] && continue
+    link_release_assets "${APP_DIR}/releases/${kept_dir}/assets"
+  done < <(find "${APP_DIR}/releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
+  find "$SHARED_DIR" -type f -links 1 -delete
+  find "$SHARED_DIR" -mindepth 1 -type d -empty -delete
+}
+
+smoke_check_http_html() {
+  local url="$1"
+  local body_file="/tmp/swhi-web-smoke.$$"
+  local headers_file="/tmp/swhi-web-headers.$$"
+  local code
+  code="$(curl -sS -o "$body_file" -D "$headers_file" -w '%{http_code}' --max-time 5 "$url" || echo "000")"
+  LAST_SMOKE_HTTP_CODE="$code"
+  if [[ "$code" == "200" ]] && grep -qi '<script' "$body_file"; then
+    rm -f "$body_file" "$headers_file"
+    return 0
+  fi
+  rm -f "$body_file" "$headers_file"
+  return 1
+}
+
 link_release_assets "${RELEASE_DIR}/assets"
 
-# 4. Atomic POSIX symlink replacement (relative symlink!)
+# 4. Record previous target BEFORE atomic POSIX symlink replacement (relative symlink!)
+PREV_TARGET="$(readlink "${APP_DIR}/current" 2>/dev/null || true)"
 (
   cd "$APP_DIR"
   ln -sfn "releases/${RELEASE_ID}" ".current.tmp"
@@ -208,7 +246,54 @@ link_release_assets "${RELEASE_DIR}/assets"
 )
 echo "    Switched ${APP}/current -> releases/${RELEASE_ID} (atomic rename)"
 
-# 5. Record release history
+# 5. Immediate post-switch HTTP 200 + <script smoke check BEFORE touching .release-history or pruning
+if [[ "$SKIP_HTTP_CHECK" != "1" ]]; then
+  LIVE_URL="http://127.0.0.1:${PORT}/"
+  PRIMARY_SMOKE_URL="${SMOKE_URL_OVERRIDE:-$LIVE_URL}"
+  LAST_SMOKE_HTTP_CODE="000"
+
+  if ! smoke_check_http_html "$PRIMARY_SMOKE_URL"; then
+    echo "ERROR: Post-switch smoke check FAILED for ${APP} (${RELEASE_ID}) at ${PRIMARY_SMOKE_URL} (HTTP ${LAST_SMOKE_HTTP_CODE})." >&2
+
+    PREV_DIR=""
+    if [[ -n "$PREV_TARGET" ]]; then
+      if [[ "$PREV_TARGET" == /* ]]; then
+        PREV_DIR="$PREV_TARGET"
+      else
+        PREV_DIR="${APP_DIR}/${PREV_TARGET}"
+      fi
+    fi
+
+    if [[ -n "$PREV_DIR" && -d "$PREV_DIR" ]]; then
+      echo "    Auto-rolling back ${APP}/current -> ${PREV_TARGET} ..." >&2
+      (
+        cd "$APP_DIR"
+        ln -sfn "$PREV_TARGET" ".current.tmp"
+        mv -Tf ".current.tmp" "current"
+      )
+
+      rm -rf "$RELEASE_DIR"
+      rebuild_shared_assets_and_prune_orphans
+
+      if smoke_check_http_html "$LIVE_URL"; then
+        echo "    Auto-rollback SUCCEEDED: ${APP}/current restored to ${PREV_TARGET} (${LIVE_URL} -> HTTP 200), failed release ${RELEASE_ID} removed, orphaned shared-assets cleaned, .release-history untouched." >&2
+      else
+        echo "ERROR: Auto-rollback restored ${APP}/current -> ${PREV_TARGET} and cleaned failed release ${RELEASE_ID}, but recovery smoke check at ${LIVE_URL} returned HTTP ${LAST_SMOKE_HTTP_CODE}!" >&2
+      fi
+      exit 1
+    else
+      echo "ERROR: Cold deploy failure for ${APP} (${RELEASE_ID}): no previous valid release exists (prev=${PREV_TARGET:-none}). Cleaning broken symlink and failed release ..." >&2
+      rm -f "${APP_DIR}/current" "${APP_DIR}/.current.tmp"
+      rm -rf "$RELEASE_DIR"
+      rebuild_shared_assets_and_prune_orphans
+      echo "    Cleaned broken ${APP}/current symlink, removed failed release ${RELEASE_ID}, cleaned orphaned shared-assets, .release-history untouched." >&2
+      exit 1
+    fi
+  fi
+  echo "    Smoke check PASSED: ${PRIMARY_SMOKE_URL} -> HTTP 200 (zero Docker build, zero container restart)"
+fi
+
+# 6. Record release history ONLY after smoke check passed
 touch "$HISTORY_FILE"
 LAST_HIST="$(tail -n 1 "$HISTORY_FILE" 2>/dev/null || true)"
 if [[ "$LAST_HIST" != "$RELEASE_ID" ]]; then
@@ -216,7 +301,7 @@ if [[ "$LAST_HIST" != "$RELEASE_ID" ]]; then
 fi
 chmod 0644 "$HISTORY_FILE"
 
-# 6. Prune releases beyond KEEP_RELEASES (never delete currently active release) and clean orphaned hard-links
+# 7. Prune releases beyond KEEP_RELEASES ONLY after smoke check passed (never delete currently active release)
 ACTIVE_TARGET="$(readlink "${APP_DIR}/current" || true)"
 ACTIVE_ID="${ACTIVE_TARGET#releases/}"
 
@@ -232,27 +317,8 @@ while IFS= read -r dir_name; do
 done < <(find "${APP_DIR}/releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r)
 
 if (( PRUNED > 0 )); then
-  # Re-link all retained releases oldest->newest so newest copy owns each shared-assets hard-link (nlink >= 2),
-  # then delete any orphaned files whose link count dropped to 1 (zero downtime).
-  while IFS= read -r kept_dir; do
-    [[ -z "$kept_dir" ]] && continue
-    link_release_assets "${APP_DIR}/releases/${kept_dir}/assets"
-  done < <(find "${APP_DIR}/releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
-  find "$SHARED_DIR" -type f -links 1 -delete
-  find "$SHARED_DIR" -mindepth 1 -type d -empty -delete
+  rebuild_shared_assets_and_prune_orphans
   echo "    Pruned ${PRUNED} old release(s) and cleaned orphaned shared-assets entries (retained latest ${KEEP_RELEASES})."
-fi
-
-# 7. Post-switch HTTP 200 smoke verification (when swhi-web is already serving)
-if [[ "$SKIP_HTTP_CHECK" != "1" ]]; then
-  HTTP_CODE="$(curl -sS -o /tmp/swhi-web-smoke.$$ -D /tmp/swhi-web-headers.$$ -w '%{http_code}' --max-time 5 "http://127.0.0.1:${PORT}/" || echo "000")"
-  if [[ "$HTTP_CODE" != "200" ]] || ! grep -qi '<script' "/tmp/swhi-web-smoke.$$"; then
-    rm -f "/tmp/swhi-web-smoke.$$" "/tmp/swhi-web-headers.$$"
-    echo "ERROR: Smoke check failed for ${APP} on http://127.0.0.1:${PORT}/ (HTTP ${HTTP_CODE})." >&2
-    exit 1
-  fi
-  rm -f "/tmp/swhi-web-smoke.$$" "/tmp/swhi-web-headers.$$"
-  echo "    Smoke check PASSED: http://127.0.0.1:${PORT}/ -> HTTP 200 (zero Docker build, zero container restart)"
 fi
 REMOTE_ACTIVATE
 }
@@ -260,16 +326,18 @@ REMOTE_ACTIVATE
 rollback_web_app() {
   local raw_app="$1"
   local target_release="${2:-}"
-  local app port
+  local app port supported_apps
 
   if [[ -z "$raw_app" ]]; then
+    supported_apps="$(web_app_keys | paste -sd', ' -)"
     log_err "Usage: pnpm deploy:local:rollback -- <app> [release_id]"
-    echo "Supported apps: system, production-management (pm), files, app-factory (factory)" >&2
+    echo "Supported apps: ${supported_apps}" >&2
     return 1
   fi
 
   if ! app="$(normalize_web_app "$raw_app")"; then
-    log_err "Unknown web app: ${raw_app} (expected: system, production-management|pm, files, app-factory|factory)"
+    supported_apps="$(web_app_keys | paste -sd', ' -)"
+    log_err "Unknown web app: ${raw_app} (supported: ${supported_apps})"
     return 1
   fi
   port="$(web_app_port "$app")"

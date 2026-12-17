@@ -111,11 +111,11 @@ echo "    SWHI image retention summary: removed=${removed_total}, skipped=${skip
 # 3. Controlled BuildKit build-cache cleanup (never --all; preserves recent hot cache and never touches images/volumes).
 if [[ -n "$CACHE_UNTIL" && "$CACHE_UNTIL" != "none" && "$CACHE_UNTIL" != "0" ]]; then
   if prune_out="$(docker builder prune -f --filter "until=${CACHE_UNTIL}" 2>&1)"; then
-    reclaimed_line="$(printf '%s\n' "$prune_out" | grep -i 'Total reclaimed space' | tail -n 1 || true)"
+    reclaimed_line="$(printf '%s\n' "$prune_out" | grep -iE '(Total reclaimed space|^Total:)' | tail -n 1 || true)"
     if [[ -n "$reclaimed_line" ]]; then
       echo "    Build cache prune (until=${CACHE_UNTIL}): ${reclaimed_line}"
     else
-      echo "    Build cache prune (until=${CACHE_UNTIL}): completed (0B reclaimed)"
+      echo "    Build cache prune (until=${CACHE_UNTIL}): completed"
     fi
   else
     echo "    WARNING: docker builder prune (until=${CACHE_UNTIL}) failed (non-fatal): ${prune_out}" >&2

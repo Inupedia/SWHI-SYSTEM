@@ -296,13 +296,67 @@ apply_swhi_web() {
   fi
 }
 
+# Resolve the currently running/local image tag for a core service (platform-api or swhi-web)
+# so incremental module deploys can sync .env.local-server changes WITHOUT rebuilding images
+# and WITHOUT spurious image-tag churn causing unnecessary container recreation.
+resolve_existing_service_image_tag() {
+  local svc="\$1"
+  local ctr="swhi-system-\${svc}-1"
+  local repo="swhi-system-\${svc}"
+  local cfg_img="" tag=""
+
+  cfg_img="\$(docker inspect --format '{{.Config.Image}}' "\$ctr" 2>/dev/null || true)"
+  if [[ "\$cfg_img" == "\${repo}:"* ]]; then
+    tag="\${cfg_img#"\${repo}:"}"
+    if docker image inspect "\${repo}:\${tag}" >/dev/null 2>&1; then
+      printf '%s' "\$tag"
+      return 0
+    fi
+  elif [[ "\$cfg_img" == "\$repo" ]]; then
+    if docker image inspect "\${repo}:latest" >/dev/null 2>&1; then
+      printf 'latest'
+      return 0
+    fi
+  fi
+
+  tag="\$(docker images --format '{{.CreatedAt}}\t{{.Tag}}' "\$repo" 2>/dev/null \
+    | awk -F'\t' '\$2 != "" && \$2 != "<none>" { print \$0 }' \
+    | LC_ALL=C sort -t \$'\t' -k1,1r \
+    | head -n 1 \
+    | cut -f2 || true)"
+  if [[ -n "\$tag" ]]; then
+    printf '%s' "\$tag"
+    return 0
+  fi
+  printf '%s' "\$IMAGE_TAG"
+}
+
+# P0-2: Sync platform-api & swhi-web config after incremental module deploys (production/files).
+# - NEVER passes --force-recreate, NEVER rebuilds platform-api or swhi-web images.
+# - Always runs validate_swhi_web_config (nginx -t) BEFORE applying swhi-web config.
+# - Docker Compose skips with zero downtime when .env.local-server injected config is unchanged,
+#   and recreates only the affected container(s) when Origins/CSP/credentials/providers changed.
+sync_core_config_without_rebuild() {
+  local platform_tag web_tag
+  platform_tag="\$(resolve_existing_service_image_tag platform-api)"
+  web_tag="\$(resolve_existing_service_image_tag swhi-web)"
+  echo "    Syncing platform-api (tag=\${platform_tag}) and swhi-web (tag=\${web_tag}) config without image rebuild ..."
+  SWHI_IMAGE_TAG="\$web_tag" validate_swhi_web_config
+  if [[ "\$platform_tag" == "\$web_tag" ]]; then
+    SWHI_IMAGE_TAG="\$platform_tag" "\${DC[@]}" up -d --no-deps platform-api swhi-web </dev/null
+  else
+    SWHI_IMAGE_TAG="\$platform_tag" "\${DC[@]}" up -d --no-deps platform-api </dev/null
+    SWHI_IMAGE_TAG="\$web_tag" "\${DC[@]}" up -d --no-deps swhi-web </dev/null
+  fi
+}
+
 if [[ "\$MODE" == "web-config" ]]; then
   apply_swhi_web 1
 elif [[ "\$MODE" == "sdk-demo" ]]; then
   "\${DC[@]}" build sdk-test-app </dev/null
   "\${DC[@]}" up -d --no-deps sdk-test-app </dev/null
 elif [[ "\$MODE" == "production" ]]; then
-  # Partial module update: NEVER --remove-orphans, NEVER force-recreate swhi-web.
+  # Partial module update: NEVER --remove-orphans, NEVER force-recreate platform-api/swhi-web.
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
   PROD_SERVICES=(production-api)
@@ -312,8 +366,9 @@ elif [[ "\$MODE" == "production" ]]; then
   "\${DC[@]}" build "\${PROD_SERVICES[@]}" </dev/null
   migrate_production_api
   "\${DC[@]}" up -d --no-deps --force-recreate "\${PROD_SERVICES[@]}" </dev/null
+  sync_core_config_without_rebuild
 elif [[ "\$MODE" == "files" ]]; then
-  # Partial module update: NEVER --remove-orphans, NEVER force-recreate swhi-web.
+  # Partial module update: NEVER --remove-orphans, NEVER force-recreate platform-api/swhi-web.
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
   FILES_SERVICES=(files-preview file-api)
@@ -323,6 +378,7 @@ elif [[ "\$MODE" == "files" ]]; then
   "\${DC[@]}" build "\${FILES_SERVICES[@]}" </dev/null
   migrate_file_api
   "\${DC[@]}" up -d --no-deps --force-recreate "\${FILES_SERVICES[@]}" </dev/null
+  sync_core_config_without_rebuild
 elif [[ "\$MODE" == "api" ]]; then
   # Update active backend APIs only; swhi-web dynamically re-resolves via Docker DNS (10s TTL).
   "\${DC[@]}" up -d postgres </dev/null
