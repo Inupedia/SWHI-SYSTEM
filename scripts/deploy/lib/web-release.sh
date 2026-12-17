@@ -58,28 +58,51 @@ mkdir -p "$DEST" "${REMOTE_DIR}/runtime/web/${APP}/shared-assets"
 if command -v pnpm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
   pnpm install --frozen-lockfile --filter "${PKG}..."
   pnpm --filter "${PKG}..." build
+  if [[ ! -d "${REMOTE_DIR}/${DIST_REL}" ]]; then
+    echo "ERROR: Remote build output missing: ${REMOTE_DIR}/${DIST_REL}" >&2
+    exit 1
+  fi
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --delete "${REMOTE_DIR}/${DIST_REL}/" "${DEST}/"
+  else
+    rm -rf "${DEST:?}/"*
+    cp -a "${REMOTE_DIR}/${DIST_REL}/." "${DEST}/"
+  fi
 else
   # One-shot remote Node 22 builder container (runs ONLY on the remote Docker host).
+  # Mounts source read-only and builds in container-local /build so root-owned
+  # node_modules/dist never pollute ${REMOTE_DIR}; only dist is exported to ${DEST}
+  # and chowned back to the host SSH user's uid:gid.
+  HOST_UID="$(id -u)"
+  HOST_GID="$(id -g)"
   docker run --rm \
-    -v "${REMOTE_DIR}:/workspace" \
+    -v "${REMOTE_DIR}:/src:ro" \
+    -v "${DEST}:/out" \
     -v swhi_web_builder_pnpm_store:/pnpm/store \
-    -w /workspace \
     -e PNPM_HOME=/pnpm \
     -e PATH="/pnpm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    -e TARGET_PKG="${PKG}" \
+    -e TARGET_DIST_REL="${DIST_REL}" \
+    -e HOST_UID="${HOST_UID}" \
+    -e HOST_GID="${HOST_GID}" \
     node:22-bookworm-slim \
-    sh -lc "corepack enable && corepack prepare pnpm@10.33.2 --activate && pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile --filter '${PKG}...' && pnpm --filter '${PKG}...' build"
-fi
-
-if [[ ! -d "${REMOTE_DIR}/${DIST_REL}" ]]; then
-  echo "ERROR: Remote build output missing: ${REMOTE_DIR}/${DIST_REL}" >&2
-  exit 1
-fi
-
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete "${REMOTE_DIR}/${DIST_REL}/" "${DEST}/"
-else
-  rm -rf "${DEST:?}/"*
-  cp -a "${REMOTE_DIR}/${DIST_REL}/." "${DEST}/"
+    sh -c 'set -eu
+      mkdir -p /build
+      tar -C /src --exclude="./runtime" --exclude="./.git" --exclude="./node_modules" -cf - . | tar -C /build -xf -
+      cd /build
+      corepack enable
+      corepack prepare pnpm@10.33.2 --activate
+      pnpm config set store-dir /pnpm/store
+      pnpm install --frozen-lockfile --filter "${TARGET_PKG}..."
+      pnpm --filter "${TARGET_PKG}..." build
+      if [ ! -d "/build/${TARGET_DIST_REL}" ]; then
+        echo "ERROR: Remote container build output missing: /build/${TARGET_DIST_REL}" >&2
+        exit 1
+      fi
+      rm -rf /out/*
+      cp -a "/build/${TARGET_DIST_REL}/." /out/
+      chown -R "${HOST_UID}:${HOST_GID}" /out
+    '
 fi
 REMOTE_BUILD_EOF
 }

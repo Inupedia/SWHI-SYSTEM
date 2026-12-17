@@ -244,9 +244,8 @@ sync_factory_runtime_assets() {
 # Validate swhi-web Nginx templates and rendered config in an ephemeral container
 # (no published ports, no impact on running swhi-web) BEFORE applying any change.
 validate_swhi_web_config() {
-  echo "    Validating swhi-web Nginx templates & syntax (nginx -t) ..."
-  "\${DC[@]}" run -T --rm --no-deps --entrypoint sh swhi-web -c \
-    '/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t' </dev/null
+  echo "    Validating swhi-web Nginx templates & syntax via entrypoint (nginx -t) ..."
+  "\${DC[@]}" run -T --rm --no-deps swhi-web nginx -t </dev/null
 }
 
 # Retire legacy 4 standalone frontend containers (and historical s01-production)
@@ -288,16 +287,24 @@ elif [[ "\$MODE" == "production" ]]; then
   # Partial module update: NEVER --remove-orphans, NEVER force-recreate swhi-web.
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
-  "\${DC[@]}" build production-api </dev/null
+  PROD_SERVICES=(production-api)
+  if [[ "\$WITH_SDK" == "1" ]]; then
+    PROD_SERVICES+=(sdk-test-app)
+  fi
+  "\${DC[@]}" build "\${PROD_SERVICES[@]}" </dev/null
   migrate_production_api
-  "\${DC[@]}" up -d --no-deps --force-recreate production-api </dev/null
+  "\${DC[@]}" up -d --no-deps --force-recreate "\${PROD_SERVICES[@]}" </dev/null
 elif [[ "\$MODE" == "files" ]]; then
   # Partial module update: NEVER --remove-orphans, NEVER force-recreate swhi-web.
   "\${DC[@]}" up -d postgres </dev/null
   wait_for_postgres
-  "\${DC[@]}" build file-api files-preview </dev/null
+  FILES_SERVICES=(files-preview file-api)
+  if [[ "\$WITH_SDK" == "1" ]]; then
+    FILES_SERVICES+=(sdk-test-app)
+  fi
+  "\${DC[@]}" build "\${FILES_SERVICES[@]}" </dev/null
   migrate_file_api
-  "\${DC[@]}" up -d --no-deps --force-recreate files-preview file-api </dev/null
+  "\${DC[@]}" up -d --no-deps --force-recreate "\${FILES_SERVICES[@]}" </dev/null
 elif [[ "\$MODE" == "api" ]]; then
   # Update active backend APIs only; swhi-web dynamically re-resolves via Docker DNS (10s TTL).
   "\${DC[@]}" up -d postgres </dev/null
@@ -308,6 +315,9 @@ elif [[ "\$MODE" == "api" ]]; then
   fi
   if [[ "\$WITH_FILES" == "1" ]]; then
     API_SERVICES+=(file-api files-preview)
+  fi
+  if [[ "\$WITH_SDK" == "1" ]]; then
+    API_SERVICES+=(sdk-test-app)
   fi
   "\${DC[@]}" build "\${API_SERVICES[@]}" </dev/null
   migrate_platform_api
@@ -327,6 +337,9 @@ elif [[ "\$MODE" == "factory" ]]; then
   wait_for_postgres
   ensure_module_db "\$POSTGRES_FACTORY_DB" "\$POSTGRES_FACTORY_APP_USER" "\$POSTGRES_FACTORY_APP_PASSWORD"
   FACTORY_BACKEND_SERVICES=(platform-api factory-api factory-runner factory-gateway)
+  if [[ "\$WITH_SDK" == "1" ]]; then
+    FACTORY_BACKEND_SERVICES+=(sdk-test-app)
+  fi
   "\${DC[@]}" build "\${FACTORY_BACKEND_SERVICES[@]}" </dev/null
   migrate_platform_api
   migrate_factory_api

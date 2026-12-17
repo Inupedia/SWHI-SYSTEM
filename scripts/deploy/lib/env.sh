@@ -307,6 +307,25 @@ elif [[ -n "$(get_env_var FACTORY_SERVICE_SECRET)" && -n "$(get_env_var FACTORY_
   HAS_FACTORY=1
 fi
 
+# Normalize legacy FACTORY_API_UPSTREAM (strip leading http(s):// and trailing /)
+# regardless of WITH_FACTORY so swhi-web's `proxy_pass http://$upstream;` always receives host:port.
+RAW_FACTORY_UPSTREAM="$(get_env_var FACTORY_API_UPSTREAM)"
+if [[ -n "$RAW_FACTORY_UPSTREAM" ]]; then
+  NORM_FACTORY_UPSTREAM="$RAW_FACTORY_UPSTREAM"
+  if [[ ${#NORM_FACTORY_UPSTREAM} -ge 2 && ( ( "${NORM_FACTORY_UPSTREAM:0:1}" == '"' && "${NORM_FACTORY_UPSTREAM: -1}" == '"' ) || ( "${NORM_FACTORY_UPSTREAM:0:1}" == "'" && "${NORM_FACTORY_UPSTREAM: -1}" == "'" ) ) ]]; then
+    NORM_FACTORY_UPSTREAM="${NORM_FACTORY_UPSTREAM:1:${#NORM_FACTORY_UPSTREAM}-2}"
+  fi
+  NORM_FACTORY_UPSTREAM="${NORM_FACTORY_UPSTREAM#http://}"
+  NORM_FACTORY_UPSTREAM="${NORM_FACTORY_UPSTREAM#https://}"
+  while [[ "$NORM_FACTORY_UPSTREAM" == */ ]]; do
+    NORM_FACTORY_UPSTREAM="${NORM_FACTORY_UPSTREAM%/}"
+  done
+  if [[ -n "$NORM_FACTORY_UPSTREAM" && "$NORM_FACTORY_UPSTREAM" != "$RAW_FACTORY_UPSTREAM" ]]; then
+    set_env_var "FACTORY_API_UPSTREAM" "$NORM_FACTORY_UPSTREAM"
+    echo "    Migrated legacy FACTORY_API_UPSTREAM=${RAW_FACTORY_UPSTREAM} -> ${NORM_FACTORY_UPSTREAM} (host:port format for swhi-web)."
+  fi
+fi
+
 # Enterprise auth/BFF config transfer (never echoed)
 if [[ -n "${ENTERPRISE_ENV_FILE:-}" && -f "$ENTERPRISE_ENV_FILE" ]]; then
   ENTERPRISE_SYNCED_KEYS=""

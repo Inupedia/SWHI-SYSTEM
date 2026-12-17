@@ -128,8 +128,8 @@ sync_source_to_remote() {
     --exclude='.factory-dev' \
     --exclude='.factory-runtime' \
     --exclude='.tools' \
-    --exclude='runtime' \
-    --exclude='runtime/' \
+    --exclude='/runtime' \
+    --exclude='/runtime/' \
     --exclude='node_modules' \
     --exclude='**/node_modules' \
     --exclude='**/dist' \

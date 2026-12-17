@@ -9,6 +9,7 @@ RUN rm -f /etc/nginx/conf.d/default.conf
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY snippets/ /etc/nginx/snippets/
 COPY conf.d/ /etc/nginx/templates/
+COPY --chmod=0755 15-normalize-env.envsh /docker-entrypoint.d/15-normalize-env.envsh
 
 ENV NGINX_ENVSUBST_FILTER='^(CSP_FRAME_SRC_ORIGINS_[1-8]|SYSTEM_PUBLIC_ORIGIN|FACTORY_API_UPSTREAM)$' \
     CSP_FRAME_SRC_ORIGINS_1='' \

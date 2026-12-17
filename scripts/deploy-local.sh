@@ -315,22 +315,22 @@ case "$MODE" in
   production)
     sync_source_to_remote
     sync_remote_env 1 0 0
-    compose_deploy_stack "production" 1 0 0 0 0
+    compose_deploy_stack "production" 1 0 0 "$WITH_SDK_DEMO" 0
     release_web_app "production-management" 0
-    verify_deployment 0 1 0 0 0
+    verify_deployment 0 1 0 0 "$WITH_SDK_DEMO"
     ;;
   files)
     sync_source_to_remote
     sync_remote_env 0 1 0
-    compose_deploy_stack "files" 0 1 0 0 0
+    compose_deploy_stack "files" 0 1 0 "$WITH_SDK_DEMO" 0
     release_web_app "files" 0
-    verify_deployment 0 0 1 0 0
+    verify_deployment 0 0 1 0 "$WITH_SDK_DEMO"
     ;;
   api)
     sync_source_to_remote
     sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" 0
-    compose_deploy_stack "api" "$WITH_PRODUCTION" "$WITH_FILES" 0 0 0
-    verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" 0 0
+    compose_deploy_stack "api" "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO" 0
+    verify_deployment 1 "$WITH_PRODUCTION" "$WITH_FILES" 0 "$WITH_SDK_DEMO"
     ;;
   factory)
     sync_source_to_remote

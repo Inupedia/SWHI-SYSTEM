@@ -1,0 +1,32 @@
+#!/bin/sh
+# Normalize FACTORY_API_UPSTREAM to bare host:port (strip leading http(s)://
+# and trailing /) before 20-envsubst-on-templates.sh renders factory.conf.
+# Sourced by /docker-entrypoint.sh; must remain strict POSIX sh without altering
+# the caller's shell options.
+
+_raw_factory_upstream="${FACTORY_API_UPSTREAM:-}"
+if [ -z "$_raw_factory_upstream" ]; then
+  FACTORY_API_UPSTREAM="factory-api:3004"
+  export FACTORY_API_UPSTREAM
+else
+  _norm_factory_upstream="$_raw_factory_upstream"
+  case "$_norm_factory_upstream" in
+    http://*) _norm_factory_upstream="${_norm_factory_upstream#http://}" ;;
+    https://*) _norm_factory_upstream="${_norm_factory_upstream#https://}" ;;
+  esac
+  while [ "${_norm_factory_upstream%/}" != "$_norm_factory_upstream" ]; do
+    _norm_factory_upstream="${_norm_factory_upstream%/}"
+  done
+  if [ -z "$_norm_factory_upstream" ]; then
+    _norm_factory_upstream="factory-api:3004"
+  fi
+  if [ "$_norm_factory_upstream" != "$_raw_factory_upstream" ]; then
+    if [ -z "${NGINX_ENTRYPOINT_QUIET_LOGS:-}" ]; then
+      echo "15-normalize-env.envsh: normalized FACTORY_API_UPSTREAM '${_raw_factory_upstream}' -> '${_norm_factory_upstream}'"
+    fi
+    FACTORY_API_UPSTREAM="$_norm_factory_upstream"
+    export FACTORY_API_UPSTREAM
+  fi
+  unset _norm_factory_upstream
+fi
+unset _raw_factory_upstream
