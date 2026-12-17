@@ -1,0 +1,132 @@
+# SWHI System — Core Compose stack (3 containers: postgres, platform-api, swhi-web)
+# Combine with optional module files:
+#   - infra/compose.production.yml  (+production-api)
+#   - infra/compose.files.yml       (+file-api, +files-preview)
+#   - infra/compose.factory.yml     (+factory-api, +factory-runner, +factory-gateway)
+#   - infra/compose.sdk-demo.yml    (+sdk-test-app)
+# Managed via `pnpm deploy:local*` (scripts/deploy-local.sh). Zero FACTORY_* variables required here.
+
+name: swhi-system
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_MIGRATOR_USER:-swhi_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:-swhi_system}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-swhi_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?required}
+    volumes:
+      - swhi_pgdata_local:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_MIGRATOR_USER:-swhi_migrator} -d ${POSTGRES_DB:-swhi_system}']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  platform-api:
+    build:
+      context: ..
+      dockerfile: services/platform-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
+      ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
+      ENTERPRISE_APP_ID: ${ENTERPRISE_APP_ID:-}
+      ENTERPRISE_TENANT_ID: ${ENTERPRISE_TENANT_ID:-000000}
+      ENTERPRISE_PUBLIC_KEY: ${ENTERPRISE_PUBLIC_KEY:-}
+      PLATFORM_API_HOST: 0.0.0.0
+      PLATFORM_API_PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-swhi_app}:${POSTGRES_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_DB:-swhi_system}
+      SESSION_COOKIE_NAME: swhi_local_session
+      SESSION_TTL_HOURS: '8'
+      SESSION_CSRF_SECRET: ${SESSION_CSRF_SECRET:?required}
+      INTERNAL_SERVICE_CREDENTIALS: ${INTERNAL_SERVICE_CREDENTIALS:-[]}
+      APP_PROVIDER_ENDPOINTS: ${APP_PROVIDER_ENDPOINTS:-[]}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?required}
+      ALLOWED_APP_ORIGINS: ${ALLOWED_APP_ORIGINS:-}
+      BUSINESS_TIMEZONE: Asia/Shanghai
+      # Optional App Factory internal integration (safe defaults when Factory module is off).
+      APP_FACTORY_INTERNAL_URL: http://factory-api:${FACTORY_API_PORT:-3004}
+      APP_FACTORY_INTERNAL_TOKEN: ${FACTORY_INTERNAL_TOKEN:-}
+      FACTORY_GATEWAY_TICKET_SECRET: ${FACTORY_GATEWAY_TICKET_SECRET:-}
+      FACTORY_PUBLIC_HOST: ${FACTORY_PUBLIC_HOST:-}
+      FACTORY_ORIGIN_SCHEME: ${FACTORY_ORIGIN_SCHEME:-http}
+      FACTORY_OFFICIAL_PORT_BASE: ${FACTORY_OFFICIAL_PORT_BASE:-3110}
+      FACTORY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-100}
+      FACTORY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
+      FACTORY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-100}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # Unified multi-port Nginx gateway serving pre-built static releases for all 4 official frontends.
+  # Depends only on platform-api; optional backend modules resolve dynamically via Docker DNS.
+  swhi-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - '${SYSTEM_HTTP_PORT:-3080}:8080'
+      - '${PRODUCTION_HTTP_PORT:-3082}:8082'
+      - '${FILES_HTTP_PORT:-3083}:8083'
+      - '${FACTORY_HTTP_PORT:-3085}:8085'
+    environment:
+      NGINX_ENVSUBST_FILTER: '^(CSP_FRAME_SRC_ORIGINS_[1-8]|SYSTEM_PUBLIC_ORIGIN|FACTORY_API_UPSTREAM)$'
+      SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
+      FACTORY_API_UPSTREAM: ${FACTORY_API_UPSTREAM:-factory-api:${FACTORY_API_PORT:-3004}}
+      CSP_FRAME_SRC_ORIGINS_1: ${CSP_FRAME_SRC_ORIGINS_1:-}
+      CSP_FRAME_SRC_ORIGINS_2: ${CSP_FRAME_SRC_ORIGINS_2:-}
+      CSP_FRAME_SRC_ORIGINS_3: ${CSP_FRAME_SRC_ORIGINS_3:-}
+      CSP_FRAME_SRC_ORIGINS_4: ${CSP_FRAME_SRC_ORIGINS_4:-}
+      CSP_FRAME_SRC_ORIGINS_5: ${CSP_FRAME_SRC_ORIGINS_5:-}
+      CSP_FRAME_SRC_ORIGINS_6: ${CSP_FRAME_SRC_ORIGINS_6:-}
+      CSP_FRAME_SRC_ORIGINS_7: ${CSP_FRAME_SRC_ORIGINS_7:-}
+      CSP_FRAME_SRC_ORIGINS_8: ${CSP_FRAME_SRC_ORIGINS_8:-}
+    volumes:
+      - ${SWHI_WEB_RUNTIME_DIR:-../runtime/web}:/srv/swhi:ro
+    depends_on:
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/__web_health || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  # Explicitly locked to preserve the live PostgreSQL volume across modular compose invocations.
+  swhi_pgdata_local:
+    name: swhi-system_swhi_pgdata_local

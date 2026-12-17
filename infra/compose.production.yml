@@ -1,0 +1,55 @@
+# SWHI System — Production Management module (+1 container: production-api)
+# Combine with infra/compose.yml:
+#   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.production.yml ...
+
+services:
+  # Independent Production Management business backend (@swhi/production-api, isolated swhi_production DB)
+  production-api:
+    build:
+      context: ..
+      dockerfile: services/production-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      PRODUCTION_API_HOST: 0.0.0.0
+      PRODUCTION_API_PORT: 3002
+      DATABASE_URL: postgresql://${POSTGRES_PROD_APP_USER:-swhi_prod_app}:${POSTGRES_PROD_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_PROD_DB:-swhi_production}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: production.management
+      SWHI_SERVICE_ID: production.management
+      SWHI_SERVICE_SECRET: ${PRODUCTION_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${PRODUCTION_PUBLIC_ORIGIN:?required}
+      PROVIDER_TOKEN: ${PRODUCTION_PROVIDER_TOKEN:?required}
+      TRUSTED_ORIGINS: ${PRODUCTION_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_production_session
+      # Enterprise BFF upstream routing (ADR-023); optional — blank keeps local-only mode.
+      ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
+      ENTERPRISE_PM_BASE_URL: ${ENTERPRISE_PM_BASE_URL:-}
+      ENTERPRISE_SYSTEM_BASE_URL: ${ENTERPRISE_SYSTEM_BASE_URL:-}
+      ENTERPRISE_RESOURCE_BASE_URL: ${ENTERPRISE_RESOURCE_BASE_URL:-}
+      ENTERPRISE_APP_ID: ${ENTERPRISE_APP_ID:-}
+      ENTERPRISE_CLIENT_ID: ${ENTERPRISE_CLIENT_ID:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15

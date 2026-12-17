@@ -1,0 +1,97 @@
+# Rendered dynamically at swhi-web container startup via envsubst.
+# Serves SWHI Files frontend (:8083 -> host ${FILES_HTTP_PORT:-3083})
+# + same-origin streaming/SSE reverse proxy to @swhi/file-api.
+server {
+    listen 8083;
+
+    root /srv/swhi/files/current;
+
+    # Individual multipart part uploads are bounded to 16 MiB (legacy single-shot uploads up to 512 MiB).
+    client_max_body_size 512m;
+
+    # Allow embedding ONLY by the configured System Host origin; support local Vite PDF.js worker & local blob/WASM previews.
+    set $swhi_x_frame_options "";
+    set $swhi_permissions_policy "";
+    set $swhi_csp "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:;";
+
+    include /etc/nginx/snippets/common.conf;
+
+    # Internal service-to-service routes (links, widget-summary) must never be reachable from the browser.
+    location ^~ /api/v1/internal/ {
+        return 404;
+    }
+
+    # SSE lightweight invalidation stream: disable proxy buffering, compression & caching, keep HTTP/1.1 keep-alive open.
+    location = /api/v1/events {
+        set $upstream "file-api:3003";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_set_header Connection "";
+        gzip off;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding on;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        add_header X-Accel-Buffering "no" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    # Resumable / parallel multipart uploads (5 GiB streaming part writes + completion assembly).
+    location ^~ /api/v1/uploads {
+        client_max_body_size 32m;
+        set $upstream "file-api:3003";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 600s;
+        proxy_read_timeout 600s;
+    }
+
+    location ^~ /api/ {
+        set $upstream "file-api:3003";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    location ^~ /health/ {
+        set $upstream "file-api:3003";
+        proxy_pass http://$upstream;
+        include /etc/nginx/snippets/proxy-common.conf;
+    }
+
+    # PDF.js worker emitted as ES module (.mjs) under /assets/: strict JavaScript MIME + immutable cache + shared-assets fallback.
+    # Placed BEFORE the generic ^/assets/ regex so .mjs under /assets/ matches here first.
+    location ~* ^/assets/(.+\.mjs)$ {
+        root /srv/swhi/files;
+        types { }
+        default_type text/javascript;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files /current/assets/$1 /shared-assets/$1 =404;
+    }
+
+    # Immutable hashed static assets (JS/CSS/WASM/chunks) with shared-assets fallback for open tabs.
+    location ~ ^/assets/(.+)$ {
+        root /srv/swhi/files;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files /current/assets/$1 /shared-assets/$1 =404;
+    }
+
+    # Any .mjs outside /assets/ is served strictly from current with strict JavaScript MIME.
+    location ~* \.mjs$ {
+        types { }
+        default_type text/javascript;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+}

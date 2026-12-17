@@ -1,0 +1,93 @@
+# SWHI System — Files & Office Preview module (+2 containers: file-api, files-preview)
+# Combine with infra/compose.yml:
+#   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.files.yml ...
+
+services:
+  # Isolated LibreOffice preview sandbox: zero network egress, read-only rootfs,
+  # strict memory/PID/capability limits, Unix Socket IPC only.
+  files-preview:
+    build:
+      context: ../services/file-preview
+    network_mode: none
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    init: true
+    mem_limit: 768m
+    pids_limit: 96
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    volumes:
+      - swhi_preview_socket:/run/swhi-preview
+
+  # Independent Resource & File Service (@swhi/file-api, isolated swhi_files DB, SWHI-Managed + Enterprise NAS / S3)
+  file-api:
+    build:
+      context: ..
+      dockerfile: services/file-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      FILE_API_HOST: 0.0.0.0
+      FILE_API_PORT: 3003
+      DATABASE_URL: postgresql://${POSTGRES_FILES_APP_USER:-swhi_files_app}:${POSTGRES_FILES_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_FILES_DB:-swhi_files}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: files.workspace
+      SWHI_SERVICE_ID: files.workspace
+      SWHI_SERVICE_SECRET: ${FILES_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${FILES_PUBLIC_ORIGIN:?required}
+      PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:?required}
+      TRUSTED_ORIGINS: ${FILES_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_files_session
+      FILE_STORAGE_BASE: /data/swhi-files
+      FILE_EXTERNAL_NAS_REQUIRE_MOUNT: ${FILE_EXTERNAL_NAS_REQUIRE_MOUNT:-0}
+      FILE_NAS_MOUNTS: ${FILE_NAS_MOUNTS:-}
+      FILE_REMOTE_LOCATIONS: ${FILE_REMOTE_LOCATIONS:-[]}
+      NAS_CREDENTIALS_SECRET: ${NAS_CREDENTIALS_SECRET:-}
+      FILE_PREVIEW_SOCKET: /run/swhi-preview/office.sock
+      # M3 optional S3/MinIO managed storage & upload cap (defaults to local posix + 5 GiB).
+      FILE_MANAGED_BACKEND: ${FILE_MANAGED_BACKEND:-posix}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-1}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-}
+    volumes:
+      - swhi_files_data_local:/data/swhi-files
+      - swhi_preview_socket:/run/swhi-preview:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3003/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  # Explicitly locked to preserve live managed files & preview IPC socket volume names.
+  swhi_files_data_local:
+    name: swhi-system_swhi_files_data_local
+  swhi_preview_socket:
+    name: swhi-system_swhi_preview_socket
