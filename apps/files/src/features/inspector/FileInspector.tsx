@@ -183,7 +183,7 @@ export function FileInspector({
         <div className="flex min-w-0 items-center gap-2">
           <FileGlyph kind={node.kind} extension={node.extension} className="size-7 shrink-0" />
           <div className="min-w-0">
-            <div className="truncate font-medium">{node.name}</div>
+            <div className="truncate font-medium" title={node.name}>{node.name}</div>
             <span className="text-caption text-muted-foreground">
               {node.kind === 'folder' ? '文件夹' : formatBytes(node.sizeBytes)}
             </span>

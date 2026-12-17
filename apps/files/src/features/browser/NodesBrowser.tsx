@@ -35,6 +35,9 @@ export interface NodesBrowserProps {
   focusNonce?: number;
   total: number;
   selected: string[];
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
   pickerItemState?: (node: FileNode) => PickerItemVisualState;
   onSelect: (node: FileNode, event: MouseEvent) => void;
   onClearSelection?: () => void;
@@ -66,7 +69,22 @@ export function focusBrowserNodeElement(id: string): boolean {
 }
 
 export function NodesBrowser(props: NodesBrowserProps) {
-  const { nodes, selected, mode, activeId, focusNonce = 0, total, pickerItemState, renderMenu, thumbnail, onClearSelection, onColumnsChange } = props;
+  const {
+    nodes,
+    selected,
+    mode,
+    activeId,
+    focusNonce = 0,
+    total,
+    hasMore = false,
+    loadingMore = false,
+    onLoadMore,
+    pickerItemState,
+    renderMenu,
+    thumbnail,
+    onClearSelection,
+    onColumnsChange,
+  } = props;
   const inPickerMode = Boolean(pickerItemState);
   const scroll = useRef<HTMLDivElement>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
@@ -173,6 +191,19 @@ export function NodesBrowser(props: NodesBrowserProps) {
     }
   };
 
+  const handleViewportScroll = () => {
+    if (!hasMore || loadingMore || !onLoadMore) return;
+    const viewport = scroll.current;
+    if (!viewport) return;
+    if (
+      viewport.scrollHeight > viewport.clientHeight &&
+      viewport.scrollTop > 0 &&
+      viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 240
+    ) {
+      onLoadMore();
+    }
+  };
+
   const virtualRows = virtualizer.getVirtualItems();
   const end = virtualRows.at(-1)?.end ?? 0;
 
@@ -185,6 +216,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
       viewportProps={{
         ref: scroll,
         onClick: handleViewportClick,
+        onScroll: handleViewportScroll,
         className: 'overscroll-contain',
         ...({ 'data-testid': 'files-browser-viewport' } as Record<string, string>),
       }}
@@ -229,7 +261,7 @@ export function NodesBrowser(props: NodesBrowserProps) {
                         ) : (
                           <FileGlyph kind={node.kind} extension={node.extension} className="mb-2 size-8" />
                         )}
-                        <span className="w-full truncate text-control font-medium">{node.name}</span>
+                        <span className="w-full truncate text-control font-medium" title={node.name}>{node.name}</span>
                         {node.tags.length > 0 && (
                           <span className="mt-1 inline-flex items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
                             {node.tags.slice(0, 4).map((tag) => (
@@ -256,14 +288,14 @@ export function NodesBrowser(props: NodesBrowserProps) {
           ))}
         </div>
       ) : (
-        <Table containerProps={null} aria-label="文件列表" aria-rowcount={total + 1}>
+        <Table containerProps={null} className="table-fixed" aria-label="文件列表" aria-rowcount={total + 1}>
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
               <TableHead className="hidden w-28 md:table-cell">大小</TableHead>
               <TableHead className="hidden w-36 lg:table-cell">类型 / 状态</TableHead>
               <TableHead className="hidden w-40 sm:table-cell">更新时间</TableHead>
-              <TableHead className="w-32 text-right">操作</TableHead>
+              <TableHead className="w-28 text-right sm:w-32">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -294,9 +326,9 @@ export function NodesBrowser(props: NodesBrowserProps) {
                       )}
                     >
                       <TableCell className="max-w-0 truncate font-medium">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <FileGlyph kind={node.kind} extension={node.extension} className="size-4 shrink-0" />
-                          <span className="truncate">{node.name}</span>
+                          <span className="truncate" title={node.name}>{node.name}</span>
                           {node.tags.length > 0 && (
                             <span className="inline-flex shrink-0 items-center gap-1" aria-label={`标签：${node.tags.map((t) => t.name).join('、')}`}>
                               {node.tags.slice(0, 4).map((tag) => (

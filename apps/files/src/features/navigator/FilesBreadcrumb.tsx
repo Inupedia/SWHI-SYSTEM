@@ -55,8 +55,8 @@ export function FilesBreadcrumb({
           <ChevronRight className="size-4" />
         </Button>
       </div>
-      <Breadcrumb aria-label="目录面包屑" className="min-w-0">
-        <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 text-supporting sm:gap-1.5">
+      <Breadcrumb aria-label="目录面包屑" className="min-w-0 flex-1 overflow-hidden">
+        <BreadcrumbList className="min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden text-supporting sm:gap-1.5">
           <BreadcrumbItem className="hidden sm:inline-flex">
             <BreadcrumbLink asChild className="text-muted-foreground">
               <Button
@@ -77,7 +77,7 @@ export function FilesBreadcrumb({
           )}
           {section.kind === 'local' ? (
             <>
-              <BreadcrumbItem className="min-w-0">
+              <BreadcrumbItem className="min-w-0 max-w-44 sm:max-w-60">
                 {localFolderPath ? (
                   <BreadcrumbLink asChild className="text-muted-foreground">
                     <Button
@@ -85,13 +85,17 @@ export function FilesBreadcrumb({
                       variant="ghost"
                       size="xs"
                       onClick={() => onNavigateLocal()}
+                      title={`本地电脑${localMount ? ` · ${localMount.rootName}` : ''}`}
                       className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground hover:text-foreground"
                     >
                       <span className="truncate">本地电脑{localMount ? ` · ${localMount.rootName}` : ''}</span>
                     </Button>
                   </BreadcrumbLink>
                 ) : (
-                  <BreadcrumbPage className="truncate font-medium text-foreground">
+                  <BreadcrumbPage
+                    title={`本地电脑${localMount ? ` · ${localMount.rootName}` : ''}`}
+                    className="truncate font-medium text-foreground"
+                  >
                     本地电脑{localMount ? ` · ${localMount.rootName}` : ''}
                   </BreadcrumbPage>
                 )}
@@ -107,9 +111,9 @@ export function FilesBreadcrumb({
                       <BreadcrumbSeparator className="text-muted-foreground/50">
                         <ChevronRight size={13} />
                       </BreadcrumbSeparator>
-                      <BreadcrumbItem className="min-w-0">
+                      <BreadcrumbItem className="min-w-0 max-w-36 sm:max-w-52">
                         {isLast ? (
-                          <BreadcrumbPage className="truncate font-medium text-foreground">
+                          <BreadcrumbPage title={seg} className="truncate font-medium text-foreground">
                             {seg}
                           </BreadcrumbPage>
                         ) : (
@@ -118,6 +122,7 @@ export function FilesBreadcrumb({
                               type="button"
                               variant="ghost"
                               size="xs"
+                              title={seg}
                               onClick={() => onNavigateLocal(targetPath)}
                               className="h-auto max-w-full px-1 py-0.5 text-supporting font-normal text-muted-foreground transition-[background-color,color,box-shadow] duration-(--motion-feedback) hover:text-foreground data-[drop-target=true]:bg-accent data-[drop-target=true]:text-accent-foreground data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/40"
                             >
@@ -141,9 +146,9 @@ export function FilesBreadcrumb({
                       <ChevronRight size={13} />
                     </BreadcrumbSeparator>
                   )}
-                  <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbItem className="min-w-0 max-w-36 sm:max-w-52">
                     {isLast ? (
-                      <BreadcrumbPage className="truncate font-medium text-foreground">
+                      <BreadcrumbPage title={crumb.name} className="truncate font-medium text-foreground">
                         {crumb.name}
                       </BreadcrumbPage>
                     ) : (
@@ -152,6 +157,7 @@ export function FilesBreadcrumb({
                           type="button"
                           variant="ghost"
                           size="xs"
+                          title={crumb.name}
                           {...(droppable ? dropHandlers({ locationId: section.locationId, parentId: crumb.id }) : {})}
                           onClick={() => {
                             if (section.kind === 'location') {

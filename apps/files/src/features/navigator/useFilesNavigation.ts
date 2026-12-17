@@ -93,7 +93,13 @@ export async function resolveFilesRoute(route: string, signal: AbortSignal): Pro
   const view = url.pathname.slice('/view/'.length);
   if (url.pathname.startsWith('/view/') && Object.hasOwn(smartViewLabels, view)) {
     const smartView = view as SmartView;
-    return { kind: 'smart', view: smartView, label: smartViewLabels[smartView] };
+    const query = smartView === 'search' ? url.searchParams.get('q')?.trim() || undefined : undefined;
+    return {
+      kind: 'smart',
+      view: smartView,
+      label: smartViewLabels[smartView],
+      ...(query ? { query } : {}),
+    };
   }
   return null;
 }

@@ -99,6 +99,7 @@ import {
 import { FilesBreadcrumb } from './features/navigator/FilesBreadcrumb';
 import { FilesSidebar } from './features/navigator/FilesSidebar';
 import { useDirectoryListing } from './features/navigator/useDirectoryListing';
+import { useFileEvents } from './features/navigator/useFileEvents';
 import {
   personalRoot,
   smartViewLabels,
@@ -154,9 +155,17 @@ function triggerDirectDownload(url: string, fileName: string): void {
 }
 
 export const App: React.FC = () => {
-  const [locations, setLocations] = useState<StorageLocation[]>([]);
+  const [locationsState, setLocationsState] = useState<{
+    owner: string | null;
+    items: StorageLocation[];
+  }>({ owner: null, items: [] });
   const [shortcuts, setShortcuts] = useState<FolderShortcut[]>([]);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const activeOwnerRef = useRef<string | null>(null);
+  const locations = useMemo(
+    () => (locationsState.owner === activeOwnerRef.current ? locationsState.items : []),
+    [locationsState]
+  );
 
   const { directory: section, visit, go, reset: resetNavigation, canGoBack, canGoForward } = useFilesNavigation();
   const parentId = section.kind === 'location' ? section.parentId ?? null : null;
@@ -406,30 +415,68 @@ export const App: React.FC = () => {
     [currentLocation?.mode, locations, navigate, runResolveReferenceIntent, section, showToast]
   );
 
-  const { authState, authMessage, userSummary, abortRouteRequest, resolveIntent, cancelIntent } = useFilesSession({
+  const handleSpotlightSearchQuery = useCallback(
+    (query: string) => {
+      navigate({
+        kind: 'smart',
+        view: 'search',
+        label: smartViewLabels.search,
+        query,
+      });
+      setSearchInput(query);
+      setSearchQuery(query);
+      setSortBy('relevance');
+      setSearchDialogOpen(false);
+    },
+    [navigate]
+  );
+
+  const {
+    authState,
+    authMessage,
+    userSummary,
+    abortRouteRequest,
+    setWindowDirty,
+    resolveIntent,
+    cancelIntent,
+  } = useFilesSession({
     section,
+    locations: locationsState.items,
+    locationsOwner: locationsState.owner,
     currentLocation,
     localMount,
     onNavigate: navigate,
     onIntentRoute: handleIntentRoute,
+    onOpenTransfers: () => setTransfersOpen(true),
+    onCloseTransfers: () => setTransfersOpen(false),
+    onOpenSearch: () => setSearchDialogOpen(true),
+    onCloseSearch: () => setSearchDialogOpen(false),
+    onSearchQuery: handleSpotlightSearchQuery,
     onNotify: showToast,
   });
   abortRouteRef.current = abortRouteRequest;
 
+  const transferOwner = authState === 'authenticated' ? userSummary?.id ?? null : null;
+  activeOwnerRef.current = transferOwner;
+
   const refreshLocations = useCallback(async () => {
+    const ownerAtStart = activeOwnerRef.current;
+    if (!ownerAtStart) return;
     try {
       const [locs, shortcutItems] = await Promise.all([fetchLocations(), fetchFolderShortcuts()]);
-      setLocations(locs);
+      if (activeOwnerRef.current !== ownerAtStart) return;
+      setLocationsState({ owner: ownerAtStart, items: locs });
       setShortcuts(shortcutItems);
       setLocationError(null);
     } catch (err) {
+      if (activeOwnerRef.current !== ownerAtStart) return;
       setLocationError(err instanceof Error ? err.message : '加载存储空间失败');
     }
   }, []);
 
   useEffect(() => {
-    if (authState === 'authenticated') void refreshLocations();
-  }, [authState, refreshLocations]);
+    if (authState === 'authenticated' && transferOwner) void refreshLocations();
+  }, [authState, transferOwner, refreshLocations]);
 
   const needsRemoteAuth = Boolean(
     section.kind === 'location' &&
@@ -439,6 +486,12 @@ export const App: React.FC = () => {
   );
 
   const defaultSortLabel = section.kind === 'smart' ? defaultSortLabels[section.view] : undefined;
+  const useCursorPagination = Boolean(
+    section.kind === 'location' &&
+      currentLocation?.mode !== 'external_ro' &&
+      !focusId &&
+      sortBy !== 'relevance'
+  );
   const directoryQuery =
     authState !== 'authenticated' || section.kind === 'local' || needsRemoteAuth
       ? null
@@ -450,12 +503,14 @@ export const App: React.FC = () => {
           search: searchQuery,
           ...(section.kind === 'smart' && section.view === 'search' ? section.filters : {}),
           sort: sortBy === 'view-default' ? undefined : sortBy,
-          pageSize: 80,
+          ...(useCursorPagination ? { limit: 100 } : { pageSize: 80 }),
         };
 
   const {
     listing,
     loading,
+    loadingMore,
+    hasMore,
     error: directoryError,
     refresh: refreshNodes,
     loadPrevious,
@@ -463,7 +518,17 @@ export const App: React.FC = () => {
     collectAll,
     findAdjacentImage,
     focusNode,
-  } = useDirectoryListing(directoryQuery);
+  } = useDirectoryListing(directoryQuery, transferOwner);
+
+  useFileEvents({
+    enabled: authState === 'authenticated' && !needsRemoteAuth,
+    owner: transferOwner,
+    section,
+    onInvalidate: () => {
+      void refreshNodes();
+      void refreshLocations();
+    },
+  });
 
   const nodes = useMemo(() => listing?.items ?? [], [listing?.items]);
   const breadcrumbs = listing?.breadcrumbs ?? [];
@@ -492,13 +557,18 @@ export const App: React.FC = () => {
       );
   }, [localLocations.listing, searchQuery]);
 
-  const transferOwner = authState === 'authenticated' ? userSummary?.id ?? null : null;
-  const uploads = useUploads(transferOwner, () => {
-    void Promise.all([refreshNodes(), refreshLocations()]);
-  });
+  const uploads = useUploads(
+    transferOwner,
+    () => {
+      void Promise.all([refreshNodes(), refreshLocations()]);
+    },
+    { onDirtyChange: setWindowDirty }
+  );
   const downloads = useDownloads(transferOwner);
   const activeTransfers =
-    uploads.tasks.filter((task) => task.status === 'queued' || task.status === 'uploading').length +
+    uploads.tasks.filter(
+      (task) => task.status === 'queued' || task.status === 'uploading' || task.status === 'verifying'
+    ).length +
     downloads.tasks.filter((task) => ['queued', 'waiting', 'downloading'].includes(task.status)).length;
 
   const preview = useFilePreview({
@@ -523,7 +593,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (lastOwnerRef.current !== null && lastOwnerRef.current !== transferOwner) {
       referenceAbortRef.current?.abort();
-      setLocations([]);
+      setLocationsState({ owner: null, items: [] });
       setShortcuts([]);
       setLocationError(null);
       resetNavigation();
@@ -1049,7 +1119,7 @@ export const App: React.FC = () => {
               </>
             }
             actions={
-              <ToolbarGroup aria-label="页面操作">
+              <ToolbarGroup aria-label="页面操作" wrap>
                 {canWriteHere && (
                   <>
                     <Button
@@ -1389,6 +1459,9 @@ export const App: React.FC = () => {
                       nodes={nodes}
                       mode={viewMode === 'grid' ? 'grid' : 'list'}
                       selected={selectionIds}
+                      hasMore={hasMore}
+                      loadingMore={loadingMore}
+                      onLoadMore={loadNext ? () => void loadNext() : undefined}
                       pickerItemState={pickerItemState}
                       activeId={selectedId}
                       focusNonce={browserFocusNonce}
@@ -1518,7 +1591,13 @@ export const App: React.FC = () => {
                       showToast(`已开始下载历史版本 V${version.version}`);
                     }}
                     onVersionUpload={(file) => {
-                      uploads.enqueue([file], { locationId: inspectorNode.locationId, parentId: inspectorNode.parentId }, false, inspectorNode.id);
+                      uploads.enqueue(
+                        [file],
+                        { locationId: inspectorNode.locationId, parentId: inspectorNode.parentId },
+                        false,
+                        inspectorNode.id,
+                        inspectorNode.etag ?? undefined
+                      );
                       setTransfersOpen(true);
                     }}
                   />
@@ -1565,7 +1644,7 @@ export const App: React.FC = () => {
               controlSize="sm"
               ariaLabel="选中项操作"
               testId="files-selection-bar"
-              className="min-h-12 shrink-0 justify-start gap-1.5 border-border/80 bg-accent/35 px-3.5 py-1.5 shadow-none"
+              className="min-h-12 shrink-0 flex-wrap justify-start gap-1.5 border-border/80 bg-accent/35 px-3.5 py-1.5 shadow-none"
             >
               <span className="tabular shrink-0 text-caption font-medium text-accent-foreground">
                 已选 {selectionCount > 0 ? selectionCount : cachedSelectionCount} 项

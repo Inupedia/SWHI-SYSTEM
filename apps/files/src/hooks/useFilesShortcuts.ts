@@ -34,9 +34,10 @@ export interface UseFilesShortcutsOptions {
 }
 
 const EDITABLE_SELECTOR =
-  'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"]';
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
 const OPEN_OVERLAY_SELECTOR =
-  '[role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]';
+  '[role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog[open]';
+const DIALOG_CONTAINER_SELECTOR = '[role="dialog"], [role="alertdialog"], dialog[open]';
 const INTERACTIVE_ACTIVATION_SELECTOR =
   'button, a, summary, [role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="combobox"], [role="checkbox"], [role="switch"], [role="slider"]';
 const ARROW_OWNING_WIDGET_SELECTOR =
@@ -77,7 +78,13 @@ export function handleFilesShortcutKeyDown(
 ): void {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || state.disabled) return;
   const target = (event.target as HTMLElement | null) ?? null;
-  if (target?.isContentEditable || target?.closest?.(EDITABLE_SELECTOR)) return;
+  if (
+    target?.isContentEditable ||
+    target?.closest?.(EDITABLE_SELECTOR) ||
+    target?.closest?.(DIALOG_CONTAINER_SELECTOR)
+  ) {
+    return;
+  }
   if (typeof document !== 'undefined' && document.querySelector?.(OPEN_OVERLAY_SELECTOR)) {
     return;
   }

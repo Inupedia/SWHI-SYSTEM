@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   FilesIntentCancelPayload,
   FilesIntentResolvePayload,
@@ -7,7 +7,6 @@ import type {
 import {
   createWorkspaceClient,
   type SdkUserSummary,
-  type SpotlightCommandItem,
   type WorkspaceClient,
 } from '@swhi/system-sdk';
 import {
@@ -19,54 +18,96 @@ import { checkFileSession, logoutFileSession, redeemFileLaunchTicket } from '../
 import type { LocalMountState } from '../../local-fs';
 import { parseFilesIntentRoute, type FilesIntentRoute } from '../intents/files-intent';
 import { resolveFilesRoute, type Directory } from '../navigator/useFilesNavigation';
-
-const SPOTLIGHT_COMMANDS: SpotlightCommandItem[] = [
-  { id: 'files-personal', title: '我的文件', subtitle: '个人文件空间', group: '文件空间', keywords: ['文件', 'personal', '我的文件'], route: '/location/space.personal' },
-  { id: 'files-project', title: '项目空间', subtitle: '工程项目关联文件', group: '文件空间', keywords: ['项目', 'project', '工程'], route: '/location/space.project' },
-  { id: 'files-nas', title: '企业 NAS（只读）', subtitle: '公司共享资料与设计档案', group: '存储位置', keywords: ['nas', '共享盘', '设计资料'], route: '/location/loc.nas.enterprise' },
-  { id: 'files-local', title: '本地电脑目录', subtitle: '授权浏览本地文件（原件不上传）', group: '存储位置', keywords: ['本地', 'local', '电脑'], route: '/local' },
-  { id: 'files-favorites', title: '收藏的文件', subtitle: '跨空间快捷收藏夹', group: '常用位置', keywords: ['收藏', 'star', 'favorites'], route: '/view/favorites' },
-  { id: 'files-shared', title: '与我共享', subtitle: '同事共享的文件资源', group: '常用位置', keywords: ['共享', 'shared'], route: '/view/shared' },
-  { id: 'files-trash', title: '回收站', subtitle: '恢复或清理已删除文件', group: '常用位置', keywords: ['回收站', 'trash'], route: '/view/trash' },
-];
+import {
+  buildFilesSpotlightCommands,
+  createFilesSpotlightController,
+} from '../spotlight/filesSpotlight';
 
 export interface UseFilesSessionOptions {
   section: Directory;
+  locations: StorageLocation[];
+  locationsOwner?: string | null;
   currentLocation: StorageLocation | null;
   localMount: LocalMountState | undefined;
   onNavigate: (directory: Directory) => void;
   onIntentRoute?: (intent: FilesIntentRoute) => void;
+  onOpenTransfers?: () => void;
+  onCloseTransfers?: () => void;
+  onOpenSearch?: () => void;
+  onCloseSearch?: () => void;
+  onSearchQuery?: (query: string) => void;
   onNotify: (message: string) => void;
 }
 
 export function useFilesSession({
   section,
+  locations,
+  locationsOwner,
   currentLocation,
   localMount,
   onNavigate,
   onIntentRoute,
+  onOpenTransfers,
+  onCloseTransfers,
+  onOpenSearch,
+  onCloseSearch,
+  onSearchQuery,
   onNotify,
 }: UseFilesSessionOptions) {
   const [authState, setAuthState] = useState<'connecting' | 'authenticated' | 'error'>('connecting');
   const [authMessage, setAuthMessage] = useState<string>('正在与 InupediaOS 建立受控文件会话…');
   const [userSummary, setUserSummary] = useState<SdkUserSummary | null>(null);
+  const [hostConnected, setHostConnected] = useState(false);
 
   const sdkClientRef = useRef<WorkspaceClient | null>(null);
   const routeRequestRef = useRef<AbortController | null>(null);
+  const authStateRef = useRef(authState);
+  const userSummaryRef = useRef(userSummary);
+  const locationsRef = useRef(locations);
   const navigateRef = useRef(onNavigate);
   const intentRouteRef = useRef(onIntentRoute);
+  const openTransfersRef = useRef(onOpenTransfers);
+  const closeTransfersRef = useRef(onCloseTransfers);
+  const openSearchRef = useRef(onOpenSearch);
+  const closeSearchRef = useRef(onCloseSearch);
+  const searchQueryRef = useRef(onSearchQuery);
   const notifyRef = useRef(onNotify);
+
+  const activeUserId = userSummary?.id ?? null;
+  const scopedLocations = useMemo(
+    () => (locationsOwner === undefined || locationsOwner === activeUserId ? locations : []),
+    [locationsOwner, activeUserId, locations]
+  );
+
+  authStateRef.current = authState;
+  userSummaryRef.current = userSummary;
+  locationsRef.current = scopedLocations;
+
   useEffect(() => {
     navigateRef.current = onNavigate;
     intentRouteRef.current = onIntentRoute;
+    openTransfersRef.current = onOpenTransfers;
+    closeTransfersRef.current = onCloseTransfers;
+    openSearchRef.current = onOpenSearch;
+    closeSearchRef.current = onCloseSearch;
+    searchQueryRef.current = onSearchQuery;
     notifyRef.current = onNotify;
-  }, [onNavigate, onIntentRoute, onNotify]);
+  }, [
+    onNavigate,
+    onIntentRoute,
+    onOpenTransfers,
+    onCloseTransfers,
+    onOpenSearch,
+    onCloseSearch,
+    onSearchQuery,
+    onNotify,
+  ]);
 
   const abortRouteRequest = useCallback(() => {
     routeRequestRef.current?.abort();
   }, []);
 
-  // Establish @swhi/system-sdk connection + ADR-011 Launch Ticket BFF Auth + Appearance Sync + Cmd+K forwarding
+  // Establish @swhi/system-sdk connection + ADR-011 Launch Ticket BFF Auth + Appearance Sync + Spotlight V1
   useEffect(() => {
     const inIframe = typeof window !== 'undefined' && window.parent && window.parent !== window;
 
@@ -91,6 +132,20 @@ export function useFilesSession({
     const ac = new AbortController();
     let unsubTheme: (() => void) | null = null;
     let unsubRoute: (() => void) | null = null;
+    let unsubSpotlightExecute: (() => void) | null = null;
+    let unsubSpotlightCancel: (() => void) | null = null;
+
+    const spotlightController = createFilesSpotlightController({
+      isAuthenticated: () =>
+        authStateRef.current === 'authenticated' && Boolean(userSummaryRef.current?.id),
+      getLocations: () => locationsRef.current,
+      onNavigate: (directory) => navigateRef.current(directory),
+      onSearchQuery: (query) => searchQueryRef.current?.(query),
+      onOpenSearch: () => openSearchRef.current?.(),
+      onCloseSearch: () => closeSearchRef.current?.(),
+      onOpenTransfers: () => openTransfersRef.current?.(),
+      onCloseTransfers: () => closeTransfersRef.current?.(),
+    });
 
     const handleDeepLinkRoute = (route: string) => {
       routeRequestRef.current?.abort();
@@ -101,17 +156,36 @@ export function useFilesSession({
         }
         return;
       }
+      try {
+        const parsedUrl = new URL(route, 'https://files.invalid');
+        if (parsedUrl.pathname === '/transfers') {
+          if (!ac.signal.aborted) openTransfersRef.current?.();
+          return;
+        }
+        if (parsedUrl.pathname === '/view/search') {
+          const q = parsedUrl.searchParams.get('q')?.trim() ?? '';
+          if (!ac.signal.aborted) {
+            if (q) searchQueryRef.current?.(q);
+            else openSearchRef.current?.();
+          }
+          return;
+        }
+      } catch {
+        // Fall through to standard route resolution
+      }
       const request = new AbortController();
       routeRequestRef.current = request;
-      void resolveFilesRoute(route, request.signal).then((destination) => {
-        if (destination && !ac.signal.aborted && !request.signal.aborted) {
-          navigateRef.current(destination);
-        }
-      }).catch((error: unknown) => {
-        if (!ac.signal.aborted && !request.signal.aborted) {
-          notifyRef.current(error instanceof Error ? error.message : '无法打开文件链接');
-        }
-      });
+      void resolveFilesRoute(route, request.signal)
+        .then((destination) => {
+          if (destination && !ac.signal.aborted && !request.signal.aborted) {
+            navigateRef.current(destination);
+          }
+        })
+        .catch((error: unknown) => {
+          if (!ac.signal.aborted && !request.signal.aborted) {
+            notifyRef.current(error instanceof Error ? error.message : '无法打开文件链接');
+          }
+        });
     };
 
     const bootStandalone = async () => {
@@ -127,6 +201,7 @@ export function useFilesSession({
         setAuthState('authenticated');
         handleDeepLinkRoute(window.location.pathname + window.location.search);
       } else {
+        setUserSummary(null);
         setAuthState('error');
         setAuthMessage('请通过 InupediaOS 工作空间打开「文件」以完成统一身份认证。');
       }
@@ -142,6 +217,14 @@ export function useFilesSession({
             return;
           }
           sdkClientRef.current = client;
+          setHostConnected(true);
+          unsubSpotlightExecute = client.spotlight.onExecuteCommand((invocation) =>
+            spotlightController.executeCommand(invocation)
+          );
+          unsubSpotlightCancel = client.spotlight.onCancelCommand((event) =>
+            spotlightController.cancelCommand(event)
+          );
+
           const boot = await client.app.getBootInfo();
           unsubTheme = bindWorkspaceTheme(client, {
             adapter: shadcnAdapter(),
@@ -192,6 +275,7 @@ export function useFilesSession({
           }
 
           if (existing?.authenticated) {
+            void client.spotlight.setCommands([]).catch(() => {});
             await logoutFileSession();
             if (ac.signal.aborted) return;
           }
@@ -210,12 +294,15 @@ export function useFilesSession({
             setAuthState('authenticated');
             activateRoute();
           } else {
+            setUserSummary(null);
+            void client.spotlight.setCommands([]).catch(() => {});
             setAuthState('error');
             setAuthMessage('文件服务统一认证兑换失败，请刷新或重新打开应用。');
           }
         })
         .catch(() => {
           if (!ac.signal.aborted) {
+            setUserSummary(null);
             setAuthState('error');
             setAuthMessage('无法连接到系统桌面服务，请刷新后重试。');
           }
@@ -226,17 +313,28 @@ export function useFilesSession({
       document.removeEventListener('keydown', onKeyDown, true);
       ac.abort();
       routeRequestRef.current?.abort();
+      spotlightController.reset();
       unsubTheme?.();
       unsubRoute?.();
-      sdkClientRef.current?.dispose();
-      sdkClientRef.current = null;
+      unsubSpotlightExecute?.();
+      unsubSpotlightCancel?.();
+      const client = sdkClientRef.current;
+      if (client) {
+        if (client.isConnected()) {
+          void client.spotlight.setCommands([]).catch(() => {});
+          void client.window.setDirty(false).catch(() => {});
+        }
+        client.dispose();
+        sdkClientRef.current = null;
+      }
+      setHostConnected(false);
     };
   }, []);
 
-  // Sync dynamic Window Title & System Spotlight commands
+  // Sync dynamic Window Title
   useEffect(() => {
     const client = sdkClientRef.current;
-    if (!client || authState !== 'authenticated') return;
+    if (!client || !hostConnected || authState !== 'authenticated') return;
 
     const titlePrefix =
       section.kind === 'local'
@@ -247,8 +345,42 @@ export function useFilesSession({
           ? section.label
           : currentLocation?.name ?? '文件';
     void client.window.setTitle(`${titlePrefix} · 文件资源`).catch(() => {});
-    void client.spotlight.setCommands(SPOTLIGHT_COMMANDS).catch(() => {});
-  }, [authState, section, currentLocation, localMount]);
+  }, [authState, hostConnected, section, currentLocation, localMount]);
+
+  // Sync dynamic Spotlight V1 commands scoped to the authenticated user's authorized spaces;
+  // immediately clear with setCommands([]) on logout, session expiry, or user switch.
+  useEffect(() => {
+    const client = sdkClientRef.current;
+    if (!client || !hostConnected) return;
+
+    if (authState !== 'authenticated' || !activeUserId) {
+      void client.spotlight.setCommands([]).catch(() => {});
+      return;
+    }
+
+    const commands = buildFilesSpotlightCommands(scopedLocations);
+    void client.spotlight.setCommands(commands).catch(() => {});
+  }, [authState, activeUserId, hostConnected, scopedLocations]);
+
+  // Explicit command clear when switching user identity so zero previous-user space names leak
+  const prevSpotlightUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    const client = sdkClientRef.current;
+    if (
+      prevSpotlightUserRef.current !== null &&
+      prevSpotlightUserRef.current !== activeUserId &&
+      client?.isConnected()
+    ) {
+      void client.spotlight.setCommands([]).catch(() => {});
+    }
+    prevSpotlightUserRef.current = activeUserId;
+  }, [activeUserId]);
+
+  const setWindowDirty = useCallback((dirty: boolean, reason?: string) => {
+    const client = sdkClientRef.current;
+    if (!client || !client.isConnected()) return;
+    void client.window.setDirty(dirty, reason).catch(() => {});
+  }, []);
 
   const resolveIntent = useCallback(async (payload: FilesIntentResolvePayload) => {
     const client = sdkClientRef.current;
@@ -269,6 +401,7 @@ export function useFilesSession({
     authMessage,
     userSummary,
     abortRouteRequest,
+    setWindowDirty,
     resolveIntent,
     cancelIntent,
   };

@@ -704,7 +704,24 @@ export function AppShell({
     [controlledMobileOpen, onMobileOpenChange]
   );
   const mobileMenuTrigger = React.useRef<HTMLButtonElement>(null);
+  const wasMobileOpenRef = React.useRef(mobileOpen);
   const resolvedSidebarLabel = sidebarLabel ?? `${appTitle}导航`;
+
+  React.useEffect(() => {
+    const wasOpen = wasMobileOpenRef.current;
+    wasMobileOpenRef.current = mobileOpen;
+    if (!wasOpen || mobileOpen || typeof document === 'undefined') return;
+    const active = document.activeElement as HTMLElement | null;
+    const insideDialog = Boolean(active?.closest?.('[role="dialog"]'));
+    if (
+      !active ||
+      active === document.body ||
+      active === document.documentElement ||
+      insideDialog
+    ) {
+      mobileMenuTrigger.current?.focus({ preventScroll: true });
+    }
+  }, [mobileOpen]);
 
   const collapsed = controlledCollapsed ?? internalCollapsed;
   const toggleCollapsed = () => {
@@ -800,7 +817,14 @@ export function AppShell({
           className="macos-sidebar-glass flex w-[min(300px,calc(100vw-1rem))] flex-col gap-0 border-sidebar-border p-0"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (document.activeElement === document.body) {
+            const active = document.activeElement;
+            const sheetEl = event.currentTarget as HTMLElement | null;
+            if (
+              !active ||
+              active === document.body ||
+              active === document.documentElement ||
+              (sheetEl && sheetEl.contains(active))
+            ) {
               mobileMenuTrigger.current?.focus({ preventScroll: true });
             }
           }}
