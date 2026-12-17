@@ -1,8 +1,4 @@
-import {
-  createSwhiApiClient,
-  type SwhiApiClient,
-  type SwhiApiClientOptions,
-} from './core.js';
+import type { SwhiApiClient } from './core.js';
 import type { components, operations, paths } from './generated/platform-api.js';
 import { createPlatformSdk, type PlatformSdk } from './generated/platform-api.sdk.js';
 
@@ -22,9 +18,3 @@ export {
   type SwhiTransport,
   type SwhiTransportOptions,
 } from './transport.js';
-
-export function createPlatformApiClient(
-  options?: SwhiApiClientOptions
-): PlatformApiClient {
-  return createSwhiApiClient<paths>(options);
-}

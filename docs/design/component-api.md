@@ -27,7 +27,7 @@
 |---|---|---|
 | `ControlSizeProvider` / `useControlSize` | `@swhi/system-ui` | 上下文尺寸继承（显式 `size` > 最近 Provider > `'default'`） |
 | `Button` / `IconButton` / `SplitButton` | `@swhi/system-ui` | `outline` 统一 `border-input`；`IconButton` 自动映射 `icon-xs` / `icon-sm` / `icon`；`SplitButton` 提供主操作 + 下拉菜单无缝组合 |
-| `Input` / `InputGroup` / `SearchInput` | `@swhi/system-ui` | `SearchInput` 为所有业务应用唯一标准搜索框（支持 `value` / `onChange` / `onValueChange` / `onSubmit` / `clearable` / `shortcut`）；`GlassSearchField`（旧名 `@deprecated SearchField`）仅限 `apps/system` 深色壁纸覆盖层 |
+| `Input` / `InputGroup` / `SearchInput` | `@swhi/system-ui` | `SearchInput` 为所有业务应用唯一标准搜索框（支持 `value` / `onChange` / `onValueChange` / `onSubmit` / `clearable` / `shortcut`）；`GlassSearchField` 仅限 `apps/system` 深色壁纸覆盖层 |
 | `SelectTrigger` / `SelectControl` | `@swhi/system-ui` | `SelectControl` 使用 `width` 控制宽度（`narrow` `124px` / `compact` `152px` / `standard` `176px` / `wide` `240px` / `fluid`）、`size` / `controlSize` 控制高度（兼容旧宽度字符串） |
 | `ToolbarFilterPopover` / `ToolbarOverflowMenu` / `ToolbarButtonGroup` | `@swhi/system-ui` | 工具栏容器收窄时的标准折叠控件：`ToolbarFilterPopover` 提供毛玻璃筛选浮层、激活数徽标与一键重置（内部自动恢复 `40px` 表单高度）；`ToolbarOverflowMenu` 提供 `···` 次要操作菜单；`ToolbarButtonGroup` 提供相连按钮组（如 `< \| 今天 \| >`） |
 | `SegmentedControl` / `TabsList` / `DatePicker` | `@swhi/system-ui` | 外盒精确 `32/36/40px`（`SegmentedControl` 内部选项恒 `h-full`，无 `min-h-` 溢出）；全部自动继承 `ControlSizeContext` |

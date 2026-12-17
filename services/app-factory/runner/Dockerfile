@@ -10,10 +10,11 @@
 #   - no DEEPSEEK_API_KEY is baked into the image; it arrives at runtime
 #   - no Docker socket, host home or platform secret is mounted
 #
-# Browsers: the runtime uses the official Playwright v1.52.0 image, which ships
-# the exact Chromium/WebKit revisions and system libraries for playwright
-# 1.52.0. Only the Node 24 binary is copied in. This avoids a ~350 MB browser
-# download during each Runner image build and keeps QA reproducible.
+# Browsers: the runtime is based on node:24-bookworm-slim and installs only the
+# Debian runtime dependencies for Playwright Chromium/WebKit (`playwright
+# install-deps chromium webkit`). The Playwright 1.52 browser binaries are
+# prepared once on the deploy host and mounted read-only at /ms-playwright.
+# This avoids a ~350 MB browser download during image builds and keeps QA reproducible.
 ARG BASE_IMAGE=node:24-bookworm-slim
 
 FROM ${BASE_IMAGE} AS builder

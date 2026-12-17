@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
-    "test": "vitest run --passWithNoTests --fileParallelism=false"
+    "test": "vitest run --passWithNoTests --fileParallelism=false",
+    "clean": "rm -rf dist"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
@@ -18,21 +19,21 @@
     "@fastify/swagger": "^9.10.0",
     "@swhi/file-service-core": "workspace:*",
     "@swhi/system-contracts": "workspace:*",
-    "fastify": "^5.2.1",
+    "fastify": "^5.3.3",
     "fastify-type-provider-zod": "^6.1.0",
     "node-smb2": "^1.3.5",
-    "pg": "^8.13.1",
+    "pg": "^8.15.6",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "@types/pg": "^8.11.10",
+    "@types/node": "^22.16.5",
+    "@types/pg": "^8.15.2",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vitest": "^3.0.5"
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
   }
 }

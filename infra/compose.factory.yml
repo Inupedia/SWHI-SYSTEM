@@ -38,9 +38,9 @@ services:
       FACTORY_SYSTEM_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
       FACTORY_ORIGIN_SCHEME: ${FACTORY_ORIGIN_SCHEME:-http}
       FACTORY_OFFICIAL_PORT_BASE: ${FACTORY_OFFICIAL_PORT_BASE:-3110}
-      FACTORY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-100}
+      FACTORY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-20}
       FACTORY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
-      FACTORY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-100}
+      FACTORY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-20}
       FACTORY_ARTIFACT_ROOT: /data/app-factory/artifacts
       FACTORY_WORKSPACE_ROOT: /data/app-factory/workspaces
       FACTORY_DSH_HOME_ROOT: /data/app-factory/dsh-home
@@ -204,21 +204,22 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      # Must stay aligned with FACTORY_OFFICIAL_PORT_BASE/COUNT (100) and
-      # FACTORY_PREVIEW_PORT_BASE/COUNT (100). Official: 3110-3209, preview:
-      # 3210-3309. Do not publish factory-api/factory-runner ports.
+      # Reserved host port range accommodating up to 100 official (3110-3209) +
+      # 100 preview (3210-3309) origins; active defaults are 20 + 20 via
+      # FACTORY_OFFICIAL_PORT_COUNT / FACTORY_PREVIEW_PORT_COUNT. Do not publish
+      # factory-api/factory-runner ports.
       - '3110-3309:3110-3309'
     ulimits:
-      # 200 lazy listeners + preview/release traffic.
+      # Pre-bound artifact listeners + preview/release traffic.
       nofile:
         soft: 8192
         hard: 8192
     environment:
       NODE_ENV: production
       GATEWAY_OFFICIAL_PORT_BASE: ${FACTORY_OFFICIAL_PORT_BASE:-3110}
-      GATEWAY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-100}
+      GATEWAY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-20}
       GATEWAY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
-      GATEWAY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-100}
+      GATEWAY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-20}
       GATEWAY_REGISTRY_PATH: /data/app-factory/gateway/registry.json
       GATEWAY_SYSTEM_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}
       GATEWAY_FACTORY_API_URL: http://factory-api:${FACTORY_API_PORT:-3004}

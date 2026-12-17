@@ -432,6 +432,7 @@ sync_source_to_remote() {
     --exclude='.factory-dev' \
     --exclude='.factory-runtime' \
     --exclude='.tools' \
+    --exclude='.pnpm-store' \
     --exclude='/runtime' \
     --exclude='/runtime/' \
     --exclude='node_modules' \
@@ -441,6 +442,8 @@ sync_source_to_remote() {
     --exclude='test-results' \
     --exclude='playwright-report' \
     --exclude='docs/sprints/s7-screenshots' \
+    --exclude='docs/sprints/af-screenshots' \
+    --exclude='docs/app-design/screenshots' \
     --exclude='tests/e2e/__screenshots__' \
     --exclude='docs/upstream/screenshots' \
     --exclude='infra/app-factory/template/*' \

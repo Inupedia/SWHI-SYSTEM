@@ -16,7 +16,7 @@
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-attachment-local": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
-    "fastify": "^5.2.1",
+    "fastify": "^5.3.3",
     "playwright": "1.52.0",
     "typescript": "^5.8.3",
     "zod": "^4.6.7"

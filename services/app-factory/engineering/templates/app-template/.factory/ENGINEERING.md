@@ -44,7 +44,7 @@ Do **not** run `vitest` or `vite` directly inside the Landlock sandbox: the trus
   and `StageTransition`.
 - Build standard workspace pages with `<AppPage>`, `<PageHeader>`, `<PageToolbar>`,
   `<ContentSurface>`, and `<SearchInput>` from `@swhi/system-ui`. Never import or
-  render deprecated `SearchField` or desktop-shell-only `GlassSearchField`.
+  render desktop-shell-only `GlassSearchField` (or legacy removed `SearchField`).
 - Control sizing comes from `ControlSizeContext` (provided automatically by
   `<PageToolbar>` and `<PageHeader actions>`) or component `size` props — never
   add manual `h-6..12`, `h-[Npx]`, or `size-7..10` classes on `@swhi/system-ui`

@@ -121,7 +121,7 @@ shared_package: "@swhi/system-ui"
 | 控件类型 | `default` / `sm` / `xs` 外盒高度 | 强制组件（严禁手写原生替代或覆写 `h-*`） |
 |---|---|---|
 | **输入框 / 组合输入框** | `40px / 36px / 32px` | `<Input>` / `<InputGroup>`（`bg-card border-input`，`InputGroupInput` 恒 `h-full`） |
-| **业务搜索框** | `40px / 36px / 32px` | `<SearchInput>`（基于 `InputGroup`，支持清空与快捷键；**严禁在业务应用中使用深色壁纸专用的 `<GlassSearchField>` / `@deprecated <SearchField>`**） |
+| **业务搜索框** | `40px / 36px / 32px` | `<SearchInput>`（基于 `InputGroup`，支持清空与快捷键；**严禁在业务应用中使用深色壁纸专用的 `<GlassSearchField>`**） |
 | **下拉选择器** | `40px / 36px / 32px` | `<Select>` + `<SelectTrigger>` / `<SelectControl width="..." size="..." />`（`@animate-ui/react` + `.macos-popover-glass`） |
 | **日期选择器** | `40px / 36px / 32px` | `<DatePicker>`（透传 `size` 并继承 `ControlSizeContext`） |
 | **分段切换 / 单选组** | `40px / 36px / 32px` | `<SegmentedControl>`（`role="radiogroup"`，外盒定高 + 内部项恒 `h-full`，无面板的切换禁止误用 `<Tabs>`） |

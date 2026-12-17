@@ -381,9 +381,7 @@ export { BrandLogo, type BrandLogoProps } from './components/BrandLogo';
 export { AppIcon, type AppIconProps } from './components/AppIcon';
 export {
   GlassSearchField,
-  SearchField,
   type GlassSearchFieldProps,
-  type SearchFieldProps,
 } from './components/SearchField';
 export {
   SettingsGroup,

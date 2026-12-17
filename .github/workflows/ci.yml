@@ -48,6 +48,8 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Run root script unit tests
+        run: pnpm test:scripts
       - name: Build all packages and apps
         run: pnpm build
       - name: Verify production artifacts (T24)

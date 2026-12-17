@@ -12,12 +12,16 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FILE_API_DIST = path.join(ROOT, 'services/file-api/dist');
+const pmDist = path.join(ROOT, 'apps/production-management/dist');
 const TARGETS = [
   path.join(ROOT, 'apps/system/dist'),
+  pmDist,
   path.join(ROOT, 'apps/files/dist'),
+  path.join(ROOT, 'apps/app-factory/dist'),
   path.join(ROOT, 'services/platform-api/dist'),
   path.join(ROOT, 'services/production-api/dist'),
   FILE_API_DIST,
+  path.join(ROOT, 'services/app-factory/dist'),
 ];
 
 const FORBIDDEN_PATTERNS = [
@@ -64,8 +68,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`✅ Production artifact scan passed (${scannedFiles} built files across system, Files and APIs verified clean).`);
-const s01Dist = path.join(ROOT, 'apps/production-management/dist');
-if (fs.existsSync(s01Dist)) {
+console.log(`✅ Production artifact scan passed (${scannedFiles} built files across ${TARGETS.length} dist targets verified clean).`);
+if (fs.existsSync(pmDist)) {
   console.log('ℹ️  Note: apps/production-management/dist is built in longitudinal hybrid mode (real Launch Ticket auth + paginated projects API; P06-P21 sub-modules retain local preview datasets).');
 }
