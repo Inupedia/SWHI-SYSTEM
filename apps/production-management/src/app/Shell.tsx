@@ -61,6 +61,7 @@ import { QuickNavigation } from './QuickNavigation'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { stagePath } from './utils'
 import { useSystemHostStatus } from '@/integration/host-status'
+import { useEnterpriseScope } from './enterprise-scope'
 
 const globalNav: [string, string, LucideIcon][] = [
   ['/workbench', '我的工作台', LayoutDashboard],
@@ -218,7 +219,8 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     timer = window.setTimeout(focusHeading, 350)
     return () => window.clearTimeout(timer)
   }, [location.pathname])
-  const outlet = useOutlet()
+  const scope = useEnterpriseScope(hostStatus.hosted && hostStatus.businessAuth === 'authenticated', projectId, stageId, hostStatus.userSummary?.id)
+  const outlet = useOutlet(scope)
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -265,9 +267,9 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     : person
       ? { displayName: person.name, subtitle: person.department }
       : null
-  const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
-  const project = stageAccessible ? data?.projects.find((p) => p.id === projectId && p.accessible) : undefined
-  const currentStage = data?.stages.find((s) => s.id === stageId && s.projectId === project?.id)
+  const stageAccessible = !hostStatus.hosted && Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
+  const project = hostStatus.hosted ? scope?.view?.project : stageAccessible ? data?.projects.find((p) => p.id === projectId && p.accessible) : undefined
+  const currentStage = hostStatus.hosted ? scope?.view?.stage : data?.stages.find((s) => s.id === stageId && s.projectId === project?.id)
   const projectQueryString = useMemo(
     () => new URLSearchParams(
       Object.entries(projectQuery)
@@ -277,13 +279,13 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     [projectQuery],
   )
   const projectListUrl = projectQueryString ? `/projects?${projectQueryString}` : '/projects'
-  const authorizedStages = project
+  const authorizedStages = hostStatus.hosted ? [] : project
     ? data?.stages.filter((stage) => stage.projectId === project.id && canAccessProjectStage(project.id, stage.id, actorId)) ?? []
     : []
   const currentStageRoot = project && currentStage
     ? `/projects/${project.id}/stages/${currentStage.id}`
     : undefined
-  const quickProjects = (data?.projects ?? [])
+  const quickProjects = (hostStatus.hosted ? [] : data?.projects ?? [])
     .filter((item) => item.accessible && canAccessProjectStage(item.id, item.currentStageId, actorId))
     .sort((a, b) => {
       const aRecent = recentIds.indexOf(a.id)
@@ -328,7 +330,7 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     projectNavGroups.find((group) => group.items.some(([key]) => key === currentProjectNav?.[0]))?.key ??
     projectNavGroups[0].key
   const [projectGroupPrefs, setProjectGroupPrefs] = useState<Record<string, { open: boolean; atPath: string }>>({})
-  const todoCount = data?.todos.filter((t) => t.assigneeId === actorId).length ?? 0
+  const todoCount = hostStatus.hosted ? undefined : data?.todos.filter((t) => t.assigneeId === actorId).length ?? 0
   const pageLabel = project
     ? `${currentProjectNav?.[1] ?? currentStage?.name ?? '项目空间'} · ${project.name}`
     : currentGlobal

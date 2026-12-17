@@ -836,7 +836,9 @@ export function DeliveryCloseout() {
                   ariaLabel="关闭范围"
                   size="sm"
                   value={scope}
-                  onValueChange={setScope}
+                  onValueChange={(value) => {
+                    if (value === '阶段' || value === '工程') setScope(value)
+                  }}
                   options={[
                     { value: '阶段', label: '当前阶段', icon: <Layers size={14} aria-hidden="true" /> },
                     { value: '工程', label: '整个工程', icon: <Building2 size={14} aria-hidden="true" /> },

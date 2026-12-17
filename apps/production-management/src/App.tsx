@@ -1,4 +1,4 @@
-import { lazy, useEffect } from 'react'
+import { Fragment, lazy, useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import { AppPage, Button, SystemUIProvider } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
@@ -10,6 +10,17 @@ import { canAccessProjectStage } from './services/production'
 import { FormValidationGuard } from './app/FormValidationGuard'
 import { Workbench } from './features/Workbench'
 import { SystemSdkBridge } from './integration/SystemSdkBridge'
+import { useSystemHostStatus } from './integration/host-status'
+import { EnterpriseDirectory, EnterpriseProjectPage } from './features/EnterpriseWorkspace'
+import { EnterpriseReferences } from './features/EnterpriseReferences'
+
+function EnterpriseSession({ children }: { children: React.ReactNode }) {
+  const status = useSystemHostStatus(s => s.businessAuth)
+  const userId = useSystemHostStatus(s => s.userSummary?.id)
+  if (status === 'idle') return <p role="status">正在建立企业会话…</p>
+  if (status !== 'authenticated') return <p role="alert">企业业务会话不可用，请重新打开生产管理。</p>
+  return <Fragment key={userId}>{children}</Fragment>
+}
 
 const Projects = lazy(() => import('./features/Projects').then((module) => ({ default: module.Projects })))
 const ProjectOverview = lazy(() => import('./features/ProjectSpace').then((module) => ({ default: module.ProjectOverview })))
@@ -38,8 +49,10 @@ const StandardFormDetail = lazy(() => import('./features/StandardForms').then((m
 const ComponentShowcase = lazy(() => import('./features/ComponentShowcase').then((module) => ({ default: module.ComponentShowcase })))
 
 function ProjectScopeGate() {
+  const hosted=useSystemHostStatus(s=>s.hosted)
   const { projectId, stageId } = useParams()
   const actorId = useProduction((state) => state.actorId)
+  if(hosted) return <EnterpriseSession><EnterpriseProjectPage/></EnterpriseSession>
   if (!projectId || !stageId || !canAccessProjectStage(projectId, stageId, actorId)) {
     return (
       <AppPage layout="viewport">
@@ -68,6 +81,7 @@ const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
 function App() {
+  const hosted=useSystemHostStatus(s=>s.hosted)
   const load = useProduction((s) => s.load)
   useEffect(() => {
     void load()
@@ -80,16 +94,16 @@ function App() {
           <Route index element={<Navigate to="/workbench" replace />} />
           <Route element={<Shell />}>
             {import.meta.env.DEV && <Route path="_design-system" element={<ComponentShowcase />} />}
-            <Route path="workbench" element={<DomainGate domains={PLANNING_ONLY}><Workbench /></DomainGate>} />
-            <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
-            <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
-            <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
+            <Route path="workbench" element={hosted ? <EnterpriseSession><EnterpriseDirectory kind="workbench" /></EnterpriseSession> : <DomainGate domains={PLANNING_ONLY}><Workbench /></DomainGate>} />
+            <Route path="hours" element={hosted ? <EnterpriseSession><EnterpriseReferences key="hours" kind="hours" /></EnterpriseSession> : <DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
+            <Route path="hours-review" element={hosted ? <EnterpriseSession><EnterpriseReferences key="hours-review" kind="hours-review" /></EnterpriseSession> : <DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
+            <Route path="map" element={hosted ? <EnterpriseSession><EnterpriseDirectory kind="map" /></EnterpriseSession> : <DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
             <Route path="settings" element={<DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
-            <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
-            <Route path="applications" element={<Applications />} />
-            <Route path="applications/new" element={<ApplicationDetail />} />
-            <Route path="applications/:applicationId" element={<ApplicationDetail />} />
-            <Route path="resources" element={<DomainGate domains={PLANNING_AND_DISPATCH}><Workload /></DomainGate>} />
+            <Route path="projects" element={hosted ? <EnterpriseSession><EnterpriseDirectory kind="projects" /></EnterpriseSession> : <DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
+            <Route path="applications" element={hosted ? <EnterpriseSession><EnterpriseReferences key="applications" kind="applications" /></EnterpriseSession> : <Applications />} />
+            <Route path="applications/new" element={hosted ? <Navigate to="/applications" replace /> : <ApplicationDetail />} />
+            <Route path="applications/:applicationId" element={hosted ? <Navigate to="/applications" replace /> : <ApplicationDetail />} />
+            <Route path="resources" element={hosted ? <EnterpriseSession><EnterpriseReferences key="resources" kind="resources" /></EnterpriseSession> : <DomainGate domains={PLANNING_AND_DISPATCH}><Workload /></DomainGate>} />
             <Route path="projects/:projectId/stages/:stageId" element={<ProjectScopeGate />}>
               <Route index element={<Navigate to="overview" replace />} />
               <Route path="tasks" element={<DomainGate domains={PLANNING_AND_DISPATCH}><TaskDispatch /></DomainGate>} />

@@ -323,7 +323,9 @@ export function WorkbenchCalendarPanel({
           <SegmentedControl
             ariaLabel="日历视图"
             value={calView}
-            onValueChange={setCalView}
+            onValueChange={(value) => {
+              if (value === 'month' || value === 'week') setCalView(value)
+            }}
             options={[
               { value: 'month', label: '月', icon: <CalendarDays size={14} aria-hidden="true" /> },
               { value: 'week', label: '周', icon: <Clock3 size={14} aria-hidden="true" /> },

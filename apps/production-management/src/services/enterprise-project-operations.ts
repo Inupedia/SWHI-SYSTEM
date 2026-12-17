@@ -181,7 +181,7 @@ export function projectActions(section: Section, pmProjectId: string): Action[] 
 
 // These two array fields are integer[] in the exported contract, without int64 metadata.
 // Reject values that cannot be encoded losslessly. Scalar business IDs always remain strings.
-function integerList(input: string) {
+export function integerList(input: string) {
   return input.split(/[,，]/).map((text) => {
     const value = text.trim()
     if (!/^[1-9]\d*$/.test(value) || BigInt(value) > BigInt(Number.MAX_SAFE_INTEGER))

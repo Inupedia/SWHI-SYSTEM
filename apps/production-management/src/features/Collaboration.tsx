@@ -608,7 +608,9 @@ export function Collaboration() {
                   <SegmentedControl
                     ariaLabel="收资与提资视角"
                     value={handoffDirection}
-                    onValueChange={setHandoffDirection}
+                    onValueChange={(value) => {
+                      if (value === 'all' || value === 'send' || value === 'receive') setHandoffDirection(value)
+                    }}
                     options={[
                       { value: 'all', label: `全部 ${visibleBatches.length}`, icon: <UsersRound size={14} aria-hidden="true" /> },
                       { value: 'send', label: '提资', icon: <Send size={14} aria-hidden="true" /> },

@@ -497,7 +497,9 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
             <SegmentedControl
               ariaLabel="资料视图"
               value={viewMode}
-              onValueChange={setViewMode}
+              onValueChange={(value) => {
+                if (value === 'directory' || value === 'overview') setViewMode(value)
+              }}
               options={[
                 { value: 'directory', label: '来源材料目录', icon: <Folder size={14} aria-hidden="true" /> },
                 { value: 'overview', label: '资料总览', icon: <Files size={14} aria-hidden="true" /> },
@@ -991,7 +993,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
           >
             {filteredDirectory.map((entry) => {
               const selected = selectedMaterialId === entry.id
-              const stateTone = entry.restricted
+              const stateTone = entry.restricted === true
                 ? null
                 : entry.verificationState === '已核对'
                   ? { text: 'text-success', dot: 'bg-success' }
@@ -1019,7 +1021,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                   }
                   title={entry.name}
                   status={
-                    !entry.restricted && stateTone ? (
+                    entry.restricted === false && stateTone ? (
                       <span
                         className={cn('inline-flex items-center gap-1 text-supporting font-medium', stateTone.text)}
                         aria-label={`核对状态：${entry.verificationState}`}
@@ -1041,7 +1043,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
                   footer={
                     <>
                       <span className="truncate">负责人 {entry.ownerName}</span>
-                      {!entry.restricted && entry.currentVersions.length ? (
+                      {entry.restricted === false && entry.currentVersions.length ? (
                         <span className="shrink-0 tabular">{entry.currentVersions.length} 个版本</span>
                       ) : null}
                     </>

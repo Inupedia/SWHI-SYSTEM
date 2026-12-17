@@ -367,7 +367,9 @@ function Actions({
                       ? ['普通', '紧急']
                       : key === 'action' && action.title === '处理时间调整'
                         ? ['采纳', '退回', '转计划变更', '生效']
-                        : null
+                        : key === 'action' && action.title === '办理设计任务'
+                          ? ['submit', 'return']
+                          : null
                 if (choices)
                   return <Choice key={key} field={key} initial={props.defaultValue} options={choices} />
                 return (
@@ -412,6 +414,7 @@ function Actions({
 
 function Results({
   data,
+  pageTitle,
   parentId,
   section,
   projectId,
@@ -420,6 +423,7 @@ function Results({
   change,
 }: {
   data: unknown
+  pageTitle?: string
   parentId?: unknown
   section?: Section
   projectId: string
@@ -486,7 +490,21 @@ function Results({
             <Actions
               projectId={projectId}
               row={row}
-              actions={recordActions(section, projectId, row)}
+              actions={recordActions(section, projectId, row).filter((action) => {
+                if (section === '策划树' && pageTitle) return pageTitle === '现场服务'
+                if (section !== '甘特计划' || !pageTitle) return true
+                switch (pageTitle) {
+                  case '任务分解与派工':
+                    return action.title === '指定设计、校核和审查人'
+                  case '任务办理':
+                    return action.title === '办理设计任务' || action.child === '校审意见'
+                  case '进度与变更':
+                  case '项目策划':
+                    return action.title === '保存阶段计划'
+                  default:
+                    return false
+                }
+              })}
               refresh={refresh}
             />
           )}
@@ -508,8 +526,10 @@ function Results({
   )
 }
 
-type MainSection = (typeof sections)[number]
-function ProjectSection({
+export type MainSection = (typeof sections)[number]
+export function ProjectSection({
+  pageTitle,
+  taskId,
   projectId,
   section,
   page,
@@ -518,6 +538,8 @@ function ProjectSection({
 }: {
   projectId: string
   section: MainSection
+  pageTitle?: string
+  taskId?: string
   page: number
   refresh: () => void
   change: (n: number) => void
@@ -530,7 +552,14 @@ function ProjectSection({
       [section]()
       .then(
         (value) => {
-          if (active) setData(value ?? [])
+          if (!active) return
+          if (taskId) {
+            const selected = Array.isArray(value)
+              ? value.filter((row) => isRecord(row) && row.id === taskId)
+              : []
+            if (selected.length !== 1) setError('任务不存在或不属于当前项目。')
+            else setData(selected)
+          } else setData(value ?? [])
         },
         (reason) => {
           if (active) setError(errorText(reason))
@@ -539,7 +568,7 @@ function ProjectSection({
     return () => {
       active = false
     }
-  }, [projectId, section, page])
+  }, [projectId, section, page, taskId])
   if (error)
     return (
       <div role="alert">
@@ -552,9 +581,12 @@ function ProjectSection({
   if (data === undefined) return <p role="status">正在加载{section}…</p>
   return (
     <>
-      <Actions actions={projectActions(section, projectId)} projectId={projectId} refresh={refresh} />
+      {pageTitle !== '现场服务' && pageTitle !== '项目概况' && (
+        <Actions actions={projectActions(section, projectId)} projectId={projectId} refresh={refresh} />
+      )}
       <Results
         section={section}
+        pageTitle={pageTitle}
         data={data}
         page={page}
         change={change}
