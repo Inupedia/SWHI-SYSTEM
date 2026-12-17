@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export interface StorageHealth {
   status: 'online' | 'degraded' | 'offline';
-  backing: 'directory' | 'mount';
+  backing: 'directory' | 'mount' | 's3';
   capacityBytes?: number;
   availableBytes?: number;
 }

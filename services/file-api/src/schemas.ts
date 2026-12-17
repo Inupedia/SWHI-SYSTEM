@@ -135,6 +135,8 @@ export const NodesQuerySchema = z
     maxSize: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
     owner: z.string().trim().max(80).optional(),
     tag: z.string().trim().max(40).optional(),
+    cursor: z.string().min(1).max(512).optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(200).default(50),
   })
@@ -412,11 +414,19 @@ export const ExtractZipResponseSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// Resumable Chunked Uploads
+// Resumable & Parallel Multipart Uploads
 // ---------------------------------------------------------------------------
+
+export const UploadModeSchema = z.enum(['sequential', 'multipart']);
+export const UploadConflictPolicySchema = z.enum(['ask', 'keepBoth', 'skip', 'replace']);
 
 export const UploadIdParamsSchema = z.object({
   id: z.uuid(),
+});
+
+export const UploadPartParamsSchema = z.object({
+  id: z.uuid(),
+  partIndex: z.coerce.number().int().min(0),
 });
 
 export const CreateResumableUploadBodySchema = z.object({
@@ -425,18 +435,46 @@ export const CreateResumableUploadBodySchema = z.object({
   replaceId: z.uuid().optional(),
   name: z.string().min(1).max(200),
   mime: z.string().max(160),
-  sizeBytes: z.number().int().positive(),
+  sizeBytes: z.number().int().min(0),
+  mode: UploadModeSchema.optional(),
+  partSize: z
+    .number()
+    .int()
+    .min(1024 * 1024)
+    .max(16 * 1024 * 1024)
+    .optional(),
+  conflictPolicy: UploadConflictPolicySchema.optional(),
+  ifMatch: z.string().max(256).optional(),
 });
 
 export const CreateResumableUploadResponseSchema = z.object({
   id: z.uuid(),
   offset: z.number().int().nonnegative(),
+  mode: UploadModeSchema,
+  partSize: z.number().int().positive(),
+  maxConcurrency: z.number().int().positive(),
+  expiresAt: z.string().datetime(),
+  resumable: z.boolean(),
+});
+
+export const UploadedPartSummarySchema = z.object({
+  partIndex: z.number().int().min(0),
+  sizeBytes: z.number().int().nonnegative(),
+  etag: z.string().nullable(),
 });
 
 export const GetResumableUploadResponseSchema = z.object({
   id: z.uuid(),
   offset: z.number().int().nonnegative(),
   nodeId: z.uuid().nullable(),
+  mode: UploadModeSchema,
+  partSize: z.number().int().positive(),
+  maxConcurrency: z.number().int().positive(),
+  expiresAt: z.string().datetime(),
+  resumable: z.boolean(),
+  restartRequired: z.boolean(),
+  acknowledgedBytes: z.number().int().nonnegative(),
+  uploadedParts: z.array(UploadedPartSummarySchema),
 });
 
 export const UploadChunkQuerySchema = z.object({
@@ -447,14 +485,34 @@ export const UploadChunkResponseSchema = z.object({
   offset: z.number().int().nonnegative(),
 });
 
+export const UploadPartResponseSchema = z.object({
+  partIndex: z.number().int().min(0),
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().length(64),
+  etag: z.string().min(1),
+});
+
+export const DeleteResumableUploadResponseSchema = z.object({
+  ok: z.literal(true),
+  canceled: z.literal(true),
+});
+
 export const CompleteResumableUploadBodySchema = z
   .object({
-    conflict: ConflictPolicySchema.default('fail'),
+    conflict: z.enum(['fail', 'ask', 'keepBoth', 'skip', 'replace']).default('fail'),
   })
   .optional();
 
 export const CompleteResumableUploadResponseSchema = z.object({
   nodeId: z.uuid(),
+});
+
+// ---------------------------------------------------------------------------
+// SSE Directory Change Events
+// ---------------------------------------------------------------------------
+
+export const FileEventsQuerySchema = z.object({
+  locationId: z.string().trim().min(1).max(80).optional(),
 });
 
 // ---------------------------------------------------------------------------

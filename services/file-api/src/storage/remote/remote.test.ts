@@ -1,4 +1,8 @@
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { MountedDirectoryAdapter, StorageError } from '../adapter.js';
 import {
   buildCredentialAad,
   decryptNasSecret,
@@ -186,5 +190,159 @@ describe('SmbConnector guard checks', () => {
       connectionStatus: 'needs_credentials',
     });
     await expect(connector.listDirectory('', undefined)).rejects.toBeInstanceOf(RemoteAuthError);
+  });
+});
+
+describe('FS-31 NAS & external mount remote rename, overwrite, and delete detection', () => {
+  it('detects remote file rename, overwrite, and deletion honestly on SynologyConnector', async () => {
+    // Mutable virtual NAS directory state simulating external Windows/NAS edits
+    const remoteFiles = new Map<string, { name: string; content: string; mtime: number }>([
+      ['/Projects/spec-v1.pdf', { name: 'spec-v1.pdf', content: 'version-1-bytes', mtime: 1_765_000_000 }],
+    ]);
+
+    const mockFetch: typeof fetch = vi.fn(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (init?.method === 'POST') {
+        return new Response(JSON.stringify({ success: true, data: { sid: 'sid-fs31' } }), { status: 200 });
+      }
+      const parsed = new URL(url);
+      const method = parsed.searchParams.get('method');
+
+      if (method === 'list') {
+        const files = [...remoteFiles.entries()].map(([p, f]) => ({
+          name: f.name,
+          path: p,
+          isdir: false,
+          additional: { size: Buffer.byteLength(f.content), time: { mtime: f.mtime } },
+        }));
+        return new Response(JSON.stringify({ success: true, data: { total: files.length, offset: 0, files } }), {
+          status: 200,
+        });
+      }
+
+      if (method === 'getinfo') {
+        const requestedPaths = JSON.parse(parsed.searchParams.get('path') ?? '[]') as string[];
+        const targetPath = requestedPaths[0] ?? '';
+        const found = remoteFiles.get(targetPath);
+        if (!found) {
+          return new Response(JSON.stringify({ success: false, error: { code: 408 } }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              files: [
+                {
+                  name: found.name,
+                  path: targetPath,
+                  isdir: false,
+                  additional: { size: Buffer.byteLength(found.content), time: { mtime: found.mtime } },
+                },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (method === 'download') {
+        const requestedPaths = JSON.parse(parsed.searchParams.get('path') ?? '[]') as string[];
+        const found = remoteFiles.get(requestedPaths[0] ?? '');
+        if (!found) {
+          return new Response(JSON.stringify({ success: false, error: { code: 408 } }), { status: 200 });
+        }
+        return new Response(found.content, { status: 200 });
+      }
+
+      return new Response(JSON.stringify({ success: false, error: { code: 408 } }), { status: 200 });
+    });
+
+    const connector = new SynologyConnector({ baseUrl: 'http://nas.internal:5000', fetchImpl: mockFetch });
+    const creds = { username: 'engineer', password: 'pw' };
+
+    // 1. Initial listing & stat
+    const initial = await connector.listDirectory('Projects', creds);
+    expect(initial.map((e) => e.name)).toEqual(['spec-v1.pdf']);
+    const initialStat = await connector.stat('Projects/spec-v1.pdf', creds);
+    expect(initialStat.exists).toBe(true);
+    const oldEtag = initialStat.etag;
+
+    // 2. External overwrite changes size/mtime/etag and returns fresh content
+    remoteFiles.set('/Projects/spec-v1.pdf', {
+      name: 'spec-v1.pdf',
+      content: 'version-2-overwritten-content',
+      mtime: 1_765_000_999,
+    });
+    const overwrittenStat = await connector.stat('Projects/spec-v1.pdf', creds);
+    expect(overwrittenStat.exists).toBe(true);
+    expect(overwrittenStat.etag).not.toBe(oldEtag);
+    expect(overwrittenStat.sizeBytes).toBe(Buffer.byteLength('version-2-overwritten-content'));
+
+    // 3. External rename: old path returns exists=false (404 on openReadStream), new path appears on refresh
+    remoteFiles.delete('/Projects/spec-v1.pdf');
+    remoteFiles.set('/Projects/spec-renamed.pdf', {
+      name: 'spec-renamed.pdf',
+      content: 'version-2-overwritten-content',
+      mtime: 1_765_001_200,
+    });
+    const oldAfterRename = await connector.stat('Projects/spec-v1.pdf', creds);
+    expect(oldAfterRename.exists).toBe(false);
+    await expect(connector.openReadStream('Projects/spec-v1.pdf', undefined, creds)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      statusCode: 404,
+    });
+    const refreshedAfterRename = await connector.listDirectory('Projects', creds);
+    expect(refreshedAfterRename.map((e) => e.name)).toEqual(['spec-renamed.pdf']);
+
+    // 4. External delete: stat returns exists=false and listing is empty
+    remoteFiles.delete('/Projects/spec-renamed.pdf');
+    expect((await connector.stat('Projects/spec-renamed.pdf', creds)).exists).toBe(false);
+    expect(await connector.listDirectory('Projects', creds)).toEqual([]);
+  });
+
+  it('detects external mount overwrite (409 RESOURCE_CHANGED), rename, and delete (404 NOT_FOUND) on MountedDirectoryAdapter', async () => {
+    const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'swhi-nas-fs31-'));
+    try {
+      const adapter = new MountedDirectoryAdapter(tmpDir, false);
+      const filePath = path.join(tmpDir, 'bridge.dwg');
+      await fsp.writeFile(filePath, 'dwg-initial-v1');
+
+      const scan1 = await adapter.scanTree();
+      expect(scan1.entries.map((e) => e.relativePath)).toEqual(['bridge.dwg']);
+      const entry1 = scan1.entries[0]!;
+
+      // External overwrite: stale expected fingerprint/identity must be rejected with 409 RESOURCE_CHANGED
+      await fsp.writeFile(filePath, 'dwg-overwritten-v2-longer');
+      await expect(
+        adapter.openReadStream('bridge.dwg', undefined, {
+          fingerprint: entry1.fingerprint,
+          identity: entry1.identity,
+        })
+      ).rejects.toMatchObject({ code: 'RESOURCE_CHANGED', statusCode: 409 });
+
+      // Refresh scan sees updated fingerprint & allows reading new content
+      const scan2 = await adapter.scanTree();
+      const entry2 = scan2.entries[0]!;
+      expect(entry2.fingerprint).not.toBe(entry1.fingerprint);
+      const read2 = await adapter.openReadStream('bridge.dwg', undefined, {
+        fingerprint: entry2.fingerprint,
+        identity: entry2.identity,
+      });
+      expect((await streamToBuffer(read2.stream)).toString('utf8')).toBe('dwg-overwritten-v2-longer');
+
+      // External rename: old key missing (404), new key discovered on refresh
+      await fsp.rename(filePath, path.join(tmpDir, 'bridge-final.dwg'));
+      expect((await adapter.stat('bridge.dwg')).exists).toBe(false);
+      await expect(adapter.openReadStream('bridge.dwg')).rejects.toBeInstanceOf(StorageError);
+      const scan3 = await adapter.scanTree();
+      expect(scan3.entries.map((e) => e.relativePath)).toEqual(['bridge-final.dwg']);
+
+      // External delete: stat reports exists=false and scanTree returns empty
+      await fsp.unlink(path.join(tmpDir, 'bridge-final.dwg'));
+      expect((await adapter.stat('bridge-final.dwg')).exists).toBe(false);
+      expect((await adapter.scanTree()).entries).toEqual([]);
+    } finally {
+      await fsp.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

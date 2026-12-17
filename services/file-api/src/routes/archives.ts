@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { createFileSessionGuard, requireFileSession, sendError, watchFileStream } from '../auth/session.js';
+import type { FileEventBus } from '../events/node-events.js';
 import {
   ApiErrorEnvelopeSchema,
   ArchiveDownloadQuerySchema,
@@ -33,7 +34,8 @@ export function registerArchiveRoutes(
   config: FileApiConfig,
   platformClient: PlatformAuthClient,
   adapters: FileRouteAdapters,
-  trackDownload: TrackDownload
+  trackDownload: TrackDownload,
+  eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireReadSession = createFileSessionGuard(pool, config, platformClient);
@@ -118,8 +120,11 @@ export function registerArchiveRoutes(
       if (!name) return sendError(reply, 400, 'VALIDATION_ERROR', 'Invalid archive destination', request.id);
       const { ids } = input;
       const id = randomUUID();
+      let destinationCategory = 'personal';
       const leased = await withFileTransaction(pool, async (db) => {
-        if (!(await getUploadDestination(db, session, input))) return false;
+        const dest = await getUploadDestination(db, session, input);
+        if (!dest) return false;
+        destinationCategory = dest.category;
         await db.query('INSERT INTO fs_pending_uploads (id) VALUES ($1)', [id]);
         return true;
       });
@@ -155,6 +160,19 @@ export function registerArchiveRoutes(
           return saved;
         });
         if (!nodeId) return sendError(reply, 403, 'FORBIDDEN', 'Destination cannot accept the archive', request.id);
+        eventBus?.publish({
+          type: 'node.changed',
+          locationId: input.locationId,
+          parentId: input.parentId,
+          nodeId,
+          action: 'archive.create',
+          at: new Date().toISOString(),
+          visibility: {
+            locationCategory: destinationCategory,
+            ownerUserId: session.user.id,
+            ownerLogin: session.user.login,
+          },
+        });
         return reply.code(201).send({ nodeId });
       } catch (error) {
         return reportArchiveError(reply, request.id, error);

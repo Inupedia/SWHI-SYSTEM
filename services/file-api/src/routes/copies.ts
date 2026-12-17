@@ -5,6 +5,7 @@ import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess, resolveLocationPermission } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
+import type { FileEventBus } from '../events/node-events.js';
 import { runIdempotentJson } from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
@@ -19,7 +20,8 @@ export function registerCopyRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: FileApiConfig,
-  platformClient: PlatformAuthClient
+  platformClient: PlatformAuthClient,
+  eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
   const requireMutationSession = createFileSessionGuard(pool, config, platformClient, {
@@ -64,8 +66,9 @@ export function registerCopyRoutes(
           route: '/api/v1/nodes/:id/copy',
           requestPayload: { id, locationId, parentId, conflict },
         },
-        () =>
-          withFileTransaction(pool, async (db) => {
+        async () => {
+          const copiedEvents: Array<{ locationId: string; locationCategory: string; parentId: string | null; nodeId: string }> = [];
+          const result = await withFileTransaction(pool, async (db) => {
             await lockStorageReferences(db);
             // Lock both locations in a consistent order before reading source or destination metadata.
             await db.query(
@@ -173,8 +176,33 @@ export function registerCopyRoutes(
                VALUES ($1, $2, 'files.node.copy', $3, $4, 'success', $5, $6::jsonb)`,
               [session.user.id, session.user.login, node.kind, created!.id, request.id, JSON.stringify({ sourceId: id })]
             );
+            copiedEvents.push({
+              locationId,
+              locationCategory: location.category,
+              parentId,
+              nodeId: created!.id,
+            });
             return { statusCode: 201, body: { nodeId: created!.id, name } };
-          })
+          });
+          if (result && eventBus) {
+            for (const copiedEvent of copiedEvents) {
+              eventBus.publish({
+                type: 'node.changed',
+                locationId: copiedEvent.locationId,
+                parentId: copiedEvent.parentId,
+                nodeId: copiedEvent.nodeId,
+                action: 'node.copy',
+                at: new Date().toISOString(),
+                visibility: {
+                  locationCategory: copiedEvent.locationCategory,
+                  ownerUserId: session.user.id,
+                  ownerLogin: session.user.login,
+                },
+              });
+            }
+          }
+          return result;
+        }
       );
     }
   );
