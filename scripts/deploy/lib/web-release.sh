@@ -275,12 +275,15 @@ rollback_web_app() {
   port="$(web_app_port "$app")"
 
   log_step "Rolling back static frontend [${app}]${target_release:+ to ${target_release}} ..."
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$app" "$target_release" "$port" <<'REMOTE_ROLLBACK'
+  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$app" "$port" "${target_release:-__AUTO__}" <<'REMOTE_ROLLBACK'
 set -euo pipefail
 REMOTE_DIR="$1"
 APP="$2"
-TARGET_ID="$3"
-PORT="$4"
+PORT="$3"
+TARGET_ID="${4:-}"
+if [[ "$TARGET_ID" == "__AUTO__" ]]; then
+  TARGET_ID=""
+fi
 
 APP_DIR="${REMOTE_DIR}/runtime/web/${APP}"
 RELEASES_DIR="${APP_DIR}/releases"

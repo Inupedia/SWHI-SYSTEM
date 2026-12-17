@@ -57,11 +57,14 @@ EOF
 
 compose_logs() {
   local service="${1:-}"
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$service" <<EOF
+  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "${service:-__ALL__}" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"
 ENV_FILE="\$2"
-LOG_SERVICE="\$3"
+LOG_SERVICE="\${3:-}"
+if [[ "\$LOG_SERVICE" == "__ALL__" ]]; then
+  LOG_SERVICE=""
+fi
 cd "\$REMOTE_DIR"
 $(emit_remote_detect_compose_args)
 build_active_dc
