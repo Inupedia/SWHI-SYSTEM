@@ -32,7 +32,7 @@
 
 1. **Snowflake 64 位 `int64` 词法级无损保真**：通过独立 RFC 8259 逐字符词法状态机扫描原始 JSON 文本（无脆弱正则），准确跳过含 `\"`/`\\` 转义的字符串字面量，仅将超出 `[Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]` 的整数字面量无损转为十进制字符串后再 `JSON.parse`，浮点数与安全整数保持 `number`。
 2. **RuoYi `HTTP 200 + code !== 200` 业务错误映射**：顶层数字 `code !== 200` 绝不透传 HTTP 200，统一映射为标准 HTTP 状态码与 SWHI 错误信封 `{ error: { code, message, requestId, upstreamCode } }`（`401` → `401 UPSTREAM_UNAUTHORIZED` 并淘汰缓存、`403` → `403 UPSTREAM_FORBIDDEN`、其余非 200 业务码映射为 4xx/`502` 并保留清洗后的 `msg` 与 `upstreamCode`）。
-3. **OSS 流式上传与下载**：通过封装插件注册 `multipart/form-data` 与 `application/octet-stream` 零缓冲流式解析器（带字节上限流控），下载直接以 `Readable.fromWeb` 流式透传且跳过 JSON 解析；同步更新 `infra/proxy/nginx.production-management.conf.template`，屏蔽 `/api/v1/internal/` → `404`，并为 `/api/v1/ext/resource/` 开启 `client_max_body_size 100m`、`proxy_request_buffering off`、`proxy_buffering off` 与 `300s` 超时。
+3. **OSS 流式上传与下载**：通过封装插件注册 `multipart/form-data` 与 `application/octet-stream` 零缓冲流式解析器（带字节上限流控），下载直接以 `Readable.fromWeb` 流式透传且跳过 JSON 解析；同步更新生产管理反向代理配置（原独立 `infra/proxy/nginx.production-management.conf.template` 已随 `swhi-web` 统一静态网关收口迁移至 `infra/web/conf.d/production.conf.template`），屏蔽 `/api/v1/internal/` → `404`，并为 `/api/v1/ext/resource/` 开启 `client_max_body_size 100m`、`proxy_request_buffering off`、`proxy_buffering off` 与 `300s` 超时。
 
 ### 4. OpenAPI 契约隔离边界
 

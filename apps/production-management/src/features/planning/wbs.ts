@@ -71,10 +71,6 @@ export function flattenWbs(ctx: WbsContext, expanded?: ReadonlySet<string> | nul
   return rows
 }
 
-export function allNodeIds(ctx: WbsContext): string[] {
-  return flattenWbs(ctx).map((row) => row.node.id)
-}
-
 export function descendantIds(ctx: WbsContext, id: string): Set<string> {
   const ids = new Set<string>()
   const visit = (parentId: string) => {
@@ -86,10 +82,6 @@ export function descendantIds(ctx: WbsContext, id: string): Set<string> {
   }
   visit(id)
   return ids
-}
-
-export function siblingIds(ctx: WbsContext, node: PlanNode): string[] {
-  return (ctx.children.get(node.parentId) ?? []).map((item) => item.id)
 }
 
 export function isNodeDescendant(ctx: WbsContext, ancestorId: string, id: string): boolean {
@@ -153,17 +145,6 @@ export function moveNode(nodes: PlanNode[], dragId: string, newParentId: string 
     }),
     error: null,
   }
-}
-
-export function moveSibling(nodes: PlanNode[], id: string, delta: -1 | 1): WbsMutation {
-  const ctx = wbsContext(nodes)
-  const node = ctx.byId.get(id)
-  if (!node) return { nodes, error: '目录已不存在。' }
-  const siblings = ctx.children.get(node.parentId) ?? []
-  const index = siblings.findIndex((item) => item.id === id)
-  const nextIndex = index + delta
-  if (index < 0 || nextIndex < 0 || nextIndex >= siblings.length) return { nodes, error: null }
-  return moveNode(nodes, id, node.parentId, nextIndex)
 }
 
 export function indentNode(nodes: PlanNode[], id: string): WbsMutation {
@@ -245,22 +226,6 @@ export function deleteSubtree(nodes: PlanNode[], id: string): { nodes: PlanNode[
     nodes: survivors.map((item) => orderMap.has(item.id) ? { ...item, order: orderMap.get(item.id)! } : item),
     removedIds: [...removed],
   }
-}
-
-/** Rebuild PlanNodes from a Gantt resource tree (resource ids are node ids). */
-export function nodesFromTree(nodes: PlanNode[], tree: { id: string; children?: unknown[] }[]): PlanNode[] {
-  const order = new Map<string, { parentId: string | null; order: number }>()
-  const walk = (items: { id: string; children?: unknown[] }[], parentId: string | null) => {
-    items.forEach((item, index) => {
-      order.set(item.id, { parentId, order: index })
-      if (Array.isArray(item.children)) walk(item.children as { id: string; children?: unknown[] }[], item.id)
-    })
-  }
-  walk(tree, null)
-  return nodes.map((node) => {
-    const next = order.get(node.id)
-    return next ? { ...node, parentId: next.parentId, order: next.order } : node
-  })
 }
 
 export function progressOf(node: PlanNode): number {

@@ -1,8 +1,6 @@
 import path from 'node:path';
 
 export const ARCHIVE_ENTRY_LIMIT = 10_000;
-export const ARCHIVE_MAX_TOTAL_BYTES = 4 * 1024 * 1024 * 1024;
-export const ARCHIVE_MAX_FILE_BYTES = 512 * 1024 * 1024;
 
 /** Reject zip-slip and absolute / backslash-escaped archive member paths. */
 export function assertSafeArchiveEntryPath(entryName: string, destRoot: string): string {

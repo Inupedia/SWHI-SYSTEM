@@ -17,7 +17,6 @@ import type {
   NotificationItem,
   NotificationsListResponse,
   SessionInfo,
-  TodoListResponse,
   UserPreferences,
   UserPreferencesEnvelope,
   WidgetCatalogResponse,
@@ -229,18 +228,6 @@ export class PlatformApiClient {
 
   async getWidgetData(widgetId: string, signal?: AbortSignal): Promise<WidgetDataResponse> {
     return this.sdk.me.getMyWidgetData({ widgetId }, { signal });
-  }
-
-  async listTodos(
-    params?: { status?: 'open' | 'all'; appId?: string; limit?: number },
-    signal?: AbortSignal
-  ): Promise<TodoListResponse> {
-    const query: NonNullable<PlatformApiOperations['listMyTodos']['parameters']['query']> = {};
-    if (params?.status) query.status = params.status;
-    if (params?.appId) query.appId = params.appId;
-    if (params?.limit) query.limit = params.limit;
-
-    return this.sdk.me.listMyTodos(query, { signal });
   }
 
   async createLaunchTicket(appId: string): Promise<CreateLaunchTicketResponse> {

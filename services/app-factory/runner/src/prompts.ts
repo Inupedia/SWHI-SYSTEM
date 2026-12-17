@@ -14,10 +14,6 @@ const PROMPTS_ROOT = process.env.FACTORY_PROMPTS_ROOT?.trim()
   ? path.resolve(process.env.FACTORY_PROMPTS_ROOT)
   : path.resolve(import.meta.dirname, '../../engineering/prompts');
 
-export function promptsRoot(): string {
-  return PROMPTS_ROOT;
-}
-
 export async function renderPrompt(name: string, variables: Record<string, string>): Promise<string> {
   const fileName = name.endsWith('.md') ? name : `${name}.md`;
   const template = await readFile(path.join(PROMPTS_ROOT, fileName), 'utf8');

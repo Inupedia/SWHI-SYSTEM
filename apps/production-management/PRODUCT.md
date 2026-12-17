@@ -18,7 +18,9 @@ web
 
 目标是让项目责任、期限、当前环节、下一步动作及办理依据可追溯，让执行人员从待办接续工作，让负责人在项目内发现偏差并协调处理。同一业务记录在工作台、项目空间、列表、看板、甘特图和地图之间共用。
 
-当前阶段的交付目标是完成 PRD 全量前端与可操作 Mock：P01–P21 页面、主要状态流转和可演示业务路径齐备；页面数据经 Store/Service 管理，后续替换真实接口时不需要重写页面。真实 API、数据库、鉴权、文件服务和部署不属于当前阶段，F1/F2 生产验收也不能由 Mock 结果代替。
+当前产品采用**双轨运行架构**：
+- **宿主企业真实模式（`hosted === true`，生产与企业联调默认）**：运行在 SWHI System 桌面宿主 iframe 内，经 ADR-011 Launch Ticket、ADR-022 企业登录与 ADR-023 白名单 BFF 代理（`services/production-api` + `@swhi/api-client/legacy`）访问真实企业后端，严格隔离 Mock 数据源（宿主态禁止加载 `mockDatabase`、禁止回落演示数据、`/settings` 走宿主门控关闭演示演练页）。
+- **离线演示对照模式（`!hosted`，独立直接访问保留）**：完整保留 P01–P21 离线界面、`src/mocks/` 演示数据、`securityDemoService` 与 `ComponentShowcase`，专供外协开发团队进行 UI 与交互对照参考；任何离线演示交互不得作为真实审批、权限或生产验收依据。
 
 ## Operating Context
 
@@ -32,11 +34,10 @@ web
 
 ### 当前实现方式
 
-- 现有前端基于 React + TypeScript + Vite，目标是完成 P01–P21 全量前端，而非只做 MVP 或页面骨架。
-- 当前所有业务数据使用 Mock，并通过 Store/Service 管理；必要时用浏览器本地存储保留演示数据。
-- 页面／组件 → 业务 Store → Service → Mock adapter；后续接真实接口时替换数据访问实现。
-- S1 已采用 React Router 与 Zustand，图标采用 Lucide，基础控件使用原生语义 HTML。视觉按用户确认的 macOS 26 白色干净方向实现。
-- 仓库中已有的 Fastify/PostgreSQL 等服务端文件来自此前提交，保留为历史代码；当前 Sprint 不开发或扩展后端、数据库、Docker/容器、鉴权、文件服务或部署。
+- 前端基于 React 19 + TypeScript + Vite 8，统一复用 `@swhi/system-ui` 公共组件与 `@swhi/system-theme-adapters` 主题令牌（设计真相见根目录 [`DESIGN.md`](../../DESIGN.md)），并接入 `@swhi/system-sdk` 完成窗口标题、深链、主题与 Spotlight 协同。
+- **宿主企业真实模式（`hosted === true`）**：通过 `src/integration/enterprise-api.ts`、`src/integration/production-api.ts` 与 `@swhi/api-client/legacy` 调用 `services/production-api` 真实业务与企业上游 BFF 接口；`App.tsx`、`DataGate.tsx`、`SystemSdkBridge.tsx` 与 `Workbench.tsx` 均设置严格宿主隔离防线，避免泄漏离线 Mock。
+- **离线演示对照模式（`!hosted`）**：保留 React Router + Zustand + `src/mocks/`（`mockDatabase` 与 `standard-forms`）完整演示路径，仅在独立离线访问时按需加载，便于外协团队核对 PRD 页面布局与表单结构。
+- 生产部署不再维护独立容器，由根仓 `swhi-web` 多端口静态网关统一托管（`pnpm deploy:local:pm`），详见 [`docs/app-design/production-management-architecture.md`](../../docs/app-design/production-management-architecture.md) 与 [`docs/ops/deployment-and-recovery.md`](../../docs/ops/deployment-and-recovery.md)。
 
 ### 业务约束
 
@@ -63,14 +64,11 @@ web
 
 ## Evidence on Hand
 
-- [PRD 开发交付说明](./prd/交付资料说明.md)。
-- [生产项目管理系统需求规格说明书 V1.0](./prd/生产项目管理系统需求规格说明书-V1.0开发交付完整版.md)，2026-11-09 开发评审稿；附录 A～F 为完整需求的一部分。
-- `prd/01`～`07` 配套 CSV：页面、字段、权限、流转、表单映射、接口和验收清单。
-- `prd/08_标准表单原始结构.json`：21 张标准表单的原始结构参考。
-- `prd/09_最新版交互原型/`：2026-10-27 演示原型，未覆盖最新全部规则，不能作为完整功能实现或正式数据的证据。
-- [开发文档入口](./docs/README.md)、[Sprint 路线图](./docs/sprint-plan.md)、[S1 任务](./docs/sprints/S1-framework.md)及[前端数据约定](./docs/frontend-conventions.md)。
-- 2026-11-10 用户明确要求先做静态 UI、Store 与 Mock 数据，并确认首轮优先设总／专业负责人视角。
-- 当前没有生产数据、真实接入回执、业务验收或实测性能证据；后续设计不得捏造这些内容。
+- 全平台共享产品与设计规范：根目录 [PRODUCT.md](../../PRODUCT.md)、[DESIGN.md](../../DESIGN.md)、[docs/design/component-api.md](../../docs/design/component-api.md)。
+- 架构与企业上游 BFF 规范：[production-management-architecture.md](../../docs/app-design/production-management-architecture.md)、[ADR-023](../../docs/adr/ADR-023-enterprise-upstream-bff-bridge.md)、[Legacy OpenAPI 同步指南](../../docs/guides/legacy-openapi-sdk-sync.md)。
+- 历史迁移核对与离线 PRD 基线记录：[production-management-prd-migration-matrix.md](../../docs/archive/migration/production-management-prd-migration-matrix.md)（原独立仓 `prd/` 资料已按基线完成迁入核对，不在本 monorepo 内重复保存）。
+- 实机视觉对照截图：[工作台](../../docs/app-design/screenshots/production-management-lossless-workbench.png)、[项目列表](../../docs/app-design/screenshots/production-management-lossless-projects.png)、[策划甘特图](../../docs/app-design/screenshots/production-management-lossless-planning-gantt.png)。
+- 离线演示资产（`src/mocks/`、`securityDemoService`、`ComponentShowcase.tsx`）仅作为外协团队 UI 对照参考，不构成真实业务数据、权限或生产性能验收证据。
 
 ## Product Principles
 

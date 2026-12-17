@@ -11,7 +11,7 @@ import {
   seedE2eDatabase,
 } from './support/harness';
 
-const SCREENSHOT_DIR = path.resolve(process.env.SWHI_E2E_SCREENSHOT_DIR || 'docs/sprints/s7-screenshots');
+const SCREENSHOT_DIR = path.resolve(process.env.SWHI_E2E_SCREENSHOT_DIR || 'test-results/system-screenshots');
 
 
 async function searchForSdkApp(page: Page) {

@@ -12,6 +12,7 @@ import {
   shadcnAdapter,
 } from '@swhi/system-theme-adapters'
 import { useProduction } from '@/stores/production'
+import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { canAccessProjectStage } from '@/services/production'
 import { stagePath } from '@/app/utils'
 import { useSystemHostStatus } from './host-status'
@@ -44,10 +45,9 @@ const PROJECT_SECTIONS: ReadonlyArray<{
   keywords: string[]
 }> = [
   { key: 'overview', title: '项目概况', keywords: ['概况', '概览', 'overview'] },
-  { key: 'team', title: '项目团队', keywords: ['团队', '成员', '专业', '负责人', 'team'] },
+  { key: 'team', title: '项目团队', keywords: ['团队', '成员', '专业', '负责人', '任命', 'team'] },
   { key: 'planning', title: '项目策划', keywords: ['策划', '计划', 'wbs', '甘特图', 'gantt', 'planning'] },
   { key: 'materials', title: '来源材料', keywords: ['材料', '资料', 'materials'] },
-  { key: 'team', title: '项目团队', keywords: ['团队', '成员', '任命', 'team'] },
   { key: 'progress', title: '进度与变更', keywords: ['进度', '变更', 'progress'] },
   { key: 'tasks', title: '任务分解与派工', keywords: ['任务', '派工', 'dispatch', 'tasks'] },
   { key: 'execution', title: '任务办理', keywords: ['办理', '校审', '校核', '审查', 'execution'] },
@@ -101,7 +101,14 @@ export function SystemSdkBridge() {
   const data = useProduction((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
   const recentIds = useProduction((s) => s.recentIds)
+  const listSource = useProduction((s) => s.listSource)
+  const serverProjects = useProduction((s) => s.serverProjects)
+  const enterpriseMode = useEnterpriseArchiving((s) => s.mode)
+  const enterpriseProjects = useEnterpriseArchiving((s) => s.projects)
+  const selectedEnterpriseProject = useEnterpriseArchiving((s) => s.selectedProject)
+  const hosted = useSystemHostStatus((s) => s.hosted)
   const connected = useSystemHostStatus((s) => s.connected)
+  const businessAuth = useSystemHostStatus((s) => s.businessAuth)
 
   const clientRef = useRef<WorkspaceClient | null>(null)
   const lastTitleRef = useRef<string | null>(null)
@@ -114,7 +121,7 @@ export function SystemSdkBridge() {
     if (inIframe) {
       const prod = useProduction.getState()
       if (prod.scenario !== 'normal') {
-        prod.setScenario('normal')
+        useProduction.setState({ scenario: 'normal' })
       }
     }
     if (!inIframe) {
@@ -308,18 +315,135 @@ export function SystemSdkBridge() {
     const projectId = matchedProjectId
     const stageId = matchedStageId
     const subPath = matchedSubPath
-    const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
-    const project = stageAccessible && projectId
-      ? data?.projects.find((p) => p.id === projectId && p.accessible)
-      : undefined
-    const stage = project && stageId
-      ? data?.stages.find((st) => st.id === stageId && st.projectId === project.id)
-      : undefined
+
+    type ActiveProjectInfo = {
+      id: string
+      code: string
+      name: string
+      status: string
+      stageId: string
+      stageName: string
+    }
+    type SpotlightProjectCandidate = {
+      id: string
+      code: string
+      name: string
+      subtitle: string
+      keywords: string[]
+      route: string
+    }
+
+    let activeProject: ActiveProjectInfo | undefined
+    let spotlightProjects: SpotlightProjectCandidate[] = []
+
+    if (hosted) {
+      // Host mode MUST NEVER read Mock `data?.projects` or `mockDatabase`;
+      // consume only real enterprise / authenticated server projects, or safely fall back to empty.
+      if (businessAuth === 'authenticated') {
+        const realEnterpriseProjects = enterpriseMode === 'enterprise' ? enterpriseProjects : []
+        const realSelectedEnterprise =
+          enterpriseMode === 'enterprise' ? selectedEnterpriseProject : null
+        const realServerProjects = listSource === 'api' && serverProjects ? serverProjects : []
+
+        if (projectId && stageId) {
+          const matchedEnterprise =
+            (realSelectedEnterprise?.id === projectId ? realSelectedEnterprise : undefined) ??
+            realEnterpriseProjects.find((p) => p.id === projectId)
+          if (matchedEnterprise) {
+            activeProject = {
+              id: matchedEnterprise.id,
+              code: matchedEnterprise.projectCode,
+              name: matchedEnterprise.projectName,
+              status: matchedEnterprise.constructionStage || '进行中',
+              stageId,
+              stageName: matchedEnterprise.constructionStage || '当前阶段',
+            }
+          } else {
+            const matchedServer = realServerProjects.find((p) => p.id === projectId)
+            if (matchedServer) {
+              activeProject = {
+                id: matchedServer.id,
+                code: matchedServer.code,
+                name: matchedServer.name,
+                status: matchedServer.status,
+                stageId,
+                stageName: matchedServer.currentStageName || '当前阶段',
+              }
+            }
+          }
+        }
+
+        if (realEnterpriseProjects.length > 0) {
+          spotlightProjects = realEnterpriseProjects.slice(0, 25).map((item) => ({
+            id: item.id,
+            code: item.projectCode,
+            name: item.projectName,
+            subtitle: [item.projectCode, item.engineeringName, item.constructionStage]
+              .filter(Boolean)
+              .join(' · '),
+            keywords: [
+              item.projectName,
+              item.projectCode,
+              item.engineeringName,
+              item.constructionStage,
+              item.chiefUserName,
+            ].filter(Boolean),
+            route: `/projects/${encodeURIComponent(item.id)}/stages/${encodeURIComponent(`${item.id}-stage-current`)}/overview`,
+          }))
+        } else if (realServerProjects.length > 0) {
+          spotlightProjects = realServerProjects.slice(0, 25).map((item) => ({
+            id: item.id,
+            code: item.code,
+            name: item.name,
+            subtitle: [item.code, item.region, item.basin].filter(Boolean).join(' · '),
+            keywords: [item.name, item.code, item.region, item.basin, item.type].filter(Boolean),
+            route: stagePath(item.id, item.currentStageId),
+          }))
+        }
+      }
+    } else {
+      const stageAccessible = Boolean(projectId && stageId && canAccessProjectStage(projectId, stageId, actorId))
+      const project = stageAccessible && projectId
+        ? data?.projects.find((p) => p.id === projectId && p.accessible)
+        : undefined
+      const stage = project && stageId
+        ? data?.stages.find((st) => st.id === stageId && st.projectId === project.id)
+        : undefined
+      if (project && stage) {
+        activeProject = {
+          id: project.id,
+          code: project.code,
+          name: project.name,
+          status: project.status,
+          stageId: stage.id,
+          stageName: stage.name,
+        }
+      }
+      spotlightProjects = (data?.projects ?? [])
+        .filter((item) => item.accessible && canAccessProjectStage(item.id, item.currentStageId, actorId))
+        .sort((a, b) => {
+          const aRecent = recentIds.indexOf(a.id)
+          const bRecent = recentIds.indexOf(b.id)
+          if (aRecent !== bRecent) {
+            return (aRecent === -1 ? recentIds.length : aRecent) - (bRecent === -1 ? recentIds.length : bRecent)
+          }
+          return b.updatedAt.localeCompare(a.updatedAt)
+        })
+        .slice(0, 25)
+        .map((item) => ({
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          subtitle: `${item.code} · ${item.region} · ${item.basin}`,
+          keywords: [item.name, item.code, item.region, item.basin, item.type].filter(Boolean),
+          route: stagePath(item.id, item.currentStageId),
+        }))
+    }
 
     let nextTitle = '生产项目管理'
-    if (project) {
+    if (activeProject) {
       const sectionLabel = SECTION_TITLES[subPath] ?? '项目空间'
-      nextTitle = `${project.name} · ${sectionLabel}`
+      nextTitle = `${activeProject.name} · ${sectionLabel}`
     } else {
       const base = '/' + (location.pathname.split('/')[1] || 'workbench')
       const pageLabel = ROUTE_TITLES[base]
@@ -331,21 +455,21 @@ export function SystemSdkBridge() {
       void client.window.setTitle(nextTitle).catch(() => {})
     }
 
-    const attributes: Record<string, string | number | boolean> = project
+    const attributes: Record<string, string | number | boolean> = activeProject
       ? {
-          code: project.code,
-          stage: stage?.name ?? '',
+          code: activeProject.code,
+          stage: activeProject.stageName,
           section: SECTION_TITLES[subPath] ?? subPath,
-          status: project.status,
+          status: activeProject.status,
         }
       : {
           route: location.pathname,
         }
 
     const ctx = {
-      type: project ? 'production.project' : 'production.page',
-      id: project ? project.id : location.pathname,
-      label: project ? project.name : nextTitle,
+      type: activeProject ? 'production.project' : 'production.page',
+      id: activeProject ? activeProject.id : location.pathname,
+      label: activeProject ? activeProject.name : nextTitle,
       attributes,
     }
 
@@ -358,18 +482,18 @@ export function SystemSdkBridge() {
     // Build contextual commands for System Spotlight (max 60 per contract)
     const commands: SpotlightCommandItem[] = []
 
-    if (project && stage) {
+    if (activeProject) {
       for (const sec of PROJECT_SECTIONS) {
         const route =
           sec.key === 'overview'
-            ? stagePath(project.id, stage.id)
-            : `/projects/${project.id}/stages/${stage.id}/${sec.key}`
+            ? stagePath(activeProject.id, activeProject.stageId)
+            : `/projects/${encodeURIComponent(activeProject.id)}/stages/${encodeURIComponent(activeProject.stageId)}/${sec.key}`
         commands.push({
           id: `sec-${sec.key}`,
           title: sec.title,
-          subtitle: `${project.name} · ${stage.name}`,
+          subtitle: `${activeProject.name} · ${activeProject.stageName}`,
           group: '当前项目',
-          keywords: [...sec.keywords, project.name, project.code, stage.name],
+          keywords: [...sec.keywords, activeProject.name, activeProject.code, activeProject.stageName].filter(Boolean),
           route,
         })
       }
@@ -386,26 +510,14 @@ export function SystemSdkBridge() {
       })
     }
 
-    const authorizedProjects = (data?.projects ?? [])
-      .filter((item) => item.accessible && canAccessProjectStage(item.id, item.currentStageId, actorId))
-      .sort((a, b) => {
-        const aRecent = recentIds.indexOf(a.id)
-        const bRecent = recentIds.indexOf(b.id)
-        if (aRecent !== bRecent) {
-          return (aRecent === -1 ? recentIds.length : aRecent) - (bRecent === -1 ? recentIds.length : bRecent)
-        }
-        return b.updatedAt.localeCompare(a.updatedAt)
-      })
-      .slice(0, 25)
-
-    for (const item of authorizedProjects) {
+    for (const item of spotlightProjects) {
       commands.push({
         id: `proj-${item.id}`,
         title: item.name,
-        subtitle: `${item.code} · ${item.region} · ${item.basin}`,
+        subtitle: item.subtitle,
         group: '切换项目',
-        keywords: [item.name, item.code, item.region, item.basin, item.type].filter(Boolean),
-        route: stagePath(item.id, item.currentStageId),
+        keywords: item.keywords,
+        route: item.route,
       })
     }
 
@@ -415,7 +527,23 @@ export function SystemSdkBridge() {
       lastCommandsRef.current = serializedCmds
       void client.spotlight.setCommands(bounded).catch(() => {})
     }
-  }, [connected, location.pathname, matchedProjectId, matchedStageId, matchedSubPath, data, actorId, recentIds])
+  }, [
+    hosted,
+    connected,
+    businessAuth,
+    location.pathname,
+    matchedProjectId,
+    matchedStageId,
+    matchedSubPath,
+    data,
+    actorId,
+    recentIds,
+    listSource,
+    serverProjects,
+    enterpriseMode,
+    enterpriseProjects,
+    selectedEnterpriseProject,
+  ])
 
   return null
 }

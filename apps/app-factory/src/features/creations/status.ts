@@ -126,16 +126,8 @@ export function previewStatusLabel(status: JobPreviewState['status'] | undefined
   return status ? PREVIEW_STATUS_LABELS[status].label : '暂无预览';
 }
 
-export function previewStatusTone(status: JobPreviewState['status'] | undefined): Tone {
-  return status ? PREVIEW_STATUS_LABELS[status].tone : 'neutral';
-}
-
 export function isActiveJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'queued' || status === 'running' || status === 'cancelling';
-}
-
-export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
-  return status === 'cancelled' || status === 'failed' || status === 'blocked' || status === 'succeeded';
 }
 
 export function isActiveOperationStatus(status: OperationStatus | null | undefined): boolean {

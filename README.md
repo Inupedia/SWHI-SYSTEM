@@ -1,18 +1,30 @@
-# SWHI System — 企业数字工作空间（Phase 1 / Web System）
+# SWHI System — 企业数字工作空间（InupediaOS / Web System）
 
 > **核心原则**：Desktop First · Headless Core · SDK Driven · Shadcn First · Web First / Native Ready
 
-SWHI System 是面向企业的统一 Web 桌面工作空间，为未来 20+ 独立业务系统提供统一身份认证、桌面发现、多窗口运行、应用宿主隔离、版本化 SDK 协议、用户偏好持久化、标准小组件与通知中心能力。
+SWHI System 是面向水利工程勘测设计企业的统一 Web 桌面工作空间，为多款独立业务应用（生产项目管理、统一文件中心、应用工厂及未来 20+ 独立业务系统）提供统一身份认证（本地 / 企业账号）、桌面发现、多窗口运行、应用宿主隔离、版本化 SDK 协议、平台级主题引擎、用户偏好持久化、标准小组件与通知中心能力。
 
 ## 架构与目录概览
 
-- `packages/system-contracts`：纯 TS 类型、Zod Schema、HTTP/RPC 协议常量（零 UI/Core/Runtime 依赖）。
-- `packages/system-core`：基于 `zustand/vanilla` 的无头系统内核（单权威状态、应用/窗口状态机、边界夹取、事件总线、拓扑服务容器）。
-- `packages/system-sdk`：框架无关的业务应用接入 SDK（`MessageChannel`/`MessagePort` RPC 客户端、能力门面、错误类型）。
-- `packages/system-runtime`：运行环境能力契约（Ports）与 Web Runtime 适配（原生能力明确返回 `NOT_SUPPORTED`）。
-- `packages/system-ui`：基于 Radix UI / shadcn 原语、Tailwind CSS 与 Liquid Glass Tokens 的共享组件与原创壁纸。
-- `apps/system`：System Shell（登录/锁屏、顶栏、Dock、Launchpad、Spotlight、控制中心、系统设置、窗口管理器、iframe Application Host、WidgetBoard、通知中心、AI 未开放占位）。
-- `services/platform-api`：Fastify 5 + PostgreSQL 16 模块化单体（Argon2id、Cookie Session、CSRF、锁屏、授权应用目录、乐观锁偏好、持久化通知、审计日志）。
+- **共享包（`packages/*`）**：
+  - `packages/system-contracts`：纯 TS 类型、Zod Schema、HTTP/RPC 协议常量（零 UI/Core/Runtime 依赖）。
+  - `packages/system-core`：基于 `zustand/vanilla` 的无头系统内核（单权威状态、应用/窗口状态机、边界夹取、事件总线、拓扑服务容器）。
+  - `packages/system-sdk`：框架无关的业务应用接入 SDK（`MessageChannel`/`MessagePort` RPC 客户端、能力门面、Files/Spotlight/Factory 协议）。
+  - `packages/system-runtime`：运行环境能力契约（Ports）与 Web Runtime 适配（原生能力明确返回 `NOT_SUPPORTED`）。
+  - `packages/system-theme` & `packages/system-theme-adapters`：无头 DTCG 主题引擎（WCAG AA 对比度校验、水利语义色保护）与跨框架适配器。
+  - `packages/system-ui`：基于 Radix UI / shadcn 原语、Tailwind CSS 与 Liquid Glass Tokens 的共享组件与原创壁纸。
+  - `packages/api-client`：全仓 OpenAPI 类型与可调用客户端（含自研服务与 `legacy/*` 企业上游契约）。
+  - `packages/production-domain` / `packages/file-service-core` / `packages/app-factory-contracts`：各领域纯 TS 校验、路径/归档安全与 DTO 契约。
+- **官方前端应用（`apps/*`，权威目录见 [`infra/apps.catalog.json`](infra/apps.catalog.json)）**：
+  - `apps/system`：System Shell（登录/锁屏、顶栏、Dock、Launchpad、Spotlight、控制中心、系统设置、多窗口管理器、iframe Application Host、WidgetBoard、通知中心、Mission Control）。
+  - `apps/production-management`：生产项目管理系统（宿主企业真实模式 + 保留离线 `!hosted` 演示模式）。
+  - `apps/files`：统一文件资源中心（企业空间、托管存储/S3、企业 NAS/SMB/WebDAV 挂载、本地目录只读预览与 Quick Look）。
+  - `apps/app-factory`：App Factory V1 创作与发布工作台。
+- **后端与隔离服务（`services/*`）**：
+  - `services/platform-api`：Fastify 5 + PostgreSQL 16 平台核心服务（本地/企业登录、Cookie Session、CSRF、锁屏、授权应用目录、Launch Ticket、Widget/Todo 聚合、审计日志）。
+  - `services/production-api`：生产管理纵向业务与企业上游白名单 BFF（ADR-023）。
+  - `services/file-api` & `services/file-preview`：独立文件服务（托管 POSIX / S3、外部挂载、分片续传、版本锁定）与无网 Office 预览沙箱。
+  - `services/app-factory`：App Factory BFF/Publisher、隔离 Node 24 DSH SDK Runner（`runner/`）与只读静态制品网关（`gateway/`）。
 - `examples/sdk-test-app`：仅依赖 `@swhi/system-sdk` 的独立 origin 测试应用（开发与测试环境专用，不进入生产部署）。
 
 ## 环境前置要求
@@ -101,41 +113,55 @@ SESSION_COOKIE_NAME=swhi_enterprise_dev
 
 首次登录创建独立员工档案，不同步应用和角色。登录与解锁会访问企业认证服务，退出仅注销本工作空间。参见 [ADR-022](docs/adr/ADR-022-enterprise-login.md)。
 
-## 一键部署与增量更新（Docker / SSH）
+## 一键部署与增量更新（远端 Local Server · Docker / SSH）
 
-将 [.env.deploy.example](.env.deploy.example) 复制为本地忽略的 `.env.deploy.local` 并填入目标 SSH 主机别名与远端目录（私有内网地址与目录不进入公开仓库）。配置完成后，在项目根目录运行**一条命令**即可增量同步源码、利用远端 BuildKit 缓存构建、自动同步 Nginx 动态 CSP `frame-src` 与 `ALLOWED_APP_ORIGINS`、执行幂等迁移并完成健康检查：
+将 `.env.deploy.example` 复制为本地忽略的 `.env.deploy.local` 并填入目标 SSH 主机别名与远端目录（私有内网地址与目录不进入公开仓库）。全部官方前端由统一的 `swhi-web` 多端口 Nginx 网关按不可变发布目录原子托管，支持本地纯 Node 构建与秒级回滚（详见 [部署、运维与备份恢复手册](docs/ops/deployment-and-recovery.md)）：
 
 ```bash
-pnpm deploy:local                # 全量增量同步 + 重建 API & Web + 自动迁移 + 健康检查
-pnpm deploy:local:web            # 仅修改前端 UI 时使用（跳过 API/DB，秒级热更新）
-pnpm deploy:local:api            # 仅修改后端 API/迁移时使用（自动执行迁移并更新 API）
-pnpm deploy:local:sdk            # 同时启停独立 Origin SDK 验证应用（仅测试环境使用）
-pnpm deploy:local -- --status    # 查看远端容器与健康状态
-pnpm deploy:local -- --logs      # 实时查看容器日志（可追加服务名如 platform-api）
-pnpm deploy:local -- --down      # 停止容器（保留 PostgreSQL 数据卷）
+pnpm deploy:local                       # 日常 6 容器栈（core + production + files）
+pnpm deploy:local:core                  # 最小 3 容器栈（postgres + platform-api + swhi-web）
+pnpm deploy:local:full                  # 全量 9 容器栈（含 App Factory）
+pnpm deploy:local:web                   # 仅发布 System 前端静态产物（零容器重启）
+pnpm deploy:local:pm                    # 仅发布 Production Management 前端静态产物
+pnpm deploy:local:files-web             # 仅发布 Files 前端静态产物
+pnpm deploy:local:factory-web           # 仅发布 App Factory 前端静态产物
+pnpm deploy:local:frontends             # 一次发布全部 4 个官方前端静态产物
+pnpm deploy:local:rollback -- <app>     # 单个前端秒级原子回滚至上一版本
+pnpm deploy:local:api                   # 仅更新后端 API 容器并执行幂等迁移
+pnpm deploy:local:sdk                   # 启停独立 Origin SDK 验证应用（仅测试环境使用）
+pnpm deploy:local -- --status           # 查看远端容器与健康状态
+pnpm deploy:local -- --logs [service]   # 实时查看容器日志
+pnpm deploy:local -- --down             # 停止容器（保留 PostgreSQL 与文件数据卷）
 ```
 
 ## 常用验证命令
 
 ```bash
 pnpm check:boundaries   # 校验包依赖 DAG 无环、Core/SDK 纯净性及禁入依赖
+pnpm check:design       # 校验设计系统 Token、控件边界与纯文本安全渲染
+pnpm check:docs         # 校验活跃文档 0 死链、脚本存在性、禁回潮黑名单与 docs/ops 口径
 pnpm lint               # ESLint 静态与边界规则检查
 pnpm typecheck          # 全工作区 TypeScript 严格检查
+pnpm test:scripts       # 根目录开发/部署/文档检查脚本单测
 pnpm test               # Vitest 单元、契约、对抗 RPC 与真实 PostgreSQL 集成测试
 pnpm build              # 全工作区生产构建
-pnpm check              # 顺序执行上述全部检查
+pnpm check:openapi      # 校验自研服务 OpenAPI 契约零漂移
+pnpm check:api-types    # 校验 @swhi/api-client 生成类型零漂移
+pnpm check              # 顺序执行上述全部检查（严格与 package.json 一致）
+pnpm openapi:sync:legacy # 从企业上游 Swagger 同步 legacy OpenAPI 与 SDK（禁止手写）
 pnpm test:e2e           # Playwright 全栈端到端验收（Chromium + WebKit）
 ```
 
 ## 关键文档索引
 
-- 建设计划：[plan.md](plan.md)
-- 执行约束：[AGENTS.md](AGENTS.md)
-- 第三方许可声明：[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-- 架构总览：[docs/architecture/overview.md](docs/architecture/overview.md)
-- 设计体系：[docs/design/design-system.md](docs/design/design-system.md)
-- SDK 接入指南：[docs/sdk/integration-guide.md](docs/sdk/integration-guide.md)
+- 建设计划（Phase 1 历史基线）：[plan.md](plan.md)
+- 产品真相与设计规范：[PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md)、[docs/design/design-system.md](docs/design/design-system.md)、[docs/design/component-api.md](docs/design/component-api.md)
+- 执行约束与第三方许可：[AGENTS.md](AGENTS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- 零 Docker 本地开发与前端清单：见上文「日常本地前端开发」与 [infra/apps.catalog.json](infra/apps.catalog.json)
+- 架构总览与资源/存储：[docs/architecture/overview.md](docs/architecture/overview.md)、[docs/architecture/resource-architecture.md](docs/architecture/resource-architecture.md)、[docs/architecture/storage-architecture.md](docs/architecture/storage-architecture.md)
+- SDK 接入与企业契约同步：[docs/sdk/integration-guide.md](docs/sdk/integration-guide.md)、[docs/guides/legacy-openapi-sdk-sync.md](docs/guides/legacy-openapi-sdk-sync.md)
 - 安全与威胁模型：[docs/security/threat-model.md](docs/security/threat-model.md)
-- 部署与备份恢复：[docs/operations/deployment-and-recovery.md](docs/operations/deployment-and-recovery.md)
-- 架构决策记录（ADR-001 ~ ADR-010）：[docs/adr/](docs/adr/)
-- 项目进度与阶段验收：[docs/progress.md](docs/progress.md)、[docs/sprints/S7-validation.md](docs/sprints/S7-validation.md)
+- 部署、备份与恢复运维：[docs/ops/deployment-and-recovery.md](docs/ops/deployment-and-recovery.md)、[docs/ops/files-backup-and-rollback.md](docs/ops/files-backup-and-rollback.md)
+- App Factory 规范：[docs/app-factory/plan.md](docs/app-factory/plan.md)、[docs/app-factory/architecture.md](docs/app-factory/architecture.md)、[docs/app-factory/engineering.md](docs/app-factory/engineering.md)
+- 架构决策记录（ADR-001 ~ ADR-023）：[docs/adr/](docs/adr/)
+- 项目进度与归档验收：[docs/progress.md](docs/progress.md)、[docs/archive/sprints/S7-validation.md](docs/archive/sprints/S7-validation.md)

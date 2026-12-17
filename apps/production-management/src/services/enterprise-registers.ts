@@ -1,4 +1,4 @@
-import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
+import { createRuoYiCondition } from '@swhi/api-client/legacy'
 import { engineeringCondition } from './enterprise-directory'
 import { enterpriseApi } from '@/integration/enterprise-api'
 import { requiredId } from './enterprise-project-operations'

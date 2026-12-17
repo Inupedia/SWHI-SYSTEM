@@ -61,17 +61,3 @@ export const GlassSearchField = React.forwardRef<HTMLInputElement, GlassSearchFi
   }
 );
 GlassSearchField.displayName = 'GlassSearchField';
-
-/**
- * @deprecated Dark-wallpaper frosted-glass search box for `apps/system` Launchpad only.
- * DO NOT use in business apps — white text is unreadable on light canvases.
- * Use `SearchInput` for business apps, or `GlassSearchField` for desktop overlays.
- */
-export type SearchFieldProps = GlassSearchFieldProps;
-
-/**
- * @deprecated Dark-wallpaper frosted-glass search box for `apps/system` Launchpad only.
- * DO NOT use in business apps — white text is unreadable on light canvases.
- * Use `SearchInput` for business apps, or `GlassSearchField` for desktop overlays.
- */
-export const SearchField = GlassSearchField;

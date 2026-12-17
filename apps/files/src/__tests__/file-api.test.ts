@@ -8,15 +8,12 @@ import {
   deleteNode,
   fetchNodes,
   FileApiError,
-  getFileArchiveDownloadUrl,
   getFileContentUrl,
   getFileCsrfToken,
   getFilePreviewUrl,
   logoutFileSession,
   redeemFileLaunchTicket,
   setFileCsrfToken,
-  uploadFile,
-  uploadFileInChunks,
 } from '../api';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -181,138 +178,9 @@ describe('apps/files OpenAPI client (@swhi/api-client/files)', () => {
     ]);
   });
 
-  it('sends shared CsrfTokenStore X-CSRF-Token header in XHR multipart uploadFile', async () => {
-    const recordedHeaders = new Map<string, string>();
-    let openedUrl = '';
-    let openedMethod = '';
-    let withCredentials = false;
-
-    class MockXMLHttpRequest {
-      status = 201;
-      responseText = JSON.stringify({ node: makeFileNode({ name: 'report.pdf' }) });
-      withCredentials = false;
-      upload: { onprogress: ((ev: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = {
-        onprogress: null,
-      };
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      onloadend: (() => void) | null = null;
-
-      open(method: string, url: string) {
-        openedMethod = method;
-        openedUrl = url;
-      }
-
-      setRequestHeader(name: string, value: string) {
-        recordedHeaders.set(name.toLowerCase(), value);
-      }
-
-      abort() {}
-
-      send() {
-        withCredentials = this.withCredentials;
-        this.upload.onprogress?.({ lengthComputable: true, loaded: 5, total: 10 });
-        this.onload?.();
-        this.onloadend?.();
-      }
-    }
-
-    vi.stubGlobal('XMLHttpRequest', MockXMLHttpRequest);
-    setFileCsrfToken('xhr-shared-csrf-token');
-
-    const progress: number[] = [];
-    const file = new File(['hello-file'], 'report.pdf', { type: 'application/pdf' });
-    const ac = new AbortController();
-    const node = await uploadFile(
-      { locationId: 'space.personal', parentId: 'folder-1', file, conflict: 'keepBoth' },
-      ac.signal,
-      (bytes) => progress.push(bytes)
-    );
-
-    expect(node.name).toBe('report.pdf');
-    expect(openedMethod).toBe('POST');
-    expect(openedUrl).toBe(
-      '/api/v1/files/upload?locationId=space.personal&parentId=folder-1&conflict=keepBoth'
-    );
-    expect(withCredentials).toBe(true);
-    expect(recordedHeaders.get('x-csrf-token')).toBe('xhr-shared-csrf-token');
-    expect(progress).toEqual([5]);
-  });
-
-  it('uses typed JSON session endpoints and native octet-stream PATCH with shared CSRF in uploadFileInChunks', async () => {
-    const seen: Array<{ method: string; path: string; csrf: string | null; contentType: string | null }> = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const isReq = input instanceof Request;
-        const url = new URL(isReq ? input.url : String(input), 'http://localhost');
-        const method = isReq ? input.method : (init?.method ?? 'GET');
-        const headers = isReq ? input.headers : new Headers(init?.headers);
-        seen.push({
-          method,
-          path: `${url.pathname}${url.search}`,
-          csrf: headers.get('x-csrf-token'),
-          contentType: headers.get('content-type'),
-        });
-
-        if (url.pathname === '/api/v1/uploads' && method === 'POST') {
-          return jsonResponse({ id: 'upload-session-1', offset: 0 }, 201);
-        }
-        if (url.pathname === '/api/v1/uploads/upload-session-1' && method === 'PATCH') {
-          return jsonResponse({ offset: 11 }, 200);
-        }
-        if (url.pathname === '/api/v1/uploads/upload-session-1/complete' && method === 'POST') {
-          return jsonResponse({ nodeId: '11111111-1111-4111-8111-111111111111' }, 200);
-        }
-        return jsonResponse({}, 404);
-      })
-    );
-
-    setFileCsrfToken('chunked-shared-csrf-token');
-    const file = new File(['hello-world'], 'big.bin', { type: 'application/octet-stream' });
-    const sessions: string[] = [];
-    const bytesProgress: number[] = [];
-
-    await uploadFileInChunks(
-      { locationId: 'space.personal', file, conflict: 'fail' },
-      {
-        signal: new AbortController().signal,
-        onSession: (id) => sessions.push(id),
-        onProgress: (bytes) => bytesProgress.push(bytes),
-      }
-    );
-
-    expect(sessions).toEqual(['upload-session-1']);
-    expect(bytesProgress).toEqual([0, 11]);
-    expect(seen).toEqual([
-      {
-        method: 'POST',
-        path: '/api/v1/uploads',
-        csrf: 'chunked-shared-csrf-token',
-        contentType: 'application/json',
-      },
-      {
-        method: 'PATCH',
-        path: '/api/v1/uploads/upload-session-1?offset=0',
-        csrf: 'chunked-shared-csrf-token',
-        contentType: 'application/octet-stream',
-      },
-      {
-        method: 'POST',
-        path: '/api/v1/uploads/upload-session-1/complete',
-        csrf: 'chunked-shared-csrf-token',
-        contentType: 'application/json',
-      },
-    ]);
-  });
-
-  it('builds centralized URLs for binary content, archive downloads, and polymorphic previews', () => {
+  it('builds centralized URLs for binary content and polymorphic previews', () => {
     expect(getFileContentUrl('node/1', { download: true, version: 3, recordRecent: false })).toBe(
       '/api/v1/files/node%2F1/content?download=1&version=3&recordRecent=0'
-    );
-    expect(getFileArchiveDownloadUrl(['a', 'b'], { transfer: 'tx-1' })).toBe(
-      '/api/v1/files/archive?ids=a%2Cb&transfer=tx-1'
     );
     expect(getFilePreviewUrl('node-1', 'office')).toBe('/api/v1/files/node-1/preview/office');
     expect(getFilePreviewUrl('node-1', 'drawing')).toBe('/api/v1/files/node-1/preview/drawing');

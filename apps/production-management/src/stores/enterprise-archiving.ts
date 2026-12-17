@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { projectPage } from '@/services/enterprise-directory'
-import { createRuoYiCondition } from '@swhi/api-client/legacy/enterprise-pm'
+import { createRuoYiCondition } from '@swhi/api-client/legacy'
 import {
   classifyEnterpriseApiError,
   enterpriseApi,
@@ -732,7 +732,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
             fileSuffix: '',
             fileSize: '',
             url: '',
-            downloadUrl: `/api/v1/ext/resource/oss/download/${encodeURIComponent(id)}`,
+            downloadUrl: enterpriseApi.resource.getDownloadUrl(id),
           },
       )
     } catch {
@@ -745,7 +745,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
             fileSuffix: '',
             fileSize: '',
             url: '',
-            downloadUrl: `/api/v1/ext/resource/oss/download/${encodeURIComponent(id)}`,
+            downloadUrl: enterpriseApi.resource.getDownloadUrl(id),
           },
       )
     }

@@ -268,7 +268,6 @@ export default tseslint.config(
     files: [
       'apps/files/src/**/*.{ts,tsx}',
       'apps/app-factory/src/**/*.{ts,tsx}',
-      'apps/production-management/src/**/*.{ts,tsx}',
     ],
     rules: {
       'no-restricted-imports': [

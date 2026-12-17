@@ -421,31 +421,3 @@ export const RunnerStartRequestSchema = z.object({
   callbackBaseUrl: z.string().url(),
   modelConnection: RunnerModelConnectionSchema.optional(),
 });
-
-export const RunnerCompleteRequestSchema = z.object({
-  jobId: z.uuid(),
-  token: z.string().min(24).max(256),
-  completion: z.object({
-    jobId: z.uuid(),
-    status: z.enum(['succeeded', 'failed', 'blocked', 'cancelled']),
-    stages: z.array(z.unknown()),
-    artifacts: z.array(z.unknown()),
-    release: z.unknown().nullable(),
-    build: z.unknown().nullable(),
-    manifest: z.unknown().nullable(),
-    usage: z.object({
-      modelCalls: z.number().int().min(0),
-      inputTokens: z.number().int().min(0),
-      outputTokens: z.number().int().min(0),
-      totalTokens: z.number().int().min(0),
-      subagents: z.number().int().min(0),
-    }),
-    error: z
-      .object({
-        code: z.string().max(60),
-        message: z.string().max(600),
-        retryable: z.boolean(),
-      })
-      .nullable(),
-  }),
-});

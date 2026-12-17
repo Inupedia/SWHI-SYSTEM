@@ -662,13 +662,3 @@ export const planningService = {
 export function getCurrentPublishedPlan(projectId: string, stageId: string) {
   return latestPublished(projectId, stageId) ?? null
 }
-
-export function getPlanNodes(version: PlanVersion, allNodes: PlanNode[]) {
-  return structuredClone(
-    version.publishedSnapshot?.nodes ?? allNodes.filter((node) => node.planVersionId === version.id),
-  )
-}
-
-export function planApprovalPeople() {
-  return structuredClone(planApprovalConfig)
-}

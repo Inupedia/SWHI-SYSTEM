@@ -7,12 +7,12 @@
     "dev": "vite --host 127.0.0.1 --port 5176 --strictPort",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "clean": "rm -rf dist"
   },
   "dependencies": {
     "@swhi/api-client": "workspace:*",
     "@swhi/app-factory-contracts": "workspace:*",
-    "@swhi/system-contracts": "workspace:*",
     "@swhi/system-sdk": "workspace:*",
     "@swhi/system-theme-adapters": "workspace:*",
     "@swhi/system-ui": "workspace:*",
@@ -25,8 +25,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.7.2",
+    "typescript": "^5.8.3",
     "vite": "^8.3.6",
-    "vitest": "^3.0.5"
+    "vitest": "^3.2.4"
   }
 }

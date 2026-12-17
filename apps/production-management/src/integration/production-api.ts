@@ -24,19 +24,8 @@ export type ServerProjectItem = ServerProjectPage['items'][number]
 export type ServerProjectExportResponse =
   operations['exportProjects']['responses'][200]['content']['application/json']
 
-export type ServerProjectDetailResponse =
-  operations['getProjectDetail']['responses'][200]['content']['application/json']
-
 export type ServerWorkbenchSummaryResponse =
   operations['getWorkbenchSummary']['responses'][200]['content']['application/json']
-
-export type ServerValidateWbsPlanBody =
-  operations['validateWbsPlan']['requestBody']['content']['application/json']
-
-export type ServerValidateWbsPlanNode = ServerValidateWbsPlanBody['nodes'][number]
-
-export type ServerValidateWbsPlanResponse =
-  operations['validateWbsPlan']['responses'][200]['content']['application/json']
 
 type ServerProjectListQuery = NonNullable<operations['listProjects']['parameters']['query']>
 
@@ -147,8 +136,6 @@ export async function checkProductionSession(
   }
 }
 
-export const fetchProductionSession = checkProductionSession
-
 export async function logoutProductionSession(): Promise<void> {
   try {
     await productionApiClient.POST('/api/v1/auth/logout')
@@ -248,36 +235,6 @@ export async function exportServerProjects(query: ProjectQuery): Promise<ServerP
 }
 
 /**
- * Fetches single project detail enforcing real per-user authorization on `@swhi/production-api`.
- */
-export async function fetchServerProjectDetail(
-  projectId: string,
-): Promise<ServerProjectDetailResponse> {
-  const result = await runTransport(
-    () =>
-      productionApiClient.GET('/api/v1/projects/{projectId}', {
-        params: { path: { projectId } },
-      }),
-    '无法连接到生产业务后端服务，获取项目详情失败。',
-  )
-
-  return unwrapApiResponse(result, {
-    fallbackMessage: (res) =>
-      res.status === 401 || res.status === 423
-        ? '业务会话已失效或已锁屏，请重新打开应用。'
-        : res.status === 403
-          ? '当前账号无权查看该项目详情。'
-          : res.status === 404
-            ? '未找到对应项目。'
-            : '服务端项目详情获取失败，请重试。',
-    mapError: (err) => {
-      clearCsrfOnUnauthorized(err.status)
-      return ProductionApiError.fromSwhiApiError(err)
-    },
-  })
-}
-
-/**
  * Fetches user-scoped workbench counts, pending tasks, and upcoming milestones.
  */
 export async function fetchServerWorkbenchSummary(): Promise<ServerWorkbenchSummaryResponse> {
@@ -291,35 +248,6 @@ export async function fetchServerWorkbenchSummary(): Promise<ServerWorkbenchSumm
       res.status === 401 || res.status === 423
         ? '业务会话已失效或已锁屏，请重新打开应用。'
         : '服务端工作台摘要获取失败，请重试。',
-    mapError: (err) => {
-      clearCsrfOnUnauthorized(err.status)
-      return ProductionApiError.fromSwhiApiError(err)
-    },
-  })
-}
-
-/**
- * Validates a WBS plan tree against authoritative Production Management domain rules.
- * Automatically sends the session-bound `X-CSRF-Token` header captured from auth endpoints.
- */
-export async function validateServerWbsPlan(
-  nodes: ServerValidateWbsPlanNode[],
-): Promise<ServerValidateWbsPlanResponse> {
-  const result = await runTransport(
-    () =>
-      productionApiClient.POST('/api/v1/rules/validate-plan', {
-        body: { nodes },
-      }),
-    '无法连接到生产业务后端服务，WBS 规则校验失败。',
-  )
-
-  return unwrapApiResponse(result, {
-    fallbackMessage: (res) =>
-      res.status === 401 || res.status === 423
-        ? '业务会话已失效或已锁屏，请重新打开应用。'
-        : res.status === 403
-          ? '安全校验未通过或当前账号无权执行 WBS 规则校验。'
-          : '服务端 WBS 规则校验失败，请重试。',
     mapError: (err) => {
       clearCsrfOnUnauthorized(err.status)
       return ProductionApiError.fromSwhiApiError(err)

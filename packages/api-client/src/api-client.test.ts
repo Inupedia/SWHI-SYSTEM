@@ -8,7 +8,7 @@ import {
 } from './index.js';
 import { createAppFactoryApiClient } from './app-factory.js';
 import { createFileApiClient } from './files.js';
-import { createPlatformApiClient } from './platform.js';
+import { createPlatformSdk } from './platform.js';
 import { createProductionApiClient } from './production.js';
 
 interface TestPaths {
@@ -439,7 +439,7 @@ describe('@swhi/api-client parseAs escape hatches & typed production client', ()
     expect(capturedRequests[1]?.headers.get('x-csrf-token')).toBe('prod-csrf-token-abcdef123456');
   });
 
-  it('creates a typed platform API client and preserves 409 currentRevision sibling metadata', async () => {
+  it('creates a typed platform SDK client and preserves 409 currentRevision sibling metadata', async () => {
     const capturedRequests: Request[] = [];
     const mockFetch = vi.fn(async (request: Request) => {
       capturedRequests.push(request);
@@ -477,19 +477,20 @@ describe('@swhi/api-client parseAs escape hatches & typed production client', ()
       );
     });
 
-    const platform = createPlatformApiClient({
+    const platform = createPlatformSdk({
       baseUrl: 'http://localhost',
       fetch: mockFetch,
     });
 
-    const session = unwrapApiResponse(await platform.GET('/api/v1/auth/session'));
+    const session = await platform.auth.getAuthSession();
     expect(session.status).toBe('authenticated');
     if (session.csrfToken) {
-      platform.csrf.set(session.csrfToken);
+      platform.transport.csrf.set(session.csrfToken);
     }
 
-    const conflictResult = await platform.PUT('/api/v1/me/preferences', {
-      body: {
+    let caughtError: SwhiApiError | undefined;
+    try {
+      await platform.me.updateMyPreferences({
         expectedRevision: 6,
         preferences: {
           theme: 'light',
@@ -497,12 +498,7 @@ describe('@swhi/api-client parseAs escape hatches & typed production client', ()
           accentColor: 'theme',
           wallpaperId: 'swhi-aurora',
         },
-      },
-    });
-
-    let caughtError: SwhiApiError | undefined;
-    try {
-      unwrapApiResponse(conflictResult);
+      });
     } catch (err) {
       caughtError = err as SwhiApiError;
     }

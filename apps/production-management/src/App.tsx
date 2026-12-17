@@ -68,6 +68,31 @@ const WORKFLOW_ONLY: readonly DomainStoreKey[] = ['workflow']
 const OPERATIONS_ONLY: readonly DomainStoreKey[] = ['operations']
 const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
+function HostedSessionGate({ children }: { children: React.ReactNode }) {
+  const status = useSystemHostStatus((s) => s.businessAuth)
+  if (status === 'idle') return <p role="status">正在建立企业会话…</p>
+  if (status !== 'authenticated') return <p role="alert">企业业务会话不可用，请重新打开生产管理。</p>
+  return children
+}
+
+function HostedSettingsUnavailable() {
+  return (
+    <AppPage layout="viewport">
+      <Empty
+        fill
+        variant="locked"
+        title="系统配置由平台统一管理"
+        detail="宿主模式下不开放本地演示配置与演练页，请在桌面系统设置或企业管理后台进行配置与审计。"
+        action={
+          <Button asChild variant="outline">
+            <Link to="/workbench">返回工作台</Link>
+          </Button>
+        }
+      />
+    </AppPage>
+  )
+}
+
 function App() {
   const load = useProduction((s) => s.load)
   const hosted = useSystemHostStatus((s) => s.hosted)
@@ -88,7 +113,7 @@ function App() {
             <Route path="hours" element={<DomainGate domains={OPERATIONS_ONLY}><PersonalHours /></DomainGate>} />
             <Route path="hours-review" element={<DomainGate domains={OPERATIONS_ONLY}><HoursReview /></DomainGate>} />
             <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
-            <Route path="settings" element={<DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
+            <Route path="settings" element={hosted ? <HostedSessionGate><HostedSettingsUnavailable /></HostedSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />

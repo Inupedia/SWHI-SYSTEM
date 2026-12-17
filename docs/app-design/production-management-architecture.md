@@ -10,16 +10,21 @@
 
 ```mermaid
 flowchart TB
-    System["SWHI System Host (apps/system)"] -. "MessageChannel / MessagePort (@swhi/system-sdk)" .-> Production Management["apps/production-management (独立 Origin)"]
-    Production Management --> SDK["@swhi/system-sdk"]
-    Production Management --> Bridge["src/integration/SystemSdkBridge.tsx"]
-    Production Management --> OriginalApp["原版 Production Management 全量功能模块 (P01-P21)"]
+    System["SWHI System Host (apps/system)"] -. "MessageChannel / MessagePort (@swhi/system-sdk)" .-> PM["apps/production-management (独立 Origin)"]
+    PM --> SDK["@swhi/system-sdk"]
+    PM --> UI["@swhi/system-ui & @swhi/system-theme-adapters"]
+    PM --> ApiClient["@swhi/api-client (/legacy)"]
+    PM --> Bridge["src/integration/SystemSdkBridge.tsx"]
+    PM --> BFF["services/production-api (/api/v1 & /api/v1/ext/*)"]
 ```
 
 ### 强制边界规则
-1. `@swhi/production-management` 在工作区内**仅依赖 `@swhi/system-sdk`**，严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime`。
+1. `@swhi/production-management` 在工作区内仅依赖 `@swhi/system-sdk`、`@swhi/system-ui`、`@swhi/system-theme-adapters` 与 `@swhi/api-client`（企业旧接口统一从 `@swhi/api-client/legacy` 导入，禁止直接 import 第三方 UI 库），严禁引用 `apps/system`、`@swhi/system-core` 或 `@swhi/system-runtime`。
 2. 根 `package.json` 通过 `pnpm.packageExtensions` 为 `lucide-react` 补充可选 peer `@types/react`，实现工作区内 React 18（`apps/system`、`packages/system-ui`）与 React 19（`apps/production-management`）类型完全隔离。
-3. 独立构建与独立 Origin 部署：容器镜像通过 `apps/production-management/Dockerfile` 构建，经 Nginx `try_files $uri $uri/ /index.html` 与 `frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}` 受控嵌入桌面宿主。
+3. 独立构建与统一静态网关托管：前端不再使用独立业务 Dockerfile，由 `pnpm deploy:local:pm` 本地/远端构建 `dist/` 后经 `swhi-web` 多端口 Nginx 网关（`infra/web/conf.d/production.conf.template`，`try_files $uri $uri/ /index.html` 与 `frame-ancestors ${SYSTEM_PUBLIC_ORIGIN}`）原子发布与秒级回滚。
+4. **双轨运行与宿主态 Mock 严格隔离**：
+   - `hosted === true`（桌面宿主内运行）：强制走 `EnterpriseSession` + `services/production-api`（含 ADR-023 企业上游白名单代理），严禁加载 `mockDatabase`、严禁暴露 `/settings` 离线演示/演练页，Spotlight、窗口上下文与工作台均禁止回落 Mock 数据；
+   - `!hosted`（独立离线访问）：完整保留离线 P01–P21 视图、`src/mocks/`、`securityDemoService` 与 `ComponentShowcase.tsx` 供外协团队 UI 对照参考。
 
 ---
 
@@ -63,6 +68,7 @@ flowchart TB
   - **P0-01 服务端分页查询**：`GET /api/v1/projects` 实现 PostgreSQL 筛选、排序、分页与任务统计聚合；`GET /api/v1/projects/:projectId` 与 `GET /api/v1/workbench/summary` 按需拉取。
   - **ADR-012 远程 Provider 网关**：`POST /api/v1/internal/providers/widget-summary` 与 `POST /api/v1/internal/providers/todos` 在 Production Management 未打开时直接向桌面提供实时在建项目指标与待办聚合。
 - **3 态应用资源生命周期（`active` / `idle` / `unloaded`）**：
-  - 最小化切 `idle` 并经 SDK `lifecycle.stateChanged` 通知应用暂停非必要活动；支持 Dock 右键「挂起释放内存」及 5 分钟空闲自动卸载（`dirty` 未保存草稿严格保护，卸载时移除 iframe 并释放 `MessagePort`，恢复时按原路由重挂载）。
-- **真实性能与集成基线**：见 [phase2-1-baseline.md](../perf/phase2-1-baseline.md) 与 [perf-production-management-baseline.mjs](../../scripts/perf-production-management-baseline.mjs)。
-- **后续演进边界**：P06–P21 其余细粒度业务写操作仍保留无损本地数据层，按排期逐步迁移至 `services/production-api` PostgreSQL 事务表。
+  - 最小化切 `idle` 并经 SDK `lifecycle.stateChanged` 通知应用暂停非必要活动；支持 Dock 右键显式「挂起释放内存」（`dirty` 未保存草稿严格保护，卸载时移除 iframe 并释放 `MessagePort`，恢复时按原路由重挂载），已禁用不安全的 5 分钟空闲自动卸载。
+- **企业上游受控 BFF 代理（ADR-023）**：通过 `services/production-api` `/api/v1/ext/{pm,system,resource}/*` 白名单代理对接企业 RuoYi-Vue-Plus 上游，前端使用 `pnpm openapi:sync:legacy` 自动生成的 `@swhi/api-client/legacy` 强类型客户端。
+- **真实性能与集成基线**：见历史基线归档 [phase2-1-baseline.md](../archive/perf/phase2-1-baseline.md) 与 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md)。
+- **双轨维护边界**：宿主态（`hosted === true`）全链路基于真实企业接口与 `services/production-api` 运行；离线 `!hosted` 演示层按外协对照需求继续保留且与宿主态严格隔离。

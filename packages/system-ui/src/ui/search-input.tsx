@@ -40,7 +40,7 @@ export interface SearchInputProps
  *
  * Automatically inherits toolbar density via `ControlSizeContext` (`32px / 36px / 40px`)
  * and maintains WCAG AA contrast across light and dark themes.
- * Always use this (not `GlassSearchField` / `SearchField`) inside business apps.
+ * Always use this (not `GlassSearchField`) inside business apps.
  */
 export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
   (

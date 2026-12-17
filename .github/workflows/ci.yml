@@ -44,10 +44,14 @@ jobs:
         run: pnpm check:boundaries
       - name: Check design-system gates
         run: pnpm check:design
+      - name: Check active docs, script refs, and anti-regression blacklist
+        run: pnpm check:docs
       - name: Lint
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Run root script unit tests
+        run: pnpm test:scripts
       - name: Build all packages and apps
         run: pnpm build
       - name: Verify production artifacts (T24)

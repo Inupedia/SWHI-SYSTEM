@@ -8,7 +8,6 @@ import {
   Pencil,
   Plus,
   Save,
-  Shield,
   UserRound,
 } from '@swhi/system-ui/icons'
 import {
@@ -61,7 +60,7 @@ import {
 import { usePlanning } from '@/stores/planning'
 import { useProduction } from '@/stores/production'
 import { useProgress } from '@/stores/progress'
-import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary } from '@/app/utils'
+import { dateText, stagePath, taskPath, taskSummary } from '@/app/utils'
 import { currentPublishedPlan, planMilestones, planVersionNodes } from '@/app/planning-utils'
 import { getLatestStageProgress } from '@/services/progress'
 import { canAccessProjectStage, canManageProject } from '@/services/production'
@@ -884,125 +883,6 @@ export function ProjectOverview() {
           </form>
         </DialogContent>
       </Dialog>
-    </AppPage>
-  )
-}
-
-export function TaskPreview() {
-  const { data, project, stage, task } = useContext()
-  const planning = usePlanning((state) => state.data)
-  const location = useLocation()
-  if (!project || !stage || !task) return <InvalidContext />
-  if (!project.accessible) return <InvalidContext forbidden />
-  const publishedPlan = currentPublishedPlan(planning, project.id, stage.id)
-  const from =
-    typeof location.state?.from === 'string' &&
-    location.state.from.startsWith('/') &&
-    !location.state.from.startsWith('//')
-      ? location.state.from
-      : stagePath(project.id, stage.id)
-  const assignments = data.assignments.filter(
-    (a) => a.taskId === task.id && ['设计主办', '校核主办', '审查主办'].includes(a.role),
-  )
-  return (
-    <AppPage layout="viewport">
-      <div className="shrink-0 space-y-3">
-        {from.startsWith('/workbench') && <BackLink to={from} label="返回工作台" />}
-        <PageHeader
-          title={task.title}
-          description={`${project.name} · ${stage.name} · ${data.disciplines.find((d) => d.id === task.disciplineId)?.name}专业`}
-          meta={<Status value={task.state} />}
-        />
-      </div>
-
-      <div className="flex shrink-0 items-start gap-2.5 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-2.5 text-supporting text-muted-foreground">
-        <Shield size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-        <span>
-          <strong className="font-semibold text-foreground">任务只读预览</strong>
-          <span className="mx-1.5" aria-hidden="true">·</span>
-          完整设计、校核与审查办理将在 S6 实现。
-        </span>
-      </div>
-
-      <PageCanvas className="space-y-4">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel className="p-4 sm:p-5">
-            <SectionHeading
-              title="任务信息"
-              actions={<ToneBadge tone="neutral">{task.id.split('-').slice(-2).join('-').toUpperCase()}</ToneBadge>}
-            />
-            <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              <KeyValue label="所属阶段">{stage.name}</KeyValue>
-              <KeyValue label="批准计划">{publishedPlan?.versionNo ?? '尚未发布'}</KeyValue>
-              <KeyValue label="要求成果">{task.deliverable}</KeyValue>
-              <KeyValue label="预计投入"><span className="tabular">{task.plannedDays}</span> 工日</KeyValue>
-              <KeyValue label="截止时间">
-                <div className={cn('flex flex-wrap items-center gap-2 tabular', isOverdue(task) && 'text-danger')}>
-                  {task.deadline.slice(0, 10)} 18:00
-                  {isOverdue(task) && <ToneBadge tone="danger">{overdueText(task)}</ToneBadge>}
-                </div>
-              </KeyValue>
-              <KeyValue label="质量状态">{task.state === '已完成' ? '审查通过（演示）' : '尚未审查通过'}</KeyValue>
-            </dl>
-          </Panel>
-
-          <Panel className="p-4 sm:p-5">
-            <SectionHeading title="岗位任命" icon={UserRound} />
-            {assignments.length ? (
-              <div className="mt-4 space-y-2">
-                {assignments.map((a) => (
-                  <div
-                    className="flex items-center gap-3 rounded-xl bg-surface-secondary px-3.5 py-2.5"
-                    key={a.id}
-                  >
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-supporting font-semibold text-accent-foreground">
-                      {data.people.find((p) => p.id === a.personId)?.name.slice(0, 1)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <strong className="block truncate text-control font-semibold text-foreground">
-                        {data.people.find((p) => p.id === a.personId)?.name}
-                      </strong>
-                      <small className="mt-0.5 block text-supporting text-muted-foreground">{a.role}</small>
-                    </div>
-                    <ToneBadge tone={a.confirmed ? 'success' : 'warning'}>{a.confirmed ? '已确认' : '待确认'}</ToneBadge>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="mt-4">
-                <Empty
-                  title="尚未配置岗位任命"
-                  detail="任务派工后，设计、校核与审查主办将在此显示。"
-                  className="min-h-[180px]"
-                />
-              </div>
-            )}
-          </Panel>
-        </div>
-
-        <Panel className="p-4 sm:p-5">
-          <SectionHeading title="成果与版本" />
-          {task.state === '待开始' ? (
-            <div className="mt-4">
-              <Empty title="尚未提交成果" detail="任务开始并提交后，这里将展示指定成果版本。" />
-            </div>
-          ) : (
-            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-border bg-card text-muted-foreground">
-                <FileText size={23} aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <strong className="block truncate text-control font-semibold text-foreground">{task.title}.pdf</strong>
-                <small className="mt-0.5 block text-supporting text-muted-foreground">
-                  文件版本 {task.version} · 当前仅展示版本信息，无真实附件
-                </small>
-              </div>
-              <ToneBadge tone="info">{task.version}</ToneBadge>
-            </div>
-          )}
-        </Panel>
-
-      </PageCanvas>
     </AppPage>
   )
 }

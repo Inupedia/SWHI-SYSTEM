@@ -56,3 +56,35 @@ Npm dependencies retain their upstream licenses. The workspace dependency versio
 - Noto Sans SC Regular is distributed under the SIL Open Font License 1.1. The original [Simplified Chinese font](https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/SC) and its license are provided in `apps/files/public/cad-font`.
 - GNU LibreDWG 0.15 (`dwg2dxf`) runs as an executable inside the isolated preview image and is distributed under GPL-3.0-or-later. The image contains the unmodified [GNU source archive](https://ftp.gnu.org/gnu/libredwg/libredwg-0.15.tar.xz) and the license in `/usr/share/doc/libredwg`. The Dockerfile records the source hash and build flags.
 - `node-smb2` (`@swhi/file-api`) is distributed under the MIT License and used for unprivileged read-only SMB2 remote share browsing and byte-range streaming.
+
+### UI & Animation Primitives
+
+- **`@animate-ui/react`** (`2.4.6`, consumed by `@swhi/system-ui`) — MIT + Commons Clause License Condition, Copyright (c) 2025 Elliot Sutton. Used as part of the SWHI System application UI library; components are not sold or redistributed standalone.
+
+```text
+MIT + Commons Clause License Condition
+
+Copyright (c) 2025 Elliot Sutton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, and distribute the Software **as part of
+an application, website, or product**, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+Commons Clause Restriction:
+You may use this Software, including for any commercial purpose, so long as
+you do not sell or redistribute the components themselves in their original
+form—whether alone or in a bundle.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

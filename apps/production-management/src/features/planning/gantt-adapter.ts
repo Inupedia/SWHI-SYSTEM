@@ -1,7 +1,7 @@
 import { addDays, format, parseISO, subDays } from '@swhi/system-ui/date-fns'
 import type { GanttEvent, GanttResource } from '@swhi/system-ui/reui/gantt/gantt-types'
 import type { PlanNode } from '@/types/domain'
-import { descendantIds, progressOf, wbsContext, type WbsContext } from './wbs'
+import { progressOf, type WbsContext } from './wbs'
 
 export interface PlanningGanttEventData {
   nodeId: string
@@ -123,10 +123,4 @@ export function applyResourceTree(nodes: PlanNode[], tree: GanttResource[]): Pla
     const position = next.get(node.id)
     return position ? { ...node, parentId: position.parentId, order: position.order } : node
   })
-}
-
-/** Count of leaves/descendants for zero-state and delete copy. */
-export function subtreeStats(nodes: PlanNode[], id: string) {
-  const ctx = wbsContext(nodes)
-  return { descendants: descendantIds(ctx, id).size }
 }

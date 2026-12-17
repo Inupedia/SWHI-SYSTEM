@@ -1,30 +1,49 @@
 # SWHI System 架构总览
 
-## 1. 分层与依赖方向
+## 1. 全栈分层与部署拓扑
 
 ```mermaid
 flowchart TB
-    User[企业员工 / 浏览器] --> Shell[apps/system · System Shell]
+    User[企业员工 / 浏览器] --> Web[swhi-web · 多端口统一静态网关]
+    Web --> Shell[apps/system · System Shell :3080]
+    Web --> PM[apps/production-management :3082]
+    Web --> FilesApp[apps/files :3083]
+    Web --> FactoryApp[apps/app-factory :3085]
+
     Shell --> Core[packages/system-core · Headless Core]
-    Shell --> UI[packages/system-ui · Radix/shadcn + Tokens]
+    Shell --> UI[packages/system-ui + system-theme]
     Shell --> Host[Application Host · iframe + HostRpcBridge]
     Host --> Core
     Host --> Contracts[packages/system-contracts · Zod Schemas]
-    App[独立 Origin 业务 App] --> SDK[packages/system-sdk]
-    SDK --> Contracts
-    SDK -. MessageChannel / MessagePort .-> Host
     Shell --> Runtime[packages/system-runtime · Web Adapter]
-    Runtime --> Contracts
-    Shell --> API[services/platform-api · Fastify 5]
-    API --> Contracts
-    API --> DB[(PostgreSQL 16)]
+
+    PM & FilesApp & FactoryApp --> SDK[packages/system-sdk + system-theme-adapters]
+    SDK --> Contracts
+    SDK -. "MessageChannel / MessagePort" .-> Host
+
+    Shell --> PlatformAPI[services/platform-api · Fastify 5 :3001]
+    PM --> ProdAPI[services/production-api :3002]
+    FilesApp --> FileAPI[services/file-api :3003]
+    FileAPI --> Preview[services/file-preview · 无网 Office 预览沙箱]
+    FactoryApp --> FactoryAPI[services/app-factory :3004]
+    FactoryAPI --> Runner[services/app-factory/runner · 隔离 Node 24]
+    FactoryAPI --> Gateway[services/app-factory/gateway · 只读制品网关]
+
+    PlatformAPI & ProdAPI & FileAPI & FactoryAPI --> DB[(PostgreSQL 16 · 分库隔离)]
+    ProdAPI -. "ADR-023 白名单 BFF" .-> Enterprise[企业上游系统]
+    FileAPI --> Storage[POSIX / S3 托管 + 企业 NAS/SMB/WebDAV]
 ```
 
 ## 2. 核心设计边界
 
-1. **Headless Core 绝对纯净与按域模块化**：`@swhi/system-core` 仅依赖 `@swhi/system-contracts` 与 `zustand/vanilla`，在纯 Node 环境下可完整运行全部窗口、焦点、目录与服务生命周期逻辑，通过 `pnpm check:boundaries` 与 ESLint 双重强制守护。核心命令已按域拆分为 `applications/commands.ts`、`windows/commands.ts`、`overlays/commands.ts` 与 `context/commands.ts`，并严格共享唯一权威 `SystemStore`。
-2. **唯一权威状态源**：Dock、Launchpad、Spotlight 与 WindowLayer 全部从 `SystemStore` 派生视图状态；窗口拖拽/缩放暂态留在 `WindowFrame`（经 rAF 平滑渲染），松手后统一向 Core 提交并夹取边界。
-3. **显式服务生命周期与会话 Epoch 隔离**：`WorkspaceController` 作为 composition root 装配 `process` 级（`runtime`）与 `session` 级（`session-catalog`、`session-preferences`、`session-notifications`、`session-widgets`）服务，通过单调递增的 `sessionEpoch` 丢弃跨登出/切换账号的陈旧异步回调；页面恢复可见时自动复核会话并同步最新应用目录与小组件目录。
-4. **独立 Origin 业务宿主与显式信任模式**：业务系统独立部署在各自 origin，仅依赖 `@swhi/system-sdk`。Manifest 强制声明 `trustMode`（Phase 1.1 实装 `trusted_internal` 与 `external_link`，显式拒绝未实现的 `restricted_external`）；`HostRpcBridge` 绑定 `windowGeneration` 与 `sessionEpoch`，支持 iframe 内部刷新自动吊销旧端口并重建握手、锁屏冻结 RPC（`UNAUTHORIZED`）、以及按 `id + revision + grantedCapabilities` 稳定比对避免目录刷新误杀在线通道。
-5. **受控扩展小组件与统一待办契约**：桌面 Widget 不再写死在前端 `switch`，而是由后端 `/api/v1/me/widgets/catalog` 按用户授权动态下发（含系统内置与业务 App 在 Manifest 声明的小组件），通过 `/api/v1/me/widgets/:widgetId/data` 经受控服务端 Provider 拉取并经 Zod 校验后交由标准渲染器渲染，**无需打开业务应用窗口即可展示业务指标**；统一待办通过 `/api/v1/me/todos` 与 `TodoAggregatorService` 聚合，与低信任通知严格分离（见 ADR-012）。
-6. **Web First / Native Ready**：浏览器存储、剪贴板、外链、可见性、跨标签页 `BroadcastChannel` 全部收口在 `@swhi/system-runtime/web`；原生文件/进程/Sandbox 能力明确报告 `false` / `NOT_SUPPORTED`。
+1. **Headless Core 绝对纯净与按域模块化**：`@swhi/system-core` 仅依赖 `@swhi/system-contracts` 与 `zustand/vanilla`，在纯 Node 环境下可完整运行全部窗口、焦点、目录与服务生命周期逻辑，通过 `pnpm check:boundaries` 与 ESLint 双重强制守护。核心命令按域拆分为 `applications/commands.ts`、`windows/commands.ts`、`overlays/commands.ts` 与 `context/commands.ts`，共享唯一权威 `SystemStore`。
+2. **唯一权威状态源与 5 层窗口动效**：Dock 3.0、Launchpad、Spotlight、Mission Control 与 WindowLayer 全部从 `SystemStore` 派生视图状态；窗口拖拽/缩放暂态留在 `WindowFrame`（经 rAF 平滑渲染），松手后统一向 Core 提交并夹取边界（ADR-021）。
+3. **显式服务生命周期与会话 Epoch 隔离**：`WorkspaceController` 装配 `process` 级（`runtime`）与 `session` 级服务，通过单调递增的 `sessionEpoch` 丢弃跨登出/切换账号的陈旧异步回调；页面恢复可见时自动复核会话并同步最新应用目录与小组件目录。
+4. **独立 Origin 业务宿主、统一身份与跨应用文件协议**：
+   - 业务系统独立部署在各自 Origin（统一由 `swhi-web` 托管与 `infra/apps.catalog.json` 注册），仅依赖 `@swhi/system-sdk`、`@swhi/system-ui`、`@swhi/system-theme-adapters` 与 `@swhi/api-client`。
+   - 支持本地 Argon2id 与企业账号登录（ADR-022）、ADR-011 Launch Assertion Ticket 与 ADR-023 企业上游受控 BFF 代理。
+   - 跨应用文件协作经 `@swhi/system-sdk` 的 `client.files.{pick,open,preview,reveal}` 由 Host 路由至 `files.workspace` 结算，零大文件二进制流经 `MessagePort`（见 [`resource-architecture.md`](resource-architecture.md)）。
+5. **平台级主题引擎与统一设计系统**：`@swhi/system-theme`（DTCG 规范、WCAG AA 对比度推导与水利语义色保护）与 `@swhi/system-theme-adapters` 驱动全站外观，切换主题不重挂载业务 iframe（ADR-015）。
+6. **受控扩展小组件与统一待办契约**：桌面 Widget 由 `/api/v1/me/widgets/catalog` 按用户授权动态下发，经服务端 Provider 拉取并 Zod 校验后渲染；统一待办收口于 `/api/v1/me/todos` 与 `TodoAggregatorService`，与低信任通知严格分离（ADR-012）。
+7. **隔离 App Factory V1**：DSH / 模型调用严格限定在 `services/app-factory` 与其隔离的 Node 24 SDK Runner 内，通过独立数据库 `swhi_factory`、只读多端口静态制品网关与可信 Publisher 受控发布至 Platform API（ADR-016 ~ ADR-020）。
+8. **Web First / Native Ready**：浏览器能力收口于 `@swhi/system-runtime/web`；原生文件/进程/Sandbox 能力明确报告 `false` / `NOT_SUPPORTED`。

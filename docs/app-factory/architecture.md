@@ -18,7 +18,9 @@ flowchart LR
     A -->|隔离 Origin · SDK| G
 ```
 
-`@swhi/app-factory` UI 和 `@swhi/app-factory-service` 控制服务沿用根仓 Node 22 与 pnpm。独立 Runner 在 `infra/app-factory/` 内固定 Node 24 版本、容器摘要、独立锁文件和同版本 DSH/SDK。SDK 适配实现位于 `services/app-factory/src/dsh/`，由独立 Runner 构建入口引用。根 workspace 构建与服务入口排除 DSH 适配实现，按独立 Runner 配置检查该部分类型。提供干净环境构建以验证 Node 22/24 两套依赖解析及交付物互不串入。控制服务与 Runner 之间采用内部、版本化的任务输入及事件 DTO。SDK 原始通知在 Runner 内归一，禁止浏览器访问 Runner。DSH SDK 连接使用 stdio，进程输出与 JSON-RPC 传输分流。App Factory BFF 与 Publisher 可以共用代码包、隔离部署角色，交付态各自仅拥有所需凭据。
+`@swhi/app-factory` UI（经 `swhi-web` 在 `:3085` 静态发布）和 `@swhi/app-factory-service` 控制服务沿用根仓 Node 22 与 pnpm。独立 Runner 位于 `services/app-factory/runner/`（配套部署与运行契约见 `infra/app-factory/`），在隔离容器内固定 Node 24 版本、独立锁文件和同版本 DSH/SDK。根 workspace 构建与服务入口不直接引入 DSH 适配实现，独立 Runner 通过自有 `package.json`、`tsconfig.json` 与 `node --test` 校验构建与测试，验证 Node 22/24 两套依赖解析及交付物互不串入。控制服务与 Runner 之间采用内部、版本化的任务输入及事件 DTO（`/internal/runner/*`）。SDK 原始通知在 Runner 内归一，禁止浏览器访问 Runner。DSH SDK 连接使用 stdio，进程输出与 JSON-RPC 传输分流。App Factory BFF 与 Publisher 共用代码包、隔离部署角色，交付态各自仅拥有所需凭据。
+
+> **下阶段架构技术债注记**：当前 `swhi-web` 的 `:3085` 仍面向单端口静态托管，与 `factory-gateway`（`services/app-factory/gateway`，预分配 `3110–3309` 多端口 Origin）处于独立部署形态；后续阶段将评估与企业统一反向代理/子域路由进一步收敛，本阶段继续沿用精确预分配 Origin 方案。
 
 `@swhi/app-factory-contracts` 只放 Factory 领域类型、Zod schema、状态与报告 DTO。Platform API 继续只引用 `@swhi/system-contracts`，发布与宿主协议所需的最小通用 DTO 放在已使用的 System Contracts，Factory Contracts 单向复用。System、Files、Production Management 到 Factory 不形成依赖。平台写入与应用宿主变更严格限定在可复用的 Catalog、授权和精确 Origin 流程。
 
@@ -73,6 +75,26 @@ Factory PostgreSQL 使用独立库和角色。按所有者筛选用户请求，�
 | [主题 ADR](../adr/ADR-015-platform-theme-system.md)、[Files 主题绑定](../../apps/files/src/features/auth/useFilesSession.ts)、[Production Management SDK](../../apps/production-management/src/integration/SystemSdkBridge.tsx) | 使用 `createWorkspaceClient`、`bindWorkspaceTheme`、`shadcnAdapter`，部署 Manifest 声明主题 `full`。桌面分发最新 revision，切主题不重载业务界面 |
 
 AF-S3 提交专用的 private preview Host 路径和短时访问机制。预览是同一 System 下的独立应用窗口，复用窗口框架和 SDK 连接，记录由可信后端生成并绑定用户、会话、Origin 与制品摘要。预览记录只存在于预览授权域，不进入用户正式 Catalog、Launchpad 或 Spotlight。禁止通过通用任意 URL 打开预览。服务端验证预览权限且过期可撤销。Design 的可交互原型可预览，状态显示“原型”。Build 未通过 Ship 时显示“待验收”，正式安装禁用。预览与正式站从 DNS/Origin、存储、Cookie、制品权限上隔离。
+
+### 4.1 Host RPC 扩展（仅授权 `factory.workspace`）
+
+Host 在 handler 内再次校验 `appId === 'factory.workspace'` 与有效 grant：
+
+| 方法 | 载荷 | 说明 |
+| --- | --- | --- |
+| `factory.refreshCatalog` | `{}` | Host 自行调用 `GET /api/v1/me/apps` 并 `registerCatalog`，不采信客户端 Manifest |
+| `factory.openPreview` | `{ previewId }` | Host 调 Platform API `POST /api/v1/me/app-factory/previews/:previewId` 获取可信 `PreviewDescriptor`，创建不入 Catalog/Dock/Launchpad/Spotlight 且不持久化恢复的 transient 窗口（复用 `EmbeddedAppHost`） |
+
+### 4.2 Platform API 内部与预览/票据接口
+
+| 方法与路径 | 调用方 | 说明 |
+| --- | --- | --- |
+| `POST /api/v1/internal/app-factory/publish` | Publisher（`factory.publisher`） | 原子 upsert `factory.generated.*` Manifest + owner grant + 审计；CAS `expectedRevision`；返回新 revision |
+| `POST /api/v1/internal/app-factory/unpublish` | Publisher（`factory.publisher`） | 原子停用 + 撤销 owner grant + 审计；CAS `expectedRevision` |
+| `POST /api/v1/me/app-factory/previews/:previewId` | 浏览器（平台会话） | 校验 Factory grant + 解锁状态，调用 Factory BFF 内部接口换取 `PreviewDescriptor`（含带一次性访问票据 fragment 的 `entry`、`origin`、`stage`、`capabilities`、`window`、`title`、`expiresAt`） |
+| `POST /api/v1/me/apps/:appId/access-ticket` | 浏览器（平台会话） | 为 `factory.generated.*` 正式应用换发静态制品网关一次性访问票据 |
+
+Platform API 对应运行配置：`APP_FACTORY_INTERNAL_URL`、`APP_FACTORY_INTERNAL_TOKEN`、`FACTORY_GATEWAY_TICKET_SECRET`、`FACTORY_PUBLIC_HOST`、`FACTORY_ORIGIN_SCHEME`、`FACTORY_OFFICIAL_PORT_BASE` / `COUNT`、`FACTORY_PREVIEW_PORT_BASE` / `COUNT`；生产/测试环境 `ALLOWED_APP_ORIGINS` 与 `CSP_FRAME_SRC_ORIGINS_1..8` 须同步包含 Factory UI Origin 及所有已启用网关 Origin。
 
 ## 5. App Factory 交互
 

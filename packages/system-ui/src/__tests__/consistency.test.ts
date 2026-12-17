@@ -26,7 +26,6 @@ import {
   PageBody,
   PageHeader,
   PageToolbar,
-  SearchField,
   SearchInput,
   SegmentedControl,
   Select,
@@ -399,7 +398,7 @@ describe('@swhi/system-ui control height parity', () => {
     expect(providerHtml).toContain('rounded-sm');
   });
 
-  it('renders unified AppPage, ContentSurface, PageBody, and GlassSearchField aliases cleanly', () => {
+  it('renders unified AppPage, ContentSurface, PageBody, and GlassSearchField cleanly', () => {
     const pageHtml = renderToStaticMarkup(
       React.createElement(
         AppPage,
@@ -420,7 +419,10 @@ describe('@swhi/system-ui control height parity', () => {
     expect(pageHtml).toContain('rounded-2xl border border-border/85 bg-card shadow-soft');
     expect(pageHtml).toContain('data-slot="page-body"');
 
-    expect(GlassSearchField).toBe(SearchField);
+    const glassSearchHtml = renderToStaticMarkup(
+      React.createElement(GlassSearchField, { value: '', onChange: () => {} })
+    );
+    expect(glassSearchHtml).toContain('data-slot="glass-search-field"');
     const themeCss = fs.readFileSync(path.resolve(__dirname, '../styles/theme.css'), 'utf8');
     expect(themeCss).toContain('--control-height-xs: 2rem;');
     expect(themeCss).toContain('--control-height-sm: 2.25rem;');

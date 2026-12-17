@@ -5,15 +5,12 @@ import {
   checkProductionSession,
   clearProductionCsrfToken,
   exportServerProjects,
-  fetchProductionSession,
-  fetchServerProjectDetail,
   fetchServerWorkbenchSummary,
   getProductionCsrfToken,
   logoutProductionSession,
   ProductionApiError,
   queryServerProjects,
   redeemProductionLaunchTicket,
-  validateServerWbsPlan,
   type ServerProjectItem,
 } from './production-api'
 
@@ -91,17 +88,15 @@ describe('production-api OpenAPI client & CSRF alignment', () => {
     ])
   })
 
-  it('captures csrfToken from fetchProductionSession (/auth/me) and sends X-CSRF-Token on validateServerWbsPlan', async () => {
-    const requests: Array<{ url: string; method: string; csrf: string | null; body: string }> = []
+  it('captures csrfToken from checkProductionSession (/auth/me) and sends X-CSRF-Token on logout', async () => {
+    const requests: Array<{ url: string; method: string; csrf: string | null }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const req = input instanceof Request ? input : new Request(input)
       const parsed = new URL(req.url, 'http://localhost')
-      const body = req.method === 'POST' ? await req.text() : ''
       requests.push({
         url: `${parsed.pathname}${parsed.search}`,
         method: req.method,
         csrf: req.headers.get('x-csrf-token'),
-        body,
       })
 
       if (parsed.pathname === '/api/v1/auth/me') {
@@ -123,52 +118,22 @@ describe('production-api OpenAPI client & CSRF alignment', () => {
         )
       }
 
-      return new Response(
-        JSON.stringify({
-          valid: false,
-          issues: [{ code: 'WBS_CYCLE', message: '检测到循环依赖', targetId: 'node-1' }],
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      )
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
     })
 
-    const session = await fetchProductionSession(true)
+    const session = await checkProductionSession(true)
     expect(session?.authenticated).toBe(true)
     expect(getProductionCsrfToken()).toBe('me-csrf-token-fedcba9876543210')
 
-    const validation = await validateServerWbsPlan([
-      {
-        id: 'node-1',
-        stageId: 'stage-101',
-        parentId: null,
-        title: '总体设计',
-        discipline: '水工',
-        ownerId: 'person-chen',
-        ownerName: '陈文远',
-        startDate: '2026-09-01',
-        endDate: '2026-10-01',
-        baselineStartDate: null,
-        baselineEndDate: null,
-        deliverable: '总体设计报告',
-        isMilestone: false,
-        isWorkPackageRoot: true,
-        order: 1,
-        dependencies: [],
-      },
+    await logoutProductionSession()
+    expect(getProductionCsrfToken()).toBeNull()
+    expect(requests).toEqual([
+      { url: '/api/v1/auth/me?forceVerify=1', method: 'GET', csrf: null },
+      { url: '/api/v1/auth/logout', method: 'POST', csrf: 'me-csrf-token-fedcba9876543210' },
     ])
-
-    expect(validation.valid).toBe(false)
-    expect(validation.issues[0]?.code).toBe('WBS_CYCLE')
-    expect(requests[0]).toEqual({
-      url: '/api/v1/auth/me?forceVerify=1',
-      method: 'GET',
-      csrf: null,
-      body: '',
-    })
-    expect(requests[1]?.url).toBe('/api/v1/rules/validate-plan')
-    expect(requests[1]?.method).toBe('POST')
-    expect(requests[1]?.csrf).toBe('me-csrf-token-fedcba9876543210')
-    expect(JSON.parse(requests[1]?.body ?? '{}')).toHaveProperty('nodes')
   })
 
   it('clears CSRF token when /auth/me returns unauthenticated or 401', async () => {
@@ -254,52 +219,8 @@ describe('production-api OpenAPI client & CSRF alignment', () => {
     expect(urls[1]).not.toContain('page=')
   })
 
-  it('fetches project detail and workbench summary and preserves structured error metadata', async () => {
+  it('fetches workbench summary and preserves structured error metadata', async () => {
     vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            project: {
-              id: 'proj-101',
-              code: 'SWHI-2026-101',
-              name: '太湖防洪一期工程',
-              type: '防洪排涝',
-              region: '湖州市',
-              basin: '太湖流域',
-              owner_name: '浙江省水利厅',
-              contract_ref: 'HT-2026-101',
-              lead_id: 'person-chen',
-              lead_name: '陈文远',
-              status: '进行中',
-              current_stage_id: 'stage-101',
-              description: '详情描述',
-              updated_at: '2026-12-10T08:00:00.000Z',
-            },
-            stages: [
-              {
-                id: 'stage-101',
-                project_id: 'proj-101',
-                name: '初步设计',
-                status: '进行中',
-                start_date: '2026-09-01',
-                end_date: '2026-12-31',
-                approved_hours: 1200,
-              },
-            ],
-            milestones: [
-              {
-                id: 'ms-1',
-                stage_id: 'stage-101',
-                title: '初设评审',
-                target_date: '2026-12-20',
-                done: false,
-              },
-            ],
-            taskCompletion: { ratio: 60, label: '60%' },
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
-      )
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -341,19 +262,14 @@ describe('production-api OpenAPI client & CSRF alignment', () => {
           JSON.stringify({
             error: {
               code: 'VALIDATION_ERROR',
-              message: '无效的 WBS 节点输入',
-              requestId: 'req-wbs-400',
-              fieldErrors: { nodes: ['Expected array'] },
+              message: '无效的查询参数',
+              requestId: 'req-projects-400',
+              fieldErrors: { page: ['Expected positive integer'] },
             },
           }),
           { status: 400, headers: { 'content-type': 'application/json' } },
         ),
       )
-
-    const detail = await fetchServerProjectDetail('proj-101')
-    expect(detail.project.code).toBe('SWHI-2026-101')
-    expect(detail.stages[0]?.approved_hours).toBe(1200)
-    expect(detail.taskCompletion.ratio).toBe(60)
 
     const summary = await fetchServerWorkbenchSummary()
     expect(summary.counts).toEqual({ activeProjects: 3, openTasks: 7, overdueTasks: 1 })
@@ -361,7 +277,7 @@ describe('production-api OpenAPI client & CSRF alignment', () => {
 
     let caught: unknown
     try {
-      await validateServerWbsPlan([])
+      await queryServerProjects(defaultQuery)
     } catch (err) {
       caught = err
     }
@@ -370,7 +286,7 @@ describe('production-api OpenAPI client & CSRF alignment', () => {
     const apiErr = caught as ProductionApiError
     expect(apiErr.status).toBe(400)
     expect(apiErr.code).toBe('VALIDATION_ERROR')
-    expect(apiErr.requestId).toBe('req-wbs-400')
-    expect(apiErr.fieldErrors).toEqual({ nodes: ['Expected array'] })
+    expect(apiErr.requestId).toBe('req-projects-400')
+    expect(apiErr.fieldErrors).toEqual({ page: ['Expected positive integer'] })
   })
 })
