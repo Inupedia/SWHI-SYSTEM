@@ -20,7 +20,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/system-sdk': ['@swhi/system-contracts'],
   '@swhi/system-runtime': ['@swhi/system-contracts'],
   '@swhi/system-theme': ['@swhi/system-contracts'],
-  '@swhi/system-theme-adapters': ['@swhi/system-contracts', '@swhi/system-theme', '@swhi/system-sdk'],
+  '@swhi/system-theme-adapters': ['@swhi/system-contracts', '@swhi/system-theme'],
   '@swhi/system-ui': ['@swhi/system-contracts', '@swhi/system-theme', '@swhi/system-theme-adapters'],
   '@swhi/system': [
     '@swhi/api-client',
@@ -50,13 +50,12 @@ const ALLOWED_WORKSPACE_DEPS = {
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
-  '@swhi/file-service-core': ['@swhi/system-contracts'],
+  '@swhi/file-service-core': [],
   '@swhi/app-factory-contracts': ['@swhi/system-contracts'],
   '@swhi/app-factory-service': ['@swhi/system-contracts', '@swhi/app-factory-contracts'],
   '@swhi/app-factory-gateway': [],
   '@swhi/app-factory': [
     '@swhi/api-client',
-    '@swhi/system-contracts',
     '@swhi/system-sdk',
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',

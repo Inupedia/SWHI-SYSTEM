@@ -16,7 +16,7 @@ AF-S3 真实预览和 SDK 接入可用。提供经批准的 Factory Origin、lau
 - `packages/app-factory-contracts/**`、Factory 包登记、`tests/e2e/*factory*` 与必要的 Factory 测试部署配置。
 - 平台应用目录测试准备与 ADR-011 的 Factory 服务配置。经授权的管理员使用既有 Catalog 和 grants 管理入口注册第一方 `factory.workspace`。AF-S5 的专用 Publisher 只处理生成应用。
 
-本 Sprint 同步维护 [验收记录](AF-S4-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [总验收记录](AF-final-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

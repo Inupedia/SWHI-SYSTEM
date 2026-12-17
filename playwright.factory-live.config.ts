@@ -6,10 +6,10 @@ import { defineConfig, devices } from '@playwright/test';
  * API, Factory BFF, Runner, Gateway and PostgreSQL stack.
  *
  * Required:
- *   FACTORY_SYSTEM_URL   e.g. http://10.20.148.209:3080
+ *   FACTORY_SYSTEM_URL   e.g. http://<local-server-ip>:3080 (defaults to http://127.0.0.1:3080)
  *   FACTORY_TEST_LOGIN / FACTORY_TEST_PASSWORD
  */
-const baseURL = process.env.FACTORY_SYSTEM_URL || 'http://10.20.148.209:3080';
+const baseURL = process.env.FACTORY_SYSTEM_URL || 'http://127.0.0.1:3080';
 
 export default defineConfig({
   testDir: './tests/app-factory/e2e',

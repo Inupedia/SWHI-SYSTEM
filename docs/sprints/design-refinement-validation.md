@@ -63,6 +63,6 @@ Phase 1（Foundations）、Phase 2（System Shell）、Phase 3（业务 App 一�
 
 - 执行 `pnpm deploy:local`（全量）：同步源码 → 重建镜像 → 执行 platform / production / files 三套迁移 → 滚动更新容器。脚本内已排除 `tests/e2e/__screenshots__`，避免把视觉基线同步到服务器。
 - 迁移与更新后 9 个容器全部 `Up` 且健康：`system-web`、`platform-api`、`production-api`、`production-management`、`file-api`、`files-web`、`files-preview`、`postgres`、`sdk-test-app`。
-- 健康检查：`http://10.20.148.209:3080/health/ready` → `{"status":"ok"}`；Files → `{"status":"ok","service":"@swhi/file-api"}`。
+- 健康检查：`http://<local-server-ip>:3080/health/ready` → `{"status":"ok"}`；Files → `{"status":"ok","service":"@swhi/file-api"}`。
 - 产物核验：System 入口引用的 `assets/index-DXgRDNeM.js` 包含 `恢复预设`、`appearance-live-preview`、`window-titlebar`，确认本次外观设置与窗口组件已上线。
-- 访问地址：System `http://10.20.148.209:3080`、Production Management `http://10.20.148.209:3082`、Files `http://10.20.148.209:3083`。
+- 访问地址：System `http://<local-server-ip>:3080`、Production Management `http://<local-server-ip>:3082`、Files `http://<local-server-ip>:3083`。

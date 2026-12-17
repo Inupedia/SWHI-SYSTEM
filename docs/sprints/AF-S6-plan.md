@@ -15,7 +15,7 @@ AF-S1–S5 完成。提供真实模型和视觉 Provider、可信测试库、双
 - `tests/app-factory/{scenarios,hidden-tests,rubrics}/**`、`tests/e2e/*factory*` 和证据记录。
 - 若发现平台缺陷，回到对应 Sprint 的允许路径按同一用例复现并修复。应用业务代码和制品由任务在独立仓外生成。
 
-本 Sprint 同步维护 [验收记录](AF-S6-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [总验收记录](AF-final-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

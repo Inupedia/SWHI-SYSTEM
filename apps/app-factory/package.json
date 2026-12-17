@@ -12,7 +12,6 @@
   "dependencies": {
     "@swhi/api-client": "workspace:*",
     "@swhi/app-factory-contracts": "workspace:*",
-    "@swhi/system-contracts": "workspace:*",
     "@swhi/system-sdk": "workspace:*",
     "@swhi/system-theme-adapters": "workspace:*",
     "@swhi/system-ui": "workspace:*",

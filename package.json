@@ -69,8 +69,6 @@
     "deploy:local:factory": "bash scripts/deploy-local.sh --factory",
     "deploy:local:factory:down": "bash scripts/deploy-local.sh --factory-down",
     "app-factory:prepare-template": "node scripts/app-factory-prepare-template.mjs",
-    "app-factory:validate": "node scripts/app-factory-validate.mjs",
-    "app-factory:test": "node scripts/app-factory-test.mjs",
     "clean": "turbo run clean && rm -rf .turbo",
     "test:visual": "playwright test visual",
     "test:quality": "playwright test design-system"
@@ -86,7 +84,6 @@
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
     "jsdom": "^26.1.0",
-    "prettier": "^3.5.3",
     "turbo": "^2.5.4",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",

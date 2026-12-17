@@ -5,8 +5,8 @@ set -euo pipefail
 #
 # Safety guarantees:
 # - Operates EXCLUSIVELY against the remote SSH target configured in `.env.deploy.local`
-#   (e.g., 10.20.148.209). NEVER invokes local Docker or OrbStack on the developer machine.
-# - NEVER touches non-SWHI containers/images/volumes (yuxilocal08-*, ydjm-spotlight-local-*,
+#   (e.g., <local-server-ip>). NEVER invokes local Docker or OrbStack on the developer machine.
+# - NEVER touches non-SWHI containers/images/volumes (<other-project-stack>-*,
 #   milvus, neo4j, etcd, redis, minio, livekit, etc.).
 # - NEVER runs `docker image prune -a`, `docker system prune -a`, or modifies/removes any of
 #   the 4 locked SWHI volumes (swhi-system_swhi_pgdata_local, swhi-system_swhi_files_data_local,

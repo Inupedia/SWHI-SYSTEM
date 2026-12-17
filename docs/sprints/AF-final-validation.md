@@ -8,11 +8,11 @@
 
 | 项 | 值 |
 | --- | --- |
-| 部署目标 | `ssh local`（`10.20.148.209`），部署目录见本机私有配置 `SWHI_REMOTE_DIR` |
+| 部署目标 | `ssh local`（`<local-server-ip>`），部署目录见本机私有配置 `SWHI_REMOTE_DIR` |
 | 代码版本 | `95a75dc` + 未提交工作区（部署时 rsync） |
 | 时间 | 2026-12-09 15:00 – 2026-12-10 02:00（Asia/Shanghai） |
-| System | <http://10.20.148.209:3080> |
-| App Factory UI | <http://10.20.148.209:3085> |
+| System | <http://<local-server-ip>:3080> |
+| App Factory UI | <http://<local-server-ip>:3085> |
 | Factory BFF / Runner | 内部 `:3004` / `:3010`（均 healthy） |
 | 生成应用 Gateway | `:3110`（本轮 20 个 official + 20 个 preview Origin） |
 | DB | PostgreSQL 16，隔离库 `swhi_factory` |
@@ -47,7 +47,7 @@
 | 全栈部署与健康检查 | PASS | System `:3080` 200，Factory `:3085` 200，BFF `runner:ok`，Runner health `ok`，Gateway 20+20 Origin 监听 |
 | 自然语言创建任务 | PASS | Job `c105e650-5ec8-4ee8-b777-4c6381cd1395`，App `factory.generated.579w2u5y5c` v0.1.0 |
 | Design 阶段 + 独立设计审查 | PASS | 设计评审一次修正后通过；`design-review.json` 保留 |
-| Build 阶段 + 静态/构建/单测 | PASS | BUILD-01..04 全绿；正式 Manifest `entry=http://10.20.148.209:3110/` |
+| Build 阶段 + 静态/构建/单测 | PASS | BUILD-01..04 全绿；正式 Manifest `entry=http://<local-server-ip>:3110/` |
 | 独立代码审查 | PASS（advisory） | 报告 `code-review.json`；reviewer 的 CR-01..11 作为 advisory 保留，未阻断发布 |
 | 隐藏 QA Chromium | PASS | **40/40**（CAL-01..24、UI-01..14、CSP-01、SDK-01） |
 | 隐藏 QA WebKit | PASS | **40/40** |

@@ -19,7 +19,6 @@
   },
   "dependencies": {
     "@swhi/system-contracts": "workspace:*",
-    "@swhi/system-sdk": "workspace:*",
     "@swhi/system-theme": "workspace:*"
   }
 }

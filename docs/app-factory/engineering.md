@@ -54,13 +54,7 @@ V1 默认由可信构建器从固定 SWHI 提交生成受控的 `pnpm pack` 包�
 可信 QA 在 Chromium 与 WebKit 固定执行 `SYS-02` 最小窗口/溢出、`SYS-03` 明暗主题、`SYS-04` 字体缩放/强调色/材质/高对比度、`SYS-05` 键盘焦点、`SYS-06` 可访问名称，并生成对应矩阵截图。`UI-MATRIX` 是 Ship 必需门禁；设计与代码审查负责审美和产品判断，确定性控件边界、原生控件、token 与主题响应由静态门禁负责，避免消耗模型 Token 查基础规则。
 
 
-下列是 AF-S3 新增的根目录命令，统一由受信任 System 侧包装调用。命令应能校验任意独立工程，接受受控的 `--app <app-path>` 参数，拒绝不在批准工作空间内的路径。
-
-```bash
-pnpm app-factory:validate --app <app-path>
-pnpm app-factory:test --app <app-path>
-pnpm app-factory:preview --app <app-path>
-```
+可信验证、测试与独立 Origin 预览均由隔离的 App Factory Runner 与服务端可信链路统一调度（工作区内可通过 `node .factory/verify.mjs` 执行结构化校验），校验任意受控独立工程并拒绝不在批准工作空间内的路径：
 
 - **Validate** 解析 package/lock/AST、CSS 和 Manifest，检查直接及包边界、公共控件复用、语义字号、Token、危险浏览器能力、入口与 SDK 契约。扫描允许的源码类型和 CSS，覆盖别名、包导出与动态导入。依据现有 `check:boundaries`、`check:design` 和 ESLint 的规则，同步支持独立工程，继续维护两套调用者的既有行为。
 - **Test** 同步校验源码与构建产物摘要，执行隔离业务测试和 runner 自有的验收夹具。Playwright 在真实宿主运行 Chromium、WebKit，检查主题 revision、键盘、焦点、可访问名称、最小/默认/放大窗口、溢出和遮挡。依托 `test:quality`、`test:visual` 的基线确定截图条件。视觉 Reviewer 实际看到截图，写明看过的主题与上下文，程序门禁与独立视觉判定均通过。

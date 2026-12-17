@@ -93,8 +93,6 @@ export interface CreationRow {
   updated_at: Date;
 }
 
-const STAGE_ORDER: JobStage[] = ['design', 'build', 'ship'];
-
 function deriveProgress(
   status: JobStatus,
   stage: JobStage,
@@ -275,15 +273,6 @@ export async function loadJobEvents(
     nextAfter: events.length > 0 ? (events[events.length - 1]?.seq ?? after) : after,
     resyncRequired,
   };
-}
-
-export async function getCompanyStagesUsed(pool: Pool, jobId: string): Promise<JobStage[]> {
-  const result = await pool.query<{ stage: string }>(
-    `SELECT DISTINCT stage FROM factory_job_events WHERE job_id = $1 AND stage IS NOT NULL`,
-    [jobId]
-  );
-  const set = new Set(result.rows.map((row) => row.stage));
-  return STAGE_ORDER.filter((stage) => set.has(stage));
 }
 
 function mapVersion(row: VersionSummaryRow, installedVersionId: string | null): VersionSummary {

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { SystemUIProvider } from '@swhi/system-ui';
 import { WorkspaceProvider } from './bindings/WorkspaceProvider';
-import { RouterWrapper } from './router/RouterWrapper';
+import { SystemRouter } from './router/SystemRouter';
 import type { WorkspaceController } from './services/workspace-controller';
 import { ShellErrorBoundary } from './shell/ShellErrorBoundary';
 
@@ -14,7 +14,7 @@ export const App: React.FC<{ controller: WorkspaceController }> = ({ controller 
     <ShellErrorBoundary areaLabel="SWHI 工作空间">
       <SystemUIProvider toaster={false}>
         <WorkspaceProvider controller={controller}>
-          <RouterWrapper />
+          <SystemRouter />
         </WorkspaceProvider>
       </SystemUIProvider>
     </ShellErrorBoundary>

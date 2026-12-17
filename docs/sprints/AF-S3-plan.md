@@ -17,7 +17,7 @@ AF-S2 接口与产物结构已通过。预览 Origin/TLS、隔离数据库和双
 - `apps/system/src/{application-host,services}/**`、`packages/system-{contracts,sdk}/src/**`、`services/platform-api/src/{config,middleware}/**` 的授权预览接入所需最小改动。
 - 根 `package.json`、`scripts/check-{design-gates,boundaries}.mjs` 与 ESLint 的通用验证入口。
 
-本 Sprint 同步维护 [验收记录](AF-S3-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [总验收记录](AF-final-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createReadStream } from 'node:fs';
 import { z } from 'zod';
 import type { RunnerJobSpec } from './types.js';
-import { createDefaultTaskGraph, WORKER_OWNED_PATHS } from './orchestration/task-graph.js';
+import { WORKER_OWNED_PATHS } from './orchestration/task-graph.js';
 
 export type ExecutionMode = 'direct' | 'standard' | 'coordinator';
 
@@ -126,15 +126,6 @@ export const workerGoals = {
     '. Write .factory/worker-summary.json with a concise JSON summary.',
 };
 export type WorkerRole = keyof typeof workerGoals;
-
-export function taskGraph(mode: ExecutionMode) {
-  return createDefaultTaskGraph(mode).map((task) => ({
-    id: task.id,
-    role: task.role,
-    dependencies: task.dependencies,
-    ownedPaths: task.ownedPaths,
-  }));
-}
 
 export const policy = [
   'Use @swhi/system-ui public exports and semantic tokens.',

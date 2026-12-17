@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { PoolClient } from 'pg';
 import type { AppFactoryConfig } from '../config/env.js';
 
 export function newId(): string {
@@ -59,22 +59,6 @@ export async function allocateOfficialOrigin(
     return { origin, port };
   }
   throw new Error('No official app origin is available in the configured range');
-}
-
-export async function allocatePreviewOrigin(
-  client: Pool | PoolClient,
-  config: AppFactoryConfig
-): Promise<{ origin: string; port: number }> {
-  const used = await client.query<{ port: number }>(
-    `SELECT port FROM factory_previews WHERE status = 'ready' AND port >= $1 AND port < $2`,
-    [config.previewPortBase, config.previewPortBase + config.previewPortCount]
-  );
-  const usedPorts = new Set(used.rows.map((row) => row.port));
-  for (let port = config.previewPortBase; port < config.previewPortBase + config.previewPortCount; port += 1) {
-    if (usedPorts.has(port)) continue;
-    return { origin: `${config.originScheme}://${config.publicHost}:${port}`, port };
-  }
-  throw new Error('No preview origin is available in the configured range');
 }
 
 export function jobWorkspacePath(config: AppFactoryConfig, jobId: string): string {

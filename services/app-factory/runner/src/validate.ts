@@ -764,8 +764,3 @@ export async function staticValidateBuild(
     manifest: manifestCheck.success ? manifestCheck.data : null,
   };
 }
-
-export async function hashSourceTree(root: string): Promise<string> {
-  const { hashTree } = await import('./workspace.js');
-  return hashTree(root);
-}

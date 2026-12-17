@@ -32,10 +32,6 @@ export function registerSpotlightProvider(provider: SpotlightProvider): () => vo
   };
 }
 
-export function listSpotlightProviders(): readonly SpotlightProvider[] {
-  return providers;
-}
-
 export function resetSpotlightProviders(): void {
   providers.length = 0;
 }

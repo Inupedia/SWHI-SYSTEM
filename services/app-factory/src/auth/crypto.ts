@@ -18,19 +18,3 @@ export function timingSafeEqualString(a: string, b: string): boolean {
   if (bufA.length !== bufB.length) return false;
   return timingSafeEqual(bufA, bufB);
 }
-
-export function timingSafeEqualHex(a: string, b: string): boolean {
-  try {
-    return timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
-  } catch {
-    return false;
-  }
-}
-
-export function verifyServiceToken(
-  provided: string | undefined,
-  expectedSecretHash: string
-): boolean {
-  if (!provided || !/^[A-Za-z0-9_-]{24,256}$/.test(provided)) return false;
-  return timingSafeEqualString(sha256Hex(provided), expectedSecretHash);
-}

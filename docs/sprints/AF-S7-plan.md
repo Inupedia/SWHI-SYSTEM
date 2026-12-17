@@ -15,7 +15,7 @@ AF-S6 完整验收已交付。冻结生成预算、测试矩阵、源码/模板�
 - `tests/app-factory/**`、`tests/e2e/*factory*` 与专项运行配置。
 - Factory 实际故障的最小修复留在对应 Sprint 许可路径。仅修改 [运维与验收规格](../app-factory/acceptance.md) 和阶段记录所需内容。
 
-本 Sprint 同步维护 [验收记录](AF-S7-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
+本 Sprint 同步维护 [总验收记录](AF-final-validation.md)、[进度](../progress.md) 和涉及的 App Factory 规格。Files 与 Production Management 保持为只读参考和回归对象。包、协议或环境新增要求由主集成 Agent 审查后落实。新增独立逻辑优先放在职责单一的模块，既有代码文件超过 500 行时不追加可拆分的实现。
 
 ## 实施顺序
 

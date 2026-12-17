@@ -35,13 +35,13 @@ App Factory 是 SWHI 第一方独立 Origin 应用。“原生”指真实 Catal
 
 | Sprint | 实施契约 | 验收记录 | 下游解锁 |
 | --- | --- | --- | --- |
-| AF-S1 DSH SDK 集成 | [计划](../sprints/AF-S1-plan.md) | [记录](../sprints/AF-S1-validation.md) | 精确客户端版本、真实模型与会话/后代、进程边界 |
-| AF-S2 Engineering Preset | [计划](../sprints/AF-S2-plan.md) | [记录](../sprints/AF-S2-validation.md) | 六个 Skills、三阶段工作流、受信任状态与独立审查 |
-| AF-S3 App 工程环境 | [计划](../sprints/AF-S3-plan.md) | [记录](../sprints/AF-S3-validation.md) | 空白模板、只读分发、外部验证、真实隔离预览 |
-| AF-S4 App Factory UI | [计划](../sprints/AF-S4-plan.md) | [记录](../sprints/AF-S4-validation.md) | 创建、试用、反馈、取消、续看和版本管理可操作 |
-| AF-S5 构建与发布 | [计划](../sprints/AF-S5-plan.md) | [记录](../sprints/AF-S5-validation.md) | 可信部署、授权、注册、安装、更新、回滚和卸载 |
-| AF-S6 科学计算器 E2E | [计划](../sprints/AF-S6-plan.md) | [记录](../sprints/AF-S6-validation.md) | 从用户需求到正式安装的真实、可复核证据 |
-| AF-S7 稳定性和对照 | [计划](../sprints/AF-S7-plan.md) | [记录](../sprints/AF-S7-validation.md) | 失败注入、全系统回归、A/B 对照和现场交付 |
+| AF-S1 DSH SDK 集成 | [计划](../sprints/AF-S1-plan.md) | — | 精确客户端版本、真实模型与会话/后代、进程边界 |
+| AF-S2 Engineering Preset | [计划](../sprints/AF-S2-plan.md) | — | 六个 Skills、三阶段工作流、受信任状态与独立审查 |
+| AF-S3 App 工程环境 | [计划](../sprints/AF-S3-plan.md) | — | 空白模板、只读分发、外部验证、真实隔离预览 |
+| AF-S4 App Factory UI | [计划](../sprints/AF-S4-plan.md) | — | 创建、试用、反馈、取消、续看和版本管理可操作 |
+| AF-S5 构建与发布 | [计划](../sprints/AF-S5-plan.md) | — | 可信部署、授权、注册、安装、更新、回滚和卸载 |
+| AF-S6 科学计算器 E2E | [计划](../sprints/AF-S6-plan.md) | — | 从用户需求到正式安装的真实、可复核证据 |
+| AF-S7 稳定性和对照 | [计划](../sprints/AF-S7-plan.md) | — | 失败注入、全系统回归、A/B 对照和现场交付 |
 | AF-S8 通用化、真实质量门禁与隔离整改 | [计划](../sprints/AF-S8-plan.md) | [记录](../sprints/AF-S8-validation.md) | 生产引擎不含 benchmark 业务逻辑；动态验收契约被冻结；失败结论不可降级；真实隔离与上游能力有证据 |
 
 依赖顺序为 AF-S1 → AF-S2 → AF-S3 → AF-S4 → AF-S5 → AF-S6 → AF-S7。可提前编写互不依赖的测试与运维资料。发布与宿主的跨包接口由主集成 Agent 固定后再拆写，避免多个 Agent 同改契约、边界规则、迁移或入口。流程沿用 Plan → Develop → Test → Review → Commit → Push。由有提交或推送授权的角色执行对应动作。

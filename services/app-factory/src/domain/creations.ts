@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Pool, PoolClient } from 'pg';
@@ -404,8 +403,4 @@ export async function deleteCreation(
 
   await rebuildGatewayRegistry(pool, config).catch(() => {});
   return { deleted: true, appId };
-}
-
-export function requestHash(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }

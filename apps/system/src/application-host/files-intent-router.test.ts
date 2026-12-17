@@ -294,7 +294,7 @@ describe('FilesIntentRouter', () => {
     ).toThrowError(expect.objectContaining({ code: 'UNAUTHORIZED' }));
 
     expect(() =>
-      router.cancelPickIntent('filesystem.workspace', {
+      router.cancelPickIntent('other.app', {
         intentSessionId: 'sess-broker-check',
       })
     ).toThrowError(expect.objectContaining({ code: 'UNAUTHORIZED' }));
