@@ -15,9 +15,9 @@
 | `ContentSurface` / `PageBody` | `@swhi/system-ui` | 主内容表面：`variant="card"`（`rounded-2xl border-border/85 bg-card shadow-soft`）、`plain`（无外框网格/工坊容器）、`split`（带分隔线多栏容器） |
 | `PageLayout` / `Panel` | `@swhi/system-ui` | 兼容工作空间滚动容器与卡片面板 |
 | `WorkspaceToolbar` / `WorkspaceSearch` | `@swhi/system-ui` | 响应式筛选对话框工作区工具栏（内置 `ControlSizeProvider`，默认 `density="toolbar"` = `36px`，筛选弹窗内部自动恢复 `40px`） |
-| `FilterPanel` | `@swhi/system-ui` | 筛选字段网格，由工具栏的筛选对话框使用 |
-| `DataTable` | `@swhi/system-ui` | 与 `RecordTable` 同一实现。聚焦表格区域后，左右方向键横向滚动，Home / End / PageUp / PageDown 纵向滚动 |
-| `TableViewport` | `@swhi/system-ui` | 另一张数据表的滚动区域，键盘与 `DataTable` 相同。工作台队列、空间对象、专题图层、立项申请、工时明细、工时批次详情、项目结果、任务看板、任务甘特、标准表单目录、专业任务树和选择列表在区域本身获得焦点时也使用这组键 |
+| `FilterPanel` | `@swhi/system-ui/patterns` | 筛选字段网格，由工具栏的筛选对话框使用 |
+| `DataTable` | `@swhi/system-ui/patterns` | 与 `RecordTable` 同一实现。聚焦表格区域后，左右方向键横向滚动，Home / End / PageUp / PageDown 纵向滚动 |
+| `TableViewport` | `@swhi/system-ui/patterns` | 另一张数据表的滚动区域，键盘与 `DataTable` 相同。工作台队列、空间对象、专题图层、立项申请、工时明细、工时批次详情、项目结果、任务看板、任务甘特、标准表单目录、专业任务树和选择列表在区域本身获得焦点时也使用这组键 |
 
 ## 控件高度契约与密度继承
 
@@ -34,7 +34,7 @@
 
 ## 领域组件
 
-来源：`@swhi/system-ui`。颜色读取 `--swhi-color-domain-*` 与状态色，不读取强调色。
+来源：`@swhi/system-ui/patterns`。颜色读取 `--swhi-color-domain-*` 与状态色，不读取强调色。
 
 | 组件 | 主要属性 |
 |---|---|
