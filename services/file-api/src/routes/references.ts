@@ -18,6 +18,7 @@ import { checkVersionReadAccess } from '../auth/version-access.js';
 import type { FileEventBus } from '../events/node-events.js';
 import { enqueueOutboxEvent, PostgresOutboxEventBus, type OutboxRecordRow } from '../events/outbox.js';
 import { matchesIfMatch, runIdempotentJson } from '../http/idempotency.js';
+import { enterStorageActorContext } from '../storage/actor-context.js';
 import {
   ApiErrorEnvelopeSchema,
   CreateInternalLinkBodySchema,
@@ -981,18 +982,10 @@ export function registerReferenceRoutes(
         userLogin: body.actorLogin,
       });
       const actor = resolved ? toFileActor(resolved) : null;
-      if (!actor) {
-        return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
-      }
-
+      if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
+      enterStorageActorContext({ userId: actor.id, userLogin: actor.login });
       if (body.purpose === 'submission' && body.ref.revision.mode !== 'pinned') {
-        return sendError(
-          reply,
-          400,
-          'VALIDATION_ERROR',
-          'Submission links require a pinned FileRef',
-          request.id
-        );
+        return sendError(reply, 400, 'VALIDATION_ERROR', 'Submission links require a pinned FileRef', request.id);
       }
 
       const outboxRows: Array<OutboxRecordRow | null> = [];

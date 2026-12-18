@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export interface StorageHealth {
   status: 'online' | 'degraded' | 'offline';
-  backing: 'directory' | 'mount' | 's3';
+  backing: 'directory' | 'mount' | 's3' | 'wg_oss';
   capacityBytes?: number;
   availableBytes?: number;
 }
@@ -67,4 +67,8 @@ export function storageHealth(adapter: { health(): Promise<StorageHealth> } | un
     samples.set(adapter, { expires: Date.now() + 5000, pending: false, backing: health.backing, result: Promise.resolve(health) });
   });
   return result;
+}
+
+export function invalidateStorageHealth(adapter: object | undefined): void {
+  if (adapter) samples.delete(adapter);
 }

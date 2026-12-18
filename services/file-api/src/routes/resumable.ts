@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { personalOwnerMatchSql, resolveLocationPermission } from '../auth/scope.js';
+import { setCurrentUploadFileName } from '../storage/actor-context.js';
 import {
   createFileSessionGuard,
   requireFileSession,
@@ -843,6 +844,7 @@ export function registerResumableUploads(
           let publishedSuccessfully = false;
           try {
             const size = Number(record.size_bytes);
+            setCurrentUploadFileName(record.name);
             const object =
               record.mode === 'multipart'
                 ? await adapter.completeMultipartUpload({
@@ -859,13 +861,7 @@ export function registerResumableUploads(
                     })),
                     totalSize: size,
                   })
-                : await stageUpload(
-                    pool,
-                    adapter,
-                    size === 0 ? Readable.from([]) : adapter.readResumableUpload(id),
-                    size,
-                    objectId
-                  );
+                : await stageUpload(pool, adapter, size === 0 ? Readable.from([]) : adapter.readResumableUpload(id), size, objectId);
             completedStorageKey = object.storageKey;
 
             if (object.sizeBytes !== size) {

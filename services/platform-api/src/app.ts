@@ -22,6 +22,7 @@ import { IdentityUnavailable } from './auth/enterprise-client.js';
 import { EnterpriseAuthProvider } from './auth/enterprise-provider.js';
 import { LocalAuthProvider, type AuthProvider } from './auth/auth-provider.js';
 import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
+import { registerUserUpstreamTokenRoutes } from './auth/user-upstream-token-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
 import type { PlatformApiConfig } from './config/env.js';
@@ -378,6 +379,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
 
     registerAuthRoutes(scopedApp, { pool, config, authProvider, authRateLimiter });
     registerLaunchTicketRoutes(scopedApp, pool, config);
+    registerUserUpstreamTokenRoutes(scopedApp, pool, config);
     registerAppFactoryPublisherRoutes(scopedApp, pool, config);
     registerAppFactoryUserRoutes(scopedApp, pool, config);
     registerCatalogRoutes(scopedApp, pool, config, authProvider);
@@ -386,7 +388,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
     registerTodoRoutes(scopedApp, pool, config, todoAggregator);
     registerUserAdminRoutes(scopedApp, pool, config);
-    registerStorageAdminRoutes(scopedApp, config);
+    registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
   });
 

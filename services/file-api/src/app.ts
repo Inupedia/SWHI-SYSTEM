@@ -35,6 +35,7 @@ import { registerAclRoutes } from './routes/acl.js';
 import { registerEditLockRoutes } from './routes/locks.js';
 import { registerDependencyRoutes } from './routes/dependencies.js';
 import { registerInternalBridgeRoutes } from './routes/internal-bridge.js';
+import { registerInternalStorageAdminRoutes } from './routes/internal-storage-admin.js';
 import { registerInternalOutboxRoutes } from './routes/outbox.js';
 import { registerProjectSpaceRoutes } from './routes/project-spaces.js';
 import type { FileEventBus } from './events/node-events.js';
@@ -47,6 +48,8 @@ import { registerMountWorker } from './storage/mount-jobs.js';
 import { registerSubmissionHoldCleanup } from './storage/retention.js';
 import { registerAbandonedUploadCleanup } from './storage/uploads.js';
 import { createStorageRegistry, type FileRouteAdapters } from './storage/registry.js';
+import { enterStorageActorContext } from './storage/actor-context.js';
+import { bootstrapRemoteLocationsFromDb } from './storage/remote/location-store.js';
 import { RemoteStorageService } from './storage/remote/remote-service.js';
 import type { RemoteStorageConnector } from './storage/remote/types.js';
 
@@ -376,10 +379,18 @@ function isTrustedSingleHopProxy(address: string, hop: number): boolean {
 export async function buildApp(options: BuildFileAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
-  const adapters = options.adapters ?? createStorageRegistry(config);
+  const adapters =
+    options.adapters ??
+    createStorageRegistry(
+      config,
+      options.enableBackgroundWorkers === false ? undefined : { pool, platformClient }
+    );
   const eventBus = options.eventBus ?? new PostgresOutboxEventBus(pool);
   const remoteStorage = new RemoteStorageService(pool, config, options.remoteConnectors);
   await adapters.managed.ensureReady();
+  if (!options.adapters && (options.enableBackgroundWorkers ?? true)) {
+    await bootstrapRemoteLocationsFromDb(pool, config.remoteLocations, remoteStorage);
+  }
 
   const app = Fastify({
     logger: options.logger ?? config.nodeEnv !== 'test',
@@ -391,6 +402,15 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.decorateRequest('fileSession', null);
+  app.addHook('preHandler', async (request) => {
+    if (request.fileSession) {
+      enterStorageActorContext({
+        platformBusinessSessionId: request.fileSession.platformBusinessSessionId,
+        userId: request.fileSession.user.id,
+        userLogin: request.fileSession.user.login,
+      });
+    }
+  });
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -684,6 +704,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerEditLockRoutes(app, pool, config, platformClient, eventBus);
   registerDependencyRoutes(app, pool, config, platformClient);
   registerProjectSpaceRoutes(app, pool, config, platformClient);
+  registerInternalStorageAdminRoutes(app, pool, config, adapters, remoteStorage);
   registerInternalBridgeRoutes(app, pool, config, adapters, eventBus);
   registerInternalOutboxRoutes(app, pool, config);
   registerResumableUploads(app, pool, config, platformClient, adapters.managed, eventBus);

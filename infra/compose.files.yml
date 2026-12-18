@@ -67,8 +67,14 @@ services:
       FILE_REMOTE_LOCATIONS: ${FILE_REMOTE_LOCATIONS:-[]}
       NAS_CREDENTIALS_SECRET: ${NAS_CREDENTIALS_SECRET:-}
       FILE_PREVIEW_SOCKET: /run/swhi-preview/office.sock
-      # M3 optional S3/MinIO managed storage & upload cap (defaults to local posix + 5 GiB).
-      FILE_MANAGED_BACKEND: ${FILE_MANAGED_BACKEND:-posix}
+      # Enterprise wg-api OSS upstream routing (default managed storage when ENTERPRISE_BASE_URL is configured).
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
+      ENTERPRISE_BASE_URL: ${ENTERPRISE_BASE_URL:-}
+      ENTERPRISE_RESOURCE_BASE_URL: ${ENTERPRISE_RESOURCE_BASE_URL:-}
+      ENTERPRISE_APP_ID: ${ENTERPRISE_APP_ID:-}
+      ENTERPRISE_CLIENT_ID: ${ENTERPRISE_CLIENT_ID:-}
+      # Optional S3/MinIO or POSIX managed storage override & upload cap (defaults to wg_oss when enterprise is configured, else posix + 5 GiB).
+      FILE_MANAGED_BACKEND: ${FILE_MANAGED_BACKEND:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_BUCKET: ${S3_BUCKET:-}
       S3_REGION: ${S3_REGION:-}

@@ -42,7 +42,7 @@ export const StorageLocationSchema = z.object({
   description: z.string().max(240),
   itemCount: z.number().int().min(0).optional(),
   usedBytes: z.number().int().min(0).optional(),
-  backing: z.enum(['directory', 'mount', 'smb', 'synology', 's3']).optional(),
+  backing: z.enum(['directory', 'mount', 'smb', 'synology', 's3', 'wg_oss']).optional(),
   authMode: z.enum(['none', 'per_user']).optional(),
   connectionStatus: z.enum(['connected', 'needs_credentials', 'auth_failed', 'offline']).optional(),
   connectedAccount: z.string().max(120).nullable().optional(),

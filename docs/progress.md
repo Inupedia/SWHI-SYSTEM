@@ -19,7 +19,7 @@
 
 ## 2. 近期关键里程碑（Rolling Highlights）
 
-- **2026-12-18 · 统一文件平台化、项目独立空间与企业 OSS 双向桥接（ADR-027）**：下沉公共附件组件 `@swhi/system-ui` `FileAttachmentField` 与 `@swhi/system-sdk` 同源 HTTP 数据面桥接（`createFilesBridgeClient`），补齐 `fs_project_spaces` 9 类水利工程项目目录模板自动初始化、提资 `holdId` 精确凭据回传、生产管理 `FileRef <-> RuoYi ossId` 服务端单次流式兼容映射、系统设置管理员专属「存储管理」控制台及无厂商绑定 S3 部署模板 `infra/compose.s3.example.yml`。
+- **2026-12-18 · 统一文件平台化、企业 `wg-api` 默认托管存储热切换与动态 NAS 管理（ADR-027）**：下沉 `@swhi/system-ui` `FileAttachmentField` 与 `@swhi/system-sdk` HTTP 数据面桥接，补齐 `fs_project_spaces` 9 类水利工程项目目录自动初始化与 `holdId` 提资锁；新增 `WgOssStorageAdapter`（企业环境默认直连 `wg-api` `/resource/oss/*` 并免二次上传共享 `ossId`）与 `DynamicManagedStorageAdapter` 前缀兼容热切换（`wg_oss / s3 / posix`），并在系统设置「存储管理」支持在线切换存储引擎及可视化增删改查群晖 DSM / SMB 外部 NAS（员工在文件中心按各自账号登录）。
 - **2026-12-18 · 全仓长效治理与死代码/活文档防线升级**：确立 Living Docs Only 制度（清理 22 MB 历史 `docs/archive/`、冻结阶段计划与 44 MB 非 CI 本机截图），落地全仓 AST 死代码/未用依赖门禁 `pnpm check:unused`、坏指标防膨胀棘轮 `pnpm check:ratchet`、文档路径存活与体积预算门禁 `pnpm check:docs`、全仓统一 Lint（串联 PM `oxlint`）及 `.githooks/pre-commit` 秒级本地拦截。
 - **2026-12-18 · 外观细节打磨与动态主题氛围**：移除顶部皮肤条纹与默认渐进模糊，合并重复设置项，补齐滚动区清晰边界与动态主题边框/氛围效果。
 - **2026-12-18 · 网关与联调诊断应用（ADR-026）**：新增默认关闭的 `apps/dev-diagnostics`（`:5178` / `:3086`）与 `/api/v1/diagnostics/*` 双闸门控制面，支持 6 级链路自检、300 条脱敏追踪环缓冲与只读白名单探针试调。

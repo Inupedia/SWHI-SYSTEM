@@ -31,7 +31,7 @@
 s3://<S3_BUCKET>/objects/<shard>/<objectId>
 ```
 
-> **关于托管存储切换、S3 选型与管理员控制台（ADR-027）**：开发环境默认 `FILE_MANAGED_BACKEND=posix`（零额外容器开销）；集成与生产环境切换至 `FILE_MANAGED_BACKEND=s3` 时仅依赖标准 S3 v4 协议（须完整提供 `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`，缺一即 fail-closed 拒绝启动），可对接院内既有 MinIO、SeaweedFS S3、Garage、Ceph RGW 或企业云对象存储（叠加示例见 [`infra/compose.s3.example.yml`](../../infra/compose.s3.example.yml)）。平台管理员可在系统设置「存储管理」（`GET /api/v1/admin/storage/overview`）查看各空间容量健康度、项目独立空间与提资保留指标；一致性备份与恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
+> **关于托管存储在线热切换、S3 选型与外部 NAS 动态管理（ADR-027）**：配置 `ENTERPRISE_BASE_URL` 的企业环境默认启用 `WgOssStorageAdapter`（`FILE_MANAGED_BACKEND=wg_oss`，对象键 `wg-oss/<ossId>`，直接写入院内 `wg-api` `/resource/oss/*` 并与生产管理免二次上传共享真实 `ossId`）；无上游网关的本地开发环境回退至 `posix`。平台管理员可在系统设置「存储管理」（`/api/v1/admin/storage/*`）**无需重启容器在线切换** `wg_oss`、`s3`（密钥经 AES-256-GCM 加密持久化于 `fs_storage_settings`）与 `posix`，历史文件按 `storage_key` 前缀自动路由读取；同时可在界面动态增删改查与连通测试群晖 DSM（`SynologyConnector`）和通用 SMB（`SmbConnector`）外部 NAS（持久化于 `fs_remote_locations`），员工在「文件」中心左侧导航栏使用各自 NAS 账号登录只读访问。S3 容器叠加示例见 [`infra/compose.s3.example.yml`](../../infra/compose.s3.example.yml)，一致性备份与恢复核验流程见 [`docs/ops/files-backup-and-rollback.md`](../ops/files-backup-and-rollback.md)。
 
 ## 3. 外部挂载（NAS）变化与安全约束
 

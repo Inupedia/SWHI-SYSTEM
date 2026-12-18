@@ -108,7 +108,9 @@ export async function commitBusinessAttachmentLinks(params: {
       ? linkRes.data.link.id
       : existingByKey.get(dedupKey)?.file_link_id ?? null;
 
-    let ossId = entry.ossId ?? existingByKey.get(dedupKey)?.enterprise_oss_id ?? undefined;
+    const serverVerifiedOssId =
+      resolvedMeta?.status === 'available' ? resolvedMeta.ossId : undefined;
+    let ossId = serverVerifiedOssId ?? existingByKey.get(dedupKey)?.enterprise_oss_id ?? undefined;
     let syncStatus = resolvedMeta?.syncStatus;
     const targetVerId = verId ?? resolvedMeta?.versionId ?? null;
     if (body.syncEnterpriseOss && targetVerId) {
@@ -123,6 +125,7 @@ export async function commitBusinessAttachmentLinks(params: {
         versionId: targetVerId,
         fileName: resolvedMeta?.name || `attachment-${entry.ref.resourceId.slice(0, 8)}`,
         sizeBytes: resolvedMeta?.sizeBytes,
+        knownOssId: serverVerifiedOssId,
         requestId,
       });
       ossId = bound.ossId;

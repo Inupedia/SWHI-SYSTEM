@@ -98,9 +98,29 @@ export async function ensureEnterpriseOssBinding(params: {
   versionId: string;
   fileName: string;
   sizeBytes?: number;
+  knownOssId?: string;
   requestId: string;
 }): Promise<{ ossId: string; syncStatus: EnterpriseFileSyncStatus }> {
   const { pool, config, fileApi, session, platformClient, tokenCache, resourceId, versionId } = params;
+  const cleanKnownOssId = params.knownOssId?.trim() ?? '';
+  if (
+    cleanKnownOssId &&
+    !cleanKnownOssId.startsWith('local-') &&
+    !cleanKnownOssId.startsWith('pending-')
+  ) {
+    await pool.query(
+      `INSERT INTO pm_enterprise_file_bindings
+         (resource_id, version_id, enterprise_oss_id, file_name, file_size, sync_status, last_error, created_by_user_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, 'synced', NULL, $6, now())
+       ON CONFLICT (resource_id, version_id)
+       DO UPDATE SET enterprise_oss_id = EXCLUDED.enterprise_oss_id,
+                     sync_status = 'synced',
+                     last_error = NULL,
+                     updated_at = now()`,
+      [resourceId, versionId, cleanKnownOssId, params.fileName, params.sizeBytes ?? 0, session.user.id]
+    );
+    return { ossId: cleanKnownOssId, syncStatus: 'synced' };
+  }
   const existing = await pool.query<EnterpriseBindingRow>(
     `SELECT * FROM pm_enterprise_file_bindings WHERE resource_id = $1 AND version_id = $2`,
     [resourceId, versionId]

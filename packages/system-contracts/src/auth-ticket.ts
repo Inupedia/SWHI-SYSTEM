@@ -61,6 +61,11 @@ export type BusinessSessionUpstreamTokenRequest = z.infer<
   typeof BusinessSessionUpstreamTokenRequestSchema
 >;
 
+export const UserUpstreamTokenRequestSchema = z.object({
+  userId: z.string().uuid(),
+});
+export type UserUpstreamTokenRequest = z.infer<typeof UserUpstreamTokenRequestSchema>;
+
 export const BusinessSessionUpstreamTokenResponseSchema = z.object({
   accessToken: z.string().min(1).max(16384),
   expiresAt: z.string().datetime(),

@@ -454,7 +454,7 @@ if [[ "$HAS_FILES" == "1" ]]; then
   FILES_SECRET_VAL="$(get_env_var FILES_SERVICE_SECRET)"
   FILES_TOKEN_VAL="$(get_env_var FILES_PROVIDER_TOKEN)"
   FILES_SECRET_HASH="$(printf '%s' "$FILES_SECRET_VAL" | sha256sum | awk '{print $1}')"
-  CREDS_ITEMS+=("{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"}")
+  CREDS_ITEMS+=("{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true}")
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}")
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.recent\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-recent-files\",\"token\":\"${FILES_TOKEN_VAL}\"}")
 fi
@@ -505,7 +505,7 @@ for item in managed:
     sid = item["id"]
     prev = existing_by_id.get(sid)
     entry = dict(item)
-    if sid == "production.management":
+    if sid in ("production.management", "files.workspace"):
         if not (isinstance(prev, dict) and prev.get("allowEnterpriseUpstreamToken") is True):
             upgraded_pm = True
         entry["allowEnterpriseUpstreamToken"] = True
@@ -517,7 +517,7 @@ for sid in ordered_ids:
     if sid not in seen and sid != "s01.production":
         result.append(existing_by_id[sid])
 if upgraded_pm:
-    sys.stderr.write("    Upgraded INTERNAL_SERVICE_CREDENTIALS: enabled allowEnterpriseUpstreamToken for production.management (secrets preserved).\n")
+    sys.stderr.write("    Upgraded INTERNAL_SERVICE_CREDENTIALS: enabled allowEnterpriseUpstreamToken for production.management & files.workspace (secrets preserved).\n")
 sys.stdout.write(json.dumps(result, separators=(",", ":")))
 ')"
   if [[ -n "$MERGED_CREDS_JSON" ]]; then

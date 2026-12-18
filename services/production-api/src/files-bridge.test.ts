@@ -213,6 +213,7 @@ describe('@swhi/production-api /api/v1/files-bridge/* unified Files & Enterprise
             {
               ref: { v: 1, resourceId: RES_ID, revision: { mode: 'pinned', versionId: VER_ID } },
               holdId: HOLD_ID,
+              ossId: 'FORGED-CLIENT-OSS-ID-999',
             },
           ],
         },
@@ -221,6 +222,7 @@ describe('@swhi/production-api /api/v1/files-bridge/* unified Files & Enterprise
       expect(commitRes.statusCode).toBe(200);
       const committed = commitRes.json() as { ossIds: string[]; items: Array<{ ossId?: string; syncStatus?: string }> };
       expect(committed.ossIds).toHaveLength(1);
+      expect(committed.ossIds[0]).not.toBe('FORGED-CLIENT-OSS-ID-999');
       expect(committed.ossIds[0]).toMatch(/^local-/);
       expect(committed.items[0]?.syncStatus).toBe('local_only');
 

@@ -713,7 +713,9 @@ export const SettingsWindow: React.FC = () => {
                                 />
                               )}
 
-                              {tab === 'storage' && isPlatformAdmin && <StorageSettingsTab />}
+                              {tab === 'storage' && isPlatformAdmin && (
+                                <StorageSettingsTab sdk={workspace.api.sdk} />
+                              )}
 
                               {tab === 'about' && (
                                 <AboutSettingsTab

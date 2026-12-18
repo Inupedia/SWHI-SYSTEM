@@ -6,6 +6,11 @@ import {
   type FilesPickPurpose,
   type ProjectFileCategory,
 } from './files-intent.js';
+import {
+  AdminNasLocationSchema,
+  ManagedStorageBackendConfigSchema,
+  ManagedStorageBackendKindSchema,
+} from './storage-admin.js';
 
 export const PROJECT_FILE_CATEGORY_LABELS: Record<ProjectFileCategory, string> = {
   approval: '项目批复',
@@ -188,7 +193,7 @@ export const StorageLocationAdminStatusSchema = z.object({
   readOnly: z.boolean(),
   enabled: z.boolean(),
   status: z.enum(['online', 'degraded', 'offline']),
-  backing: z.enum(['directory', 'mount', 's3']),
+  backing: z.enum(['directory', 'mount', 's3', 'wg_oss']),
   capacityBytes: z.number().nonnegative().optional(),
   availableBytes: z.number().nonnegative().optional(),
   activeFileCount: z.number().int().nonnegative(),
@@ -198,9 +203,12 @@ export type StorageLocationAdminStatus = z.infer<typeof StorageLocationAdminStat
 
 export const StorageAdminOverviewSchema = z.object({
   serviceAvailable: z.boolean(),
-  managedBackend: z.enum(['posix', 's3']),
+  managedBackend: ManagedStorageBackendKindSchema,
+  wgOssEndpointHost: z.string().nullable().optional(),
   s3EndpointHost: z.string().nullable().optional(),
   s3Bucket: z.string().nullable().optional(),
+  backendConfig: ManagedStorageBackendConfigSchema.optional(),
+  remoteLocations: z.array(AdminNasLocationSchema).default([]),
   maxUploadBytes: z.number().int().positive(),
   totalActiveFiles: z.number().int().nonnegative(),
   totalManagedBytes: z.number().nonnegative(),

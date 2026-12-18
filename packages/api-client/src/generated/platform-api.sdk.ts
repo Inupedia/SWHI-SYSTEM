@@ -20,10 +20,16 @@ export function createPlatformSdk(
     /** Underlying SWHI transport (access `.client` or `.csrf` as escape hatch). */
     transport,
     admin: {
+      /** Register a new external NAS server (Synology DSM or SMB) for per-user login in Files (POST /api/v1/admin/storage/remote-locations) */
+      createAdminNasLocation: (body: NonNullable<paths["/api/v1/admin/storage/remote-locations"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/remote-locations"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/admin/storage/remote-locations", { body }, options),
       /** Create a new local platform user account (POST /api/v1/admin/users) */
       createAdminUser: (body: NonNullable<paths["/api/v1/admin/users"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/users"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/admin/users", { body }, options),
-      /** Inspect unified Files storage backend mode, location capacity/health, project spaces, and version retention metrics (platform_admin only) (GET /api/v1/admin/storage/overview) */
+      /** Remove an external NAS server configuration and purge cached bindings (DELETE /api/v1/admin/storage/remote-locations/{locationId}) */
+      deleteAdminNasLocation: (params: NonNullable<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/storage/remote-locations/{locationId}", { params: { path: params } }, options),
+      /** Inspect unified Files storage backend mode, configured NAS servers, location capacity/health, project spaces, and retention metrics (platform_admin only) (GET /api/v1/admin/storage/overview) */
       getAdminStorageOverview: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/storage/overview"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/storage/overview", undefined, options),
       /** List all registered applications in the platform catalog (GET /api/v1/admin/apps) */
@@ -35,6 +41,18 @@ export function createPlatformSdk(
       /** Revoke an application grant from a user (DELETE /api/v1/admin/grants) */
       revokeAdminGrant: (body: NonNullable<paths["/api/v1/admin/grants"]["delete"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/grants"]["delete"]['responses'][200]['content']["application/json"]>("delete", "/api/v1/admin/grants", { body }, options),
+      /** Test connectivity (and optional credentials without storing them) against a NAS server (POST /api/v1/admin/storage/remote-locations/test) */
+      testAdminNasLocation: (body: NonNullable<paths["/api/v1/admin/storage/remote-locations/test"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/remote-locations/test"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/remote-locations/test", { body }, options),
+      /** Test connectivity for a candidate managed storage backend before or after switching (POST /api/v1/admin/storage/backend/test) */
+      testAdminStorageBackend: (body: NonNullable<paths["/api/v1/admin/storage/backend/test"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/backend/test"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/admin/storage/backend/test", { body }, options),
+      /** Update an existing external NAS server configuration or enabled status (PUT /api/v1/admin/storage/remote-locations/{locationId}) */
+      updateAdminNasLocation: (input: { path: NonNullable<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["put"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["put"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/remote-locations/{locationId}"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/storage/remote-locations/{locationId}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+      /** Switch active managed storage backend (wg_oss / s3 / posix) and persist S3 settings (PUT /api/v1/admin/storage/backend) */
+      updateAdminStorageBackend: (body: NonNullable<paths["/api/v1/admin/storage/backend"]["put"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/backend"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/admin/storage/backend", { body }, options),
       /** Update user profile, roles, status, or reset local password (PATCH /api/v1/admin/users/{id}) */
       updateAdminUser: (input: { path: NonNullable<paths["/api/v1/admin/users/{id}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/admin/users/{id}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/users/{id}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/admin/users/{id}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),

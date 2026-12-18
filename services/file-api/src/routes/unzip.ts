@@ -21,6 +21,7 @@ import { getUploadDestination } from '../storage/publish-upload.js';
 import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
 import { availableSiblingName, lockFileLocation, withFileTransaction } from '../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../storage/uploads.js';
+import { setCurrentUploadFileName } from '../storage/actor-context.js';
 
 export function registerZipExtraction(
   app: FastifyInstance,
@@ -133,6 +134,7 @@ export function registerZipExtraction(
             signal.throwIfAborted();
             const source = await openZipFileEntry(zip, entry.file, signal);
             attempted.add(entry.id);
+            setCurrentUploadFileName(entry.name);
             staged.set(
               entry.id,
               await stageUpload(pool, adapters.managed, source, entry.file.uncompressedSize, entry.id)

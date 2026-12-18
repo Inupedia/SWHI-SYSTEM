@@ -28,6 +28,7 @@ import {
   UploadFileQuerySchema,
 } from '../../schemas.js';
 import { parseHttpRangeHeader, StorageError } from '../../storage/adapter.js';
+import { setCurrentUploadFileName } from '../../storage/actor-context.js';
 import { safeInlineMime, sanitizeNodeName } from '../../storage/mime.js';
 import { publishManagedUpload } from '../../storage/publish-upload.js';
 import { resolveAdapter, type FileRouteAdapters } from '../../storage/registry.js';
@@ -130,6 +131,7 @@ export function registerFileContentRoutes(
       }
 
       const id = randomUUID();
+      setCurrentUploadFileName(cleanName);
       await pool.query('INSERT INTO fs_pending_uploads (id) VALUES ($1)', [id]);
       let idempotencyAcquired: { key: string; actorUserId: string } | null = null;
       try {

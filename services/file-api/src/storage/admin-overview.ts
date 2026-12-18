@@ -1,15 +1,21 @@
-import type { StorageAdminOverview, StorageLocationAdminStatus } from '@swhi/system-contracts';
+import type {
+  ManagedStorageBackendConfig,
+  ManagedStorageBackendKind,
+  StorageAdminOverview,
+  StorageLocationAdminStatus,
+} from '@swhi/system-contracts';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
 import { storageHealth } from './health.js';
 import { getMountAdapter, type FileRouteAdapters } from './registry.js';
+import { listAdminRemoteLocations } from './remote/location-store.js';
 
 export async function buildStorageAdminOverview(
   pool: Pool,
   config: FileApiConfig,
   adapters: FileRouteAdapters
 ): Promise<StorageAdminOverview> {
-  const [locRes, nodeStatsRes, retentionRes, extraCountsRes] = await Promise.all([
+  const [locRes, nodeStatsRes, retentionRes, extraCountsRes, remoteLocations] = await Promise.all([
     pool.query<{
       id: string;
       name: string;
@@ -52,6 +58,7 @@ export async function buildStorageAdminOverview(
          (SELECT COUNT(*)::text FROM fs_resource_links) AS resource_links,
          (SELECT COUNT(*)::text FROM fs_edit_locks WHERE expires_at > now()) AS active_locks`
     ),
+    listAdminRemoteLocations(pool),
   ]);
 
   const statsByLoc = new Map(
@@ -106,10 +113,26 @@ export async function buildStorageAdminOverview(
 
   const retMap = new Map(retentionRes.rows.map((r) => [r.retention_state, Number(r.total ?? 0)]));
   const extra = extraCountsRes.rows[0];
+
+  const backendConfig: ManagedStorageBackendConfig = adapters.dynamicManaged
+    ? adapters.dynamicManaged.getBackendConfigSnapshot()
+    : {
+        activeBackend: (adapters.managed.backendKind ?? config.managedBackend ?? 'posix') as ManagedStorageBackendKind,
+        wgOssConfigured: Boolean(config.enterprise),
+        wgOssEndpointHost: config.enterprise ? new URL(config.enterprise.resourceBaseUrl).host : null,
+        s3Configured: Boolean(config.s3),
+        s3Endpoint: config.s3?.endpoint ?? null,
+        s3Bucket: config.s3?.bucket ?? null,
+        s3Region: config.s3?.region ?? null,
+        s3AccessKeyId: config.s3?.accessKeyId ?? null,
+        s3HasSecretAccessKey: Boolean(config.s3?.secretAccessKey),
+        s3ForcePathStyle: config.s3?.forcePathStyle ?? true,
+      };
+
   let s3EndpointHost: string | null = null;
-  if (config.managedBackend === 's3' && config.s3?.endpoint) {
+  if (backendConfig.s3Endpoint) {
     try {
-      s3EndpointHost = new URL(config.s3.endpoint).host;
+      s3EndpointHost = new URL(backendConfig.s3Endpoint).host;
     } catch {
       s3EndpointHost = null;
     }
@@ -117,9 +140,12 @@ export async function buildStorageAdminOverview(
 
   return {
     serviceAvailable: true,
-    managedBackend: config.managedBackend === 's3' ? 's3' : 'posix',
+    managedBackend: backendConfig.activeBackend,
+    wgOssEndpointHost: backendConfig.wgOssEndpointHost,
     s3EndpointHost,
-    s3Bucket: config.managedBackend === 's3' ? config.s3?.bucket ?? null : null,
+    s3Bucket: backendConfig.activeBackend === 's3' ? backendConfig.s3Bucket : null,
+    backendConfig,
+    remoteLocations,
     maxUploadBytes: config.maxUploadBytes,
     totalActiveFiles,
     totalManagedBytes,

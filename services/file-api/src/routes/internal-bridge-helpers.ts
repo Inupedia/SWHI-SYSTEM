@@ -15,6 +15,7 @@ import type { AuthenticatedFileSession } from '../auth/session.js';
 import { checkVersionReadAccess } from '../auth/version-access.js';
 import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
 import type { VersionRetentionState } from '../storage/retention.js';
+import { extractWgOssId } from '../storage/wg-oss-adapter.js';
 import { resolveProviderActor, toFileActor } from './providers.js';
 
 export const EnsureProjectSpaceBodySchema = z.object({
@@ -145,9 +146,11 @@ export async function resolveSingleRefForActor(
     if (canDownload) actions.push('download');
     if (canBrowse) actions.push('reveal');
     if (!accessibleViaRetention) actions.push('versions');
+    const wgOssId = extractWgOssId(ver.storage_key);
     return {
       key,
       ref,
+      ...(wgOssId ? { ossId: wgOssId, syncStatus: 'synced' as const } : {}),
       name: node.name,
       mimeType: ver.mime_type,
       extension: node.extension,
@@ -221,9 +224,11 @@ export async function resolveSingleRefForActor(
   if (canBrowse) actions.push('reveal');
   if (node.location_adapter_kind === 'managed_posix') actions.push('versions');
 
+  const wgOssId = extractWgOssId(latestVer?.storage_key ?? storageKey);
   return {
     key,
     ref,
+    ...(wgOssId ? { ossId: wgOssId, syncStatus: 'synced' as const } : {}),
     name: node.name,
     mimeType: node.mime_type,
     extension: node.extension,

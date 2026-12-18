@@ -18,6 +18,7 @@ import type { FileRouteAdapters } from '../storage/registry.js';
 import { getUploadDestination, publishManagedUpload } from '../storage/publish-upload.js';
 import { withFileTransaction } from '../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../storage/uploads.js';
+import { setCurrentUploadFileName } from '../storage/actor-context.js';
 import { StorageError } from '../storage/adapter.js';
 import type { TrackDownload } from './downloads.js';
 
@@ -138,6 +139,7 @@ export function registerArchiveRoutes(
         watchFileStream(output, reply, pool, platformClient, session, () => checkArchiveRoots(pool, session.user, ids));
         let object;
         try {
+          setCurrentUploadFileName(name);
           object = await stageUpload(pool, adapters.managed, output, config.maxUploadBytes, id);
         } finally {
           reply.raw.removeListener('close', close);

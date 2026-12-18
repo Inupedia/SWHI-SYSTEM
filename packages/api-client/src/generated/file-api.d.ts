@@ -4408,7 +4408,7 @@ export interface operations {
                             authMode?: "none" | "per_user";
                             availableBytes?: number;
                             /** @enum {string} */
-                            backing?: "directory" | "mount" | "smb" | "synology" | "s3";
+                            backing?: "directory" | "mount" | "smb" | "synology" | "s3" | "wg_oss";
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
@@ -4536,7 +4536,7 @@ export interface operations {
                             authMode?: "none" | "per_user";
                             availableBytes?: number;
                             /** @enum {string} */
-                            backing?: "directory" | "mount" | "smb" | "synology" | "s3";
+                            backing?: "directory" | "mount" | "smb" | "synology" | "s3" | "wg_oss";
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */
@@ -4986,7 +4986,7 @@ export interface operations {
                             authMode?: "none" | "per_user";
                             availableBytes?: number;
                             /** @enum {string} */
-                            backing?: "directory" | "mount" | "smb" | "synology" | "s3";
+                            backing?: "directory" | "mount" | "smb" | "synology" | "s3" | "wg_oss";
                             canCreate: boolean;
                             capacityBytes?: number;
                             /** @enum {string} */

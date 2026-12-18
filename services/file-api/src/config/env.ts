@@ -35,6 +35,14 @@ export type RemoteLocationConfig = z.infer<typeof RemoteLocationConfigSchema>;
 
 const RemoteLocationsListSchema = z.array(RemoteLocationConfigSchema).max(32);
 
+export interface EnterpriseOssGatewayConfig {
+  baseUrl: string;
+  resourceBaseUrl: string;
+  appId?: string;
+  clientId?: string;
+  timeoutMs: number;
+}
+
 export interface FileApiConfig {
   nodeEnv: 'development' | 'production' | 'test';
   host: string;
@@ -50,8 +58,9 @@ export interface FileApiConfig {
   sessionCookieName: string;
   trustedOrigins: string[];
   managedStorageRoot: string;
-  managedBackend?: 'posix' | 's3';
+  managedBackend?: 'posix' | 's3' | 'wg_oss';
   s3?: S3StorageConfig;
+  enterprise?: EnterpriseOssGatewayConfig;
   externalNasRoot: string;
   externalNasRequireMount?: boolean;
   externalMounts?: z.infer<typeof MountsSchema>;
@@ -85,11 +94,34 @@ export function loadFileApiConfig(): FileApiConfig {
     ? RemoteLocationsListSchema.parse(JSON.parse(remoteLocationsRaw))
     : [];
 
-  const rawBackend = (process.env.FILE_MANAGED_BACKEND?.trim() || 'posix').toLowerCase();
-  if (rawBackend !== 'posix' && rawBackend !== 's3') {
-    throw new Error(`Invalid FILE_MANAGED_BACKEND "${rawBackend}" (expected "posix" or "s3")`);
+  const enterpriseBaseRaw = process.env.ENTERPRISE_BASE_URL?.trim() || '';
+  const enterpriseResourceRaw =
+    process.env.ENTERPRISE_RESOURCE_BASE_URL?.trim() || enterpriseBaseRaw;
+  let enterprise: EnterpriseOssGatewayConfig | undefined;
+  if (enterpriseResourceRaw) {
+    try {
+      new URL(enterpriseResourceRaw);
+    } catch {
+      throw new Error(`Invalid ENTERPRISE_RESOURCE_BASE_URL / ENTERPRISE_BASE_URL: ${enterpriseResourceRaw}`);
+    }
+    const timeoutRaw = Number(process.env.ENTERPRISE_TIMEOUT_MS?.trim() || 15_000);
+    enterprise = {
+      baseUrl: (enterpriseBaseRaw || enterpriseResourceRaw).replace(/\/+$/, ''),
+      resourceBaseUrl: enterpriseResourceRaw.replace(/\/+$/, ''),
+      appId: process.env.ENTERPRISE_APP_ID?.trim() || undefined,
+      clientId: process.env.ENTERPRISE_CLIENT_ID?.trim() || undefined,
+      timeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 15_000,
+    };
   }
-  const managedBackend: 'posix' | 's3' = rawBackend;
+
+  const explicitBackendRaw = process.env.FILE_MANAGED_BACKEND?.trim().toLowerCase() || '';
+  const rawBackend = explicitBackendRaw || (enterprise ? 'wg_oss' : 'posix');
+  if (rawBackend !== 'posix' && rawBackend !== 's3' && rawBackend !== 'wg_oss') {
+    throw new Error(
+      `Invalid FILE_MANAGED_BACKEND "${rawBackend}" (expected "wg_oss", "s3", or "posix")`
+    );
+  }
+  const managedBackend: 'posix' | 's3' | 'wg_oss' = rawBackend;
 
   let s3: S3StorageConfig | undefined;
   if (managedBackend === 's3') {
@@ -144,6 +176,7 @@ export function loadFileApiConfig(): FileApiConfig {
     ),
     managedBackend,
     s3,
+    enterprise,
     externalNasRoot: path.resolve(
       process.env.FILE_EXTERNAL_NAS_ROOT?.trim() || path.join(dataBase, 'Enterprise-Shared')
     ),

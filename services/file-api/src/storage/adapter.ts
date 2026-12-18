@@ -101,7 +101,7 @@ export interface StorageAdapter {
 export interface ManagedStorageAdapter extends StorageAdapter {
   readonly mode: 'managed';
   readonly readOnly: false;
-  readonly backendKind: 'posix' | 's3';
+  readonly backendKind: 'posix' | 's3' | 'wg_oss';
   putUploadChunk(id: string, offset: number, bytes: Buffer): Promise<void>;
   readResumableUpload(id: string): Readable;
   hasResumableUpload(id: string, expectedBytes: number): Promise<boolean>;

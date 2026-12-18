@@ -65,18 +65,26 @@ export class RemoteStorageService {
   private readonly ordered: ConfiguredRemote[] = [];
   private readonly credentials: RemoteCredentialsStore;
   private readonly healthCache = new Map<string, { expires: number; health: RemoteHealth }>();
+  private readonly customConnectors?: Map<string, RemoteStorageConnector>;
 
   constructor(
     private readonly pool: Pool,
     private readonly config: FileApiConfig,
     customConnectors?: Map<string, RemoteStorageConnector>
   ) {
+    this.customConnectors = customConnectors;
     const masterSecret = config.nasCredentialsSecret || config.serviceSecret;
     this.credentials = new RemoteCredentialsStore(pool, masterSecret);
+    this.reloadLocations(config.remoteLocations ?? []);
+  }
 
-    const configured = [...(config.remoteLocations ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+  reloadLocations(configs: readonly RemoteLocationConfig[]): void {
+    this.locations.clear();
+    this.ordered.length = 0;
+    this.healthCache.clear();
+    const configured = [...configs].sort((a, b) => a.sortOrder - b.sortOrder);
     for (const loc of configured) {
-      const connector = customConnectors?.get(loc.id) ?? this.createConnector(loc);
+      const connector = this.customConnectors?.get(loc.id) ?? this.createConnector(loc);
       const entry: ConfiguredRemote = { config: loc, connector };
       this.locations.set(loc.id, entry);
       this.ordered.push(entry);

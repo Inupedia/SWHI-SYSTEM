@@ -107,6 +107,9 @@ describe('ProjectFileSpace template, hold confirmation precision, and storage ad
             ],
           };
         }
+        if (sql.includes('FROM fs_remote_locations') || sql.includes('FROM fs_user_nas_credentials')) {
+          return { rows: [] };
+        }
         return {
           rows: [{ project_spaces: '3', resource_links: '5', active_locks: '1' }],
         };

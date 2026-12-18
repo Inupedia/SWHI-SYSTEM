@@ -10817,7 +10817,8 @@
                               "mount",
                               "smb",
                               "synology",
-                              "s3"
+                              "s3",
+                              "wg_oss"
                             ],
                             "type": "string"
                           },
@@ -11646,7 +11647,8 @@
                             "mount",
                             "smb",
                             "synology",
-                            "s3"
+                            "s3",
+                            "wg_oss"
                           ],
                           "type": "string"
                         },
@@ -12609,7 +12611,8 @@
                             "mount",
                             "smb",
                             "synology",
-                            "s3"
+                            "s3",
+                            "wg_oss"
                           ],
                           "type": "string"
                         },

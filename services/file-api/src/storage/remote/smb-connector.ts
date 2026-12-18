@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import { Readable } from 'node:stream';
 import type { ByteRangeRequest, ReadStreamResult } from '../adapter.js';
 import { StorageError } from '../adapter.js';
@@ -160,9 +161,28 @@ export class SmbConnector implements RemoteStorageConnector {
     }
   }
 
+  private probeTcpPort(): Promise<boolean> {
+    const port = this.options.port ?? 445;
+    const timeoutMs = Math.min(2500, this.connectTimeoutMs);
+    return new Promise((resolve) => {
+      const socket = net.createConnection({ host: this.options.host, port });
+      const done = (ok: boolean) => {
+        socket.removeAllListeners();
+        socket.destroy();
+        resolve(ok);
+      };
+      socket.setTimeout(timeoutMs, () => done(false));
+      socket.once('connect', () => done(true));
+      socket.once('error', () => done(false));
+    });
+  }
+
   async probe(credentials?: RemoteCredentials): Promise<RemoteHealth> {
     if (this.authMode === 'per_user' && !credentials) {
-      return { status: 'online', connectionStatus: 'needs_credentials' };
+      const reachable = await this.probeTcpPort();
+      return reachable
+        ? { status: 'online', connectionStatus: 'needs_credentials' }
+        : { status: 'offline', connectionStatus: 'offline' };
     }
     try {
       await this.withTree(credentials, async (tree) => {

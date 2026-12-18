@@ -4,7 +4,6 @@ import {
   FileAttachmentItemSchema,
   FileVersionSummarySchema,
   ProjectFileSpaceSchema,
-  StorageAdminOverviewSchema,
   type FileAttachmentItem,
   type FileRef,
 } from '@swhi/system-contracts';
@@ -20,7 +19,7 @@ import type { FileEventBus } from '../events/node-events.js';
 import { enqueueOutboxEvent, PostgresOutboxEventBus, type OutboxRecordRow } from '../events/outbox.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
 import { parseHttpRangeHeader, StorageError } from '../storage/adapter.js';
-import { buildStorageAdminOverview } from '../storage/admin-overview.js';
+import { enterStorageActorContext } from '../storage/actor-context.js';
 import { safeInlineMime, sanitizeNodeName } from '../storage/mime.js';
 import { ensureProjectFileSpace, getProjectFileSpace } from '../storage/project-spaces.js';
 import { publishManagedUpload } from '../storage/publish-upload.js';
@@ -28,6 +27,7 @@ import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
 import { createSubmissionHold, type VersionRetentionState } from '../storage/retention.js';
 import { withFileTransaction } from '../storage/tree.js';
 import { cleanPendingUpload, stageUpload } from '../storage/uploads.js';
+import { extractWgOssId } from '../storage/wg-oss-adapter.js';
 import { encodeContentDisposition } from './files/shared.js';
 import {
   buildSyntheticSession,
@@ -53,19 +53,6 @@ export function registerInternalBridgeRoutes(
   const providerGuard = async (request: Parameters<typeof requireProviderToken>[0], reply: FastifyReply) => {
     if (!requireProviderToken(request, reply, config)) return reply;
   };
-
-  typedApp.get(
-    '/api/v1/internal/storage/overview',
-    {
-      schema: {
-        hide: true,
-        tags: ['Internal'],
-        response: { 200: StorageAdminOverviewSchema, 401: ApiErrorEnvelopeSchema },
-      },
-      preValidation: providerGuard,
-    },
-    async (_request, reply) => reply.code(200).send(await buildStorageAdminOverview(pool, config, adapters))
-  );
 
   typedApp.post(
     '/api/v1/internal/project-spaces/ensure',
@@ -155,6 +142,7 @@ export function registerInternalBridgeRoutes(
         userRoles: request.body.actorRoles,
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
+      enterStorageActorContext({ userId: actor.id, userLogin: actor.login });
       const items = await Promise.all(
         request.body.refs.map((ref) => resolveSingleRefForActor(pool, adapters, actor, ref))
       );
@@ -185,6 +173,7 @@ export function registerInternalBridgeRoutes(
       }
 
       const uploadId = randomUUID();
+      enterStorageActorContext({ userId: actor.id, userLogin: actor.login, uploadFileName: cleanName });
       await pool.query('INSERT INTO fs_pending_uploads (id) VALUES ($1)', [uploadId]);
       const outboxRows: Array<OutboxRecordRow | null> = [];
       try {
@@ -274,11 +263,13 @@ export function registerInternalBridgeRoutes(
             ref = { v: 1, resourceId: nodeId, revision: { mode: 'latest' } };
           }
 
+          const wgOssId = extractWgOssId(ver.storage_key);
           const item: FileAttachmentItem = {
             key: buildFileAttachmentKey({ ref }),
             ref,
             ...(holdId ? { holdId } : {}),
             ...(holdExpiresAt ? { holdExpiresAt } : {}),
+            ...(wgOssId ? { ossId: wgOssId, syncStatus: 'synced' as const } : {}),
             name: nodeMeta.name,
             mimeType: nodeMeta.mime_type,
             extension: nodeMeta.extension,
@@ -386,6 +377,7 @@ export function registerInternalBridgeRoutes(
         userLogin: request.query.actorLogin,
       });
       if (!actor) return sendError(reply, 400, 'VALIDATION_ERROR', 'Valid actorUserId is required', request.id);
+      enterStorageActorContext({ userId: actor.id, userLogin: actor.login });
 
       let storageKey: string;
       let fileName: string;

@@ -93,6 +93,7 @@ export class SynologyConnector implements RemoteStorageConnector {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      redirect: 'error',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
     });
 
@@ -135,6 +136,7 @@ export class SynologyConnector implements RemoteStorageConnector {
       const query = new URLSearchParams({ ...params, _sid: sid });
       const response = await this.fetchImpl(`${this.baseUrl}/webapi/entry.cgi?${query.toString()}`, {
         method: 'GET',
+        redirect: 'error',
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
       });
       if (!response.ok) {
@@ -177,6 +179,7 @@ export class SynologyConnector implements RemoteStorageConnector {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      redirect: 'error',
       signal: AbortSignal.timeout(4000),
     }).catch(() => {});
   }
@@ -213,7 +216,10 @@ export class SynologyConnector implements RemoteStorageConnector {
       try {
         const res = await this.fetchImpl(
           `${this.baseUrl}/webapi/query.cgi?api=SYNO.API.Info&version=1&method=query&query=SYNO.FileStation.List`,
-          { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(3500)]) : AbortSignal.timeout(3500) }
+          {
+            redirect: 'error',
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(3500)]) : AbortSignal.timeout(3500),
+          }
         );
         if (res.ok) return { status: 'online', connectionStatus: 'needs_credentials' };
         return { status: 'degraded', connectionStatus: 'needs_credentials' };
@@ -389,6 +395,7 @@ export class SynologyConnector implements RemoteStorageConnector {
       return this.fetchImpl(`${this.baseUrl}/webapi/entry.cgi?${query.toString()}`, {
         method: 'GET',
         headers,
+        redirect: 'error',
         signal,
       });
     };

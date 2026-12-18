@@ -156,6 +156,7 @@ export async function registerFilesBridgeRoutes(
             versionId: item.versionId,
             fileName: item.name,
             sizeBytes: item.sizeBytes,
+            knownOssId: item.ossId,
             requestId: request.id,
           });
           item = { ...item, ossId: binding.ossId, syncStatus: binding.syncStatus };

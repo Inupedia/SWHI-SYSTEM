@@ -11,6 +11,8 @@ export function isRemoteNetworkLocation(location: StorageLocation): boolean {
 }
 
 function backingLabel(location: StorageLocation): string {
+  if (location.backing === 'wg_oss') return '企业对象存储 (wg-api)';
+  if (location.backing === 's3') return 'S3 对象存储';
   if (location.mode === 'managed') return '企业存储';
   if (location.backing === 'synology') return '群晖 NAS';
   if (location.backing === 'smb') return 'SMB 共享';
