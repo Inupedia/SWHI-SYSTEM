@@ -543,7 +543,7 @@ export const ProviderWidgetSummaryBodySchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// References & Business Resource Links (Route A M1 + ADR-024 3-stage lifecycle)
+// References & Business Resource Links (Route A M1 + ADR-025 3-stage lifecycle)
 // ---------------------------------------------------------------------------
 
 export const CreateReferenceBodySchema = z.object({
@@ -697,7 +697,7 @@ export const ReleaseInternalSubmissionHoldBodySchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// Directory-level ACL & Permission Inheritance (ADR-024)
+// Directory-level ACL & Permission Inheritance (ADR-025)
 // ---------------------------------------------------------------------------
 
 export const NodeAclEntryInputSchema = z.object({
@@ -729,7 +729,7 @@ export const PutNodeAclBodySchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// CAD/WPS Collaborative Edit Locks (ADR-024)
+// CAD/WPS Collaborative Edit Locks (ADR-025)
 // ---------------------------------------------------------------------------
 
 export const CheckoutLockBodySchema = z
@@ -794,7 +794,7 @@ export const GetLockStatusResponseSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// Engineering Version Dependencies & Upstream Change Impact (ADR-024)
+// Engineering Version Dependencies & Upstream Change Impact (ADR-025)
 // ---------------------------------------------------------------------------
 
 export const DependencyRelationTypeSchema = z.enum([

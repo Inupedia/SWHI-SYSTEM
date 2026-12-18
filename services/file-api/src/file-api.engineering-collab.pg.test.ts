@@ -41,7 +41,7 @@ function buildMultipart(filename: string, content: Buffer | string) {
   };
 }
 
-describePg('@swhi/file-api ADR-024 Engineering Collaboration real PostgreSQL 16 integration', () => {
+describePg('@swhi/file-api ADR-025 Engineering Collaboration real PostgreSQL 16 integration', () => {
   let pool: Pool;
   let app: Awaited<ReturnType<typeof buildApp>>;
   let tmpStorageDir: string;

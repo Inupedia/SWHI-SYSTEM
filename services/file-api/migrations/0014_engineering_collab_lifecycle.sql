@@ -1,5 +1,5 @@
 -- 0014_engineering_collab_lifecycle.sql
--- ADR-024: Engineering collaboration lifecycle for SWHI Files:
+-- ADR-025: Engineering collaboration lifecycle for SWHI Files:
 --   1. Decoupled 3-stage submission holds (pending_submission -> pinned_submission / released / expired)
 --   2. Business-authorized recipient metadata on fs_resource_links for trashed formal submission access
 --   3. Directory-level ACL & inheritance (fs_nodes.acl_inherit + fs_node_acls)

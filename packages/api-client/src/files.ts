@@ -67,7 +67,7 @@ export interface FilesEditLockClient {
 }
 
 /**
- * Typed collaborative CAD/WPS edit-lock facade matching the ADR-024 checkout/checkin protocol:
+ * Typed collaborative CAD/WPS edit-lock facade matching the ADR-025 checkout/checkin protocol:
  * `checkout`, `renewLock`, `checkin`, `releaseLock`, `getLockStatus`.
  */
 export function createFilesEditLockClient(client: FileApiClient): FilesEditLockClient {
