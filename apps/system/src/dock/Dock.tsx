@@ -23,6 +23,7 @@ import {
   ContextMenuTrigger,
   SortableItem,
   SortableList,
+  ThemeFrameEffect,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -66,6 +67,8 @@ export const Dock: React.FC = () => {
   const workspace = useWorkspace();
 
   const dockPrefs = useWorkspaceSnapshot((s) => s.preferences.dock);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
   const reduceMotion = systemReduceMotion || prefReduceMotion;
@@ -481,7 +484,15 @@ export const Dock: React.FC = () => {
                 scaleY: isVertical ? smoothCapsuleScale : 1,
                 transformOrigin: '50% 50%',
               }}
-            />
+            >
+              <ThemeFrameEffect
+                themeId={themeId}
+                variant="dock"
+                focused
+                reduceMotion={reduceMotion}
+                highContrast={highContrast}
+              />
+            </motion.div>
 
             {/* Built-in Launchpad */}
             <DockTile

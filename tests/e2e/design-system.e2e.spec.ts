@@ -335,9 +335,10 @@ test.describe('Design system quality gates', () => {
     await expect(page.getByTestId('launchpad-overlay')).toBeHidden();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // 2. Document-level data-reduce-motion="true" via Settings (dual-source channel B)
+    // 2. Document-level data-reduce-motion="true" via Settings Accessibility tab (dual-source channel B)
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
+    await page.getByTestId('settings-tab-accessibility').click();
     const reduceMotion = page.getByTestId('settings-reduce-motion');
     await reduceMotion.click();
     await expect(page.locator('html')).toHaveAttribute('data-reduce-motion', 'true');
@@ -362,6 +363,7 @@ test.describe('Design system quality gates', () => {
     // High contrast + restore preferences
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
+    await page.getByTestId('settings-tab-accessibility').click();
     await page.getByTestId('settings-high-contrast').click();
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'true');
     await page.getByTestId('settings-high-contrast').click();
@@ -406,6 +408,7 @@ test.describe('Design system quality gates', () => {
     // High Contrast forces MenuBar to an opaque background
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
+    await page.getByTestId('settings-tab-accessibility').click();
     await page.getByTestId('settings-high-contrast').click();
     await expect(page.locator('html')).toHaveAttribute('data-high-contrast', 'true');
     await expect

@@ -393,8 +393,7 @@ test.describe('System Motion & Desktop UX 2.1 Real-Browser Verification (ADR-021
   }) => {
     await page.getByTestId('dock-settings').click();
     await expect(page.getByTestId('settings-window')).toBeVisible();
-    // Both switches live directly on the Appearance tab (default active tab)
-    await page.getByTestId('settings-reduce-motion').scrollIntoViewIfNeeded();
+    await page.getByTestId('settings-tab-accessibility').click();
     await page.getByTestId('settings-reduce-motion').click();
     await page.getByTestId('settings-reduce-transparency').click();
 

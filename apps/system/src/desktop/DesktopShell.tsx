@@ -4,6 +4,7 @@ import { selectIsSettingsFrontmost } from '@swhi/system-core';
 import {
   CloseButton,
   REDUCED_OPACITY_TRANSITION,
+  ThemeAtmosphereLayer,
   WallpaperLayer,
   motionTransitions,
   useEffectiveReduceMotion,
@@ -33,6 +34,8 @@ export const DesktopShell: React.FC = () => {
 
   const session = useWorkspaceSnapshot((s) => s.session);
   const wallpaperId = useWorkspaceSnapshot((s) => s.preferences.wallpaperId);
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const banner = useWorkspaceSnapshot((s) => s.bannerMessage);
   const prefReduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
   const systemReduceMotion = useEffectiveReduceMotion();
@@ -161,6 +164,11 @@ export const DesktopShell: React.FC = () => {
       }}
     >
       <WallpaperLayer wallpaperId={wallpaperId} />
+      <ThemeAtmosphereLayer
+        themeId={themeId}
+        reduceMotion={reduceMotion}
+        highContrast={highContrast}
+      />
 
       <MenuBar />
 

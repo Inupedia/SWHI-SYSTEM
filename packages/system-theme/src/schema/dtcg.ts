@@ -55,6 +55,26 @@ export interface DtcgTokenGroup {
 export const ThemeCategorySchema = z.enum(['workspace', 'seasonal']);
 export type ThemeCategory = z.infer<typeof ThemeCategorySchema>;
 
+export const ThemeAtmosphereEffectSchema = z.enum([
+  'none',
+  'paper-grain',
+  'mist-jade',
+  'brushed-metal',
+  'fireworks',
+  'osmanthus-moon',
+  'bamboo-rain',
+  'dawn-celebration',
+  'snow-aurora',
+]);
+export type ThemeAtmosphereEffect = z.infer<typeof ThemeAtmosphereEffectSchema>;
+
+export const ThemeAtmosphereSchema = z.object({
+  effect: ThemeAtmosphereEffectSchema.default('none'),
+  /** Short display label describing the skin's dynamic border/ambient treatment. */
+  label: z.string().max(24).optional(),
+});
+export type ThemeAtmosphere = z.infer<typeof ThemeAtmosphereSchema>;
+
 export const ThemePackageManifestSchema = z.object({
   schemaVersion: z.literal(THEME_TOKEN_VERSION),
   id: ThemeIdSchema,
@@ -63,6 +83,8 @@ export const ThemePackageManifestSchema = z.object({
   badge: z.string().min(1).max(24),
   category: ThemeCategorySchema,
   description: z.string().max(160).default(''),
+  /** Dynamic border/edge and desktop atmosphere treatment for this skin. */
+  atmosphere: ThemeAtmosphereSchema.optional(),
   /** Legacy SkinId equivalent when applicable (used only for backward-compatible SDK consumers). */
   legacySkinId: SkinIdSchema.optional(),
   /** Swatches derived directly from this package's light/dark tokens for UI pickers. */

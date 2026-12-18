@@ -109,7 +109,7 @@ const SelectContent = React.forwardRef<
         position={position}
         {...props}
       >
-        <ScrollArea className="flex-1 [--scroll-fade-color:var(--popover)]" viewportProps={{ asChild: true }}>
+        <ScrollArea className="flex-1" viewportProps={{ asChild: true }}>
           <SelectPrimitive.Viewport
             className={cn(
               "p-1",

@@ -65,11 +65,14 @@ async function applyVariant(page: Page, variant: Variant) {
 
   await page.getByTestId('dock-settings').click();
   await expect(page.getByTestId('settings-window')).toBeVisible();
+  await page.getByTestId('settings-tab-appearance').click();
   await page.getByTestId(`settings-material-${variant.material}`).click();
   await page.getByTestId(`settings-font-scale-${variant.fontScale ?? 'default'}`).click();
+  await page.getByTestId('settings-tab-accessibility').click();
   await setSwitch(page, 'settings-high-contrast', Boolean(variant.highContrast));
   // Freeze shell motion so captures never depend on animation timing.
   await setSwitch(page, 'settings-reduce-motion', true);
+  await page.getByTestId('settings-tab-appearance').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-window')).toBeHidden();
   await waitForPreferencesSynced(page);

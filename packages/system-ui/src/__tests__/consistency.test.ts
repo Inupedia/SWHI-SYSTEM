@@ -36,14 +36,18 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  ThemeAtmosphereLayer,
+  ThemeFrameEffect,
   ToolbarButtonGroup,
   ToolbarFilterPopover,
   ToolbarGroup,
   ToolbarOverflowMenu,
   ToolbarSeparator,
+  WindowTitlebar,
   buttonVariants,
   inputGroupVariants,
   inputVariants,
+  resolveThemeAtmosphereEffect,
   segmentedControlVariants,
   selectTriggerVariants,
   splitButtonVariants,
@@ -601,5 +605,64 @@ describe('@swhi/system-ui holiday skin catalog & token sanitization', () => {
       '--primary': '#be123c',
       '--skin-hairline': 'linear-gradient(90deg, #be123c, #f59e0b)',
     });
+  });
+});
+
+describe('@swhi/system-ui appearance polish regressions', () => {
+  it('removes static window top color bars and disables Progressive Blur / scroll fade by default', () => {
+    const titlebarHtml = renderToStaticMarkup(React.createElement(WindowTitlebar, { title: '系统设置' }));
+    expect(titlebarHtml).not.toContain('swhi-window-skin-hairline');
+
+    const scrollAreaSource = fs.readFileSync(path.resolve(__dirname, '../ui/scroll-area.tsx'), 'utf8');
+    expect(scrollAreaSource).toContain('showFade = false');
+
+    const sidebarSource = fs.readFileSync(path.resolve(__dirname, '../ui/sidebar.tsx'), 'utf8');
+    expect(sidebarSource).toContain('progressiveBlur = false');
+    expect(sidebarSource).toContain("edgeStyle = 'none'");
+  });
+
+  it('renders distinct dynamic theme border & desktop atmosphere effects and respects accessibility flags', () => {
+    expect(resolveThemeAtmosphereEffect('default')).toBe('none');
+    expect(resolveThemeAtmosphereEffect('spring-festival')).toBe('fireworks');
+    expect(resolveThemeAtmosphereEffect('new-year')).toBe('snow-aurora');
+    expect(resolveThemeAtmosphereEffect('mid-autumn')).toBe('osmanthus-moon');
+    expect(resolveThemeAtmosphereEffect('dragon-boat')).toBe('bamboo-rain');
+    expect(resolveThemeAtmosphereEffect('national-day')).toBe('dawn-celebration');
+    expect(resolveThemeAtmosphereEffect('warm')).toBe('paper-grain');
+
+    // Default theme renders zero decorative overlays
+    expect(renderToStaticMarkup(React.createElement(ThemeAtmosphereLayer, { themeId: 'default' }))).toBe('');
+    expect(renderToStaticMarkup(React.createElement(ThemeFrameEffect, { themeId: 'default' }))).toBe('');
+
+    // Seasonal themes render desktop atmosphere and dynamic perimeter frame effects
+    const springAtm = renderToStaticMarkup(
+      React.createElement(ThemeAtmosphereLayer, { themeId: 'spring-festival' })
+    );
+    expect(springAtm).toContain('data-theme-effect="fireworks"');
+    expect(springAtm).toContain('swhi-fx-firework');
+
+    const snowAtm = renderToStaticMarkup(
+      React.createElement(ThemeAtmosphereLayer, { themeId: 'new-year' })
+    );
+    expect(snowAtm).toContain('data-theme-effect="snow-aurora"');
+    expect(snowAtm).toContain('swhi-fx-snowflake');
+
+    const springFrame = renderToStaticMarkup(
+      React.createElement(ThemeFrameEffect, { themeId: 'spring-festival', focused: true })
+    );
+    expect(springFrame).toContain('data-effect="fireworks"');
+    expect(springFrame).toContain('swhi-theme-frame-ring');
+
+    // Accessibility: reduceMotion hides desktop particles; highContrast hides decorative rims
+    expect(
+      renderToStaticMarkup(
+        React.createElement(ThemeAtmosphereLayer, { themeId: 'new-year', reduceMotion: true })
+      )
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        React.createElement(ThemeFrameEffect, { themeId: 'new-year', highContrast: true })
+      )
+    ).toBe('');
   });
 });

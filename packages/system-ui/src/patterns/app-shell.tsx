@@ -101,7 +101,7 @@ export interface AppShellProps {
    * Set `'floating'` only when a page explicitly wants the translucent Scroll Edge Effect overlay header.
    */
   headerMode?: 'docked' | 'floating';
-  /** Wrap main stage in Production Management ScrollArea with scroll-fade & hairline progress bar (default: true). */
+  /** Wrap main stage in shared ScrollArea with subtle hairline progress bar (default: true). */
   scrollStage?: boolean;
   /** Extra classes on the main stage container. */
   stageClassName?: string;
@@ -647,8 +647,8 @@ export function AppShellNavItem(props: AppShellNavItemProps) {
 
 /**
  * Canonical macOS 26 Application Window Shell for all InupediaOS apps.
- * Guarantees 100% consistent sidebar geometry (240px/64px collapsible + Liquid Glass blur),
- * frosted top header (56px + Breadcrumb + SWHI auth pill), ScrollArea scroll-fade & hairline
+ * Guarantees 100% consistent sidebar geometry (240px/64px collapsible + Liquid Glass chrome),
+ * docked top header (56px + Breadcrumb + SWHI auth pill), ScrollArea with subtle hairline
  * progress bar, and unified employee identity footer across Production Management, Files,
  * and every future independent app.
  */
@@ -902,7 +902,7 @@ export function AppShell({
           >
             <ScrollArea
               className={cn(
-                'min-h-0 flex-1 [--scroll-fade-color:var(--background)]',
+                'min-h-0 flex-1',
                 floatingHeader && '[--scroll-header-height:3.5rem]',
                 stageClassName
               )}

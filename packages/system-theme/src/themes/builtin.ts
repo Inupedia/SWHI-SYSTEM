@@ -379,6 +379,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       badge: '标准',
       category: 'workspace',
       description: '冷静克制的工程蓝与高可读性中性表面',
+      atmosphere: { effect: 'none', label: '通透原色' },
       legacySkinId: 'default',
       swatches: {
         primary: '#0a5fd6',
@@ -403,6 +404,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       badge: '护眼',
       category: 'workspace',
       description: '低蓝光暖纸质感，适合长时阅读与文档编审',
+      atmosphere: { effect: 'paper-grain', label: '温润纸韵' },
       swatches: {
         primary: '#9a4f1b',
         secondary: '#d97706',
@@ -498,6 +500,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       badge: '清朗',
       category: 'workspace',
       description: '沉稳青黛与清透山岚，兼顾高密度数据浏览',
+      atmosphere: { effect: 'mist-jade', label: '青岚微光' },
       swatches: {
         primary: '#0d6e66',
         secondary: '#2dd4bf',
@@ -590,6 +593,7 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       badge: '极简',
       category: 'workspace',
       description: '低饱和石墨灰阶，让图纸、地图与表格成为视觉中心',
+      atmosphere: { effect: 'brushed-metal', label: '拉丝银边' },
       swatches: {
         primary: '#334155',
         secondary: '#64748b',
@@ -681,7 +685,8 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       name: '岁朝朱金',
       badge: '春节',
       category: 'seasonal',
-      description: '朱砂绛红与香槟流金外壳点缀，业务警示色保持独立',
+      description: '朱砂绛红与香槟流金，边框流光伴随烟花星火',
+      atmosphere: { effect: 'fireworks', label: '烟花流金' },
       legacySkinId: 'spring-festival',
       swatches: {
         primary: '#be123c',
@@ -709,12 +714,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(253, 243, 242, 0.42)',
           windowChrome: 'rgba(253, 246, 245, 0.8)',
           windowSurface: '#ffffff',
-          skinHairline:
-            'linear-gradient(90deg, rgba(190, 18, 60, 0.72) 0%, rgba(217, 119, 6, 0.85) 50%, rgba(190, 18, 60, 0.72) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 42% at 15% 0%, rgba(217, 119, 6, 0.14), transparent 72%), radial-gradient(80% 35% at 90% 100%, rgba(190, 18, 60, 0.08), transparent 70%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(255, 241, 242, 0.48), rgba(254, 243, 199, 0.34), rgba(255, 241, 242, 0.42))',
         })
       ),
       dark: buildModeGroup(
@@ -735,12 +734,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(36, 18, 24, 0.44)',
           windowChrome: 'rgba(30, 18, 22, 0.8)',
           windowSurface: '#161114',
-          skinHairline:
-            'linear-gradient(90deg, rgba(244, 63, 94, 0.78) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(244, 63, 94, 0.78) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 45% at 15% 0%, rgba(251, 191, 36, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(244, 63, 94, 0.12), transparent 72%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(159, 18, 57, 0.22), rgba(217, 119, 6, 0.16), rgba(159, 18, 57, 0.18))',
         })
       ),
     },
@@ -755,7 +748,8 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       name: '桂月清辉',
       badge: '中秋',
       category: 'seasonal',
-      description: '深靛秋夜与桂金月华',
+      description: '深靛秋夜与桂金月华，飘落桂影与流月银边',
+      atmosphere: { effect: 'osmanthus-moon', label: '飘桂月华' },
       legacySkinId: 'mid-autumn',
       swatches: {
         primary: '#b45309',
@@ -783,12 +777,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(248, 245, 237, 0.42)',
           windowChrome: 'rgba(249, 246, 239, 0.8)',
           windowSurface: '#ffffff',
-          skinHairline:
-            'linear-gradient(90deg, rgba(30, 58, 138, 0.52) 0%, rgba(217, 119, 6, 0.82) 50%, rgba(30, 58, 138, 0.52) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 42% at 20% 0%, rgba(245, 158, 11, 0.15), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(30, 64, 175, 0.08), transparent 70%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(254, 243, 199, 0.42), rgba(239, 246, 255, 0.35), rgba(254, 243, 199, 0.38))',
         })
       ),
       dark: buildModeGroup(
@@ -809,12 +797,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(22, 27, 46, 0.44)',
           windowChrome: 'rgba(19, 23, 38, 0.8)',
           windowSurface: '#101524',
-          skinHairline:
-            'linear-gradient(90deg, rgba(96, 165, 250, 0.55) 0%, rgba(251, 191, 36, 0.85) 50%, rgba(96, 165, 250, 0.55) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 45% at 15% 0%, rgba(251, 191, 36, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(59, 130, 246, 0.12), transparent 72%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(217, 119, 6, 0.18), rgba(30, 58, 138, 0.22), rgba(217, 119, 6, 0.16))',
         })
       ),
     },
@@ -829,7 +811,8 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       name: '端阳青竹',
       badge: '端午',
       category: 'seasonal',
-      description: '雨过天青与竹韵青岚',
+      description: '雨过天青与竹韵青岚，轻飘竹叶与翠微水波边',
+      atmosphere: { effect: 'bamboo-rain', label: '青竹烟雨' },
       legacySkinId: 'dragon-boat',
       swatches: {
         primary: '#0f766e',
@@ -857,12 +840,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(240, 249, 247, 0.42)',
           windowChrome: 'rgba(243, 249, 248, 0.8)',
           windowSurface: '#ffffff',
-          skinHairline:
-            'linear-gradient(90deg, rgba(15, 118, 110, 0.65) 0%, rgba(45, 212, 191, 0.82) 50%, rgba(15, 118, 110, 0.65) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 42% at 18% 0%, rgba(20, 184, 166, 0.14), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(16, 185, 129, 0.08), transparent 70%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(204, 251, 241, 0.42), rgba(236, 253, 245, 0.34), rgba(204, 251, 241, 0.38))',
         })
       ),
       dark: buildModeGroup(
@@ -883,12 +860,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(16, 32, 33, 0.44)',
           windowChrome: 'rgba(15, 27, 28, 0.8)',
           windowSurface: '#0f191a',
-          skinHairline:
-            'linear-gradient(90deg, rgba(20, 184, 166, 0.72) 0%, rgba(94, 234, 212, 0.84) 50%, rgba(20, 184, 166, 0.72) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 45% at 15% 0%, rgba(45, 212, 191, 0.15), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(16, 185, 129, 0.1), transparent 72%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(15, 118, 110, 0.22), rgba(16, 185, 129, 0.14), rgba(15, 118, 110, 0.2))',
         })
       ),
     },
@@ -903,7 +874,8 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       name: '山河锦绣',
       badge: '国庆',
       category: 'seasonal',
-      description: '礼赞赤绯与鎏金朝晖',
+      description: '礼赞赤绯与鎏金朝晖，升腾金芒与绯金流边',
+      atmosphere: { effect: 'dawn-celebration', label: '金晖礼花' },
       legacySkinId: 'national-day',
       swatches: {
         primary: '#b91c1c',
@@ -931,12 +903,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(251, 244, 241, 0.42)',
           windowChrome: 'rgba(251, 246, 244, 0.8)',
           windowSurface: '#ffffff',
-          skinHairline:
-            'linear-gradient(90deg, rgba(185, 28, 28, 0.75) 0%, rgba(234, 88, 12, 0.82) 50%, rgba(217, 119, 6, 0.78) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 42% at 16% 0%, rgba(234, 88, 12, 0.13), transparent 72%), radial-gradient(80% 35% at 88% 100%, rgba(185, 28, 28, 0.08), transparent 70%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(254, 226, 226, 0.42), rgba(255, 237, 213, 0.36), rgba(254, 226, 226, 0.36))',
         })
       ),
       dark: buildModeGroup(
@@ -957,12 +923,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(34, 19, 23, 0.44)',
           windowChrome: 'rgba(28, 18, 21, 0.8)',
           windowSurface: '#171113',
-          skinHairline:
-            'linear-gradient(90deg, rgba(239, 68, 68, 0.78) 0%, rgba(251, 146, 60, 0.85) 50%, rgba(251, 191, 36, 0.8) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 45% at 15% 0%, rgba(251, 146, 60, 0.14), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(239, 68, 68, 0.11), transparent 72%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(185, 28, 28, 0.22), rgba(234, 88, 12, 0.16), rgba(185, 28, 28, 0.18))',
         })
       ),
     },
@@ -977,7 +937,8 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
       name: '岁启极光',
       badge: '元旦',
       category: 'seasonal',
-      description: '星曜靛紫与香槟流光',
+      description: '星曜靛紫与冬夜极光，漫天瑞雪与流霜边框',
+      atmosphere: { effect: 'snow-aurora', label: '瑞雪极光' },
       legacySkinId: 'new-year',
       swatches: {
         primary: '#6d28d9',
@@ -1005,12 +966,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(244, 242, 252, 0.42)',
           windowChrome: 'rgba(246, 245, 252, 0.8)',
           windowSurface: '#ffffff',
-          skinHairline:
-            'linear-gradient(90deg, rgba(109, 40, 217, 0.7) 0%, rgba(168, 85, 247, 0.84) 50%, rgba(56, 189, 248, 0.72) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 42% at 18% 0%, rgba(139, 92, 246, 0.15), transparent 72%), radial-gradient(80% 35% at 85% 100%, rgba(56, 189, 248, 0.09), transparent 70%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(237, 233, 254, 0.44), rgba(224, 242, 254, 0.34), rgba(237, 233, 254, 0.4))',
         })
       ),
       dark: buildModeGroup(
@@ -1031,12 +986,6 @@ export const BUILTIN_THEME_PACKAGES: readonly ThemePackage[] = [
           dockBg: 'rgba(25, 22, 46, 0.44)',
           windowChrome: 'rgba(21, 19, 38, 0.8)',
           windowSurface: '#131222',
-          skinHairline:
-            'linear-gradient(90deg, rgba(139, 92, 246, 0.78) 0%, rgba(192, 132, 252, 0.85) 50%, rgba(56, 189, 248, 0.75) 100%)',
-          sidebarGlow:
-            'radial-gradient(95% 45% at 15% 0%, rgba(168, 85, 247, 0.16), transparent 72%), radial-gradient(80% 38% at 85% 100%, rgba(56, 189, 248, 0.11), transparent 72%)',
-          headerSheen:
-            'linear-gradient(90deg, rgba(109, 40, 217, 0.22), rgba(56, 189, 248, 0.14), rgba(109, 40, 217, 0.2))',
         })
       ),
     },

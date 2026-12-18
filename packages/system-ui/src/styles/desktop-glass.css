@@ -1,3 +1,5 @@
+@import "./theme-effects.css";
+
 /* InupediaOS Desktop Shell Glass, Window Chrome & Overlay Z-Index Layer
  * Loaded alongside @swhi/system-ui/theme.css in apps/system.
  *
@@ -311,10 +313,7 @@ html:not([data-material="solid"]):not([data-reduce-transparency="true"]):not([da
   box-shadow: none;
 }
 
-/* Theme Engine Shell Hairline & Surface Material Modes */
-.swhi-window-skin-hairline {
-  background: var(--skin-hairline, transparent);
-}
+/* Surface Material Modes */
 
 /* Frosted Mode: softer matte translucency with lower saturation & blur cost */
 html[data-material="frosted"]:not([data-reduce-transparency="true"]):not([data-high-contrast="true"]) .swhi-menubar-glass {

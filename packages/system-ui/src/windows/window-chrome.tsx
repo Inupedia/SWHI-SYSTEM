@@ -150,7 +150,6 @@ export function WindowTitlebar({
       onDoubleClick={onDoubleClick}
       className="swhi-titlebar-glass relative grid h-10 shrink-0 cursor-move grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-t-[15px] border-b border-border/80 px-3 select-none"
     >
-      <div aria-hidden="true" className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
       <WindowControls title={title} {...controls} />
       <div
         data-testid={titleTestId}

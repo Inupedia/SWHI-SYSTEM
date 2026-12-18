@@ -9,7 +9,7 @@ import {
   type ThemeResolutionInput,
 } from '../schema/dtcg.js';
 import { migrateLegacySkinTokens, normalizeLegacyInput, toLegacySkinId } from '../migration/legacy.js';
-import { deriveAccentTokens, hexToRgba } from '../palette/color-utils.js';
+import { deriveAccentTokens } from '../palette/color-utils.js';
 import { defaultThemeRegistry, type ThemeRegistry } from '../registry/theme-registry.js';
 import { PROTECTED_BASE_TOKENS, getAccentHex } from '../themes/builtin.js';
 import { flattenDtcgGroup, sanitizeLegacySkinTokens, sanitizeThemeTokens } from '../validation/validator.js';
@@ -97,9 +97,6 @@ export class ThemeEngine {
       tokens['--swhi-color-sidebar-ring'] = derived.sidebarRing;
       tokens['--swhi-color-motion-highlight'] = derived.motionHighlight;
       tokens['--swhi-color-chart-1'] = derived.primary;
-      if (pkg.manifest.id !== 'default') {
-        tokens['--swhi-shell-skin-hairline'] = `linear-gradient(90deg, ${hexToRgba(derived.primary, 0.72)} 0%, ${hexToRgba(derived.motionHighlight, 0.84)} 50%, ${hexToRgba(derived.primary, 0.72)} 100%)`;
-      }
     }
 
     // 3. Apply optional legacy remote skinTokens (sanitized, ui/shell tiers only)

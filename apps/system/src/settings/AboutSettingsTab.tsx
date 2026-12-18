@@ -7,6 +7,15 @@ export interface AboutSettingsTabProps {
   capabilities: RuntimeCapabilities | null;
 }
 
+function formatCapabilitiesSummary(capabilities: RuntimeCapabilities | null): string {
+  if (!capabilities) return '检测中…';
+  const enabled: string[] = [];
+  if (capabilities.localFilesystem) enabled.push('本地文件');
+  if (capabilities.localProcess) enabled.push('本地进程');
+  if (capabilities.localSandbox) enabled.push('本地沙箱');
+  return enabled.length > 0 ? enabled.join(' · ') : 'Web 浏览器沙箱';
+}
+
 export const AboutSettingsTab: React.FC<AboutSettingsTabProps> = ({
   runtimeKind,
   capabilities,
@@ -27,16 +36,8 @@ export const AboutSettingsTab: React.FC<AboutSettingsTabProps> = ({
     </div>
     <SettingsGroup title="系统信息">
       <SettingsRow
-        label="系统名称"
-        control={<span className="text-control font-semibold text-foreground">InupediaOS</span>}
-      />
-      <SettingsRow
-        label="作者"
-        control={<span className="text-control font-medium text-primary">Inupedia</span>}
-      />
-      <SettingsRow
         label="版本"
-        control={<span className="font-mono text-control text-muted-foreground">v0.2.0</span>}
+        control={<span className="tabular font-mono text-control text-muted-foreground">v0.2.0</span>}
       />
       <SettingsRow
         label="运行环境"
@@ -45,12 +46,10 @@ export const AboutSettingsTab: React.FC<AboutSettingsTabProps> = ({
         }
       />
       <SettingsRow
-        label="本地能力"
+        label="运行能力"
         control={
-          <span className="font-mono text-supporting text-muted-foreground">
-            {capabilities
-              ? `FS:${String(capabilities.localFilesystem)} · Proc:${String(capabilities.localProcess)} · Sandbox:${String(capabilities.localSandbox)}`
-              : '检测中…'}
+          <span className="text-supporting text-muted-foreground">
+            {formatCapabilitiesSummary(capabilities)}
           </span>
         }
       />

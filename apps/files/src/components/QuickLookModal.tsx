@@ -396,7 +396,7 @@ export const QuickLookModal: React.FC<QuickLookModalProps> = ({
       {renderer === 'cad' || renderer === 'bim' ? (
         <EngineeringViewer kind={renderer} target={activeTarget} compact onFrame={onFrame} />
       ) : (
-        <ScrollArea axis="both" className="min-h-0 flex-1 bg-canvas [--scroll-fade-color:var(--canvas)]">
+        <ScrollArea axis="both" className="min-h-0 flex-1 bg-canvas">
           {renderer === 'pdf' && (
             <PdfCanvasPreview
               target={officePdf}

@@ -11,6 +11,8 @@ import {
   TableHeader,
   TableRow,
   SegmentedControl,
+  ThemeAtmosphereLayer,
+  ThemeFrameEffect,
   getWallpaperById,
   getWallpaperTopTone,
 } from '@swhi/system-ui';
@@ -63,7 +65,12 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
       </div>
 
       {scene === 'desktop' ? (
-        <DesktopScene wallpaper={wallpaper} />
+        <DesktopScene
+          wallpaper={wallpaper}
+          themeId={prefs.themeId}
+          reduceMotion={prefs.accessibility.reduceMotion}
+          highContrast={prefs.accessibility.highContrast}
+        />
       ) : scene === 'files' ? (
         <FilesScene wallpaperName={wallpaper.name} />
       ) : (
@@ -75,8 +82,14 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
 
 function DesktopScene({
   wallpaper,
+  themeId,
+  reduceMotion,
+  highContrast,
 }: {
   wallpaper: ReturnType<typeof getWallpaperById>;
+  themeId: string;
+  reduceMotion: boolean;
+  highContrast: boolean;
 }) {
   const menubarTone = getWallpaperTopTone(wallpaper);
   return (
@@ -95,6 +108,12 @@ function DesktopScene({
           }}
         />
       </div>
+      <ThemeAtmosphereLayer
+        themeId={themeId}
+        reduceMotion={reduceMotion}
+        highContrast={highContrast}
+        compact
+      />
       <div className="relative z-10 flex min-h-[220px] flex-col gap-3 p-3 sm:p-4">
         <div
           data-menubar-tone={menubarTone}
@@ -104,25 +123,37 @@ function DesktopScene({
           <span className="tabular font-medium">09:41</span>
         </div>
         <div
-          className="swhi-window-glass relative flex-1 overflow-hidden rounded-xl border text-foreground shadow-modal"
+          className="swhi-window-glass relative flex-1 rounded-xl border text-foreground shadow-modal"
           style={{ borderColor: 'var(--swhi-glass-outline)' }}
         >
-          <div
-            aria-hidden="true"
-            className="swhi-window-skin-hairline pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+          <div className="overflow-hidden rounded-[inherit]">
+            <div className="swhi-titlebar-glass flex h-8 items-center gap-1.5 border-b border-border/80 px-3">
+              <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-red)' }} />
+              <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-yellow)' }} />
+              <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-green)' }} />
+              <span className="ml-2 text-caption font-medium">生产项目管理</span>
+            </div>
+            <div className="swhi-window-body px-4 py-5">
+              <p className="text-section-title font-semibold text-foreground">项目工作台</p>
+              <p className="mt-1 text-caption text-muted-foreground">{wallpaper.name}</p>
+            </div>
+          </div>
+          <ThemeFrameEffect
+            themeId={themeId}
+            variant="preview"
+            focused
+            reduceMotion={reduceMotion}
+            highContrast={highContrast}
           />
-          <div className="swhi-titlebar-glass flex h-8 items-center gap-1.5 border-b border-border/80 px-3">
-            <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-red)' }} />
-            <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-yellow)' }} />
-            <span className="size-2.5 rounded-full" style={{ background: 'var(--swhi-traffic-green)' }} />
-            <span className="ml-2 text-caption font-medium">生产项目管理</span>
-          </div>
-          <div className="swhi-window-body px-4 py-5">
-            <p className="text-section-title font-semibold text-foreground">项目工作台</p>
-            <p className="mt-1 text-caption text-muted-foreground">{wallpaper.name}</p>
-          </div>
         </div>
-        <div className="swhi-dock-glass mx-auto flex items-center gap-2 rounded-2xl px-3 py-2">
+        <div className="swhi-dock-glass relative mx-auto flex items-center gap-2 rounded-2xl px-3 py-2">
+          <ThemeFrameEffect
+            themeId={themeId}
+            variant="dock"
+            focused
+            reduceMotion={reduceMotion}
+            highContrast={highContrast}
+          />
           <DockGlyph icon={<FolderKanban size={16} />} label="项目" />
           <DockGlyph icon={<Layers size={16} />} label="文件" />
           <DockGlyph icon={<ShieldAlert size={16} />} label="监测" />
