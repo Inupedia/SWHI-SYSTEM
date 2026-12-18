@@ -66,8 +66,38 @@ export type FileNodeStatus = z.infer<typeof FileNodeStatusSchema>;
 export const NodeActionSchema = z.enum([
   'open', 'preview', 'download', 'favorite', 'copy', 'rename',
   'move', 'relocate', 'createChild', 'trash', 'restore', 'purge', 'share', 'tag', 'version',
+  'checkout', 'submit', 'archive', 'manageAcl',
 ]);
 export type NodeAction = z.infer<typeof NodeActionSchema>;
+
+export const FileAclActionSchema = z.enum([
+  'browse',
+  'preview',
+  'download',
+  'upload',
+  'edit',
+  'delete',
+  'share',
+  'submit',
+  'archive',
+  'manage',
+]);
+export type FileAclAction = z.infer<typeof FileAclActionSchema>;
+
+export const FileEditLockSummarySchema = z.object({
+  holderUserId: z.uuid(),
+  holderLogin: z.string().min(1).max(80),
+  holderDisplayName: z.string().max(120),
+  clientApp: z.string().min(1).max(80),
+  clientHost: z.string().max(120).nullable().optional(),
+  baseVersionId: z.uuid().nullable().optional(),
+  reason: z.string().max(240).optional(),
+  acquiredAt: z.string().datetime(),
+  renewedAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  ownedByMe: z.boolean(),
+});
+export type FileEditLockSummary = z.infer<typeof FileEditLockSummarySchema>;
 
 export const FileTagSchema = z.object({
   name: z.string().trim().min(1).max(40),
@@ -89,6 +119,8 @@ export const FileNodeSchema = z.object({
   sha256: z.string().max(64).nullable(),
   etag: z.string().max(128).nullable(),
   version: z.number().int().min(1),
+  currentVersionId: z.uuid().nullable().optional(),
+  editLock: FileEditLockSummarySchema.nullable().optional(),
   ownerLogin: z.string().min(1).max(80),
   isFavorite: z.boolean(),
   capabilities: z.array(NodeActionSchema),

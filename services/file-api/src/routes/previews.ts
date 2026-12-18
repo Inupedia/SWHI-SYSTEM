@@ -8,6 +8,7 @@ import type { FileApiConfig } from '../config/env.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { checkNodeAccess } from '../auth/scope.js';
 import { createFileSessionGuard, requireFileSession, sendError, watchFileStream } from '../auth/session.js';
+import { checkVersionReadAccess } from '../auth/version-access.js';
 import {
   ApiErrorEnvelopeSchema,
   FilePreviewParamsSchema,
@@ -235,42 +236,34 @@ export function registerOfficePreview(
       if (!session) return;
       const { id, versionId, representation } = request.params;
 
-      const access = await checkNodeAccess(pool, session.user, id, 'read');
-      if (!access.allowed || !access.node) {
+      const versionAccess = await checkVersionReadAccess(pool, session.user, id, versionId);
+      if (!versionAccess.allowed) {
+        if (versionAccess.reason === 'VERSION_GONE') {
+          return sendError(
+            reply,
+            410,
+            'VERSION_GONE',
+            'Requested file version is no longer available',
+            request.id,
+            undefined,
+            { retryable: false }
+          );
+        }
+        if (versionAccess.reason === 'NOT_A_FILE') {
+          return sendError(reply, 404, 'NOT_FOUND', 'Versioned file is unavailable', request.id);
+        }
         return sendError(
           reply,
-          access.reason === 'NOT_FOUND' ? 404 : 403,
-          access.reason ?? 'FORBIDDEN',
-          access.reason === 'NOT_FOUND' ? 'File not found' : 'Access denied',
+          versionAccess.reason === 'NOT_FOUND' ? 404 : 403,
+          versionAccess.reason,
+          versionAccess.reason === 'NOT_FOUND' ? 'File not found' : 'Access denied',
           request.id
         );
       }
-      const node = access.node;
-      if (node.status !== 'active' || node.kind !== 'file' || node.location_adapter_kind !== 'managed_posix') {
-        return sendError(reply, 404, 'NOT_FOUND', 'Versioned file is unavailable', request.id);
+      if (!versionAccess.canPreview) {
+        return sendError(reply, 403, 'FORBIDDEN', 'Preview permission denied for this file version', request.id);
       }
-
-      const { rows: [revision] } = await pool.query<{
-        id: string;
-        storage_key: string;
-        mime_type: string;
-      }>(
-        `SELECT id, storage_key, mime_type
-         FROM fs_file_versions
-         WHERE node_id = $1 AND id = $2`,
-        [id, versionId]
-      );
-      if (!revision) {
-        return sendError(
-          reply,
-          410,
-          'VERSION_GONE',
-          'Requested file version is no longer available',
-          request.id,
-          undefined,
-          { retryable: false }
-        );
-      }
+      const { node, version: revision } = versionAccess;
 
       const storage = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
       const stat = await storage.stat(revision.storage_key);
@@ -323,13 +316,8 @@ export function registerOfficePreview(
           return;
         }
         const recheck = async () => {
-          const checked = await checkNodeAccess(pool, session.user, id, 'read');
-          if (!checked.allowed || checked.node?.status !== 'active') return false;
-          const verExists = await pool.query(
-            'SELECT 1 FROM fs_file_versions WHERE node_id = $1 AND id = $2',
-            [id, versionId]
-          );
-          return Boolean(verExists.rowCount);
+          const checked = await checkVersionReadAccess(pool, session.user, id, versionId);
+          return checked.allowed && checked.canPreview;
         };
         if (!(await recheck())) {
           preview.destroy();

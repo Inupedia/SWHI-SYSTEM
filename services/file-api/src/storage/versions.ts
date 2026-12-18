@@ -8,7 +8,7 @@ export interface FileRevision {
   sha256: string | null;
   etag: string | null;
   mime_type: string;
-  retention_state?: 'standard' | 'pinned_submission' | 'archived';
+  retention_state?: 'standard' | 'pending_submission' | 'pinned_submission' | 'archived';
 }
 
 export async function appendFileRevision(

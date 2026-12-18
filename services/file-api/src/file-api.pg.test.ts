@@ -843,26 +843,53 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
         revision: { mode: 'latest' },
       });
 
-      // Submission forces pinned even when mode='latest' is passed, and locks retention_state='pinned_submission'
+      // P0-2: Formal submission requires explicit versionId and detects ETag/version drift
+      const missingVersionSubmission = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references',
+        headers: alice,
+        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'submission' },
+      });
+      expect(missingVersionSubmission.statusCode).toBe(400);
+      expect(missingVersionSubmission.json().error.code).toBe('VALIDATION_ERROR');
+
+      const docV1Id = docNode.currentVersionId as string;
+      expect(docV1Id).toMatch(/^[0-9a-f-]{36}$/i);
+
+      // P0-3 Stage 1: Submission forces pinned even when mode='latest' is passed, and stages a temporary pending_submission hold
       const pinnedRefRes = await app.inject({
         method: 'POST',
         url: '/api/v1/references',
         headers: { ...alice, 'idempotency-key': 'idem-ref-sub-1' },
-        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'submission' },
+        payload: {
+          nodeId: docNode.id,
+          mode: 'latest',
+          purpose: 'submission',
+          versionId: docV1Id,
+          expectedEtag: docNode.etag,
+        },
       });
       expect(pinnedRefRes.statusCode, pinnedRefRes.body).toBe(201);
-      expect(pinnedRefRes.json().retentionState).toBe('pinned_submission');
+      expect(pinnedRefRes.json().retentionState).toBe('pending_submission');
+      const v1HoldId = pinnedRefRes.json().holdId as string;
+      expect(v1HoldId).toMatch(/^[0-9a-f-]{36}$/i);
       const pinnedRef = pinnedRefRes.json().ref;
       expect(pinnedRef.revision.mode).toBe('pinned');
       const v1VersionId = pinnedRef.revision.versionId as string;
-      expect(v1VersionId).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(v1VersionId).toBe(docV1Id);
 
       // Idempotency replay & conflict on POST /api/v1/references
       const pinnedRefReplay = await app.inject({
         method: 'POST',
         url: '/api/v1/references',
         headers: { ...alice, 'idempotency-key': 'idem-ref-sub-1' },
-        payload: { nodeId: docNode.id, mode: 'latest', purpose: 'submission' },
+        payload: {
+          nodeId: docNode.id,
+          mode: 'latest',
+          purpose: 'submission',
+          versionId: docV1Id,
+          expectedEtag: docNode.etag,
+        },
       });
       expect(pinnedRefReplay.statusCode).toBe(201);
       expect(pinnedRefReplay.headers['idempotency-replayed']).toBe('true');
@@ -991,7 +1018,7 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
           version: 1,
           versionId: v1VersionId,
           sha256: v1Sha,
-          retentionState: 'pinned_submission',
+          retentionState: 'pending_submission',
           contentUrl: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/content`,
           previewUrl: `/api/v1/files/${docNode.id}/versions/${v1VersionId}/preview/office`,
         },
@@ -1135,9 +1162,11 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
           targetId: 'SUB-2026-001',
           projectId: 'PROJ-100',
           purpose: 'submission',
+          holdId: v1HoldId,
         },
       });
       expect(aliceLinkRes.statusCode, aliceLinkRes.body).toBe(201);
+      expect(aliceLinkRes.json().retentionState).toBe('pinned_submission');
       const aliceLinkId = aliceLinkRes.json().link.id as string;
 
       // Dedup repeat registration returns 200 created: false
@@ -1259,9 +1288,32 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       expect(badRestoreIfMatch.statusCode).toBe(409);
       expect(badRestoreIfMatch.json().error.code).toBe('CONFLICT');
 
-      // 7. Retention & fs_resource_links purge protection
-      // Trash docNode -> attempt permanent purge -> MUST fail 409 CONFLICT (never 500) & keep physical objects intact
+      // 7. Retention & fs_resource_links purge protection + P0-1 trashed submission read access
+      // Trash docNode -> confirmed pinned_submission V1 remains readable for authorized Alice (and FORBIDDEN to Charlie)
       expect((await app.inject({ method: 'DELETE', url: `/api/v1/nodes/${docNode.id}`, headers: alice })).statusCode).toBe(200);
+      const trashedResolveAlice = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: alice,
+        payload: { ref: pinnedRef },
+      });
+      expect(trashedResolveAlice.statusCode).toBe(200);
+      expect(trashedResolveAlice.json()).toMatchObject({
+        status: 'available',
+        metadata: { version: 1, retentionState: 'pinned_submission', accessibleViaRetention: true },
+      });
+      expect(trashedResolveAlice.json().actions).not.toContain('reveal');
+
+      const trashedResolveCharlie = await app.inject({
+        method: 'POST',
+        url: '/api/v1/references/resolve',
+        headers: charlie,
+        payload: { ref: pinnedRef },
+      });
+      expect(trashedResolveCharlie.statusCode).toBe(200);
+      expect(trashedResolveCharlie.json()).toMatchObject({ status: 'unavailable', reason: 'FORBIDDEN' });
+
+      // Attempt permanent purge -> MUST fail 409 CONFLICT (never 500) & keep physical objects intact
       const blockedPurge = await app.inject({
         method: 'DELETE',
         url: `/api/v1/nodes/${docNode.id}?permanent=1`,

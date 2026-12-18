@@ -31,12 +31,18 @@ import { registerProviderRoutes } from './routes/providers.js';
 import { registerReferenceRoutes } from './routes/references.js';
 import { registerRemoteLocationRoutes } from './routes/remote-locations.js';
 import { registerEventRoutes, type EventRoutesOptions } from './routes/events.js';
-import { InMemoryFileEventBus, type FileEventBus } from './events/node-events.js';
+import { registerAclRoutes } from './routes/acl.js';
+import { registerEditLockRoutes } from './routes/locks.js';
+import { registerDependencyRoutes } from './routes/dependencies.js';
+import { registerInternalOutboxRoutes } from './routes/outbox.js';
+import type { FileEventBus } from './events/node-events.js';
+import { PostgresOutboxEventBus } from './events/outbox.js';
 import {
   HealthDegradedResponseSchema,
   HealthLiveResponseSchema,
 } from './schemas.js';
 import { registerMountWorker } from './storage/mount-jobs.js';
+import { registerSubmissionHoldCleanup } from './storage/retention.js';
 import { registerAbandonedUploadCleanup } from './storage/uploads.js';
 import { createStorageRegistry, type FileRouteAdapters } from './storage/registry.js';
 import { RemoteStorageService } from './storage/remote/remote-service.js';
@@ -346,7 +352,7 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
   const adapters = options.adapters ?? createStorageRegistry(config);
-  const eventBus = options.eventBus ?? new InMemoryFileEventBus();
+  const eventBus = options.eventBus ?? new PostgresOutboxEventBus(pool);
   const remoteStorage = new RemoteStorageService(pool, config, options.remoteConnectors);
   await adapters.managed.ensureReady();
 
@@ -430,6 +436,18 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
         {
           name: 'Events',
           description: 'Permission-isolated Server-Sent Events (SSE) directory invalidation stream',
+        },
+        {
+          name: 'ACL',
+          description: 'Directory-level access control rules and permission inheritance',
+        },
+        {
+          name: 'Locks',
+          description: 'CAD/WPS exclusive collaborative edit locks (checkout, renew, checkin, release)',
+        },
+        {
+          name: 'Dependencies',
+          description: 'Engineering version-level dependency tracking and upstream change-impact analysis',
         },
       ],
       components: {
@@ -635,13 +653,21 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerZipExtraction(app, pool, config, platformClient, adapters, eventBus);
   registerFolderShortcuts(app, pool, config, platformClient);
   registerOfficePreview(app, pool, config, platformClient, adapters, remoteStorage);
-  registerReferenceRoutes(app, pool, config, platformClient, adapters);
+  registerReferenceRoutes(app, pool, config, platformClient, adapters, eventBus);
+  registerAclRoutes(app, pool, config, platformClient, eventBus);
+  registerEditLockRoutes(app, pool, config, platformClient, eventBus);
+  registerDependencyRoutes(app, pool, config, platformClient);
+  registerInternalOutboxRoutes(app, pool, config);
   registerResumableUploads(app, pool, config, platformClient, adapters.managed, eventBus);
   registerEventRoutes(app, pool, config, platformClient, eventBus, options.eventRoutesOptions);
 
   if (options.enableBackgroundWorkers ?? true) {
     registerAbandonedUploadCleanup(app, pool, adapters.managed);
     registerMountWorker(app, pool, adapters);
+    registerSubmissionHoldCleanup(app, pool);
+    if (eventBus instanceof PostgresOutboxEventBus) {
+      eventBus.startRelay(app);
+    }
   }
 
   return app;

@@ -8,7 +8,17 @@ import {
 } from '@swhi/api-client';
 import {
   createFileApiClient,
+  createFilesEditLockClient,
+  type CheckinFileInput,
+  type CheckinFileResult,
+  type CheckoutFileInput,
+  type CheckoutFileResult,
   type FileApiOperations,
+  type FileLockStatusResult,
+  type ReleaseFileLockInput,
+  type ReleaseFileLockResult,
+  type RenewFileLockInput,
+  type RenewFileLockResult,
 } from '@swhi/api-client/files';
 import type { FileListResponse, FileNode, FileRef, FileTag, StorageLocation } from '@swhi/system-contracts';
 
@@ -41,6 +51,39 @@ export type ResolveReferenceResponse =
 
 export type ResourceLink =
   FileApiOperations['listReferenceLinks']['responses'][200]['content']['application/json']['links'][number];
+
+export type ReleaseSubmissionHoldResponse =
+  FileApiOperations['releaseSubmissionHold']['responses'][200]['content']['application/json'];
+
+export type NodeAclResponse =
+  FileApiOperations['getNodeAcl']['responses'][200]['content']['application/json'];
+
+export type PutNodeAclBody =
+  FileApiOperations['replaceNodeAcl']['requestBody']['content']['application/json'];
+
+export type NodeDependenciesResponse =
+  FileApiOperations['listNodeDependencies']['responses'][200]['content']['application/json'];
+
+export type UpstreamImpactReport =
+  FileApiOperations['getNodeChangeImpact']['responses'][200]['content']['application/json'];
+
+export type CreateVersionDependencyBody =
+  FileApiOperations['createVersionDependency']['requestBody']['content']['application/json'];
+
+export type CreateVersionDependencyResponse =
+  FileApiOperations['createVersionDependency']['responses'][201]['content']['application/json'];
+
+export type {
+  CheckinFileInput,
+  CheckinFileResult,
+  CheckoutFileInput,
+  CheckoutFileResult,
+  FileLockStatusResult,
+  ReleaseFileLockInput,
+  ReleaseFileLockResult,
+  RenewFileLockInput,
+  RenewFileLockResult,
+};
 
 export type FolderShortcut =
   FileApiOperations['listFolderShortcuts']['responses'][200]['content']['application/json']['shortcuts'][number];
@@ -127,6 +170,7 @@ export class FileApiError extends SwhiApiError {
 }
 
 export const fileApiClient = createFileApiClient();
+export const filesEditLockClient = createFilesEditLockClient(fileApiClient);
 
 export function getFileCsrfToken(): string | null {
   return fileApiClient.csrf.get();
@@ -984,4 +1028,167 @@ export async function testRemoteLocation(locationId: string): Promise<StorageLoc
     '检测远程存储连接失败'
   );
   return data.location;
+}
+
+export async function releaseSubmissionHold(
+  holdId: string,
+  signal?: AbortSignal
+): Promise<ReleaseSubmissionHoldResponse> {
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/references/holds/{holdId}/release', {
+      params: { path: { holdId } },
+      signal,
+    }),
+    '释放提资暂存锁失败'
+  );
+}
+
+export async function getFileLockStatus(
+  nodeId: string,
+  signal?: AbortSignal
+): Promise<FileLockStatusResult> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/lock', {
+      params: { path: { id: nodeId } },
+      signal,
+    }),
+    '读取协同编辑锁状态失败'
+  );
+}
+
+export async function checkoutFile(
+  nodeId: string,
+  body: CheckoutFileInput = {},
+  options?: { ifMatch?: string; idempotencyKey?: string; signal?: AbortSignal }
+): Promise<CheckoutFileResult> {
+  const headers: Record<string, string> = {};
+  if (options?.ifMatch) headers['If-Match'] = options.ifMatch;
+  if (options?.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/lock/checkout', {
+      params: { path: { id: nodeId } },
+      body,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      signal: options?.signal,
+    }),
+    '签出编辑锁失败'
+  );
+}
+
+export async function renewFileLock(
+  nodeId: string,
+  body: RenewFileLockInput = {},
+  options?: { lockToken?: string; signal?: AbortSignal }
+): Promise<RenewFileLockResult> {
+  const headers: Record<string, string> = {};
+  if (options?.lockToken) headers['X-Edit-Lock-Token'] = options.lockToken;
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/lock/renew', {
+      params: { path: { id: nodeId } },
+      body,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      signal: options?.signal,
+    }),
+    '续租编辑锁失败'
+  );
+}
+
+export async function checkinFile(
+  nodeId: string,
+  body: CheckinFileInput = {},
+  options?: { lockToken?: string; ifMatch?: string; signal?: AbortSignal }
+): Promise<CheckinFileResult> {
+  const headers: Record<string, string> = {};
+  if (options?.lockToken) headers['X-Edit-Lock-Token'] = options.lockToken;
+  if (options?.ifMatch) headers['If-Match'] = options.ifMatch;
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/lock/checkin', {
+      params: { path: { id: nodeId } },
+      body,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      signal: options?.signal,
+    }),
+    '签入文件失败'
+  );
+}
+
+export async function releaseFileLock(
+  nodeId: string,
+  body: ReleaseFileLockInput = {},
+  options?: { lockToken?: string; signal?: AbortSignal }
+): Promise<ReleaseFileLockResult> {
+  const headers: Record<string, string> = {};
+  if (options?.lockToken) headers['X-Edit-Lock-Token'] = options.lockToken;
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/lock/release', {
+      params: { path: { id: nodeId } },
+      body,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      signal: options?.signal,
+    }),
+    '释放编辑锁失败'
+  );
+}
+
+export async function fetchNodeAcl(id: string, signal?: AbortSignal): Promise<NodeAclResponse> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/acl', {
+      params: { path: { id } },
+      signal,
+    }),
+    '读取目录权限失败'
+  );
+}
+
+export async function updateNodeAcl(id: string, body: PutNodeAclBody): Promise<NodeAclResponse> {
+  return unwrapFileResult(
+    await fileApiClient.PUT('/api/v1/nodes/{id}/acl', {
+      params: { path: { id } },
+      body,
+    }),
+    '更新目录权限失败'
+  );
+}
+
+export async function fetchNodeDependencies(
+  id: string,
+  signal?: AbortSignal
+): Promise<NodeDependenciesResponse> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/dependencies', {
+      params: { path: { id } },
+      signal,
+    }),
+    '读取工程版本依赖失败'
+  );
+}
+
+export async function fetchNodeChangeImpact(
+  id: string,
+  fromVersionId?: string,
+  signal?: AbortSignal
+): Promise<UpstreamImpactReport> {
+  return unwrapFileResult(
+    await fileApiClient.GET('/api/v1/nodes/{id}/impact', {
+      params: {
+        path: { id },
+        ...(fromVersionId ? { query: { fromVersionId } } : {}),
+      },
+      signal,
+    }),
+    '读取变更影响分析失败'
+  );
+}
+
+export async function createVersionDependency(
+  downstreamNodeId: string,
+  body: CreateVersionDependencyBody
+): Promise<CreateVersionDependencyResponse> {
+  return unwrapFileResult(
+    await fileApiClient.POST('/api/v1/nodes/{id}/dependencies', {
+      params: { path: { id: downstreamNodeId } },
+      body,
+    }),
+    '登记工程版本依赖失败'
+  );
 }

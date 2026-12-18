@@ -132,6 +132,8 @@ export class StorageError extends Error {
     | 'INVALID_RANGE'
     | 'RESOURCE_CHANGED'
     | 'CONFLICT'
+    | 'EDIT_LOCKED'
+    | 'EDIT_LOCK_TOKEN_REQUIRED'
     | 'MOUNT_UNAVAILABLE'
     | 'SIZE_MISMATCH'
     | 'UPLOAD_ABORTED'
@@ -139,18 +141,7 @@ export class StorageError extends Error {
   readonly statusCode: number;
 
   constructor(
-    code:
-      | 'READ_ONLY_MOUNT'
-      | 'PATH_TRAVERSAL'
-      | 'NOT_FOUND'
-      | 'PAYLOAD_TOO_LARGE'
-      | 'INVALID_RANGE'
-      | 'RESOURCE_CHANGED'
-      | 'CONFLICT'
-      | 'MOUNT_UNAVAILABLE'
-      | 'SIZE_MISMATCH'
-      | 'UPLOAD_ABORTED'
-      | 'STORAGE_ERROR',
+    code: StorageError['code'],
     message: string,
     statusCode: number
   ) {

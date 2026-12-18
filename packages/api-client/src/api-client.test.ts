@@ -7,7 +7,7 @@ import {
   unwrapApiResponse,
 } from './index.js';
 import { createAppFactoryApiClient } from './app-factory.js';
-import { createFileApiClient } from './files.js';
+import { createFileApiClient, createFilesEditLockClient } from './files.js';
 import { createPlatformSdk } from './platform.js';
 import { createProductionApiClient } from './production.js';
 
@@ -591,5 +591,107 @@ describe('@swhi/api-client parseAs escape hatches & typed production client', ()
     const logout = unwrapApiResponse(await files.POST('/api/v1/auth/logout'));
     expect(logout.ok).toBe(true);
     expect(capturedRequests[1]?.headers.get('x-csrf-token')).toBe('files-csrf-token-123456');
+  });
+
+  it('exposes typed CAD edit-lock checkout/renew/checkin/release/status helpers with required headers', async () => {
+    const capturedRequests: Array<{ method: string; path: string; headers: Headers; body: string }> = [];
+    const nodeId = '00000000-0000-4000-8000-000000000099';
+    const lockSummary = {
+      holderUserId: '00000000-0000-4000-8000-000000000002',
+      holderLogin: 'alice',
+      holderDisplayName: 'Alice',
+      clientApp: 'autocad',
+      clientHost: null,
+      baseVersionId: null,
+      reason: '修改3号隧洞剖面',
+      acquiredAt: '2026-12-18T00:00:00.000Z',
+      renewedAt: '2026-12-18T00:00:00.000Z',
+      expiresAt: '2026-12-18T01:00:00.000Z',
+      ownedByMe: true,
+    };
+
+    const mockFetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      const body = request.method === 'GET' ? '' : await request.text();
+      capturedRequests.push({
+        method: request.method,
+        path: url.pathname,
+        headers: request.headers,
+        body,
+      });
+
+      if (url.pathname.endsWith('/lock/checkout')) {
+        return new Response(
+          JSON.stringify({ lock: lockSummary, lockToken: '00000000-0000-4000-8000-000000000333' }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.pathname.endsWith('/lock/renew')) {
+        return new Response(JSON.stringify({ lock: lockSummary }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.pathname.endsWith('/lock/checkin')) {
+        return new Response(
+          JSON.stringify({ ok: true, checkedIn: true, version: 4, versionId: null, etag: '"etag-v4"' }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.pathname.endsWith('/lock/release')) {
+        return new Response(JSON.stringify({ ok: true, released: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ locked: true, lock: lockSummary }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const files = createFileApiClient({
+      baseUrl: 'http://localhost',
+      fetch: mockFetch,
+    });
+    files.csrf.set('csrf-edit-lock');
+    const lockApi = createFilesEditLockClient(files);
+
+    const checkout = await lockApi.checkout(
+      nodeId,
+      { clientApp: 'autocad', ttlSeconds: 3600, reason: '修改3号隧洞剖面' },
+      { ifMatch: '"etag-v3"', idempotencyKey: 'idem-lock-1' }
+    );
+    expect(checkout.lockToken).toBe('00000000-0000-4000-8000-000000000333');
+    expect(capturedRequests[0]?.path).toBe(`/api/v1/nodes/${nodeId}/lock/checkout`);
+    expect(capturedRequests[0]?.headers.get('if-match')).toBe('"etag-v3"');
+    expect(capturedRequests[0]?.headers.get('idempotency-key')).toBe('idem-lock-1');
+    expect(capturedRequests[0]?.headers.get('x-csrf-token')).toBe('csrf-edit-lock');
+
+    const status = await lockApi.getLockStatus(nodeId);
+    expect(status.locked).toBe(true);
+    expect(capturedRequests[1]?.path).toBe(`/api/v1/nodes/${nodeId}/lock`);
+
+    await lockApi.renewLock(nodeId, { ttlSeconds: 7200 }, { lockToken: checkout.lockToken });
+    expect(capturedRequests[2]?.path).toBe(`/api/v1/nodes/${nodeId}/lock/renew`);
+    expect(capturedRequests[2]?.headers.get('x-edit-lock-token')).toBe(
+      '00000000-0000-4000-8000-000000000333'
+    );
+
+    const checkin = await lockApi.checkin(
+      nodeId,
+      { changeNote: '定版入库' },
+      { lockToken: checkout.lockToken, ifMatch: '"etag-v4"' }
+    );
+    expect(checkin.checkedIn).toBe(true);
+    expect(capturedRequests[3]?.path).toBe(`/api/v1/nodes/${nodeId}/lock/checkin`);
+    expect(capturedRequests[3]?.headers.get('x-edit-lock-token')).toBe(
+      '00000000-0000-4000-8000-000000000333'
+    );
+    expect(capturedRequests[3]?.headers.get('if-match')).toBe('"etag-v4"');
+
+    const forced = await lockApi.releaseLock(nodeId, { force: true, reason: '离岗强制解锁' });
+    expect(forced.released).toBe(true);
+    expect(capturedRequests[4]?.path).toBe(`/api/v1/nodes/${nodeId}/lock/release`);
   });
 });

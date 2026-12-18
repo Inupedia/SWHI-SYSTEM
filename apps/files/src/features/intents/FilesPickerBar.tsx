@@ -1,8 +1,9 @@
 import React from 'react';
 import { FILES_PICK_MAX_ITEMS, type FileNode } from '@swhi/system-contracts';
 import { Button, Checkbox, Spinner, ToneBadge } from '@swhi/system-ui';
-import { AlertCircle, Check, Lock, X } from '@swhi/system-ui/icons';
+import { AlertCircle, Check, Lock, RefreshCw, X } from '@swhi/system-ui/icons';
 import type { PickerIntentRoute } from './files-intent';
+import type { PickerVersionConflict } from './useFilesPicker';
 
 export interface FilesPickerBannerProps {
   picker: PickerIntentRoute;
@@ -39,7 +40,7 @@ export const FilesPickerBanner: React.FC<FilesPickerBannerProps> = ({
         </ToneBadge>
         <span className="text-supporting text-foreground">
           {isSubmission
-            ? '仅支持选择企业托管空间中的活跃文件，确认后将锁定当前版本并防误删。'
+            ? '仅支持选择企业托管空间中的活跃文件，将精确锁定您确认的版本并随业务提资生效防误删。'
             : '选择企业托管空间中的活跃文件以生成跨应用引用。'}
         </span>
         <ToneBadge tone="neutral">
@@ -83,6 +84,8 @@ export interface FilesPickerFooterProps {
   pickedNodes: FileNode[];
   submitting: boolean;
   error: string | null;
+  versionConflict?: PickerVersionConflict | null;
+  onRefreshConflict?: () => void;
   onRemovePicked: (nodeId: string) => void;
   onClearPicked: () => void;
   onCancel: () => void;
@@ -94,6 +97,8 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
   pickedNodes,
   submitting,
   error,
+  versionConflict,
+  onRefreshConflict,
   onRemovePicked,
   onClearPicked,
   onCancel,
@@ -109,6 +114,35 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
       aria-label="文件选择确认栏"
       className="flex shrink-0 flex-col gap-2 border-t border-border/80 bg-card px-3.5 py-2.5"
     >
+      {versionConflict && (
+        <div
+          role="alert"
+          data-testid="files-picker-version-conflict"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-caption text-warning"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 break-words">
+              「{versionConflict.fileName}」版本已变化（已选 V{versionConflict.expectedVersion}）：
+              {versionConflict.message}
+            </span>
+          </div>
+          {onRefreshConflict && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              data-testid="picker-refresh-conflict-btn"
+              disabled={submitting}
+              onClick={onRefreshConflict}
+            >
+              <RefreshCw className="size-3" aria-hidden="true" />
+              刷新并核对最新版
+            </Button>
+          )}
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -133,10 +167,16 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
             <span
               key={node.id}
               data-testid={`picker-chip-${node.id}`}
-              className="inline-flex max-w-44 items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-0.5 text-caption text-foreground"
+              className="inline-flex max-w-52 items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-0.5 text-caption text-foreground"
             >
               <span className="truncate" title={node.name}>
                 {node.name}
+              </span>
+              <span
+                className="tabular shrink-0 text-muted-foreground"
+                data-testid={`picker-chip-version-${node.id}`}
+              >
+                V{node.version}
               </span>
               <Button
                 type="button"
@@ -184,7 +224,7 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
             type="button"
             size="sm"
             data-testid="picker-confirm-btn"
-            disabled={submitting || count === 0}
+            disabled={submitting || count === 0 || Boolean(versionConflict)}
             onClick={onConfirm}
           >
             {submitting ? (

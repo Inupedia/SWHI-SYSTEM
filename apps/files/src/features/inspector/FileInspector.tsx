@@ -10,14 +10,19 @@ import {
   Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
-import { Download, Eye, Link2, Lock, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
+import { Download, Eye, GitBranch, Link2, Lock, LockOpen, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
 import {
+  checkinFile,
+  checkoutFile,
   fetchFileVersions,
+  fetchNodeChangeImpact,
   fetchReferenceLinks,
+  releaseFileLock,
   restoreFileVersion,
   updateFileTags,
   type FileVersion,
   type ResourceLink,
+  type UpstreamImpactReport,
 } from '../../api';
 import { formatBytes } from '../../file-handlers';
 import { FileGlyph } from '../browser/FileGlyph';
@@ -64,6 +69,10 @@ export function FileInspector({
     node.status === 'active' &&
     Boolean(isManagedLocation ?? (canManageVersions || node.capabilities.includes('copy')));
   const canViewLinks = node.kind === 'file' && node.status === 'active';
+  const canCheckout =
+    node.kind === 'file' &&
+    node.status === 'active' &&
+    node.capabilities.includes('checkout');
   const canTag = node.capabilities.includes('tag');
 
   const [versions, setVersions] = useState<FileVersion[]>([]);
@@ -76,11 +85,38 @@ export function FileInspector({
   const [linksError, setLinksError] = useState<string | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
 
+  const [impact, setImpact] = useState<UpstreamImpactReport | null>(null);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impactError, setImpactError] = useState<string | null>(null);
+  const [impactOpen, setImpactOpen] = useState(false);
+
+  const [activeLockToken, setActiveLockToken] = useState<string | null>(null);
+
   const [newTag, setNewTag] = useState('');
   const [color, setColor] = useState<FileTag['color']>('blue');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const versionPicker = useRef<HTMLInputElement>(null);
+
+  const loadImpact = useCallback(
+    (signal: AbortSignal) => {
+      setImpactLoading(true);
+      setImpactError(null);
+      void fetchNodeChangeImpact(node.id, undefined, signal)
+        .then((report) => {
+          if (!signal.aborted) setImpact(report);
+        })
+        .catch((err: unknown) => {
+          if (!signal.aborted) {
+            setImpactError(err instanceof Error ? err.message : '无法加载版本依赖与影响分析');
+          }
+        })
+        .finally(() => {
+          if (!signal.aborted) setImpactLoading(false);
+        });
+    },
+    [node.id]
+  );
 
   const loadVersions = useCallback(
     (signal: AbortSignal) => {
@@ -127,6 +163,9 @@ export function FileInspector({
     setVersionsError(null);
     setLinks([]);
     setLinksError(null);
+    setImpact(null);
+    setImpactError(null);
+    setActiveLockToken(null);
     setMessage('');
   }, [node.id]);
 
@@ -143,6 +182,13 @@ export function FileInspector({
     loadLinks(controller.signal);
     return () => controller.abort();
   }, [canViewLinks, linksOpen, loadLinks]);
+
+  useEffect(() => {
+    if (!canViewVersions || !impactOpen) return;
+    const controller = new AbortController();
+    loadImpact(controller.signal);
+    return () => controller.abort();
+  }, [canViewVersions, impactOpen, loadImpact, node.version]);
 
   const commit = async (action: () => Promise<void>) => {
     setMessage('');
@@ -236,6 +282,117 @@ export function FileInspector({
           <Eye className="size-4" />
           快速预览
         </Button>
+      )}
+
+      {(node.editLock || canCheckout) && (
+        <section
+          data-testid="inspector-edit-lock-section"
+          className="mt-4 space-y-2 border-t border-border pt-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-medium">协同编辑锁</h2>
+            {node.editLock ? (
+              <ToneBadge tone={node.editLock.ownedByMe ? 'brand' : 'warning'} data-testid="inspector-lock-badge">
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="size-2.5" aria-hidden="true" />
+                  {node.editLock.ownedByMe ? '已由我签出' : `${node.editLock.holderDisplayName} 编辑中`}
+                </span>
+              </ToneBadge>
+            ) : (
+              <ToneBadge tone="neutral">未锁定</ToneBadge>
+            )}
+          </div>
+          {node.editLock && (
+            <p className="text-caption text-muted-foreground">
+              客户端：{node.editLock.clientApp} · 租期至{' '}
+              {new Date(node.editLock.expiresAt).toLocaleTimeString('zh-CN')}
+            </p>
+          )}
+          {canCheckout && (
+            <div className="flex flex-wrap gap-1.5">
+              {!node.editLock ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="inspector-lock-checkout"
+                  disabled={busy}
+                  onClick={() =>
+                    void commit(async () => {
+                      const res = await checkoutFile(
+                        node.id,
+                        { clientApp: 'files.workspace' },
+                        { ifMatch: node.etag ?? undefined }
+                      );
+                      setActiveLockToken(res.lockToken);
+                    })
+                  }
+                >
+                  <Lock className="size-3" aria-hidden="true" />
+                  签出编辑
+                </Button>
+              ) : node.editLock.ownedByMe ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-testid="inspector-lock-checkin"
+                    disabled={busy}
+                    onClick={() =>
+                      void commit(async () => {
+                        if (activeLockToken) {
+                          await checkinFile(node.id, { lockToken: activeLockToken }, { lockToken: activeLockToken });
+                        } else {
+                          await releaseFileLock(node.id, {});
+                        }
+                        setActiveLockToken(null);
+                      })
+                    }
+                  >
+                    <LockOpen className="size-3" aria-hidden="true" />
+                    签入并解锁
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-testid="inspector-lock-release"
+                    disabled={busy}
+                    onClick={() =>
+                      void commit(async () => {
+                        await releaseFileLock(
+                          node.id,
+                          activeLockToken ? { lockToken: activeLockToken } : {},
+                          activeLockToken ? { lockToken: activeLockToken } : undefined
+                        );
+                        setActiveLockToken(null);
+                      })
+                    }
+                  >
+                    释放锁
+                  </Button>
+                </>
+              ) : node.capabilities.includes('manageAcl') ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="inspector-lock-force-release"
+                  disabled={busy}
+                  onClick={() =>
+                    void commit(async () => {
+                      await releaseFileLock(node.id, { force: true });
+                    })
+                  }
+                >
+                  <LockOpen className="size-3" aria-hidden="true" />
+                  管理员强制解锁
+                </Button>
+              ) : null}
+            </div>
+          )}
+        </section>
       )}
 
       {(canTag || node.tags.length > 0) && (
@@ -395,6 +552,11 @@ export function FileInspector({
                             </span>
                           </ToneBadge>
                         )}
+                        {revision.retentionState === 'pending_submission' && (
+                          <ToneBadge tone="warning" data-testid={`version-pending-badge-${revision.version}`}>
+                            待提资确认
+                          </ToneBadge>
+                        )}
                         {revision.retentionState === 'archived' && (
                           <ToneBadge tone="neutral">已归档</ToneBadge>
                         )}
@@ -531,6 +693,109 @@ export function FileInspector({
                   ))}
                 </ul>
               </ScrollArea>
+            )}
+          </AnimatedDisclosure>
+        </section>
+      )}
+
+      {canViewVersions && (
+        <section
+          data-testid="inspector-impact-section"
+          className="mt-4 space-y-2 border-t border-border pt-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="inspector-impact-toggle"
+              aria-expanded={impactOpen}
+              onClick={() => setImpactOpen((open) => !open)}
+            >
+              <GitBranch className="size-3.5" aria-hidden="true" />
+              工程版本依赖与影响
+            </Button>
+            {impact && impact.reviewNeededCount > 0 && (
+              <ToneBadge tone="warning" data-testid="inspector-impact-review-badge">
+                待复核 {impact.reviewNeededCount}
+              </ToneBadge>
+            )}
+          </div>
+          <AnimatedDisclosure open={impactOpen}>
+            {impactLoading ? (
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="正在分析版本影响"
+                className="space-y-2 py-1"
+              >
+                <span className="sr-only">正在分析版本影响</span>
+                <Skeleton className="h-3.5 w-36 rounded" />
+                <Skeleton className="h-3 w-28 rounded" />
+              </div>
+            ) : impactError ? (
+              <div role="alert" className="space-y-1.5 py-1 text-caption text-danger">
+                <p>{impactError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => loadImpact(new AbortController().signal)}
+                >
+                  <RefreshCw className="size-3" />
+                  重试
+                </Button>
+              </div>
+            ) : !impact || impact.items.length === 0 ? (
+              <p className="text-caption text-muted-foreground" data-testid="inspector-impact-empty">
+                暂无下游工程成果依赖此文件版本
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {impact.impactedCount > 0 && (
+                  <p className="text-caption text-warning" data-testid="inspector-impact-summary">
+                    最新版本 V{impact.latestVersion} 发布后，有 {impact.impactedCount} 项下游成果仍基于旧版
+                    {impact.impactedDisciplines.length > 0
+                      ? `（涉及：${impact.impactedDisciplines.join('、')}）`
+                      : ''}
+                  </p>
+                )}
+                <ScrollArea className="max-h-48">
+                  <ul className="divide-y" data-testid="inspector-impact-list">
+                    {impact.items.map((item) => (
+                      <li key={item.dependencyId} className="space-y-1 py-2 text-caption">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <ToneBadge
+                            tone={
+                              item.reviewStatus === 'review_needed'
+                                ? 'warning'
+                                : item.reviewStatus === 'verified_valid'
+                                  ? 'success'
+                                  : 'neutral'
+                            }
+                          >
+                            {item.reviewStatus === 'review_needed'
+                              ? '需复核'
+                              : item.reviewStatus === 'verified_valid'
+                                ? '原版仍有效'
+                                : item.reviewStatus === 'updated'
+                                  ? '已更新'
+                                  : '同步中'}
+                          </ToneBadge>
+                          <span className="font-medium text-foreground break-all">
+                            {item.downstreamName}
+                          </span>
+                        </div>
+                        <div className="text-muted-foreground">
+                          依据 V{item.pinnedUpstreamVersion}
+                          {item.downstreamDiscipline ? ` · ${item.downstreamDiscipline}` : ''} · 负责人{' '}
+                          {item.ownerLogin}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollArea>
+              </div>
             )}
           </AnimatedDisclosure>
         </section>
