@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   Table,
   TableBody,
   TableCell,
@@ -174,7 +175,13 @@ function TextViewer({ target, renderer }: { target: PreviewTarget; renderer: 'cs
           {renderer === 'json' && !rawMode ? formattedJson : text}
         </pre>
       )}
-      {error && <div role="alert" className="border-t border-border px-4 py-2 text-control text-danger">{error}</div>}
+      <FeedbackModal
+        open={Boolean(error)}
+        tone="error"
+        title="文档读取失败"
+        message={error}
+        onDismiss={() => setError('')}
+      />
       {bytes + size < target.sizeBytes && !error && (
         <Button
           type="button"

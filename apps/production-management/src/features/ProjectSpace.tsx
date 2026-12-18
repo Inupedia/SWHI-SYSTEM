@@ -11,8 +11,6 @@ import {
   UserRound,
 } from '@swhi/system-ui/icons'
 import {
-  Alert,
-  AlertDescription,
   AppPage,
   Button,
   Checkbox,
@@ -23,6 +21,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   Input,
   PageHeader,
   PageToolbar,
@@ -672,11 +671,6 @@ export function ProjectOverview() {
                     </Button>
                   </div>
                 </div>
-                {actionError && (
-                  <Alert variant="destructive" className="mt-3 border-danger/20 bg-danger-soft py-2">
-                    <AlertDescription className="text-supporting text-danger">{actionError}</AlertDescription>
-                  </Alert>
-                )}
               </form>
             )}
           </Panel>
@@ -882,14 +876,16 @@ export function ProjectOverview() {
                 </FormField>
               </div>
             )}
-            {actionError && (
-              <Alert variant="destructive" className="border-danger/20 bg-danger-soft py-2">
-                <AlertDescription className="text-supporting text-danger">{actionError}</AlertDescription>
-              </Alert>
-            )}
           </form>
         </DialogContent>
       </Dialog>
+      <FeedbackModal
+        open={Boolean(actionError)}
+        tone="error"
+        title="保存失败"
+        message={actionError}
+        onDismiss={() => setActionError('')}
+      />
     </AppPage>
   )
 }

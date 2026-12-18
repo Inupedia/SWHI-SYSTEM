@@ -70,9 +70,13 @@
 
 `registerSpotlightProvider({ id, search })` 位于系统应用的 `spotlight/providers`。`id` 可以是 `apps`、`commands`、`files`、`messages`、`projects`、`knowledge`、`people`。搜索层只接收返回的标题、副标题和关键词，不读取应用内部存储。
 
-## 提示
+## 提示与统一弹窗反馈
 
-`Tooltip` 使用弹出层的不透明表面、边框和 `text-caption`，不使用强调色填充。程序坞标签与应用内提示都走这个组件。提示层叠在程序坞和普通窗口之上。
+- **错误、告警、确认与日志统一弹窗化**：所有业务应用与系统壳禁止向页面文档流插入告警 `<div>` 挤压或形变布局。异常加载、权限受限、连接/操作失败、危险确认与执行/诊断/审计日志统一通过 `@swhi/system-ui` 提供的模态弹窗能力在 Portal 层呈现：
+  - `FeedbackDialogProvider`（由 `SystemUIProvider` 自动挂载）+ `useFeedbackDialog()` / `FeedbackModal` / `Failure`：零布局占位，自动按语义合并重复错误并在点击「重试」时合并触发全部重试回调；
+  - `ConfirmProvider`（由 `SystemUIProvider` 自动挂载）+ `useConfirm()`：统一危险操作与不可逆操作模态确认；
+  - `LogDialog`：三段式 `<Dialog>` 日志与诊断详情弹窗（固定头部 + 独立 `<ScrollArea>` + 一键复制与关闭底部栏）。
+- **Tooltip**：`Tooltip` 使用弹出层的不透明表面、边框和 `text-caption`，不使用强调色填充。程序坞标签与应用内提示都走这个组件。提示层叠在程序坞和普通窗口之上。
 
 ## 程序坞
 

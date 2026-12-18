@@ -8,6 +8,7 @@ import { selectGrantedApps } from '@swhi/system-core';
 import {
   AppIcon,
   Button,
+  FeedbackModal,
   MOTION_DURATIONS,
   MOTION_SPRINGS,
   REDUCED_OPACITY_TRANSITION,
@@ -1085,22 +1086,24 @@ export const SpotlightOverlay: React.FC = () => {
                   </kbd>
                 </div>
 
-                {executionError && (
-                  <div
-                    role="alert"
-                    data-testid="spotlight-execution-error"
-                    className="flex flex-col gap-2 border-t border-destructive/30 bg-destructive/10 px-5 py-2.5 text-supporting text-destructive"
-                  >
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 break-words">{executionError}</span>
-                    </div>
-                    {recoveryAction && (
-                      <div className="flex flex-wrap items-center gap-2 pl-6">
+                <FeedbackModal
+                  open={Boolean(executionError)}
+                  resetKey={`${executionError ?? ''}:${recoveryAction?.kind ?? ''}`}
+                  tone="error"
+                  title="命令执行受阻"
+                  message={executionError ?? ''}
+                  testId="spotlight-execution-error"
+                  onDismiss={() => {
+                    setExecutionError(null);
+                    setRecoveryAction(null);
+                  }}
+                  action={
+                    recoveryAction ? (
+                      <>
                         {recoveryAction.kind === 'dirty_reload' && (
                           <Button
                             type="button"
-                            size="xs"
+                            size="sm"
                             variant="destructive"
                             data-testid="spotlight-confirm-dirty-reload"
                             onClick={() => {
@@ -1114,7 +1117,7 @@ export const SpotlightOverlay: React.FC = () => {
                           <>
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
                               variant={recoveryAction.dirty ? 'destructive' : 'default'}
                               data-testid="spotlight-legacy-reload"
                               onClick={() => {
@@ -1125,7 +1128,7 @@ export const SpotlightOverlay: React.FC = () => {
                             </Button>
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
                               variant="secondary"
                               data-testid="spotlight-legacy-continue"
                               onClick={() => {
@@ -1136,21 +1139,10 @@ export const SpotlightOverlay: React.FC = () => {
                             </Button>
                           </>
                         )}
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() => {
-                            setExecutionError(null);
-                            setRecoveryAction(null);
-                          }}
-                        >
-                          取消
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                      </>
+                    ) : undefined
+                  }
+                />
 
                 <div className="flex border-t border-foreground/10">
                   <ScrollArea className="max-h-[54vh] min-w-0 flex-1">

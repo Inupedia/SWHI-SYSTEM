@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { DxfViewer, type LayerInfo } from 'dxf-viewer';
 import { Color } from 'three';
-import { Button, Checkbox } from '@swhi/system-ui';
+import { Button, Checkbox, FeedbackModal } from '@swhi/system-ui';
+import { Empty } from '@swhi/system-ui/patterns';
 import type { PreviewTarget } from './types';
 import { capturePreviewFrame, type PreviewFrame } from './preview-frame';
 import { detectDxfEncoding } from './dxf-encoding';
@@ -114,7 +115,14 @@ export function CadViewer({ target, compact = false, onFrame }: {
   }, [loaded, measure]);
 
   if (!url) return <p role="status" className="p-5 text-muted-foreground">本地 DWG 可在主动上传后转换并预览。DXF 可直接在本地打开。</p>;
-  if (target.sizeBytes > maxDrawingBytes) return <p role="alert" className="p-5 text-danger">图纸超出在线查看的 96 MiB 上限。</p>;
+  if (target.sizeBytes > maxDrawingBytes) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-5">
+        <Empty fill title="图纸超出在线查看上限" detail="请下载到本地 CAD 软件中打开。" />
+        <FeedbackModal open tone="warning" title="图纸超出在线查看上限" message="图纸超出在线查看的 96 MiB 上限。" />
+      </div>
+    );
+  }
 
   const distance = points.length === 2 ? Math.hypot(points[0]!.x - points[1]!.x, points[0]!.y - points[1]!.y) : undefined;
   return (

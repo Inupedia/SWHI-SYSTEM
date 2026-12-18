@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { VersionSummary } from '@swhi/app-factory-contracts';
 import { WorkspaceSdkError, type WorkspaceClient } from '@swhi/system-sdk';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Button,
+  FeedbackModal,
   Spinner,
+  notify,
 } from '@swhi/system-ui';
-import { ExternalLink, Info, MonitorUp, Play, Sparkles } from '@swhi/system-ui/icons';
+import { ExternalLink, Play, Sparkles } from '@swhi/system-ui/icons';
 import { isAbortError, requestJobPreview, type FactoryJobSnapshot } from '../../api';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusPill } from '../../components/StatusPill';
@@ -25,7 +24,6 @@ export function PreviewPanel({
   client: WorkspaceClient | null;
 }) {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [error, setError] = useState<unknown | null>(null);
@@ -65,7 +63,6 @@ export function PreviewPanel({
     setBusy(true);
     setError(null);
     setUnsupported(false);
-    setNotice(null);
     try {
       if (!job?.id) throw new Error('当前没有可试用的版本。');
       const targetVersionId = version?.id;
@@ -81,10 +78,16 @@ export function PreviewPanel({
         setUnsupported(true);
         return;
       }
-      setNotice(
+      notify.success(
         requested.stage === 'prototype' || isPrototype
-          ? '已在系统窗口中打开原型预览，完整版本仍在后台生成中。'
-          : '已在系统窗口中打开试用预览，关闭窗口不影响当前任务。'
+          ? '已在系统窗口中打开原型预览'
+          : '已在系统窗口中打开试用预览',
+        {
+          description:
+            requested.stage === 'prototype' || isPrototype
+              ? '完整版本仍在后台生成中。'
+              : '关闭窗口不影响当前任务。',
+        }
       );
     } catch (caught) {
       if (!mountedRef.current || controller.signal.aborted || isAbortError(caught)) return;
@@ -162,20 +165,13 @@ export function PreviewPanel({
         </div>
       )}
 
-      {unsupported && (
-        <Alert variant="warning">
-          <MonitorUp className="size-4" aria-hidden="true" />
-          <AlertTitle>当前宿主版本不支持系统窗口预览</AlertTitle>
-          <AlertDescription>请更新 InupediaOS 后重试；你的任务与版本仍然保留。</AlertDescription>
-        </Alert>
-      )}
-
-      {notice && (
-        <Alert variant="success">
-          <Info className="size-4" aria-hidden="true" />
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      )}
+      <FeedbackModal
+        open={unsupported}
+        tone="warning"
+        title="当前宿主版本不支持系统窗口预览"
+        message="请更新 InupediaOS 后重试；你的任务与版本仍然保留。"
+        onDismiss={() => setUnsupported(false)}
+      />
 
       {error ? (
         <ErrorNotice
@@ -183,6 +179,7 @@ export function PreviewPanel({
           error={error}
           onRetry={busy || !canAttemptPreview ? undefined : () => void handleOpen()}
           retryLabel="重试打开"
+          onDismiss={() => setError(null)}
         />
       ) : null}
     </div>

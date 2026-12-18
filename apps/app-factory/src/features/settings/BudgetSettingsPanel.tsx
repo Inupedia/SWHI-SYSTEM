@@ -6,13 +6,11 @@ import {
   type BudgetSettingsResponse,
 } from '@swhi/app-factory-contracts';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Button,
   Card,
   CardContent,
   DialogFooter,
+  FeedbackModal,
   Field,
   FieldDescription,
   FieldError,
@@ -26,8 +24,9 @@ import {
   SelectTrigger,
   SelectValue,
   Spinner,
+  notify,
 } from '@swhi/system-ui';
-import { AlertTriangle, CheckCircle2, Gauge } from '@swhi/system-ui/icons';
+import { Gauge } from '@swhi/system-ui/icons';
 import {
   describeFactoryError,
   fetchBudgetSettings,
@@ -54,7 +53,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
   const [onBudgetExceeded, setOnBudgetExceeded] = useState<BudgetExceededAction>('pause_for_approval');
 
   const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
 
@@ -89,7 +87,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
     setDeadlineMinutes(String(preset.deadlineMinutes));
     setValidationError(null);
     setSaveError(null);
-    setSavedNotice(false);
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -97,7 +94,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
     if (saving) return;
     setValidationError(null);
     setSaveError(null);
-    setSavedNotice(false);
 
     const parsed = SaveBudgetSettingsSchema.safeParse({
       maxModelCalls: Math.floor(Number(maxModelCalls) || 0),
@@ -115,7 +111,9 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
     try {
       const saved = await saveBudgetSettings(parsed.data);
       setData(saved);
-      setSavedNotice(true);
+      notify.success('生成预算策略已保存', {
+        description: '后续新建及迭代任务将立即应用新的配额与超额处理策略。',
+      });
     } catch (caught) {
       setSaveError(caught);
     } finally {
@@ -134,7 +132,12 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
 
   if (loadError != null && !data) {
     return (
-      <div className="px-6 py-5">
+      <div className="px-6 py-8 text-center">
+        <p className="text-body font-medium text-foreground">无法读取预算策略</p>
+        <p className="mt-1 text-supporting text-muted-foreground">请稍后点击重试加载预算配置。</p>
+        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => setReloadTick((v) => v + 1)}>
+          重试
+        </Button>
         <ErrorNotice
           title="无法读取预算策略"
           error={loadError}
@@ -147,13 +150,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
   return (
     <form className="flex min-h-0 flex-1 flex-col overflow-hidden" onSubmit={(event) => void handleSubmit(event)}>
       <ScrollArea className="min-h-0 flex-1" contentClassName="space-y-5 px-6 py-5">
-        {savedNotice && (
-        <Alert variant="success">
-          <CheckCircle2 className="size-4" aria-hidden="true" />
-          <AlertTitle>生成预算策略已保存</AlertTitle>
-          <AlertDescription>后续新建及迭代任务将立即应用新的配额与超额处理策略。</AlertDescription>
-        </Alert>
-      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-secondary/40 px-3.5 py-2.5 text-supporting">
         <span className="flex items-center gap-1.5 font-medium text-foreground">
@@ -220,7 +216,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
                 onChange={(event) => {
                   setMaxModelCalls(event.target.value);
                   setValidationError(null);
-                  setSavedNotice(false);
                 }}
               />
               <FieldDescription>填 0 表示不限次数（仍持续计量）。</FieldDescription>
@@ -239,7 +234,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
                 onChange={(event) => {
                   setMaxTokens(event.target.value);
                   setValidationError(null);
-                  setSavedNotice(false);
                 }}
               />
               <FieldDescription>含输入/输出与缓存 Token；0 表示不限。</FieldDescription>
@@ -258,7 +252,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
                 onChange={(event) => {
                   setSoftTokens(event.target.value);
                   setValidationError(null);
-                  setSavedNotice(false);
                 }}
               />
               <FieldDescription>达到此阈值时在进度中提醒。</FieldDescription>
@@ -276,7 +269,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
                 onChange={(event) => {
                   setDeadlineMinutes(event.target.value);
                   setValidationError(null);
-                  setSavedNotice(false);
                 }}
               />
               <FieldDescription>超时后自动暂停并保留进度；0 表示不限时。</FieldDescription>
@@ -289,7 +281,6 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
                 value={onBudgetExceeded}
                 onValueChange={(value) => {
                   setOnBudgetExceeded(value as BudgetExceededAction);
-                  setSavedNotice(false);
                 }}
               >
                 <SelectTrigger id="budget-exceeded-action" className="w-full">
@@ -311,13 +302,14 @@ export function BudgetSettingsPanel({ onClose: _onClose }: { onClose?: () => voi
         </CardContent>
       </Card>
 
-      {saveError != null && (
-        <Alert variant="destructive">
-          <AlertTriangle className="size-4" aria-hidden="true" />
-          <AlertTitle>无法保存预算策略</AlertTitle>
-          <AlertDescription>{describeFactoryError(saveError)}</AlertDescription>
-        </Alert>
-      )}
+      <FeedbackModal
+        open={saveError != null}
+        resetKey={saveError}
+        tone="error"
+        title="无法保存预算策略"
+        message={saveError != null ? describeFactoryError(saveError) : ''}
+        onDismiss={() => setSaveError(null)}
+      />
       </ScrollArea>
 
       <div data-slot="dialog-footer-bar" className="shrink-0 border-t border-border/75 bg-card px-6 py-4">

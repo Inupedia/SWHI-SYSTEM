@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
-import { Button, Input, SelectControl, Textarea, notify } from '@swhi/system-ui'
-import { useConfirm } from '@swhi/system-ui/patterns'
+import { Button, FeedbackModal, Input, SelectControl, Textarea, notify } from '@swhi/system-ui'
+import { Empty, useConfirm } from '@swhi/system-ui/patterns'
 import { EnterpriseRegister } from './EnterpriseRegister'
 import { registers, type Register } from '@/services/enterprise-registers'
 import { EnterpriseAttachmentField } from '@/components/EnterpriseAttachmentField'
@@ -393,8 +393,14 @@ function Actions({
               </Button>
             </form>
           )}
-          {busy && <p role="status">处理中…</p>}
-          {error && <p role="alert">{error}</p>}
+          {busy && <p role="status" className="text-supporting text-muted-foreground">处理中…</p>}
+          <FeedbackModal
+            open={Boolean(error)}
+            tone="error"
+            title="操作未完成"
+            message={error}
+            onDismiss={() => setError('')}
+          />
           {result !== undefined && (
             <Results
               data={result}
@@ -449,9 +455,19 @@ function Results({
             ? 'deliverableId'
             : undefined
   if (relation && rows.some((row) => !parentId || row[relation] !== parentId))
-    return <p role="alert">返回记录不属于当前选择，已停止展示。</p>
+    return (
+      <>
+        <Empty title="返回记录校验异常" detail="返回记录不属于当前选择，已停止展示。" />
+        <FeedbackModal open tone="error" title="数据归属校验异常" message="返回记录不属于当前选择，已停止展示。" />
+      </>
+    )
   if (rows.some((row) => row.pmProjectId != null && row.pmProjectId !== projectId))
-    return <p role="alert">返回数据与当前项目不一致，已停止展示。</p>
+    return (
+      <>
+        <Empty title="返回数据校验异常" detail="返回数据与当前项目不一致，已停止展示。" />
+        <FeedbackModal open tone="error" title="数据归属校验异常" message="返回数据与当前项目不一致，已停止展示。" />
+      </>
+    )
   return (
     <div className="space-y-2">
       {paged && (
@@ -544,12 +560,14 @@ function ProjectSection({
   }, [projectId, section, page])
   if (error)
     return (
-      <div role="alert">
-        {error}{' '}
-        <Button type="button" size="sm" onClick={refresh}>
-          重试
-        </Button>
-      </div>
+      <>
+        <Empty
+          title={`无法加载${section}`}
+          detail="点击重试以重新获取企业项目数据。"
+          action={<Button type="button" size="sm" variant="outline" onClick={refresh}>重试</Button>}
+        />
+        <FeedbackModal open tone="error" title={`无法加载${section}`} message={error} onRetry={refresh} />
+      </>
     )
   if (data === undefined) return <p role="status">正在加载{section}…</p>
   return (

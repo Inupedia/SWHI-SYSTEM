@@ -1,4 +1,5 @@
-import { FormField, Input, SelectControl } from '@swhi/system-ui'
+import { Input, SelectControl } from '@swhi/system-ui'
+import { FormField } from '@swhi/system-ui/patterns'
 import { useEffect, useMemo, useState } from 'react'
 import type { PmProjectVo } from '@swhi/api-client/legacy/enterprise-pm'
 import { useSystemHostStatus } from '@/integration/host-status'

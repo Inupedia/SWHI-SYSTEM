@@ -1,5 +1,6 @@
 import React from 'react';
 import type { StorageLocation } from '@swhi/system-contracts';
+import { useConfirm, useFeedbackDialog } from '@swhi/system-ui';
 import {
   disconnectRemoteLocation,
   testRemoteLocation,
@@ -57,7 +58,11 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
   onRefreshNodes,
   onRefreshLocations,
   onNotify,
-}) => (
+}) => {
+  const confirm = useConfirm();
+  const feedback = useFeedbackDialog();
+
+  return (
   <>
     <FileOperationDialogs
       locations={locations}
@@ -136,26 +141,48 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
         onConnectNasTargetChange(location);
       }}
       onDisconnectRemote={(location) => {
-        void disconnectRemoteLocation(location.id)
-          .then(async () => {
-            onNotify(`已解绑「${location.name}」的个人账号`);
-            await onRefreshLocations();
-          })
-          .catch((err: unknown) => onNotify(err instanceof Error ? err.message : '解绑失败'));
+        void confirm({
+          title: `解绑「${location.name}」的个人账号？`,
+          description: '解绑后将断开该外部存储位置的访问凭据，可随时重新连接。',
+          confirmLabel: '确认解绑',
+          tone: 'danger',
+        }).then((ok) => {
+          if (!ok) return;
+          void disconnectRemoteLocation(location.id)
+            .then(async () => {
+              onNotify(`已解绑「${location.name}」的个人账号`);
+              await onRefreshLocations();
+            })
+            .catch((err: unknown) =>
+              feedback.error({
+                title: '解绑存储账号失败',
+                message: err instanceof Error ? err.message : '解绑失败',
+              })
+            );
+        });
       }}
       onTestRemote={(location) => {
         void testRemoteLocation(location.id)
           .then(async (updated) => {
-            onNotify(
-              updated.connectionStatus === 'connected'
-                ? `「${location.name}」连接正常`
-                : updated.connectionStatus === 'auth_failed'
-                  ? `「${location.name}」凭据失效，请重新验证`
-                  : `「${location.name}」当前离线或不可达`
-            );
+            if (updated.connectionStatus === 'connected') {
+              onNotify(`「${location.name}」连接正常`);
+            } else {
+              feedback.warning({
+                title: `「${location.name}」连接异常`,
+                message:
+                  updated.connectionStatus === 'auth_failed'
+                    ? '凭据已失效，请重新验证账号后使用。'
+                    : '该存储位置当前离线或不可达，请检查网络或服务状态。',
+              });
+            }
             await onRefreshLocations();
           })
-          .catch((err: unknown) => onNotify(err instanceof Error ? err.message : '连接检测失败'));
+          .catch((err: unknown) =>
+            feedback.error({
+              title: '连接检测失败',
+              message: err instanceof Error ? err.message : '连接检测失败',
+            })
+          );
       }}
     />
 
@@ -177,4 +204,5 @@ export const FilesModalsHost: React.FC<FilesModalsHostProps> = ({
       downloads={downloads}
     />
   </>
-);
+  );
+};

@@ -399,22 +399,25 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     expect(usePlanning.getState().data).toBeNull()
 
     // Phase 3: bootstrap resolves and calendar upstream fails -> Workbench mounts cleanly
-    // and explicitly renders the calendar error banner instead of crashing or leaking mocks.
+    // and presents the calendar error as a Portal AlertDialog without injecting inline layout divs.
     await act(async () => {
       resolveProfile({ user: { userId: 'emp-99', nickName: '测试员' } })
     })
     await waitForCondition(
-      () => container.querySelector('[data-testid="workbench-calendar-error"]') !== null,
+      () => document.body.querySelector('[data-testid="workbench-calendar-error"]') !== null,
     )
 
     expect(container.textContent).not.toContain('页面遇到问题')
-    expect(container.querySelector('[data-testid="workbench-calendar-error"]')).not.toBeNull()
-    expect(container.textContent).toContain('Calendar upstream unavailable')
+    expect(container.querySelector('[data-testid="workbench-calendar-error"]')).toBeNull()
+    const calendarDialog = document.body.querySelector('[data-testid="workbench-calendar-error"]')
+    expect(calendarDialog).not.toBeNull()
+    expect(calendarDialog?.getAttribute('role')).toBe('alertdialog')
+    expect(calendarDialog?.textContent).toContain('Calendar upstream unavailable')
     // Secondary planning store loaded AFTER installEnterpriseSnapshot must contain zero mock plans.
     expect(usePlanning.getState().data?.versions ?? []).toHaveLength(0)
   })
 
-  it('renders clean enterprise Spatial error state without Mock demo copy in hosted authenticated mode', async () => {
+  it('renders clean enterprise Spatial error modal without inline distortion or Mock demo copy in hosted authenticated mode', async () => {
     const fakeParent = {} as Window
     vi.spyOn(window, 'parent', 'get').mockReturnValue(fakeParent)
     sdkMock.createWorkspaceClient.mockReturnValue(new Promise(() => {}))
@@ -442,11 +445,14 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
       root.render(<App />)
     })
     await waitForCondition(
-      () => container.querySelector('[data-testid="spatial-enterprise-error"]') !== null,
+      () => document.body.querySelector('[data-testid="spatial-enterprise-error"]') !== null,
     )
 
-    expect(container.querySelector('[data-testid="spatial-enterprise-error"]')).not.toBeNull()
-    expect(container.textContent).toContain('Spatial map upstream unavailable')
+    expect(container.querySelector('[data-testid="spatial-enterprise-error"]')).toBeNull()
+    const spatialDialog = document.body.querySelector('[data-testid="spatial-enterprise-error"]')
+    expect(spatialDialog).not.toBeNull()
+    expect(spatialDialog?.getAttribute('role')).toBe('alertdialog')
+    expect(spatialDialog?.textContent).toContain('Spatial map upstream unavailable')
     expect(container.textContent).not.toContain('Mock 演示数据')
     expect(container.textContent).not.toContain('演示坐标')
   })

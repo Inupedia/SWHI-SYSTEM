@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StorageAdminOverviewSchema, type StorageAdminOverview } from '@swhi/system-contracts';
-import { Button, SettingsGroup, SettingsRow, ToneBadge } from '@swhi/system-ui';
+import { Button, FeedbackModal, SettingsGroup, SettingsRow, ToneBadge } from '@swhi/system-ui';
 import { Database, HardDrive, RefreshCw } from '@swhi/system-ui/icons';
 
 function formatStorageBytes(bytes?: number): string {
@@ -77,9 +77,19 @@ export const StorageSettingsTab: React.FC = () => {
         </Button>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-control text-destructive">
-          {error}
+      <FeedbackModal
+        open={Boolean(error)}
+        resetKey={error}
+        tone="error"
+        title="存储管理状态加载失败"
+        message={error ?? ''}
+        onRetry={() => void loadOverview()}
+        testId="storage-settings-error-dialog"
+      />
+
+      {error && !overview && (
+        <div className="rounded-xl border border-dashed border-border bg-surface-secondary/40 px-4 py-6 text-center text-control text-muted-foreground">
+          暂无法获取统一文件存储状态，请点击右上角「刷新状态」重试。
         </div>
       )}
 

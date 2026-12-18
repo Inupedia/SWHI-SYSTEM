@@ -1,5 +1,4 @@
-import { Alert, AlertDescription, AlertTitle, Button } from '@swhi/system-ui';
-import { AlertCircle } from '@swhi/system-ui/icons';
+import { FeedbackModal } from '@swhi/system-ui';
 import { describeFactoryError } from '../api';
 
 export function ErrorNotice({
@@ -7,28 +6,28 @@ export function ErrorNotice({
   error,
   onRetry,
   retryLabel = '重试',
-  className,
+  onDismiss,
+  testId,
 }: {
   title?: string;
   error: unknown;
   onRetry?: () => void;
   retryLabel?: string;
+  onDismiss?: () => void;
   className?: string;
+  testId?: string;
 }) {
   return (
-    <Alert variant="destructive" className={className}>
-      <AlertCircle className="size-4" aria-hidden="true" />
-      <div className="flex flex-1 flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <AlertTitle>{title}</AlertTitle>
-          <AlertDescription className="factory-text">{describeFactoryError(error)}</AlertDescription>
-        </div>
-        {onRetry && (
-          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-            {retryLabel}
-          </Button>
-        )}
-      </div>
-    </Alert>
+    <FeedbackModal
+      open={error != null}
+      resetKey={error}
+      tone="error"
+      title={title}
+      message={describeFactoryError(error)}
+      onRetry={onRetry}
+      retryLabel={retryLabel}
+      onDismiss={onDismiss}
+      testId={testId}
+    />
   );
 }

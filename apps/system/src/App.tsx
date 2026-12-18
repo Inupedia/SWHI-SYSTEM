@@ -12,7 +12,7 @@ export const App: React.FC<{ controller: WorkspaceController }> = ({ controller 
 
   return (
     <ShellErrorBoundary areaLabel="SWHI 工作空间">
-      <SystemUIProvider toaster={false}>
+      <SystemUIProvider toaster toasterTopOffset={40}>
         <WorkspaceProvider controller={controller}>
           <SystemRouter />
         </WorkspaceProvider>

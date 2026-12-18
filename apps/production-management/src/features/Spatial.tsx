@@ -145,7 +145,6 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
           setMapError(
             new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
           )
-          notify.error(classified.message)
         },
       )
     return () => {
@@ -335,15 +334,14 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
       />
 
       {enterprise && (directoryError || mapError) ? (
-        <div className="shrink-0" data-testid="spatial-enterprise-error">
-          <Failure
-            error={(directoryError ?? mapError)!}
-            retry={() => {
-              if (directoryError) void reloadProduction()
-              setMapRev((v) => v + 1)
-            }}
-          />
-        </div>
+        <Failure
+          testId="spatial-enterprise-error"
+          error={(directoryError ?? mapError)!}
+          retry={() => {
+            if (directoryError) void reloadProduction()
+            setMapRev((v) => v + 1)
+          }}
+        />
       ) : null}
 
       <PageToolbar

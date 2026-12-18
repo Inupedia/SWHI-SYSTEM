@@ -339,7 +339,8 @@ describe('Files M2 — Intent Route Parsing, Picker Eligibility & Accept Filteri
     expect(container.textContent).toContain('正式提资 · 强锁版本');
     expect(container.textContent).toContain(`最多 ${FILES_PICK_MAX_ITEMS} 项`);
     expect(container.textContent).toContain('已选 1 / 20 项');
-    expect(container.textContent).toContain('服务器暂时不可用，请重试');
+    expect(container.querySelector('[data-testid="files-picker-error"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="files-picker-error"]')?.textContent).toContain('服务器暂时不可用，请重试');
 
     // Ineligible DWG row is marked disabled; eligible PDF row is selected (verified via SSR where virtualizer uses initialRect)
     const browserHtml = renderToStaticMarkup(

@@ -1,6 +1,6 @@
 import { lazy, useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
-import { AppPage, Button, SystemUIProvider } from '@swhi/system-ui'
+import { AppPage, Button, Failure, SystemUIProvider } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
 import { Shell, NotFound } from './app/Shell'
 import { DomainGate } from './app/DataGate'
@@ -48,9 +48,23 @@ function ProjectScopeGate() {
   useEffect(() => {
     if (hosted) void ensureDirectory()
   }, [hosted, ensureDirectory])
-  if (hosted && !ready) return error
-    ? <p role="alert">{error.message} <Button onClick={() => void ensureDirectory()}>重试</Button></p>
-    : <p role="status">正在读取项目目录…</p>
+  if (hosted && !ready) {
+    if (error) {
+      return (
+        <AppPage layout="viewport">
+          <Empty
+            fill
+            variant={error.code === 'FORBIDDEN' ? 'locked' : 'empty'}
+            title="无法读取项目目录"
+            detail={error.message}
+            action={<Button size="sm" variant="outline" onClick={() => void ensureDirectory()}>重试</Button>}
+          />
+          <Failure testId="project-scope-error" error={error} retry={() => void ensureDirectory()} />
+        </AppPage>
+      )
+    }
+    return <p role="status" className="p-6 text-supporting text-muted-foreground">正在读取项目目录…</p>
+  }
   if (!projectId || !stageId || !canAccessProjectStage(projectId, stageId, actorId)) {
     return (
       <AppPage layout="viewport">
@@ -80,8 +94,25 @@ const S8_ONLY: readonly DomainStoreKey[] = ['s8']
 
 function HostedSessionGate({ children }: { children: React.ReactNode }) {
   const status = useSystemHostStatus((s) => s.businessAuth)
-  if (status === 'idle') return <p role="status">正在建立企业会话…</p>
-  if (status !== 'authenticated') return <p role="alert">企业业务会话不可用，请重新打开生产管理。</p>
+  if (status === 'idle') return <p role="status" className="p-6 text-supporting text-muted-foreground">正在建立企业会话…</p>
+  if (status !== 'authenticated') {
+    return (
+      <AppPage layout="viewport">
+        <Empty
+          fill
+          variant="locked"
+          title="企业业务会话不可用"
+          detail="请重新打开生产管理或刷新当前窗口。"
+          action={<Button size="sm" variant="outline" onClick={() => window.location.reload()}>重新加载</Button>}
+        />
+        <Failure
+          testId="hosted-session-error"
+          error={{ code: 'FORBIDDEN', message: '企业业务会话不可用，请重新打开生产管理。' }}
+          retry={() => window.location.reload()}
+        />
+      </AppPage>
+    )
+  }
   return children
 }
 

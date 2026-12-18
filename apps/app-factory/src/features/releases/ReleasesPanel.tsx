@@ -6,8 +6,6 @@ import type {
 } from '@swhi/app-factory-contracts';
 import type { WorkspaceClient } from '@swhi/system-sdk';
 import {
-  Alert,
-  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,7 +14,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertTitle,
   Button,
   Card,
   CardContent,
@@ -25,16 +22,15 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FeedbackModal,
   Separator,
   Spinner,
 } from '@swhi/system-ui';
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   Download,
   Eye,
-  Info,
   PackageCheck,
   RotateCcw,
   Trash2,
@@ -377,12 +373,14 @@ export function ReleasesPanel({
             />
           ) : null}
 
-          {catalogNotice && (
-            <Alert variant="info">
-              <Info className="size-4" aria-hidden="true" />
-              <AlertDescription>{catalogNotice}</AlertDescription>
-            </Alert>
-          )}
+          <FeedbackModal
+            open={Boolean(catalogNotice)}
+            resetKey={catalogNotice}
+            tone="info"
+            title="目录同步提示"
+            message={catalogNotice ?? ''}
+            onDismiss={() => setCatalogNotice(null)}
+          />
 
           {operationActive && !operation && (
             <p role="status" aria-live="polite" className="flex items-center gap-2 text-control text-muted-foreground">
@@ -412,25 +410,16 @@ export function ReleasesPanel({
                 更新于 {formatDateTime(operation.updatedAt)}
               </p>
               {operation.error && (
-                <Alert variant={operation.status === 'blocked' ? 'warning' : 'destructive'}>
-                  <AlertTriangle className="size-4" aria-hidden="true" />
-                  <AlertTitle>{operation.error.message}</AlertTitle>
-                  <AlertDescription>
-                    <p>{operationAdvice(operation.error)}</p>
-                    <p className="mt-1 font-mono text-caption">错误码：{operation.error.code}</p>
-                    {operation.error.retryable && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="mt-2"
-                        onClick={handleRefresh}
-                      >
-                        刷新应用详情
-                      </Button>
-                    )}
-                  </AlertDescription>
-                </Alert>
+                <FeedbackModal
+                  open
+                  resetKey={operation.error}
+                  tone={operation.status === 'blocked' ? 'warning' : 'error'}
+                  title={operation.error.message}
+                  message={operationAdvice(operation.error)}
+                  code={operation.error.code}
+                  onRetry={operation.error.retryable ? handleRefresh : undefined}
+                  retryLabel="刷新应用详情"
+                />
               )}
             </div>
           )}

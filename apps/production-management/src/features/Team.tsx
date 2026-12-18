@@ -3,8 +3,6 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Plus, UserMinus, UserPlus, UserRoundCheck, Users, X } from '@swhi/system-ui/icons'
 import {
-  Alert,
-  AlertDescription,
   AppPage,
   Avatar,
   AvatarFallback,
@@ -19,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
   DropdownMenuItem,
+  FeedbackModal,
   IconButton,
   Input,
   PageHeader,
@@ -214,9 +213,8 @@ export function Team() {
   if (error && !data) {
     return (
       <AppPage layout="viewport">
-        <PageCanvas>
-          <Failure error={error} retry={() => void load()} />
-        </PageCanvas>
+        <Empty fill title="项目团队加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Failure error={error} retry={() => void load()} />
       </AppPage>
     )
   }
@@ -712,11 +710,13 @@ export function Team() {
                       })}
                     </div>
 
-                    {formError ? (
-                      <Alert variant="destructive" className="border-danger/20 bg-danger-soft px-3 py-2 text-danger">
-                        <AlertDescription className="text-supporting leading-relaxed">{formError}</AlertDescription>
-                      </Alert>
-                    ) : null}
+                    <FeedbackModal
+                      open={Boolean(formError)}
+                      tone="error"
+                      title="任命配置未通过校验"
+                      message={formError}
+                      onDismiss={() => setFormError('')}
+                    />
 
                     <p className="text-supporting leading-relaxed text-muted-foreground">
                       若任一行缺少有效资格或与现有人员重复，整批都会被拒绝。

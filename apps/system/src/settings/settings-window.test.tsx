@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { UserPreferencesSchema, type WidgetDefinition } from '@swhi/system-contracts';
+import { SystemUIProvider } from '@swhi/system-ui';
 import { describe, expect, it } from 'vitest';
 import { MissionControlProvider } from '../mission-control/MissionControlContext';
 import { withMockWorkspace } from '../test-utils/mock-workspace';
@@ -76,7 +77,9 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
       fetch: async () => new Response(JSON.stringify({ users: [], apps: [] }), { status: 200 }),
     });
     const html = renderToStaticMarkup(
-      <PermissionsSettingsTab sdk={sdk} currentUserId="11111111-1111-4111-8111-111111111111" enterpriseManaged />
+      <SystemUIProvider toaster={false}>
+        <PermissionsSettingsTab sdk={sdk} currentUserId="11111111-1111-4111-8111-111111111111" enterpriseManaged />
+      </SystemUIProvider>
     );
     expect(html).toContain('企业统一权限中心');
     expect(html).not.toContain('新建本地用户');

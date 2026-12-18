@@ -157,10 +157,11 @@ it('待办和已办不请求工作台日历，只有日历视图才请求', asyn
   })
   await vi.waitFor(async () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
-    expect(el.textContent).toContain('日历服务异常')
+    expect(el.querySelector('[data-testid="workbench-calendar-error"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="workbench-calendar-error"]')?.textContent).toContain('日历服务异常')
   }, { timeout: 5000 })
-  const retry = Array.from(el.querySelectorAll('button')).find(button => button.textContent?.includes('重试'))
-  expect(retry).toBeDefined()
+  const retry = document.body.querySelector<HTMLButtonElement>('[data-testid="workbench-calendar-error-retry"]')
+  expect(retry).not.toBeNull()
   await act(async () => retry!.click())
   await vi.waitFor(async () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })

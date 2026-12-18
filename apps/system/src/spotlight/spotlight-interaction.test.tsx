@@ -804,10 +804,10 @@ describe('SpotlightOverlay & EmbeddedAppHost DOM interactions (P1-2, P1-3, P2-1)
       await Promise.resolve();
     });
 
-    // Must keep Spotlight open, NOT reload dirty window, and render explicit confirmation button
+    // Must keep Spotlight open, NOT reload dirty window, and render explicit confirmation button in modal
     expect(core.getState().activeOverlay).toBe('spotlight');
     expect(core.getState().windows[winId]?.mountVersion).toBe(0);
-    const confirmBtn = container.querySelector<HTMLButtonElement>(
+    const confirmBtn = document.body.querySelector<HTMLButtonElement>(
       '[data-testid="spotlight-confirm-dirty-reload"]'
     );
     expect(confirmBtn).not.toBeNull();

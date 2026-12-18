@@ -780,9 +780,7 @@ export function Projects() {
         />
 
         {listError ? (
-          <div className="p-3">
-            <Failure error={listError} retry={refreshProjects} />
-          </div>
+          <Failure testId="projects-list-error" error={listError} retry={refreshProjects} />
         ) : null}
 
         {view === 'table' && selectedIds.length > 0 && (

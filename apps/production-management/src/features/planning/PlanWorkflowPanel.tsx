@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   Check,
   FileSpreadsheet,
   GitBranch,
@@ -11,6 +10,7 @@ import {
 import {
   Button,
   Checkbox,
+  FeedbackModal,
   Input,
   Label,
   ScrollArea,
@@ -148,18 +148,13 @@ export function PlanWorkflowPanel({
         contentClassName="space-y-4"
         viewportProps={{ className: 'max-xl:overflow-y-visible!' }}
       >
-        {isStale && (
-          <div
-            className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft px-3 py-2.5 text-supporting leading-relaxed text-warning"
-            role="alert"
-          >
-            <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              该版本依据的批准基线已更新至 {currentPublishedVersionNo}
-              。历史交接、评审和审批记录保留查看，但不能继续办理；请新建策划版本后重新核对。
-            </span>
-          </div>
-        )}
+        <FeedbackModal
+          open={isStale}
+          resetKey={`${plan.id}:${currentPublishedVersionNo ?? ''}`}
+          tone="warning"
+          title="当前策划版本基线已过时"
+          message={`该版本依据的批准基线已更新至 ${currentPublishedVersionNo ?? '最新版'}。历史交接、评审和审批记录保留查看，但不能继续办理；请新建策划版本后重新核对。`}
+        />
 
         <section className="rounded-2xl border border-border/90 bg-card shadow-card">
           <div className="border-b border-border p-4">

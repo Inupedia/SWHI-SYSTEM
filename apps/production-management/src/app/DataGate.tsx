@@ -1,8 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { Button, Skeleton } from '@swhi/system-ui'
-import { Failure } from '@swhi/system-ui/patterns'
+import { AppPage, Button, Skeleton } from '@swhi/system-ui'
+import { Empty, Failure } from '@swhi/system-ui/patterns'
 import { ServiceError } from '../services/production'
 import { useSystemHostStatus } from '../integration/host-status'
 import { useProduction } from '../stores/production'
@@ -50,20 +50,37 @@ function GateFailure({
 }) {
   const hosted = useSystemHostStatus((state) => state.hosted)
   const setScenario = useProduction((state) => state.setScenario)
+  const forbidden = error.code === 'FORBIDDEN'
+  const extraAction =
+    !hosted && forbidden ? (
+      <Button type="button" size="sm" variant="outline" onClick={() => setScenario('normal')}>
+        切换到正常场景
+      </Button>
+    ) : undefined
   return (
-    <div className="p-5 lg:p-7" data-testid={testId} data-domain={domain}>
-      <Failure
-        error={error}
-        retry={retry}
+    <AppPage layout="viewport" data-testid={testId} data-domain={domain}>
+      <Empty
+        fill
+        variant={forbidden ? 'locked' : 'empty'}
+        title={forbidden ? '没有访问权限' : '数据暂时无法加载'}
+        detail={error.message}
         action={
-          !hosted && error.code === 'FORBIDDEN' ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => setScenario('normal')}>
-              切换到正常场景
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {extraAction}
+            <Button type="button" size="sm" variant="outline" onClick={retry}>
+              重试
             </Button>
-          ) : undefined
+          </div>
         }
       />
-    </div>
+      <Failure
+        testId={`${testId}-dialog`}
+        domain={domain}
+        error={error}
+        retry={retry}
+        action={extraAction}
+      />
+    </AppPage>
   )
 }
 

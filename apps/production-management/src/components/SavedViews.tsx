@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { BookmarkPlus, Trash2, X } from '@swhi/system-ui/icons'
-import { Button, IconButton, Input, SelectControl } from '@swhi/system-ui'
+import { Button, IconButton, Input, SelectControl, notify, useConfirm, useFeedbackDialog } from '@swhi/system-ui'
 
 interface SavedView {
   id: string
@@ -48,6 +48,8 @@ export function SavedViews({
   onApply: (params: Record<string, string>) => void
   label: string
 }) {
+  const confirm = useConfirm()
+  const feedback = useFeedbackDialog()
   const [viewState, setViewState] = useState<{ key: string; views: SavedView[] }>(() => ({
     key: storageKey,
     views: readViews(storageKey),
@@ -57,14 +59,12 @@ export function SavedViews({
     key: string
     editing: boolean
     name: string
-    message: string
-    error: string
-  }>({ key: storageKey, editing: false, name: '', message: '', error: '' })
+  }>({ key: storageKey, editing: false, name: '' })
   const activeDraft =
     draftState.key === storageKey
       ? draftState
-      : { key: storageKey, editing: false, name: '', message: '', error: '' }
-  const { editing, name, message, error } = activeDraft
+      : { key: storageKey, editing: false, name: '' }
+  const { editing, name } = activeDraft
   const updateDraftState = (
     patch: Partial<Omit<typeof activeDraft, 'key'>> | ((current: typeof activeDraft) => Partial<Omit<typeof activeDraft, 'key'>>),
   ) => {
@@ -72,7 +72,7 @@ export function SavedViews({
       const base =
         current.key === storageKey
           ? current
-          : { key: storageKey, editing: false, name: '', message: '', error: '' }
+          : { key: storageKey, editing: false, name: '' }
       const next = typeof patch === 'function' ? patch(base) : patch
       return { ...base, ...next, key: storageKey }
     })
@@ -80,8 +80,6 @@ export function SavedViews({
   const setEditing = (next: boolean | ((open: boolean) => boolean)) =>
     updateDraftState((base) => ({ editing: typeof next === 'function' ? next(base.editing) : next }))
   const setName = (next: string) => updateDraftState({ name: next })
-  const setMessage = (next: string) => updateDraftState({ message: next })
-  const setError = (next: string) => updateDraftState({ error: next })
 
   useEffect(() => {
     if (viewState.key !== storageKey) return
@@ -115,30 +113,35 @@ export function SavedViews({
     event.preventDefault()
     const normalized = name.trim().replace(/\s+/g, ' ')
     if (!normalized) {
-      setError('请为这个视图填写名称。')
+      feedback.warning({ title: '无法保存视图', message: '请为这个视图填写名称。' })
       return
     }
     if (views.length >= 12) {
-      setError('最多保存 12 个视图；删除一个后即可继续保存。')
+      feedback.warning({ title: '视图数量已达上限', message: '最多保存 12 个视图；删除一个后即可继续保存。' })
       return
     }
     if (views.some((view) => view.name.toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
-      setError('已有同名视图，请换一个名称。')
+      feedback.warning({ title: '视图名称重复', message: '已有同名视图，请换一个名称。' })
       return
     }
     const id = globalThis.crypto?.randomUUID?.() ?? `saved-${Date.now()}`
     updateViews((items) => [...items, { id, name: normalized, params: { ...current } }])
     setName('')
     setEditing(false)
-    setError('')
-    setMessage(`已保存视图“${normalized}”。`)
+    notify.success(`已保存视图“${normalized}”。`)
   }
 
-  function removeActive() {
+  async function removeActive() {
     if (!activeView) return
+    const ok = await confirm({
+      title: `删除已保存视图「${activeView.name}」？`,
+      description: '删除后该筛选组合将不再保留在快捷列表中。',
+      confirmLabel: '确认删除',
+      tone: 'danger',
+    })
+    if (!ok) return
     updateViews((items) => items.filter((item) => item.id !== activeView.id))
-    setMessage(`已删除视图“${activeView.name}”。`)
-    setError('')
+    notify.success(`已删除视图“${activeView.name}”。`)
   }
 
   return (
@@ -154,11 +157,7 @@ export function SavedViews({
         variant="outline"
         type="button"
         aria-expanded={editing}
-        onClick={() => {
-          setEditing((open) => !open)
-          setError('')
-          setMessage('')
-        }}
+        onClick={() => setEditing((open) => !open)}
       >
         {editing ? <X size={14} /> : <BookmarkPlus size={14} />}
         {editing ? '取消' : '保存视图'}
@@ -168,7 +167,7 @@ export function SavedViews({
           variant="ghost"
           className="text-muted-foreground"
           type="button"
-          onClick={removeActive}
+          onClick={() => void removeActive()}
           aria-label={`删除已保存视图：${activeView.name}`}
           title={`删除视图：${activeView.name}`}
         >
@@ -190,16 +189,6 @@ export function SavedViews({
             保存当前条件
           </Button>
         </form>
-      ) : null}
-      {error ? (
-        <p className="w-full text-supporting text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="w-full text-supporting text-success" role="status">
-          {message}
-        </p>
       ) : null}
     </div>
   )

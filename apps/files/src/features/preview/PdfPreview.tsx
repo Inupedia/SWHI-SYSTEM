@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { FeedbackModal } from '@swhi/system-ui';
+import { Empty } from '@swhi/system-ui/patterns';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PreviewTarget } from './types';
@@ -102,8 +104,12 @@ export function PdfCanvasPreview({
 
   return (
     <div className="flex min-h-full items-start justify-center p-6">
-      {document?.error ? <p role="alert" className="text-danger">{document.error}</p>
-        : pdf ? <PdfPageCanvas pdf={pdf} pageNumber={Math.min(pageNum, pdf.numPages)} scale={1.25 * zoom} testId="quicklook-pdf-canvas" />
+      {document?.error ? (
+        <>
+          <Empty title="PDF 预览失败" detail="请关闭预览后重试，或下载原文件查看。" />
+          <FeedbackModal open tone="error" title="PDF 预览失败" message={document.error} />
+        </>
+      ) : pdf ? <PdfPageCanvas pdf={pdf} pageNumber={Math.min(pageNum, pdf.numPages)} scale={1.25 * zoom} testId="quicklook-pdf-canvas" />
         : <p role="status" className="text-muted-foreground">正在加载 PDF…</p>}
     </div>
   );

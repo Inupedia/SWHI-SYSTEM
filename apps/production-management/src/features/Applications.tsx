@@ -141,9 +141,8 @@ export function Applications() {
   if (error && !appData)
     return (
       <AppPage layout="viewport">
-        <PageCanvas>
-          <Failure error={error} retry={() => void load()} />
-        </PageCanvas>
+        <Empty fill title="立项申请加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Failure error={error} retry={() => void load()} />
       </AppPage>
     )
   const allApplications = appData?.applications ?? []
@@ -290,9 +289,8 @@ export function ApplicationDetail() {
   if (error && !data)
     return (
       <AppPage layout="viewport">
-        <PageCanvas>
-          <Failure error={error} retry={() => void load()} />
-        </PageCanvas>
+        <Empty fill title="申请详情加载失败" detail={error.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
+        <Failure error={error} retry={() => void load()} />
       </AppPage>
     )
   if (!isNew && !application) {

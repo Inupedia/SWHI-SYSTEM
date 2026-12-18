@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react';
 import type { ModelSettingsResponse } from '@swhi/app-factory-contracts';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Button,
   Card,
   CardContent,
   DialogFooter,
+  FeedbackModal,
   Field,
   FieldDescription,
   FieldError,
@@ -18,7 +16,7 @@ import {
   Separator,
   Spinner,
 } from '@swhi/system-ui';
-import { AlertTriangle, RefreshCw, Server, Sparkles } from '@swhi/system-ui/icons';
+import { RefreshCw, Server, Sparkles } from '@swhi/system-ui/icons';
 import { describeFactoryError } from '../../api';
 import { ApiKeyField } from './ApiKeyField';
 import { ModelPickerField } from './ModelPickerField';
@@ -199,13 +197,13 @@ export function ConnectionForm({
           onDiscoverVisualModels={() => void form.fetchModels('visual')}
         />
 
-        {form.submitError != null && (
-          <Alert variant="destructive">
-            <AlertTriangle className="size-4" aria-hidden="true" />
-            <AlertTitle>模型连通性验证未通过</AlertTitle>
-            <AlertDescription>{describeFactoryError(form.submitError)}</AlertDescription>
-          </Alert>
-        )}
+        <FeedbackModal
+          open={form.submitError != null}
+          resetKey={form.submitError}
+          tone="error"
+          title="模型连通性验证未通过"
+          message={form.submitError != null ? describeFactoryError(form.submitError) : ''}
+        />
       </ScrollArea>
 
       <div

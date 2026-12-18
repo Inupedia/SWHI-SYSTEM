@@ -4,12 +4,13 @@ import { toast } from 'sonner'
  * 全站统一的瞬时操作反馈入口。
  *
  * 语义约定：
- * - success / error / info / warning：保存、提交、命令执行等一次性结果；
+ * - success / info / warning：保存、复制、提交等轻量瞬时操作结果；
  * - promise：异步请求的进行中、成功与失败（用于需要等待的操作）；
  * - dismiss：主动收起某条反馈。
  *
- * 页面内持续存在的加载失败、权限限制或业务警告不使用本模块，
- * 而使用 `Failure` 或 shadcn `Alert`，避免一次性结果被误当成常驻状态。
+ * 加载失败、权限限制、服务异常或需要确认/重试的问题统一使用模态弹窗
+ * （`Failure` / `FeedbackModal` / `useFeedbackDialog` / `useConfirm` / `LogDialog`），
+ * 严禁在页面文档流内插入告警 `<div>` 导致界面形变。
  */
 
 type FeedbackAction = {

@@ -1,7 +1,5 @@
+import { useState } from 'react';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   AppPage,
   Badge,
   Button,
@@ -16,6 +14,8 @@ import {
   EmptyMedia,
   EmptyState,
   EmptyTitle,
+  FeedbackModal,
+  LogDialog,
   PageHeader,
   PageToolbar,
   Spinner,
@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  FileText,
   Play,
   SkipForward,
   XCircle,
@@ -71,6 +72,7 @@ export function ConnectivityPanel({
   onOpenTraces,
 }: ConnectivityPanelProps) {
   const meta = VIEW_META.connectivity;
+  const [logOpen, setLogOpen] = useState(false);
 
   const handleCopyRequestId = async (requestId: string) => {
     const ok = await copyToClipboard(requestId);
@@ -123,6 +125,10 @@ export function ConnectivityPanel({
             <div className="flex flex-wrap items-center gap-2">
               <ToneBadge tone="success">通过 {passCount}</ToneBadge>
               {failCount > 0 ? <ToneBadge tone="danger">失败 {failCount}</ToneBadge> : null}
+              <Button variant="outline" size="sm" onClick={() => setLogOpen(true)}>
+                <FileText size={14} aria-hidden="true" />
+                自检日志弹窗
+              </Button>
               <Button variant="outline" size="sm" onClick={onOpenTraces}>
                 查看转发追踪
               </Button>
@@ -131,12 +137,15 @@ export function ConnectivityPanel({
         </ToolbarGroup>
       </PageToolbar>
 
-      {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>链路自检执行失败</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <FeedbackModal
+        open={Boolean(error)}
+        resetKey={error}
+        tone="error"
+        title="链路自检执行失败"
+        message={error ?? ''}
+        onRetry={onRun}
+        testId="connectivity-error-dialog"
+      />
 
       {!result && running ? (
         <Card>
@@ -152,19 +161,19 @@ export function ConnectivityPanel({
         </Card>
       ) : null}
 
-      {!result && !running && !error ? (
+      {!result && !running ? (
         <EmptyState>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Activity size={22} aria-hidden="true" />
             </EmptyMedia>
-            <EmptyTitle>尚未执行链路自检</EmptyTitle>
+            <EmptyTitle>{error ? '链路自检暂不可用' : '尚未执行链路自检'}</EmptyTitle>
             <EmptyDescription>
               点击运行后将依次检测 SWHI 会话、企业令牌桥接、/system/user/getInfo、/sw-pm/v3/api-docs 及 BFF 代理探针，快速区分网关故障与上游服务内部异常。
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={onRun}>立即开始自检</Button>
+            <Button onClick={onRun}>{error ? '重新执行自检' : '立即开始自检'}</Button>
           </EmptyContent>
         </EmptyState>
       ) : null}
@@ -268,6 +277,34 @@ export function ConnectivityPanel({
           </div>
         </div>
       ) : null}
+
+      <LogDialog
+        open={logOpen && Boolean(result)}
+        onOpenChange={setLogOpen}
+        title="分层链路自检完整日志"
+        description={result ? `检测时间：${formatDateTime(result.checkedAt)} · ${result.diagnosis}` : undefined}
+        badge={overall ? <ToneBadge tone={overall.tone}>{overall.label}</ToneBadge> : undefined}
+        entries={
+          result?.stages.map((stage, idx) => ({
+            id: stage.id,
+            timestamp: `STEP ${idx + 1} · ${stage.durationMs}ms`,
+            level: stageStatusMeta(stage.status).tone,
+            levelLabel: stageStatusMeta(stage.status).label,
+            tag: stage.requestId ? `ReqID: ${stage.requestId}` : undefined,
+            message: `${stage.label} — ${stage.summary}`,
+            detail: [
+              stage.httpStatus !== null ? `HTTP ${stage.httpStatus}` : null,
+              stage.upstreamCode !== null ? `upstreamCode=${stage.upstreamCode}` : null,
+              stage.errorCode ? `errorCode=${stage.errorCode}` : null,
+              stage.hint ? `建议：${stage.hint}` : null,
+            ]
+              .filter(Boolean)
+              .join(' | '),
+          })) ?? []
+        }
+        copyLabel="复制完整自检日志"
+        testId="connectivity-log-dialog"
+      />
     </AppPage>
   );
 }

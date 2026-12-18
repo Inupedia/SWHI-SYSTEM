@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { EnterpriseProjectDetails } from './EnterpriseProjectDetails'
 import {
-  Alert,
-  AlertDescription,
   Button,
   Checkbox,
   ContentSurface,
@@ -13,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FeedbackModal,
   Input,
   PageToolbar,
   Panel,
@@ -43,7 +42,6 @@ import {
   Building2,
   Eye,
   FolderKanban,
-  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -362,11 +360,6 @@ export function EnterpriseArchivingPanel() {
         data-enterprise-mode={mode}
         data-enterprise-auth-waiting="true"
       >
-        <Alert className="shrink-0">
-          <AlertDescription className="text-supporting">
-            正在等待桌面宿主会话握手与鉴权完成，完成后将自动加载企业建档数据…
-          </AlertDescription>
-        </Alert>
         <ContentSurface variant="card" className="min-h-0 flex-1 p-4" aria-label="正在等待企业会话握手">
           <Loading />
         </ContentSurface>
@@ -376,32 +369,18 @@ export function EnterpriseArchivingPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-enterprise-mode={mode}>
-      {statusMessage && (
-        <Alert
-          variant={statusKind === 'locked' || statusKind === 'unauthorized' || statusKind === 'error' ? 'destructive' : 'default'}
-          className="shrink-0"
-        >
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-supporting">
-            <span className="inline-flex items-center gap-1.5">
-              {statusKind === 'locked' && <Lock size={14} aria-hidden="true" />}
-              {statusMessage}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void loadSystemReferenceData(true)
-                void loadEngineerings({ page: engineeringPage })
-                void loadProjects({ engineeringId: selectedEngineeringId, page: projectPage })
-              }}
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-              重新探测连接
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      <FeedbackModal
+        open={Boolean(statusMessage)}
+        tone={statusKind === 'locked' || statusKind === 'unauthorized' ? 'forbidden' : statusKind === 'error' ? 'error' : 'info'}
+        title={statusKind === 'locked' || statusKind === 'unauthorized' ? '企业会话受限' : '企业建档连接提示'}
+        message={statusMessage ?? ''}
+        retryLabel="重新探测连接"
+        onRetry={() => {
+          void loadSystemReferenceData(true)
+          void loadEngineerings({ page: engineeringPage })
+          void loadProjects({ engineeringId: selectedEngineeringId, page: projectPage })
+        }}
+      />
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
         {/* Left: Engineering Archiving */}

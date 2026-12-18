@@ -352,6 +352,7 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
   if (setupError && !setupData) {
     return (
       <AppPage layout="viewport">
+        <Empty fill title="来源材料暂不可用" detail={setupError.message} action={<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>} />
         <Failure error={setupError} retry={() => void load()} />
       </AppPage>
     )
@@ -366,10 +367,8 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
   if (directoryError && !directoryState) {
     return (
       <AppPage layout="viewport">
-        <Failure
-          error={new ServiceError('SERVICE_ERROR', directoryError)}
-          retry={() => setReloadKey((key) => key + 1)}
-        />
+        <Empty fill title="材料目录加载失败" detail={directoryError} action={<Button size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>重试</Button>} />
+        <Failure error={new ServiceError('SERVICE_ERROR', directoryError)} retry={() => setReloadKey((key) => key + 1)} />
       </AppPage>
     )
   }
@@ -956,14 +955,9 @@ function MaterialWorkspace({ projectId, stageId }: { projectId: string; stageId:
           }}
         />
 
-        {directoryError && (
-          <div className="shrink-0 p-3">
-            <Failure
-              error={new ServiceError('SERVICE_ERROR', directoryError)}
-              retry={() => setReloadKey((key) => key + 1)}
-            />
-          </div>
-        )}
+        {directoryError ? (
+          <Failure error={new ServiceError('SERVICE_ERROR', directoryError)} retry={() => setReloadKey((key) => key + 1)} />
+        ) : null}
 
         <WorkspaceSplit>
           <SelectionList
