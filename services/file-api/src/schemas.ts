@@ -1,5 +1,7 @@
 import {
   ApiErrorEnvelopeSchema,
+  FileAclActionSchema,
+  FileEditLockSummarySchema,
   FileListResponseSchema,
   FileNodeSchema,
   FileRefSchema,
@@ -15,6 +17,8 @@ import { z } from 'zod';
 
 export {
   ApiErrorEnvelopeSchema,
+  FileAclActionSchema,
+  FileEditLockSummarySchema,
   FileListResponseSchema,
   FileNodeSchema,
   FileRefSchema,
@@ -241,7 +245,12 @@ export const FileVersionPreviewParamsSchema = z.object({
 // File Versions & Tags
 // ---------------------------------------------------------------------------
 
-export const VersionRetentionStateSchema = z.enum(['standard', 'pinned_submission', 'archived']);
+export const VersionRetentionStateSchema = z.enum([
+  'standard',
+  'pending_submission',
+  'pinned_submission',
+  'archived',
+]);
 
 export const FileVersionSummarySchema = z.object({
   versionId: z.uuid(),
@@ -534,7 +543,7 @@ export const ProviderWidgetSummaryBodySchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// References & Business Resource Links (Route A M1)
+// References & Business Resource Links (Route A M1 + ADR-024 3-stage lifecycle)
 // ---------------------------------------------------------------------------
 
 export const CreateReferenceBodySchema = z.object({
@@ -542,11 +551,30 @@ export const CreateReferenceBodySchema = z.object({
   mode: z.enum(['latest', 'pinned']).default('latest'),
   purpose: z.enum(['reference', 'submission']).default('reference'),
   versionId: z.uuid().optional(),
+  expectedEtag: z.string().trim().min(1).max(256).optional(),
+  intentSessionId: z.string().trim().min(1).max(128).optional(),
+  allowHistoricalVersion: z.boolean().default(false),
+  holdTtlMinutes: z.number().int().min(1).max(240).optional(),
 });
 
 export const CreateReferenceResponseSchema = z.object({
   ref: FileRefSchema,
   retentionState: VersionRetentionStateSchema.optional(),
+  holdId: z.uuid().optional(),
+  holdExpiresAt: z.string().datetime().optional(),
+  version: z.number().int().positive().optional(),
+  etag: z.string().max(128).nullable().optional(),
+});
+
+export const SubmissionHoldParamsSchema = z.object({
+  holdId: z.uuid(),
+});
+
+export const ReleaseSubmissionHoldResponseSchema = z.object({
+  ok: z.literal(true),
+  holdId: z.uuid(),
+  status: z.enum(['released', 'expired']),
+  retentionState: VersionRetentionStateSchema,
 });
 
 export const ResolveReferenceBodySchema = z.object({
@@ -575,6 +603,8 @@ export const ResolvedReferenceMetadataSchema = z.object({
   version: z.number().int().positive(),
   versionId: z.uuid().nullable(),
   retentionState: VersionRetentionStateSchema.nullable(),
+  sourceNodeStatus: z.enum(['active', 'trashed', 'missing']).optional(),
+  accessibleViaRetention: z.boolean().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   contentUrl: z.string().min(1),
@@ -633,11 +663,16 @@ export const CreateInternalLinkBodySchema = z.object({
   targetId: z.string().trim().min(1).max(160),
   projectId: z.string().trim().min(1).max(128).optional(),
   purpose: z.enum(['reference', 'submission']).default('reference'),
+  holdId: z.uuid().optional(),
+  authorizedUserIds: z.array(z.uuid()).max(200).optional(),
+  authorizedRoles: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const CreateInternalLinkResponseSchema = z.object({
   link: ResourceLinkSchema,
   created: z.boolean(),
+  retentionState: VersionRetentionStateSchema.optional(),
 });
 
 export const DeleteInternalLinkParamsSchema = z.object({
@@ -647,9 +682,265 @@ export const DeleteInternalLinkParamsSchema = z.object({
 export const DeleteInternalLinkQuerySchema = z.object({
   actorUserId: z.uuid(),
   actorLogin: z.string().trim().min(1).max(80).optional(),
+  releaseRetention: z.enum(['0', '1']).optional(),
 });
 
 export const DeleteInternalLinkResponseSchema = z.object({
   ok: z.literal(true),
   deleted: z.literal(true),
+  retentionState: VersionRetentionStateSchema.optional(),
+});
+
+export const ReleaseInternalSubmissionHoldBodySchema = z.object({
+  holdId: z.uuid(),
+  actorUserId: z.uuid(),
+});
+
+// ---------------------------------------------------------------------------
+// Directory-level ACL & Permission Inheritance (ADR-024)
+// ---------------------------------------------------------------------------
+
+export const NodeAclEntryInputSchema = z.object({
+  principalType: z.enum(['user', 'role']),
+  principalId: z.string().trim().min(1).max(128),
+  effect: z.enum(['allow', 'deny']),
+  actions: z.array(FileAclActionSchema).min(1).max(16),
+  inherit: z.boolean().default(true),
+});
+
+export const NodeAclEntrySchema = NodeAclEntryInputSchema.extend({
+  id: z.uuid(),
+  nodeId: z.uuid(),
+  createdByUserId: z.uuid(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const GetNodeAclResponseSchema = z.object({
+  nodeId: z.uuid(),
+  aclInherit: z.boolean(),
+  effectiveActions: z.array(FileAclActionSchema),
+  entries: z.array(NodeAclEntrySchema),
+});
+
+export const PutNodeAclBodySchema = z.object({
+  aclInherit: z.boolean().optional(),
+  entries: z.array(NodeAclEntryInputSchema).max(100),
+});
+
+// ---------------------------------------------------------------------------
+// CAD/WPS Collaborative Edit Locks (ADR-024)
+// ---------------------------------------------------------------------------
+
+export const CheckoutLockBodySchema = z
+  .object({
+    clientApp: z.string().trim().min(1).max(80).default('files.workspace'),
+    clientHost: z.string().trim().min(1).max(120).optional(),
+    reason: z.string().trim().max(240).default(''),
+    ttlSeconds: z.number().int().min(60).max(86_400).optional(),
+    expectedEtag: z.string().trim().min(1).max(256).optional(),
+  })
+  .optional();
+
+export const CheckoutLockResponseSchema = z.object({
+  lock: FileEditLockSummarySchema,
+  lockToken: z.uuid(),
+});
+
+export const RenewLockBodySchema = z
+  .object({
+    lockToken: z.uuid().optional(),
+    ttlSeconds: z.number().int().min(60).max(86_400).optional(),
+  })
+  .optional();
+
+export const RenewLockResponseSchema = z.object({
+  lock: FileEditLockSummarySchema,
+});
+
+export const CheckinLockBodySchema = z
+  .object({
+    lockToken: z.uuid().optional(),
+    newVersionId: z.uuid().optional(),
+    expectedEtag: z.string().trim().min(1).max(256).optional(),
+    changeNote: z.string().trim().max(400).optional(),
+  })
+  .optional();
+
+export const CheckinLockResponseSchema = z.object({
+  ok: z.literal(true),
+  checkedIn: z.literal(true),
+  nodeId: z.uuid(),
+  version: z.number().int().positive(),
+  versionId: z.uuid().nullable(),
+});
+
+export const ReleaseLockBodySchema = z
+  .object({
+    lockToken: z.uuid().optional(),
+    force: z.boolean().default(false),
+  })
+  .optional();
+
+export const ReleaseLockResponseSchema = z.object({
+  ok: z.literal(true),
+  released: z.boolean(),
+});
+
+export const GetLockStatusResponseSchema = z.object({
+  locked: z.boolean(),
+  lock: FileEditLockSummarySchema.nullable(),
+  lockToken: z.uuid().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Engineering Version Dependencies & Upstream Change Impact (ADR-024)
+// ---------------------------------------------------------------------------
+
+export const DependencyRelationTypeSchema = z.enum([
+  'design_input',
+  'reference',
+  'derived_from',
+  'supersedes',
+]);
+
+export const DependencyReviewStatusSchema = z.enum([
+  'current',
+  'review_needed',
+  'verified_valid',
+  'updated',
+]);
+
+export const CreateDependencyBodySchema = z.object({
+  upstreamNodeId: z.uuid(),
+  upstreamVersionId: z.uuid(),
+  downstreamVersionId: z.uuid().optional(),
+  relationType: DependencyRelationTypeSchema.default('design_input'),
+  downstreamDiscipline: z.string().trim().min(1).max(80).optional(),
+  projectId: z.string().trim().min(1).max(128).optional(),
+  reviewRequired: z.boolean().default(true),
+  note: z.string().trim().max(400).default(''),
+});
+
+export const VersionDependencySchema = z.object({
+  id: z.uuid(),
+  upstreamNodeId: z.uuid(),
+  upstreamVersionId: z.uuid(),
+  downstreamNodeId: z.uuid(),
+  downstreamVersionId: z.uuid().nullable(),
+  relationType: DependencyRelationTypeSchema,
+  downstreamDiscipline: z.string().max(80).nullable(),
+  ownerUserId: z.uuid(),
+  ownerLogin: z.string().min(1).max(80),
+  projectId: z.string().max(128).nullable(),
+  reviewRequired: z.boolean(),
+  reviewStatus: DependencyReviewStatusSchema,
+  note: z.string().max(400),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const CreateDependencyResponseSchema = z.object({
+  dependency: VersionDependencySchema,
+  created: z.boolean(),
+});
+
+export const NodeDependenciesResponseSchema = z.object({
+  nodeId: z.uuid(),
+  upstream: z.array(VersionDependencySchema),
+  downstream: z.array(VersionDependencySchema),
+});
+
+export const UpstreamImpactQuerySchema = z.object({
+  fromVersionId: z.uuid().optional(),
+});
+
+export const UpstreamImpactItemSchema = z.object({
+  dependencyId: z.uuid(),
+  downstreamNodeId: z.uuid(),
+  downstreamName: z.string().min(1).max(255),
+  downstreamLocationId: z.string().min(1).max(80),
+  downstreamVersionId: z.uuid().nullable(),
+  downstreamDiscipline: z.string().max(80).nullable(),
+  ownerUserId: z.uuid(),
+  ownerLogin: z.string().min(1).max(80),
+  projectId: z.string().max(128).nullable(),
+  relationType: DependencyRelationTypeSchema,
+  pinnedUpstreamVersionId: z.uuid(),
+  pinnedUpstreamVersion: z.number().int().positive(),
+  upstreamBasisRetained: z.boolean(),
+  reviewRequired: z.boolean(),
+  reviewStatus: DependencyReviewStatusSchema,
+  outdated: z.boolean(),
+  note: z.string().max(400),
+  updatedAt: z.string().datetime(),
+});
+
+export const UpstreamImpactReportSchema = z.object({
+  upstreamNodeId: z.uuid(),
+  upstreamName: z.string().min(1).max(255),
+  latestVersion: z.number().int().positive(),
+  latestVersionId: z.uuid().nullable(),
+  impactedCount: z.number().int().nonnegative(),
+  reviewNeededCount: z.number().int().nonnegative(),
+  impactedDisciplines: z.array(z.string()),
+  impactedOwners: z.array(z.string()),
+  items: z.array(UpstreamImpactItemSchema),
+});
+
+export const PatchDependencyParamsSchema = z.object({
+  dependencyId: z.uuid(),
+});
+
+export const PatchDependencyBodySchema = z.object({
+  reviewStatus: DependencyReviewStatusSchema,
+  upstreamVersionId: z.uuid().optional(),
+  downstreamVersionId: z.uuid().optional(),
+  note: z.string().trim().max(400).optional(),
+});
+
+export const PatchDependencyResponseSchema = z.object({
+  dependency: VersionDependencySchema,
+});
+
+// ---------------------------------------------------------------------------
+// Internal Transactional Outbox Pull / Ack (hidden from public OpenAPI)
+// ---------------------------------------------------------------------------
+
+export const InternalOutboxQuerySchema = z.object({
+  consumerId: z.string().trim().min(1).max(120).optional(),
+  afterSeq: z.coerce.number().int().min(0).optional(),
+  eventTypes: z.string().trim().max(400).optional(),
+  locationId: z.string().trim().min(1).max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+export const OutboxEventItemSchema = z.object({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  eventType: z.string().min(1).max(80),
+  locationId: z.string().min(1).max(80),
+  parentId: z.uuid().nullable(),
+  nodeId: z.uuid().nullable(),
+  versionId: z.uuid().nullable(),
+  action: z.string().min(1).max(80),
+  actorUserId: z.uuid().nullable(),
+  payload: z.record(z.string(), z.unknown()),
+  createdAt: z.string().datetime(),
+});
+
+export const InternalOutboxEventsResponseSchema = z.object({
+  events: z.array(OutboxEventItemSchema),
+  cursorSeq: z.number().int().min(0),
+});
+
+export const InternalOutboxAckBodySchema = z.object({
+  consumerId: z.string().trim().min(1).max(120),
+  lastSeq: z.number().int().min(0),
+});
+
+export const InternalOutboxAckResponseSchema = z.object({
+  ok: z.literal(true),
+  consumerId: z.string().min(1).max(120),
+  lastSeq: z.number().int().min(0),
 });

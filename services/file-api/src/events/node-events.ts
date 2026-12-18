@@ -6,6 +6,8 @@ export interface NodeChangedVisibility {
 
 export interface NodeChangedWirePayload {
   type: 'node.changed';
+  seq?: number;
+  eventId?: string;
   locationId: string;
   parentId: string | null;
   nodeId: string;
@@ -54,6 +56,8 @@ export class InMemoryFileEventBus implements FileEventBus {
 export function toWirePayload(event: NodeChangedEvent): NodeChangedWirePayload {
   return {
     type: event.type,
+    ...(event.seq !== undefined ? { seq: event.seq } : {}),
+    ...(event.eventId !== undefined ? { eventId: event.eventId } : {}),
     locationId: event.locationId,
     parentId: event.parentId,
     nodeId: event.nodeId,

@@ -13,7 +13,12 @@ import {
   verifyTrustedOrigin,
 } from '../auth/session.js';
 import type { FileEventBus } from '../events/node-events.js';
-import { extractIfMatchHeader, runIdempotentJson } from '../http/idempotency.js';
+import { PostgresOutboxEventBus, type OutboxRecordRow } from '../events/outbox.js';
+import {
+  extractEditLockTokenHeader,
+  extractIfMatchHeader,
+  runIdempotentJson,
+} from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
   CompleteResumableUploadBodySchema,
@@ -170,6 +175,7 @@ export function registerResumableUploads(
       const maxConcurrency = mode === 'multipart' ? DEFAULT_MAX_CONCURRENCY : 1;
       const conflictPolicy = input.conflictPolicy ?? 'ask';
       const ifMatch = extractIfMatchHeader(request) ?? input.ifMatch;
+      const lockToken = extractEditLockTokenHeader(request);
 
       return runIdempotentJson(
         pool,
@@ -187,7 +193,7 @@ export function registerResumableUploads(
           try {
             // Verify destination permissions before initializing multipart storage resources
             const destOk = await withFileTransaction(pool, async (db) => {
-              return Boolean(await getUploadDestination(db, session, { ...input, ifMatch }));
+              return Boolean(await getUploadDestination(db, session, { ...input, ifMatch, lockToken }));
             });
             if (!destOk) {
               sendError(reply, 403, 'FORBIDDEN', 'Invalid upload destination', request.id);
@@ -207,7 +213,7 @@ export function registerResumableUploads(
             }
 
             return await withFileTransaction(pool, async (db) => {
-              if (!(await getUploadDestination(db, session, { ...input, ifMatch }))) {
+              if (!(await getUploadDestination(db, session, { ...input, ifMatch, lockToken }))) {
                 sendError(reply, 403, 'FORBIDDEN', 'Invalid upload destination', request.id);
                 return null;
               }
@@ -751,6 +757,7 @@ export function registerResumableUploads(
       const { id } = request.params;
       const bodyConflict = request.body?.conflict;
       const headerIfMatch = extractIfMatchHeader(request);
+      const lockToken = extractEditLockTokenHeader(request);
 
       return runIdempotentJson(
         pool,
@@ -868,6 +875,7 @@ export function registerResumableUploads(
             if (!(await requireFileSession(request, reply, pool, config, platformClient))) return null;
 
             let publishedMeta: { nodeId: string; locationCategory: string; skipped?: boolean } | null = null;
+            const outboxRows: Array<OutboxRecordRow | null> = [];
 
             const result = await withFileTransaction(pool, async (db) => {
               const held = await db.query(
@@ -918,12 +926,14 @@ export function registerResumableUploads(
                   parentId: record.parent_id,
                   replaceId: targetReplaceId,
                   ifMatch,
+                  lockToken,
                   conflict: publishConflict,
                   name: record.name,
                   mime: record.mime_type,
                 },
                 object,
-                request.id
+                request.id,
+                outboxRows
               );
               if (!publishedNodeId) return null;
               await db.query('UPDATE fs_resumable_uploads SET completed_node_id = $2 WHERE id = $1', [
@@ -956,19 +966,23 @@ export function registerResumableUploads(
             );
 
             if (!publishedMeta.skipped && eventBus) {
-              eventBus.publish({
-                type: 'node.changed',
-                locationId: record.location_id,
-                parentId: record.parent_id,
-                nodeId: publishedMeta.nodeId,
-                action: record.replace_id ? 'version.upload' : 'file.upload',
-                at: new Date().toISOString(),
-                visibility: {
-                  locationCategory: publishedMeta.locationCategory,
-                  ownerUserId: session.user.id,
-                  ownerLogin: session.user.login,
-                },
-              });
+              if (eventBus instanceof PostgresOutboxEventBus && outboxRows.length > 0) {
+                eventBus.dispatchCommittedRows(outboxRows);
+              } else {
+                eventBus.publish({
+                  type: 'node.changed',
+                  locationId: record.location_id,
+                  parentId: record.parent_id,
+                  nodeId: publishedMeta.nodeId,
+                  action: record.replace_id ? 'version.upload' : 'file.upload',
+                  at: new Date().toISOString(),
+                  visibility: {
+                    locationCategory: publishedMeta.locationCategory,
+                    ownerUserId: session.user.id,
+                    ownerLogin: session.user.login,
+                  },
+                });
+              }
             }
 
             return { statusCode: 200, body: { nodeId: publishedMeta.nodeId } };

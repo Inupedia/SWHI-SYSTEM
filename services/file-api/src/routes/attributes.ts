@@ -6,7 +6,13 @@ import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { PlatformAuthClient } from '../auth/platform-client.js';
 import type { FileApiConfig } from '../config/env.js';
 import type { FileEventBus } from '../events/node-events.js';
-import { extractIfMatchHeader, matchesIfMatch, runIdempotentJson } from '../http/idempotency.js';
+import { enqueueOutboxEvent, PostgresOutboxEventBus, type OutboxRecordRow } from '../events/outbox.js';
+import {
+  extractEditLockTokenHeader,
+  extractIfMatchHeader,
+  matchesIfMatch,
+  runIdempotentJson,
+} from '../http/idempotency.js';
 import {
   ApiErrorEnvelopeSchema,
   NodeIdParamsSchema,
@@ -16,6 +22,9 @@ import {
   ReplaceNodeTagsBodySchema,
   RestoreNodeVersionResponseSchema,
 } from '../schemas.js';
+import { StorageError } from '../storage/adapter.js';
+import { propagateUpstreamVersionChange } from '../storage/dependencies.js';
+import { assertEditLockAllowsMutation } from '../storage/edit-locks.js';
 import { lockNodeLocation, withFileTransaction } from '../storage/tree.js';
 import { appendFileRevision, type FileRevision } from '../storage/versions.js';
 
@@ -88,7 +97,7 @@ export function registerAttributeRoutes(
         size_bytes: string;
         sha256: string | null;
         author_login: string;
-        retention_state: 'standard' | 'pinned_submission' | 'archived';
+        retention_state: 'standard' | 'pending_submission' | 'pinned_submission' | 'archived';
         created_at: Date;
       }>(
         `SELECT id, version, size_bytes, sha256, author_login, retention_state, created_at
@@ -138,6 +147,7 @@ export function registerAttributeRoutes(
       if (!session) return;
       const { id, version } = request.params;
       const ifMatch = extractIfMatchHeader(request);
+      const lockToken = extractEditLockTokenHeader(request);
 
       return runIdempotentJson(
         pool,
@@ -149,6 +159,7 @@ export function registerAttributeRoutes(
           requestPayload: { id, version, ifMatch },
         },
         async () => {
+          const outboxRows: Array<OutboxRecordRow | null> = [];
           const restoredMetas: Array<{
             locationId: string;
             locationCategory: string;
@@ -156,83 +167,135 @@ export function registerAttributeRoutes(
             ownerLogin: string;
             parentId: string | null;
           }> = [];
-          const result = await withFileTransaction(pool, async (db) => {
-            await lockNodeLocation(db, id);
-            const access = await checkNodeAccess(db, session.user, id, 'write');
-            if (
-              access.node?.kind !== 'file' ||
-              access.node.location_adapter_kind !== 'managed_posix' ||
-              access.node.status !== 'active'
-            ) {
-              sendError(reply, 403, 'FORBIDDEN', 'Cannot restore this file version', request.id);
-              return null;
-            }
-            if (!matchesIfMatch(ifMatch, access.node.etag)) {
-              sendError(
-                reply,
-                409,
-                'CONFLICT',
-                'If-Match ETag does not match current resource version',
-                request.id
-              );
-              return null;
-            }
-            const { rows: [revision] } = await db.query<FileRevision>(
-              `SELECT id, version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions
-               WHERE node_id = $1 AND version = $2`,
-              [id, version]
-            );
-            if (!revision) {
-              sendError(reply, 404, 'NOT_FOUND', 'Version not found', request.id);
-              return null;
-            }
-            const created = await appendFileRevision(
-              db,
-              id,
-              { id: session.user.id, login: session.user.login },
-              revision
-            );
-            await db.query(
-              `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
-               VALUES ($1, $2, 'files.version.restore', 'file', $3, 'success', $4, $5::jsonb)`,
-              [
-                session.user.id,
-                session.user.login,
-                id,
-                request.id,
-                JSON.stringify({ from: version, to: created.version, versionId: created.versionId }),
-              ]
-            );
-            restoredMetas.push({
-              locationId: access.node.location_id,
-              locationCategory: access.node.location_category,
-              ownerUserId: access.node.owner_user_id ?? null,
-              ownerLogin: access.node.owner_login,
-              parentId: access.node.parent_id,
-            });
-            return {
-              statusCode: 200,
-              body: {
-                version: created.version,
-                ...(created.versionId ? { versionId: created.versionId } : {}),
-              },
-            };
-          });
-          if (result && eventBus) {
-            for (const restoredMeta of restoredMetas) {
-              eventBus.publish({
-                type: 'node.changed',
-                locationId: restoredMeta.locationId,
-                parentId: restoredMeta.parentId,
+          let result: { statusCode: number; body: { version: number; versionId?: string } } | null = null;
+          try {
+            result = await withFileTransaction(pool, async (db) => {
+              await lockNodeLocation(db, id);
+              const access = await checkNodeAccess(db, session.user, id, 'edit');
+              if (
+                !access.allowed ||
+                access.node?.kind !== 'file' ||
+                access.node.location_adapter_kind !== 'managed_posix' ||
+                access.node.status !== 'active'
+              ) {
+                sendError(reply, 403, 'FORBIDDEN', 'Cannot restore this file version', request.id);
+                return null;
+              }
+              await assertEditLockAllowsMutation(db, {
                 nodeId: id,
-                action: 'version.restore',
-                at: new Date().toISOString(),
-                visibility: {
-                  locationCategory: restoredMeta.locationCategory,
-                  ownerUserId: restoredMeta.ownerUserId,
-                  ownerLogin: restoredMeta.ownerLogin,
-                },
+                actor: session.user,
+                lockToken,
+                ifMatch,
+                currentEtag: access.node.etag,
               });
+              if (!matchesIfMatch(ifMatch, access.node.etag)) {
+                sendError(
+                  reply,
+                  409,
+                  'CONFLICT',
+                  'If-Match ETag does not match current resource version',
+                  request.id
+                );
+                return null;
+              }
+              const { rows: [revision] } = await db.query<FileRevision>(
+                `SELECT id, version, storage_key, size_bytes, sha256, etag, mime_type FROM fs_file_versions
+                 WHERE node_id = $1 AND version = $2`,
+                [id, version]
+              );
+              if (!revision) {
+                sendError(reply, 404, 'NOT_FOUND', 'Version not found', request.id);
+                return null;
+              }
+              const created = await appendFileRevision(
+                db,
+                id,
+                { id: session.user.id, login: session.user.login },
+                revision
+              );
+              if (created.versionId) {
+                const impact = await propagateUpstreamVersionChange(db, {
+                  upstreamNodeId: id,
+                  newVersionId: created.versionId,
+                  newVersion: created.version,
+                  actorUserId: session.user.id,
+                  locationId: access.node.location_id,
+                  locationCategory: access.node.location_category,
+                  ownerUserId: access.node.owner_user_id ?? null,
+                  ownerLogin: access.node.owner_login,
+                  parentId: access.node.parent_id,
+                });
+                if (impact.outboxRow) outboxRows.push(impact.outboxRow);
+              }
+              outboxRows.push(
+                await enqueueOutboxEvent(db, {
+                  eventType: 'version.published',
+                  locationId: access.node.location_id,
+                  parentId: access.node.parent_id,
+                  nodeId: id,
+                  versionId: created.versionId || null,
+                  action: 'version.restore',
+                  actorUserId: session.user.id,
+                  visibility: {
+                    locationCategory: access.node.location_category,
+                    ownerUserId: access.node.owner_user_id ?? null,
+                    ownerLogin: access.node.owner_login,
+                  },
+                  payload: { from: version, to: created.version, versionId: created.versionId },
+                })
+              );
+              await db.query(
+                `INSERT INTO fs_audit_events (actor_user_id, actor_login, action, target_type, target_id, outcome, request_id, metadata)
+                 VALUES ($1, $2, 'files.version.restore', 'file', $3, 'success', $4, $5::jsonb)`,
+                [
+                  session.user.id,
+                  session.user.login,
+                  id,
+                  request.id,
+                  JSON.stringify({ from: version, to: created.version, versionId: created.versionId }),
+                ]
+              );
+              restoredMetas.push({
+                locationId: access.node.location_id,
+                locationCategory: access.node.location_category,
+                ownerUserId: access.node.owner_user_id ?? null,
+                ownerLogin: access.node.owner_login,
+                parentId: access.node.parent_id,
+              });
+              return {
+                statusCode: 200,
+                body: {
+                  version: created.version,
+                  ...(created.versionId ? { versionId: created.versionId } : {}),
+                },
+              };
+            });
+          } catch (err) {
+            if (err instanceof StorageError) {
+              sendError(reply, err.statusCode, err.code, err.message, request.id);
+              return null;
+            }
+            throw err;
+          }
+          if (result && eventBus) {
+            if (eventBus instanceof PostgresOutboxEventBus && outboxRows.length > 0) {
+              eventBus.dispatchCommittedRows(outboxRows);
+            } else {
+              for (const restoredMeta of restoredMetas) {
+                eventBus.publish({
+                  type: 'node.changed',
+                  locationId: restoredMeta.locationId,
+                  parentId: restoredMeta.parentId,
+                  nodeId: id,
+                  action: 'version.restore',
+                  at: new Date().toISOString(),
+                  visibility: {
+                    locationCategory: restoredMeta.locationCategory,
+                    ownerUserId: restoredMeta.ownerUserId,
+                    ownerLogin: restoredMeta.ownerLogin,
+                  },
+                });
+              }
             }
           }
           return result;

@@ -423,16 +423,24 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(modalHtml).toContain('快速预览 plan.txt');
 
     const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    const previewHostSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/workspace/FilesPreviewHost.tsx'),
+      'utf8'
+    );
+    const headerActionsSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../features/workspace/FilesHeaderActions.tsx'),
+      'utf8'
+    );
     const quickLookSource = fs.readFileSync(path.resolve(import.meta.dirname, '../components/QuickLookModal.tsx'), 'utf8');
     const inspectorSource = fs.readFileSync(path.resolve(import.meta.dirname, '../features/inspector/FileInspector.tsx'), 'utf8');
     expect(appSource).toContain('<SideInspectorPanel');
     expect(appSource).toContain('<FloatingActionBar');
     expect(appSource).toContain('<DropOverlay');
     expect(appSource).toContain('<StageTransition');
-    expect(appSource).toContain('<PreviewModal');
+    expect(previewHostSource).toContain('<PreviewModal');
     expect(quickLookSource).toContain('<PreviewModal');
     expect(inspectorSource).toContain('<AnimatedDisclosure');
-    for (const source of [appSource, quickLookSource, inspectorSource]) {
+    for (const source of [appSource, previewHostSource, headerActionsSource, quickLookSource, inspectorSource]) {
       expect(source).not.toContain('<details');
       expect(source).not.toContain('fixed inset-0');
     }
@@ -440,6 +448,15 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
 
   it('keeps App.tsx on the SDK page skeleton, attached PageToolbar, SplitButton, overflow menu, skeleton loading, and clean copy', () => {
     const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    const workspaceSources = [
+      '../App.tsx',
+      '../features/workspace/FilesHeaderActions.tsx',
+      '../features/workspace/FilesSelectionActions.tsx',
+      '../features/workspace/FilesReferenceStage.tsx',
+      '../features/workspace/FilesModalsHost.tsx',
+      '../features/workspace/FilesPreviewHost.tsx',
+    ].map((rel) => fs.readFileSync(path.resolve(import.meta.dirname, rel), 'utf8'));
+    const combinedWorkspaceSource = workspaceSources.join('\n');
     const nasDialogSource = fs.readFileSync(
       path.resolve(import.meta.dirname, '../features/mounts/NasConnectDialog.tsx'),
       'utf8'
@@ -454,34 +471,38 @@ describe('FilesLoadingSkeleton, FileInspector ScrollArea, and App toolbar/copy c
     expect(appSource).toContain('<PageBody>');
     expect(appSource).toContain('<SearchInput');
     expect(appSource).toContain('<SelectControl');
-    expect(appSource).toContain('<SegmentedControl<ViewMode>');
-    expect(appSource).toContain('<SplitButton');
-    expect(appSource).toContain('<IconButton');
-    expect(appSource).not.toContain('@swhi/system-ui/patterns/');
-    expect(appSource).not.toContain('surface-frame');
+    expect(combinedWorkspaceSource).toContain('<SegmentedControl<ViewMode>');
+    expect(combinedWorkspaceSource).toContain('<SplitButton');
+    expect(combinedWorkspaceSource).toContain('<IconButton');
+    for (const source of workspaceSources) {
+      expect(source).not.toContain('@swhi/system-ui/patterns/');
+      expect(source).not.toContain('surface-frame');
+    }
 
     // Primary toolbar + SplitButton upload + overflow menu
-    expect(appSource).toContain('data-testid="files-primary-toolbar"');
-    expect(appSource).toContain('data-testid="btn-new-folder"');
-    expect(appSource).toContain('primaryTestId="btn-upload-file"');
-    expect(appSource).toContain('menuTestId="btn-upload-menu"');
-    expect(appSource).toContain('data-testid="files-more-actions"');
-    expect(appSource).toContain('<MoreHorizontal');
-    expect(appSource).toContain('data-testid="menu-storage-locations"');
-    expect(appSource).toContain('data-testid="menu-transfers"');
-    expect(appSource).toContain('data-testid="menu-advanced-search"');
+    expect(combinedWorkspaceSource).toContain('data-testid="files-primary-toolbar"');
+    expect(combinedWorkspaceSource).toContain('data-testid="btn-new-folder"');
+    expect(combinedWorkspaceSource).toContain('primaryTestId="btn-upload-file"');
+    expect(combinedWorkspaceSource).toContain('menuTestId="btn-upload-menu"');
+    expect(combinedWorkspaceSource).toContain('data-testid="files-more-actions"');
+    expect(combinedWorkspaceSource).toContain('<MoreHorizontal');
+    expect(combinedWorkspaceSource).toContain('data-testid="menu-storage-locations"');
+    expect(combinedWorkspaceSource).toContain('data-testid="menu-transfers"');
+    expect(combinedWorkspaceSource).toContain('data-testid="menu-advanced-search"');
 
     // Stage 1 AppShell skeleton loading & no redundant SWHI auth badge
-    expect(appSource).not.toContain('SWHI 统一认证');
+    expect(combinedWorkspaceSource).not.toContain('SWHI 统一认证');
     expect(appSource).toContain('<FilesLoadingSkeleton');
-    expect(appSource).not.toContain('正在加载文件列表…');
+    expect(combinedWorkspaceSource).not.toContain('正在加载文件列表…');
 
     // No permanent 44px footer & no engineering/protocol jargon
-    expect(appSource).not.toContain('<footer');
-    expect(appSource).not.toContain('HTTP Range');
-    expect(appSource).not.toContain('SWHI-Managed');
-    expect(appSource).not.toContain('AES-256-GCM');
-    expect(appSource).not.toContain('流式上传');
+    for (const source of workspaceSources) {
+      expect(source).not.toContain('<footer');
+      expect(source).not.toContain('HTTP Range');
+      expect(source).not.toContain('SWHI-Managed');
+      expect(source).not.toContain('AES-256-GCM');
+      expect(source).not.toContain('流式上传');
+    }
     expect(nasDialogSource).not.toContain('AES-256-GCM');
     expect(nasDialogSource).not.toContain('不落库');
   });

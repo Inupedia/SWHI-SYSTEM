@@ -236,9 +236,11 @@ export function createReferenceIdempotencyKey(
   intentSessionId: string,
   nodeId: string,
   purpose: FilesPickPurpose,
-  mode: 'latest' | 'pinned'
+  mode: 'latest' | 'pinned',
+  versionId?: string | null
 ): string {
-  return `pick:${intentSessionId}:${nodeId}:${purpose}:${mode}`;
+  const base = `pick:${intentSessionId}:${nodeId}:${purpose}:${mode}`;
+  return versionId ? `${base}:${versionId.slice(0, 8)}` : base;
 }
 
 export type AvailableReferenceResolution = Extract<
@@ -267,9 +269,13 @@ export function buildPreviewTargetFromResolvedReference(
   const pinnedVersionId = ref.revision.mode === 'pinned' ? ref.revision.versionId : undefined;
 
   const versionSuffix = isPinned
-    ? metadata.retentionState === 'pinned_submission'
-      ? `锁定版本 V${metadata.version} · 提资锁定`
-      : `锁定版本 V${metadata.version}`
+    ? metadata.accessibleViaRetention
+      ? `正式提资保留版本 V${metadata.version}（原文件在回收站）`
+      : metadata.retentionState === 'pinned_submission'
+        ? `锁定版本 V${metadata.version} · 提资锁定`
+        : metadata.retentionState === 'pending_submission'
+          ? `锁定版本 V${metadata.version} · 待业务确认`
+          : `锁定版本 V${metadata.version}`
     : `最新版 V${metadata.version}`;
 
   const directDownloadUrl =

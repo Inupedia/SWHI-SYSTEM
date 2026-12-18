@@ -2,7 +2,12 @@
 
 > **基准计划**：`plan.md` v1.0（Phase 1 历史基线）+ ADR-001 ~ ADR-024  
 > **最后更新**：2026-12-18  
-> **阶段状态**：System 核心、企业账号登录与上游 BFF（ADR-022/023）、Files M1–M4（含无网 Office 预览沙箱、S3 适配与跨应用文件协议）、Docker 基础设施封板（`swhi-web` 统一静态网关 + 5 份 Compose + 原子发布回滚）、App Factory V1（AF-S1~S15）、UX2.1/UX2.2 以及全仓清理 Wave 0–3 已完成交付。历史 Sprint 计划与验收证据已归档至 [`docs/archive/sprints/`](archive/sprints/)。
+> **阶段状态**：System 核心、企业账号登录与上游 BFF（ADR-022/023）、Widget System V2、Files M1–M4 与工程协作生命周期升级（ADR-024）、Docker 基础设施封板（`swhi-web` 统一静态网关 + 5 份 Compose + 原子发布回滚）、App Factory V1（AF-S1~S15）、UX2.1/UX2.2 以及全仓清理 Wave 0–3 已完成交付。历史 Sprint 计划与验收证据已归档至 [`docs/archive/sprints/`](archive/sprints/)。
+
+## Files 工程协作生命周期与架构深化（ADR-024，2026-12-18）
+
+- **P0 提资与版本一致性闭环**：修复正式提资版本（`pinned_submission` / `archived`）在文件或父目录进入回收站后的受控可读与实时鉴权边界（`checkVersionReadAccess`，未授权恒返回 `FORBIDDEN`，普通/未确认版本保持 `NOT_FOUND`）；落地 Picker 显式 `versionId` + `expectedEtag` 提交与 `409 VERSION_CONFLICT` 刷新复核流；将提资保留锁拆分为 `pending_submission` 暂挂（`fs_submission_holds`）→ `/internal/links` 确认升级 `pinned_submission` → 取消/失败释放与定时过期回收三阶段生命周期（`0014_engineering_collab_lifecycle.sql`）。
+- **P1/P2 工程协同底座与模块化重构**：将 `services/file-api/src/routes/files.ts`（2,007 行）与 `apps/files/src/App.tsx`（1,894 行）拆分为职责清晰的模块化结构；落地目录级 ACL 继承与 `deny > allow` 规则（`fs_node_acls`）、CAD/WPS 协作独占编辑锁 Checkout/Checkin 协议（`fs_edit_locks` + `createFilesEditLockClient` + 持锁强制 `If-Match`）、零额外中间件的 PostgreSQL 事务型 Outbox 与 SSE `Last-Event-ID` 补发（`fs_event_outbox` / `fs_event_consumer_cursors`），以及跨专业版本依赖与上游改版自动 `review_needed` 影响分析（`fs_version_dependencies`）。参见 [ADR-024](adr/ADR-024-files-engineering-collaboration-lifecycle.md)。
 
 ## Widget System V2 · 桌面小组件三尺寸、二维引擎与 SDK 重构（2026-12-18）
 

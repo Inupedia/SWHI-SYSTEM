@@ -52,15 +52,30 @@ export function extractIfMatchHeader(request: FastifyRequest): string | undefine
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+export function extractEditLockTokenHeader(request: FastifyRequest): string | undefined {
+  const raw = request.headers['x-edit-lock-token'];
+  if (raw === undefined) return undefined;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 /**
  * Evaluates an HTTP If-Match precondition against a node's current strong ETag.
- * Returns true when no If-Match header is provided or when it matches.
+ * By default returns true when no If-Match header is provided; pass `{ required: true }`
+ * (e.g. for CAD edit-locked files or strict version checks) to reject missing If-Match headers.
  */
-export function matchesIfMatch(ifMatch: string | undefined, currentEtag: string | null): boolean {
-  if (!ifMatch) return true;
+export function matchesIfMatch(
+  ifMatch: string | undefined,
+  currentEtag: string | null,
+  options: { required?: boolean } = {}
+): boolean {
+  const required = options.required ?? false;
+  if (!ifMatch) return !required;
   const trimmed = ifMatch.trim();
-  if (!trimmed) return true;
-  if (trimmed === '*') return true;
+  if (!trimmed) return !required;
+  if (trimmed === '*') return !required || Boolean(currentEtag);
   if (!currentEtag) return false;
 
   const stripQuotes = (v: string) =>

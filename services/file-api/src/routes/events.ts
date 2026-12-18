@@ -6,6 +6,7 @@ import { resolveLocationPermission } from '../auth/scope.js';
 import { createFileSessionGuard, sendError } from '../auth/session.js';
 import type { FileApiConfig } from '../config/env.js';
 import { toWirePayload, type FileEventBus, type NodeChangedEvent } from '../events/node-events.js';
+import { PostgresOutboxEventBus } from '../events/outbox.js';
 import { ApiErrorEnvelopeSchema, FileEventsQuerySchema } from '../schemas.js';
 
 export interface EventRoutesOptions {
@@ -88,9 +89,10 @@ export function registerEventRoutes(
       let closed = false;
       let checkingSession = false;
 
-      const writeFrame = (eventName: string, data: unknown): void => {
+      const writeFrame = (eventName: string, data: unknown, id?: number): void => {
         if (closed || raw.writableEnded || raw.destroyed) return;
-        raw.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+        const idLine = id !== undefined ? `id: ${id}\n` : '';
+        raw.write(`${idLine}event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
       };
 
       const handleEvent = (event: NodeChangedEvent): void => {
@@ -104,7 +106,7 @@ export function registerEventRoutes(
               ? event.visibility.ownerUserId === session.user.id
               : event.visibility.ownerLogin === session.user.login;
           if (!matchesOwner) return;
-          writeFrame('node.changed', toWirePayload(event));
+          writeFrame('node.changed', toWirePayload(event), event.seq);
           return;
         }
 
@@ -113,7 +115,7 @@ export function registerEventRoutes(
           .then(({ location, permission }) => {
             if (closed) return;
             if (!location || permission === 'none') return;
-            writeFrame('node.changed', toWirePayload(event));
+            writeFrame('node.changed', toWirePayload(event), event.seq);
           })
           .catch(() => {
             // Fail closed: never deliver event when permission check errors
@@ -121,6 +123,21 @@ export function registerEventRoutes(
       };
 
       const unsubscribe = eventBus.subscribe(handleEvent);
+
+      // Replay missed durable outbox events when client reconnects with Last-Event-ID
+      const rawLastEventId = request.headers['last-event-id'];
+      const parsedLastSeq =
+        typeof rawLastEventId === 'string' && /^\d+$/.test(rawLastEventId.trim())
+          ? Number(rawLastEventId.trim())
+          : null;
+      if (parsedLastSeq !== null && eventBus instanceof PostgresOutboxEventBus) {
+        void eventBus
+          .replayNodeEventsSince(parsedLastSeq, filterLocationId)
+          .then((missed) => {
+            for (const ev of missed) handleEvent(ev);
+          })
+          .catch(() => {});
+      }
 
       const heartbeatTimer = setInterval(() => {
         writeFrame('keep-alive', { at: new Date().toISOString() });
