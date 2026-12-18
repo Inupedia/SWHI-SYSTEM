@@ -30,7 +30,7 @@ web
 
 - **部署与网络**：面向企业内网私有化 Docker 部署（当前通过 `scripts/deploy-local.sh` 同步至局域网测试服务器），不依赖公网 SaaS 托管或未授权第三方外部资源。
 - **设备与视窗**：桌面宽屏浏览器优先（推荐 `≥ 1280 × 720`，兼容 Chromium 与 WebKit/Safari），在较窄视窗下提供非阻塞降级提示；工作语言为中文，业务时区为 `Asia/Shanghai`。
-- **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files`、`apps/app-factory` 及未来消息、知识库、GIS、数字孪生应用）分别部署在独立 Origin（统一由 `swhi-web` 多端口网关与 `infra/apps.catalog.json` 管理），通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012）脱离窗口实时汇聚关键待办与指标。
+- **多应用并存**：宿主（`apps/system`）与独立业务应用（`apps/production-management`、`apps/files`、`apps/app-factory`、`apps/dev-diagnostics` 及未来消息、知识库、GIS、数字孪生应用）分别部署在独立 Origin（统一由 `swhi-web` 多端口网关与 `infra/apps.catalog.json` 管理），通过 Launch Assertion Ticket（ADR-011）建立隔离业务会话，通过 Widget/Todo Provider（ADR-012 / ADR-024）脱离窗口实时汇聚关键待办与指标。
 - **架构继承边界**：根目录 `PRODUCT.md` 作为全平台共享产品真相，`apps/system`、`apps/files`、`apps/app-factory`、`packages/system-ui` 等默认继承；`apps/production-management/PRODUCT.md` 保留生产项目管理专项业务覆盖。
 
 ## Capabilities and Constraints
@@ -64,9 +64,9 @@ web
 
 ## Evidence on Hand
 
-- 架构与建设计划：[plan.md](./plan.md)、[AGENTS.md](./AGENTS.md)、[README.md](./README.md)
-- 实施进度与归档验收：[docs/progress.md](./docs/progress.md)、[docs/archive/sprints/](./docs/archive/sprints/)、[docs/archive/perf/phase2-1-baseline.md](./docs/archive/perf/phase2-1-baseline.md)
-- 架构决策记录（ADR-001 ~ ADR-023）：[docs/adr/](./docs/adr/)
+- 架构与执行规范：[docs/architecture/overview.md](./docs/architecture/overview.md)、[AGENTS.md](./AGENTS.md)、[README.md](./README.md)
+- 现役状态与近期演进：[docs/progress.md](./docs/progress.md)
+- 架构决策记录（ADR-001 ~ ADR-026）：[docs/adr/](./docs/adr/)
 - 第三方许可清单：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
 - Production Management 子应用专项产品说明：[apps/production-management/PRODUCT.md](./apps/production-management/PRODUCT.md)
 - 统一界面与主题工程规范：[DESIGN.md](./DESIGN.md)

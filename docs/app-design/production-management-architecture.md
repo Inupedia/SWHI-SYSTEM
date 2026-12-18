@@ -52,10 +52,6 @@ flowchart TB
   - 原版 12 个测试套件 / 72 个用例（`pnpm --filter @swhi/production-management test`）全部 PASS。
   - 全工作区 `pnpm check:boundaries`、`pnpm lint`、`pnpm --filter @swhi/production-management lint`、`pnpm typecheck`、`pnpm build`、`node scripts/verify-prod-artifacts.mjs` 全部 PASS。
   - 真实远程容器部署（`pnpm deploy:local:production`）+ Chromium 实机验证：在 SWHI System 桌面窗口内完成 SDK 握手、动态窗口标题联动与 Workbench / Projects / Planning Gantt / Task Execution / Standard Forms 路由切换，零崩溃、零控制台错误。
-- **实机验证截图**：
-  - [production-management-lossless-workbench.png](screenshots/production-management-lossless-workbench.png)
-  - [production-management-lossless-projects.png](screenshots/production-management-lossless-projects.png)
-  - [production-management-lossless-planning-gantt.png](screenshots/production-management-lossless-planning-gantt.png)
 
 ---
 
@@ -70,5 +66,5 @@ flowchart TB
 - **3 态应用资源生命周期（`active` / `idle` / `unloaded`）**：
   - 最小化切 `idle` 并经 SDK `lifecycle.stateChanged` 通知应用暂停非必要活动；支持 Dock 右键显式「挂起释放内存」（`dirty` 未保存草稿严格保护，卸载时移除 iframe 并释放 `MessagePort`，恢复时按原路由重挂载），已禁用不安全的 5 分钟空闲自动卸载。
 - **企业上游受控 BFF 代理（ADR-023）**：通过 `services/production-api` `/api/v1/ext/{pm,system,resource}/*` 白名单代理对接企业 RuoYi-Vue-Plus 上游，前端使用 `pnpm openapi:sync:legacy` 自动生成的 `@swhi/api-client/legacy` 强类型客户端。
-- **真实性能与集成基线**：见历史基线归档 [phase2-1-baseline.md](../archive/perf/phase2-1-baseline.md) 与 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md)。
+- **企业联调与诊断基线**：见 [ADR-023](../adr/ADR-023-enterprise-upstream-bff-bridge.md) 与 [ADR-026](../adr/ADR-026-dev-diagnostics-app.md)。
 - **双轨维护边界**：宿主态（`hosted === true`）全链路基于真实企业接口与 `services/production-api` 运行；离线 `!hosted` 演示层按外协对照需求继续保留且与宿主态严格隔离。

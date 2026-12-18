@@ -2,7 +2,7 @@
 
 - **状态**：已采纳
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §7.2–§7.5、§13.2
+- **相关规范**：[`docs/sdk/integration-guide.md`](../sdk/integration-guide.md)
 
 ## 背景
 

@@ -2,7 +2,7 @@
 
 - **状态**：已采纳
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §10、§13.2
+- **相关规范**：[`docs/architecture/overview.md`](../architecture/overview.md)
 
 ## 背景
 

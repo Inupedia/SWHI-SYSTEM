@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildPlatformApiApp, type PlatformApiInstance } from '../app.js';
 import { sha256Hex } from '../auth/crypto.js';
 import { loadConfig } from '../config/env.js';
-import { assertIsolatedTestDatabaseUrl } from '../db/test-db-guard.js';
+import { assertIsolatedTestDatabaseUrl } from '../test-utils/test-db-guard.js';
 import { bootstrapAdmin } from '../scripts/bootstrap-admin.js';
 import { runMigrations } from '../scripts/migrate.js';
 

@@ -2,7 +2,7 @@
 
 - **状态**：已采纳（S0 实证确认）
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §2、§2.1、§13.2
+- **相关规范**：[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)、[`AGENTS.md`](../../AGENTS.md)
 
 ## 背景
 

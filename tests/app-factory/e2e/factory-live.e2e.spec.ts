@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const LOGIN = process.env.FACTORY_TEST_LOGIN ?? '';
 const PASSWORD = process.env.FACTORY_TEST_PASSWORD ?? '';
-const SHOTS = path.resolve(process.env.FACTORY_E2E_SCREENSHOT_DIR || 'docs/archive/sprints/af-screenshots');
+const SHOTS = path.resolve(process.env.FACTORY_E2E_SCREENSHOT_DIR || 'test-results/af-screenshots');
 
 const CALCULATOR_REQUIREMENT =
   '帮我创建一个系统原生的科学计算器 App。支持基本四则运算、括号、运算优先级、百分比、科学计算、角度与弧度切换、键盘输入、计算历史、结果复制和历史记录清理。界面简洁，符合当前 SWHI-SYSTEM 的整体设计语言，适应不同窗口大小，并自动跟随系统主题和字体设置。完成开发与测试后，交付可直接从系统 Launchpad 启动的独立应用。';

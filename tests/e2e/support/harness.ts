@@ -1,8 +1,23 @@
 import { expect, type Page } from '@playwright/test';
 import { hashPassword } from '../../../services/platform-api/dist/auth/crypto.js';
 import { createDbPool } from '../../../services/platform-api/dist/db/pool.js';
-import { assertIsolatedTestDatabaseUrl } from '../../../services/platform-api/dist/db/test-db-guard.js';
 import { runMigrations } from '../../../services/platform-api/dist/scripts/migrate.js';
+
+function assertIsolatedTestDatabaseUrl(connectionString: string, label = 'DATABASE_URL'): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(connectionString);
+  } catch {
+    throw new Error(`[SAFETY GUARD] Invalid PostgreSQL connection URL in ${label}`);
+  }
+  const dbName = parsed.pathname.replace(/^\//, '').trim();
+  if (!dbName || !dbName.endsWith('_test')) {
+    throw new Error(
+      `[SAFETY GUARD] Refusing destructive test operation on non-test database "${dbName || '(empty)'}" (${label}). Database name MUST end with "_test".`
+    );
+  }
+  return dbName;
+}
 
 export const MIGRATION_URL =
   process.env.DATABASE_MIGRATION_URL ||

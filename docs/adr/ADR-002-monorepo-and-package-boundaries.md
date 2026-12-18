@@ -2,7 +2,7 @@
 
 - **状态**：已采纳
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §3.2、§4、§5、§13.2
+- **相关规范**：[`AGENTS.md`](../../AGENTS.md) §2、`scripts/check-boundaries.mjs`
 
 ## 背景
 

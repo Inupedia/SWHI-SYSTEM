@@ -7,8 +7,8 @@ application source. Service code and engineering assets stay in their Sprints'
 paths (`services/app-factory/**`, `apps/app-factory/**`, `tests/app-factory/**`)
 and are only referenced/mounted here.
 
-Specs: [`docs/app-factory/plan.md`](../../docs/app-factory/plan.md) §2 §5 ·
-[`architecture.md`](../../docs/app-factory/architecture.md) §1 §3–§4 §6 ·
+Specs: [`architecture.md`](../../docs/app-factory/architecture.md) §1 §3–§4 §6 ·
+[`engineering.md`](../../docs/app-factory/engineering.md) ·
 [`security.md`](../../docs/app-factory/security.md) §1–§2.
 Compose: [`infra/compose.yml`](../compose.yml) + [`infra/compose.factory.yml`](../compose.factory.yml).
 Deploy: [`scripts/deploy-local.sh`](../../scripts/deploy-local.sh) `--factory` (or `pnpm deploy:local:full`).

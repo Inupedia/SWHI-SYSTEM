@@ -1,4 +1,4 @@
--- Create least-privilege runtime database role separate from migrator owner role (plan.md §9.2, §11.3)
+-- Create least-privilege runtime database role separate from migrator owner role (ADR-005, ADR-010)
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'swhi_app') THEN

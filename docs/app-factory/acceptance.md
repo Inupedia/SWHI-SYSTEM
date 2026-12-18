@@ -1,6 +1,6 @@
 # App Factory V1 验收规格
 
-> 全部条目初始为 `NOT RUN`。每个 Sprint 的执行证据见 [开发总计划](plan.md) 索引。隐藏断言实现由可信验收方保存，本文公开产品行为与通过标准。任何公开 rubric 都不能由生成 Agent 修改。
+> 隐藏断言实现由可信验收方保存，本文公开产品行为与通过标准（关联架构见 [`architecture.md`](architecture.md) 与 [`engineering.md`](engineering.md)）。任何公开 rubric 都不能由生成 Agent 修改。
 
 ## 0. 通用生产引擎验收
 

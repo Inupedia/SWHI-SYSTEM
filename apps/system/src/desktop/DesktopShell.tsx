@@ -172,7 +172,7 @@ export const DesktopShell: React.FC = () => {
 
       <MenuBar />
 
-      {/* Narrow viewport graceful notice (non-blocking, plan.md §8.2) */}
+      {/* Narrow viewport graceful notice (non-blocking, ADR-007) */}
       <div className="pointer-events-none fixed inset-x-0 top-9 z-[540] flex justify-center px-3">
         <AnimatePresence>
           {narrowWarning && (

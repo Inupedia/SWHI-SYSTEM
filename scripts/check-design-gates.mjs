@@ -337,9 +337,7 @@ for (const fileColorSurface of [
   'apps/files/src/features/navigator/FilesSidebar.tsx',
   'apps/files/src/features/browser/NodesBrowser.tsx',
   'apps/files/src/features/file-operations/FileContextMenu.tsx',
-  'packages/system-ui/src/magicui/avatar-circles.tsx',
   'packages/system-ui/src/magicui/dot-pattern.tsx',
-  'packages/system-ui/src/magicui/grid-pattern.tsx',
 ]) {
   if (rawPalette.test(read(fileColorSurface))) {
     failures.push(`${fileColorSurface} must use semantic color tokens instead of raw Tailwind palette classes`);

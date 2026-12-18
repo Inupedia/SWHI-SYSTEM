@@ -56,7 +56,7 @@ export default tseslint.config(
             },
             {
               group: ['antd', '@mui/*', 'element-plus', '@tauri-apps/*'],
-              message: 'Forbidden third-party UI/native dependency per plan.md §5 & §10.',
+              message: 'Forbidden third-party UI/native dependency per ADR-002, ADR-007 & ADR-008.',
             },
           ],
         },

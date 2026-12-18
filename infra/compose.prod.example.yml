@@ -1,4 +1,4 @@
-# Production Deployment Example (plan.md §11.3)
+# Production Deployment Example (ADR-010 & docs/ops/deployment-and-recovery.md)
 # Copy and supply real secrets via your enterprise secrets manager or CI/CD vault.
 # NEVER commit real passwords or TLS keys to Git.
 

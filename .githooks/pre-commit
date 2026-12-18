@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+set -eu
+
+# L0 fast static repository gates (< 2s): boundaries, design, living-docs, unused code/deps, and debt ratchets.
+pnpm check:static

@@ -66,8 +66,7 @@ web
 
 - 全平台共享产品与设计规范：根目录 [PRODUCT.md](../../PRODUCT.md)、[DESIGN.md](../../DESIGN.md)、[docs/design/component-api.md](../../docs/design/component-api.md)。
 - 架构与企业上游 BFF 规范：[production-management-architecture.md](../../docs/app-design/production-management-architecture.md)、[ADR-023](../../docs/adr/ADR-023-enterprise-upstream-bff-bridge.md)、[Legacy OpenAPI 同步指南](../../docs/guides/legacy-openapi-sdk-sync.md)。
-- 历史迁移核对与离线 PRD 基线记录：[production-management-prd-migration-matrix.md](../../docs/archive/migration/production-management-prd-migration-matrix.md)（原独立仓 `prd/` 资料已按基线完成迁入核对，不在本 monorepo 内重复保存）。
-- 实机视觉对照截图：[工作台](../../docs/app-design/screenshots/production-management-lossless-workbench.png)、[项目列表](../../docs/app-design/screenshots/production-management-lossless-projects.png)、[策划甘特图](../../docs/app-design/screenshots/production-management-lossless-planning-gantt.png)。
+- 原独立仓 `prd/` 资料已按基线完成迁入核对，不在本 monorepo 内重复保存。
 - 离线演示资产（`src/mocks/`、`securityDemoService`、`ComponentShowcase.tsx`）仅作为外协团队 UI 对照参考，不构成真实业务数据、权限或生产性能验收证据。
 
 ## Product Principles

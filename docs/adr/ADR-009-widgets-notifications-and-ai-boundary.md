@@ -2,7 +2,7 @@
 
 - **状态**：已采纳
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §8.3、§9.3、§10、§13.2
+- **相关规范**：[ADR-012](ADR-012-widget-registry-and-todo-provider-boundary.md)、[ADR-024](ADR-024-desktop-widget-system-v2.md)
 
 ## 背景
 

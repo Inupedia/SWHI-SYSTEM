@@ -4,7 +4,7 @@
 
 - **状态**：已采纳（已由 ADR-015 / ADR-021 / `DESIGN.md` 演进替代部分细则）
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §5、§8.2、§13.2
+- **相关规范**：[`DESIGN.md`](../../DESIGN.md)、[`docs/design/design-system.md`](../design/design-system.md)
 
 ## 背景
 

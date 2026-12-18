@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Workspace dependency boundary & policy checker (T03, T23, T24).
- * Enforces plan.md §3.2, §5, §10:
+ * Enforces ADR-002, ADR-007 & ADR-008:
  *  - Allowed internal workspace dependency graph (strict DAG, no cycles)
  *  - Forbidden dependencies (antd, mui, element-plus, tauri, rust crates, etc.)
  *  - No cross-package deep src imports
@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const __filename = fileURLToPath(import.meta.url);
+const ROOT = path.resolve(path.dirname(__filename), '..');
 
 const ALLOWED_WORKSPACE_DEPS = {
   '@swhi/api-client': [],
@@ -99,7 +100,7 @@ const APP_THEME_ROOT =
  * Known non-theme surfaces. New arbitrary color utilities outside this list fail the boundary check.
  * Window chrome glyphs move to shared tokens when WindowChrome lands.
  */
-const ARBITRARY_COLOR_ALLOW = new Set([
+export const ARBITRARY_COLOR_ALLOW = new Set([
   'apps/system/src/login/LoginScreen.tsx',
   'apps/system/src/login/LockScreenOverlay.tsx',
   'apps/files/src/features/preview/CadViewer.tsx',
@@ -109,6 +110,7 @@ const ARBITRARY_COLOR = /(?:bg|text|border|from|to|via|fill|stroke)-\[#[0-9a-fA-
 
 const WORKSPACE_DIRS = ['packages', 'apps', 'services', 'examples'];
 
+export function runBoundaryCheck() {
 const errors = [];
 const packages = new Map();
 
@@ -273,9 +275,14 @@ for (const [name, { dir }] of packages.entries()) {
   }
 }
 
-if (errors.length > 0) {
-  console.error('❌ Boundary check failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
-  process.exit(1);
+  if (errors.length > 0) {
+    console.error('❌ Boundary check failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
+    process.exit(1);
+  }
+
+  console.log(`✅ Boundary check passed across ${packages.size} workspace packages (DAG acyclic, headless core/sdk pure, no forbidden deps).`);
 }
 
-console.log(`✅ Boundary check passed across ${packages.size} workspace packages (DAG acyclic, headless core/sdk pure, no forbidden deps).`);
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  runBoundaryCheck();
+}

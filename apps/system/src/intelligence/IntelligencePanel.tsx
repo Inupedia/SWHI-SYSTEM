@@ -8,7 +8,7 @@ import { useShellPanelFocus } from '../desktop/useShellPanelFocus';
 import { SPRING_POPOVER, pickTransition } from '../motion/tokens';
 
 /**
- * System-level built-in Intelligence entry (plan.md §1.2, §8.1, §10, T20).
+ * System-level built-in Intelligence entry (ADR-009).
  *  - Strictly NOT registered in App Registry, Dock business list, or Launchpad.
  *  - Makes ZERO LLM / external model network requests in Phase 1.
  *  - Only previews bounded WorkspaceContextRef if published by the active window.

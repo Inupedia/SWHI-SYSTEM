@@ -46,7 +46,11 @@ jobs:
         run: pnpm check:design
       - name: Check active docs, script refs, and anti-regression blacklist
         run: pnpm check:docs
-      - name: Lint
+      - name: Check unused code, dependencies, and orphan scripts
+        run: pnpm check:unused
+      - name: Check anti-entropy debt ratchets
+        run: pnpm check:ratchet
+      - name: Lint (ESLint + Production Management oxlint)
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
@@ -55,7 +59,7 @@ jobs:
       - name: Build all packages and apps
         run: pnpm build
       - name: Verify production artifacts (T24)
-        run: node scripts/verify-prod-artifacts.mjs
+        run: pnpm check:artifacts
       - name: Check OpenAPI contracts (offline, zero-DB drift check)
         run: pnpm check:openapi
       - name: Check OpenAPI TypeScript types (offline drift check)

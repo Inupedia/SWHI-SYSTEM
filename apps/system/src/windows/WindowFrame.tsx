@@ -335,7 +335,7 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
         </motion.div>
       </motion.div>
 
-      {/* Unsaved Changes Confirmation Dialog (plan.md §7.5) */}
+      {/* Unsaved Changes Confirmation Dialog (ADR-006) */}
       <Dialog open={dirtyDialogOpen} onOpenChange={setDirtyDialogOpen}>
         <DialogContent
           hideCloseButton

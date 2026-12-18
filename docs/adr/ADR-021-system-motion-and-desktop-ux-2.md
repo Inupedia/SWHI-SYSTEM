@@ -2,7 +2,7 @@
 
 - **状态**：Accepted
 - **日期**：2026-12-13
-- **关联文档**：[ADR-002](ADR-002-monorepo-and-package-boundaries.md)、[ADR-007](ADR-007-ui-components-tokens-and-assets.md)、[ADR-015](ADR-015-platform-theme-system.md)、[UX2 实施计划](../archive/sprints/UX2-plan.md)
+- **关联文档**：[ADR-002](ADR-002-monorepo-and-package-boundaries.md)、[ADR-007](ADR-007-ui-components-tokens-and-assets.md)、[ADR-015](ADR-015-platform-theme-system.md)
 
 ## 1. 背景与问题
 
@@ -63,8 +63,6 @@
 1. **最小化/恢复飞行材质**：祖先 `opacity < 1` 会成为 Backdrop Root，使 `backdrop-filter` 失效、窗口退化为浅色平板并暴露 1px 浅色描边（“未到图标先出白边”）。决定：`useWindowMotion` 暴露 `transition` 状态，section 标记 `data-window-transition`；飞行期使用“窗口色叠加 `--background`”的不透明材质、关闭模糊、去除描边；Genie 的 `clip-path` 上移到 section，使边框随曲线一并裁剪。窗口阴影 token 去掉与 `border` 重复的 `0 0 0 1px` 环。透明度只在飞行后段下降。
 2. **单一分段控件**：`primitives/SegmentedControl`（`radiogroup` + 漫游焦点 + 可见轨道边框）是唯一的单选分段控件；`patterns/SegmentedControl` 为其适配层。无 `TabsContent` 的 `Tabs` 不得用作分段控件，由 `check:design` 门禁强制。
 3. **门禁**：`apps/system` 与 `system-ui` 的 `ui/`、`primitives/` 禁止 `transition-all`。
-
-详见 [UX2.2 计划](../archive/sprints/UX2.2-plan.md) 与 [验收](../archive/sprints/UX2.2-validation.md)。
 
 ## 5. 后果与验证要求
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Production build artifact scanner (T24, plan.md §12 & §14.2).
- * Verifies apps/system/dist and services/platform-api/dist contain NO:
+ * Production build artifact scanner (ADR-010).
+ * Dynamically reads infra/apps.catalog.json for all official frontend apps
+ * plus all Node backend service dist outputs, verifying they contain NO:
  *  - test app fixtures or dev origins (sdk-test-app, 127.0.0.1:5174)
  *  - hardcoded demo/admin passwords or secrets
  *  - ThanasOS fake device/personal portfolio strings
@@ -11,18 +12,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CATALOG_PATH = path.join(ROOT, 'infra/apps.catalog.json');
+const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
+
 const FILE_API_DIST = path.join(ROOT, 'services/file-api/dist');
 const pmDist = path.join(ROOT, 'apps/production-management/dist');
-const TARGETS = [
-  path.join(ROOT, 'apps/system/dist'),
-  pmDist,
-  path.join(ROOT, 'apps/files/dist'),
-  path.join(ROOT, 'apps/app-factory/dist'),
-  path.join(ROOT, 'services/platform-api/dist'),
-  path.join(ROOT, 'services/production-api/dist'),
-  FILE_API_DIST,
-  path.join(ROOT, 'services/app-factory/dist'),
+
+const FRONTEND_DISTS = (catalog.apps ?? []).map((app) => path.join(ROOT, app.dir, 'dist'));
+const SERVICE_DIRS = [
+  path.join(ROOT, 'services/platform-api'),
+  path.join(ROOT, 'services/production-api'),
+  path.join(ROOT, 'services/file-api'),
+  path.join(ROOT, 'services/app-factory'),
 ];
+const SERVICE_DISTS = SERVICE_DIRS.map((dir) => path.join(dir, 'dist'));
+const TARGETS = [...FRONTEND_DISTS, ...SERVICE_DISTS];
 
 const FORBIDDEN_PATTERNS = [
   { name: 'test-app-id', regex: /example\.sdk-test/ },
@@ -46,8 +50,11 @@ function scanDir(dir) {
     if (entry.isDirectory()) {
       scanDir(full);
     } else if (/\.(js|css|html|json)$/.test(entry.name)) {
-      if (full.startsWith(FILE_API_DIST + path.sep) &&
-          (entry.name.endsWith('.test.js') || full === path.join(FILE_API_DIST, 'scripts/seed.js'))) {
+      const isServiceDist = SERVICE_DISTS.some((d) => full.startsWith(d + path.sep));
+      if (isServiceDist && /\.(?:test|spec)\.js$/.test(entry.name)) {
+        failures.push(`[test-artifact-in-dist] found ${path.relative(ROOT, full)}`);
+      }
+      if (full === path.join(FILE_API_DIST, 'scripts/seed.js')) {
         failures.push(`[files-fixture] found ${path.relative(ROOT, full)}`);
       }
       scannedFiles += 1;
@@ -61,14 +68,44 @@ function scanDir(dir) {
   }
 }
 
+function checkServiceDistOrphans(serviceDir) {
+  const distDir = path.join(serviceDir, 'dist');
+  const srcDir = path.join(serviceDir, 'src');
+  if (!fs.existsSync(distDir)) return;
+
+  function walkDist(current) {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walkDist(full);
+      } else if (entry.name.endsWith('.js')) {
+        const rel = path.relative(distDir, full);
+        const srcTs = path.join(srcDir, rel.replace(/\.js$/, '.ts'));
+        if (!fs.existsSync(srcTs)) {
+          failures.push(
+            `[stale-dist-orphan] ${path.relative(ROOT, full)} has no matching source ${path.relative(ROOT, srcTs)}`
+          );
+        }
+      }
+    }
+  }
+
+  walkDist(distDir);
+}
+
 for (const t of TARGETS) scanDir(t);
+for (const svc of SERVICE_DIRS) checkServiceDistOrphans(svc);
 
 if (failures.length > 0) {
   console.error('❌ Production artifact scan failed:\n' + failures.map((f) => `  - ${f}`).join('\n'));
   process.exit(1);
 }
 
-console.log(`✅ Production artifact scan passed (${scannedFiles} built files across ${TARGETS.length} dist targets verified clean).`);
+console.log(
+  `✅ Production artifact scan passed (${scannedFiles} built files across ${TARGETS.length} dist targets verified clean).`
+);
 if (fs.existsSync(pmDist)) {
-  console.log('ℹ️  Note: apps/production-management/dist is built in longitudinal hybrid mode (real Launch Ticket auth + paginated projects API; P06-P21 sub-modules retain local preview datasets).');
+  console.log(
+    'ℹ️  Note: apps/production-management/dist is built in longitudinal hybrid mode (real Launch Ticket auth + enterprise BFF; P06-P21 sub-modules retain !hosted preview datasets).'
+  );
 }

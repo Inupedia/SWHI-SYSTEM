@@ -230,7 +230,7 @@ function estimateBytes(value: unknown): number {
 }
 
 /**
- * Security-enforcing Host RPC bridge for one mounted iframe window instance (plan.md §7.3, T14, T15).
+ * Security-enforcing Host RPC bridge for one mounted iframe window instance (ADR-004, ADR-006).
  *  - Per-mount CSPRNG nonce + dedicated MessageChannel
  *  - Exact targetOrigin postMessage (never '*')
  *  - Single handshake per mount; rejects wrong nonce/version/duplicate handshakes

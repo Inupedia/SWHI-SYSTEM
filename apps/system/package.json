@@ -17,7 +17,6 @@
     "@swhi/system-contracts": "workspace:*",
     "@swhi/system-core": "workspace:*",
     "@swhi/system-runtime": "workspace:*",
-    "@swhi/system-sdk": "workspace:*",
     "@swhi/system-theme": "workspace:*",
     "@swhi/system-theme-adapters": "workspace:*",
     "@swhi/system-ui": "workspace:*",
@@ -27,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@swhi/system-sdk": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

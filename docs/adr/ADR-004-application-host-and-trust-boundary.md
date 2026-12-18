@@ -2,7 +2,7 @@
 
 - **状态**：已采纳
 - **日期**：2026-12-07
-- **相关规范**：`plan.md` §7.1、§9.4、§13.2
+- **相关规范**：[`docs/security/threat-model.md`](../security/threat-model.md)
 
 ## 背景
 

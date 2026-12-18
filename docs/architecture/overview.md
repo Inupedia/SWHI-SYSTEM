@@ -9,6 +9,7 @@ flowchart TB
     Web --> PM[apps/production-management :3082]
     Web --> FilesApp[apps/files :3083]
     Web --> FactoryApp[apps/app-factory :3085]
+    Web --> DiagApp[apps/dev-diagnostics :3086]
 
     Shell --> Core[packages/system-core · Headless Core]
     Shell --> UI[packages/system-ui + system-theme]
@@ -17,7 +18,7 @@ flowchart TB
     Host --> Contracts[packages/system-contracts · Zod Schemas]
     Shell --> Runtime[packages/system-runtime · Web Adapter]
 
-    PM & FilesApp & FactoryApp --> SDK[packages/system-sdk + system-theme-adapters]
+    PM & FilesApp & FactoryApp & DiagApp --> SDK[packages/system-sdk + system-theme-adapters]
     SDK --> Contracts
     SDK -. "MessageChannel / MessagePort" .-> Host
 
@@ -44,6 +45,6 @@ flowchart TB
    - 支持本地 Argon2id 与企业账号登录（ADR-022）、ADR-011 Launch Assertion Ticket 与 ADR-023 企业上游受控 BFF 代理。
    - 跨应用文件协作经 `@swhi/system-sdk` 的 `client.files.{pick,open,preview,reveal}` 由 Host 路由至 `files.workspace` 结算，零大文件二进制流经 `MessagePort`（见 [`resource-architecture.md`](resource-architecture.md)）。
 5. **平台级主题引擎与统一设计系统**：`@swhi/system-theme`（DTCG 规范、WCAG AA 对比度推导与水利语义色保护）与 `@swhi/system-theme-adapters` 驱动全站外观，切换主题不重挂载业务 iframe（ADR-015）。
-6. **受控扩展小组件与统一待办契约**：桌面 Widget 由 `/api/v1/me/widgets/catalog` 按用户授权动态下发，经服务端 Provider 拉取并 Zod 校验后渲染；统一待办收口于 `/api/v1/me/todos` 与 `TodoAggregatorService`，与低信任通知严格分离（ADR-012）。
+6. **受控扩展小组件 V2 与统一待办契约**：桌面 Widget 采用 `sm/md/lg` 三尺寸与无头二维最小扰动碰撞网格引擎（`@swhi/system-core/widgets`），由 `/api/v1/me/widgets/catalog` 按用户授权动态下发、经 `WidgetDataCacheStore` 解耦拉取并 Zod 校验后渲染；统一待办收口于 `/api/v1/me/todos` 与 `TodoAggregatorService`，与低信任通知严格分离（ADR-012、ADR-024）。
 7. **隔离 App Factory V1**：DSH / 模型调用严格限定在 `services/app-factory` 与其隔离的 Node 24 SDK Runner 内，通过独立数据库 `swhi_factory`、只读多端口静态制品网关与可信 Publisher 受控发布至 Platform API（ADR-016 ~ ADR-020）。
 8. **Web First / Native Ready**：浏览器能力收口于 `@swhi/system-runtime/web`；原生文件/进程/Sandbox 能力明确报告 `false` / `NOT_SUPPORTED`。

@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { extractMarkdownLinks, runDocChecks } from './check-docs.mjs';
+import {
+  AGENTS_MD_MAX_BYTES,
+  PROGRESS_MD_MAX_LINES,
+  extractMarkdownLinks,
+  runDocChecks,
+} from './check-docs.mjs';
 
 const tempDirs = [];
 
@@ -13,7 +18,7 @@ function createFixtureRepo(files) {
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(dir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, content, 'utf8');
+    fs.writeFileSync(abs, content, typeof content === 'string' ? 'utf8' : undefined);
   }
   return dir;
 }
@@ -48,11 +53,7 @@ describe('extractMarkdownLinks', () => {
 });
 
 describe('runDocChecks', () => {
-  it('passes on a clean repository fixture and skips docs/archive/**', () => {
-    const lanIp = ['10', '20', '148', '209'].join('.');
-    const legacyId = ['filesystem', 'workspace'].join('.');
-    const deepImport = ['@swhi/system-ui', 'patterns', 'domain'].join('/');
-
+  it('passes on a clean living-docs repository fixture with verified code paths', () => {
     const root = createFixtureRepo({
       'package.json': JSON.stringify(
         {
@@ -66,20 +67,22 @@ describe('runDocChecks', () => {
       ),
       'scripts/check-docs.mjs': '// placeholder\n',
       'scripts/deploy.sh': '#!/usr/bin/env bash\n',
-      'README.md': 'See [ops](docs/ops/guide.md) and `@swhi/system-ui/patterns` barrel.\n',
+      'README.md':
+        'See [ops](docs/ops/guide.md), `scripts/deploy.sh`, and `@swhi/system-ui/patterns` barrel.\n',
+      'AGENTS.md': '# Rules\nKeep it concise.\n',
+      'docs/progress.md': '# Progress\nConcise rolling status.\n',
       'docs/ops/guide.md': '# Guide\nBack to [README](../../README.md).\n',
-      // Archive files are exempt from dead links and blacklist checks
-      'docs/archive/old.md': `[broken](./nope.md) ${lanIp} ${legacyId} ${deepImport}\n`,
     });
 
     const result = runDocChecks(root);
     expect(result.ok).toBe(true);
     expect(result.violations).toEqual([]);
-    expect(result.stats.mdCount).toBe(2);
+    expect(result.stats.mdCount).toBe(4);
+    expect(result.stats.checkedPathCount).toBe(1);
     expect(result.stats.scriptRefCount).toBe(2);
   });
 
-  it('catches dead relative links, ghost package scripts, blacklist regressions, and docs/operations/', () => {
+  it('catches dead links, ghost scripts, blacklists, docs/operations/, docs/archive/, transient plans, binary media, stale code paths, and size budgets', () => {
     const lanIp = ['10', '20', '148', '209'].join('.');
     const legacyId = ['filesystem', 'workspace'].join('.');
     const deepImport = ['@swhi/system-ui', 'patterns', 'domain'].join('/');
@@ -97,10 +100,17 @@ describe('runDocChecks', () => {
       'README.md': [
         '# Broken',
         'Link: [missing](docs/missing.md#top)',
+        'Stale code ref: `apps/system/src/deleted-file.ts`',
         `Host: ${lanIp}`,
         `Import: ${deepImport}`,
         `Legacy: ${legacyId}`,
       ].join('\n'),
+      'AGENTS.md': 'x'.repeat(AGENTS_MD_MAX_BYTES + 10),
+      'NOTES.md': '# Unauthorized root markdown\n',
+      'docs/progress.md': Array.from({ length: PROGRESS_MD_MAX_LINES + 5 }, () => 'line').join('\n'),
+      'docs/archive/old.md': '# Archive is forbidden\n',
+      'docs/S99-plan.md': '# Transient plan doc is forbidden\n',
+      'docs/screenshots/ui.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]),
       'docs/operations/legacy.md': '# Should not exist\n',
     });
 
@@ -114,17 +124,37 @@ describe('runDocChecks', () => {
     expect(rules.has('blacklist-deep-patterns')).toBe(true);
     expect(rules.has('blacklist-legacy-app-id')).toBe(true);
     expect(rules.has('ops-dir-boundary')).toBe(true);
+    expect(rules.has('archive-dir-forbidden')).toBe(true);
+    expect(rules.has('transient-doc-forbidden')).toBe(true);
+    expect(rules.has('docs-binary-forbidden')).toBe(true);
+    expect(rules.has('doc-size-budget')).toBe(true);
+    expect(rules.has('stale-code-path')).toBe(true);
   });
 
-  it('allows exact @swhi/system-ui/patterns barrel without trailing slash', () => {
+  it('allows exact @swhi/system-ui/patterns barrel and historical paths inside docs/adr/**', () => {
     const root = createFixtureRepo({
       'package.json': JSON.stringify({ scripts: {} }),
-      'docs/design.md': 'Import `DataTable` from `@swhi/system-ui/patterns`.\n',
+      'docs/design.md':
+        'Import `DataTable` from `@swhi/system-ui/patterns`. Multi-tick ``foo ` bar`` stays safe.\n',
+      'docs/adr/ADR-001-history.md': 'Replaced historical `packages/old/src/legacy.ts`.\n',
+      'docs/progress.md': `${Array.from({ length: PROGRESS_MD_MAX_LINES }, (_, i) => `line ${i + 1}`).join('\n')}\n`,
     });
 
     const result = runDocChecks(root);
     expect(result.ok).toBe(true);
     expect(result.violations).toEqual([]);
+  });
+
+  it('rejects relative links that escape the repository root even if target exists on host', () => {
+    const root = createFixtureRepo({
+      'package.json': JSON.stringify({ scripts: {} }),
+      'README.md': 'Escaping [host-file](../../../../../../etc/hosts)\n',
+    });
+
+    const result = runDocChecks(root);
+    expect(result.ok).toBe(false);
+    expect(result.violations[0]?.rule).toBe('dead-link');
+    expect(result.violations[0]?.message).toContain('escapes repository root');
   });
 
   it('ignores local tool/vendor/factory-dev directories in non-git fallback mode', () => {
@@ -162,20 +192,21 @@ describe('runDocChecks', () => {
     });
 
     execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['add', '.gitignore', 'package.json', 'README.md', 'docs/guide.md', 'docs/to-delete.md'], {
-      cwd: root,
-      stdio: 'ignore',
-    });
+    execFileSync(
+      'git',
+      ['add', '.gitignore', 'package.json', 'README.md', 'docs/guide.md', 'docs/to-delete.md'],
+      {
+        cwd: root,
+        stdio: 'ignore',
+      }
+    );
 
-    // Simulate an unstaged deletion of a tracked file
     fs.unlinkSync(path.join(root, 'docs/to-delete.md'));
 
-    // Clean git repo with ignored dirty directories must pass
     const cleanResult = runDocChecks(root);
     expect(cleanResult.ok).toBe(true);
     expect(cleanResult.violations).toEqual([]);
 
-    // Adding an untracked, non-ignored dirty doc must still be caught
     fs.writeFileSync(
       path.join(root, 'docs/untracked-dirty.md'),
       `# Dirty\n[missing](./does-not-exist.md)\nHost: ${lanIp}\n`,

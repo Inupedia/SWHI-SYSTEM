@@ -13,10 +13,6 @@
 test-results
 playwright-report
 tests/e2e/__screenshots__
-docs/archive/sprints/s7-screenshots
-docs/archive/sprints/af-screenshots
-docs/app-design/screenshots
-docs/archive/upstream/screenshots
 .env
 .env.*
 !.env.example

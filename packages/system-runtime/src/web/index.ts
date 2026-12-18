@@ -65,7 +65,7 @@ export function createWebRuntime(): SystemRuntime {
           typeof navigator.clipboard !== 'undefined' &&
           typeof navigator.clipboard.writeText === 'function',
         systemNotifications: typeof Notification !== 'undefined',
-        // Web runtime MUST strictly report false for native capabilities (plan.md §10, T23)
+        // Web runtime MUST strictly report false for native capabilities (ADR-008)
         localFilesystem: false,
         localProcess: false,
         localSandbox: false,

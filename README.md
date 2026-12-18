@@ -20,6 +20,7 @@ SWHI System 是面向水利工程勘测设计企业的统一 Web 桌面工作空
   - `apps/production-management`：生产项目管理系统（宿主企业真实模式 + 保留离线 `!hosted` 演示模式）。
   - `apps/files`：统一文件资源中心（企业空间、托管存储/S3、企业 NAS/SMB/WebDAV 挂载、本地目录只读预览与 Quick Look）。
   - `apps/app-factory`：App Factory V1 创作与发布工作台。
+  - `apps/dev-diagnostics`：按需开启的网关与企业上游联调诊断工作台（ADR-026）。
 - **后端与隔离服务（`services/*`）**：
   - `services/platform-api`：Fastify 5 + PostgreSQL 16 平台核心服务（本地/企业登录、Cookie Session、CSRF、锁屏、授权应用目录、Launch Ticket、Widget/Todo 聚合、审计日志）。
   - `services/production-api`：生产管理纵向业务与企业上游白名单 BFF（ADR-023）。
@@ -48,7 +49,8 @@ pnpm dev:web:system       # 仅 System Shell 本地热更新，其余业务应�
 pnpm dev:web:pm           # 仅生产管理本地热更新，System 与其余应用透传远端
 pnpm dev:web:files        # 仅文件管理本地热更新，System 与其余应用透传远端
 pnpm dev:web:factory      # 仅应用工厂本地热更新，System 与其余应用透传远端
-pnpm dev:web:all          # 全部 4 个官方前端本地热更新
+pnpm dev:web:diagnostics  # 仅联调诊断应用本地热更新，System 与其余应用透传远端
+pnpm dev:web:all          # 全部官方前端本地热更新
 pnpm dev:web -- pm files  # 任意组合指定本地热更新的应用
 
 # 如未配置 SSH 别名，也可手动指定远端地址或先做健康探测：
@@ -137,14 +139,18 @@ pnpm deploy:local -- --down             # 停止容器（保留 PostgreSQL 与�
 ## 常用验证命令
 
 ```bash
+pnpm check:static       # 秒级静态门禁（boundaries + design + docs + unused + ratchet）
 pnpm check:boundaries   # 校验包依赖 DAG 无环、Core/SDK 纯净性及禁入依赖
 pnpm check:design       # 校验设计系统 Token、控件边界与纯文本安全渲染
-pnpm check:docs         # 校验活跃文档 0 死链、脚本存在性、禁回潮黑名单与 docs/ops 口径
-pnpm lint               # ESLint 静态与边界规则检查
+pnpm check:docs         # 校验活文档 0 死链、代码路径存在性、目录白名单与体积上限
+pnpm check:unused       # 校验全仓孤儿源文件、无消费子路径组件与冗余依赖
+pnpm check:ratchet      # 校验大文件与门禁豁免基线只降不升
+pnpm lint               # 全仓静态检查（ESLint + Production Management oxlint）
 pnpm typecheck          # 全工作区 TypeScript 严格检查
-pnpm test:scripts       # 根目录开发/部署/文档检查脚本单测
+pnpm test:scripts       # 根目录开发/部署/治理门禁脚本单测
 pnpm test               # Vitest 单元、契约、对抗 RPC 与真实 PostgreSQL 集成测试
 pnpm build              # 全工作区生产构建
+pnpm check:artifacts    # 校验生产构建产物零测试/演示 fixture 残留
 pnpm check:openapi      # 校验自研服务 OpenAPI 契约零漂移
 pnpm check:api-types    # 校验 @swhi/api-client 生成类型零漂移
 pnpm check              # 顺序执行上述全部检查（严格与 package.json 一致）
@@ -154,7 +160,6 @@ pnpm test:e2e           # Playwright 全栈端到端验收（Chromium + WebKit�
 
 ## 关键文档索引
 
-- 建设计划（Phase 1 历史基线）：[plan.md](plan.md)
 - 产品真相与设计规范：[PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md)、[docs/design/design-system.md](docs/design/design-system.md)、[docs/design/component-api.md](docs/design/component-api.md)
 - 执行约束与第三方许可：[AGENTS.md](AGENTS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - 零 Docker 本地开发与前端清单：见上文「日常本地前端开发」与 [infra/apps.catalog.json](infra/apps.catalog.json)
@@ -162,6 +167,6 @@ pnpm test:e2e           # Playwright 全栈端到端验收（Chromium + WebKit�
 - SDK 接入与企业契约同步：[docs/sdk/integration-guide.md](docs/sdk/integration-guide.md)、[docs/guides/legacy-openapi-sdk-sync.md](docs/guides/legacy-openapi-sdk-sync.md)
 - 安全与威胁模型：[docs/security/threat-model.md](docs/security/threat-model.md)
 - 部署、备份与恢复运维：[docs/ops/deployment-and-recovery.md](docs/ops/deployment-and-recovery.md)、[docs/ops/files-backup-and-rollback.md](docs/ops/files-backup-and-rollback.md)
-- App Factory 规范：[docs/app-factory/plan.md](docs/app-factory/plan.md)、[docs/app-factory/architecture.md](docs/app-factory/architecture.md)、[docs/app-factory/engineering.md](docs/app-factory/engineering.md)
-- 架构决策记录（ADR-001 ~ ADR-023）：[docs/adr/](docs/adr/)
-- 项目进度与归档验收：[docs/progress.md](docs/progress.md)、[docs/archive/sprints/S7-validation.md](docs/archive/sprints/S7-validation.md)
+- App Factory 规范：[docs/app-factory/architecture.md](docs/app-factory/architecture.md)、[docs/app-factory/engineering.md](docs/app-factory/engineering.md)、[docs/app-factory/security.md](docs/app-factory/security.md)、[docs/app-factory/acceptance.md](docs/app-factory/acceptance.md)
+- 架构决策记录（ADR-001 ~ ADR-026）：[docs/adr/](docs/adr/)
+- 现役状态与近期演进：[docs/progress.md](docs/progress.md)

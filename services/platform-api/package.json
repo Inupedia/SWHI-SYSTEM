@@ -6,7 +6,7 @@
   "scripts": {
     "dev:enterprise": "node --env-file=../../.env.enterprise.local --import tsx --watch src/server.ts",
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "db:migrate": "tsx src/scripts/migrate.ts",

@@ -40,7 +40,7 @@ export function computeWorkArea(
 
 /**
  * Clamps window size and position against current work area:
- *  - If minWidth/minHeight exceed available work area, degrade gracefully to work area size (plan.md §6.2)
+ *  - If minWidth/minHeight exceed available work area, degrade gracefully to work area size (ADR-003)
  *  - Window top edge never goes above workArea.y (Menu Bar remains unobstructed)
  *  - At least MIN_VISIBLE_TITLE_WIDTH x MIN_VISIBLE_TITLE_HEIGHT stays inside workArea so window is always reachable
  */
