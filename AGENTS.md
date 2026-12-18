@@ -28,6 +28,7 @@
 ## 3. 工程质量、开发规范与验证命令
 
 - **零 Docker 本地开发与容器红线**：日常前端开发统一使用 `pnpm dev:web`（读取 `infra/apps.catalog.json` 并代理至远端 Local Server 后端）；**严禁在本机（Mac / OrbStack）启动 Docker / PostgreSQL 容器**，所有容器构建与实机运行仅在远端 Linux Local Server 或 CI 执行。
+- **按需最小变更面部署（Hotfix First）**：远端发布前先按 `git diff` 影响范围选择最轻量命令——纯前端改动仅做秒级零重启静态发布（`pnpm deploy:local:web` / `:pm` / `:files-web` / `:factory-web` / `:frontends`），Nginx 配置仅用 `pnpm deploy:local -- --web-config`，单模块改动仅用 `pnpm deploy:local:production` / `:files` / `:factory`，多后端 API 改动用 `pnpm deploy:local:api`；**禁止未评估范围直接执行 `pnpm deploy:local:full`**（仅在 Core + PM + Files + App Factory 确实同时需要容器重建时使用）。
 - **OpenAPI 同步铁律**：内部服务契约变更后执行 `pnpm openapi:generate` + `pnpm api:types:generate`；企业外部旧接口契约变更一律经 `pnpm openapi:sync:legacy` 同步（见 `docs/guides/legacy-openapi-sdk-sync.md`），并通过 `pnpm check:openapi` / `pnpm check:api-types` 校验零漂移。
 
 所有 Sprint 完成前必须运行并记录以下检查结果（`pnpm check` 串联全部静态、单测、构建与契约门禁）：
@@ -65,3 +66,4 @@ pnpm bootstrap:admin    # 初始化平台管理员（仅允许无默认弱密码
 - **文档目录单一口径**：部署、备份、恢复与回滚等运维手册统一归口至 `docs/ops/`（禁止新建或回潮 `docs/operations/`）；已完成的历史 Sprint 计划/验收、迁移矩阵、历史性能基线、调研与上游研究归档于 `docs/archive/`（`sprints/`、`migration/`、`perf/`、`research/`、`upstream/`）。
 - 阶段进展统一更新至 `docs/progress.md`；重大架构与协议变更必须同步记录于 `docs/adr/ADR-*.md`；提交前必须通过 `pnpm check:docs`。
 - 禁止跳过测试、伪造断言或用 Mock 替代真实 API 宣称通过；任何未完成或受阻项必须如实标记状态（`PASS / FAIL / BLOCKED / NOT RUN`）。
+- **交付即提交推送（Commit & Push）**：每次完成代码修改、通过对应门禁（及必要的远端部署核验）后，必须先 `git fetch` 同步并整合远端新提交（避免分支漂移与线上代码不一致），再执行 `git commit` 与 `git push` 后收尾汇报。
