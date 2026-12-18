@@ -53,7 +53,11 @@ migrate_production_api() {
   ensure_module_db "$POSTGRES_PROD_DB" "$POSTGRES_PROD_APP_USER" "$POSTGRES_PROD_APP_PASSWORD"
   "${DC[@]}" stop production-api || true
   "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${prod_url}" production-api node services/production-api/dist/scripts/migrate.js </dev/null
-  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${prod_url}" production-api node services/production-api/dist/scripts/seed.js </dev/null
+  if [[ "${SWHI_SEED_PRODUCTION_DEMO:-}" == "1" ]] || { [[ "${AUTH_PROVIDER:-local}" != "enterprise" ]] && [[ -z "${ENTERPRISE_BASE_URL:-}" ]]; }; then
+    "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${prod_url}" production-api node services/production-api/dist/scripts/seed.js </dev/null
+  else
+    echo "    Enterprise mode detected (AUTH_PROVIDER=${AUTH_PROVIDER:-}, ENTERPRISE_BASE_URL set) — skipping production DEMO seed."
+  fi
   ensure_module_db "$POSTGRES_PROD_DB" "$POSTGRES_PROD_APP_USER" "$POSTGRES_PROD_APP_PASSWORD"
 }
 

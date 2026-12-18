@@ -109,6 +109,56 @@ async function drainAndCancelBody(response: Response): Promise<void> {
   }
 }
 
+function extractNetworkErrorCode(err: unknown): string | undefined {
+  let current: unknown = err;
+  for (let depth = 0; depth < 6 && current !== null && current !== undefined; depth += 1) {
+    if (typeof current === 'object' && 'code' in current) {
+      const code = (current as { code?: unknown }).code;
+      if (typeof code === 'string' && code.trim()) {
+        return code.trim().slice(0, 64);
+      }
+    }
+    if (typeof current === 'object' && 'cause' in current) {
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+  }
+  return undefined;
+}
+
+function logUpstreamFailure(
+  request: FastifyRequest,
+  details: {
+    domain?: string;
+    method?: string;
+    upstreamPath?: string;
+    upstreamStatus?: number;
+    upstreamCode?: number;
+    errorCode: string;
+    statusCode: number;
+    upstreamMessage: string;
+    err?: unknown;
+  }
+): void {
+  const errCode = details.err ? extractNetworkErrorCode(details.err) : undefined;
+  request.log.warn(
+    {
+      ...(details.domain ? { domain: details.domain } : {}),
+      ...(details.method ? { method: details.method } : {}),
+      ...(details.upstreamPath ? { upstreamPath: details.upstreamPath } : {}),
+      ...(details.upstreamStatus !== undefined ? { upstreamStatus: details.upstreamStatus } : {}),
+      ...(details.upstreamCode !== undefined ? { upstreamCode: details.upstreamCode } : {}),
+      errorCode: details.errorCode,
+      statusCode: details.statusCode,
+      upstreamMessage: details.upstreamMessage,
+      ...(details.err instanceof Error ? { errName: details.err.name } : {}),
+      ...(errCode ? { errCode } : {}),
+    },
+    'Enterprise upstream proxy request failed'
+  );
+}
+
 async function resolveUpstreamAccessToken(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -138,6 +188,11 @@ async function resolveUpstreamAccessToken(
   );
   if (!tokenResult.ok) {
     tokenCache.deleteBySession(platformBusinessSessionId);
+    logUpstreamFailure(request, {
+      errorCode: tokenResult.code,
+      statusCode: tokenResult.statusCode,
+      upstreamMessage: tokenResult.message,
+    });
     sendError(reply, tokenResult.statusCode, tokenResult.code, tokenResult.message, request.id);
     return null;
   }
@@ -327,6 +382,15 @@ export async function registerEnterpriseProxyRoutes(
                 (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
             )
           ) {
+            logUpstreamFailure(request, {
+              domain: authz.domain,
+              method: authz.method,
+              upstreamPath: authz.upstreamPath,
+              errorCode: 'UPSTREAM_TIMEOUT',
+              statusCode: 504,
+              upstreamMessage: 'Enterprise upstream request timed out',
+              err,
+            });
             return sendError(
               reply,
               504,
@@ -335,6 +399,15 @@ export async function registerEnterpriseProxyRoutes(
               request.id
             );
           }
+          logUpstreamFailure(request, {
+            domain: authz.domain,
+            method: authz.method,
+            upstreamPath: authz.upstreamPath,
+            errorCode: 'UPSTREAM_UNREACHABLE',
+            statusCode: 502,
+            upstreamMessage: 'Unable to reach enterprise upstream service',
+            err,
+          });
           return sendError(
             reply,
             502,
@@ -348,6 +421,16 @@ export async function registerEnterpriseProxyRoutes(
         if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
           clearTimeoutSafe();
           await drainAndCancelBody(upstreamRes);
+          logUpstreamFailure(request, {
+            domain: authz.domain,
+            method: authz.method,
+            upstreamPath: authz.upstreamPath,
+            upstreamStatus: upstreamRes.status,
+            upstreamCode: upstreamRes.status,
+            errorCode: 'UPSTREAM_REDIRECT_BLOCKED',
+            statusCode: 502,
+            upstreamMessage: 'Upstream redirect responses are not permitted',
+          });
           return sendError(
             reply,
             502,
@@ -370,6 +453,16 @@ export async function registerEnterpriseProxyRoutes(
           } catch (err) {
             clearTimeoutSafe();
             if (err instanceof UpstreamResponseTooLargeError) {
+              logUpstreamFailure(request, {
+                domain: authz.domain,
+                method: authz.method,
+                upstreamPath: authz.upstreamPath,
+                upstreamStatus: upstreamRes.status,
+                errorCode: 'UPSTREAM_RESPONSE_TOO_LARGE',
+                statusCode: 502,
+                upstreamMessage: 'Enterprise upstream JSON response exceeded size limit',
+                err,
+              });
               return sendError(
                 reply,
                 502,
@@ -386,6 +479,16 @@ export async function registerEnterpriseProxyRoutes(
                   (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
               )
             ) {
+              logUpstreamFailure(request, {
+                domain: authz.domain,
+                method: authz.method,
+                upstreamPath: authz.upstreamPath,
+                upstreamStatus: upstreamRes.status,
+                errorCode: 'UPSTREAM_TIMEOUT',
+                statusCode: 504,
+                upstreamMessage: 'Enterprise upstream response timed out',
+                err,
+              });
               return sendError(
                 reply,
                 504,
@@ -394,6 +497,16 @@ export async function registerEnterpriseProxyRoutes(
                 request.id
               );
             }
+            logUpstreamFailure(request, {
+              domain: authz.domain,
+              method: authz.method,
+              upstreamPath: authz.upstreamPath,
+              upstreamStatus: upstreamRes.status,
+              errorCode: 'UPSTREAM_READ_ERROR',
+              statusCode: 502,
+              upstreamMessage: 'Failed to read enterprise upstream response',
+              err,
+            });
             return sendError(
               reply,
               502,
@@ -414,6 +527,16 @@ export async function registerEnterpriseProxyRoutes(
               if (mappedHttp.evictToken) {
                 tokenCache.deleteBySession(session.platformBusinessSessionId);
               }
+              logUpstreamFailure(request, {
+                domain: authz.domain,
+                method: authz.method,
+                upstreamPath: authz.upstreamPath,
+                upstreamStatus: upstreamRes.status,
+                upstreamCode: mappedHttp.upstreamCode,
+                errorCode: mappedHttp.code,
+                statusCode: mappedHttp.statusCode,
+                upstreamMessage: mappedHttp.message,
+              });
               return sendError(
                 reply,
                 mappedHttp.statusCode,
@@ -424,6 +547,15 @@ export async function registerEnterpriseProxyRoutes(
                 mappedHttp.upstreamCode
               );
             }
+            logUpstreamFailure(request, {
+              domain: authz.domain,
+              method: authz.method,
+              upstreamPath: authz.upstreamPath,
+              upstreamStatus: upstreamRes.status,
+              errorCode: 'UPSTREAM_INVALID_JSON',
+              statusCode: 502,
+              upstreamMessage: 'Enterprise upstream returned malformed JSON',
+            });
             return sendError(
               reply,
               502,
@@ -444,6 +576,16 @@ export async function registerEnterpriseProxyRoutes(
             if (mapped.evictToken || upstreamRes.status === 401) {
               tokenCache.deleteBySession(session.platformBusinessSessionId);
             }
+            logUpstreamFailure(request, {
+              domain: authz.domain,
+              method: authz.method,
+              upstreamPath: authz.upstreamPath,
+              upstreamStatus: upstreamRes.status,
+              upstreamCode: mapped.upstreamCode,
+              errorCode: mapped.code,
+              statusCode: mapped.statusCode,
+              upstreamMessage: mapped.message,
+            });
             return sendError(
               reply,
               mapped.statusCode,
@@ -463,6 +605,16 @@ export async function registerEnterpriseProxyRoutes(
             if (mappedHttp.evictToken) {
               tokenCache.deleteBySession(session.platformBusinessSessionId);
             }
+            logUpstreamFailure(request, {
+              domain: authz.domain,
+              method: authz.method,
+              upstreamPath: authz.upstreamPath,
+              upstreamStatus: upstreamRes.status,
+              upstreamCode: mappedHttp.upstreamCode,
+              errorCode: mappedHttp.code,
+              statusCode: mappedHttp.statusCode,
+              upstreamMessage: mappedHttp.message,
+            });
             return sendError(
               reply,
               mappedHttp.statusCode,
@@ -486,6 +638,16 @@ export async function registerEnterpriseProxyRoutes(
           if (mappedHttp.evictToken) {
             tokenCache.deleteBySession(session.platformBusinessSessionId);
           }
+          logUpstreamFailure(request, {
+            domain: authz.domain,
+            method: authz.method,
+            upstreamPath: authz.upstreamPath,
+            upstreamStatus: upstreamRes.status,
+            upstreamCode: mappedHttp.upstreamCode,
+            errorCode: mappedHttp.code,
+            statusCode: mappedHttp.statusCode,
+            upstreamMessage: mappedHttp.message,
+          });
           return sendError(
             reply,
             mappedHttp.statusCode,

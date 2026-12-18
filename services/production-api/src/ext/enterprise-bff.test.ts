@@ -847,7 +847,26 @@ describe('ADR-023: production-api BFF proxy integration with real loopback mock 
       expect(timedOut.json().error.code).toBe('UPSTREAM_TIMEOUT');
       expect(timedOut.body).not.toContain(secretToken);
 
+      // Upstream RuoYi business error -> 502 UPSTREAM_BUSINESS_ERROR with structured diagnostic warn log (zero secrets)
+      upstreamHandler = (_req, res) => {
+        res.statusCode = 200;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ code: 500, msg: '上游项目管理服务内部异常' }));
+      };
+      const bizErr = await app.inject({
+        method: 'GET',
+        url: '/api/v1/ext/pm/engineering/v1/details/1',
+        headers: { cookie: cookiePair },
+      });
+      expect(bizErr.statusCode).toBe(502);
+      expect(bizErr.json().error.code).toBe('UPSTREAM_BUSINESS_ERROR');
+      expect(bizErr.json().error.upstreamCode).toBe(500);
+
       const combinedLogs = logs.join('\n');
+      expect(combinedLogs).toContain('Enterprise upstream proxy request failed');
+      expect(combinedLogs).toContain('/sw-pm/engineering/v1/details/1');
+      expect(combinedLogs).toContain('UPSTREAM_BUSINESS_ERROR');
+      expect(combinedLogs).toContain('上游项目管理服务内部异常');
       expect(combinedLogs).not.toContain(secretToken);
       expect(combinedLogs).not.toContain(SERVICE_SECRET);
     } finally {

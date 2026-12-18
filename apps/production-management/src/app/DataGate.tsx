@@ -1,8 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { Button, Skeleton } from '@swhi/system-ui'
 import { Failure } from '@swhi/system-ui/patterns'
-import type { ServiceError } from '../services/production'
+import { ServiceError } from '../services/production'
 import { useSystemHostStatus } from '../integration/host-status'
 import { useProduction } from '../stores/production'
 import { DOMAIN_LABELS, useDomainStores, type DomainStoreKey } from './domain-stores'
@@ -47,6 +48,7 @@ function GateFailure({
   domain?: DomainStoreKey | 'production'
   testId: string
 }) {
+  const hosted = useSystemHostStatus((state) => state.hosted)
   const setScenario = useProduction((state) => state.setScenario)
   return (
     <div className="p-5 lg:p-7" data-testid={testId} data-domain={domain}>
@@ -54,7 +56,7 @@ function GateFailure({
         error={error}
         retry={retry}
         action={
-          error.code === 'FORBIDDEN' ? (
+          !hosted && error.code === 'FORBIDDEN' ? (
             <Button type="button" size="sm" variant="outline" onClick={() => setScenario('normal')}>
               切换到正常场景
             </Button>
@@ -108,7 +110,13 @@ export function DomainGate({
  * so the shell and healthy routes mount immediately without blocking on all 6 secondary stores.
  */
 export function DataGate({ children }: { children: ReactNode }) {
-  const hosted = useSystemHostStatus((state) => state.hosted)
+  const location = useLocation()
+  const { hosted, businessAuth } = useSystemHostStatus(
+    useShallow((state) => ({
+      hosted: state.hosted,
+      businessAuth: state.businessAuth,
+    })),
+  )
   const { data, error, loading, load } = useProduction(
     useShallow((state) => ({
       data: state.data,
@@ -124,8 +132,24 @@ export function DataGate({ children }: { children: ReactNode }) {
     }
   }, [hosted, data, loading, error, load])
 
-  if (hosted) {
+  // /settings renders its own HostedSessionGate -> HostedSettingsUnavailable in hosted mode.
+  if (hosted && location.pathname.startsWith('/settings')) {
     return children
+  }
+
+  if (hosted && businessAuth === 'idle') {
+    return <WorkspaceSkeleton label="正在建立企业会话" testId="root-data-gate-loading" />
+  }
+
+  if (hosted && businessAuth === 'sdk_only') {
+    return (
+      <GateFailure
+        error={error ?? new ServiceError('FORBIDDEN', '企业业务会话不可用，请重新打开生产管理。')}
+        retry={() => window.location.reload()}
+        domain="production"
+        testId="root-data-gate-error"
+      />
+    )
   }
 
   if (error) {
@@ -140,7 +164,12 @@ export function DataGate({ children }: { children: ReactNode }) {
   }
 
   if (loading || !data) {
-    return <WorkspaceSkeleton label="正在加载工作空间数据" testId="root-data-gate-loading" />
+    return (
+      <WorkspaceSkeleton
+        label={hosted ? '正在加载企业项目数据' : '正在加载工作空间数据'}
+        testId="root-data-gate-loading"
+      />
+    )
   }
 
   return children

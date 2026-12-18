@@ -172,6 +172,29 @@ export function registerPlatformApiErrorHandler(app: FastifyInstance): void {
   });
 }
 
+export function isTrustedSingleHopProxy(address: string, hop: number): boolean {
+  if (hop !== 0) return false;
+  const normalized = address.toLowerCase();
+  if (
+    normalized === '::1' ||
+    normalized.startsWith('127.') ||
+    normalized.startsWith('::ffff:127.') ||
+    normalized.startsWith('10.') ||
+    normalized.startsWith('::ffff:10.') ||
+    normalized.startsWith('192.168.') ||
+    normalized.startsWith('::ffff:192.168.')
+  ) {
+    return true;
+  }
+  const v4 = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
+  const match = /^172\.(\d{1,3})\./.exec(v4);
+  if (match) {
+    const secondOctet = Number(match[1]);
+    return secondOctet >= 16 && secondOctet <= 31;
+  }
+  return false;
+}
+
 export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformApiInstance {
   const { config } = options;
   const ownsPool = !options.pool;
@@ -189,6 +212,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     bodyLimit: 128 * 1024, // 128 KiB JSON body limit (plan.md §9.4)
     routerOptions: { maxParamLength: MAX_WIDGET_ID_LENGTH },
     genReqId: () => crypto.randomUUID(),
+    trustProxy: isTrustedSingleHopProxy,
   });
 
   app.setValidatorCompiler(validatorCompiler);

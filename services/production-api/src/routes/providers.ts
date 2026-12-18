@@ -131,6 +131,7 @@ export function registerProviderRoutes(
       const privileged = isPrivilegedBusinessRole(actor.roles);
       const params: unknown[] = [];
       const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
+      const enterpriseDemoGuard = config.enterprise ? ` AND p.code NOT LIKE 'DEMO-%'` : '';
 
       const stats = await pool.query<{
         active_projects: string;
@@ -138,12 +139,12 @@ export function registerProviderRoutes(
         open_tasks: string;
       }>(
         `SELECT
-           (SELECT COUNT(*) FROM pm_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
+           (SELECT COUNT(*) FROM pm_projects p WHERE ${projPredicate}${enterpriseDemoGuard} AND p.status = '进行中')::text AS active_projects,
            (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
-            WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
+            WHERE ${projPredicate}${enterpriseDemoGuard} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
             ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks,
            (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
-            WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
+            WHERE ${projPredicate}${enterpriseDemoGuard} AND t.state NOT IN ('已完成', '已终止')
             ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks`,
         params
       );
@@ -203,6 +204,9 @@ export function registerProviderRoutes(
       const params: unknown[] = [];
       const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
       const conditions: string[] = [projPredicate];
+      if (config.enterprise) {
+        conditions.push(`p.code NOT LIKE 'DEMO-%'`);
+      }
       if (!includeClosed) {
         conditions.push(`t.state NOT IN ('已完成', '已终止')`);
       }

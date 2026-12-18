@@ -5,6 +5,7 @@ import { buildEnterpriseSnapshot } from '../services/enterprise-snapshot'
 import { clearEnterpriseSnapshot, installEnterpriseSnapshot, mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
 import { useSystemHostStatus } from '../integration/host-status'
+import { useStandardForms } from './standard-forms'
 import {
   ProductionApiError,
   type ServerProjectItem,
@@ -28,6 +29,7 @@ interface State {
   listLoading: boolean
   directoryError: ServiceError | null
   listError: ServiceError | null
+  snapshotVersion: number
   projectQuery: ProjectQuery
   recentIds: string[]
   load: () => Promise<void>
@@ -93,6 +95,7 @@ export const useProduction = create<State>((set, get) => ({
   listSource: 'mock',
   listLoading: false,
   listError: null,
+  snapshotVersion: 0,
   projectQuery: defaultQuery,
   recentIds: ['project-1', 'project-2', 'project-3'],
   async load() {
@@ -101,7 +104,7 @@ export const useProduction = create<State>((set, get) => ({
     const user = host.userSummary
     if (host.hosted) {
       ++queryVersion
-      set({ loading: true, data: null, error: null, list: { ids: [], total: 0 }, serverProjects: null,
+      set({ loading: true, data: null, error: null, directoryError: null, list: { ids: [], total: 0 }, serverProjects: null,
         listSource: 'api', listError: null, listLoading: false, recentIds: [] })
       if (host.businessAuth !== 'authenticated' || !user) {
         clearEnterpriseSnapshot()
@@ -119,12 +122,15 @@ export const useProduction = create<State>((set, get) => ({
         user, profile.status === 'fulfilled' ? profile.value?.user : undefined)
       const failure = directory.status === 'rejected' ? classifyEnterpriseApiError(directory.reason) : null
       installEnterpriseSnapshot(data, actorId)
-      set({ data: structuredClone(data), loading: false, actorId, scenario: 'normal',
+      useStandardForms.getState().syncSnapshot()
+      set((state) => ({ data: structuredClone(data), loading: false, actorId, scenario: 'normal',
+        snapshotVersion: state.snapshotVersion + 1,
         recentIds: [], directoryError: failure
-          ? new ServiceError(failure.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', failure.message) : null })
+          ? new ServiceError(failure.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', failure.message) : null }))
       return
     }
     clearEnterpriseSnapshot()
+    useStandardForms.getState().syncSnapshot()
     set({ loading: true, error: null, directoryError: null })
     try {
       const data = await productionService.bootstrap(get().scenario)
@@ -132,7 +138,7 @@ export const useProduction = create<State>((set, get) => ({
         const currentActor = get().actorId
         const actorId = data.people.some((person) => person.id === currentActor) ? currentActor : CURRENT_PERSON
         if (actorId !== currentActor) writeSession(ACTOR_KEY, actorId)
-        set({ data, loading: false, actorId })
+        set((state) => ({ data, loading: false, actorId, snapshotVersion: state.snapshotVersion + 1 }))
       }
     } catch (error) {
       if (version === bootstrapVersion)

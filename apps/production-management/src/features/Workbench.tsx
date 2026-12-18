@@ -26,6 +26,7 @@ import {
 } from '@swhi/system-ui'
 import {
   Empty,
+  Failure,
   RecordMotionItem,
   Select,
   Status,
@@ -138,11 +139,13 @@ export function Workbench() {
     }).format(currentTime),
   )
   const greeting = currentHour < 12 ? '上午好' : currentHour < 18 ? '下午好' : '晚上好'
-  const data = useProduction((s) => s.data)!
+  const data = useProduction((s) => s.data)
+  const directoryError = useProduction((s) => s.directoryError)
+  const reloadProduction = useProduction((s) => s.load)
   const planning = usePlanning((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
   const hostStatus = useSystemHostStatus()
-  const person = hostStatus.hosted ? undefined : data.people.find((item) => item.id === actorId)
+  const person = hostStatus.hosted ? undefined : data?.people.find((item) => item.id === actorId)
   const greetingName = hostStatus.hosted
     ? hostStatus.userSummary?.displayName || hostStatus.userSummary?.login || '用户'
     : person?.name || '陈文远'
@@ -198,14 +201,19 @@ export function Workbench() {
     queue?.focus({ preventScroll: true })
     queue?.scrollIntoView({ block: 'nearest' })
   }, [location.hash])
-  const pendingItems: WorkbenchRow[] = data.todos
+  const safeTodos = data?.todos ?? []
+  const safeTasks = data?.tasks ?? []
+  const safeAssignments = data?.assignments ?? []
+  const safeStages = data?.stages ?? []
+  const safeProjects = data?.projects ?? []
+  const pendingItems: WorkbenchRow[] = safeTodos
     .filter((todo) => todo.assigneeId === actorId)
     .flatMap((todo) => {
-      const task = data.tasks.find((item) => item.id === todo.businessId)
-      const assignment = data.assignments.find((item) => item.id === todo.assignmentId)
-      const stage = data.stages.find((item) => item.id === (task?.stageId ?? todo.stageId))
-      const project = data.projects.find((item) => item.id === (stage?.projectId ?? todo.projectId))
-      const resolvedStage = stage ?? data.stages.find((item) => item.id === project?.currentStageId)
+      const task = safeTasks.find((item) => item.id === todo.businessId)
+      const assignment = safeAssignments.find((item) => item.id === todo.assignmentId)
+      const stage = safeStages.find((item) => item.id === (task?.stageId ?? todo.stageId))
+      const project = safeProjects.find((item) => item.id === (stage?.projectId ?? todo.projectId))
+      const resolvedStage = stage ?? safeStages.find((item) => item.id === project?.currentStageId)
       if (
         !resolvedStage ||
         !project ||
@@ -233,11 +241,13 @@ export function Workbench() {
         },
       ]
     })
-  const handledItems: WorkbenchRow[] = listHandledWorkbenchRecords(data, actorId).map((record) => ({
-    ...record,
-    state: '已办理',
-    deadline: '',
-  }))
+  const handledItems: WorkbenchRow[] = data
+    ? listHandledWorkbenchRecords(data, actorId).map((record) => ({
+        ...record,
+        state: '已办理',
+        deadline: '',
+      }))
+    : []
   const all = view === 'handled' ? handledItems : pendingItems
   const itemIsOverdue = (item: WorkbenchRow) =>
     item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
@@ -301,17 +311,17 @@ export function Workbench() {
   }
   const workstreams = new Set(filtered.map((item) => `${item.projectId ?? `other:${item.projectName}`}:${item.stageName}`))
   const recent = recentIds
-    .map((id) => data.projects.find((project) => project.id === id))
+    .map((id) => safeProjects.find((project) => project.id === id))
     .filter((project) => project && canAccessProject(project.id, actorId))
-  const milestones = data.stages
+  const milestones = safeStages
     .filter(
       (stage) =>
         stage.status === '进行中' &&
         canAccessProjectStage(stage.projectId, stage.id, actorId) &&
-        data.projects.some((project) => project.id === stage.projectId && project.accessible),
+        safeProjects.some((project) => project.id === stage.projectId && project.accessible),
     )
     .flatMap((stage) => {
-      const project = data.projects.find((item) => item.id === stage.projectId)!
+      const project = safeProjects.find((item) => item.id === stage.projectId)!
       const plan = currentPublishedPlan(planning, project.id, stage.id)
       return planMilestones(planning, plan)
         .filter((milestone) => !milestone.done)
@@ -326,7 +336,7 @@ export function Workbench() {
   const activeFilterCount = view === 'calendar' ? 0 : [projectId, role, view === 'pending' && period].filter(Boolean).length
   const projectFilterOptions = [
     { value: '', label: '全部项目' },
-    ...data.projects
+    ...safeProjects
       .filter((project) => all.some((item) => item.projectId === project.id))
       .map((project) => ({ value: project.id, label: project.name })),
   ]
@@ -359,9 +369,16 @@ export function Workbench() {
     />
   )
 
+  if (!data) return null
+
   return (
     <ScrollArea className="h-full" contentClassName="min-h-full xl:h-full">
     <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
+      {directoryError ? (
+        <div className="shrink-0" data-testid="workbench-directory-error">
+          <Failure error={directoryError} retry={() => void reloadProduction()} />
+        </div>
+      ) : null}
       <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
       <section
         className="relative flex flex-col justify-center gap-3 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"

@@ -179,10 +179,11 @@ export function SystemSdkBridge() {
           }
         }
 
+        const canExchangeSession = boot.capabilities.includes('session:summary')
         useSystemHostStatus.setState({
           hosted: true,
           connected: true,
-          businessAuth: 'sdk_only',
+          businessAuth: canExchangeSession ? 'idle' : 'sdk_only',
           runtimeState: 'active',
           userSummary,
         })
@@ -255,9 +256,13 @@ export function SystemSdkBridge() {
                     ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
                   },
                 })
+              } else {
+                useSystemHostStatus.setState({ businessAuth: 'sdk_only' })
               }
             } catch {
-              // Keep sdk_only if backend ticket service is not enabled in local preview
+              if (!ac.signal.aborted) {
+                useSystemHostStatus.setState({ businessAuth: 'sdk_only' })
+              }
             }
           })()
         }
@@ -285,7 +290,7 @@ export function SystemSdkBridge() {
           useSystemHostStatus.setState({
             hosted: true,
             connected: false,
-            businessAuth: 'idle',
+            businessAuth: 'sdk_only',
             userSummary: null,
           })
         }

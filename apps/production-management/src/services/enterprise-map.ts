@@ -2,11 +2,12 @@ import { enterpriseApi } from '@/integration/enterprise-api'
 import type { Project, SpatialLayer, SpatialObject } from '@/types/domain'
 import { toIdString } from './enterprise-archiving'
 
-export async function loadMapProjects(catalog: Project[], projectId?: string) {
+export async function loadMapProjects(catalog: Project[], projectId?: string, signal?: AbortSignal) {
   const api = enterpriseApi.pm.map
+  const callOptions = signal ? { signal } : undefined
   const items = projectId
-    ? [(await api.projectDetail({ projectId }))?.project].filter(item => item != null)
-    : (await api.projects({}))?.projects ?? []
+    ? [(await api.projectDetail({ projectId }, callOptions))?.project].filter(item => item != null)
+    : (await api.projects({}, callOptions))?.projects ?? []
   const projects: Project[] = []
   const objects: SpatialObject[] = []
   const byId = new Map(catalog.map(project => [project.id, project]))

@@ -34,11 +34,26 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
     const controller = new AbortController();
     let timer: number | undefined;
     let running = false;
+    let stopPolling = false;
 
     const isCurrent = () => {
       const snapshot = workspace.getSnapshot();
       return !controller.signal.aborted && snapshot.sessionEpoch === sessionEpoch &&
         snapshot.session?.status === 'authenticated';
+    };
+
+    const isTabVisible = () =>
+      typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+    const scheduleNext = () => {
+      window.clearTimeout(timer);
+      if (preview || stopPolling || !isCurrent() || !isTabVisible()) return;
+      timer = window.setTimeout(
+        () => {
+          void fetchData();
+        },
+        Math.max(15_000, refreshIntervalMs ?? 60_000)
+      );
     };
 
     const fetchData = async () => {
@@ -52,11 +67,15 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
             !parsed.success || parsed.data.kind !== rendererKind) {
           throw new Error('小组件数据格式无效');
         }
+        stopPolling = false;
         if (isCurrent()) setResult({ key: cacheKey, data: parsed.data, error: null });
       } catch (error) {
         if (isCurrent()) {
           const accessDenied = error instanceof PlatformApiError &&
             [401, 403, 404, 423].includes(error.status);
+          if (accessDenied) {
+            stopPolling = true;
+          }
           setResult((previous) => ({
             key: cacheKey,
             data: !accessDenied && previous?.key === cacheKey ? previous.data : null,
@@ -65,17 +84,36 @@ export const ProviderBackedWidgetView: React.FC<ProviderBackedWidgetViewProps> =
         }
       } finally {
         running = false;
-        if (!preview && isCurrent()) {
-          timer = window.setTimeout(() => { void fetchData(); }, Math.max(15_000, refreshIntervalMs ?? 60_000));
-        }
+        scheduleNext();
       }
     };
 
-    retry.current = () => { void fetchData(); };
+    const onVisibilityChange = () => {
+      if (!isCurrent()) return;
+      if (isTabVisible()) {
+        if (!stopPolling) {
+          scheduleNext();
+        }
+      } else {
+        window.clearTimeout(timer);
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    retry.current = () => {
+      stopPolling = false;
+      void fetchData();
+    };
     void fetchData();
 
     return () => {
       retry.current = null;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       controller.abort();
       window.clearTimeout(timer);
     };

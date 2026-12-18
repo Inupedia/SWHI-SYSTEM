@@ -29,6 +29,11 @@ const profilePolicy = `<?xml version="1.0" encoding="UTF-8"?>
 
 let active = 0;
 const server = http.createServer(async (request, reply) => {
+  if (request.method === 'GET' && request.url === '/health/live') {
+    return reply
+      .writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ status: 'ok', active }));
+  }
   const worksheet = request.url?.startsWith('/worksheet/');
   const drawing = request.url === '/drawing/dwg';
   const extension = request.url?.slice(worksheet ? '/worksheet/'.length : 1) ?? '';

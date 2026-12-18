@@ -37,7 +37,8 @@ import {
   messageOf,
   notify,
 } from '@swhi/system-ui'
-import { Empty, FormField, KeyValue, Select, Status } from '@swhi/system-ui/patterns'
+import { Empty, Failure, FormField, KeyValue, Select, Status } from '@swhi/system-ui/patterns'
+import { ServiceError } from '@/services/production'
 import { MEETING_TYPES, type MeetingType } from '@/types/dictionaries'
 import type { Person, Project, Stage, WorkbenchMeeting } from '@/types/domain'
 import {
@@ -165,21 +166,55 @@ export function WorkbenchCalendarPanel({
   const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people])
   const enterprise = useSystemHostStatus(s => s.hosted && s.businessAuth === 'authenticated')
   const [events, setEvents] = useState<CalendarEventItem[]>([])
+  const [calendarError, setCalendarError] = useState<ServiceError | null>(null)
   const cells = calView === 'month' ? getMonthGrid(anchorDate) : getWeekGrid(anchorDate)
   const startDate = isoDate(cells[0]!)
   const endDate = isoDate(cells[cells.length - 1]!)
   const request = useRef(0)
+  const inflightKey = useRef<string | null>(null)
   useEffect(() => {
-    if (!enterprise) return
+    if (!enterprise) {
+      setCalendarError(null)
+      return
+    }
+    const queryKey = `${startDate}:${endDate}:${projectIdFilter}:${rev}`
+    if (inflightKey.current === queryKey) return
+    inflightKey.current = queryKey
+    const controller = new AbortController()
     let active = true
-    enterpriseApi.pm.workbench.calendar({startDate, endDate, pmProjectId: projectIdFilter || undefined})
+    setCalendarError(null)
+    enterpriseApi.pm.workbench.calendar(
+      { startDate, endDate, pmProjectId: projectIdFilter || undefined },
+      { signal: controller.signal },
+    )
       .then(items => {
-        if (active) setEvents((items ?? []).map(calendarItem).filter(item => item != null))
+        if (active) {
+          setEvents((items ?? []).map(calendarItem).filter(item => item != null))
+          setCalendarError(null)
+        }
       })
       .catch(error => {
-        if (active) { setEvents([]); notify.error(classifyEnterpriseApiError(error).message) }
+        if (!active || controller.signal.aborted) return
+        const classified = classifyEnterpriseApiError(error)
+        setEvents([])
+        setCalendarError(
+          new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
+        )
+        notify.error(classified.message)
       })
-    return () => { active = false; request.current++ }
+      .finally(() => {
+        if (inflightKey.current === queryKey) {
+          inflightKey.current = null
+        }
+      })
+    return () => {
+      active = false
+      controller.abort()
+      if (inflightKey.current === queryKey) {
+        inflightKey.current = null
+      }
+      request.current++
+    }
   }, [enterprise, startDate, endDate, projectIdFilter, rev])
   const meetings = useMemo(() => {
     void rev
@@ -431,6 +466,11 @@ export function WorkbenchCalendarPanel({
       />
 
       {/* Calendar Grid */}
+      {calendarError ? (
+        <div className="shrink-0 border-b border-border/80 px-3 py-2" data-testid="workbench-calendar-error">
+          <Failure error={calendarError} retry={() => setRev((v) => v + 1)} />
+        </div>
+      ) : null}
       <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
         <div className="grid grid-cols-7 gap-1 pb-1.5 text-center text-supporting font-medium text-muted-foreground">
           {WEEKDAYS.map((day) => (
