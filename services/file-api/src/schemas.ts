@@ -7,6 +7,8 @@ import {
   FileTagSchema,
   StorageLocationSchema,
   StorageLocationsResponseSchema,
+  WidgetFileListDataSchema,
+  WidgetInstanceConfigSchema,
   WidgetMetricDataSchema,
 } from '@swhi/system-contracts';
 import { z } from 'zod';
@@ -20,6 +22,8 @@ export {
   FileTagSchema,
   StorageLocationSchema,
   StorageLocationsResponseSchema,
+  WidgetFileListDataSchema,
+  WidgetInstanceConfigSchema,
   WidgetMetricDataSchema,
 };
 
@@ -526,6 +530,7 @@ export const ProviderWidgetSummaryBodySchema = z.object({
   userId: z.string().max(128).optional(),
   userLogin: z.string().max(64).optional(),
   userRoles: z.array(z.string().max(64)).optional(),
+  config: WidgetInstanceConfigSchema.optional(),
 });
 
 // ---------------------------------------------------------------------------

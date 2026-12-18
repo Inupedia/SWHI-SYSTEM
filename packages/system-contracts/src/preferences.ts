@@ -7,6 +7,12 @@ import {
   ThemeIdSchema,
   ThemePresetIdSchema,
 } from './theme.js';
+import {
+  WidgetGridPositionSchema,
+  WidgetSizeSchema,
+  type WidgetGridPosition,
+  type WidgetSize,
+} from './widget-primitives.js';
 import { WindowRestoreEntrySchema } from './window.js';
 
 export const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
@@ -45,14 +51,14 @@ export const WallpaperIdSchema = z.enum([
 ]);
 export type WallpaperId = z.infer<typeof WallpaperIdSchema>;
 
-export const WidgetSizeSchema = z.enum(['sm', 'md', 'lg']);
-export type WidgetSize = z.infer<typeof WidgetSizeSchema>;
+export { WidgetGridPositionSchema, WidgetSizeSchema, type WidgetGridPosition, type WidgetSize };
 
 export const WidgetLayoutItemSchema = z.object({
   instanceId: z.string().min(2).max(64),
   widgetId: z.string().min(2).max(MAX_WIDGET_ID_LENGTH),
   size: WidgetSizeSchema.default('sm'),
-  order: z.number().int().min(0).max(50),
+  order: z.number().int().min(0).max(50).default(0),
+  position: WidgetGridPositionSchema.optional(),
   config: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
 });
 export type WidgetLayoutItem = z.infer<typeof WidgetLayoutItemSchema>;
@@ -90,9 +96,23 @@ export const UserPreferencesSchema = z.object({
     .prefault({}),
   widgets: z
     .object({
-      items: z.array(WidgetLayoutItemSchema).max(12).default([
-        { instanceId: 'w-clock', widgetId: 'system.clock', size: 'sm', order: 0, config: {} },
-        { instanceId: 'w-calendar', widgetId: 'system.calendar', size: 'sm', order: 1, config: {} },
+      items: z.array(WidgetLayoutItemSchema).max(24).default([
+        {
+          instanceId: 'w-clock',
+          widgetId: 'system.clock',
+          size: 'sm',
+          order: 0,
+          position: { x: 0, y: 0 },
+          config: {},
+        },
+        {
+          instanceId: 'w-calendar',
+          widgetId: 'system.calendar',
+          size: 'sm',
+          order: 1,
+          position: { x: 1, y: 0 },
+          config: {},
+        },
       ]),
     })
     .prefault({}),

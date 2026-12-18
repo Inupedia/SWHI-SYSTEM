@@ -86,8 +86,8 @@ export function createPlatformSdk(
       getMyPreferences: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/preferences", undefined, options),
       /** Fetch controlled live data for an authorized desktop widget (GET /api/v1/me/widgets/{widgetId}/data) */
-      getMyWidgetData: (params: NonNullable<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['parameters']['path']>, options?: SwhiCallOptions) =>
-        transport.request<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/widgets/{widgetId}/data", { params: { path: params } }, options),
+      getMyWidgetData: (input: { path: NonNullable<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['parameters']['path']>; query?: NonNullable<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['parameters']['query']> }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/widgets/{widgetId}/data"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/widgets/{widgetId}/data", { params: { ...(input?.path !== undefined ? { path: input.path } : {}), ...(input?.query !== undefined ? { query: input.query } : {}) } }, options),
       /** List enabled applications granted to the current user (GET /api/v1/me/apps) */
       listMyApps: (query?: NonNullable<paths["/api/v1/me/apps"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/apps"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/me/apps", query !== undefined ? { params: { query } } : undefined, options),

@@ -322,6 +322,9 @@
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "allowMultiple": {
+                                      "type": "boolean"
+                                    },
                                     "allowedSizes": {
                                       "items": {
                                         "enum": [
@@ -331,7 +334,90 @@
                                         ],
                                         "type": "string"
                                       },
+                                      "maxItems": 3,
                                       "minItems": 1,
+                                      "type": "array"
+                                    },
+                                    "configFields": {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "defaultValue": {
+                                            "anyOf": [
+                                              {
+                                                "maxLength": 128,
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              }
+                                            ]
+                                          },
+                                          "description": {
+                                            "maxLength": 120,
+                                            "type": "string"
+                                          },
+                                          "key": {
+                                            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "maxLength": 40,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "options": {
+                                            "items": {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "label": {
+                                                  "maxLength": 60,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "value": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "label"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            "maxItems": 24,
+                                            "type": "array"
+                                          },
+                                          "placeholder": {
+                                            "maxLength": 80,
+                                            "type": "string"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "enum": [
+                                              "text",
+                                              "select",
+                                              "boolean",
+                                              "number"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "label",
+                                          "type"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 8,
                                       "type": "array"
                                     },
                                     "dataProviderKey": {
@@ -366,7 +452,13 @@
                                       "enum": [
                                         "metric",
                                         "list",
-                                        "timeline"
+                                        "timeline",
+                                        "progress",
+                                        "chart",
+                                        "calendar",
+                                        "file-list",
+                                        "activity",
+                                        "quick-actions"
                                       ],
                                       "type": "string"
                                     },
@@ -374,6 +466,144 @@
                                       "maxLength": 60,
                                       "minLength": 1,
                                       "type": "string"
+                                    },
+                                    "views": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "lg": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "maxItems": {
+                                              "maximum": 12,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "renderer": {
+                                              "enum": [
+                                                "clock",
+                                                "calendar",
+                                                "metric",
+                                                "list",
+                                                "timeline",
+                                                "progress",
+                                                "chart",
+                                                "file-list",
+                                                "activity",
+                                                "quick-actions"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "showBreakdown": {
+                                              "type": "boolean"
+                                            },
+                                            "showDetails": {
+                                              "type": "boolean"
+                                            },
+                                            "showLocation": {
+                                              "type": "boolean"
+                                            },
+                                            "showMilestones": {
+                                              "type": "boolean"
+                                            },
+                                            "showModifiedTime": {
+                                              "type": "boolean"
+                                            },
+                                            "showOwner": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "md": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "maxItems": {
+                                              "maximum": 12,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "renderer": {
+                                              "enum": [
+                                                "clock",
+                                                "calendar",
+                                                "metric",
+                                                "list",
+                                                "timeline",
+                                                "progress",
+                                                "chart",
+                                                "file-list",
+                                                "activity",
+                                                "quick-actions"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "showBreakdown": {
+                                              "type": "boolean"
+                                            },
+                                            "showDetails": {
+                                              "type": "boolean"
+                                            },
+                                            "showLocation": {
+                                              "type": "boolean"
+                                            },
+                                            "showMilestones": {
+                                              "type": "boolean"
+                                            },
+                                            "showModifiedTime": {
+                                              "type": "boolean"
+                                            },
+                                            "showOwner": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "sm": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "maxItems": {
+                                              "maximum": 12,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "renderer": {
+                                              "enum": [
+                                                "clock",
+                                                "calendar",
+                                                "metric",
+                                                "list",
+                                                "timeline",
+                                                "progress",
+                                                "chart",
+                                                "file-list",
+                                                "activity",
+                                                "quick-actions"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "showBreakdown": {
+                                              "type": "boolean"
+                                            },
+                                            "showDetails": {
+                                              "type": "boolean"
+                                            },
+                                            "showLocation": {
+                                              "type": "boolean"
+                                            },
+                                            "showMilestones": {
+                                              "type": "boolean"
+                                            },
+                                            "showModifiedTime": {
+                                              "type": "boolean"
+                                            },
+                                            "showOwner": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "type": "object"
+                                        }
+                                      },
+                                      "type": "object"
                                     }
                                   },
                                   "required": [
@@ -975,6 +1205,9 @@
                         "default": [],
                         "items": {
                           "properties": {
+                            "allowMultiple": {
+                              "type": "boolean"
+                            },
                             "allowedSizes": {
                               "items": {
                                 "enum": [
@@ -984,7 +1217,88 @@
                                 ],
                                 "type": "string"
                               },
+                              "maxItems": 3,
                               "minItems": 1,
+                              "type": "array"
+                            },
+                            "configFields": {
+                              "items": {
+                                "properties": {
+                                  "defaultValue": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      }
+                                    ]
+                                  },
+                                  "description": {
+                                    "maxLength": 120,
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "maxLength": 40,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "options": {
+                                    "items": {
+                                      "properties": {
+                                        "label": {
+                                          "maxLength": 60,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "value": {
+                                          "maxLength": 64,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "value",
+                                        "label"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxItems": 24,
+                                    "type": "array"
+                                  },
+                                  "placeholder": {
+                                    "maxLength": 80,
+                                    "type": "string"
+                                  },
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "text",
+                                      "select",
+                                      "boolean",
+                                      "number"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "label",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 8,
                               "type": "array"
                             },
                             "dataProviderKey": {
@@ -1019,7 +1333,13 @@
                               "enum": [
                                 "metric",
                                 "list",
-                                "timeline"
+                                "timeline",
+                                "progress",
+                                "chart",
+                                "calendar",
+                                "file-list",
+                                "activity",
+                                "quick-actions"
                               ],
                               "type": "string"
                             },
@@ -1027,6 +1347,140 @@
                               "maxLength": 60,
                               "minLength": 1,
                               "type": "string"
+                            },
+                            "views": {
+                              "properties": {
+                                "lg": {
+                                  "properties": {
+                                    "maxItems": {
+                                      "maximum": 12,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "renderer": {
+                                      "enum": [
+                                        "clock",
+                                        "calendar",
+                                        "metric",
+                                        "list",
+                                        "timeline",
+                                        "progress",
+                                        "chart",
+                                        "file-list",
+                                        "activity",
+                                        "quick-actions"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "showBreakdown": {
+                                      "type": "boolean"
+                                    },
+                                    "showDetails": {
+                                      "type": "boolean"
+                                    },
+                                    "showLocation": {
+                                      "type": "boolean"
+                                    },
+                                    "showMilestones": {
+                                      "type": "boolean"
+                                    },
+                                    "showModifiedTime": {
+                                      "type": "boolean"
+                                    },
+                                    "showOwner": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "md": {
+                                  "properties": {
+                                    "maxItems": {
+                                      "maximum": 12,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "renderer": {
+                                      "enum": [
+                                        "clock",
+                                        "calendar",
+                                        "metric",
+                                        "list",
+                                        "timeline",
+                                        "progress",
+                                        "chart",
+                                        "file-list",
+                                        "activity",
+                                        "quick-actions"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "showBreakdown": {
+                                      "type": "boolean"
+                                    },
+                                    "showDetails": {
+                                      "type": "boolean"
+                                    },
+                                    "showLocation": {
+                                      "type": "boolean"
+                                    },
+                                    "showMilestones": {
+                                      "type": "boolean"
+                                    },
+                                    "showModifiedTime": {
+                                      "type": "boolean"
+                                    },
+                                    "showOwner": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "sm": {
+                                  "properties": {
+                                    "maxItems": {
+                                      "maximum": 12,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "renderer": {
+                                      "enum": [
+                                        "clock",
+                                        "calendar",
+                                        "metric",
+                                        "list",
+                                        "timeline",
+                                        "progress",
+                                        "chart",
+                                        "file-list",
+                                        "activity",
+                                        "quick-actions"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "showBreakdown": {
+                                      "type": "boolean"
+                                    },
+                                    "showDetails": {
+                                      "type": "boolean"
+                                    },
+                                    "showLocation": {
+                                      "type": "boolean"
+                                    },
+                                    "showMilestones": {
+                                      "type": "boolean"
+                                    },
+                                    "showModifiedTime": {
+                                      "type": "boolean"
+                                    },
+                                    "showOwner": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "type": "object"
+                                }
+                              },
+                              "type": "object"
                             }
                           },
                           "required": [
@@ -1407,6 +1861,9 @@
                           "items": {
                             "additionalProperties": false,
                             "properties": {
+                              "allowMultiple": {
+                                "type": "boolean"
+                              },
                               "allowedSizes": {
                                 "items": {
                                   "enum": [
@@ -1416,7 +1873,90 @@
                                   ],
                                   "type": "string"
                                 },
+                                "maxItems": 3,
                                 "minItems": 1,
+                                "type": "array"
+                              },
+                              "configFields": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "defaultValue": {
+                                      "anyOf": [
+                                        {
+                                          "maxLength": 128,
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "boolean"
+                                        }
+                                      ]
+                                    },
+                                    "description": {
+                                      "maxLength": 120,
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "maxLength": 40,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "options": {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "label": {
+                                            "maxLength": 60,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "maxLength": 64,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "value",
+                                          "label"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 24,
+                                      "type": "array"
+                                    },
+                                    "placeholder": {
+                                      "maxLength": 80,
+                                      "type": "string"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    },
+                                    "type": {
+                                      "enum": [
+                                        "text",
+                                        "select",
+                                        "boolean",
+                                        "number"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "label",
+                                    "type"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 8,
                                 "type": "array"
                               },
                               "dataProviderKey": {
@@ -1451,7 +1991,13 @@
                                 "enum": [
                                   "metric",
                                   "list",
-                                  "timeline"
+                                  "timeline",
+                                  "progress",
+                                  "chart",
+                                  "calendar",
+                                  "file-list",
+                                  "activity",
+                                  "quick-actions"
                                 ],
                                 "type": "string"
                               },
@@ -1459,6 +2005,144 @@
                                 "maxLength": 60,
                                 "minLength": 1,
                                 "type": "string"
+                              },
+                              "views": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "lg": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maxItems": {
+                                        "maximum": 12,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "renderer": {
+                                        "enum": [
+                                          "clock",
+                                          "calendar",
+                                          "metric",
+                                          "list",
+                                          "timeline",
+                                          "progress",
+                                          "chart",
+                                          "file-list",
+                                          "activity",
+                                          "quick-actions"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "showBreakdown": {
+                                        "type": "boolean"
+                                      },
+                                      "showDetails": {
+                                        "type": "boolean"
+                                      },
+                                      "showLocation": {
+                                        "type": "boolean"
+                                      },
+                                      "showMilestones": {
+                                        "type": "boolean"
+                                      },
+                                      "showModifiedTime": {
+                                        "type": "boolean"
+                                      },
+                                      "showOwner": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "md": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maxItems": {
+                                        "maximum": 12,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "renderer": {
+                                        "enum": [
+                                          "clock",
+                                          "calendar",
+                                          "metric",
+                                          "list",
+                                          "timeline",
+                                          "progress",
+                                          "chart",
+                                          "file-list",
+                                          "activity",
+                                          "quick-actions"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "showBreakdown": {
+                                        "type": "boolean"
+                                      },
+                                      "showDetails": {
+                                        "type": "boolean"
+                                      },
+                                      "showLocation": {
+                                        "type": "boolean"
+                                      },
+                                      "showMilestones": {
+                                        "type": "boolean"
+                                      },
+                                      "showModifiedTime": {
+                                        "type": "boolean"
+                                      },
+                                      "showOwner": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "sm": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maxItems": {
+                                        "maximum": 12,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "renderer": {
+                                        "enum": [
+                                          "clock",
+                                          "calendar",
+                                          "metric",
+                                          "list",
+                                          "timeline",
+                                          "progress",
+                                          "chart",
+                                          "file-list",
+                                          "activity",
+                                          "quick-actions"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "showBreakdown": {
+                                        "type": "boolean"
+                                      },
+                                      "showDetails": {
+                                        "type": "boolean"
+                                      },
+                                      "showLocation": {
+                                        "type": "boolean"
+                                      },
+                                      "showMilestones": {
+                                        "type": "boolean"
+                                      },
+                                      "showModifiedTime": {
+                                        "type": "boolean"
+                                      },
+                                      "showOwner": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
                               }
                             },
                             "required": [
@@ -6565,6 +7249,9 @@
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "allowMultiple": {
+                                      "type": "boolean"
+                                    },
                                     "allowedSizes": {
                                       "items": {
                                         "enum": [
@@ -6574,7 +7261,90 @@
                                         ],
                                         "type": "string"
                                       },
+                                      "maxItems": 3,
                                       "minItems": 1,
+                                      "type": "array"
+                                    },
+                                    "configFields": {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "defaultValue": {
+                                            "anyOf": [
+                                              {
+                                                "maxLength": 128,
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              }
+                                            ]
+                                          },
+                                          "description": {
+                                            "maxLength": 120,
+                                            "type": "string"
+                                          },
+                                          "key": {
+                                            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "maxLength": 40,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "options": {
+                                            "items": {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "label": {
+                                                  "maxLength": 60,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "value": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "label"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            "maxItems": 24,
+                                            "type": "array"
+                                          },
+                                          "placeholder": {
+                                            "maxLength": 80,
+                                            "type": "string"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "enum": [
+                                              "text",
+                                              "select",
+                                              "boolean",
+                                              "number"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "label",
+                                          "type"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 8,
                                       "type": "array"
                                     },
                                     "dataProviderKey": {
@@ -6609,7 +7379,13 @@
                                       "enum": [
                                         "metric",
                                         "list",
-                                        "timeline"
+                                        "timeline",
+                                        "progress",
+                                        "chart",
+                                        "calendar",
+                                        "file-list",
+                                        "activity",
+                                        "quick-actions"
                                       ],
                                       "type": "string"
                                     },
@@ -6617,6 +7393,144 @@
                                       "maxLength": 60,
                                       "minLength": 1,
                                       "type": "string"
+                                    },
+                                    "views": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "lg": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "maxItems": {
+                                              "maximum": 12,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "renderer": {
+                                              "enum": [
+                                                "clock",
+                                                "calendar",
+                                                "metric",
+                                                "list",
+                                                "timeline",
+                                                "progress",
+                                                "chart",
+                                                "file-list",
+                                                "activity",
+                                                "quick-actions"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "showBreakdown": {
+                                              "type": "boolean"
+                                            },
+                                            "showDetails": {
+                                              "type": "boolean"
+                                            },
+                                            "showLocation": {
+                                              "type": "boolean"
+                                            },
+                                            "showMilestones": {
+                                              "type": "boolean"
+                                            },
+                                            "showModifiedTime": {
+                                              "type": "boolean"
+                                            },
+                                            "showOwner": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "md": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "maxItems": {
+                                              "maximum": 12,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "renderer": {
+                                              "enum": [
+                                                "clock",
+                                                "calendar",
+                                                "metric",
+                                                "list",
+                                                "timeline",
+                                                "progress",
+                                                "chart",
+                                                "file-list",
+                                                "activity",
+                                                "quick-actions"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "showBreakdown": {
+                                              "type": "boolean"
+                                            },
+                                            "showDetails": {
+                                              "type": "boolean"
+                                            },
+                                            "showLocation": {
+                                              "type": "boolean"
+                                            },
+                                            "showMilestones": {
+                                              "type": "boolean"
+                                            },
+                                            "showModifiedTime": {
+                                              "type": "boolean"
+                                            },
+                                            "showOwner": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "sm": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "maxItems": {
+                                              "maximum": 12,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "renderer": {
+                                              "enum": [
+                                                "clock",
+                                                "calendar",
+                                                "metric",
+                                                "list",
+                                                "timeline",
+                                                "progress",
+                                                "chart",
+                                                "file-list",
+                                                "activity",
+                                                "quick-actions"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "showBreakdown": {
+                                              "type": "boolean"
+                                            },
+                                            "showDetails": {
+                                              "type": "boolean"
+                                            },
+                                            "showLocation": {
+                                              "type": "boolean"
+                                            },
+                                            "showMilestones": {
+                                              "type": "boolean"
+                                            },
+                                            "showModifiedTime": {
+                                              "type": "boolean"
+                                            },
+                                            "showOwner": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "type": "object"
+                                        }
+                                      },
+                                      "type": "object"
                                     }
                                   },
                                   "required": [
@@ -9085,6 +9999,10 @@
                                   "config": {},
                                   "instanceId": "w-clock",
                                   "order": 0,
+                                  "position": {
+                                    "x": 0,
+                                    "y": 0
+                                  },
                                   "size": "sm",
                                   "widgetId": "system.clock"
                                 },
@@ -9092,6 +10010,10 @@
                                   "config": {},
                                   "instanceId": "w-calendar",
                                   "order": 1,
+                                  "position": {
+                                    "x": 1,
+                                    "y": 0
+                                  },
                                   "size": "sm",
                                   "widgetId": "system.calendar"
                                 }
@@ -9119,9 +10041,30 @@
                                     "type": "string"
                                   },
                                   "order": {
+                                    "default": 0,
                                     "maximum": 50,
                                     "minimum": 0,
                                     "type": "integer"
+                                  },
+                                  "position": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "x": {
+                                        "maximum": 32,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "y": {
+                                        "maximum": 64,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "x",
+                                      "y"
+                                    ],
+                                    "type": "object"
                                   },
                                   "size": {
                                     "default": "sm",
@@ -9147,7 +10090,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 12,
+                              "maxItems": 24,
                               "type": "array"
                             }
                           },
@@ -9596,6 +10539,10 @@
                                 "config": {},
                                 "instanceId": "w-clock",
                                 "order": 0,
+                                "position": {
+                                  "x": 0,
+                                  "y": 0
+                                },
                                 "size": "sm",
                                 "widgetId": "system.clock"
                               },
@@ -9603,6 +10550,10 @@
                                 "config": {},
                                 "instanceId": "w-calendar",
                                 "order": 1,
+                                "position": {
+                                  "x": 1,
+                                  "y": 0
+                                },
                                 "size": "sm",
                                 "widgetId": "system.calendar"
                               }
@@ -9629,9 +10580,29 @@
                                   "type": "string"
                                 },
                                 "order": {
+                                  "default": 0,
                                   "maximum": 50,
                                   "minimum": 0,
                                   "type": "integer"
+                                },
+                                "position": {
+                                  "properties": {
+                                    "x": {
+                                      "maximum": 32,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "y": {
+                                      "maximum": 64,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "x",
+                                    "y"
+                                  ],
+                                  "type": "object"
                                 },
                                 "size": {
                                   "default": "sm",
@@ -9650,12 +10621,11 @@
                               },
                               "required": [
                                 "instanceId",
-                                "widgetId",
-                                "order"
+                                "widgetId"
                               ],
                               "type": "object"
                             },
-                            "maxItems": 12,
+                            "maxItems": 24,
                             "type": "array"
                           }
                         },
@@ -9950,6 +10920,10 @@
                                   "config": {},
                                   "instanceId": "w-clock",
                                   "order": 0,
+                                  "position": {
+                                    "x": 0,
+                                    "y": 0
+                                  },
                                   "size": "sm",
                                   "widgetId": "system.clock"
                                 },
@@ -9957,6 +10931,10 @@
                                   "config": {},
                                   "instanceId": "w-calendar",
                                   "order": 1,
+                                  "position": {
+                                    "x": 1,
+                                    "y": 0
+                                  },
                                   "size": "sm",
                                   "widgetId": "system.calendar"
                                 }
@@ -9984,9 +10962,30 @@
                                     "type": "string"
                                   },
                                   "order": {
+                                    "default": 0,
                                     "maximum": 50,
                                     "minimum": 0,
                                     "type": "integer"
+                                  },
+                                  "position": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "x": {
+                                        "maximum": 32,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "y": {
+                                        "maximum": 64,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "x",
+                                      "y"
+                                    ],
+                                    "type": "object"
                                   },
                                   "size": {
                                     "default": "sm",
@@ -10012,7 +11011,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 12,
+                              "maxItems": 24,
                               "type": "array"
                             }
                           },
@@ -10842,6 +11841,9 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "allowMultiple": {
+                            "type": "boolean"
+                          },
                           "allowedSizes": {
                             "items": {
                               "enum": [
@@ -10851,7 +11853,90 @@
                               ],
                               "type": "string"
                             },
+                            "maxItems": 3,
                             "minItems": 1,
+                            "type": "array"
+                          },
+                          "configFields": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "defaultValue": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 128,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    }
+                                  ]
+                                },
+                                "description": {
+                                  "maxLength": 120,
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "maxLength": 40,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "options": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "label": {
+                                        "maxLength": 60,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "maxLength": 64,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "label"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 24,
+                                  "type": "array"
+                                },
+                                "placeholder": {
+                                  "maxLength": 80,
+                                  "type": "string"
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "text",
+                                    "select",
+                                    "boolean",
+                                    "number"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "label",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 8,
                             "type": "array"
                           },
                           "dataProviderKey": {
@@ -10893,7 +11978,12 @@
                               "calendar",
                               "metric",
                               "list",
-                              "timeline"
+                              "timeline",
+                              "progress",
+                              "chart",
+                              "file-list",
+                              "activity",
+                              "quick-actions"
                             ],
                             "type": "string"
                           },
@@ -10915,6 +12005,144 @@
                             "maxLength": 60,
                             "minLength": 1,
                             "type": "string"
+                          },
+                          "views": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "lg": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "maxItems": {
+                                    "maximum": 12,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "renderer": {
+                                    "enum": [
+                                      "clock",
+                                      "calendar",
+                                      "metric",
+                                      "list",
+                                      "timeline",
+                                      "progress",
+                                      "chart",
+                                      "file-list",
+                                      "activity",
+                                      "quick-actions"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "showBreakdown": {
+                                    "type": "boolean"
+                                  },
+                                  "showDetails": {
+                                    "type": "boolean"
+                                  },
+                                  "showLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "showMilestones": {
+                                    "type": "boolean"
+                                  },
+                                  "showModifiedTime": {
+                                    "type": "boolean"
+                                  },
+                                  "showOwner": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "md": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "maxItems": {
+                                    "maximum": 12,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "renderer": {
+                                    "enum": [
+                                      "clock",
+                                      "calendar",
+                                      "metric",
+                                      "list",
+                                      "timeline",
+                                      "progress",
+                                      "chart",
+                                      "file-list",
+                                      "activity",
+                                      "quick-actions"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "showBreakdown": {
+                                    "type": "boolean"
+                                  },
+                                  "showDetails": {
+                                    "type": "boolean"
+                                  },
+                                  "showLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "showMilestones": {
+                                    "type": "boolean"
+                                  },
+                                  "showModifiedTime": {
+                                    "type": "boolean"
+                                  },
+                                  "showOwner": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "sm": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "maxItems": {
+                                    "maximum": 12,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "renderer": {
+                                    "enum": [
+                                      "clock",
+                                      "calendar",
+                                      "metric",
+                                      "list",
+                                      "timeline",
+                                      "progress",
+                                      "chart",
+                                      "file-list",
+                                      "activity",
+                                      "quick-actions"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "showBreakdown": {
+                                    "type": "boolean"
+                                  },
+                                  "showDetails": {
+                                    "type": "boolean"
+                                  },
+                                  "showLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "showMilestones": {
+                                    "type": "boolean"
+                                  },
+                                  "showModifiedTime": {
+                                    "type": "boolean"
+                                  },
+                                  "showOwner": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
                           }
                         },
                         "required": [
@@ -11072,6 +12300,15 @@
         "operationId": "getMyWidgetData",
         "parameters": [
           {
+            "in": "query",
+            "name": "config",
+            "required": false,
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "widgetId",
             "required": true,
@@ -11094,8 +12331,27 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "action": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "appId": {
+                                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "appId",
+                                "route"
+                              ],
+                              "type": "object"
+                            },
                             "delta": {
-                              "maxLength": 32,
+                              "maxLength": 48,
                               "type": "string"
                             },
                             "headline": {
@@ -11107,6 +12363,39 @@
                                 "metric"
                               ],
                               "type": "string"
+                            },
+                            "secondaryMetrics": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "label": {
+                                    "maxLength": 32,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "tone": {
+                                    "enum": [
+                                      "neutral",
+                                      "positive",
+                                      "warning",
+                                      "danger"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "maxLength": 32,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "value"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 4,
+                              "type": "array"
                             },
                             "status": {
                               "default": "neutral",
@@ -11185,6 +12474,10 @@
                                     "minLength": 1,
                                     "type": "string"
                                   },
+                                  "meta": {
+                                    "maxLength": 48,
+                                    "type": "string"
+                                  },
                                   "subtitle": {
                                     "maxLength": 120,
                                     "type": "string"
@@ -11192,6 +12485,15 @@
                                   "title": {
                                     "maxLength": 80,
                                     "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "tone": {
+                                    "enum": [
+                                      "neutral",
+                                      "positive",
+                                      "warning",
+                                      "danger"
+                                    ],
                                     "type": "string"
                                   }
                                 },
@@ -11201,7 +12503,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 8,
+                              "maxItems": 12,
                               "type": "array"
                             },
                             "kind": {
@@ -11209,6 +12511,34 @@
                                 "list"
                               ],
                               "type": "string"
+                            },
+                            "primaryAction": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "appId": {
+                                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "appId",
+                                "route"
+                              ],
+                              "type": "object"
+                            },
+                            "summary": {
+                              "maxLength": 80,
+                              "type": "string"
+                            },
+                            "totalCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
                             },
                             "updatedAt": {
                               "format": "date-time",
@@ -11232,6 +12562,25 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "action": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "appId": {
+                                        "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                        "type": "string"
+                                      },
+                                      "route": {
+                                        "maxLength": 512,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "appId",
+                                      "route"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "detail": {
                                     "maxLength": 120,
                                     "type": "string"
@@ -11269,7 +12618,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 6,
+                              "maxItems": 10,
                               "type": "array"
                             },
                             "heading": {
@@ -11282,6 +12631,10 @@
                               ],
                               "type": "string"
                             },
+                            "summary": {
+                              "maxLength": 80,
+                              "type": "string"
+                            },
                             "updatedAt": {
                               "format": "date-time",
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -11292,6 +12645,618 @@
                             "kind",
                             "heading",
                             "events",
+                            "updatedAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "action": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "appId": {
+                                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "appId",
+                                "route"
+                              ],
+                              "type": "object"
+                            },
+                            "breakdown": {
+                              "default": [],
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "detail": {
+                                    "maxLength": 64,
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "maxLength": 48,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "percent": {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "status": {
+                                    "default": "neutral",
+                                    "enum": [
+                                      "neutral",
+                                      "positive",
+                                      "warning",
+                                      "danger"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "percent",
+                                  "status"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 8,
+                              "type": "array"
+                            },
+                            "heading": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "progress"
+                              ],
+                              "type": "string"
+                            },
+                            "milestones": {
+                              "default": [],
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "dateLabel": {
+                                    "maxLength": 32,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "done": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "overdue": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
+                                  "title": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "dateLabel",
+                                  "done",
+                                  "overdue"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 6,
+                              "type": "array"
+                            },
+                            "overdueCount": {
+                              "default": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "percent": {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "stage": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "status": {
+                              "default": "neutral",
+                              "enum": [
+                                "neutral",
+                                "positive",
+                                "warning",
+                                "danger"
+                              ],
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 80,
+                              "type": "string"
+                            },
+                            "summary": {
+                              "maxLength": 120,
+                              "type": "string"
+                            },
+                            "updatedAt": {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "heading",
+                            "percent",
+                            "overdueCount",
+                            "status",
+                            "breakdown",
+                            "milestones",
+                            "updatedAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "emptyText": {
+                              "default": "暂无最近文件",
+                              "maxLength": 80,
+                              "type": "string"
+                            },
+                            "files": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "action": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "appId": {
+                                        "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                        "type": "string"
+                                      },
+                                      "route": {
+                                        "maxLength": 512,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "appId",
+                                      "route"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "extension": {
+                                    "default": "",
+                                    "maxLength": 16,
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "locationLabel": {
+                                    "maxLength": 48,
+                                    "type": "string"
+                                  },
+                                  "modifiedLabel": {
+                                    "maxLength": 32,
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "maxLength": 120,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ownerLabel": {
+                                    "maxLength": 48,
+                                    "type": "string"
+                                  },
+                                  "sizeLabel": {
+                                    "maxLength": 24,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "extension"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 10,
+                              "type": "array"
+                            },
+                            "heading": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "file-list"
+                              ],
+                              "type": "string"
+                            },
+                            "primaryAction": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "appId": {
+                                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "appId",
+                                "route"
+                              ],
+                              "type": "object"
+                            },
+                            "summary": {
+                              "maxLength": 80,
+                              "type": "string"
+                            },
+                            "totalCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "updatedAt": {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "heading",
+                            "totalCount",
+                            "emptyText",
+                            "files",
+                            "updatedAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "action": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "appId": {
+                                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "appId",
+                                "route"
+                              ],
+                              "type": "object"
+                            },
+                            "chartType": {
+                              "default": "line",
+                              "enum": [
+                                "line",
+                                "bar"
+                              ],
+                              "type": "string"
+                            },
+                            "delta": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "heading": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "chart"
+                              ],
+                              "type": "string"
+                            },
+                            "points": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "label": {
+                                    "maxLength": 24,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "value"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 24,
+                              "minItems": 2,
+                              "type": "array"
+                            },
+                            "status": {
+                              "default": "neutral",
+                              "enum": [
+                                "neutral",
+                                "positive",
+                                "warning",
+                                "danger"
+                              ],
+                              "type": "string"
+                            },
+                            "unit": {
+                              "maxLength": 16,
+                              "type": "string"
+                            },
+                            "updatedAt": {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            },
+                            "value": {
+                              "maxLength": 32,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "heading",
+                            "value",
+                            "status",
+                            "chartType",
+                            "points",
+                            "updatedAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "emptyText": {
+                              "default": "暂无动态",
+                              "maxLength": 80,
+                              "type": "string"
+                            },
+                            "heading": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "items": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "action": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "appId": {
+                                        "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                        "type": "string"
+                                      },
+                                      "route": {
+                                        "maxLength": 512,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "appId",
+                                      "route"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "actor": {
+                                    "maxLength": 40,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "detail": {
+                                    "maxLength": 120,
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "tag": {
+                                    "maxLength": 24,
+                                    "type": "string"
+                                  },
+                                  "timeLabel": {
+                                    "maxLength": 32,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "maxLength": 80,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "tone": {
+                                    "enum": [
+                                      "neutral",
+                                      "positive",
+                                      "warning",
+                                      "danger"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "actor",
+                                  "title",
+                                  "timeLabel"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 10,
+                              "type": "array"
+                            },
+                            "kind": {
+                              "enum": [
+                                "activity"
+                              ],
+                              "type": "string"
+                            },
+                            "primaryAction": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "appId": {
+                                  "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "maxLength": 512,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "appId",
+                                "route"
+                              ],
+                              "type": "object"
+                            },
+                            "totalCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "updatedAt": {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "heading",
+                            "emptyText",
+                            "items",
+                            "updatedAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "actions": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "action": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "appId": {
+                                        "pattern": "^[a-z][a-z0-9._-]{1,63}$",
+                                        "type": "string"
+                                      },
+                                      "route": {
+                                        "maxLength": 512,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "appId",
+                                      "route"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "badge": {
+                                    "maxLength": 20,
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "maxLength": 64,
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "maxLength": 32,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "action"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 6,
+                              "minItems": 1,
+                              "type": "array"
+                            },
+                            "heading": {
+                              "maxLength": 48,
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "quick-actions"
+                              ],
+                              "type": "string"
+                            },
+                            "summary": {
+                              "maxLength": 80,
+                              "type": "string"
+                            },
+                            "updatedAt": {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "heading",
+                            "actions",
                             "updatedAt"
                           ],
                           "type": "object"

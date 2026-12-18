@@ -30,6 +30,7 @@ import {
   UserPreferencesEnvelopeSchema,
   UserSummarySchema,
   WidgetCatalogResponseSchema,
+  WidgetDataQuerySchema,
   WidgetDataSchema,
   WidgetIdSchema,
 } from '@swhi/system-contracts';
@@ -81,6 +82,7 @@ export {
   UserPreferencesEnvelopeSchema,
   UserSummarySchema,
   WidgetCatalogResponseSchema,
+  WidgetDataQuerySchema,
   WidgetDataSchema,
   WidgetIdSchema,
 };

@@ -15,18 +15,16 @@ function readSystemSource(relativeToSrc: string): string {
 }
 
 describe('Phase 2 Desktop Shell motion & physical interaction contracts', () => {
-  it('upgrades WidgetBoard with cross-column LayoutGroup, popLayout, reflow spring, and m.div add tile', () => {
+  it('upgrades WidgetBoard with unified 2D grid engine, reflow spring, cancel safety, and m.div add tile', () => {
     const board = readSystemSource('widgets/WidgetBoard.tsx');
-    expect(board).toContain('<LayoutGroup id="desktop-widgets">');
-    expect(board).toContain('mode="popLayout"');
+    expect(board).toContain('normalizeWidgetLayout');
+    expect(board).toContain('resolveWidgetPlacement');
+    expect(board).toContain('pointToWidgetGridPosition');
     expect(board).toContain('SPRING_REFLOW');
     expect(board).toContain('<m.div');
     expect(board).toContain('useEffectiveReduceMotion');
-    expect(board).toContain('findHysteresisReorderIndex');
-    expect(board).toContain('findDrawerInsertIndex');
     expect(board).toContain('motionTransitions.dismiss');
-    // Placeholder slot keeps layout animation enabled (not `!isDraggingThis`)
-    expect(board).not.toContain('layout={!reduceMotion && !isDraggingThis}');
+    expect(board).toContain("window.addEventListener('pointercancel', cancelDrag)");
     // Clicking add keeps drawer open instead of closing on single add
     expect(board).not.toContain('addWidget(widgetId);\n          setDrawerOpen(false);');
   });

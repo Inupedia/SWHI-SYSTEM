@@ -14,6 +14,7 @@ import {
   ProviderTodosResponseSchema,
   ProviderWidgetSummaryBodySchema,
   WidgetMetricDataSchema,
+  WidgetProgressDataSchema,
 } from '../schemas.js';
 
 function requireProviderToken(
@@ -131,6 +132,7 @@ export function registerProviderRoutes(
       const privileged = isPrivilegedBusinessRole(actor.roles);
       const params: unknown[] = [];
       const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
+      const enterpriseDemoGuard = config.enterprise ? ` AND p.code NOT LIKE 'DEMO-%'` : '';
 
       const stats = await pool.query<{
         active_projects: string;
@@ -138,12 +140,12 @@ export function registerProviderRoutes(
         open_tasks: string;
       }>(
         `SELECT
-           (SELECT COUNT(*) FROM pm_projects p WHERE ${projPredicate} AND p.status = '进行中')::text AS active_projects,
+           (SELECT COUNT(*) FROM pm_projects p WHERE ${projPredicate}${enterpriseDemoGuard} AND p.status = '进行中')::text AS active_projects,
            (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
-            WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
+            WHERE ${projPredicate}${enterpriseDemoGuard} AND t.state NOT IN ('已完成', '已终止') AND t.due_date < now()
             ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS overdue_tasks,
            (SELECT COUNT(*) FROM pm_tasks t JOIN pm_projects p ON p.id = t.project_id
-            WHERE ${projPredicate} AND t.state NOT IN ('已完成', '已终止')
+            WHERE ${projPredicate}${enterpriseDemoGuard} AND t.state NOT IN ('已完成', '已终止')
             ${privileged ? '' : `AND (t.assignee_login IS NULL OR t.assignee_login = $1)`})::text AS open_tasks`,
         params
       );
@@ -162,7 +164,281 @@ export function registerProviderRoutes(
             ? `${overdueTasks} 项逾期 / ${openTasks} 待办`
             : `${openTasks} 项待办正常`,
         status: overdueTasks > 0 ? 'warning' : activeProjects > 0 ? 'positive' : 'neutral',
+        secondaryMetrics: [
+          { label: '进行中待办', value: `${openTasks} 项`, tone: 'neutral' },
+          { label: '逾期提醒', value: `${overdueTasks} 项`, tone: overdueTasks > 0 ? 'warning' : 'positive' },
+        ],
+        action: { appId: config.appId, route: '/projects' },
         updatedAt: new Date().toISOString(),
+      });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/internal/providers/widget-project-progress',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'ADR-012 internal project progress widget provider (supports per-project multi-instance config)',
+        operationId: 'getInternalProjectProgressWidget',
+        body: ProviderWidgetSummaryBodySchema,
+        response: {
+          200: WidgetProgressDataSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireProviderToken(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const actor = await resolveProviderActor(pool, request.body);
+      const nowIso = new Date().toISOString();
+      if (!actor) {
+        return reply.code(200).send({
+          kind: 'progress',
+          heading: '项目进度',
+          subject: '暂无已授权项目',
+          percent: 0,
+          overdueCount: 0,
+          status: 'neutral',
+          breakdown: [],
+          milestones: [],
+          updatedAt: nowIso,
+        });
+      }
+
+      const rawProjectId =
+        typeof request.body.config?.projectId === 'string'
+          ? request.body.config.projectId.trim()
+          : '';
+      const enterpriseDemoGuard = config.enterprise ? ` AND p.code NOT LIKE 'DEMO-%'` : '';
+      const nowMs = Date.now();
+
+      // Single-project multi-instance mode (strictly scoped by buildProjectAuthPredicate)
+      if (rawProjectId) {
+        const projParams: unknown[] = [];
+        const projPredicate = buildProjectAuthPredicate(actor, projParams, 'p');
+        projParams.push(rawProjectId);
+        const projIdx = projParams.length;
+
+        const projRes = await pool.query<{
+          id: string;
+          name: string;
+          status: string;
+          stage_name: string | null;
+        }>(
+          `SELECT p.id, p.name, p.status, st.name AS stage_name
+           FROM pm_projects p
+           LEFT JOIN pm_stages st ON st.id = p.current_stage_id
+           WHERE ${projPredicate}${enterpriseDemoGuard} AND (p.id = $${projIdx} OR p.code = $${projIdx})
+           LIMIT 1`,
+          projParams
+        );
+
+        const project = projRes.rows[0];
+        if (!project) {
+          return reply.code(200).send({
+            kind: 'progress',
+            heading: '项目进度',
+            subject: '未找到或无权访问该项目',
+            percent: 0,
+            summary: '请检查项目编号或确认项目成员权限',
+            overdueCount: 0,
+            status: 'neutral',
+            breakdown: [],
+            milestones: [],
+            updatedAt: nowIso,
+          });
+        }
+
+        const [discRes, msRes] = await Promise.all([
+          pool.query<{
+            discipline: string;
+            total: string;
+            done: string;
+            overdue: string;
+          }>(
+            `SELECT t.discipline,
+                    COUNT(*)::text AS total,
+                    COUNT(*) FILTER (WHERE t.state = '已完成')::text AS done,
+                    COUNT(*) FILTER (WHERE t.state NOT IN ('已完成', '已终止') AND t.due_date < now())::text AS overdue
+             FROM pm_tasks t
+             WHERE t.project_id = $1 AND t.state <> '已终止'
+             GROUP BY t.discipline
+             ORDER BY COUNT(*) DESC, t.discipline ASC
+             LIMIT 6`,
+            [project.id]
+          ),
+          pool.query<{
+            id: string;
+            title: string;
+            target_date: Date | string;
+            done: boolean;
+          }>(
+            `SELECT id, title, target_date, done
+             FROM pm_milestones
+             WHERE project_id = $1
+             ORDER BY done ASC, target_date ASC
+             LIMIT 4`,
+            [project.id]
+          ),
+        ]);
+
+        let totalTasks = 0;
+        let doneTasks = 0;
+        let overdueTasks = 0;
+        const breakdown = discRes.rows.map((row, idx) => {
+          const total = Number(row.total ?? 0);
+          const done = Number(row.done ?? 0);
+          const overdue = Number(row.overdue ?? 0);
+          totalTasks += total;
+          doneTasks += done;
+          overdueTasks += overdue;
+          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+          return {
+            id: `disc-${idx}-${row.discipline.slice(0, 16)}`,
+            label: row.discipline.slice(0, 48),
+            percent: pct,
+            detail: `${done}/${total}`,
+            status: (overdue > 0 ? 'warning' : pct >= 100 ? 'positive' : 'neutral') as
+              | 'neutral'
+              | 'positive'
+              | 'warning'
+              | 'danger',
+          };
+        });
+
+        const overallPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
+        const milestones = msRes.rows.map((ms) => {
+          const targetDate = new Date(ms.target_date);
+          const dateLabel = Number.isNaN(targetDate.getTime())
+            ? String(ms.target_date).slice(0, 10)
+            : targetDate.toISOString().slice(5, 10);
+          const isOverdue = !ms.done && !Number.isNaN(targetDate.getTime()) && targetDate.getTime() < nowMs;
+          return {
+            id: ms.id.slice(0, 64),
+            title: ms.title.slice(0, 64),
+            dateLabel,
+            done: Boolean(ms.done),
+            overdue: isOverdue,
+          };
+        });
+
+        return reply.code(200).send({
+          kind: 'progress',
+          heading: '项目进度',
+          subject: project.name.slice(0, 80),
+          percent: overallPct,
+          stage: (project.stage_name || project.status).slice(0, 48),
+          summary: `已完成 ${doneTasks}/${totalTasks} 项任务`,
+          overdueCount: overdueTasks,
+          status: overdueTasks > 0 ? 'warning' : overallPct >= 100 ? 'positive' : 'neutral',
+          action: { appId: config.appId, route: `/projects/${encodeURIComponent(project.id)}` },
+          breakdown,
+          milestones,
+          updatedAt: nowIso,
+        });
+      }
+
+      // Portfolio aggregate mode across all user-authorized active projects
+      const params: unknown[] = [];
+      const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
+
+      const [projectsRes, milestonesRes] = await Promise.all([
+        pool.query<{
+          id: string;
+          name: string;
+          stage_name: string | null;
+          total_tasks: string;
+          done_tasks: string;
+          overdue_tasks: string;
+        }>(
+          `SELECT p.id, p.name, st.name AS stage_name,
+                  COUNT(t.id) FILTER (WHERE t.state <> '已终止')::text AS total_tasks,
+                  COUNT(t.id) FILTER (WHERE t.state = '已完成')::text AS done_tasks,
+                  COUNT(t.id) FILTER (WHERE t.state NOT IN ('已完成', '已终止') AND t.due_date < now())::text AS overdue_tasks
+           FROM pm_projects p
+           LEFT JOIN pm_stages st ON st.id = p.current_stage_id
+           LEFT JOIN pm_tasks t ON t.project_id = p.id
+           WHERE ${projPredicate}${enterpriseDemoGuard} AND p.status = '进行中'
+           GROUP BY p.id, p.name, st.name, p.updated_at
+           ORDER BY p.updated_at DESC
+           LIMIT 6`,
+          params
+        ),
+        pool.query<{
+          id: string;
+          title: string;
+          project_name: string;
+          target_date: Date | string;
+          done: boolean;
+        }>(
+          `SELECT m.id, m.title, p.name AS project_name, m.target_date, m.done
+           FROM pm_milestones m
+           JOIN pm_projects p ON p.id = m.project_id
+           WHERE ${projPredicate}${enterpriseDemoGuard} AND p.status = '进行中'
+           ORDER BY m.done ASC, m.target_date ASC
+           LIMIT 4`,
+          params
+        ),
+      ]);
+
+      let totalTasks = 0;
+      let doneTasks = 0;
+      let overdueTasks = 0;
+      const breakdown = projectsRes.rows.slice(0, 4).map((row) => {
+        const total = Number(row.total_tasks ?? 0);
+        const done = Number(row.done_tasks ?? 0);
+        const overdue = Number(row.overdue_tasks ?? 0);
+        totalTasks += total;
+        doneTasks += done;
+        overdueTasks += overdue;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        return {
+          id: row.id.slice(0, 64),
+          label: row.name.slice(0, 48),
+          percent: pct,
+          detail: row.stage_name ? row.stage_name.slice(0, 24) : `${done}/${total}`,
+          status: (overdue > 0 ? 'warning' : pct >= 100 ? 'positive' : 'neutral') as
+            | 'neutral'
+            | 'positive'
+            | 'warning'
+            | 'danger',
+        };
+      });
+
+      const overallPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
+      const milestones = milestonesRes.rows.map((ms) => {
+        const targetDate = new Date(ms.target_date);
+        const dateLabel = Number.isNaN(targetDate.getTime())
+          ? String(ms.target_date).slice(0, 10)
+          : targetDate.toISOString().slice(5, 10);
+        const isOverdue = !ms.done && !Number.isNaN(targetDate.getTime()) && targetDate.getTime() < nowMs;
+        return {
+          id: ms.id.slice(0, 64),
+          title: `${ms.project_name} · ${ms.title}`.slice(0, 64),
+          dateLabel,
+          done: Boolean(ms.done),
+          overdue: isOverdue,
+        };
+      });
+
+      return reply.code(200).send({
+        kind: 'progress',
+        heading: '项目进度总览',
+        subject: projectsRes.rows.length > 0 ? `${projectsRes.rows.length} 个在建项目` : '暂无在建项目',
+        percent: overallPct,
+        stage: projectsRes.rows[0]?.stage_name?.slice(0, 48) || '全部授权项目',
+        summary: `任务完成 ${doneTasks}/${totalTasks}`,
+        overdueCount: overdueTasks,
+        status: overdueTasks > 0 ? 'warning' : overallPct >= 80 ? 'positive' : 'neutral',
+        action: { appId: config.appId, route: '/projects' },
+        breakdown,
+        milestones,
+        updatedAt: nowIso,
       });
     }
   );
@@ -203,6 +479,9 @@ export function registerProviderRoutes(
       const params: unknown[] = [];
       const projPredicate = buildProjectAuthPredicate(actor, params, 'p');
       const conditions: string[] = [projPredicate];
+      if (config.enterprise) {
+        conditions.push(`p.code NOT LIKE 'DEMO-%'`);
+      }
       if (!includeClosed) {
         conditions.push(`t.state NOT IN ('已完成', '已终止')`);
       }

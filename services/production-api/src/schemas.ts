@@ -2,11 +2,19 @@ import { PlanNodeSchema } from '@swhi/production-domain';
 import {
   ApiErrorEnvelopeSchema,
   TodoItemSchema,
+  WidgetInstanceConfigSchema,
   WidgetMetricDataSchema,
+  WidgetProgressDataSchema,
 } from '@swhi/system-contracts';
 import { z } from 'zod';
 
-export { ApiErrorEnvelopeSchema, TodoItemSchema, WidgetMetricDataSchema };
+export {
+  ApiErrorEnvelopeSchema,
+  TodoItemSchema,
+  WidgetInstanceConfigSchema,
+  WidgetMetricDataSchema,
+  WidgetProgressDataSchema,
+};
 
 export const HealthLiveResponseSchema = z.object({
   status: z.literal('ok'),
@@ -224,6 +232,7 @@ export const ProviderWidgetSummaryBodySchema = z.object({
   userId: z.string().max(128).optional(),
   userLogin: z.string().max(64).optional(),
   userRoles: z.array(z.string().max(64)).optional(),
+  config: WidgetInstanceConfigSchema.optional(),
 });
 
 export const ProviderTodosBodySchema = z.object({

@@ -12,6 +12,7 @@ import { sendError, timingSafeEqualString } from '../auth/session.js';
 import {
   ApiErrorEnvelopeSchema,
   ProviderWidgetSummaryBodySchema,
+  WidgetFileListDataSchema,
   WidgetMetricDataSchema,
 } from '../schemas.js';
 
@@ -192,6 +193,140 @@ export function registerProviderRoutes(
         unit: '个文件',
         delta: `${formatCompactBytes(totalBytes)} · ${favCount} 项收藏`,
         status: fileCount > 0 ? 'positive' : 'neutral',
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/internal/providers/widget-recent-files',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'ADR-012 internal files recent-files widget provider',
+        operationId: 'getInternalFilesRecentWidget',
+        body: ProviderWidgetSummaryBodySchema,
+        response: {
+          200: WidgetFileListDataSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireProviderToken(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const actor = await resolveProviderActor(pool, request.body);
+      if (!actor) {
+        return reply.code(200).send({
+          kind: 'file-list',
+          heading: '最近文件',
+          totalCount: 0,
+          summary: '暂无已授权文件',
+          emptyText: '暂无最近访问的文件',
+          primaryAction: { appId: 'files.workspace', route: '/view/recent' },
+          files: [],
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      const ownerCond = actor.id
+        ? personalOwnerMatchSql('n', '$1', '$2')
+        : '(n.owner_user_id IS NULL AND n.owner_login = $2)';
+      const memberCond = actor.id
+        ? membershipActorMatchSql('m', '$1', '$2')
+        : '(m.user_id IS NULL AND m.user_login = $2)';
+
+      const locationFilter =
+        typeof request.body.config?.locationId === 'string' &&
+        request.body.config.locationId.trim().length > 0
+          ? request.body.config.locationId.trim()
+          : null;
+
+      const baseParams: unknown[] = [actor.id, actor.login];
+      const extraLocationCond = locationFilter
+        ? (() => {
+            baseParams.push(locationFilter);
+            return `AND n.location_id = $${baseParams.length}`;
+          })()
+        : '';
+
+      const scopeWhere = `
+        n.kind = 'file'
+        AND n.status = 'active'
+        AND NOT fs_hidden_by_parent(n.parent_id)
+        ${extraLocationCond}
+        AND (
+          (l.category = 'personal' AND ${ownerCond})
+          OR (l.category <> 'personal' AND EXISTS (
+            SELECT 1 FROM fs_space_memberships m
+            WHERE m.location_id = l.id AND ${memberCond} AND m.active = true
+          ))
+        )
+      `;
+
+      const [countRes, rowsRes] = await Promise.all([
+        pool.query<{ total: string }>(
+          `SELECT COUNT(*)::text AS total
+           FROM fs_nodes n
+           JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
+           WHERE ${scopeWhere}`,
+          baseParams
+        ),
+        pool.query<{
+          id: string;
+          location_id: string;
+          location_name: string;
+          name: string;
+          extension: string;
+          size_bytes: string;
+          owner_login: string;
+          updated_at: Date;
+          last_accessed_at: Date;
+        }>(
+          `SELECT n.id, n.location_id, l.name AS location_name, n.name, n.extension,
+                  n.size_bytes::text AS size_bytes, n.owner_login, n.updated_at, n.last_accessed_at
+           FROM fs_nodes n
+           JOIN fs_locations l ON l.id = n.location_id AND l.enabled = true
+           WHERE ${scopeWhere}
+           ORDER BY GREATEST(n.last_accessed_at, n.updated_at) DESC
+           LIMIT 6`,
+          baseParams
+        ),
+      ]);
+
+      const totalCount = Number(countRes.rows[0]?.total ?? 0);
+      const files = rowsRes.rows.map((row) => {
+        const ts =
+          row.last_accessed_at.getTime() >= row.updated_at.getTime()
+            ? row.last_accessed_at
+            : row.updated_at;
+        const modifiedLabel = ts.toISOString().slice(5, 16).replace('T', ' ');
+        return {
+          id: row.id,
+          name: row.name.slice(0, 120),
+          extension: (row.extension || '').slice(0, 16),
+          locationLabel: row.location_name.slice(0, 48),
+          ownerLabel: row.owner_login.slice(0, 48),
+          sizeLabel: formatCompactBytes(Number(row.size_bytes ?? 0)),
+          modifiedLabel,
+          action: {
+            appId: 'files.workspace',
+            route: `/location/${encodeURIComponent(row.location_id)}?node=${encodeURIComponent(row.id)}`,
+          },
+        };
+      });
+
+      return reply.code(200).send({
+        kind: 'file-list',
+        heading: '最近文件',
+        totalCount,
+        summary: totalCount > 0 ? `共 ${totalCount} 份可访问文件` : '暂无文件记录',
+        emptyText: '暂无最近访问的文件',
+        primaryAction: { appId: 'files.workspace', route: '/view/recent' },
+        files,
         updatedAt: new Date().toISOString(),
       });
     }
