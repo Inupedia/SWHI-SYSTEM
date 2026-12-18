@@ -8,6 +8,7 @@ import {
 } from '@/integration/enterprise-api'
 import { ProductionApiError } from '@/integration/production-api'
 import { useSystemHostStatus } from '@/integration/host-status'
+import { syncPmProjectSpaceAndLinks } from '@/integration/pm-files-controller'
 import {
   buildFallbackArchivingRecords,
   buildFallbackDictionaries,
@@ -326,6 +327,12 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         selectedEngineeringId: record.id,
         selectedEngineering: record,
       }))
+      void syncPmProjectSpaceAndLinks({
+        businessType: 'pm.engineering.archive',
+        businessId: record.id,
+        ossIds: record.ossIds,
+        category: 'approval',
+      })
       return record
     } catch (error) {
       const classified = classifyEnterpriseApiError(error)
@@ -350,6 +357,12 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         selectedEngineering:
           state.selectedEngineering?.id === record.id ? record : state.selectedEngineering,
       }))
+      void syncPmProjectSpaceAndLinks({
+        businessType: 'pm.engineering.archive',
+        businessId: record.id,
+        ossIds: record.ossIds,
+        category: 'approval',
+      })
       return record
     } catch (error) {
       const classified = classifyEnterpriseApiError(error)
@@ -488,6 +501,15 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         projectTotal: state.projectTotal + 1,
         selectedProject: record,
       }))
+      void syncPmProjectSpaceAndLinks({
+        businessType: 'pm.project.approval',
+        businessId: record.id,
+        projectId: record.id,
+        projectName: record.projectName,
+        projectCode: record.projectCode,
+        ossIds: record.ossIds,
+        category: 'approval',
+      })
       return record
     } catch (error) {
       const classified = classifyEnterpriseApiError(error)
@@ -511,6 +533,15 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         projects: state.projects.map((item) => (item.id === record.id ? record : item)),
         selectedProject: state.selectedProject?.id === record.id ? record : state.selectedProject,
       }))
+      void syncPmProjectSpaceAndLinks({
+        businessType: 'pm.project.approval',
+        businessId: record.id,
+        projectId: record.id,
+        projectName: record.projectName,
+        projectCode: record.projectCode,
+        ossIds: record.ossIds,
+        category: 'approval',
+      })
       return record
     } catch (error) {
       const classified = classifyEnterpriseApiError(error)

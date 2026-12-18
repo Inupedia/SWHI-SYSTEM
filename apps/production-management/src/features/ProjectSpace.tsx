@@ -536,7 +536,14 @@ export function ProjectOverview() {
 
             {parseOssIdList(project.ossId).length > 0 && (
               <div className="mt-4 border-t border-border pt-4">
-                <EnterpriseAttachmentField ossIds={parseOssIdList(project.ossId)} readOnly />
+                <EnterpriseAttachmentField
+                  ossIds={parseOssIdList(project.ossId)}
+                  projectId={project.id}
+                  projectName={project.name}
+                  projectCode={project.code}
+                  category="approval"
+                  readOnly
+                />
               </div>
             )}
 

@@ -23,6 +23,9 @@ export function createPlatformSdk(
       /** Create a new local platform user account (POST /api/v1/admin/users) */
       createAdminUser: (body: NonNullable<paths["/api/v1/admin/users"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/users"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/admin/users", { body }, options),
+      /** Inspect unified Files storage backend mode, location capacity/health, project spaces, and version retention metrics (platform_admin only) (GET /api/v1/admin/storage/overview) */
+      getAdminStorageOverview: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/admin/storage/overview"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/storage/overview", undefined, options),
       /** List all registered applications in the platform catalog (GET /api/v1/admin/apps) */
       listAdminApps: (options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/admin/apps"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/admin/apps", undefined, options),

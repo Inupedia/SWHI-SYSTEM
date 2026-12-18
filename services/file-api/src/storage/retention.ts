@@ -182,13 +182,24 @@ export async function confirmSubmissionHold(
     );
     confirmedHoldIds = res.rows.map((r) => r.id);
   } else {
+    // Fallback for legacy callers omitting explicit holdId: confirm AT MOST the single most
+    // recent active pending hold for this actor & version so parallel sessions are not swept.
     const res = await db.query<{ id: string }>(
       `UPDATE fs_submission_holds
        SET status = 'confirmed',
            confirmed_link_id = COALESCE($3::uuid, confirmed_link_id),
            updated_at = now()
-       WHERE node_id = $1 AND version_id = $2 AND status = 'pending'
-         AND ($4::uuid IS NULL OR actor_user_id = $4::uuid)
+       WHERE id = (
+         SELECT id FROM fs_submission_holds
+         WHERE node_id = $1
+           AND version_id = $2
+           AND status = 'pending'
+           AND expires_at > now()
+           AND ($4::uuid IS NULL OR actor_user_id = $4::uuid)
+         ORDER BY created_at DESC
+         LIMIT 1
+         FOR UPDATE
+       )
        RETURNING id`,
       [input.nodeId, input.versionId, input.linkId ?? null, input.actorUserId ?? null]
     );

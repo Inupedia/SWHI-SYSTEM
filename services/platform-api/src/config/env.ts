@@ -30,6 +30,8 @@ const EnvSchema = z.object({
   DIAGNOSTICS_SESSION_COOKIE_NAME: z.string().min(3).max(64).optional(),
   PRODUCTION_API_INTERNAL_URL: z.string().max(512).optional(),
   PRODUCTION_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
+  FILE_API_INTERNAL_URL: z.string().max(512).optional(),
+  FILES_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
 });
 
 export interface PlatformApiConfig {
@@ -65,6 +67,10 @@ export interface PlatformApiConfig {
   productionDiagnosticsUrl?: string | null;
   /** Bearer provider token sent to `production-api` internal diagnostics routes. */
   productionDiagnosticsToken?: string | null;
+  /** Private `file-api` internal base URL for administrator storage overview queries. */
+  fileApiInternalUrl?: string | null;
+  /** Bearer provider token sent to `file-api` internal storage overview route. */
+  fileApiProviderToken?: string | null;
 }
 
 function parseInternalUrl(raw: string | undefined, envName: string): string | null {
@@ -163,6 +169,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
   const productionDiagnosticsToken =
     parsed.PRODUCTION_PROVIDER_TOKEN ?? pmProvider?.token ?? null;
 
+  const filesProvider = remoteProviders.find((entry) => entry.appId === 'files.workspace');
+  const fileApiInternalUrl =
+    parseInternalUrl(parsed.FILE_API_INTERNAL_URL, 'FILE_API_INTERNAL_URL') ??
+    (filesProvider ? new URL(filesProvider.endpoint).origin : null);
+  const fileApiProviderToken =
+    parsed.FILES_PROVIDER_TOKEN ?? filesProvider?.token ?? null;
+
   return {
     enterprise: loadEnterpriseConfig(env, isProd),
     nodeEnv: parsed.NODE_ENV,
@@ -193,5 +206,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
     diagnosticsSessionCookieName,
     productionDiagnosticsUrl,
     productionDiagnosticsToken,
+    fileApiInternalUrl,
+    fileApiProviderToken,
   };
 }

@@ -56,6 +56,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/storage/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect unified Files storage backend mode, location capacity/health, project spaces, and version retention metrics (platform_admin only) */
+        get: operations["getAdminStorageOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -1372,6 +1389,121 @@ export interface operations {
                             requestId: string;
                             retryable?: boolean;
                         };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAdminStorageOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        activeEditLocks: number;
+                        activeResourceLinks: number;
+                        checkedAt: string;
+                        errorMessage?: string | null;
+                        locations: {
+                            activeBytes: number;
+                            activeFileCount: number;
+                            adapterKind: string;
+                            availableBytes?: number;
+                            /** @enum {string} */
+                            backing: "directory" | "mount" | "s3";
+                            capacityBytes?: number;
+                            category: string;
+                            enabled: boolean;
+                            id: string;
+                            mode: string;
+                            name: string;
+                            readOnly: boolean;
+                            /** @enum {string} */
+                            status: "online" | "degraded" | "offline";
+                        }[];
+                        /** @enum {string} */
+                        managedBackend: "posix" | "s3";
+                        maxUploadBytes: number;
+                        projectSpaceCount: number;
+                        retentionCounts: {
+                            archived: number;
+                            pendingSubmission: number;
+                            pinnedSubmission: number;
+                            standard: number;
+                        };
+                        s3Bucket?: string | null;
+                        s3EndpointHost?: string | null;
+                        serviceAvailable: boolean;
+                        totalActiveFiles: number;
+                        totalManagedBytes: number;
+                        trashedFiles: number;
                     };
                 };
             };

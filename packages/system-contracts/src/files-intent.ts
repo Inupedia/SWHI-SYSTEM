@@ -37,11 +37,32 @@ export type PinnedFileRef = z.infer<typeof PinnedFileRefSchema>;
 export const FilesPickPurposeSchema = z.enum(['reference', 'submission']);
 export type FilesPickPurpose = z.infer<typeof FilesPickPurposeSchema>;
 
+export const ProjectFileCategorySchema = z.enum([
+  'approval',
+  'contract',
+  'planning',
+  'basic_data',
+  'design',
+  'submission',
+  'review',
+  'delivery',
+  'archive',
+]);
+export type ProjectFileCategory = z.infer<typeof ProjectFileCategorySchema>;
+
+export const FilesSubmissionHoldItemSchema = z.object({
+  ref: PinnedFileRefSchema,
+  holdId: z.string().uuid(),
+  holdExpiresAt: z.string().trim().min(1).max(64).optional(),
+});
+export type FilesSubmissionHoldItem = z.infer<typeof FilesSubmissionHoldItemSchema>;
+
 export const FilesPickInputSchema = z.object({
   purpose: FilesPickPurposeSchema,
   accept: z.array(z.string().trim().min(1).max(120)).max(32).optional(),
   multiple: z.boolean().optional(),
   projectId: z.string().trim().min(1).max(128).optional(),
+  category: ProjectFileCategorySchema.optional(),
 });
 export type FilesPickInput = z.infer<typeof FilesPickInputSchema>;
 
@@ -73,6 +94,7 @@ export const FilesPickSubmissionResultSchema = z.discriminatedUnion('status', [
       .refine((refs) => refs.length <= FILES_PICK_MAX_ITEMS, {
         message: `At most ${FILES_PICK_MAX_ITEMS} files may be selected`,
       }),
+    holds: z.array(FilesSubmissionHoldItemSchema).max(FILES_PICK_MAX_ITEMS).optional(),
   }),
 ]);
 export type FilesPickSubmissionResult = z.infer<typeof FilesPickSubmissionResultSchema>;
@@ -95,6 +117,7 @@ export type FilesRevealPayload = z.infer<typeof FilesRevealPayloadSchema>;
 export const FilesIntentResolvePayloadSchema = z.object({
   intentSessionId: z.string().trim().min(1).max(128),
   refs: z.array(FileRefSchema).min(1).max(FILES_PICK_MAX_ITEMS),
+  holds: z.array(FilesSubmissionHoldItemSchema).max(FILES_PICK_MAX_ITEMS).optional(),
 });
 export type FilesIntentResolvePayload = z.infer<typeof FilesIntentResolvePayloadSchema>;
 

@@ -23,9 +23,9 @@ InupediaOS 确立**单一权威来源（Single Source of Truth）**原则：
 
 - **内置前端与工程预览**：PDF（`pdfjs-dist` Range 按页懒加载，无外部 CDN）、图片、Markdown / 纯文本 / 代码、JSON / CSV、音视频（Range 播放）、CAD 图层查看。
 - **无网 Office 预览沙箱（`services/file-preview`）**：独立容器以 `network_mode: none`、只读根文件系统、严格内存/PID 限额与 `cap_drop: [ALL]` 运行 LibreOffice / 工作表解析，仅经共享 Unix Socket 卷（`swhi-system_swhi_preview_socket`）与 `services/file-api` 通信，杜绝预览转换期的 SSRF 与外联泄漏。
-- **跨应用文件协作 SDK（`client.files.*`，M4）**：
-  - 业务应用经 `@swhi/system-sdk` 调用 `client.files.pick`（含 `purpose: 'submission'` 不可变提资锁定）、`client.files.open`、`client.files.preview`、`client.files.reveal`（对应最小权限 `files:pick` / `files:open` / `files:preview` / `files:reveal`）；
-  - Host 仅将选文/操作意图路由至受信的 `files.workspace`（由 `ALLOWED_FILE_ACTION_APP_IDS` 双端白名单强制限定），由 `files.workspace` 经 `resolveIntent` / `cancelIntent` 结算返回受控 `ResourceRef`。
+- **跨应用文件协作 SDK 与业务桥接（`client.files.*` + `@swhi/system-ui` `FileAttachmentField`，ADR-027）**：
+  - 控制面：业务应用经 `@swhi/system-sdk` 调用 `client.files.pick`（支持 `projectId` + `category` 直达项目分类目录；`purpose: 'submission'` 返回精确 `holds` 提资锁定凭据）、`client.files.open`、`client.files.preview`（统一 Quick Look）、`client.files.reveal`（对应最小权限 `files:pick` / `files:open` / `files:preview` / `files:reveal`），Host 仅路由至受信的 `files.workspace`（`ALLOWED_FILE_ACTION_APP_IDS` 双端白名单限定）。
+  - 数据面与公共组件：二进制流与元数据批量解析经同源业务 BFF `/api/v1/files-bridge/*`（`createFilesBridgeClient`，`connect-src 'self'` + `HttpOnly` Cookie + CSRF）与 `file-api` `/api/v1/internal/*` 通信；业务前端统一复用 `@swhi/system-ui` 的 `FileAttachmentField` 组件，并通过 `fs_project_spaces` 与 `pm_enterprise_file_bindings` 实现项目独立文件空间及旧企业 RuoYi `ossId` 双向幂等兼容。
 
 ## 4. 跨应用流转与权限边界
 

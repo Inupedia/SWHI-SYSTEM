@@ -15,9 +15,10 @@ import { useProduction } from '@/stores/production'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { canAccessProjectStage } from '@/services/production'
 import { stagePath } from '@/app/utils'
-import { useSystemHostStatus } from './host-status'
+import { setPmWorkspaceClient, useSystemHostStatus } from './host-status'
 import {
   checkProductionSession,
+  getProductionCsrfToken,
   logoutProductionSession,
   redeemProductionLaunchTicket,
 } from './production-api'
@@ -158,13 +159,22 @@ export function SystemSdkBridge() {
     let unsubTheme: (() => void) | null = null
     let unsubLifecycle: (() => void) | null = null
 
-    createWorkspaceClient({ timeoutMs: 10_000, signal: ac.signal, autoReady: false })
+    createWorkspaceClient({
+      timeoutMs: 10_000,
+      signal: ac.signal,
+      autoReady: false,
+      filesBridge: {
+        baseUrl: '/api/v1/files-bridge',
+        getCsrfToken: getProductionCsrfToken,
+      },
+    })
       .then(async (client) => {
         if (ac.signal.aborted) {
           client.dispose()
           return
         }
         clientRef.current = client
+        setPmWorkspaceClient(client)
         const boot = await client.app.getBootInfo()
         unsubTheme = bindWorkspaceTheme(client, {
           adapter: shadcnAdapter(),
@@ -186,6 +196,7 @@ export function SystemSdkBridge() {
           businessAuth: canExchangeSession ? 'idle' : 'sdk_only',
           runtimeState: 'active',
           userSummary,
+          capabilities: boot.capabilities,
         })
 
         // Signal app.ready AFTER userSummary & theme are synchronized so the first revealed frame
@@ -305,10 +316,16 @@ export function SystemSdkBridge() {
       unsubLifecycle?.()
       clientRef.current?.dispose()
       clientRef.current = null
+      setPmWorkspaceClient(null)
       lastTitleRef.current = null
       lastContextRef.current = null
       lastCommandsRef.current = null
-      useSystemHostStatus.setState({ connected: false, businessAuth: 'idle', userSummary: null })
+      useSystemHostStatus.setState({
+        connected: false,
+        businessAuth: 'idle',
+        userSummary: null,
+        capabilities: [],
+      })
     }
   }, [])
 

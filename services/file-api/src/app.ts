@@ -34,7 +34,9 @@ import { registerEventRoutes, type EventRoutesOptions } from './routes/events.js
 import { registerAclRoutes } from './routes/acl.js';
 import { registerEditLockRoutes } from './routes/locks.js';
 import { registerDependencyRoutes } from './routes/dependencies.js';
+import { registerInternalBridgeRoutes } from './routes/internal-bridge.js';
 import { registerInternalOutboxRoutes } from './routes/outbox.js';
+import { registerProjectSpaceRoutes } from './routes/project-spaces.js';
 import type { FileEventBus } from './events/node-events.js';
 import { PostgresOutboxEventBus } from './events/outbox.js';
 import {
@@ -681,6 +683,8 @@ export async function buildApp(options: BuildFileAppOptions): Promise<FastifyIns
   registerAclRoutes(app, pool, config, platformClient, eventBus);
   registerEditLockRoutes(app, pool, config, platformClient, eventBus);
   registerDependencyRoutes(app, pool, config, platformClient);
+  registerProjectSpaceRoutes(app, pool, config, platformClient);
+  registerInternalBridgeRoutes(app, pool, config, adapters, eventBus);
   registerInternalOutboxRoutes(app, pool, config);
   registerResumableUploads(app, pool, config, platformClient, adapters.managed, eventBus);
   registerEventRoutes(app, pool, config, platformClient, eventBus, options.eventRoutesOptions);

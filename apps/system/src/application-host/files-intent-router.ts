@@ -8,6 +8,7 @@ import {
   FilesPickResultSchema,
   FilesPickSubmissionResultSchema,
   PinnedFileRefSchema,
+  ProjectFileCategorySchema,
   SafeRelativeRouteSchema,
   type FileRef,
   type FilesIntentCancelPayload,
@@ -15,6 +16,7 @@ import {
   type FilesPickInput,
   type FilesPickPurpose,
   type FilesPickResult,
+  type ProjectFileCategory,
   type RpcErrorCode,
 } from '@swhi/system-contracts';
 
@@ -98,6 +100,7 @@ export function buildFilesPickerRoute(input: {
   multiple: boolean;
   accept?: readonly string[];
   projectId?: string;
+  category?: ProjectFileCategory;
 }): string {
   const params = new URLSearchParams();
   params.set('mode', 'picker');
@@ -122,6 +125,10 @@ export function buildFilesPickerRoute(input: {
     if (trimmedProjectId.length > 0) {
       params.set('projectId', trimmedProjectId);
     }
+  }
+
+  if (input.category && ProjectFileCategorySchema.safeParse(input.category).success) {
+    params.set('category', input.category);
   }
 
   return assertSafeRelativeRoute(`/?${params.toString()}`, 'Files picker');
@@ -261,6 +268,7 @@ export class FilesIntentRouter {
         multiple,
         accept: input.accept,
         projectId: input.projectId,
+        category: input.category,
       });
     } catch (err) {
       return Promise.reject(err);
@@ -315,7 +323,7 @@ export class FilesIntentRouter {
       );
     }
 
-    const { intentSessionId, refs } = parsed.data;
+    const { intentSessionId, refs, holds } = parsed.data;
     const session = this.sessions.get(intentSessionId);
     if (!session) {
       throw new FilesIntentError(
@@ -344,17 +352,34 @@ export class FilesIntentRouter {
     }
 
     if (session.purpose === 'submission') {
+      const selectedKeys = new Set<string>();
       for (const ref of refs) {
-        if (!PinnedFileRefSchema.safeParse(ref).success) {
+        const pinned = PinnedFileRefSchema.safeParse(ref);
+        if (!pinned.success) {
           throw new FilesIntentError(
             'INVALID_ARGUMENT',
             'Submission pick requires every selected file to be a pinned version reference'
           );
         }
+        selectedKeys.add(`${pinned.data.resourceId}:${pinned.data.revision.versionId}`);
+      }
+      if (holds && holds.length > 0) {
+        for (const hold of holds) {
+          const key = `${hold.ref.resourceId}:${hold.ref.revision.versionId}`;
+          if (!selectedKeys.has(key)) {
+            throw new FilesIntentError(
+              'INVALID_ARGUMENT',
+              'Submission hold credential must correspond to a selected pinned file reference'
+            );
+          }
+        }
       }
     }
 
-    const resultPayload = { status: 'selected' as const, refs };
+    const resultPayload =
+      session.purpose === 'submission' && holds && holds.length > 0
+        ? { status: 'selected' as const, refs, holds }
+        : { status: 'selected' as const, refs };
     const validated =
       session.purpose === 'submission'
         ? FilesPickSubmissionResultSchema.safeParse(resultPayload)

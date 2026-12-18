@@ -390,6 +390,7 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
         openPreview: vi.fn().mockResolvedValue(undefined),
       },
       files: {
+        ...sdk.createFilesBridgeClient(),
         pick: vi.fn() as WorkspaceClient['files']['pick'],
         open: vi.fn().mockResolvedValue(undefined),
         preview: vi.fn().mockResolvedValue(undefined),

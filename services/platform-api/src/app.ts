@@ -41,6 +41,7 @@ import { registerRemoteProviders } from './providers/remote-providers.js';
 import { HealthResponseSchema } from './schemas.js';
 import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
+import { registerStorageAdminRoutes } from './users/storage-admin-routes.js';
 import {
   createDefaultWidgetProviderRegistry,
   registerWidgetRoutes,
@@ -385,6 +386,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
     registerTodoRoutes(scopedApp, pool, config, todoAggregator);
     registerUserAdminRoutes(scopedApp, pool, config);
+    registerStorageAdminRoutes(scopedApp, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
   });
 

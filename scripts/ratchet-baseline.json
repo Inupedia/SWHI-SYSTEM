@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "largeSourceFilesOver500": 112,
-  "megaSourceFilesOver1000": 30,
+  "megaSourceFilesOver1000": 29,
   "nonAdrMarkdownCount": 29,
   "gateExemptionCount": 10,
   "megaFileCeilings": {
@@ -9,7 +9,6 @@
     "apps/production-management/src/features/Administration.tsx": 1082,
     "apps/production-management/src/features/Applications.tsx": 1075,
     "apps/production-management/src/features/DeliveryCloseout.tsx": 1445,
-    "apps/production-management/src/features/EnterpriseArchivingPanel.tsx": 1004,
     "apps/production-management/src/features/Hours.tsx": 1160,
     "apps/production-management/src/features/materials/MaterialsView.tsx": 1229,
     "apps/production-management/src/features/planning/ProjectPlanningView.tsx": 1114,

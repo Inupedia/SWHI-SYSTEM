@@ -48,12 +48,17 @@ import {
   type IframeHandshakeOptions,
   type RpcTransport,
 } from './transport/port-transport.js';
+import {
+  createFilesBridgeClient,
+  type FilesBridgeClient,
+  type FilesHttpTransportOptions,
+} from './transport/http-files-transport.js';
 
 export type SpotlightCommandHandler = (
   invocation: SpotlightExecuteCommandEvent
 ) => Promise<SpotlightCommandHandlerResult> | SpotlightCommandHandlerResult;
 
-export interface FilesSdk {
+export interface FilesSdk extends FilesBridgeClient {
   pick(input: FilesPickInput & { purpose: 'submission' }): Promise<FilesPickSubmissionResult>;
   pick(input: FilesPickInput): Promise<FilesPickResult>;
   open(input: FilesOpenPayload): Promise<void>;
@@ -120,9 +125,15 @@ export interface CreateWorkspaceClientOptions extends IframeHandshakeOptions {
   transport?: RpcTransport;
   /** Automatically notify Host of app.ready after handshake (default true). */
   autoReady?: boolean;
+  /** Same-origin BFF HTTP bridge options for binary upload/download & metadata resolution. */
+  filesBridge?: FilesHttpTransportOptions;
 }
 
-export function createWorkspaceClientFromTransport(transport: RpcTransport): WorkspaceClient {
+export function createWorkspaceClientFromTransport(
+  transport: RpcTransport,
+  filesBridgeOptions?: FilesHttpTransportOptions
+): WorkspaceClient {
+  const filesHttp = createFilesBridgeClient(filesBridgeOptions);
   let activeSpotlightHandler: SpotlightCommandHandler | null = null;
   const cancelListeners = new Set<(event: SpotlightCancelCommandEvent) => void>();
   const cancelledInvocationIds = new Set<string>();
@@ -386,6 +397,7 @@ export function createWorkspaceClientFromTransport(transport: RpcTransport): Wor
     },
 
     files: {
+      ...filesHttp,
       pick: (async (input: FilesPickInput) => {
         const parsed = FilesPickInputSchema.safeParse(input);
         if (!parsed.success) {
@@ -473,7 +485,7 @@ export async function createWorkspaceClient(
   options: CreateWorkspaceClientOptions = {}
 ): Promise<WorkspaceClient> {
   const transport = options.transport ?? (await connectIframePortTransport(options));
-  const client = createWorkspaceClientFromTransport(transport);
+  const client = createWorkspaceClientFromTransport(transport, options.filesBridge);
   if (options.autoReady !== false) {
     await client.app.ready();
   }

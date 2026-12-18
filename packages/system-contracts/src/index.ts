@@ -14,3 +14,4 @@ export * from './auth-ticket.js';
 export * from './todo.js';
 export * from './resource.js';
 export * from './files-intent.js';
+export * from './files-platform.js';
