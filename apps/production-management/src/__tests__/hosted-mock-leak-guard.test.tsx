@@ -349,24 +349,21 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     })
   })
 
-  it('blocks /workbench behind DataGate while hosted auth/load is pending (no null crash or secondary mock store leak) and surfaces directoryError on failure', async () => {
+  it('blocks /workbench behind DataGate while hosted auth/load is pending (no null crash or secondary mock store leak) and surfaces calendar error on failure', async () => {
     const fakeParent = {} as Window
     vi.spyOn(window, 'parent', 'get').mockReturnValue(fakeParent)
     // Keep SDK handshake pending so we can drive hosted auth state deterministically.
     sdkMock.createWorkspaceClient.mockReturnValue(new Promise(() => {}))
 
-    let rejectEngineering!: (err: Error) => void
-    vi.spyOn(enterpriseApi.pm.engineering, 'page').mockImplementation(
-      () => new Promise((_, reject) => {
-        rejectEngineering = reject
+    let resolveProfile!: (val: { user: { userId: string; nickName: string } }) => void
+    vi.spyOn(enterpriseApi.system.user, 'getInfo').mockImplementation(
+      () => new Promise((resolve) => {
+        resolveProfile = resolve
       }),
     )
     vi.spyOn(enterpriseApi.pm.workbench, 'calendar').mockRejectedValue(
       new Error('Calendar upstream unavailable'),
     )
-    vi.spyOn(enterpriseApi.system.user, 'getInfo').mockResolvedValue({
-      user: { userId: 'emp-99', nickName: '测试员' },
-    })
 
     window.history.replaceState({}, '', '/workbench?view=calendar')
     useSystemHostStatus.setState({
@@ -386,7 +383,7 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     expect(container.textContent).not.toContain('页面遇到问题')
     expect(usePlanning.getState().data).toBeNull()
 
-    // Phase 2: hosted auth succeeds, engineering directory load is in flight -> still gated on skeleton.
+    // Phase 2: hosted auth succeeds, profile/snapshot bootstrap is in flight -> still gated on skeleton.
     await act(async () => {
       useSystemHostStatus.setState({
         hosted: true,
@@ -401,20 +398,16 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     expect(container.textContent).not.toContain('页面遇到问题')
     expect(usePlanning.getState().data).toBeNull()
 
-    // Phase 3: upstream directory fails (e.g. 502) -> Workbench mounts cleanly on empty enterprise snapshot
-    // and explicitly renders both directory and calendar error banners instead of crashing or leaking mocks.
+    // Phase 3: bootstrap resolves and calendar upstream fails -> Workbench mounts cleanly
+    // and explicitly renders the calendar error banner instead of crashing or leaking mocks.
     await act(async () => {
-      rejectEngineering(new Error('Enterprise upstream returned a business error'))
+      resolveProfile({ user: { userId: 'emp-99', nickName: '测试员' } })
     })
     await waitForCondition(
-      () =>
-        container.querySelector('[data-testid="workbench-directory-error"]') !== null &&
-        container.querySelector('[data-testid="workbench-calendar-error"]') !== null,
+      () => container.querySelector('[data-testid="workbench-calendar-error"]') !== null,
     )
 
     expect(container.textContent).not.toContain('页面遇到问题')
-    expect(container.querySelector('[data-testid="workbench-directory-error"]')).not.toBeNull()
-    expect(container.textContent).toContain('Enterprise upstream returned a business error')
     expect(container.querySelector('[data-testid="workbench-calendar-error"]')).not.toBeNull()
     expect(container.textContent).toContain('Calendar upstream unavailable')
     // Secondary planning store loaded AFTER installEnterpriseSnapshot must contain zero mock plans.

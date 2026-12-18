@@ -130,22 +130,24 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
     const controller = new AbortController()
     let active = true
     setMapError(null)
-    loadMapProjects(catalog, onlyProjectId, controller.signal).then(
-      value => {
-        if (active) {
-          setPoints(value)
-          setMapError(null)
-        }
-      },
-      error => {
-        if (!active || controller.signal.aborted) return
-        const classified = classifyEnterpriseApiError(error)
-        setMapError(
-          new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
-        )
-        notify.error(classified.message)
-      },
-    )
+    Promise.resolve()
+      .then(() => (active ? loadMapProjects(catalog, onlyProjectId, controller.signal) : undefined))
+      .then(
+        value => {
+          if (active && value) {
+            setPoints(value)
+            setMapError(null)
+          }
+        },
+        error => {
+          if (!active || controller.signal.aborted) return
+          const classified = classifyEnterpriseApiError(error)
+          setMapError(
+            new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
+          )
+          notify.error(classified.message)
+        },
+      )
     return () => {
       active = false
       controller.abort()

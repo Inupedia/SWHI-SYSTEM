@@ -119,7 +119,13 @@ export function WorkbenchCalendarPanel({
   projectIdFilter,
   onProjectFilterChange,
   viewSwitcher,
+  onMeetingChanged,
+  initialDay,
+  calendarProjects,
 }: {
+  onMeetingChanged?: () => void
+  initialDay?: string | null
+  calendarProjects?: { id: string; name: string }[]
   pendingItems: CalendarSourceTodo[]
   handledItems: CalendarSourceTodo[]
   projects: Project[]
@@ -134,7 +140,10 @@ export function WorkbenchCalendarPanel({
   const today = new Date()
   const todayIso = isoDate(today)
   const [calView, setCalView] = useState<'month' | 'week'>('month')
-  const [anchorIso, setAnchorIso] = useState(todayIso)
+  const [anchorIso, setAnchorIso] = useState(() =>
+    initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) && isoDate(parseIso(initialDay)) === initialDay
+      ? initialDay : todayIso,
+  )
   const [typeFilter, setTypeFilter] = useState<'' | CalendarItemType>('')
   const [urgentOnly, setUrgentOnly] = useState(false)
   const [expandedDay, setExpandedDay] = useState<string | null>(null)
@@ -183,37 +192,42 @@ export function WorkbenchCalendarPanel({
     const controller = new AbortController()
     let active = true
     setCalendarError(null)
-    enterpriseApi.pm.workbench.calendar(
-      { startDate, endDate, pmProjectId: projectIdFilter || undefined },
-      { signal: controller.signal },
-    )
-      .then(items => {
-        if (active) {
-          setEvents((items ?? []).map(calendarItem).filter(item => item != null))
-          setCalendarError(null)
-        }
-      })
-      .catch(error => {
-        if (!active || controller.signal.aborted) return
-        const classified = classifyEnterpriseApiError(error)
-        setEvents([])
-        setCalendarError(
-          new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
-        )
-        notify.error(classified.message)
-      })
-      .finally(() => {
-        if (inflightKey.current === queryKey) {
-          inflightKey.current = null
-        }
-      })
+    const timer = window.setTimeout(() => {
+      if (!active) return
+      enterpriseApi.pm.workbench.calendar(
+        { startDate, endDate, pmProjectId: projectIdFilter || undefined },
+        { signal: controller.signal },
+      )
+        .then(items => {
+          if (active) {
+            setEvents((items ?? []).map(calendarItem).filter(item => item != null))
+            setCalendarError(null)
+          }
+        })
+        .catch(error => {
+          if (!active || controller.signal.aborted) return
+          const classified = classifyEnterpriseApiError(error)
+          setEvents([])
+          setCalendarError(
+            new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
+          )
+          notify.error(classified.message)
+        })
+        .finally(() => {
+          if (inflightKey.current === queryKey) {
+            inflightKey.current = null
+          }
+        })
+    }, 0)
+    const sequence = request
     return () => {
       active = false
+      window.clearTimeout(timer)
       controller.abort()
       if (inflightKey.current === queryKey) {
         inflightKey.current = null
       }
-      request.current++
+      sequence.current++
     }
   }, [enterprise, startDate, endDate, projectIdFilter, rev])
   const meetings = useMemo(() => {
@@ -308,6 +322,7 @@ export function WorkbenchCalendarPanel({
         notify.success('会议事项已创建并同步至工作日历')
       }
       setMeetingDialogOpen(false)
+      if (enterprise) onMeetingChanged?.()
       setRev((v) => v + 1)
     } catch (error) {
       notify.error(messageOf(error, '保存会议失败'))
@@ -331,13 +346,16 @@ export function WorkbenchCalendarPanel({
   }
 
   const projectStages = stages.filter((s) => s.projectId === meetingForm.projectId)
-  const accessibleProjectOptions = useMemo(
-    () => [
-      { value: '', label: '全部项目' },
-      ...projects.filter((p) => p.accessible).map((p) => ({ value: p.id, label: p.name })),
-    ],
-    [projects],
-  )
+  const accessibleProjectOptions = useMemo(() => {
+    const names = new Map(projects.filter(p => p.accessible).map(p => [p.id, p.name]))
+    if (enterprise) {
+      for (const project of calendarProjects ?? []) names.set(project.id, project.name)
+      for (const event of events) {
+        if (event.projectId && event.projectName) names.set(event.projectId, event.projectName)
+      }
+    }
+    return [{ value: '', label: '全部项目' }, ...Array.from(names, ([value, label]) => ({ value, label }))]
+  }, [projects, enterprise, calendarProjects, events])
   const itemTypeOptions = useMemo(
     () => [{ value: '', label: '全部类型' }, ...ITEM_TYPES.map((t) => ({ value: t, label: t }))],
     [],
@@ -597,6 +615,7 @@ export function WorkbenchCalendarPanel({
                         }
                       } else cancelWorkbenchMeeting(meeting.id)
                       setSelectedEvent(null)
+                      if (enterprise) onMeetingChanged?.()
                       setRev((v) => v + 1)
                       notify.info('会议已标记为取消并同步更新日历')
                     }}
@@ -730,8 +749,8 @@ export function WorkbenchCalendarPanel({
                 value={meetingForm.projectId}
                 onChange={(projectId) => setMeetingForm((c) => ({ ...c, projectId, stageId: '' }))}
                 options={[
-                  { value: '', label: '不限 / 院级会议' },
-                  ...projects.filter((p) => p.accessible).map((p) => ({ value: p.id, label: p.name })),
+                  { value: '', label: enterprise ? '请选择所属项目' : '不限 / 院级会议' },
+                  ...accessibleProjectOptions.slice(1),
                 ]}
               />
               <Select
