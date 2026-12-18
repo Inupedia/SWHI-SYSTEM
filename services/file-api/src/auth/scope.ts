@@ -437,7 +437,7 @@ export async function checkNodeAccess(
                ))
                FROM fs_node_acls a
                JOIN anc ON anc.id = a.node_id
-               WHERE (a.principal_type = 'user' AND (a.principal_id = $2 OR a.principal_id = $3))
+               WHERE (a.principal_type = 'user' AND (a.principal_id = $2::text OR a.principal_id = $3))
                   OR (a.principal_type = 'role' AND a.principal_id = ANY($4::text[]))),
               '[]'::jsonb
             ) AS acl_rules

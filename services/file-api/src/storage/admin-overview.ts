@@ -50,7 +50,7 @@ export async function buildStorageAdminOverview(
       `SELECT
          (SELECT COUNT(*)::text FROM fs_project_spaces) AS project_spaces,
          (SELECT COUNT(*)::text FROM fs_resource_links) AS resource_links,
-         (SELECT COUNT(*)::text FROM fs_edit_locks WHERE status = 'active' AND expires_at > now()) AS active_locks`
+         (SELECT COUNT(*)::text FROM fs_edit_locks WHERE expires_at > now()) AS active_locks`
     ),
   ]);
 
