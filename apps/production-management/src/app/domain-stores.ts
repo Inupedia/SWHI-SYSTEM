@@ -45,8 +45,8 @@ export function resetDomainLoadTracker() {
   domainRequestKeys.clear()
 }
 
-function getExpectedKey(domain: DomainStoreKey, scenario: Scenario, actorId: string) {
-  return domain === 's8' ? `${actorId}:${scenario}` : scenario
+function getExpectedKey(domain: DomainStoreKey, scenario: Scenario, actorId: string, snapshotVersion: number) {
+  return domain === 's8' ? `${snapshotVersion}:${actorId}:${scenario}` : `${snapshotVersion}:${scenario}`
 }
 
 function readDomainState(domain: DomainStoreKey): DomainSliceSnapshot {
@@ -78,8 +78,8 @@ function readDomainState(domain: DomainStoreKey): DomainSliceSnapshot {
   }
 }
 
-function triggerDomainLoad(domain: DomainStoreKey, scenario: Scenario, actorId: string) {
-  const key = getExpectedKey(domain, scenario, actorId)
+function triggerDomainLoad(domain: DomainStoreKey, scenario: Scenario, actorId: string, snapshotVersion: number) {
+  const key = getExpectedKey(domain, scenario, actorId, snapshotVersion)
   domainRequestKeys.set(domain, key)
   switch (domain) {
     case 'planning':
@@ -111,10 +111,11 @@ export interface DomainStoresStatus {
  * to the active route without affecting unrelated healthy routes.
  */
 export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStoresStatus {
-  const { scenario, actorId } = useProduction(
+  const { scenario, actorId, snapshotVersion } = useProduction(
     useShallow((state) => ({
       scenario: state.scenario,
       actorId: state.actorId,
+      snapshotVersion: state.snapshotVersion,
     })),
   )
 
@@ -162,22 +163,22 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
     const activeDomains = domainsKey ? (domainsKey.split(',') as DomainStoreKey[]) : []
     for (const domain of activeDomains) {
       const state = readDomainState(domain)
-      const expectedKey = getExpectedKey(domain, scenario, actorId)
+      const expectedKey = getExpectedKey(domain, scenario, actorId, snapshotVersion)
       const prevKey = domainRequestKeys.get(domain)
 
       if (prevKey !== undefined && prevKey !== expectedKey) {
-        void triggerDomainLoad(domain, scenario, actorId)
+        void triggerDomainLoad(domain, scenario, actorId, snapshotVersion)
         continue
       }
       if (!state.ready && !state.loading && !state.error) {
-        void triggerDomainLoad(domain, scenario, actorId)
+        void triggerDomainLoad(domain, scenario, actorId, snapshotVersion)
         continue
       }
       if (prevKey === undefined && (state.ready || state.error)) {
         domainRequestKeys.set(domain, expectedKey)
       }
     }
-  }, [domainsKey, scenario, actorId])
+  }, [domainsKey, scenario, actorId, snapshotVersion])
 
   const snapshots: Record<DomainStoreKey, DomainSliceSnapshot> = {
     planning,
@@ -195,7 +196,7 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
 
   for (const domain of domains) {
     const snap = snapshots[domain]
-    const expectedKey = getExpectedKey(domain, scenario, actorId)
+    const expectedKey = getExpectedKey(domain, scenario, actorId, snapshotVersion)
     const prevKey = domainRequestKeys.get(domain)
     const isStale = prevKey !== undefined && prevKey !== expectedKey
 
@@ -221,10 +222,10 @@ export function useDomainStores(domains: readonly DomainStoreKey[]): DomainStore
     for (const domain of activeDomains) {
       const state = readDomainState(domain)
       if (state.error || !state.ready) {
-        void triggerDomainLoad(domain, scenario, actorId)
+        void triggerDomainLoad(domain, scenario, actorId, snapshotVersion)
       }
     }
-  }, [domainsKey, scenario, actorId])
+  }, [domainsKey, scenario, actorId, snapshotVersion])
 
   return {
     loading: anyLoading,

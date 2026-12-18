@@ -23,6 +23,17 @@ services:
       - /tmp:size=256m,mode=1777
     volumes:
       - swhi_preview_socket:/run/swhi-preview
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "const http=require('node:http');const req=http.get({socketPath:process.env.FILE_PREVIEW_SOCKET||'/run/swhi-preview/office.sock',path:'/health/live',timeout:2500},(res)=>process.exit(res.statusCode===200?0:1));req.on('error',()=>process.exit(1));req.on('timeout',()=>{req.destroy();process.exit(1)});",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
 
   # Independent Resource & File Service (@swhi/file-api, isolated swhi_files DB, SWHI-Managed + Enterprise NAS / S3)
   file-api:

@@ -27,12 +27,16 @@ vi.mock('@swhi/system-theme-adapters', () => ({
 }))
 
 import App from '@/App'
+import { resetDomainLoadTracker } from '@/app/domain-stores'
+import { enterpriseApi } from '@/integration/enterprise-api'
 import { SystemSdkBridge } from '@/integration/SystemSdkBridge'
 import { useSystemHostStatus } from '@/integration/host-status'
 import { createDatabase } from '@/mocks/database'
-import { productionService } from '@/services/production'
+import { clearEnterpriseSnapshot, productionService } from '@/services/production'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
+import { usePlanning } from '@/stores/planning'
 import { defaultQuery, useProduction } from '@/stores/production'
+import { useS8 } from '@/stores/s8'
 
 function createFakeClient() {
   const setTitle = vi.fn().mockResolvedValue(undefined)
@@ -81,6 +85,18 @@ async function flushMicrotasks(rounds = 4) {
   }
 }
 
+async function waitForCondition(predicate: () => boolean, timeoutMs = 2000) {
+  const started = Date.now()
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error('Timed out waiting for condition')
+    }
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+  }
+}
+
 describe('Hosted-mode Mock leak prevention (T2-06)', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>
@@ -88,13 +104,26 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-    vi.stubGlobal('matchMedia', () => ({
-      matches: false,
+    vi.stubGlobal('scrollTo', vi.fn())
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
       addEventListener() {},
       removeEventListener() {},
     }))
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value: () => ({ finished: Promise.resolve(), cancel() {} }),
+    })
     vi.stubGlobal(
       'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.stubGlobal(
+      'IntersectionObserver',
       class {
         observe() {}
         unobserve() {}
@@ -134,7 +163,12 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     })
     container.remove()
     useProduction.setState({ load: originalLoad })
+    resetDomainLoadTracker()
+    clearEnterpriseSnapshot()
+    usePlanning.setState({ data: null, loading: false, error: null })
+    useS8.setState({ data: null, loading: false, error: null })
     window.history.replaceState({}, '', '/')
+    Reflect.deleteProperty(Element.prototype, 'animate')
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -162,7 +196,7 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     root = createRoot(container)
     parentSpy.mockRestore()
     useSystemHostStatus.setState({ hosted: false, businessAuth: 'idle' })
-    window.history.replaceState({}, '', '/workbench')
+    window.history.replaceState({}, '', '/workbench?view=calendar')
     await act(async () => {
       root.render(<App />)
     })
@@ -313,5 +347,107 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
       id: enterpriseProjectId,
       label: '钱塘江真实企业项目',
     })
+  })
+
+  it('blocks /workbench behind DataGate while hosted auth/load is pending (no null crash or secondary mock store leak) and surfaces calendar error on failure', async () => {
+    const fakeParent = {} as Window
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(fakeParent)
+    // Keep SDK handshake pending so we can drive hosted auth state deterministically.
+    sdkMock.createWorkspaceClient.mockReturnValue(new Promise(() => {}))
+
+    let resolveProfile!: (val: { user: { userId: string; nickName: string } }) => void
+    vi.spyOn(enterpriseApi.system.user, 'getInfo').mockImplementation(
+      () => new Promise((resolve) => {
+        resolveProfile = resolve
+      }),
+    )
+    vi.spyOn(enterpriseApi.pm.workbench, 'calendar').mockRejectedValue(
+      new Error('Calendar upstream unavailable'),
+    )
+
+    window.history.replaceState({}, '', '/workbench?view=calendar')
+    useSystemHostStatus.setState({
+      hosted: true,
+      connected: false,
+      businessAuth: 'idle',
+      userSummary: null,
+    })
+
+    await act(async () => {
+      root.render(<App />)
+    })
+    await flushMicrotasks()
+
+    // Phase 1: hosted auth is idle -> DataGate shows skeleton, no crash, no mock planning leak.
+    expect(container.querySelector('[data-testid="root-data-gate-loading"]')).not.toBeNull()
+    expect(container.textContent).not.toContain('页面遇到问题')
+    expect(usePlanning.getState().data).toBeNull()
+
+    // Phase 2: hosted auth succeeds, profile/snapshot bootstrap is in flight -> still gated on skeleton.
+    await act(async () => {
+      useSystemHostStatus.setState({
+        hosted: true,
+        connected: true,
+        businessAuth: 'authenticated',
+        userSummary: { id: 'emp-99', displayName: '测试员', login: 'tester' },
+      })
+    })
+    await flushMicrotasks()
+
+    expect(container.querySelector('[data-testid="root-data-gate-loading"]')).not.toBeNull()
+    expect(container.textContent).not.toContain('页面遇到问题')
+    expect(usePlanning.getState().data).toBeNull()
+
+    // Phase 3: bootstrap resolves and calendar upstream fails -> Workbench mounts cleanly
+    // and explicitly renders the calendar error banner instead of crashing or leaking mocks.
+    await act(async () => {
+      resolveProfile({ user: { userId: 'emp-99', nickName: '测试员' } })
+    })
+    await waitForCondition(
+      () => container.querySelector('[data-testid="workbench-calendar-error"]') !== null,
+    )
+
+    expect(container.textContent).not.toContain('页面遇到问题')
+    expect(container.querySelector('[data-testid="workbench-calendar-error"]')).not.toBeNull()
+    expect(container.textContent).toContain('Calendar upstream unavailable')
+    // Secondary planning store loaded AFTER installEnterpriseSnapshot must contain zero mock plans.
+    expect(usePlanning.getState().data?.versions ?? []).toHaveLength(0)
+  })
+
+  it('renders clean enterprise Spatial error state without Mock demo copy in hosted authenticated mode', async () => {
+    const fakeParent = {} as Window
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(fakeParent)
+    sdkMock.createWorkspaceClient.mockReturnValue(new Promise(() => {}))
+    vi.spyOn(enterpriseApi.pm.engineering, 'page').mockResolvedValue({
+      rows: [],
+      total: 0,
+      current: 1,
+      size: 100,
+    })
+    vi.spyOn(enterpriseApi.system.user, 'getInfo').mockResolvedValue({
+      user: { userId: 'emp-99', nickName: '测试员' },
+    })
+    vi.spyOn(enterpriseApi.pm.map, 'projects').mockRejectedValue(
+      new Error('Spatial map upstream unavailable'),
+    )
+    window.history.replaceState({}, '', '/map')
+    useSystemHostStatus.setState({
+      hosted: true,
+      connected: true,
+      businessAuth: 'authenticated',
+      userSummary: { id: 'emp-99', displayName: '测试员', login: 'tester' },
+    })
+
+    await act(async () => {
+      root.render(<App />)
+    })
+    await waitForCondition(
+      () => container.querySelector('[data-testid="spatial-enterprise-error"]') !== null,
+    )
+
+    expect(container.querySelector('[data-testid="spatial-enterprise-error"]')).not.toBeNull()
+    expect(container.textContent).toContain('Spatial map upstream unavailable')
+    expect(container.textContent).not.toContain('Mock 演示数据')
+    expect(container.textContent).not.toContain('演示坐标')
   })
 })

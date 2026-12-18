@@ -5,6 +5,7 @@ import { buildEnterpriseSnapshot } from '../services/enterprise-snapshot'
 import { clearEnterpriseSnapshot, installEnterpriseSnapshot, mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
 import { useSystemHostStatus } from '../integration/host-status'
+import { useStandardForms } from './standard-forms'
 import {
   ProductionApiError,
   type ServerProjectItem,
@@ -26,8 +27,11 @@ interface State {
   serverProjects: ServerProjectItem[] | null
   listSource: 'api' | 'mock'
   listLoading: boolean
+  ensureDirectory: () => Promise<void>
+  directoryReady: boolean
   directoryError: ServiceError | null
   listError: ServiceError | null
+  snapshotVersion: number
   projectQuery: ProjectQuery
   recentIds: string[]
   load: () => Promise<void>
@@ -89,10 +93,13 @@ export const useProduction = create<State>((set, get) => ({
   actorId: initialActor(),
   list: { ids: [], total: 0 },
   serverProjects: null,
+  ensureDirectory: async () => {},
+  directoryReady: false,
   directoryError: null,
   listSource: 'mock',
   listLoading: false,
   listError: null,
+  snapshotVersion: 0,
   projectQuery: defaultQuery,
   recentIds: ['project-1', 'project-2', 'project-3'],
   async load() {
@@ -101,7 +108,8 @@ export const useProduction = create<State>((set, get) => ({
     const user = host.userSummary
     if (host.hosted) {
       ++queryVersion
-      set({ loading: true, data: null, error: null, list: { ids: [], total: 0 }, serverProjects: null,
+      set({ loading: true, data: null, error: null, directoryReady: false, directoryError: null,
+        ensureDirectory: async () => {}, list: { ids: [], total: 0 }, serverProjects: null,
         listSource: 'api', listError: null, listLoading: false, recentIds: [] })
       if (host.businessAuth !== 'authenticated' || !user) {
         clearEnterpriseSnapshot()
@@ -110,21 +118,50 @@ export const useProduction = create<State>((set, get) => ({
       }
       const active = () => version === bootstrapVersion && useSystemHostStatus.getState().userSummary?.id === user.id &&
         useSystemHostStatus.getState().businessAuth === 'authenticated'
-      const [directory, profile] = await Promise.allSettled([
-        loadProjectDirectory(active),
-        enterpriseApi.system.user.getInfo(),
-      ])
+      const profile = await enterpriseApi.system.user.getInfo().catch(() => undefined)
       if (!active()) return
-      const { data, actorId } = buildEnterpriseSnapshot(directory.status === 'fulfilled' ? directory.value : [],
-        user, profile.status === 'fulfilled' ? profile.value?.user : undefined)
-      const failure = directory.status === 'rejected' ? classifyEnterpriseApiError(directory.reason) : null
+      const { data, actorId } = buildEnterpriseSnapshot([], user, profile?.user)
       installEnterpriseSnapshot(data, actorId)
-      set({ data: structuredClone(data), loading: false, actorId, scenario: 'normal',
-        recentIds: [], directoryError: failure
-          ? new ServiceError(failure.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', failure.message) : null })
+      useStandardForms.getState().syncSnapshot()
+      // The directory belongs to this session. Share one load across list queries and deep links.
+      let pending: Promise<void> | undefined
+      const ensureDirectory = async () => {
+        if (!active() || get().directoryReady) return
+        if (!pending) {
+          set({ directoryError: null })
+          pending = loadProjectDirectory(active).then(rows => {
+            if (!active()) return
+            const snapshot = buildEnterpriseSnapshot(rows, user, profile?.user)
+            installEnterpriseSnapshot(snapshot.data, actorId)
+            useStandardForms.getState().syncSnapshot()
+            set((state) => ({
+              data: structuredClone(snapshot.data),
+              directoryReady: true,
+              snapshotVersion: state.snapshotVersion + 1,
+            }))
+          }).catch(error => {
+            if (!active()) return
+            const failure = classifyEnterpriseApiError(error)
+            set({ directoryError: new ServiceError(
+              failure.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', failure.message,
+            ) })
+          }).finally(() => { pending = undefined })
+        }
+        await pending
+      }
+      set((state) => ({
+        data: structuredClone(data),
+        loading: false,
+        actorId,
+        scenario: 'normal',
+        snapshotVersion: state.snapshotVersion + 1,
+        recentIds: [],
+        ensureDirectory,
+      }))
       return
     }
     clearEnterpriseSnapshot()
+    useStandardForms.getState().syncSnapshot()
     set({ loading: true, error: null, directoryError: null })
     try {
       const data = await productionService.bootstrap(get().scenario)
@@ -132,7 +169,7 @@ export const useProduction = create<State>((set, get) => ({
         const currentActor = get().actorId
         const actorId = data.people.some((person) => person.id === currentActor) ? currentActor : CURRENT_PERSON
         if (actorId !== currentActor) writeSession(ACTOR_KEY, actorId)
-        set({ data, loading: false, actorId })
+        set((state) => ({ data, loading: false, actorId, snapshotVersion: state.snapshotVersion + 1 }))
       }
     } catch (error) {
       if (version === bootstrapVersion)
@@ -152,6 +189,8 @@ export const useProduction = create<State>((set, get) => ({
       get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
     try {
       if (useRealApi && useSystemHostStatus.getState().hosted && useSystemHostStatus.getState().userSummary) {
+        await get().ensureDirectory()
+        if (version !== queryVersion) return
         if (get().directoryError) throw get().directoryError
         const list = await productionService.queryProjects(query, 'normal', get().actorId)
         if (version === queryVersion) set({ list, serverProjects: null, listSource: 'api', listLoading: false })
@@ -203,6 +242,9 @@ export const useProduction = create<State>((set, get) => ({
     const useRealApi =
       get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
     if (useRealApi && useSystemHostStatus.getState().hosted && useSystemHostStatus.getState().userSummary) {
+      const version = bootstrapVersion
+      await get().ensureDirectory()
+      if (version !== bootstrapVersion) throw new ServiceError('FORBIDDEN', '会话已经切换')
       if (get().directoryError) throw get().directoryError
       return productionService.exportProjects(query, 'normal', get().actorId)
     }

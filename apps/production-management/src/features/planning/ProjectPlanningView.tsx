@@ -75,7 +75,7 @@ import {
 export function ProjectPlanning() {
   const { projectId = '', stageId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const production = useProduction((state) => state.data)!
+  const production = useProduction((state) => state.data)
   const actorId = useProduction((state) => state.actorId)
   const planning = usePlanning((state) => state.data)
   const versions = planning?.versions ?? []
@@ -168,8 +168,8 @@ export function ProjectPlanning() {
   })
   const [cachedCheckedCount, setCachedCheckedCount] = useState(0)
 
-  const project = production.projects.find((item) => item.id === projectId && item.accessible)
-  const stage = production.stages.find((item) => item.id === stageId && item.projectId === projectId)
+  const project = production?.projects.find((item) => item.id === projectId && item.accessible)
+  const stage = production?.stages.find((item) => item.id === stageId && item.projectId === projectId)
   const stageVersions = versions.filter((item) => item.projectId === projectId && item.stageId === stageId)
   const currentPublished = project && stage ? currentPublishedPlan(planning, project.id, stage.id) : null
   const hasActiveVersion = stageVersions.some(
@@ -212,7 +212,7 @@ export function ProjectPlanning() {
     !!project &&
     !!stage &&
     (canEditProjectPlan ||
-      production.teamAppointments.some(
+      (production?.teamAppointments ?? []).some(
         (item) =>
           item.projectId === project.id &&
           item.stageId === stage.id &&
@@ -224,8 +224,8 @@ export function ProjectPlanning() {
     ? selectedNodeId
     : (draftNodes[0]?.id ?? '')
   const selectedNode = draftNodes.find((item) => item.id === activeNodeId)
-  const projectPeople = production.people
-  const disciplines = production.disciplines
+  const projectPeople = production?.people ?? []
+  const disciplines = production?.disciplines ?? []
   const participatingDisciplines = project?.participatingDisciplineIds?.length
     ? disciplines.filter((item) => project.participatingDisciplineIds?.includes(item.id))
     : disciplines
@@ -275,7 +275,7 @@ export function ProjectPlanning() {
       return { planId: activePlanId, ids: typeof next === 'function' ? next(base) : next }
     })
 
-  if (!project || !stage) {
+  if (!production || !project || !stage) {
     return (
       <AppPage layout="viewport">
         <Empty

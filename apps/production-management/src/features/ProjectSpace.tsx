@@ -83,10 +83,10 @@ type OverviewView = 'overview' | 'basics' | 'team' | 'nodes' | 'tasks'
 
 function useContext() {
   const { projectId, stageId, taskId } = useParams()
-  const data = useProduction((s) => s.data)!
-  const project = data.projects.find((p) => p.id === projectId)
-  const stage = data.stages.find((s) => s.id === stageId && s.projectId === projectId)
-  const task = data.tasks.find((t) => t.id === taskId && t.stageId === stage?.id)
+  const data = useProduction((s) => s.data)
+  const project = data?.projects.find((p) => p.id === projectId)
+  const stage = data?.stages.find((s) => s.id === stageId && s.projectId === projectId)
+  const task = data?.tasks.find((t) => t.id === taskId && t.stageId === stage?.id)
   return { data, project, stage, task, taskId }
 }
 
@@ -160,7 +160,7 @@ export function ProjectOverview() {
   useEffect(() => {
     if (editingBasics) basicsFormRef.current?.querySelector<HTMLInputElement>('input')?.focus()
   }, [editingBasics])
-  if (!project || !stage) return <InvalidContext />
+  if (!data || !project || !stage) return <InvalidContext />
   if (!canAccessProjectStage(project.id, stage.id, actorId)) return <InvalidContext forbidden />
   const summary = taskSummary(data, stage.id)
   const publishedPlan = currentPublishedPlan(planning, project.id, stage.id)

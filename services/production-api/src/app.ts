@@ -85,6 +85,29 @@ function buildFieldErrors(
   return fieldErrors;
 }
 
+function isTrustedSingleHopProxy(address: string, hop: number): boolean {
+  if (hop !== 0) return false;
+  const normalized = address.toLowerCase();
+  if (
+    normalized === '::1' ||
+    normalized.startsWith('127.') ||
+    normalized.startsWith('::ffff:127.') ||
+    normalized.startsWith('10.') ||
+    normalized.startsWith('::ffff:10.') ||
+    normalized.startsWith('192.168.') ||
+    normalized.startsWith('::ffff:192.168.')
+  ) {
+    return true;
+  }
+  const v4 = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
+  const match = /^172\.(\d{1,3})\./.exec(v4);
+  if (match) {
+    const secondOctet = Number(match[1]);
+    return secondOctet >= 16 && secondOctet <= 31;
+  }
+  return false;
+}
+
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
   const platformClient = options.platformClient ?? createPlatformAuthClient(config);
@@ -93,6 +116,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: buildProductionLoggerOption(options.logger, config.nodeEnv !== 'test'),
     genReqId: () => randomUUID(),
     bodyLimit: 256 * 1024,
+    trustProxy: isTrustedSingleHopProxy,
   });
 
   app.setValidatorCompiler(validatorCompiler);

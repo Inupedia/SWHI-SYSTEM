@@ -105,7 +105,7 @@ function selectedProjectQuery(params: URLSearchParams): ProjectQuery {
 }
 
 export function Projects() {
-  const { data, list, serverProjects, listSource, listLoading, listError, queryProjects, exportProjects, scenario, actorId } = useProduction()
+  const { data, list, serverProjects, listSource, listLoading, listError, snapshotVersion, queryProjects, exportProjects, scenario, actorId } = useProduction()
   const planning = usePlanning((state) => state.data)
   const [params, setParams] = useSearchParams()
   const scrollRootRef = useRef<HTMLDivElement>(null)
@@ -175,7 +175,7 @@ export function Projects() {
     return () => {
       active = false
     }
-  }, [queryKey, queryProjects, scenario])
+  }, [queryKey, queryProjects, scenario, snapshotVersion])
 
   function setSelectedIds(next: string[] | ((current: string[]) => string[])) {
     setSelection((current) => {

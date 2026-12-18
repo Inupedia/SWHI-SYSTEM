@@ -1,3 +1,4 @@
+import { classifyEnterpriseApiError } from '@/integration/enterprise-api'
 import { loadMapProjects } from '@/services/enterprise-map'
 import { useSystemHostStatus } from '@/integration/host-status'
 import { useEffect, useState } from 'react'
@@ -28,6 +29,7 @@ import {
 import {
   Empty,
   EngineeringAlert,
+  Failure,
   FormField,
   GisLegend,
   KeyValue,
@@ -46,7 +48,7 @@ import {
 import { FileButton } from '@swhi/system-ui/ui/file-input'
 import { useRecordPreview } from '@swhi/system-ui/lib/use-record-preview'
 import { useWorkspaceFilterDraft } from '@swhi/system-ui/lib/use-workspace-filter-draft'
-import { mockDatabase } from '@/services/production'
+import { mockDatabase, ServiceError } from '@/services/production'
 import { InteractiveMapCanvas } from './spatial/InteractiveMapCanvas'
 import { BasemapConfigDialog, maskApiToken } from './spatial/BasemapConfigDialog'
 import { useS8 } from '@/stores/s8'
@@ -111,20 +113,46 @@ function ObjectDetails({ item, className }: { item: SpatialObject; className?: s
 
 function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   const production = useProduction((state) => state.data)
+  const directoryError = useProduction((state) => state.directoryError)
+  const reloadProduction = useProduction((state) => state.load)
   const actorId = useProduction((state) => state.actorId)
   const spatial = useS8((state) => state.data)
   const enterprise = useSystemHostStatus(s => s.hosted && s.businessAuth === 'authenticated')
   const [points, setPoints] = useState<Awaited<ReturnType<typeof loadMapProjects>>>()
+  const [mapError, setMapError] = useState<ServiceError | null>(null)
+  const [mapRev, setMapRev] = useState(0)
   const catalog = spatial?.projects
   useEffect(() => {
-    if (!enterprise || !catalog) return
+    if (!enterprise || !catalog) {
+      setMapError(null)
+      return
+    }
+    const controller = new AbortController()
     let active = true
-    loadMapProjects(catalog, onlyProjectId).then(
-      value => { if (active) setPoints(value) },
-      error => { if (active) notify.error(messageOf(error, '项目点位加载失败')) },
-    )
-    return () => { active = false }
-  }, [catalog, enterprise, onlyProjectId])
+    setMapError(null)
+    Promise.resolve()
+      .then(() => (active ? loadMapProjects(catalog, onlyProjectId, controller.signal) : undefined))
+      .then(
+        value => {
+          if (active && value) {
+            setPoints(value)
+            setMapError(null)
+          }
+        },
+        error => {
+          if (!active || controller.signal.aborted) return
+          const classified = classifyEnterpriseApiError(error)
+          setMapError(
+            new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
+          )
+          notify.error(classified.message)
+        },
+      )
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [catalog, enterprise, onlyProjectId, mapRev])
   const data = enterprise && spatial && points ? { ...spatial, ...points } : spatial
   const importGeoJson = useS8((state) => state.importGeoJson)
   const saveLayerPreference = useS8((state) => state.saveLayerPreference)
@@ -206,9 +234,11 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   const unlocatedProjectCount = Math.max(0, filteredProjects.length - locatedProjectCount)
   const [listCollapsed, setListCollapsed] = useState(Boolean(onlyProjectId))
   const [basemapDialogOpen, setBasemapDialogOpen] = useState(false)
-  const [basemap, setBasemap] = useState<BasemapConfig>(() => ({ ...mockDatabase.basemapConfig }))
+  const [basemap, setBasemap] = useState<BasemapConfig>(() => ({ ...(production?.basemapConfig ?? mockDatabase.basemapConfig) }))
   const saveBasemap = (next: BasemapConfig) => {
-    mockDatabase.basemapConfig = { ...next }
+    if (!enterprise && !Object.isFrozen(mockDatabase)) {
+      mockDatabase.basemapConfig = { ...next }
+    }
     setBasemap(next)
   }
   const layerProject = (onlyProjectId ?? layerProjectId) || activeProjectId
@@ -303,6 +333,18 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
           </>
         }
       />
+
+      {enterprise && (directoryError || mapError) ? (
+        <div className="shrink-0" data-testid="spatial-enterprise-error">
+          <Failure
+            error={(directoryError ?? mapError)!}
+            retry={() => {
+              if (directoryError) void reloadProduction()
+              setMapRev((v) => v + 1)
+            }}
+          />
+        </div>
+      ) : null}
 
       <PageToolbar
         variant="standalone"
@@ -468,7 +510,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                     <span className="block truncate">{project.code} · {project.region} · {project.basin}</span>
                     <span className="block truncate">
                       建设阶段：{stageName(project.id)} · 设总 {production.people.find((item) => item.id === project.leadId)?.name ?? '待配置'} ·{' '}
-                      {objectCount ? `${objectCount} 个空间对象（演示坐标）` : '待定位'}
+                      {objectCount ? (enterprise ? `${objectCount} 个空间对象` : `${objectCount} 个空间对象（演示坐标）`) : '待定位'}
                     </span>
                   </>
                 }
@@ -677,7 +719,9 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
                     </FileButton>
                   </div>
                   <small className="block text-supporting leading-relaxed text-muted-foreground">
-                    仅接受声明 EPSG:4326 / WGS84 的 FeatureCollection；此处仅保存 Mock 元数据，文件服务未接入。
+                    {enterprise
+                      ? '仅接受声明 EPSG:4326 / WGS84 的 FeatureCollection。'
+                      : '仅接受声明 EPSG:4326 / WGS84 的 FeatureCollection；此处仅保存 Mock 元数据，文件服务未接入。'}
                   </small>
                 </div>
               ) : (
@@ -788,7 +832,9 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
       </WorkspaceSplit>
 
       <p className="shrink-0 text-supporting leading-relaxed text-muted-foreground">
-        空间对象的任务、成果和现场问题链接沿用对应 Service 权限；坐标为 Mock 演示数据，不能用作工程测量或生产定位依据。
+        {enterprise
+          ? '空间对象与项目点位沿用当前账号的企业项目权限。'
+          : '空间对象的任务、成果和现场问题链接沿用对应 Service 权限；坐标为 Mock 演示数据，不能用作工程测量或生产定位依据。'}
       </p>
       <BasemapConfigDialog
         open={basemapDialogOpen}

@@ -26,6 +26,7 @@ import {
 } from '@swhi/system-ui'
 import {
   Empty,
+  Failure,
   RecordMotionItem,
   Select,
   Status,
@@ -44,6 +45,8 @@ import {
   FolderKanban,
   ListChecks,
 } from '@swhi/system-ui/icons'
+import { enterpriseApi, classifyEnterpriseApiError } from '@/integration/enterprise-api'
+import { calendarQueues } from '@/services/enterprise-calendar'
 import { WorkbenchCalendarPanel } from './workbench/WorkbenchCalendarPanel'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
@@ -52,7 +55,7 @@ import { dateText, isOverdue, overdueText, stagePath, taskPath, taskSummary, tod
 import { currentPublishedPlan, planMilestones } from '@/app/planning-utils'
 import { listHandledWorkbenchRecords } from '@/app/workbench-utils'
 import { canAccessProject, canAccessProjectStage } from '@/services/production'
-import type { Task } from '@/types/domain'
+import type { Database, Task } from '@/types/domain'
 import { NumberTicker } from '@swhi/system-ui/magicui/number-ticker'
 import { BentoGrid } from '@swhi/system-ui/magicui/bento-grid'
 
@@ -66,6 +69,7 @@ type WorkbenchRow = {
   state: string
   action: string
   deadline: string
+  schedule?: string
   handledAt: string
   route: string
   task?: Task
@@ -73,7 +77,7 @@ type WorkbenchRow = {
 
 type WorkbenchMetricProps = {
   label: string
-  value: number
+  value: number | null
   icon: ReactNode
   sublabel: string
   tone: 'accent' | 'danger' | 'warning'
@@ -108,6 +112,7 @@ function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClas
           'max-md:gap-1 max-md:p-3',
           active && metricTone[tone].active,
         )}
+        disabled={value == null}
         aria-pressed={active}
         onClick={onClick}
       >
@@ -116,9 +121,9 @@ function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClas
           <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg max-md:hidden', metricTone[tone].icon)}>{icon}</span>
         </span>
         <span className={cn('text-metric font-semibold tabular text-foreground', valueClassName)}>
-          <NumberTicker value={value} />
+          {value == null ? '—' : <NumberTicker value={value} />}
         </span>
-        <span className={cn('text-supporting text-muted-foreground max-md:hidden', tone === 'danger' && value > 0 && 'text-danger')}>
+        <span className={cn('text-supporting text-muted-foreground max-md:hidden', tone === 'danger' && value != null && value > 0 && 'text-danger')}>
           {sublabel}
         </span>
       </button>
@@ -127,6 +132,13 @@ function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClas
 }
 
 export function Workbench() {
+  const data = useProduction(s => s.data)
+  const error = useProduction(s => s.error)
+  if (!data) return error ? <p role="alert">{error.message}</p> : <p role="status">正在加载工作台…</p>
+  return <WorkbenchContent data={data} />
+}
+
+function WorkbenchContent({ data }: { data: Database }) {
   const [sidebarView, setSidebarView] = useState<'milestones' | 'recent'>('milestones')
   const [currentTime] = useState(() => new Date())
   const currentTimeMillis = currentTime.getTime()
@@ -138,11 +150,42 @@ export function Workbench() {
     }).format(currentTime),
   )
   const greeting = currentHour < 12 ? '上午好' : currentHour < 18 ? '下午好' : '晚上好'
-  const data = useProduction((s) => s.data)!
+  const directoryError = useProduction((s) => s.directoryError)
+  const reloadProduction = useProduction((s) => s.load)
   const planning = usePlanning((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
   const hostStatus = useSystemHostStatus()
-  const person = hostStatus.hosted ? undefined : data.people.find((item) => item.id === actorId)
+  const enterprise = hostStatus.hosted && hostStatus.businessAuth === 'authenticated'
+  const [revision, refresh] = useState(0)
+  const [response, setResponse] = useState<{
+    actorId: string
+    revision: number
+    queues?: ReturnType<typeof calendarQueues>
+    error?: string
+  }>()
+  useEffect(() => {
+    if (!enterprise) return
+    let active = true
+    // Request all statuses once. A visible month would omit older pending items.
+    const timer = window.setTimeout(() => {
+      if (!active) return
+      enterpriseApi.pm.workbench.calendar({}).then(items => {
+        if (!active) return
+        if (!Array.isArray(items)) throw new Error('工作台未返回日历列表')
+        setResponse({ actorId, revision, queues: calendarQueues(items) })
+      }).catch(error => {
+        if (active) setResponse({ actorId, revision, error: classifyEnterpriseApiError(error).message })
+      })
+    }, 0)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [enterprise, actorId, revision])
+  const result = response?.actorId === actorId && response.revision === revision ? response : undefined
+  const queues = result?.queues
+  const unavailable = enterprise && !queues
+  const person = hostStatus.hosted ? undefined : data?.people.find((item) => item.id === actorId)
   const greetingName = hostStatus.hosted
     ? hostStatus.userSummary?.displayName || hostStatus.userSummary?.login || '用户'
     : person?.name || '陈文远'
@@ -151,7 +194,7 @@ export function Workbench() {
   const search = params.get('q') ?? ''
   const projectId = params.get('project') ?? ''
   const role = params.get('role') ?? ''
-  const period = params.get('period') ?? ''
+  const period = enterprise ? '' : params.get('period') ?? ''
   const view: 'pending' | 'handled' | 'calendar' =
     params.get('view') === 'handled'
       ? 'handled'
@@ -198,14 +241,21 @@ export function Workbench() {
     queue?.focus({ preventScroll: true })
     queue?.scrollIntoView({ block: 'nearest' })
   }, [location.hash])
-  const pendingItems: WorkbenchRow[] = data.todos
+  const safeTodos = data?.todos ?? []
+  const safeTasks = data?.tasks ?? []
+  const safeAssignments = data?.assignments ?? []
+  const safeStages = data?.stages ?? []
+  const safeProjects = data?.projects ?? []
+  const pendingItems: WorkbenchRow[] = enterprise
+    ? (queues?.pending ?? [])
+    : safeTodos
     .filter((todo) => todo.assigneeId === actorId)
     .flatMap((todo) => {
-      const task = data.tasks.find((item) => item.id === todo.businessId)
-      const assignment = data.assignments.find((item) => item.id === todo.assignmentId)
-      const stage = data.stages.find((item) => item.id === (task?.stageId ?? todo.stageId))
-      const project = data.projects.find((item) => item.id === (stage?.projectId ?? todo.projectId))
-      const resolvedStage = stage ?? data.stages.find((item) => item.id === project?.currentStageId)
+      const task = safeTasks.find((item) => item.id === todo.businessId)
+      const assignment = safeAssignments.find((item) => item.id === todo.assignmentId)
+      const stage = safeStages.find((item) => item.id === (task?.stageId ?? todo.stageId))
+      const project = safeProjects.find((item) => item.id === (stage?.projectId ?? todo.projectId))
+      const resolvedStage = stage ?? safeStages.find((item) => item.id === project?.currentStageId)
       if (
         !resolvedStage ||
         !project ||
@@ -233,11 +283,15 @@ export function Workbench() {
         },
       ]
     })
-  const handledItems: WorkbenchRow[] = listHandledWorkbenchRecords(data, actorId).map((record) => ({
-    ...record,
-    state: '已办理',
-    deadline: '',
-  }))
+  const handledItems: WorkbenchRow[] = enterprise
+    ? (queues?.handled ?? [])
+    : data
+      ? listHandledWorkbenchRecords(data, actorId).map((record) => ({
+          ...record,
+          state: '已办理',
+          deadline: '',
+        }))
+      : []
   const all = view === 'handled' ? handledItems : pendingItems
   const itemIsOverdue = (item: WorkbenchRow) =>
     item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
@@ -281,7 +335,7 @@ export function Workbench() {
 
   const queueGroups = new Map<string, WorkbenchRow[]>()
   for (const item of filtered) {
-    const label =
+    const label = enterprise ? (view === 'handled' ? '日历已完成事项' : '日历待办事项') :
       view === 'handled'
         ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }).format(
             new Date(item.handledAt),
@@ -301,17 +355,17 @@ export function Workbench() {
   }
   const workstreams = new Set(filtered.map((item) => `${item.projectId ?? `other:${item.projectName}`}:${item.stageName}`))
   const recent = recentIds
-    .map((id) => data.projects.find((project) => project.id === id))
+    .map((id) => safeProjects.find((project) => project.id === id))
     .filter((project) => project && canAccessProject(project.id, actorId))
-  const milestones = data.stages
+  const milestones = enterprise ? [] : safeStages
     .filter(
       (stage) =>
         stage.status === '进行中' &&
         canAccessProjectStage(stage.projectId, stage.id, actorId) &&
-        data.projects.some((project) => project.id === stage.projectId && project.accessible),
+        safeProjects.some((project) => project.id === stage.projectId && project.accessible),
     )
     .flatMap((stage) => {
-      const project = data.projects.find((item) => item.id === stage.projectId)!
+      const project = safeProjects.find((item) => item.id === stage.projectId)!
       const plan = currentPublishedPlan(planning, project.id, stage.id)
       return planMilestones(planning, plan)
         .filter((milestone) => !milestone.done)
@@ -326,12 +380,12 @@ export function Workbench() {
   const activeFilterCount = view === 'calendar' ? 0 : [projectId, role, view === 'pending' && period].filter(Boolean).length
   const projectFilterOptions = [
     { value: '', label: '全部项目' },
-    ...data.projects
+    ...(enterprise ? queues?.projects ?? [] : safeProjects)
       .filter((project) => all.some((item) => item.projectId === project.id))
       .map((project) => ({ value: project.id, label: project.name })),
   ]
   const roleFilterOptions = [
-    { value: '', label: '全部岗位' },
+    { value: '', label: enterprise ? '全部类型' : '全部岗位' },
     ...[...new Set(all.map((item) => item.role))].sort().map((itemRole) => ({
       value: itemRole,
       label: itemRole,
@@ -352,8 +406,8 @@ export function Workbench() {
       value={view}
       onValueChange={(value) => setView(value)}
       options={[
-        { value: 'pending', label: `待办 ${pendingItems.length}`, icon: <ListChecks size={14} aria-hidden="true" /> },
-        { value: 'handled', label: `已办 ${handledItems.length}`, icon: <CheckCircle2 size={14} aria-hidden="true" /> },
+        { value: 'pending', label: `待办 ${unavailable ? '—' : pendingItems.length}`, icon: <ListChecks size={14} aria-hidden="true" /> },
+        { value: 'handled', label: `已办 ${unavailable ? '—' : handledItems.length}`, icon: <CheckCircle2 size={14} aria-hidden="true" /> },
         { value: 'calendar', label: '日历', icon: <CalendarDays size={14} aria-hidden="true" /> },
       ]}
     />
@@ -362,6 +416,11 @@ export function Workbench() {
   return (
     <ScrollArea className="h-full" contentClassName="min-h-full xl:h-full">
     <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
+      {directoryError ? (
+        <div className="shrink-0" data-testid="workbench-directory-error">
+          <Failure error={directoryError} retry={() => void reloadProduction()} />
+        </div>
+      ) : null}
       <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
       <section
         className="relative flex flex-col justify-center gap-3 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
@@ -381,7 +440,7 @@ export function Workbench() {
                 weekday: 'short',
               }).format(currentTime)}
               <span aria-hidden="true">·</span>
-              <span>{workstreams.size} 个项目阶段组</span>
+              <span>{unavailable ? '—' : workstreams.size} 个项目阶段组</span>
             </p>
           </div>
           {view === 'pending' && overdueCount > 0 ? (
@@ -403,9 +462,9 @@ export function Workbench() {
       <div className="grid grid-cols-3 gap-2 md:contents">
         <WorkbenchMetric
           label="我的待办"
-          value={pendingItems.length}
+          value={unavailable ? null : pendingItems.length}
           icon={<ListChecks size={16} aria-hidden="true" />}
-          sublabel="全部待处理事项"
+          sublabel={enterprise ? '日历中标记为待办的事项' : '全部待处理事项'}
           tone="accent"
           active={view === 'pending' && !period}
           onClick={() => setView('pending', '')}
@@ -413,9 +472,9 @@ export function Workbench() {
 
         <WorkbenchMetric
           label="已逾期"
-          value={overdueCount}
+          value={enterprise ? null : overdueCount}
           icon={<CircleAlert size={16} aria-hidden="true" />}
-          sublabel={overdueCount > 0 ? '需要优先处理' : '当前没有逾期'}
+          sublabel={enterprise ? '日历未提供办理期限' : overdueCount > 0 ? '需要优先处理' : '当前没有逾期'}
           valueClassName={overdueCount > 0 ? 'text-danger' : undefined}
           tone="danger"
           active={view === 'pending' && period === 'overdue'}
@@ -424,9 +483,9 @@ export function Workbench() {
 
         <WorkbenchMetric
           label="未来 7 天到期"
-          value={dueThisWeekCount}
+          value={enterprise ? null : dueThisWeekCount}
           icon={<CalendarClock size={16} aria-hidden="true" />}
-          sublabel="今天起七天内"
+          sublabel={enterprise ? '日历未提供办理期限' : '今天起七天内'}
           tone="warning"
           active={view === 'pending' && period === 'week'}
           onClick={() => setView('pending', view === 'pending' && period === 'week' ? '' : 'week')}
@@ -436,6 +495,9 @@ export function Workbench() {
       <ContentSurface variant="card" id="workbench-queue" tabIndex={-1} aria-label={view === 'calendar' ? '工作日历与会议' : view === 'handled' ? '已办记录' : '待办队列'} className="col-span-1 row-span-4 h-[32rem] md:col-span-3 xl:h-auto xl:col-span-8">
           {view === 'calendar' ? (
             <WorkbenchCalendarPanel
+              onMeetingChanged={() => refresh(n => n + 1)}
+              initialDay={params.get('day')}
+              calendarProjects={queues?.projects}
               pendingItems={pendingItems}
               handledItems={handledItems}
               projects={data.projects}
@@ -488,12 +550,12 @@ export function Workbench() {
                     />
                   ) : null}
                   <Select
-                    label="岗位"
+                    label={enterprise ? '事项类型' : '岗位'}
                     value={role}
                     onChange={setRole}
                     options={roleFilterOptions}
                   />
-                  {view === 'pending' ? (
+                  {!enterprise && view === 'pending' ? (
                     <Select
                       label="期限"
                       value={period}
@@ -571,10 +633,10 @@ export function Workbench() {
                                     </span>
                                     <ToneBadge tone="neutral">{item.role}</ToneBadge>
                                     <time className="tabular whitespace-nowrap text-muted-foreground" dateTime={itemDate || undefined}>
-                                      {itemDate ? `${dateText(itemDate)} · ${itemTime}` : '未设期限'}
+                                      {enterprise ? item.schedule || '未提供日程' : itemDate ? `${dateText(itemDate)} · ${itemTime}` : '未设期限'}
                                     </time>
                                     <span className={cn('truncate', overdue && 'font-medium text-danger')}>
-                                      {handled ? `办理：${item.action}` : overdue ? itemOverdueText(item) : item.deadline ? '按要求办理' : '待补充期限'}
+                                      {enterprise ? item.action : handled ? `办理：${item.action}` : overdue ? itemOverdueText(item) : item.deadline ? '按要求办理' : '待补充期限'}
                                     </span>
                                   </div>
                                 </ItemContent>
@@ -593,7 +655,14 @@ export function Workbench() {
               ))}
             </ScrollArea>
           ) : null}
-            {filtered.length === 0 ? (() => {
+            {unavailable ? (
+              <div className="p-4">
+                {result?.error ? (
+                  <Empty fill title="工作台日历加载失败" detail={result.error}
+                    action={<Button size="sm" variant="outline" onClick={() => refresh(n => n + 1)}>重试</Button>} />
+                ) : <p role="status">正在加载工作台日历…</p>}
+              </div>
+            ) : filtered.length === 0 ? (() => {
               const hasActiveFilters = Boolean(search.trim() || projectId || role || (view === 'pending' && period))
               return (
                 <div className="p-4">
@@ -608,7 +677,7 @@ export function Workbench() {
                           : '暂无待办事项'
                     }
                     detail={
-                      hasActiveFilters
+                      enterprise ? '仅显示日历返回的对应状态事项，请检查筛选条件。' : hasActiveFilters
                         ? '换一个关键词、项目、岗位或期限查看。'
                         : view === 'handled'
                           ? '任务流转与立项审批记录会在办理后出现在这里。'
@@ -679,7 +748,8 @@ export function Workbench() {
                 </div>
                 {!milestones.length ? (
                   <div className="p-3">
-                    <Empty fill title="暂无计划节点" detail="项目发布计划后，节点将在此展示。" />
+                    <Empty fill title={enterprise ? '日历未提供里程碑' : '暂无计划节点'}
+                      detail={enterprise ? '可在全部项目中查看项目策划节点。' : '项目发布计划后，节点将在此展示。'} />
                   </div>
                 ) : null}
               </ScrollableTabsContent>
