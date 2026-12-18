@@ -396,6 +396,10 @@ export {
   type WallpaperLayerProps,
 } from './components/WallpaperLayer';
 export {
+  FileAttachmentField,
+  type FileAttachmentFieldProps,
+} from './components/FileAttachmentField';
+export {
   ThemeAtmosphereLayer,
   ThemeFrameEffect,
   resolveThemeAtmosphereEffect,

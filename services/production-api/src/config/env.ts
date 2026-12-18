@@ -19,6 +19,11 @@ export interface EnterpriseUpstreamConfig {
   tokenCacheMaxEntries: number;
 }
 
+export interface FileApiInternalConfig {
+  internalUrl: string;
+  providerToken: string;
+}
+
 export interface ProductionApiConfig {
   nodeEnv: 'development' | 'test' | 'production';
   host: string;
@@ -35,6 +40,7 @@ export interface ProductionApiConfig {
   statusRevalidateMs: number;
   diagnosticsEnabled?: boolean;
   enterprise?: EnterpriseUpstreamConfig | null;
+  fileApi?: FileApiInternalConfig | null;
 }
 
 function parseOptionalUpstreamBaseUrl(
@@ -187,6 +193,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
   const rawDiag = env.DIAGNOSTICS_ENABLED?.trim().toLowerCase();
   const diagnosticsEnabled = rawDiag === 'true' || rawDiag === '1';
 
+  const fileApiToken = (
+    env.FILE_API_PROVIDER_TOKEN?.trim() ||
+    env.FILES_PROVIDER_TOKEN?.trim() ||
+    ''
+  );
+  const fileApiInternalUrl = (
+    env.FILE_API_INTERNAL_URL?.trim() || 'http://file-api:3003'
+  ).replace(/\/+$/, '');
+  const fileApi: FileApiInternalConfig | null =
+    fileApiToken.length >= 16
+      ? {
+          internalUrl: fileApiInternalUrl,
+          providerToken: fileApiToken,
+        }
+      : null;
+
   return {
     nodeEnv,
     host: env.PRODUCTION_API_HOST?.trim() || '0.0.0.0',
@@ -203,5 +225,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     statusRevalidateMs: Math.max(2_000, Number(env.STATUS_REVALIDATE_MS || 15_000)),
     diagnosticsEnabled,
     enterprise: loadEnterpriseUpstreamConfig(env, isProd),
+    fileApi,
   };
 }

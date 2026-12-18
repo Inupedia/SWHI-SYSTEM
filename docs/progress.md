@@ -1,7 +1,7 @@
 # SWHI System 现役状态与近期演进（docs/progress.md）
 
 > **最后更新**：2026-12-18  
-> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-026）。
+> **维护规则**：本文件仅维护**现役子系统状态矩阵**与**最近关键里程碑滚动摘要**（上限 ≤ 150 行，由 `pnpm check:docs` 自动守护）。早期阶段历史请直接查阅 `git log` 与 [`docs/adr/`](adr/)（ADR-001 ~ ADR-027）。
 
 ## 1. 现役子系统状态矩阵
 
@@ -11,14 +11,15 @@
 | **设计系统与主题引擎** | `packages/system-ui`、`packages/system-theme`、`packages/system-theme-adapters` | **现役稳定** | [DESIGN.md](../DESIGN.md)、[组件 API](design/component-api.md)、[ADR-015](adr/ADR-015-platform-theme-system.md) |
 | **桌面小组件体系 V2** | `packages/system-core/src/widgets`、`packages/system-sdk/src/widgets.ts`、`packages/system-ui/src/widgets` | **现役稳定** | [SDK 接入指南](sdk/integration-guide.md)、[ADR-012](adr/ADR-012-widget-registry-and-todo-provider-boundary.md)、[ADR-024](adr/ADR-024-desktop-widget-system-v2.md) |
 | **平台认证、权限与核心 API** | `services/platform-api`、`packages/system-contracts` | **现役稳定** | [威胁模型](security/threat-model.md)、[ADR-005](adr/ADR-005-auth-session-and-lock.md)、[ADR-011](adr/ADR-011-cross-app-trusted-identity-and-production-auth.md)、[ADR-022](adr/ADR-022-enterprise-login.md) |
-| **生产项目管理与上游 BFF** | `apps/production-management`、`services/production-api`、`packages/api-client` | **现役演进**（宿主企业模式 + P06–P21 离线对照） | [PM 产品规格](../apps/production-management/PRODUCT.md)、[PM 架构](app-design/production-management-architecture.md)、[Legacy OpenAPI 同步](guides/legacy-openapi-sdk-sync.md)、[ADR-023](adr/ADR-023-enterprise-upstream-bff-bridge.md) |
-| **统一文件中心与工程协同** | `apps/files`、`services/file-api`、`services/file-preview`、`packages/file-service-core` | **现役稳定** | [资源架构](architecture/resource-architecture.md)、[存储架构](architecture/storage-architecture.md)、[备份与回滚](ops/files-backup-and-rollback.md)、[ADR-013](adr/ADR-013-resource-and-vfs-architecture.md)、[ADR-025](adr/ADR-025-files-engineering-collaboration-lifecycle.md) |
+| **生产项目管理与上游 BFF** | `apps/production-management`、`services/production-api`、`packages/api-client` | **现役演进**（宿主企业模式 + 统一 Files/OSS 双桥接 + P06–P21 离线对照） | [PM 产品规格](../apps/production-management/PRODUCT.md)、[PM 架构](app-design/production-management-architecture.md)、[Legacy OpenAPI 同步](guides/legacy-openapi-sdk-sync.md)、[ADR-023](adr/ADR-023-enterprise-upstream-bff-bridge.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md) |
+| **统一文件中心与工程协同** | `apps/files`、`services/file-api`、`services/file-preview`、`packages/file-service-core` | **现役稳定**（平台化基础设施） | [资源架构](architecture/resource-architecture.md)、[存储架构](architecture/storage-architecture.md)、[备份与回滚](ops/files-backup-and-rollback.md)、[ADR-013](adr/ADR-013-resource-and-vfs-architecture.md)、[ADR-025](adr/ADR-025-files-engineering-collaboration-lifecycle.md)、[ADR-027](adr/ADR-027-unified-files-platform-and-oss-bridge.md) |
 | **App Factory V1** | `apps/app-factory`、`services/app-factory`（含 Node 24 `runner/` 与 `gateway/`） | **现役稳定（V1）** | [Factory 架构](app-factory/architecture.md)、[工程工作流](app-factory/engineering.md)、[安全边界](app-factory/security.md)、[验收规格](app-factory/acceptance.md)、[ADR-016](adr/ADR-016-app-factory-runtime-and-release.md)~[ADR-020](adr/ADR-020-factory-consistency-and-prototype-preview.md) |
 | **网关与联调诊断控制面** | `apps/dev-diagnostics`、`services/platform-api/src/diagnostics`、`services/production-api/src/ext` | **现役按需开启**（`DIAGNOSTICS_ENABLED`） | [ADR-026](adr/ADR-026-dev-diagnostics-app.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 | **部署网关与工程治理门禁** | `infra/`、`scripts/deploy/`、`scripts/check-*.mjs`、`.githooks/` | **现役稳定** | [AGENTS.md](../AGENTS.md)、[部署与恢复手册](ops/deployment-and-recovery.md) |
 
 ## 2. 近期关键里程碑（Rolling Highlights）
 
+- **2026-12-18 · 统一文件平台化、项目独立空间与企业 OSS 双向桥接（ADR-027）**：下沉公共附件组件 `@swhi/system-ui` `FileAttachmentField` 与 `@swhi/system-sdk` 同源 HTTP 数据面桥接（`createFilesBridgeClient`），补齐 `fs_project_spaces` 9 类水利工程项目目录模板自动初始化、提资 `holdId` 精确凭据回传、生产管理 `FileRef <-> RuoYi ossId` 服务端单次流式兼容映射、系统设置管理员专属「存储管理」控制台及无厂商绑定 S3 部署模板 `infra/compose.s3.example.yml`。
 - **2026-12-18 · 全仓长效治理与死代码/活文档防线升级**：确立 Living Docs Only 制度（清理 22 MB 历史 `docs/archive/`、冻结阶段计划与 44 MB 非 CI 本机截图），落地全仓 AST 死代码/未用依赖门禁 `pnpm check:unused`、坏指标防膨胀棘轮 `pnpm check:ratchet`、文档路径存活与体积预算门禁 `pnpm check:docs`、全仓统一 Lint（串联 PM `oxlint`）及 `.githooks/pre-commit` 秒级本地拦截。
 - **2026-12-18 · 外观细节打磨与动态主题氛围**：移除顶部皮肤条纹与默认渐进模糊，合并重复设置项，补齐滚动区清晰边界与动态主题边框/氛围效果。
 - **2026-12-18 · 网关与联调诊断应用（ADR-026）**：新增默认关闭的 `apps/dev-diagnostics`（`:5178` / `:3086`）与 `/api/v1/diagnostics/*` 双闸门控制面，支持 6 级链路自检、300 条脱敏追踪环缓冲与只读白名单探针试调。
@@ -32,4 +33,4 @@
 - **架构与设计细则**：[`docs/architecture/overview.md`](architecture/overview.md) · [`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md) · [`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md) · [`docs/design/design-system.md`](design/design-system.md) · [`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md) · [`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md) · [`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与备份恢复**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md) · [`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-026）
+- **架构决策记录**：[`docs/adr/`](adr/)（ADR-001 ~ ADR-027）

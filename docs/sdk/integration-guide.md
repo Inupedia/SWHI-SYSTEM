@@ -50,7 +50,7 @@
     "allowSameOrigin": true,
     "allowForms": true
   },
-  "capabilities": ["window:title", "window:control", "theme:read", "navigation:receive"],
+  "capabilities": ["window:title", "window:control", "theme:read", "navigation:receive", "session:summary", "files:pick", "files:open", "files:preview", "files:reveal"],
   "widgets": [
     {
       "id": "production.management.project-progress",
@@ -165,10 +165,11 @@ window.addEventListener('beforeunload', () => {
 | `session.getLaunchTicket()` | `session:summary` | 申请 30 秒一次性 Launch Assertion Ticket，仅用于交由本应用 BFF 向 Platform API 原子核销建立隔离业务会话 |
 | `session.getPermissions()` | `session:summary` | 读取当前用户在本应用内获授的细粒度权限码数组（来自企业菜单同步的 `app_grants.granted_permissions`，见 ADR-022），仅作 UI 引导，服务端必须复验 |
 | `spotlight.setCommands(items) / open() / onExecuteCommand(fn) / onCancelCommand(fn)` | 无（基础协同，按当前实例隔离） | 向系统全局 Spotlight (`⌘K`) 注册/更新本应用可检索命令并接收执行/取消回调；系统内置静态 Provider（`apps`、`commands`、`files`、`projects` 等）由 `apps/system` 的 `registerSpotlightProvider` 统一聚合，均不直接读取应用内部状态 |
-| `files.pick(input)` | `files:pick` | 经 Host 路由至 `files.workspace` 打开受控文件选择器并返回 `ResourceRef`；传入 `purpose: 'submission'` 时执行不可变提资版本锁定（零二进制经 `MessagePort`） |
-| `files.open(input)` | `files:open` | 经 Host 路由至 `files.workspace` 打开指定 `ResourceRef` |
-| `files.preview(input)` | `files:preview` | 经 Host 路由至 `files.workspace` 触发 Quick Look 预览 |
+| `files.pick(input)` | `files:pick` | 经 Host 路由至 `files.workspace` 打开受控文件选择器（支持 `projectId` + `category` 直达项目分类目录）并返回 `FileRef[]`；`purpose: 'submission'` 时执行不可变提资版本暂挂并返回精确 `holds`（`holdId` 锁定凭据，零二进制经 `MessagePort`） |
+| `files.open(input)` | `files:open` | 经 Host 路由至 `files.workspace` 打开指定 `FileRef` |
+| `files.preview(input)` | `files:preview` | 经 Host 路由至 `files.workspace` 触发统一 macOS Quick Look 预览 |
 | `files.reveal(input)` | `files:reveal` | 经 Host 路由至 `files.workspace` 在目录树中定位目标资源 |
+| `files.upload / download / resolve / getProjectSpace / ensureProjectSpace / getVersions / getLinks / commitBusinessLinks` | 同源业务会话 + CSRF | 由 `transport/http-files-transport.ts`（`createFilesBridgeClient`）经同源业务 BFF `/api/v1/files-bridge/*` 流式上传/下载、解析元数据与提交 `fs_resource_links`（推荐直接配合 `@swhi/system-ui` 的 `FileAttachmentField` 使用，详见 [ADR-027](../adr/ADR-027-unified-files-platform-and-oss-bridge.md)） |
 | `files.resolveIntent / cancelIntent` | 仅限 `files.workspace` | 专供受信任文件应用结算或取消 Host 编排的跨应用选文会话（`ALLOWED_FILE_ACTION_APP_IDS` 白名单强制限定） |
 | `factory.refreshCatalog / openPreview` | 仅限 `factory.workspace` | 专供 App Factory 触发宿主目录刷新与打开隔离预览窗口（详见 [`docs/app-factory/architecture.md`](../app-factory/architecture.md#41-host-rpc-扩展仅授权-factoryworkspace)） |
 

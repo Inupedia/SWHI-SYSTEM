@@ -412,4 +412,76 @@ describe('FilesIntentRouter', () => {
       '/?mode=picker-cancel&intentSessionId=core-sess-1&reason=window_closed'
     );
   });
+
+  it('serializes project category and forwards exact submission holds while rejecting mismatched hold credentials', async () => {
+    const launchedRoutes: string[] = [];
+    const router = new FilesIntentRouter({
+      host: {
+        isFilesWorkspaceEnabled: () => true,
+        launchFilesWorkspace: (route) => {
+          launchedRoutes.push(route);
+          return { ok: true };
+        },
+        notifyFilesWorkspaceIfOpen: () => {},
+      },
+      createSessionId: () => 'sess-hold-1',
+    });
+
+    const pickPromise = router.startPick(
+      { callerAppId: 'production.management', callerInstanceId: 'inst-pm-hold' },
+      { purpose: 'submission', projectId: 'proj-ydjm', category: 'approval', multiple: false }
+    );
+    expect(launchedRoutes[0]).toContain('projectId=proj-ydjm');
+    expect(launchedRoutes[0]).toContain('category=approval');
+
+    const selectedRef = {
+      v: 1 as const,
+      resourceId: '11111111-1111-4111-8111-111111111111',
+      revision: {
+        mode: 'pinned' as const,
+        versionId: '22222222-2222-4222-8222-222222222222',
+      },
+    };
+    const wrongRef = {
+      v: 1 as const,
+      resourceId: '99999999-9999-4999-8999-999999999999',
+      revision: {
+        mode: 'pinned' as const,
+        versionId: '22222222-2222-4222-8222-222222222222',
+      },
+    };
+
+    expect(() =>
+      router.resolvePickIntent(FILES_WORKSPACE_APP_ID, {
+        intentSessionId: 'sess-hold-1',
+        refs: [selectedRef],
+        holds: [{ ref: wrongRef, holdId: '33333333-3333-4333-8333-333333333333' }],
+      })
+    ).toThrow(/correspond to a selected pinned file reference/);
+
+    router.resolvePickIntent(FILES_WORKSPACE_APP_ID, {
+      intentSessionId: 'sess-hold-1',
+      refs: [selectedRef],
+      holds: [
+        {
+          ref: selectedRef,
+          holdId: '33333333-3333-4333-8333-333333333333',
+          holdExpiresAt: '2026-12-18T10:00:00.000Z',
+        },
+      ],
+    });
+
+    const settled = await pickPromise;
+    expect(settled).toEqual({
+      status: 'selected',
+      refs: [selectedRef],
+      holds: [
+        {
+          ref: selectedRef,
+          holdId: '33333333-3333-4333-8333-333333333333',
+          holdExpiresAt: '2026-12-18T10:00:00.000Z',
+        },
+      ],
+    });
+  });
 });

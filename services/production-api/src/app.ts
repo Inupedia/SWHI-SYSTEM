@@ -23,6 +23,7 @@ import { registerEnterpriseProxyRoutes } from './ext/routes.js';
 import { UpstreamTokenCache } from './ext/token-cache.js';
 import { EnterpriseProxyTraceBuffer } from './ext/trace-buffer.js';
 import { registerDiagnosticsRoutes } from './routes/diagnostics.js';
+import { registerFilesBridgeRoutes } from './routes/files-bridge.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { HealthDegradedResponseSchema, HealthLiveResponseSchema } from './schemas.js';
@@ -323,6 +324,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerProjectRoutes(app, pool, config, platformClient);
   registerProviderRoutes(app, pool, config);
   registerDiagnosticsRoutes(app, config, platformClient, tokenCache, traceBuffer);
+  await registerFilesBridgeRoutes(app, pool, config, platformClient, tokenCache);
   await registerEnterpriseProxyRoutes(app, pool, config, platformClient, tokenCache, traceBuffer);
 
   return app;

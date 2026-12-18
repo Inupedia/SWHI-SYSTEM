@@ -35,6 +35,7 @@ import {
   BadgeCheck,
   ChevronLeft,
   ChevronRight,
+  HardDrive,
   Info,
   LayoutGrid,
   Palette,
@@ -55,6 +56,7 @@ import { AccountSettingsTab } from './AccountSettingsTab';
 import { AppearanceSettingsTab } from './AppearanceSettingsTab';
 import { DockSettingsTab } from './DockSettingsTab';
 import { PermissionsSettingsTab } from './PermissionsSettingsTab';
+import { StorageSettingsTab } from './StorageSettingsTab';
 import { WidgetsSettingsTab } from './WidgetsSettingsTab';
 
 type SettingsTab =
@@ -64,6 +66,7 @@ type SettingsTab =
   | 'accessibility'
   | 'account'
   | 'permissions'
+  | 'storage'
   | 'about';
 
 const SETTINGS_MIN_WIDTH = 680;
@@ -82,6 +85,7 @@ const SETTINGS_TABS: ReadonlyArray<{
   { id: 'accessibility', label: '辅助功能', Icon: Accessibility },
   { id: 'account', label: '账户与会话', Icon: Shield },
   { id: 'permissions', label: '权限与授权', Icon: Users, adminOnly: true },
+  { id: 'storage', label: '存储管理', Icon: HardDrive, adminOnly: true },
   { id: 'about', label: '关于系统', Icon: Info },
 ];
 
@@ -712,6 +716,8 @@ export const SettingsWindow: React.FC = () => {
                                   enterpriseManaged={Boolean(session?.user?.enterpriseLogin)}
                                 />
                               )}
+
+                              {tab === 'storage' && isPlatformAdmin && <StorageSettingsTab />}
 
                               {tab === 'about' && (
                                 <AboutSettingsTab

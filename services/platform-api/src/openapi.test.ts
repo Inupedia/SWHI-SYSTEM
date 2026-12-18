@@ -48,7 +48,7 @@ function makeSyntheticConfig(overrides: Partial<PlatformApiConfig> = {}): Platfo
 }
 
 describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 35 public operations, 0 internal paths, and 0 DB queries', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 36 public operations, 0 internal paths, and 0 DB queries', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -102,6 +102,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/admin/apps',
         '/api/v1/admin/apps/{appId}',
         '/api/v1/admin/grants',
+        '/api/v1/admin/storage/overview',
         '/api/v1/admin/users',
         '/api/v1/admin/users/{id}',
         '/api/v1/apps/{appId}/launch-ticket',
@@ -136,7 +137,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(35);
+      expect(operations).toHaveLength(36);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -151,6 +152,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'createAppLaunchTicket',
         'createGeneratedAppAccessTicket',
         'createMyNotification',
+        'getAdminStorageOverview',
         'getAuthSession',
         'getDiagnosticsOverview',
         'getDiagnosticsSession',

@@ -123,7 +123,7 @@ interface SwaggerOperation {
 }
 
 describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime verification', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 60 public operations, 0 internal paths, 0 DB queries, 0 disk I/O, and clean shutdown', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 61 public operations, 0 internal paths, 0 DB queries, 0 disk I/O, and clean shutdown', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -210,6 +210,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
         '/api/v1/nodes/{id}/tags',
         '/api/v1/nodes/{id}/versions',
         '/api/v1/nodes/{id}/versions/{version}/restore',
+        '/api/v1/project-spaces/{projectId}',
         '/api/v1/references',
         '/api/v1/references/holds/{holdId}/release',
         '/api/v1/references/resolve',
@@ -225,7 +226,7 @@ describe('@swhi/file-api OpenAPI 3.1 contract, error handling & non-JSON runtime
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(60);
+      expect(operations).toHaveLength(61);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');

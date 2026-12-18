@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { SdkUserSummary } from '@swhi/system-sdk'
+import type { AppCapability, SdkUserSummary, WorkspaceClient } from '@swhi/system-sdk'
 
 export interface SystemHostState {
   hosted: boolean
@@ -7,6 +7,17 @@ export interface SystemHostState {
   businessAuth: 'idle' | 'authenticated' | 'sdk_only'
   runtimeState: 'active' | 'idle'
   userSummary: SdkUserSummary | null
+  capabilities: AppCapability[]
+}
+
+let activeWorkspaceClient: WorkspaceClient | null = null
+
+export function setPmWorkspaceClient(client: WorkspaceClient | null): void {
+  activeWorkspaceClient = client
+}
+
+export function getPmWorkspaceClient(): WorkspaceClient | null {
+  return activeWorkspaceClient
 }
 
 function detectHosted(): boolean {
@@ -23,4 +34,5 @@ export const useSystemHostStatus = create<SystemHostState>(() => ({
   businessAuth: 'idle',
   runtimeState: 'active',
   userSummary: null,
+  capabilities: [],
 }))

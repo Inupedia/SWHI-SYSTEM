@@ -5,6 +5,7 @@ import {
   type FileRef,
   type FilesIntentCancelPayload,
   type FilesIntentResolvePayload,
+  type FilesSubmissionHoldItem,
   type StorageLocation,
 } from '@swhi/system-contracts';
 import {
@@ -196,6 +197,7 @@ export function useFilesPicker({
 
     const createdRefs: FileRef[] = [];
     const createdHoldIds: string[] = [];
+    const createdHoldItems: FilesSubmissionHoldItem[] = [];
 
     try {
       for (const node of pickedNodes) {
@@ -234,6 +236,20 @@ export function useFilesPicker({
           if (created.holdId) {
             createdHoldIds.push(created.holdId);
             stagedHoldIdsRef.current = [...createdHoldIds];
+            if (created.ref.revision.mode === 'pinned') {
+              createdHoldItems.push({
+                ref: {
+                  v: 1,
+                  resourceId: created.ref.resourceId,
+                  revision: {
+                    mode: 'pinned',
+                    versionId: created.ref.revision.versionId,
+                  },
+                },
+                holdId: created.holdId,
+                ...(created.holdExpiresAt ? { holdExpiresAt: created.holdExpiresAt } : {}),
+              });
+            }
           }
         } catch (err) {
           // P0-2: Version advanced between user selection and confirmation -> prompt explicit re-confirmation
@@ -258,6 +274,7 @@ export function useFilesPicker({
       await resolveIntent({
         intentSessionId: pickerSession.intentSessionId,
         refs: createdRefs,
+        ...(createdHoldItems.length > 0 ? { holds: createdHoldItems } : {}),
       });
 
       stagedHoldIdsRef.current = [];

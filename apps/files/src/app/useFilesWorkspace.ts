@@ -10,6 +10,7 @@ import { useFilesSession } from '../features/auth/useFilesSession';
 import { useFileDrag } from '../features/browser/useFileDrag';
 import { useFileOperations } from '../features/file-operations/useFileOperations';
 import type { FilesIntentRoute } from '../features/intents/files-intent';
+import { fetchProjectFileSpace } from '../features/intents/project-space-api';
 import { useFilesPicker } from '../features/intents/useFilesPicker';
 import { useReferenceIntent } from '../features/intents/useReferenceIntent';
 import { useLocalLocations } from '../features/local-files/useLocalLocations';
@@ -261,10 +262,14 @@ export function useFilesWorkspace() {
     onNotify: showToast,
   });
 
+  const activePickerSessionIdRef = useRef<string | null>(null);
+  activePickerSessionIdRef.current = picker.pickerSession?.intentSessionId ?? null;
+
   handleIntentRouteRef.current = (intent: FilesIntentRoute) => {
     if (intent.kind === 'picker') {
       reference.clearReferenceView();
       clearPreviewRef.current();
+      activePickerSessionIdRef.current = intent.intentSessionId;
       picker.startPickerSession(intent);
       const isCurrentIneligible =
         section.kind === 'local' ||
@@ -274,6 +279,17 @@ export function useFilesWorkspace() {
         const projectSpace = locations.find((l) => l.category === 'project' && l.mode === 'managed');
         if (projectSpace) navigate({ kind: 'location', locationId: projectSpace.id });
         else if (isCurrentIneligible) navigate(personalRoot);
+        const sessionIdAtStart = intent.intentSessionId;
+        void fetchProjectFileSpace(intent.projectId, intent.category)
+          .then((mapped) => {
+            if (!mapped || activePickerSessionIdRef.current !== sessionIdAtStart) return;
+            navigate({
+              kind: 'location',
+              locationId: mapped.locationId,
+              parentId: mapped.targetNodeId ?? mapped.rootNodeId,
+            });
+          })
+          .catch(() => {});
       } else if (isCurrentIneligible) {
         navigate(personalRoot);
       }

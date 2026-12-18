@@ -1,0 +1,239 @@
+import {
+  buildFileAttachmentKey,
+  FileRefSchema,
+  FilesPickPurposeSchema,
+  ProjectFileCategorySchema,
+  ProjectFileSpaceStatusSchema,
+  type FileAttachmentAction,
+  type FileAttachmentItem,
+  type FileRef,
+} from '@swhi/system-contracts';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import { checkNodeAccess, ownsPersonalNode, type FileActor } from '../auth/scope.js';
+import type { AuthenticatedFileSession } from '../auth/session.js';
+import { checkVersionReadAccess } from '../auth/version-access.js';
+import { resolveAdapter, type FileRouteAdapters } from '../storage/registry.js';
+import type { VersionRetentionState } from '../storage/retention.js';
+import { resolveProviderActor, toFileActor } from './providers.js';
+
+export const EnsureProjectSpaceBodySchema = z.object({
+  actorUserId: z.string().uuid(),
+  actorLogin: z.string().trim().min(1).max(120),
+  actorRoles: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
+  projectId: z.string().trim().min(1).max(128),
+  projectName: z.string().trim().min(1).max(240),
+  projectCode: z.string().trim().max(128).nullable().optional(),
+  status: ProjectFileSpaceStatusSchema.optional(),
+  memberUserIds: z.array(z.string().uuid()).max(200).optional(),
+  isolateMembers: z.boolean().optional(),
+  category: ProjectFileCategorySchema.optional(),
+});
+
+export const InternalProjectSpaceQuerySchema = z.object({
+  actorUserId: z.string().uuid(),
+  actorLogin: z.string().trim().max(120).optional(),
+  category: ProjectFileCategorySchema.optional(),
+});
+
+export const InternalResolveBatchBodySchema = z.object({
+  actorUserId: z.string().uuid(),
+  actorLogin: z.string().trim().max(120).optional(),
+  actorRoles: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
+  refs: z.array(FileRefSchema).max(50),
+});
+
+export const InternalUploadQuerySchema = z.object({
+  actorUserId: z.string().uuid(),
+  actorLogin: z.string().trim().min(1).max(120),
+  projectId: z.string().trim().min(1).max(128).optional(),
+  projectName: z.string().trim().min(1).max(240).optional(),
+  projectCode: z.string().trim().max(128).optional(),
+  category: ProjectFileCategorySchema.optional(),
+  locationId: z.string().trim().min(1).max(128).optional(),
+  parentId: z.string().uuid().optional(),
+  purpose: FilesPickPurposeSchema.default('reference'),
+  fileName: z.string().trim().max(255).optional(),
+});
+
+export const InternalContentQuerySchema = z.object({
+  actorUserId: z.string().uuid(),
+  actorLogin: z.string().trim().max(120).optional(),
+  versionId: z.string().uuid().optional(),
+  download: z.enum(['0', '1']).optional(),
+});
+
+export interface InternalVersionRow {
+  id: string;
+  version: number;
+  storage_key: string;
+  size_bytes: string;
+  mime_type: string;
+  etag: string | null;
+  retention_state: VersionRetentionState;
+  author_login: string | null;
+  created_at: Date;
+}
+
+export async function requireInternalActor(
+  pool: Pool,
+  input: { userId: string; userLogin?: string; userRoles?: string[] }
+): Promise<FileActor | null> {
+  const resolved = await resolveProviderActor(pool, input);
+  const actor = resolved ? toFileActor(resolved) : null;
+  if (!actor) return null;
+  return { ...actor, ...(input.userRoles ? { roles: input.userRoles } : {}) };
+}
+
+export function buildSyntheticSession(actor: FileActor): AuthenticatedFileSession {
+  return {
+    id: '00000000-0000-4000-8000-000000000000',
+    platformBusinessSessionId: '00000000-0000-4000-8000-000000000000',
+    csrfToken: '',
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    user: {
+      id: actor.id,
+      login: actor.login || `user-${actor.id.slice(0, 8)}`,
+      displayName: actor.login || actor.id,
+      roles: actor.roles ?? ['employee'],
+    },
+    grantedCapabilities: [],
+  };
+}
+
+export async function resolveSingleRefForActor(
+  pool: Pool,
+  adapters: FileRouteAdapters,
+  actor: FileActor,
+  ref: FileRef
+): Promise<FileAttachmentItem> {
+  const key = buildFileAttachmentKey({ ref });
+
+  if (ref.revision.mode === 'pinned') {
+    const versionAccess = await checkVersionReadAccess(
+      pool,
+      actor,
+      ref.resourceId,
+      ref.revision.versionId
+    );
+    if (!versionAccess.allowed) {
+      return {
+        key,
+        ref,
+        name: `文件 ${ref.resourceId.slice(0, 8)}`,
+        status: 'unavailable',
+        unavailableReason: versionAccess.reason,
+        actions: [],
+      };
+    }
+    const { node, version: ver, accessibleViaRetention, canBrowse, canDownload, canPreview } =
+      versionAccess;
+    const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
+    const stat = await adapter.stat(ver.storage_key);
+    if (!stat.exists) {
+      return {
+        key,
+        ref,
+        name: node.name,
+        status: 'unavailable',
+        unavailableReason: 'VERSION_GONE',
+        actions: [],
+      };
+    }
+    const actions: FileAttachmentAction[] = ['open'];
+    if (canPreview) actions.push('preview');
+    if (canDownload) actions.push('download');
+    if (canBrowse) actions.push('reveal');
+    if (!accessibleViaRetention) actions.push('versions');
+    return {
+      key,
+      ref,
+      name: node.name,
+      mimeType: ver.mime_type,
+      extension: node.extension,
+      sizeBytes: Number(ver.size_bytes),
+      version: ver.version,
+      versionId: ver.id,
+      retentionState: ver.retention_state,
+      accessibleViaRetention,
+      status: 'available',
+      updatedAt: ver.created_at.toISOString(),
+      actions,
+    };
+  }
+
+  const access = await checkNodeAccess(pool, actor, ref.resourceId, 'read', { allowTrash: false });
+  if (!access.allowed || !access.node || access.node.kind !== 'file' || !access.node.storage_key) {
+    return {
+      key,
+      ref,
+      name: `文件 ${ref.resourceId.slice(0, 8)}`,
+      status: 'unavailable',
+      unavailableReason: access.reason ?? 'NOT_FOUND',
+      actions: [],
+    };
+  }
+  const node = access.node;
+  const storageKey = node.storage_key;
+  if (!storageKey) {
+    return {
+      key,
+      ref,
+      name: node.name,
+      status: 'unavailable',
+      unavailableReason: 'NOT_FOUND',
+      actions: [],
+    };
+  }
+  const adapter = resolveAdapter(node.location_adapter_kind, node.location_id, adapters);
+  const stat = await adapter.stat(storageKey);
+  if (!stat.exists) {
+    return {
+      key,
+      ref,
+      name: node.name,
+      status: 'unavailable',
+      unavailableReason: 'NOT_FOUND',
+      actions: [],
+    };
+  }
+
+  const verRes = await pool.query<InternalVersionRow>(
+    `SELECT id, version, storage_key, size_bytes, mime_type, etag, retention_state, author_login, created_at
+     FROM fs_file_versions
+     WHERE node_id = $1
+     ORDER BY (version = $2) DESC, version DESC
+     LIMIT 1`,
+    [node.id, node.version]
+  );
+  const latestVer = verRes.rows[0];
+  const effective = access.effectiveActions;
+  const canBrowse =
+    node.location_category === 'personal'
+      ? ownsPersonalNode(node, actor)
+      : node.membership !== null &&
+        node.membership !== undefined &&
+        node.membership !== 'none' &&
+        (effective ? effective.has('browse') : true);
+  const actions: FileAttachmentAction[] = ['open'];
+  if (!effective || effective.has('preview')) actions.push('preview');
+  if (!effective || effective.has('download')) actions.push('download');
+  if (canBrowse) actions.push('reveal');
+  if (node.location_adapter_kind === 'managed_posix') actions.push('versions');
+
+  return {
+    key,
+    ref,
+    name: node.name,
+    mimeType: node.mime_type,
+    extension: node.extension,
+    sizeBytes: Number(node.size_bytes),
+    version: node.version,
+    versionId: latestVer?.id ?? null,
+    retentionState: latestVer?.retention_state ?? null,
+    accessibleViaRetention: false,
+    status: 'available',
+    updatedAt: node.updated_at.toISOString(),
+    actions,
+  };
+}

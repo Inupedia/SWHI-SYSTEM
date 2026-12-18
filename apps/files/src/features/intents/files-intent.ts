@@ -1,8 +1,10 @@
 import {
   FileRefSchema,
+  ProjectFileCategorySchema,
   type FileNode,
   type FileRef,
   type FilesPickPurpose,
+  type ProjectFileCategory,
   type StorageLocation,
 } from '@swhi/system-contracts';
 import {
@@ -24,6 +26,7 @@ export interface PickerIntentRoute {
   multiple: boolean;
   accept: string[];
   projectId?: string;
+  category?: ProjectFileCategory;
 }
 
 export interface PickerCancelIntentRoute {
@@ -87,6 +90,9 @@ export function parseFilesIntentRoute(rawRoute: string): FilesIntentRoute | null
       .map((entry) => entry.trim())
       .filter((entry) => entry.length > 0);
     const projectId = url.searchParams.get('projectId')?.trim() || undefined;
+    const rawCategory = url.searchParams.get('category')?.trim() || undefined;
+    const parsedCategory = rawCategory ? ProjectFileCategorySchema.safeParse(rawCategory) : null;
+    const category = parsedCategory?.success ? parsedCategory.data : undefined;
     return {
       kind: 'picker',
       intentSessionId,
@@ -94,6 +100,7 @@ export function parseFilesIntentRoute(rawRoute: string): FilesIntentRoute | null
       multiple,
       accept,
       ...(projectId ? { projectId } : {}),
+      ...(category ? { category } : {}),
     };
   }
 

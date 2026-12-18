@@ -38,6 +38,9 @@ services:
       ENTERPRISE_CLIENT_ID: ${ENTERPRISE_CLIENT_ID:-}
       # Opt-in internal diagnostics traces & read-only probe runner (fails closed 404 when false).
       DIAGNOSTICS_ENABLED: ${DIAGNOSTICS_ENABLED:-false}
+      # Unified Files Center internal service-to-service bridge (ProjectFileSpace, upload, links & OSS sync).
+      FILE_API_INTERNAL_URL: ${FILE_API_INTERNAL_URL:-http://file-api:3003}
+      FILE_API_PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
