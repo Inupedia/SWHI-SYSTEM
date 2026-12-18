@@ -22,6 +22,26 @@ export async function projectPage(engineeringId: string, pageNum: number, pageSi
 }
 
 const size = 100
+
+/**
+ * Every retained project shares `delFlag = 0`. `/project/v1/list` is called with only
+ * that condition. Search, status, type, region, basin, lead and stage stay on the client.
+ */
+export function allProjectsCondition() {
+  return [createRuoYiCondition('delFlag', 'eq', '0')]
+}
+
+export async function listEnterpriseProjects(pageNum: number, pageSize: number) {
+  return enterpriseApi.pm.project.v1List({
+    pageNum,
+    pageSize,
+    conditions: allProjectsCondition(),
+  })
+}
+
+export async function loadEveryEnterpriseProject(active: () => boolean = () => true) {
+  return allPages(pageNum => listEnterpriseProjects(pageNum, size), active)
+}
 async function allPages<T extends { id?: string }>(
   request: (page: number) => Promise<{ rows: T[]; total: number }>,
   active: () => boolean,

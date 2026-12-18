@@ -7210,7 +7210,7 @@
     "title": "项目管理",
     "version": "1.0"
   },
-  "openapi": "3.0.1",
+  "openapi": "3.1.0",
   "paths": {
     "/api/v1/ext/pm/collectTask/list": {
       "post": {
@@ -11192,6 +11192,42 @@
       },
       "x-swhi-upstream-path": "/sw-pm/project/v1/add"
     },
+    "/api/v1/ext/pm/project/v1/allPage": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询全部项目\n不要求传 engineeringId，可按关键字筛选项目名称/编码、合同号、工程名称/编码",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmProjectVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询全部项目",
+        "tags": [
+          "2. 工程与项目建档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/project/v1/allPage"
+      },
+      "x-swhi-upstream-path": "/sw-pm/project/v1/allPage"
+    },
     "/api/v1/ext/pm/project/v1/delete": {
       "post": {
         "deprecated": false,
@@ -11487,6 +11523,42 @@
         "x-swhi-upstream-path": "/sw-pm/project/v1/importTemplate"
       },
       "x-swhi-upstream-path": "/sw-pm/project/v1/importTemplate"
+    },
+    "/api/v1/ext/pm/project/v1/list": {
+      "post": {
+        "deprecated": false,
+        "description": "分页查询全部项目\n不要求传 engineeringId，可按关键字筛选项目名称/编码、合同号、工程名称/编码",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQueryBo",
+                "description": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDataVoPmProjectVo"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [],
+        "summary": "分页查询全部项目",
+        "tags": [
+          "2. 工程与项目建档"
+        ],
+        "x-swhi-upstream-path": "/sw-pm/project/v1/list"
+      },
+      "x-swhi-upstream-path": "/sw-pm/project/v1/list"
     },
     "/api/v1/ext/pm/project/v1/page": {
       "post": {

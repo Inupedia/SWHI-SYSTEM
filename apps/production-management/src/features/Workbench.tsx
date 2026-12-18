@@ -45,8 +45,6 @@ import {
   FolderKanban,
   ListChecks,
 } from '@swhi/system-ui/icons'
-import { enterpriseApi, classifyEnterpriseApiError } from '@/integration/enterprise-api'
-import { calendarQueues } from '@/services/enterprise-calendar'
 import { WorkbenchCalendarPanel } from './workbench/WorkbenchCalendarPanel'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
@@ -69,7 +67,6 @@ type WorkbenchRow = {
   state: string
   action: string
   deadline: string
-  schedule?: string
   handledAt: string
   route: string
   task?: Task
@@ -155,36 +152,6 @@ function WorkbenchContent({ data }: { data: Database }) {
   const planning = usePlanning((s) => s.data)
   const actorId = useProduction((s) => s.actorId)
   const hostStatus = useSystemHostStatus()
-  const enterprise = hostStatus.hosted && hostStatus.businessAuth === 'authenticated'
-  const [revision, refresh] = useState(0)
-  const [response, setResponse] = useState<{
-    actorId: string
-    revision: number
-    queues?: ReturnType<typeof calendarQueues>
-    error?: string
-  }>()
-  useEffect(() => {
-    if (!enterprise) return
-    let active = true
-    // Request all statuses once. A visible month would omit older pending items.
-    const timer = window.setTimeout(() => {
-      if (!active) return
-      enterpriseApi.pm.workbench.calendar({}).then(items => {
-        if (!active) return
-        if (!Array.isArray(items)) throw new Error('工作台未返回日历列表')
-        setResponse({ actorId, revision, queues: calendarQueues(items) })
-      }).catch(error => {
-        if (active) setResponse({ actorId, revision, error: classifyEnterpriseApiError(error).message })
-      })
-    }, 0)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [enterprise, actorId, revision])
-  const result = response?.actorId === actorId && response.revision === revision ? response : undefined
-  const queues = result?.queues
-  const unavailable = enterprise && !queues
   const person = hostStatus.hosted ? undefined : data?.people.find((item) => item.id === actorId)
   const greetingName = hostStatus.hosted
     ? hostStatus.userSummary?.displayName || hostStatus.userSummary?.login || '用户'
@@ -194,7 +161,7 @@ function WorkbenchContent({ data }: { data: Database }) {
   const search = params.get('q') ?? ''
   const projectId = params.get('project') ?? ''
   const role = params.get('role') ?? ''
-  const period = enterprise ? '' : params.get('period') ?? ''
+  const period = params.get('period') ?? ''
   const view: 'pending' | 'handled' | 'calendar' =
     params.get('view') === 'handled'
       ? 'handled'
@@ -246,9 +213,7 @@ function WorkbenchContent({ data }: { data: Database }) {
   const safeAssignments = data?.assignments ?? []
   const safeStages = data?.stages ?? []
   const safeProjects = data?.projects ?? []
-  const pendingItems: WorkbenchRow[] = enterprise
-    ? (queues?.pending ?? [])
-    : safeTodos
+  const pendingItems: WorkbenchRow[] = safeTodos
     .filter((todo) => todo.assigneeId === actorId)
     .flatMap((todo) => {
       const task = safeTasks.find((item) => item.id === todo.businessId)
@@ -283,15 +248,13 @@ function WorkbenchContent({ data }: { data: Database }) {
         },
       ]
     })
-  const handledItems: WorkbenchRow[] = enterprise
-    ? (queues?.handled ?? [])
-    : data
-      ? listHandledWorkbenchRecords(data, actorId).map((record) => ({
-          ...record,
-          state: '已办理',
-          deadline: '',
-        }))
-      : []
+  const handledItems: WorkbenchRow[] = data
+    ? listHandledWorkbenchRecords(data, actorId).map((record) => ({
+        ...record,
+        state: '已办理',
+        deadline: '',
+      }))
+    : []
   const all = view === 'handled' ? handledItems : pendingItems
   const itemIsOverdue = (item: WorkbenchRow) =>
     item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
@@ -335,8 +298,7 @@ function WorkbenchContent({ data }: { data: Database }) {
 
   const queueGroups = new Map<string, WorkbenchRow[]>()
   for (const item of filtered) {
-    const label = enterprise ? (view === 'handled' ? '日历已完成事项' : '日历待办事项') :
-      view === 'handled'
+    const label = view === 'handled'
         ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }).format(
             new Date(item.handledAt),
           )
@@ -357,7 +319,7 @@ function WorkbenchContent({ data }: { data: Database }) {
   const recent = recentIds
     .map((id) => safeProjects.find((project) => project.id === id))
     .filter((project) => project && canAccessProject(project.id, actorId))
-  const milestones = enterprise ? [] : safeStages
+  const milestones = safeStages
     .filter(
       (stage) =>
         stage.status === '进行中' &&
@@ -380,12 +342,12 @@ function WorkbenchContent({ data }: { data: Database }) {
   const activeFilterCount = view === 'calendar' ? 0 : [projectId, role, view === 'pending' && period].filter(Boolean).length
   const projectFilterOptions = [
     { value: '', label: '全部项目' },
-    ...(enterprise ? queues?.projects ?? [] : safeProjects)
+    ...safeProjects
       .filter((project) => all.some((item) => item.projectId === project.id))
       .map((project) => ({ value: project.id, label: project.name })),
   ]
   const roleFilterOptions = [
-    { value: '', label: enterprise ? '全部类型' : '全部岗位' },
+    { value: '', label: '全部岗位' },
     ...[...new Set(all.map((item) => item.role))].sort().map((itemRole) => ({
       value: itemRole,
       label: itemRole,
@@ -406,8 +368,8 @@ function WorkbenchContent({ data }: { data: Database }) {
       value={view}
       onValueChange={(value) => setView(value)}
       options={[
-        { value: 'pending', label: `待办 ${unavailable ? '—' : pendingItems.length}`, icon: <ListChecks size={14} aria-hidden="true" /> },
-        { value: 'handled', label: `已办 ${unavailable ? '—' : handledItems.length}`, icon: <CheckCircle2 size={14} aria-hidden="true" /> },
+        { value: 'pending', label: `待办 ${pendingItems.length}`, icon: <ListChecks size={14} aria-hidden="true" /> },
+        { value: 'handled', label: `已办 ${handledItems.length}`, icon: <CheckCircle2 size={14} aria-hidden="true" /> },
         { value: 'calendar', label: '日历', icon: <CalendarDays size={14} aria-hidden="true" /> },
       ]}
     />
@@ -440,7 +402,7 @@ function WorkbenchContent({ data }: { data: Database }) {
                 weekday: 'short',
               }).format(currentTime)}
               <span aria-hidden="true">·</span>
-              <span>{unavailable ? '—' : workstreams.size} 个项目阶段组</span>
+              <span>{workstreams.size} 个项目阶段组</span>
             </p>
           </div>
           {view === 'pending' && overdueCount > 0 ? (
@@ -462,9 +424,9 @@ function WorkbenchContent({ data }: { data: Database }) {
       <div className="grid grid-cols-3 gap-2 md:contents">
         <WorkbenchMetric
           label="我的待办"
-          value={unavailable ? null : pendingItems.length}
+          value={pendingItems.length}
           icon={<ListChecks size={16} aria-hidden="true" />}
-          sublabel={enterprise ? '日历中标记为待办的事项' : '全部待处理事项'}
+          sublabel="全部待处理事项"
           tone="accent"
           active={view === 'pending' && !period}
           onClick={() => setView('pending', '')}
@@ -472,9 +434,9 @@ function WorkbenchContent({ data }: { data: Database }) {
 
         <WorkbenchMetric
           label="已逾期"
-          value={enterprise ? null : overdueCount}
+          value={overdueCount}
           icon={<CircleAlert size={16} aria-hidden="true" />}
-          sublabel={enterprise ? '日历未提供办理期限' : overdueCount > 0 ? '需要优先处理' : '当前没有逾期'}
+          sublabel={overdueCount > 0 ? '需要优先处理' : '当前没有逾期'}
           valueClassName={overdueCount > 0 ? 'text-danger' : undefined}
           tone="danger"
           active={view === 'pending' && period === 'overdue'}
@@ -483,9 +445,9 @@ function WorkbenchContent({ data }: { data: Database }) {
 
         <WorkbenchMetric
           label="未来 7 天到期"
-          value={enterprise ? null : dueThisWeekCount}
+          value={dueThisWeekCount}
           icon={<CalendarClock size={16} aria-hidden="true" />}
-          sublabel={enterprise ? '日历未提供办理期限' : '今天起七天内'}
+          sublabel="今天起七天内"
           tone="warning"
           active={view === 'pending' && period === 'week'}
           onClick={() => setView('pending', view === 'pending' && period === 'week' ? '' : 'week')}
@@ -495,9 +457,7 @@ function WorkbenchContent({ data }: { data: Database }) {
       <ContentSurface variant="card" id="workbench-queue" tabIndex={-1} aria-label={view === 'calendar' ? '工作日历与会议' : view === 'handled' ? '已办记录' : '待办队列'} className="col-span-1 row-span-4 h-[32rem] md:col-span-3 xl:h-auto xl:col-span-8">
           {view === 'calendar' ? (
             <WorkbenchCalendarPanel
-              onMeetingChanged={() => refresh(n => n + 1)}
               initialDay={params.get('day')}
-              calendarProjects={queues?.projects}
               pendingItems={pendingItems}
               handledItems={handledItems}
               projects={data.projects}
@@ -550,12 +510,12 @@ function WorkbenchContent({ data }: { data: Database }) {
                     />
                   ) : null}
                   <Select
-                    label={enterprise ? '事项类型' : '岗位'}
+                    label="岗位"
                     value={role}
                     onChange={setRole}
                     options={roleFilterOptions}
                   />
-                  {!enterprise && view === 'pending' ? (
+                  {view === 'pending' ? (
                     <Select
                       label="期限"
                       value={period}
@@ -633,10 +593,10 @@ function WorkbenchContent({ data }: { data: Database }) {
                                     </span>
                                     <ToneBadge tone="neutral">{item.role}</ToneBadge>
                                     <time className="tabular whitespace-nowrap text-muted-foreground" dateTime={itemDate || undefined}>
-                                      {enterprise ? item.schedule || '未提供日程' : itemDate ? `${dateText(itemDate)} · ${itemTime}` : '未设期限'}
+                                      {itemDate ? `${dateText(itemDate)} · ${itemTime}` : '未设期限'}
                                     </time>
                                     <span className={cn('truncate', overdue && 'font-medium text-danger')}>
-                                      {enterprise ? item.action : handled ? `办理：${item.action}` : overdue ? itemOverdueText(item) : item.deadline ? '按要求办理' : '待补充期限'}
+                                      {handled ? `办理：${item.action}` : overdue ? itemOverdueText(item) : item.deadline ? '按要求办理' : '待补充期限'}
                                     </span>
                                   </div>
                                 </ItemContent>
@@ -655,14 +615,7 @@ function WorkbenchContent({ data }: { data: Database }) {
               ))}
             </ScrollArea>
           ) : null}
-            {unavailable ? (
-              <div className="p-4">
-                {result?.error ? (
-                  <Empty fill title="工作台日历加载失败" detail={result.error}
-                    action={<Button size="sm" variant="outline" onClick={() => refresh(n => n + 1)}>重试</Button>} />
-                ) : <p role="status">正在加载工作台日历…</p>}
-              </div>
-            ) : filtered.length === 0 ? (() => {
+            {filtered.length === 0 ? (() => {
               const hasActiveFilters = Boolean(search.trim() || projectId || role || (view === 'pending' && period))
               return (
                 <div className="p-4">
@@ -677,7 +630,7 @@ function WorkbenchContent({ data }: { data: Database }) {
                           : '暂无待办事项'
                     }
                     detail={
-                      enterprise ? '仅显示日历返回的对应状态事项，请检查筛选条件。' : hasActiveFilters
+                      hasActiveFilters
                         ? '换一个关键词、项目、岗位或期限查看。'
                         : view === 'handled'
                           ? '任务流转与立项审批记录会在办理后出现在这里。'
@@ -748,8 +701,7 @@ function WorkbenchContent({ data }: { data: Database }) {
                 </div>
                 {!milestones.length ? (
                   <div className="p-3">
-                    <Empty fill title={enterprise ? '日历未提供里程碑' : '暂无计划节点'}
-                      detail={enterprise ? '可在全部项目中查看项目策划节点。' : '项目发布计划后，节点将在此展示。'} />
+                    <Empty fill title="暂无计划节点" detail="项目发布计划后，节点将在此展示。" />
                   </div>
                 ) : null}
               </ScrollableTabsContent>

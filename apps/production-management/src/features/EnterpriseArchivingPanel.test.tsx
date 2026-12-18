@@ -333,5 +333,42 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
     expect(state.referenceSource).toBe('fallback')
     expect(state.engineerings.length).toBeGreaterThan(0)
     expect(state.projects.length).toBeGreaterThan(0)
+    const createEngineering = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '新建工程')
+    const createProject = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '新建项目')
+    expect(createEngineering).toBeInstanceOf(HTMLButtonElement)
+    expect(createProject).toBeInstanceOf(HTMLButtonElement)
+    expect((createEngineering as HTMLButtonElement).disabled).toBe(true)
+    expect((createProject as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps 新建工程 available when the engineering page fails, and keeps 新建项目 closed until an engineering is selected', async () => {
+    useSystemHostStatus.setState({
+      hosted: true,
+      connected: true,
+      businessAuth: 'authenticated',
+      userSummary: { id: '1', login: 'admin', displayName: '总院管理员' },
+    })
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ code: 500, msg: '服务器内部错误' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      }),
+    )
+
+    await act(async () => {
+      root.render(
+        <SystemUIProvider>
+          <EnterpriseArchivingPanel />
+        </SystemUIProvider>,
+      )
+    })
+    await flushAsync()
+
+    const createEngineering = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '新建工程')
+    const createProject = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '新建项目')
+    expect(createEngineering).toBeInstanceOf(HTMLButtonElement)
+    expect(createProject).toBeInstanceOf(HTMLButtonElement)
+    expect((createEngineering as HTMLButtonElement).disabled).toBe(false)
+    expect((createProject as HTMLButtonElement).disabled).toBe(true)
   })
 })

@@ -24,15 +24,14 @@ describe('企业项目目录查询与访问控制', () => {
     useProduction.setState(initial)
   })
 
-  it('仅按工程查询企业项目，列表和导出共享真实目录数据', async () => {
+  it('项目列表直接分页查询全部未删除项目，不依赖工程编号', async () => {
     login()
     const requests: Request[] = []
-    const page = (row: object) => Response.json({ rows: [row], current: 1, size: 100, total: 1 })
+    const page = (row: object) => Response.json({ rows: [row], current: 1, size: 20, total: 1 })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
       const request = input instanceof Request ? input : new Request(input)
       requests.push(request)
-      return requests.length === 1 ? page({ id: '98', engineeringName: '工程甲' })
-        : page({ id: '99', engineeringId: '98', projectName: '企业专有项目', constructionStage: '初步设计' })
+      return page({ id: '99', engineeringId: '98', projectName: '企业专有项目', constructionStage: '初步设计' })
     })
     await useProduction.getState().load()
     await useProduction.getState().queryProjects(defaultQuery)
@@ -43,11 +42,24 @@ describe('企业项目目录查询与访问控制', () => {
     expect(state.data?.projects[0]?.name).toBe('企业专有项目')
     expect((await state.exportProjects(defaultQuery)).map(project => project.id)).toEqual(['99'])
     expect(requests.map(req => new URL(req.url).pathname)).toEqual([
-      '/api/v1/ext/pm/engineering/v1/page', '/api/v1/ext/pm/project/v1/page',
+      '/api/v1/ext/pm/project/v1/list',
+      '/api/v1/ext/pm/project/v1/list',
     ])
-    expect(await requests[1]!.json()).toMatchObject({
-      conditions: [{ field: 'engineeringId', operator: 'eq', value: '98' }],
-    })
+    const catalogCondition = [{ field: 'delFlag', operator: 'eq', value: '0' }]
+    expect((await requests[0]!.clone().json()).conditions).toEqual(catalogCondition)
+    expect((await requests[1]!.clone().json()).conditions).toEqual(catalogCondition)
+    expect(JSON.stringify(await requests[0]!.json())).not.toContain('engineeringId')
+    expect(JSON.stringify(await requests[1]!.json())).not.toContain('projectName')
+
+    await useProduction.getState().queryProjects({ ...defaultQuery, search: '不存在', status: '已关闭', type: '其他' })
+    expect(useProduction.getState().list.ids).toEqual([])
+    await useProduction.getState().queryProjects({ ...defaultQuery, search: '企业专有', status: '进行中' })
+    expect(useProduction.getState().list.ids).toEqual(['99'])
+    expect(requests).toHaveLength(4)
+    for (const request of requests.slice(2)) {
+      expect(new URL(request.url).pathname).toBe('/api/v1/ext/pm/project/v1/list')
+      expect((await request.json()).conditions).toEqual(catalogCondition)
+    }
   })
 
   it('surfaces real FORBIDDEN error on 403 and NEVER silently falls back to mock data', async () => {

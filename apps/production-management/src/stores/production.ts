@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { enterpriseApi, classifyEnterpriseApiError } from '../integration/enterprise-api'
-import { loadProjectDirectory } from '../services/enterprise-directory'
+import { loadEveryEnterpriseProject, loadProjectDirectory } from '../services/enterprise-directory'
 import { buildEnterpriseSnapshot } from '../services/enterprise-snapshot'
 import { clearEnterpriseSnapshot, installEnterpriseSnapshot, mockDatabase, productionService, ServiceError } from '../services/production'
 import { addProjectStage, renameProjectStage, updateProjectBasics, type NewStageInput, type ProjectBasicsInput } from '../services/projects'
@@ -188,12 +188,23 @@ export const useProduction = create<State>((set, get) => ({
     const useRealApi =
       get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
     try {
-      if (useRealApi && useSystemHostStatus.getState().hosted && useSystemHostStatus.getState().userSummary) {
-        await get().ensureDirectory()
+      const host = useSystemHostStatus.getState()
+      if (useRealApi && host.hosted && host.userSummary) {
+        const rows = await loadEveryEnterpriseProject(() => version === queryVersion)
         if (version !== queryVersion) return
-        if (get().directoryError) throw get().directoryError
-        const list = await productionService.queryProjects(query, 'normal', get().actorId)
-        if (version === queryVersion) set({ list, serverProjects: null, listSource: 'api', listLoading: false })
+        const { data, actorId } = buildEnterpriseSnapshot(rows, host.userSummary)
+        installEnterpriseSnapshot(data, actorId)
+        const list = await productionService.queryProjects(query, 'normal', actorId)
+        if (version !== queryVersion) return
+        set({
+          data: structuredClone(data),
+          actorId,
+          list,
+          serverProjects: null,
+          listSource: 'api',
+          listLoading: false,
+          directoryError: null,
+        })
         return
       }
       if (useRealApi) throw new ServiceError('SERVICE_ERROR', '请从主应用进入生产项目管理。')
@@ -241,12 +252,29 @@ export const useProduction = create<State>((set, get) => ({
   async exportProjects(query) {
     const useRealApi =
       get().scenario === 'normal' && useSystemHostStatus.getState().businessAuth === 'authenticated'
-    if (useRealApi && useSystemHostStatus.getState().hosted && useSystemHostStatus.getState().userSummary) {
+    const host = useSystemHostStatus.getState()
+    if (useRealApi && host.hosted && host.userSummary) {
       const version = bootstrapVersion
-      await get().ensureDirectory()
+      const rows = await loadEveryEnterpriseProject(() => version === bootstrapVersion)
       if (version !== bootstrapVersion) throw new ServiceError('FORBIDDEN', '会话已经切换')
-      if (get().directoryError) throw get().directoryError
-      return productionService.exportProjects(query, 'normal', get().actorId)
+      const snapshot = buildEnterpriseSnapshot(rows, host.userSummary)
+      installEnterpriseSnapshot(snapshot.data, snapshot.actorId)
+      const filtered = await productionService.exportProjects(query, 'normal', snapshot.actorId)
+      const stages = new Map(snapshot.data.stages.map((stage) => [stage.id, stage]))
+      const leads = new Map(rows.flatMap((row) => {
+        const id = row.id == null ? '' : String(row.id)
+        return id ? [[id, row.chiefUserName ?? ''] as const] : []
+      }))
+      return filtered.map((project) => {
+        const stage = stages.get(project.currentStageId)
+        return {
+          ...project,
+          stageName: stage?.name,
+          stageStart: stage?.start,
+          stageEnd: stage?.end,
+          leadName: leads.get(project.id) ?? '',
+        }
+      })
     }
     if (useRealApi) throw new ServiceError('SERVICE_ERROR', '请从主应用进入生产项目管理。')
     return productionService.exportProjects(query, get().scenario, get().actorId)

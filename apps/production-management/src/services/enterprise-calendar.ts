@@ -60,37 +60,3 @@ export async function saveEnterpriseMeeting(form: MeetingInput, id?: string, con
   if (body.startTime >= body.endTime) throw new Error('会议结束时间必须晚于开始时间。')
   return id ? enterpriseApi.pm.meeting.update({ ...body, id }) : enterpriseApi.pm.meeting.add(body)
 }
-
-// The calendar reports event status and schedule, not assignee roles, deadlines or completion timestamps.
-export function calendarQueues(items: PmCalendarItemVo[]) {
-  const projects = new Map<string, string>()
-  const rows = items.flatMap((item, index) => {
-    const projectId = toIdString(item.pmProjectId)
-    if (projectId && item.projectName) projects.set(projectId, item.projectName)
-    const state = item.handleStatus
-    if (state !== '待办' && state !== '已完成') return []
-    const day = item.startTime?.slice(0, 10)
-    const params = new URLSearchParams({ view: 'calendar' })
-    if (projectId) params.set('project', projectId)
-    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) params.set('day', day)
-    return [{
-      id: [projectId, item.sourceModule, item.sourceId, index].join('/'),
-      projectId,
-      projectName: item.projectName || projectId || '未关联项目',
-      stageName: item.constructionStage || '未提供阶段',
-      title: item.title || item.itemType || '日历事项',
-      role: item.itemType || '未分类',
-      state,
-      action: item.detailSummary || '',
-      schedule: [item.startTime, item.endTime].filter(Boolean).join(' 至 '),
-      deadline: '',
-      handledAt: '',
-      route: '/workbench?' + params.toString(),
-    }]
-  })
-  return {
-    pending: rows.filter(row => row.state === '待办'),
-    handled: rows.filter(row => row.state === '已完成'),
-    projects: Array.from(projects, ([id, name]) => ({ id, name })),
-  }
-}

@@ -560,6 +560,9 @@ export function createEnterprisePmSdk(
       /** 在工程下建立项目 (POST /sw-pm/project/v1/add) */
       add: (body?: NonNullable<paths["/api/v1/ext/pm/project/v1/add"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmProjectVo"]['data']>>("post", "/api/v1/ext/pm/project/v1/add", body !== undefined ? { body } : undefined, options),
+      /** 分页查询全部项目 (POST /sw-pm/project/v1/allPage) */
+      allPage: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/project/v1/allPage"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmProjectVo"]['rows']>[number]>("post", "/api/v1/ext/pm/project/v1/allPage", { body: createRuoYiPageQuery(body) }, options),
       /** 删除项目（本期不支持） (POST /sw-pm/project/v1/delete) */
       delete: (body?: NonNullable<paths["/api/v1/ext/pm/project/v1/delete"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.void("post", "/api/v1/ext/pm/project/v1/delete", body !== undefined ? { body } : undefined, options),
@@ -593,6 +596,9 @@ export function createEnterprisePmSdk(
       /** 修改项目 (POST /sw-pm/project/v1/update) */
       update: (body?: NonNullable<paths["/api/v1/ext/pm/project/v1/update"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
         transport.data<NonNullable<components['schemas']["RPmProjectVo"]['data']>>("post", "/api/v1/ext/pm/project/v1/update", body !== undefined ? { body } : undefined, options),
+      /** 分页查询全部项目 (POST /sw-pm/project/v1/list) */
+      v1List: (body?: RuoYiPageQueryInput | NonNullable<paths["/api/v1/ext/pm/project/v1/list"]["post"]['requestBody']>['content']["application/json"], options?: RuoYiCallOptions) =>
+        transport.page<NonNullable<components['schemas']["PageDataVoPmProjectVo"]['rows']>[number]>("post", "/api/v1/ext/pm/project/v1/list", { body: createRuoYiPageQuery(body) }, options),
       /** 通用数据转word文件 (GET /sw-pm/project/v1/word/download) */
       wordDownload: (query: NonNullable<paths["/api/v1/ext/pm/project/v1/word/download"]["get"]['parameters']['query']>, options?: RuoYiCallOptions) =>
         transport.blob("get", "/api/v1/ext/pm/project/v1/word/download", { params: { query } }, options),

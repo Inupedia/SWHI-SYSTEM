@@ -2740,6 +2740,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/project/v1/allPage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询全部项目
+         * @description 分页查询全部项目
+         *     不要求传 engineeringId，可按关键字筛选项目名称/编码、合同号、工程名称/编码
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmProjectVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ext/pm/project/v1/delete": {
         parameters: {
             query?: never;
@@ -2918,6 +2961,49 @@ export interface paths {
          * @description 通用导出导入模板
          */
         post: operations["importTemplate_6"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/project/v1/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询全部项目
+         * @description 分页查询全部项目
+         *     不要求传 engineeringId，可按关键字筛选项目名称/编码、合同号、工程名称/编码
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PageQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmProjectVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

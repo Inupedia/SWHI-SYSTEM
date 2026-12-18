@@ -133,6 +133,7 @@ export function EnterpriseArchivingPanel() {
   const hosted = useSystemHostStatus((state) => state.hosted)
   const businessAuth = useSystemHostStatus((state) => state.businessAuth)
   const waitingHostAuth = hosted && businessAuth === 'idle'
+  const canWriteEnterprise = hosted ? businessAuth === 'authenticated' : mode === 'enterprise'
 
   const [engSearchDraft, setEngSearchDraft] = useState(engineeringSearch)
   const [projSearchDraft, setProjSearchDraft] = useState(projectSearch)
@@ -417,7 +418,7 @@ export function EnterpriseArchivingPanel() {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={mode !== 'enterprise'}
+                    disabled={!canWriteEnterprise}
                     onClick={openCreateEngineering}
                   >
                     <Plus size={14} aria-hidden="true" />
@@ -569,8 +570,9 @@ export function EnterpriseArchivingPanel() {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={mode !== 'enterprise'}
-                    onClick={() => openCreateProject()}
+                    disabled={!canWriteEnterprise || !selectedEngineeringId}
+                    title={selectedEngineeringId ? '在所选工程下新建项目' : '请先在左侧工程建档中选择工程'}
+                    onClick={() => openCreateProject(selectedEngineeringId ?? undefined)}
                   >
                     <Plus size={14} aria-hidden="true" />
                     新建项目

@@ -146,9 +146,7 @@ export function Projects() {
   }
 
   function refreshProjects() {
-    const store = useProduction.getState()
-    if (store.listSource === 'api' && !store.serverProjects) void store.load()
-    else void queryProjects(query)
+    void queryProjects(query)
   }
 
   const correctPage = useEffectEvent((lastPage: number) => {

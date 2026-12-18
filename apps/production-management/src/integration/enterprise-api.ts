@@ -89,7 +89,7 @@ export const enterpriseApi = {
     exchange: pick(sdk.pm.exchange, 'providePackages', 'provideSaveDraft', 'provideSend', 'providePage', 'collectPackages', 'collectPage', 'collectSign', 'details'),
     deliverable: pick(sdk.pm.deliverable, 'version', 'pending', 'deliver', 'archiveAction', 'archive', 'versions', 'batchDetails', 'print'),
     engineering: pick(sdk.pm.engineering, 'add', 'update', 'page', 'details'),
-    project: pick(sdk.pm.project, 'add', 'update', 'page', 'details'),
+    project: pick(sdk.pm.project, 'add', 'update', 'page', 'details', 'v1List'),
     surveyAssignee: pick(sdk.pm.surveyAssignee, 'save', 'notify', 'notifyLogs'),
     surveyRecord: pick(sdk.pm.surveyRecord, 'add', 'page'),
     map: pick(sdk.pm.map, 'projects', 'projectDetail', 'basemapList', 'basemapSave', 'basemapResetDefault', 'basemapTest'),
