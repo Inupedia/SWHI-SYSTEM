@@ -119,7 +119,7 @@ function MapWorkspace({ onlyProjectId }: { onlyProjectId?: string }) {
   useEffect(() => {
     if (!enterprise || !catalog) return
     let active = true
-    loadMapProjects(catalog, onlyProjectId).then(
+    Promise.resolve().then(() => active ? loadMapProjects(catalog, onlyProjectId) : undefined).then(
       value => { if (active) setPoints(value) },
       error => { if (active) notify.error(messageOf(error, '项目点位加载失败')) },
     )

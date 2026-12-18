@@ -41,6 +41,16 @@ const ComponentShowcase = lazy(() => import('./features/ComponentShowcase').then
 function ProjectScopeGate() {
   const { projectId, stageId } = useParams()
   const actorId = useProduction((state) => state.actorId)
+  const hosted = useSystemHostStatus(s => s.hosted)
+  const ready = useProduction(s => s.directoryReady)
+  const error = useProduction(s => s.directoryError)
+  const ensureDirectory = useProduction(s => s.ensureDirectory)
+  useEffect(() => {
+    if (hosted) void ensureDirectory()
+  }, [hosted, ensureDirectory])
+  if (hosted && !ready) return error
+    ? <p role="alert">{error.message} <Button onClick={() => void ensureDirectory()}>重试</Button></p>
+    : <p role="status">正在读取项目目录…</p>
   if (!projectId || !stageId || !canAccessProjectStage(projectId, stageId, actorId)) {
     return (
       <AppPage layout="viewport">

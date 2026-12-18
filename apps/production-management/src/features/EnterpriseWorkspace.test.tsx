@@ -6,6 +6,7 @@ import { it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { enterpriseApi } from '@/integration/enterprise-api'
 import { useSystemHostStatus } from '@/integration/host-status'
 import { clearEnterpriseSnapshot } from '@/services/production'
+import { loadMapProjects } from '@/services/enterprise-map'
 import { loadProjectDirectory, projectPage } from '@/services/enterprise-directory'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { useProduction } from '@/stores/production'
@@ -84,11 +85,15 @@ it('切换用户时丢弃旧会话请求', async () => {
 it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目目录', async () => {
   const summary = vi.spyOn(nativeApi, 'fetchServerWorkbenchSummary')
   vi.spyOn(pm.map, 'projects').mockResolvedValue({ projects: [] })
-  vi.spyOn(pm.workbench, 'calendar').mockResolvedValue([])
+  vi.spyOn(pm.workbench, 'calendar').mockResolvedValue([
+    { sourceId: '77', pmProjectId: id, title: '日历校审待办', handleStatus: '待办', itemType: '设计校审' },
+    { sourceId: '78', pmProjectId: id, title: '已完成踏勘', handleStatus: '已完成', itemType: '踏勘' },
+    { sourceId: '79', pmProjectId: id, title: '取消的例会', handleStatus: '已取消', itemType: '会议' },
+  ])
   window.history.replaceState({}, '', '/workbench')
   await act(async () => root.render(<SystemUIProvider><App /></SystemUIProvider>))
   for (const [path, label] of [
-    ['/workbench','项目动态'], ['/projects','工程与项目建档'], ['/applications','暂无立项申请'],
+    ['/workbench','日历校审待办'], ['/workbench?view=handled','已完成踏勘'], ['/projects','工程与项目建档'], ['/applications','暂无立项申请'],
     ['/hours','新增实际工时'], ['/hours-review','选择工时批次'], ['/resources','跨项目负荷核对'], ['/map','项目清单'],
   ] as const) {
     await act(async () => {
@@ -99,9 +104,45 @@ it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目�
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
       expect(el.innerHTML, path + ' ' + el.textContent?.slice(-180)).toContain(label)
     }, { timeout: 5000 })
+    if (path.startsWith('/workbench')) {
+      expect(pm.workbench.calendar).toHaveBeenCalledWith({})
+      expect(pm.engineering.page).not.toHaveBeenCalled()
+      expect(pm.project.page).not.toHaveBeenCalled()
+      expect(el.textContent).not.toContain('取消的例会')
+    }
     expect(summary).not.toHaveBeenCalled()
     if (path === '/projects') expect(el.textContent).toContain('项目甲')
     expect(el.textContent).not.toContain('请指定所属工程')
   }
   expect(pm.project.page).toHaveBeenCalledTimes(1)
 }, 40000)
+
+it('首次进入地图可以用地图响应绘制点位，无需提前查询工程', async () => {
+  vi.spyOn(pm.map, 'projects').mockResolvedValue({
+    projects: [{ projectId: id, projectName: '地图项目', engineeringId, longitude: 120, latitude: 30 }],
+  })
+  const points = await loadMapProjects([])
+  expect(points.projects[0]?.name).toBe('地图项目')
+  expect(points.objects[0]?.geometry.coordinates).toEqual([120, 30])
+  expect(pm.engineering.page).not.toHaveBeenCalled()
+})
+
+it('日历查询失败不显示空待办，重试成功后恢复日历内容', async () => {
+  const calendar = vi.spyOn(pm.workbench, 'calendar')
+    .mockRejectedValueOnce(new Error('日历服务异常'))
+    .mockResolvedValue([{ sourceId: '55', title: '待处理踏勘', handleStatus: '待办' }])
+  window.history.replaceState({}, '', '/workbench')
+  await act(async () => root.render(<SystemUIProvider><App /></SystemUIProvider>))
+  await vi.waitFor(async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(el.textContent).toContain('工作台日历加载失败')
+  }, { timeout: 5000 })
+  expect(el.textContent).not.toContain('暂无待办事项')
+  const retry = Array.from(el.querySelectorAll('button')).find(button => button.textContent === '重试')
+  expect(retry).toBeDefined()
+  await act(async () => retry!.click())
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+  expect(el.textContent).toContain('待处理踏勘')
+  expect(calendar).toHaveBeenCalledTimes(2)
+  expect(pm.engineering.page).not.toHaveBeenCalled()
+}, 10000)
