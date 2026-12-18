@@ -423,7 +423,6 @@ export async function ensureProductionProbeBinding(
     `SELECT id
      FROM business_session_bindings
      WHERE family_id = $1 AND user_id = $2 AND app_id = 'production.management' AND audience_origin = $3
-     ORDER BY created_at DESC
      LIMIT 1`,
     [session.familyId, session.userId, pmService.audienceOrigin]
   );
