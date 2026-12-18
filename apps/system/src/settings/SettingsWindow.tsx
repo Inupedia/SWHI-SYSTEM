@@ -21,6 +21,7 @@ import {
   Button,
   ScrollArea,
   SidebarContent,
+  ThemeFrameEffect,
   WindowResizeHandles,
   WindowTitlebar,
   resolveSurfaceOpener,
@@ -539,7 +540,7 @@ export const SettingsWindow: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Canonical macOS 26 Sidebar (with MagicUI ProgressiveBlur) + ScrollArea Stage */}
+                    {/* Canonical macOS 26 Sidebar + Crisp ScrollArea Stage */}
                     <div
                       ref={settingsBodyRef}
                       className={`flex min-h-0 flex-1 ${stackedNav ? 'flex-col' : ''}`}
@@ -630,7 +631,7 @@ export const SettingsWindow: React.FC = () => {
                       </aside>
 
                       <ScrollArea
-                        className={`macos-stage-surface min-h-0 flex-1 overflow-hidden [--scroll-fade-color:var(--background)] ${
+                        className={`macos-stage-surface min-h-0 flex-1 overflow-hidden ${
                           stackedNav ? 'rounded-b-[15px]' : 'rounded-br-[15px]'
                         }`}
                         contentClassName={stackedNav ? 'p-4' : 'p-6'}
@@ -729,6 +730,16 @@ export const SettingsWindow: React.FC = () => {
                       <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
                     )}
                   </motion.div>
+
+                  {!inLiveOverview && !motionState.transition && (
+                    <ThemeFrameEffect
+                      themeId={prefs.themeId}
+                      variant="window"
+                      focused={isFrontmost}
+                      reduceMotion={reduceMotion}
+                      highContrast={prefs.accessibility.highContrast}
+                    />
+                  )}
 
                   {inLiveOverview && (
                     <MissionControlWindowOverlay

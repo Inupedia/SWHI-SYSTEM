@@ -24,16 +24,17 @@ export function Sidebar({
 export function SidebarContent({
   className,
   contentClassName,
-  progressiveBlur = true,
-  edgeStyle = 'mask',
+  progressiveBlur = false,
+  edgeStyle = 'none',
   viewportProps,
   onScrollMetrics,
   ...props
 }: ComponentProps<typeof ScrollArea> & {
+  /** Opt-in scroll-edge fade/blur. Off by default so sidebars keep crisp, unobstructed items. */
   progressiveBlur?: boolean
   /**
-   * 'mask' (default) applies a smooth scroll-activated alpha dissolve on the viewport itself so
-   * translucent glass sidebars and Sheets never suffer nested backdrop-filter white bars.
+   * 'none' (default) keeps sidebar edges crisp without alpha masking or blur overlays.
+   * 'mask' applies a scroll-activated alpha dissolve on the viewport when `progressiveBlur` is enabled.
    * 'blur' mounts scroll-activated ProgressiveBlur overlays only when that edge is actually scrolled.
    */
   edgeStyle?: 'mask' | 'blur' | 'none'
@@ -52,7 +53,7 @@ export function SidebarContent({
     [onScrollMetrics],
   )
 
-  const resolvedEdgeStyle = !progressiveBlur ? 'none' : edgeStyle
+  const resolvedEdgeStyle = !progressiveBlur ? 'none' : edgeStyle === 'none' ? 'mask' : edgeStyle
   const topActive = metrics.overflow && metrics.top > 0.02
   const bottomActive = metrics.overflow && metrics.bottom > 0.02
 

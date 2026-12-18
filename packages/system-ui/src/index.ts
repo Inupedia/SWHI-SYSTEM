@@ -398,6 +398,13 @@ export {
   type WallpaperLayerProps,
 } from './components/WallpaperLayer';
 export {
+  ThemeAtmosphereLayer,
+  ThemeFrameEffect,
+  resolveThemeAtmosphereEffect,
+  type ThemeAtmosphereLayerProps,
+  type ThemeFrameEffectProps,
+} from './components/ThemeEffects';
+export {
   AppLayout,
   StudioLayout,
   ActionBar,

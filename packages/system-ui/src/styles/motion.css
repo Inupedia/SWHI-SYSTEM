@@ -67,7 +67,6 @@
 }
 
 @media (forced-colors: active) {
-  .app-scroll-fade { display: none; }
   .app-scroll-progress::before,
   .app-scroll-progress::after { forced-color-adjust: none; background: Highlight; }
 }

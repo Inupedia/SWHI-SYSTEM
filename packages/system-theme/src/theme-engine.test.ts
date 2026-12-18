@@ -62,6 +62,28 @@ describe('@swhi/system-theme engine', () => {
     expect(hcDark.tokens['--swhi-shell-menubar-bg']).toBe('#0c0c0e');
   });
 
+  it('never emits static top hairline bars or header sheen washes on built-in themes or custom accents', () => {
+    const engine = new ThemeEngine(new ThemeRegistry());
+    for (const pkg of BUILTIN_THEME_PACKAGES) {
+      expect(pkg.manifest.atmosphere?.effect).toBeTruthy();
+      for (const mode of ['light', 'dark'] as const) {
+        const snap = engine.resolve({
+          resolvedTheme: mode,
+          themeId: pkg.manifest.id,
+          accentColor: 'crimson',
+        });
+        expect(
+          snap.tokens['--swhi-shell-skin-hairline'],
+          `${pkg.manifest.id}/${mode} skinHairline must stay transparent`
+        ).toBe('transparent');
+        expect(
+          snap.tokens['--swhi-shell-header-sheen'],
+          `${pkg.manifest.id}/${mode} headerSheen must stay none`
+        ).toBe('none');
+      }
+    }
+  });
+
   it('validates all built-in DTCG theme packages cleanly', () => {
     expect(BUILTIN_THEME_PACKAGES.length).toBeGreaterThanOrEqual(9);
     for (const pkg of BUILTIN_THEME_PACKAGES) {

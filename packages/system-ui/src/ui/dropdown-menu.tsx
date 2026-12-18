@@ -75,7 +75,7 @@ const DropdownMenuContent = React.forwardRef<
         )}
         {...props}
       >
-        <ScrollArea className="flex-1 [--scroll-fade-color:var(--popover)]">{children}</ScrollArea>
+        <ScrollArea className="flex-1">{children}</ScrollArea>
       </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   )

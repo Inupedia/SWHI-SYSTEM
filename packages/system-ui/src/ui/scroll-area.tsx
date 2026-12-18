@@ -13,7 +13,7 @@ export interface ScrollAreaMetrics {
 
 function ScrollFeedback({
   header,
-  showFade = true,
+  showFade = false,
   onScrollMetrics,
 }: {
   header?: string
@@ -37,7 +37,11 @@ function ScrollFeedback({
     let scrollable = false
     let headerPx = 0
     const applyMask = (topFade: number, bottomFade: number) => {
-      if (!showFade) return
+      if (!showFade) {
+        if (viewport.style.maskImage) viewport.style.maskImage = ""
+        if (viewport.style.webkitMaskImage) viewport.style.webkitMaskImage = ""
+        return
+      }
       const topPx = Math.round(topFade * 16)
       const bottomPx = Math.round(bottomFade * 16)
       if (topPx <= 0 && bottomPx <= 0) {
@@ -177,7 +181,7 @@ const ScrollArea = React.forwardRef<
     "data-slot"?: string
     viewportProps?: React.ComponentPropsWithRef<typeof ScrollAreaPrimitive.Viewport>
   }
->(({ as: Tag = "div", axis = "vertical", type = "hover", className, contentClassName, scrollHeader, showFade = true, showProgress = true, onScrollMetrics, "data-slot": slot = "scroll-area", viewportProps, children, ...props }, ref) => {
+>(({ as: Tag = "div", axis = "vertical", type = "hover", className, contentClassName, scrollHeader, showFade = false, showProgress = true, onScrollMetrics, "data-slot": slot = "scroll-area", viewportProps, children, ...props }, ref) => {
   const { className: viewportClassName, asChild: viewportAsChild, disableImplicitContentElement, style, ...viewportAttributes } = viewportProps ?? {}
 
   return (

@@ -18,58 +18,65 @@ export const AccessibilitySettingsTab: React.FC<AccessibilitySettingsTabProps> =
   onUpdatePreferences,
   onRequestReset,
 }) => (
-  <SettingsGroup title="辅助功能">
-    <SettingsRow
-      label="减弱动态效果"
-      control={
-        <Switch
-          aria-label="减弱动态效果"
-          checked={prefs.accessibility.reduceMotion}
-          onCheckedChange={(checked) =>
-            onUpdatePreferences((p) => ({
-              ...p,
-              accessibility: { ...p.accessibility, reduceMotion: checked },
-            }))
-          }
-        />
-      }
-    />
-    <SettingsRow
-      label="降低毛玻璃透明度"
-      control={
-        <Switch
-          aria-label="降低毛玻璃透明度"
-          data-testid="settings-a11y-reduce-transparency"
-          checked={isReduceTransparencyActive(prefs)}
-          onCheckedChange={(checked) =>
-            onUpdatePreferences((p) => toggleReduceTransparencyPreferences(p, checked))
-          }
-        />
-      }
-    />
-    <SettingsRow
-      label="高对比度"
-      control={
-        <Switch
-          aria-label="高对比度"
-          checked={prefs.accessibility.highContrast}
-          onCheckedChange={(checked) =>
-            onUpdatePreferences((p) => ({
-              ...p,
-              accessibility: { ...p.accessibility, highContrast: checked },
-            }))
-          }
-        />
-      }
-    />
-    <SettingsRow
-      label="恢复默认偏好"
-      control={
-        <Button type="button" size="sm" variant="outline" onClick={onRequestReset}>
-          <RotateCcw size={15} />
-          恢复默认
-        </Button>
-      }
-    />
-  </SettingsGroup>
+  <div className="space-y-6">
+    <SettingsGroup title="视觉与动态">
+      <SettingsRow
+        label="高对比度"
+        control={
+          <Switch
+            aria-label="高对比度"
+            data-testid="settings-high-contrast"
+            checked={prefs.accessibility.highContrast}
+            onCheckedChange={(checked) =>
+              onUpdatePreferences((p) => ({
+                ...p,
+                accessibility: { ...p.accessibility, highContrast: checked },
+              }))
+            }
+          />
+        }
+      />
+      <SettingsRow
+        label="减弱动态效果"
+        control={
+          <Switch
+            aria-label="减弱动态效果"
+            data-testid="settings-reduce-motion"
+            checked={prefs.accessibility.reduceMotion}
+            onCheckedChange={(checked) =>
+              onUpdatePreferences((p) => ({
+                ...p,
+                accessibility: { ...p.accessibility, reduceMotion: checked },
+              }))
+            }
+          />
+        }
+      />
+      <SettingsRow
+        label="降低毛玻璃透明度"
+        control={
+          <Switch
+            aria-label="降低毛玻璃透明度"
+            data-testid="settings-reduce-transparency"
+            checked={isReduceTransparencyActive(prefs)}
+            onCheckedChange={(checked) =>
+              onUpdatePreferences((p) => toggleReduceTransparencyPreferences(p, checked))
+            }
+          />
+        }
+      />
+    </SettingsGroup>
+
+    <SettingsGroup title="偏好重置">
+      <SettingsRow
+        label="恢复默认偏好"
+        control={
+          <Button type="button" size="sm" variant="outline" onClick={onRequestReset}>
+            <RotateCcw size={15} />
+            恢复默认
+          </Button>
+        }
+      />
+    </SettingsGroup>
+  </div>
 );

@@ -15,6 +15,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  ThemeFrameEffect,
   WindowResizeHandles,
   WindowTitlebar,
   windowSurfaceClassName,
@@ -42,7 +43,9 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
     (s) => s.catalog[win.appId] ?? s.transientApps?.[win.appId]
   );
   const isOfficial = appEntry?.manifest.trustMode === 'trusted_internal';
+  const themeId = useWorkspaceSnapshot((s) => s.preferences.themeId);
   const reduceMotion = useWorkspaceSnapshot((s) => s.preferences.accessibility.reduceMotion);
+  const highContrast = useWorkspaceSnapshot((s) => s.preferences.accessibility.highContrast);
   const dockPosition = useWorkspaceSnapshot((s) => s.preferences.dock.position);
   const dockIconSize = useWorkspaceSnapshot((s) => s.preferences.dock.iconSize);
   const minimizeEffect = useWorkspaceSnapshot((s) => s.preferences.dock.minimizeEffect ?? 'scale');
@@ -299,6 +302,16 @@ export const WindowFrame: React.FC<WindowFrameProps> = ({ win, children, paintZI
                     <WindowResizeHandles onResizeStart={(dir, event) => startResize(dir)(event)} />
                   )}
                 </motion.div>
+
+                {!inLiveOverview && !motionState.transition && (
+                  <ThemeFrameEffect
+                    themeId={themeId}
+                    variant="window"
+                    focused={isFocused}
+                    reduceMotion={reduceMotion}
+                    highContrast={highContrast}
+                  />
+                )}
 
                 {/* Live Mission Control interactive selection overlay on the real scaled WindowFrame */}
                 {inLiveOverview && (

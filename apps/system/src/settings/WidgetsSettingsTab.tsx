@@ -40,6 +40,16 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
     [prefs.widgets.items, effectiveWidgets]
   );
 
+  const activeWidgetIds = useMemo(
+    () => new Set(orderedActive.map(({ def }) => def.id)),
+    [orderedActive]
+  );
+
+  const inactiveWidgets = useMemo(
+    () => effectiveWidgets.filter((def) => !activeWidgetIds.has(def.id)),
+    [effectiveWidgets, activeWidgetIds]
+  );
+
   const handleMove = (instanceId: string, title: string, direction: 'up' | 'down', idx: number) => {
     const nextPos = direction === 'up' ? idx : idx + 2;
     onUpdatePreferences((prev) =>
@@ -62,7 +72,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
       </div>
 
       {orderedActive.length > 0 && (
-        <SettingsGroup title="已启用顺序与尺寸">
+        <SettingsGroup title="已启用小组件">
           {orderedActive.map(({ item, def }, idx) => {
             const customLabel =
               typeof item.config.label === 'string' && item.config.label.trim().length > 0
@@ -76,7 +86,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                 key={item.instanceId}
                 label={`${idx + 1}. ${customLabel}`}
                 control={
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     {allowedOrdered.length > 1 && (
                       <SegmentedControl
                         size="xs"
@@ -90,30 +100,42 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                         }))}
                       />
                     )}
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={idx === 0}
-                      aria-label={`上移 ${def.title}`}
-                      data-testid={`settings-widget-move-up-${def.id}`}
-                      onClick={() => handleMove(item.instanceId, def.title, 'up', idx)}
-                    >
-                      <ArrowUp size={13} aria-hidden="true" />
-                      上移
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={idx === orderedActive.length - 1}
-                      aria-label={`下移 ${def.title}`}
-                      data-testid={`settings-widget-move-down-${def.id}`}
-                      onClick={() => handleMove(item.instanceId, def.title, 'down', idx)}
-                    >
-                      <ArrowDown size={13} aria-hidden="true" />
-                      下移
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={idx === 0}
+                        aria-label={`上移 ${def.title}`}
+                        data-testid={`settings-widget-move-up-${def.id}`}
+                        onClick={() => handleMove(item.instanceId, def.title, 'up', idx)}
+                      >
+                        <ArrowUp size={13} aria-hidden="true" />
+                        上移
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={idx === orderedActive.length - 1}
+                        aria-label={`下移 ${def.title}`}
+                        data-testid={`settings-widget-move-down-${def.id}`}
+                        onClick={() => handleMove(item.instanceId, def.title, 'down', idx)}
+                      >
+                        <ArrowDown size={13} aria-hidden="true" />
+                        下移
+                      </Button>
+                    </div>
+                    <Switch
+                      aria-label={`启用小组件：${def.title}`}
+                      data-testid={`settings-widget-toggle-${def.id}`}
+                      checked
+                      onCheckedChange={() =>
+                        onUpdatePreferences((prev) =>
+                          toggleWidgetPreference(prev, def.id, effectiveWidgets)
+                        )
+                      }
+                    />
                   </div>
                 }
               />
@@ -122,10 +144,9 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
         </SettingsGroup>
       )}
 
-      <SettingsGroup title="桌面小组件">
-        {effectiveWidgets.map((def) => {
-          const enabled = prefs.widgets.items.some((w) => w.widgetId === def.id);
-          return (
+      {inactiveWidgets.length > 0 && (
+        <SettingsGroup title="未启用小组件">
+          {inactiveWidgets.map((def) => (
             <SettingsRow
               key={def.id}
               label={def.title}
@@ -133,7 +154,7 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                 <Switch
                   aria-label={`启用小组件：${def.title}`}
                   data-testid={`settings-widget-toggle-${def.id}`}
-                  checked={enabled}
+                  checked={false}
                   onCheckedChange={() =>
                     onUpdatePreferences((prev) =>
                       toggleWidgetPreference(prev, def.id, effectiveWidgets)
@@ -142,9 +163,9 @@ export const WidgetsSettingsTab: React.FC<WidgetsSettingsTabProps> = ({
                 />
               }
             />
-          );
-        })}
-      </SettingsGroup>
+          ))}
+        </SettingsGroup>
+      )}
     </div>
   );
 };
