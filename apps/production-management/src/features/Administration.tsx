@@ -44,6 +44,7 @@ import { useProduction } from '@/stores/production'
 import { useSystemHostStatus } from '@/integration/host-status'
 import type { ApprovalRouteConfig, DictionaryConfig, MockBackupManifestKey } from '@/types/domain'
 import type { MockPermissionProbeResult } from '@/services/security-demo'
+import { AuditLogDetailTrigger } from './AuditLogModal'
 
 const processes: ApprovalRouteConfig['process'][] = ['项目关闭', '项目重开', '后评价审议', '产品质量核对', '计划审批']
 const modules = ['交付', '归档', '关闭', '空间', '配置', '接口', '权限']
@@ -831,35 +832,28 @@ export function SystemAdministration() {
                   }
                 />
                 {auditEvents.length ? (
-                  <TableViewport
-                    aria-label="业务与配置审计记录"
-                  >
+                  <TableViewport aria-label="业务与配置审计记录">
                     <Table containerProps={null} className="min-w-[920px] text-control">
                       <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                          <TableHead className="pl-4">时间</TableHead>
-                          <TableHead>模块</TableHead>
-                          <TableHead>对象 ID</TableHead>
-                          <TableHead>操作</TableHead>
-                          <TableHead>操作者</TableHead>
-                          <TableHead className="pr-4">摘要</TableHead>
+                          <TableHead className="pl-4">时间</TableHead><TableHead>模块</TableHead><TableHead>对象 ID</TableHead><TableHead>操作</TableHead><TableHead>操作者</TableHead><TableHead>摘要</TableHead><TableHead className="pr-4 text-right">详情</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {auditEvents.map((event) => (
-                          <TableRow key={event.id}>
-                            <TableCell className="tabular pl-4 text-supporting text-muted-foreground">
-                              {event.createdAt.slice(0, 16).replace('T', ' ')}
-                            </TableCell>
-                            <TableCell>{event.module}</TableCell>
-                            <TableCell className="font-mono text-supporting">{event.objectId}</TableCell>
-                            <TableCell>{event.action}</TableCell>
-                            <TableCell>{production.people.find((person) => person.id === event.actorId)?.name ?? event.actorId}</TableCell>
-                            <TableCell className="max-w-[320px] whitespace-normal text-supporting text-muted-foreground">
-                              {event.detail}
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {auditEvents.map((event) => {
+                          const actorName = production.people.find((p) => p.id === event.actorId)?.name ?? event.actorId
+                          return (
+                            <TableRow key={event.id}>
+                              <TableCell className="tabular pl-4 text-supporting text-muted-foreground">{event.createdAt.slice(0, 16).replace('T', ' ')}</TableCell>
+                              <TableCell>{event.module}</TableCell>
+                              <TableCell className="font-mono text-supporting">{event.objectId}</TableCell>
+                              <TableCell>{event.action}</TableCell>
+                              <TableCell>{actorName}</TableCell>
+                              <TableCell className="max-w-[280px] truncate text-supporting text-muted-foreground">{event.detail}</TableCell>
+                              <TableCell className="pr-4 text-right"><AuditLogDetailTrigger event={event} actorName={actorName} /></TableCell>
+                            </TableRow>
+                          )
+                        })}
                       </TableBody>
                     </Table>
                   </TableViewport>

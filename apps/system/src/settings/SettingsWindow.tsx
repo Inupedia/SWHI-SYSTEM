@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
   AppShellNavItem,
   Button,
+  FeedbackModal,
   ScrollArea,
   SidebarContent,
   ThemeFrameEffect,
@@ -524,25 +525,20 @@ export const SettingsWindow: React.FC = () => {
                       }
                     />
 
-                    {prefError && (
-                      <div
-                        role="alert"
-                        className="flex items-center justify-between border-b border-warning/25 bg-warning-soft px-4 py-2 text-supporting text-warning"
-                      >
-                        <span>{prefError}</span>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() =>
-                            prefSync === 'conflict'
-                              ? void workspace.reloadPreferencesFromServer()
-                              : void workspace.flushPreferences()
-                          }
-                        >
-                          {prefSync === 'conflict' ? '拉取最新' : '重试'}
-                        </Button>
-                      </div>
-                    )}
+                    <FeedbackModal
+                      open={Boolean(prefError)}
+                      resetKey={prefError}
+                      tone="warning"
+                      title={prefSync === 'conflict' ? '偏好设置存在同步冲突' : '偏好设置同步失败'}
+                      message={prefError ?? ''}
+                      retryLabel={prefSync === 'conflict' ? '拉取最新' : '重试'}
+                      testId="settings-pref-error-dialog"
+                      onRetry={() => {
+                        void (prefSync === 'conflict'
+                          ? workspace.reloadPreferencesFromServer()
+                          : workspace.flushPreferences());
+                      }}
+                    />
 
                     {/* Canonical macOS 26 Sidebar + Crisp ScrollArea Stage */}
                     <div

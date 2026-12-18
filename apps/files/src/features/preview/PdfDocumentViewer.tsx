@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { Button, Input } from '@swhi/system-ui';
+import { Button, FeedbackModal, Input } from '@swhi/system-ui';
+import { Empty } from '@swhi/system-ui/patterns';
 import { ChevronLeft, ChevronRight, Printer, Search, ZoomIn, ZoomOut } from '@swhi/system-ui/icons';
 import type { PreviewTarget } from './types';
 import { PdfPageCanvas, usePdfDocument } from './PdfPreview';
@@ -173,7 +174,14 @@ export function PdfDocumentViewer({ target }: { target: PreviewTarget }) {
     }
   };
 
-  if (state?.error) return <p role="alert" className="p-5 text-danger">{state.error}</p>;
+  if (state?.error) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-5">
+        <Empty fill title="无法加载 PDF 文档" detail="请关闭预览后重试，或下载原文件查看。" />
+        <FeedbackModal open tone="error" title="PDF 预览失败" message={state.error} />
+      </div>
+    );
+  }
   if (!pdf) return <p role="status" className="p-5">正在加载 PDF…</p>;
   const firstThumbnail = Math.floor((page - 1) / 12) * 12 + 1;
   const thumbnails = Array.from({ length: Math.min(12, pdf.numPages - firstThumbnail + 1) }, (_, i) => firstThumbnail + i);

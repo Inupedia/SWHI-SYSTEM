@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  AnimatedDisclosure,
   AppPage,
   Badge,
   Button,
@@ -15,6 +11,8 @@ import {
   EmptyMedia,
   EmptyState,
   EmptyTitle,
+  FeedbackModal,
+  LogDialog,
   PageHeader,
   PageToolbar,
   SearchInput,
@@ -26,7 +24,7 @@ import {
   ToolbarGroup,
   notify,
 } from '@swhi/system-ui';
-import { Copy, FileText, Radio, RefreshCw, ShieldCheck } from '@swhi/system-ui/icons';
+import { Copy, Eye, Radio, RefreshCw, ShieldCheck } from '@swhi/system-ui/icons';
 import {
   describeDiagnosticsError,
   fetchDiagnosticsTraces,
@@ -74,6 +72,7 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DiagnosticsTracesResponse | null>(null);
+  const [selectedTrace, setSelectedTrace] = useState<DiagnosticsTraceItem | null>(null);
 
   const loadTraces = useCallback(
     async (silent = false) => {
@@ -208,12 +207,15 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
         </ToolbarGroup>
       </PageToolbar>
 
-      {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>无法获取转发追踪</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <FeedbackModal
+        open={Boolean(error)}
+        resetKey={error}
+        tone="error"
+        title="无法获取转发追踪"
+        message={error ?? ''}
+        onRetry={() => void loadTraces(false)}
+        testId="traces-error-dialog"
+      />
 
       {loading && !data ? (
         <Card>
@@ -249,131 +251,153 @@ export function TracesPanel({ isPlatformAdmin, onJumpToProbe }: TracesPanelProps
             const outcomeBadge = traceOutcomeMeta(trace.outcome);
             return (
               <Card key={trace.id} data-testid={`trace-item-${trace.id}`}>
-                <CardContent className="py-3">
-                  <AnimatedDisclosure
-                    summary={
-                      <div className="flex flex-wrap items-center gap-2 pr-2">
-                        <span className="font-mono text-caption text-muted-foreground">
-                          {formatShortTime(trace.timestamp)}
-                        </span>
-                        <Badge variant="secondary" className="font-mono">
-                          {trace.method}
-                        </Badge>
-                        <span className="min-w-0 truncate font-mono text-body font-medium text-foreground">
-                          {trace.upstreamPath ?? trace.extPath}
-                        </span>
-                        <ToneBadge tone={outcomeBadge.tone}>{outcomeBadge.label}</ToneBadge>
-                        <Badge variant="outline" className="font-mono">
-                          BFF {trace.statusCode}
-                        </Badge>
-                        {trace.upstreamStatus !== null ? (
-                          <Badge variant="outline" className="font-mono">
-                            上游 {trace.upstreamStatus}
-                            {trace.upstreamCode !== null ? ` / code=${trace.upstreamCode}` : ''}
-                          </Badge>
-                        ) : null}
-                        <Badge variant="outline" className="font-mono">
-                          {trace.durationMs} ms
-                        </Badge>
-                        <Badge variant="outline">
-                          {trace.source === 'probe' ? '诊断探针' : '实时转发'}
-                        </Badge>
-                      </div>
-                    }
+                <CardContent className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <span className="font-mono text-caption text-muted-foreground">
+                      {formatShortTime(trace.timestamp)}
+                    </span>
+                    <Badge variant="secondary" className="font-mono">
+                      {trace.method}
+                    </Badge>
+                    <span className="min-w-0 truncate font-mono text-body font-medium text-foreground">
+                      {trace.upstreamPath ?? trace.extPath}
+                    </span>
+                    <ToneBadge tone={outcomeBadge.tone}>{outcomeBadge.label}</ToneBadge>
+                    <Badge variant="outline" className="font-mono">
+                      BFF {trace.statusCode}
+                    </Badge>
+                    {trace.upstreamStatus !== null ? (
+                      <Badge variant="outline" className="font-mono">
+                        上游 {trace.upstreamStatus}
+                        {trace.upstreamCode !== null ? ` / code=${trace.upstreamCode}` : ''}
+                      </Badge>
+                    ) : null}
+                    <Badge variant="outline" className="font-mono">
+                      {trace.durationMs} ms
+                    </Badge>
+                    <Badge variant="outline">
+                      {trace.source === 'probe' ? '诊断探针' : '实时转发'}
+                    </Badge>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setSelectedTrace(trace)}
+                    data-testid={`trace-detail-btn-${trace.id}`}
                   >
-                    <div className="mt-3 space-y-3 border-t border-border pt-3 text-supporting">
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        <div>
-                          <div className="text-caption text-muted-foreground">Request ID</div>
-                          <div className="font-mono text-foreground diag-pre">
-                            {trace.requestId}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-caption text-muted-foreground">所属域 / 触发账号</div>
-                          <div className="text-foreground">
-                            {domainLabel(trace.domain)} · {trace.actorLogin}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-caption text-muted-foreground">BFF 入口路径（已脱敏）</div>
-                          <div className="font-mono text-foreground diag-pre">{trace.extPath}</div>
-                        </div>
-                        <div>
-                          <div className="text-caption text-muted-foreground">错误码 / 请求体字节</div>
-                          <div className="font-mono text-foreground">
-                            {trace.errorCode ?? '无'} · {trace.requestBodyBytes} B
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-caption text-muted-foreground">企业标识头配置状态</div>
-                          <div className="text-foreground">
-                            AppId: {trace.appIdConfigured ? '已注入' : '未配置'} · ClientId:{' '}
-                            {trace.clientIdConfigured ? '已注入' : '未配置'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-caption text-muted-foreground">透传请求头名称（不含值）</div>
-                          <div className="flex flex-wrap gap-1 pt-0.5">
-                            {trace.forwardedHeaderNames.length > 0 ? (
-                              trace.forwardedHeaderNames.map((h) => (
-                                <Badge key={h} variant="secondary" className="font-mono">
-                                  {h}
-                                </Badge>
-                              ))
-                            ) : (
-                              <span className="text-muted-foreground">无</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {trace.upstreamMessage ? (
-                        <div className="rounded-lg border border-border bg-muted/50 px-3 py-2">
-                          <span className="text-caption text-muted-foreground">上游返回消息：</span>
-                          <span className="text-body text-foreground diag-pre">
-                            {trace.upstreamMessage}
-                          </span>
-                        </div>
-                      ) : null}
-
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => void handleCopy(trace.requestId, '已复制 Request ID')}
-                        >
-                          <Copy size={13} aria-hidden="true" />
-                          复制 Request ID
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() =>
-                            void handleCopy(formatTraceReport(trace), '已复制脱敏排查摘要')
-                          }
-                        >
-                          <FileText size={13} aria-hidden="true" />
-                          复制跨团队排查摘要
-                        </Button>
-                        {onJumpToProbe && (trace.method === 'GET' || trace.method === 'POST') ? (
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={() => onJumpToProbe(trace)}
-                          >
-                            载入白名单试调
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </AnimatedDisclosure>
+                    <Eye size={13} aria-hidden="true" />
+                    日志详情
+                  </Button>
                 </CardContent>
               </Card>
             );
           })}
         </div>
       ) : null}
+
+      <LogDialog
+        open={selectedTrace !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedTrace(null);
+        }}
+        title={selectedTrace ? `${selectedTrace.method} ${selectedTrace.upstreamPath ?? selectedTrace.extPath}` : '转发追踪详情'}
+        description={selectedTrace ? `${formatShortTime(selectedTrace.timestamp)} · Request ID: ${selectedTrace.requestId}` : undefined}
+        badge={
+          selectedTrace ? (
+            <ToneBadge tone={traceOutcomeMeta(selectedTrace.outcome).tone}>
+              {traceOutcomeMeta(selectedTrace.outcome).label}
+            </ToneBadge>
+          ) : undefined
+        }
+        copyText={selectedTrace ? formatTraceReport(selectedTrace) : undefined}
+        copyLabel="复制跨团队排查摘要"
+        footerActions={
+          selectedTrace ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleCopy(selectedTrace.requestId, '已复制 Request ID')}
+              >
+                <Copy size={13} aria-hidden="true" />
+                复制 Request ID
+              </Button>
+              {onJumpToProbe && (selectedTrace.method === 'GET' || selectedTrace.method === 'POST') ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const target = selectedTrace;
+                    setSelectedTrace(null);
+                    onJumpToProbe(target);
+                  }}
+                >
+                  载入白名单试调
+                </Button>
+              ) : null}
+            </>
+          ) : undefined
+        }
+        testId="trace-detail-log-dialog"
+      >
+        {selectedTrace ? (
+          <div className="space-y-3 text-supporting">
+            <div className="grid gap-3 rounded-xl border border-border bg-surface-secondary/35 p-3.5 sm:grid-cols-2">
+              <div>
+                <div className="text-caption text-muted-foreground">Request ID</div>
+                <div className="font-mono text-foreground diag-pre">{selectedTrace.requestId}</div>
+              </div>
+              <div>
+                <div className="text-caption text-muted-foreground">所属域 / 触发账号</div>
+                <div className="text-foreground">
+                  {domainLabel(selectedTrace.domain)} · {selectedTrace.actorLogin}
+                </div>
+              </div>
+              <div>
+                <div className="text-caption text-muted-foreground">BFF 入口路径（已脱敏）</div>
+                <div className="font-mono text-foreground diag-pre">{selectedTrace.extPath}</div>
+              </div>
+              <div>
+                <div className="text-caption text-muted-foreground">错误码 / 请求体字节</div>
+                <div className="font-mono text-foreground">
+                  {selectedTrace.errorCode ?? '无'} · {selectedTrace.requestBodyBytes} B
+                </div>
+              </div>
+              <div>
+                <div className="text-caption text-muted-foreground">企业标识头配置状态</div>
+                <div className="text-foreground">
+                  AppId: {selectedTrace.appIdConfigured ? '已注入' : '未配置'} · ClientId:{' '}
+                  {selectedTrace.clientIdConfigured ? '已注入' : '未配置'}
+                </div>
+              </div>
+              <div>
+                <div className="text-caption text-muted-foreground">透传请求头名称（不含值）</div>
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {selectedTrace.forwardedHeaderNames.length > 0 ? (
+                    selectedTrace.forwardedHeaderNames.map((h) => (
+                      <Badge key={h} variant="secondary" className="font-mono">
+                        {h}
+                      </Badge>
+                    ))
+                  ) : (
+                    <span className="text-muted-foreground">无</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {selectedTrace.upstreamMessage ? (
+              <div className="rounded-xl border border-border bg-muted/50 px-3.5 py-2.5">
+                <div className="text-caption text-muted-foreground">上游返回消息</div>
+                <div className="mt-1 text-body text-foreground diag-pre">
+                  {selectedTrace.upstreamMessage}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </LogDialog>
     </AppPage>
   );
 }

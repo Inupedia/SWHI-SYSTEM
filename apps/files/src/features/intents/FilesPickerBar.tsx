@@ -1,6 +1,6 @@
 import React from 'react';
 import { FILES_PICK_MAX_ITEMS, type FileNode } from '@swhi/system-contracts';
-import { Button, Checkbox, Spinner, ToneBadge } from '@swhi/system-ui';
+import { Button, Checkbox, FeedbackModal, Spinner, ToneBadge } from '@swhi/system-ui';
 import { AlertCircle, Check, Lock, RefreshCw, X } from '@swhi/system-ui/icons';
 import type { PickerIntentRoute } from './files-intent';
 import type { PickerVersionConflict } from './useFilesPicker';
@@ -114,45 +114,42 @@ export const FilesPickerFooter: React.FC<FilesPickerFooterProps> = ({
       aria-label="文件选择确认栏"
       className="flex shrink-0 flex-col gap-2 border-t border-border/80 bg-card px-3.5 py-2.5"
     >
-      {versionConflict && (
-        <div
-          role="alert"
-          data-testid="files-picker-version-conflict"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-caption text-warning"
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 break-words">
-              「{versionConflict.fileName}」版本已变化（已选 V{versionConflict.expectedVersion}）：
-              {versionConflict.message}
-            </span>
-          </div>
-          {onRefreshConflict && (
+      <FeedbackModal
+        open={Boolean(versionConflict)}
+        resetKey={versionConflict}
+        tone="warning"
+        title="文件版本已更新，需要核对最新版"
+        message={
+          versionConflict
+            ? `「${versionConflict.fileName}」版本已变化（已选 V${versionConflict.expectedVersion}）：${versionConflict.message}`
+            : ''
+        }
+        testId="files-picker-version-conflict"
+        action={
+          onRefreshConflict ? (
             <Button
               type="button"
-              variant="outline"
-              size="xs"
+              variant="default"
+              size="sm"
               data-testid="picker-refresh-conflict-btn"
               disabled={submitting}
               onClick={onRefreshConflict}
             >
-              <RefreshCw className="size-3" aria-hidden="true" />
+              <RefreshCw className="size-3.5" aria-hidden="true" />
               刷新并核对最新版
             </Button>
-          )}
-        </div>
-      )}
+          ) : undefined
+        }
+      />
 
-      {error && (
-        <div
-          role="alert"
-          data-testid="files-picker-error"
-          className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-1.5 text-caption text-danger"
-        >
-          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-words">{error}</span>
-        </div>
-      )}
+      <FeedbackModal
+        open={Boolean(error)}
+        resetKey={error}
+        tone="error"
+        title="文件选择操作未完成"
+        message={error ?? ''}
+        testId="files-picker-error"
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">

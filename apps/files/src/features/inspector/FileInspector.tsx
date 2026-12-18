@@ -3,6 +3,7 @@ import type { FileNode, FileTag } from '@swhi/system-contracts';
 import {
   AnimatedDisclosure,
   Button,
+  FeedbackModal,
   IconButton,
   Input,
   ScrollArea,
@@ -518,8 +519,8 @@ export function FileInspector({
                 <Skeleton className="h-3.5 w-28 rounded" />
               </div>
             ) : versionsError ? (
-              <div role="alert" className="space-y-1.5 py-1 text-caption text-danger">
-                <p>{versionsError}</p>
+              <div className="flex items-center justify-between gap-2 py-1 text-caption text-muted-foreground">
+                <span>历史版本暂不可用</span>
                 <Button
                   type="button"
                   variant="outline"
@@ -529,6 +530,13 @@ export function FileInspector({
                   <RefreshCw className="size-3" />
                   重试
                 </Button>
+                <FeedbackModal
+                  open
+                  tone="error"
+                  title="无法加载历史版本"
+                  message={versionsError}
+                  onRetry={() => loadVersions(new AbortController().signal)}
+                />
               </div>
             ) : versions.length === 0 ? (
               <p className="text-caption text-muted-foreground">暂无历史版本记录</p>
@@ -653,8 +661,8 @@ export function FileInspector({
                 <Skeleton className="h-3 w-28 rounded" />
               </div>
             ) : linksError ? (
-              <div role="alert" className="space-y-1.5 py-1 text-caption text-danger">
-                <p>{linksError}</p>
+              <div className="flex items-center justify-between gap-2 py-1 text-caption text-muted-foreground">
+                <span>关联引用暂不可用</span>
                 <Button
                   type="button"
                   variant="outline"
@@ -664,6 +672,13 @@ export function FileInspector({
                   <RefreshCw className="size-3" />
                   重试
                 </Button>
+                <FeedbackModal
+                  open
+                  tone="error"
+                  title="无法加载关联引用"
+                  message={linksError}
+                  onRetry={() => loadLinks(new AbortController().signal)}
+                />
               </div>
             ) : links.length === 0 ? (
               <p className="text-caption text-muted-foreground" data-testid="inspector-links-empty">
@@ -734,8 +749,8 @@ export function FileInspector({
                 <Skeleton className="h-3 w-28 rounded" />
               </div>
             ) : impactError ? (
-              <div role="alert" className="space-y-1.5 py-1 text-caption text-danger">
-                <p>{impactError}</p>
+              <div className="flex items-center justify-between gap-2 py-1 text-caption text-muted-foreground">
+                <span>版本影响分析暂不可用</span>
                 <Button
                   type="button"
                   variant="outline"
@@ -745,6 +760,13 @@ export function FileInspector({
                   <RefreshCw className="size-3" />
                   重试
                 </Button>
+                <FeedbackModal
+                  open
+                  tone="error"
+                  title="无法分析版本影响"
+                  message={impactError}
+                  onRetry={() => loadImpact(new AbortController().signal)}
+                />
               </div>
             ) : !impact || impact.items.length === 0 ? (
               <p className="text-caption text-muted-foreground" data-testid="inspector-impact-empty">
@@ -801,11 +823,13 @@ export function FileInspector({
         </section>
       )}
 
-      {message && (
-        <p className="py-2 text-control text-danger" role="alert">
-          {message}
-        </p>
-      )}
+      <FeedbackModal
+        open={Boolean(message)}
+        tone="error"
+        title="属性操作失败"
+        message={message}
+        onDismiss={() => setMessage('')}
+      />
       <AnimatedDisclosure
         summary="高级属性"
         className="mt-4 border-t border-border pt-3"

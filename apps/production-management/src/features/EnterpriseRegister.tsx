@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
-import { Button, Input, SelectControl } from '@swhi/system-ui'
+import { Button, FeedbackModal, Input, SelectControl } from '@swhi/system-ui'
+import { Empty } from '@swhi/system-ui/patterns'
 import { classifyEnterpriseApiError, enterpriseApi } from '@/integration/enterprise-api'
 import { requiredId } from '@/services/enterprise-project-operations'
 import {
@@ -70,7 +71,7 @@ function useRequest() {
       if (active.current) setBusy(false)
     }
   }
-  return { busy, error, run, active }
+  return { busy, error, clearError: () => setError(''), run, active }
 }
 
 function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
@@ -81,7 +82,7 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof loadRegister>>>()
   const [problem, setProblem] = useState('')
   const [selection, select] = useState<BusinessRow>()
-  const { busy, run, error } = useRequest()
+  const { busy, run, error, clearError } = useRequest()
   const seq = useRef(0)
   function refresh() {
     reload((n) => n + 1)
@@ -125,7 +126,10 @@ function RegisterList({ kind, scope }: { kind: Register; scope: Scope }) {
         </form>
       )}
       {problem || error ? (
-        <p role="alert">{problem || error}</p>
+        <>
+          <Empty title={`${registers[kind]}暂不可用`} detail="数据校验或接口请求异常，请稍后重试。" />
+          <FeedbackModal open tone="error" title={`${registers[kind]}加载失败`} message={problem || error} onDismiss={() => { setProblem(''); clearError() }} />
+        </>
       ) : !rows ? (
         <p role="status">加载中…</p>
       ) : (
@@ -238,7 +242,13 @@ export function EnterpriseRegister({
           onChange={choose}
         />
       )}
-      {error && <p role="alert">{error}</p>}
+      <FeedbackModal
+        open={Boolean(error)}
+        tone="error"
+        title="节点列表加载失败"
+        message={error}
+        onDismiss={() => setError('')}
+      />
       {(!field || nodes.some((node) => node.value === nodeId)) && (
         <RegisterList key={[kind, projectId, nodeId].join(':')} kind={kind} scope={scope} />
       )}

@@ -34,6 +34,8 @@ export * from './selection-list';
 export * from './form';
 export * from './confirm-dialog';
 export * from './confirm-context';
+export * from './feedback-dialog';
+export * from './log-dialog';
 export * from './record-motion';
 export {
   ControlSizeContext,

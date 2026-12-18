@@ -134,7 +134,24 @@ function WorkbenchMetric({ label, value, icon, sublabel, tone, active, valueClas
 export function Workbench() {
   const data = useProduction(s => s.data)
   const error = useProduction(s => s.error)
-  if (!data) return error ? <p role="alert">{error.message}</p> : <p role="status">正在加载工作台…</p>
+  const reload = useProduction(s => s.load)
+  if (!data) {
+    if (error) {
+      return (
+        <AppPage layout="viewport">
+          <Empty
+            fill
+            variant={error.code === 'FORBIDDEN' ? 'locked' : 'empty'}
+            title={error.code === 'FORBIDDEN' ? '没有访问权限' : '工作台暂时不可用'}
+            detail="点击重试以重新加载工作台数据。"
+            action={<Button size="sm" variant="outline" onClick={() => void reload()}>重试</Button>}
+          />
+          <Failure testId="workbench-root-error" error={error} retry={() => void reload()} />
+        </AppPage>
+      )
+    }
+    return <p role="status" className="p-6 text-supporting text-muted-foreground">正在加载工作台…</p>
+  }
   return <WorkbenchContent data={data} />
 }
 
@@ -417,9 +434,7 @@ function WorkbenchContent({ data }: { data: Database }) {
     <ScrollArea className="h-full" contentClassName="min-h-full xl:h-full">
     <AppPage layout="viewport" className="max-xl:h-auto max-xl:overflow-visible">
       {directoryError ? (
-        <div className="shrink-0" data-testid="workbench-directory-error">
-          <Failure error={directoryError} retry={() => void reloadProduction()} />
-        </div>
+        <Failure testId="workbench-directory-error" error={directoryError} retry={() => void reloadProduction()} />
       ) : null}
       <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
       <section
@@ -658,8 +673,20 @@ function WorkbenchContent({ data }: { data: Database }) {
             {unavailable ? (
               <div className="p-4">
                 {result?.error ? (
-                  <Empty fill title="工作台日历加载失败" detail={result.error}
-                    action={<Button size="sm" variant="outline" onClick={() => refresh(n => n + 1)}>重试</Button>} />
+                  <>
+                    <Failure
+                      testId="workbench-queue-error"
+                      error={{ code: 'SERVICE_ERROR', message: result.error }}
+                      title="工作台日历加载失败"
+                      retry={() => refresh(n => n + 1)}
+                    />
+                    <Empty
+                      fill
+                      title="工作台日历加载失败"
+                      detail="可点击重试以重新加载待办事项。"
+                      action={<Button size="sm" variant="outline" onClick={() => refresh(n => n + 1)}>重试</Button>}
+                    />
+                  </>
                 ) : <p role="status">正在加载工作台日历…</p>}
               </div>
             ) : filtered.length === 0 ? (() => {

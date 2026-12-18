@@ -5,6 +5,7 @@ import {
   Button,
   ContentSurface,
   DropOverlay,
+  FeedbackModal,
   FloatingActionBar,
   PageBody,
   PageHeader,
@@ -71,10 +72,20 @@ export const App: React.FC = () => {
 
   if (ws.authState === 'error') {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-canvas p-6 text-center text-foreground">
-        <HardDrive className="h-8 w-8 text-danger" />
-        <h1 className="text-section-title font-semibold">无法连接企业文件服务</h1>
-        <p className="max-w-md text-caption text-muted-foreground">{ws.authMessage}</p>
+      <div className="flex h-full w-full items-center justify-center bg-canvas p-6 text-foreground">
+        <Empty
+          fill
+          variant="locked"
+          title="无法连接企业文件服务"
+          detail={ws.authMessage}
+        />
+        <FeedbackModal
+          open
+          tone="error"
+          title="无法连接企业文件服务"
+          message={ws.authMessage}
+          testId="files-auth-error-dialog"
+        />
       </div>
     );
   }
@@ -267,11 +278,14 @@ export const App: React.FC = () => {
             />
           )}
 
-          {ws.errorMsg && (
-            <div role="alert" className="shrink-0 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2 text-control text-danger">
-              {ws.errorMsg}
-            </div>
-          )}
+          <FeedbackModal
+            open={Boolean(ws.errorMsg)}
+            tone="error"
+            title="文件列表加载失败"
+            message={ws.errorMsg ?? ''}
+            testId="files-error-dialog"
+            onRetry={() => void ws.refreshNodes()}
+          />
 
           <ContentSurface variant="card" className="relative">
             <DropOverlay

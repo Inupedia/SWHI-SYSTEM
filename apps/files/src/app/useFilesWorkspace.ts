@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileNode, StorageLocation } from '@swhi/system-contracts';
-import { notify } from '@swhi/system-ui';
+import { notify, useFeedbackDialog } from '@swhi/system-ui';
 import {
   fetchFolderShortcuts,
   fetchLocations,
@@ -110,6 +110,7 @@ export function useFilesWorkspace() {
   const handleIntentRouteRef = useRef<(intent: FilesIntentRoute) => void>(() => {});
   const refreshNodesRef = useRef<() => Promise<void>>(async () => {});
 
+  const feedbackDialog = useFeedbackDialog();
   const showToast = useCallback((msg: string) => {
     notify.info(msg);
   }, []);
@@ -478,7 +479,7 @@ export function useFilesWorkspace() {
 
   const handleUploadFiles = (files: FileList | File[], directory = false) => {
     if (!canWriteHere || section.kind !== 'location') {
-      showToast('请选择可写目录后上传。');
+      feedbackDialog.warning({ title: '无法上传到当前目录', message: '请选择可写目录后上传。' });
       return;
     }
     if (!files.length) return;
@@ -496,7 +497,10 @@ export function useFilesWorkspace() {
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
           setShowDirectoryFallback(true);
-          showToast('当前环境无法授予目录访问权限，请使用兼容目录选择。');
+          feedbackDialog.warning({
+            title: '无法授予目录访问权限',
+            message: '当前环境无法授予目录访问权限，请使用兼容目录选择。',
+          });
         }
       }
     } else {
@@ -540,12 +544,15 @@ export function useFilesWorkspace() {
       selectAll(items.map((item) => item.id));
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        showToast(error instanceof Error ? error.message : '无法选中全部项目');
+        feedbackDialog.error({
+          title: '全选目录失败',
+          message: error instanceof Error ? error.message : '无法选中全部项目',
+        });
       }
     } finally {
       setSelectingAll(false);
     }
-  }, [collectAll, listing, localVisibleEntries, nodes, section.kind, selectAll, selectingAll, showToast, total]);
+  }, [collectAll, feedbackDialog, listing, localVisibleEntries, nodes, section.kind, selectAll, selectingAll, total]);
 
   const selectionFor = (node: FileNode) => (selectionIds.includes(node.id) ? selectedNodes : [node]);
   const fileDrag = useFileDrag((items, destination) => void ops.transferFiles({ mode: 'move', items }, destination));

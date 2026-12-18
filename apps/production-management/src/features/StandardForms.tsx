@@ -9,14 +9,13 @@ import {
   Save,
 } from '@swhi/system-ui/icons'
 import {
-  Alert,
-  AlertDescription,
   AppPage,
   Button,
   Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FeedbackModal,
   Input,
   Label,
   PageHeader,
@@ -562,11 +561,7 @@ export function StandardFormDetail() {
         }
       />
 
-      {actionError ? (
-        <Alert id="standard-form-action-error" tabIndex={-1} variant="destructive" className="shrink-0 rounded-xl bg-danger-soft py-2.5 focus:outline-none print:hidden">
-          <AlertDescription className="text-control text-danger">{actionError}</AlertDescription>
-        </Alert>
-      ) : null}
+      <FeedbackModal open={Boolean(actionError)} tone="error" title="操作无法完成" message={actionError} testId="standard-form-action-error" onDismiss={() => setActionError('')} />
 
       <ScrollArea className="min-h-0 flex-1 print:overflow-visible xl:[&>[data-orientation=vertical]]:hidden" contentClassName="grid grid-cols-1 gap-4 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] print:block xl:h-full" viewportProps={{ className: "xl:overflow-y-hidden! print:overflow-visible!" }}>
         <div className="flex min-h-0 flex-col print:hidden">

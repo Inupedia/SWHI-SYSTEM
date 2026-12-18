@@ -5,6 +5,7 @@ import { motionTransitions } from './lib/motion';
 import { TooltipProvider } from './ui/tooltip';
 import { Toaster } from './ui/sonner';
 import { ConfirmProvider } from './patterns/confirm-dialog';
+import { FeedbackDialogProvider } from './patterns/feedback-dialog';
 
 function readOsReduceMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -121,16 +122,18 @@ export function SystemUIProvider({
       <AnimateUIProvider reducedMotion={reducedMotionMode} tempo={tempo}>
         <LazyMotion features={domMax}>
           <TooltipProvider delayDuration={tooltipDelayDuration}>
-            <ConfirmProvider>
-              {children}
-              {toaster && (
-                <Toaster
-                  position="top-center"
-                  offset={{ top: toasterTopOffset }}
-                  mobileOffset={{ top: Math.max(48, toasterTopOffset - 4), left: 12, right: 12 }}
-                />
-              )}
-            </ConfirmProvider>
+            <FeedbackDialogProvider>
+              <ConfirmProvider>
+                {children}
+                {toaster && (
+                  <Toaster
+                    position="top-center"
+                    offset={{ top: toasterTopOffset }}
+                    mobileOffset={{ top: Math.max(48, toasterTopOffset - 4), left: 12, right: 12 }}
+                  />
+                )}
+              </ConfirmProvider>
+            </FeedbackDialogProvider>
           </TooltipProvider>
         </LazyMotion>
       </AnimateUIProvider>

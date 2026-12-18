@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Button } from '@swhi/system-ui';
+import { Button, FeedbackModal } from '@swhi/system-ui';
+import { Empty } from '@swhi/system-ui/patterns';
 import { maxBimFileBytes, type BimObject, type BimPlacement, type BimRequest, type BimResponse } from './bim-data';
 import { capturePreviewFrame, type PreviewFrame } from './preview-frame';
 import type { PreviewTarget } from './types';
@@ -223,7 +224,12 @@ export function BimViewer({ target, compact = false, onFrame }: {
   }, [target.contentUrl, target.sizeBytes, compact]);
 
   if (target.sizeBytes > maxBimFileBytes) {
-    return <p role="alert" className="p-5 text-danger">模型超出浏览器预览的 128 MiB 上限。</p>;
+    return (
+      <div className="flex flex-1 items-center justify-center p-5">
+        <Empty fill title="模型超出在线预览上限" detail="请下载到本地 BIM 软件中查看。" />
+        <FeedbackModal open tone="warning" title="模型超出在线预览上限" message="模型超出浏览器预览的 128 MiB 上限。" />
+      </div>
+    );
   }
   return (
     <section className="flex min-h-0 w-full flex-1 flex-col bg-[#172331] text-white" data-testid="bim-viewer">

@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   AppPage,
   Badge,
   Button,
@@ -11,8 +8,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  FeedbackModal,
   Input,
   Label,
+  LogDialog,
   PageHeader,
   PageToolbar,
   ScrollArea,
@@ -57,6 +56,7 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DiagnosticsProbeRunResponse | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
 
   useEffect(() => {
     if (!initialDraft) return;
@@ -256,12 +256,15 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
             </div>
           ) : null}
 
-          {error ? (
-            <Alert variant="destructive">
-              <AlertTitle>请求校验或执行失败</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
+          <FeedbackModal
+            open={Boolean(error)}
+            resetKey={error}
+            tone="error"
+            title="请求校验或执行失败"
+            message={error ?? ''}
+            onDismiss={() => setError(null)}
+            testId="probe-error-dialog"
+          />
         </CardContent>
       </Card>
 
@@ -299,6 +302,14 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
                 <Button
                   variant="outline"
                   size="xs"
+                  onClick={() => setLogOpen(true)}
+                >
+                  <FileText size={13} aria-hidden="true" />
+                  弹窗查看日志
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
                   onClick={() => void handleCopy(formatProbeReport(result), '已复制排查摘要')}
                 >
                   <FileText size={13} aria-hidden="true" />
@@ -331,10 +342,10 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
             </div>
 
             {result.upstreamMessage ? (
-              <Alert variant={result.ok ? 'default' : 'destructive'}>
-                <AlertTitle>上游返回消息</AlertTitle>
-                <AlertDescription className="diag-pre">{result.upstreamMessage}</AlertDescription>
-              </Alert>
+              <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-supporting">
+                <div className="text-caption text-muted-foreground">上游返回消息</div>
+                <div className="mt-1 text-body text-foreground diag-pre">{result.upstreamMessage}</div>
+              </div>
             ) : null}
 
             <div className="space-y-1.5">
@@ -350,6 +361,27 @@ export function ProbePanel({ catalog, initialDraft }: ProbePanelProps) {
           </CardContent>
         </Card>
       ) : null}
+
+      <LogDialog
+        open={logOpen && result !== null}
+        onOpenChange={setLogOpen}
+        title="白名单试调完整回执日志"
+        description={result ? `${result.method} ${result.upstreamPath ?? result.extPath} · Request-Id: ${result.requestId}` : undefined}
+        badge={
+          result ? (
+            <ToneBadge tone={result.ok ? 'success' : 'danger'}>
+              {result.ok ? '上游正常' : '上游/网关异常'}
+            </ToneBadge>
+          ) : undefined
+        }
+        rawText={
+          result
+            ? `${formatProbeReport(result)}\n\n--- 脱敏响应正文 ---\n${result.responsePreview ?? '(无响应体预览)'}`
+            : undefined
+        }
+        copyLabel="复制完整回执日志"
+        testId="probe-log-dialog"
+      />
     </AppPage>
   );
 }

@@ -90,12 +90,30 @@ export {
   type PageBodyProps,
 } from './patterns/page';
 export {
+  Failure,
   PageLayout,
   Panel,
   SelectControl,
+  type ServiceError,
   type SelectSize,
   type SelectWidth,
 } from './patterns/patterns';
+export { ConfirmProvider } from './patterns/confirm-dialog';
+export { useConfirm, type ConfirmFn, type ConfirmOptions } from './patterns/confirm-context';
+export {
+  FeedbackDialogProvider,
+  FeedbackModal,
+  useFeedbackDialog,
+  type FeedbackDialogController,
+  type FeedbackDialogOptions,
+  type FeedbackDialogTone,
+  type FeedbackModalProps,
+} from './patterns/feedback-dialog';
+export {
+  LogDialog,
+  type LogDialogEntry,
+  type LogDialogProps,
+} from './patterns/log-dialog';
 export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
 /* Canonical Production Management shadcn / Animate UI / Radix primitives */

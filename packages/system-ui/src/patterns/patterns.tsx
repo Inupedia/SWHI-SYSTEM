@@ -2,16 +2,13 @@ import { PageTransitionShared } from '../ui/page-transition'
 import type { ComponentType, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertCircle,
   ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
   FolderOpen,
   Lock,
-  RotateCcw,
   SearchX,
-  Shield,
 } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { SegmentedControl as PrimitiveSegmentedControl } from '../primitives/SegmentedControl'
@@ -27,7 +24,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../ui/select'
-import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
+import { Alert } from '../ui/alert'
+import { FeedbackModal } from './feedback-dialog'
 import { NumberTicker } from '../magicui/number-ticker'
 import { DotPattern } from '../magicui/dot-pattern'
 import { Card } from '../ui/card'
@@ -425,32 +423,51 @@ export function DetailPlaceholder({
   )
 }
 
-export function Failure({ error, retry, action }: { error: ServiceError; retry: () => void; action?: ReactNode }) {
+export function Failure({
+  error,
+  retry,
+  action,
+  title,
+  retryLabel,
+  closeLabel,
+  details,
+  onDismiss,
+  testId,
+  domain,
+}: {
+  error: ServiceError
+  retry?: () => void
+  action?: ReactNode
+  title?: string
+  retryLabel?: string
+  closeLabel?: string
+  details?: ReactNode
+  onDismiss?: () => void
+  testId?: string
+  domain?: string
+}) {
   const forbidden = error.code === 'FORBIDDEN'
+  const diagnosticCode =
+    error.code && error.code !== 'SERVICE_ERROR' && error.code !== 'FORBIDDEN'
+      ? error.code
+      : undefined
   return (
-    <Alert
-      variant={forbidden ? 'default' : 'destructive'}
-      className="flex items-start gap-3 rounded-xl border-border bg-card p-4 shadow-soft"
-    >
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-danger-soft text-danger">
-        {forbidden ? <Shield size={18} /> : <AlertCircle size={18} />}
-      </span>
-      <div className="min-w-0 flex-1">
-        <AlertTitle className="text-control font-semibold">
-          {forbidden ? '没有访问权限' : '数据暂时无法加载'}
-        </AlertTitle>
-        <AlertDescription className="mt-1 text-supporting text-muted-foreground">
-          {error.message}
-        </AlertDescription>
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {action}
-        <Button type="button" variant="outline" size="sm" onClick={retry}>
-          <RotateCcw size={14} />
-          重试
-        </Button>
-      </div>
-    </Alert>
+    <FeedbackModal
+      open
+      resetKey={error}
+      tone={forbidden ? 'forbidden' : 'error'}
+      title={title ?? (forbidden ? '没有访问权限' : '数据暂时无法加载')}
+      message={error.message}
+      code={diagnosticCode}
+      details={details}
+      onRetry={retry}
+      retryLabel={retryLabel}
+      action={action}
+      closeLabel={closeLabel}
+      onDismiss={onDismiss}
+      testId={testId}
+      domain={domain}
+    />
   )
 }
 

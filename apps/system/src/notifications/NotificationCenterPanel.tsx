@@ -4,6 +4,7 @@ import {
   AnimatedDisclosure,
   Button,
   CloseButton,
+  FeedbackModal,
   Input,
   MOTION_SPRINGS,
   REDUCED_OPACITY_TRANSITION,
@@ -51,13 +52,15 @@ export const NotificationCenterPanel: React.FC = () => {
     void workspace.refreshNotifications();
     const onDown = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('[data-overlay-trigger]')) return;
+      if (target?.closest('[data-overlay-trigger], [role="alertdialog"], [role="dialog"]')) return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         core.setOverlay('none');
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') core.setOverlay('none');
+      if (e.key === 'Escape' && !document.querySelector('[role="alertdialog"], [role="dialog"]')) {
+        core.setOverlay('none');
+      }
     };
     const t = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0);
     window.addEventListener('keydown', onKey);
@@ -244,11 +247,15 @@ export const NotificationCenterPanel: React.FC = () => {
                   maxLength={280}
                 />
               </div>
-              {composeError && (
-                <div role="alert" className="rounded-lg bg-danger-soft px-2.5 py-1.5 text-caption text-danger">
-                  {composeError}
-                </div>
-              )}
+              <FeedbackModal
+                open={Boolean(composeError)}
+                resetKey={composeError}
+                tone="error"
+                title="提醒发送失败"
+                message={composeError ?? ''}
+                onDismiss={() => setComposeError(null)}
+                testId="notifications-compose-error"
+              />
               <div className="flex justify-end gap-1.5">
                 <Button
                   size="xs"
@@ -270,26 +277,15 @@ export const NotificationCenterPanel: React.FC = () => {
 
           {/* Notifications List */}
           <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
-            {error && (
-              <div
-                role="alert"
-                data-testid="notifications-error-banner"
-                className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3 py-2 text-supporting text-danger"
-              >
-                <span className="min-w-0 flex-1 break-words">{error}</span>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  data-testid="notifications-retry"
-                  onClick={() => void workspace.refreshNotifications()}
-                  className="shrink-0"
-                >
-                  <RefreshCw size={12} aria-hidden="true" />
-                  重试
-                </Button>
-              </div>
-            )}
+            <FeedbackModal
+              open={Boolean(error)}
+              resetKey={error}
+              tone="error"
+              title="通知加载失败"
+              message={error ?? ''}
+              testId="notifications-error-banner"
+              onRetry={() => void workspace.refreshNotifications()}
+            />
 
             {notifications.length === 0 ? (
               <div

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Button, SelectControl } from '@swhi/system-ui';
+import { Button, FeedbackModal, SelectControl } from '@swhi/system-ui';
+import { Empty } from '@swhi/system-ui/patterns';
 
 type CellRun = [start: number, count: number, text: string];
 type RowRun = [start: number, count: number, cells: CellRun[]];
@@ -109,7 +110,14 @@ export function WorksheetViewer({ url }: { url: string }) {
     return () => request.abort();
   }, [url]);
 
-  if (error) return <p role="alert" className="p-5 text-danger">{error}</p>;
+  if (error) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-5">
+        <Empty fill title="无法读取工作簿" detail="请关闭预览后重试，或下载原文件到本地查看。" />
+        <FeedbackModal open tone="error" title="无法读取工作簿" message={error} />
+      </div>
+    );
+  }
   if (!workbook) return <p role="status" className="p-5">正在读取工作表…</p>;
   const sheet = workbook.sheets[sheetIndex];
   if (!sheet) return <p role="status" className="p-5 text-muted-foreground">工作簿没有可显示的工作表</p>;

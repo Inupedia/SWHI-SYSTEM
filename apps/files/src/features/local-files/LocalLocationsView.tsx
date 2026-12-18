@@ -4,6 +4,7 @@ import {
   Button,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  FeedbackModal,
   Input,
   PageToolbar,
   ScrollArea,
@@ -17,6 +18,7 @@ import {
   ToneBadge,
   ToolbarGroup,
   ToolbarOverflowMenu,
+  useConfirm,
 } from '@swhi/system-ui';
 import { Empty } from '@swhi/system-ui/patterns';
 import { FolderOpen, Laptop } from '@swhi/system-ui/icons';
@@ -98,6 +100,16 @@ export function LocalLocationsView({
   onOpenEntry,
   onNotify,
 }: LocalLocationsViewProps) {
+  const confirm = useConfirm();
+  const handleRemoveMount = async (target: LocalMountState) => {
+    const ok = await confirm({
+      title: `移除本地位置「${target.rootName}」？`,
+      description: '仅从本应用列表中移除授权引用，不会删除您电脑上的原始文件。',
+      confirmLabel: '确认移除',
+      tone: 'danger',
+    });
+    if (ok) onRemoveMount(target);
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
   const lastFocusNonceRef = useRef<number>(focusNonce);
@@ -195,7 +207,7 @@ export function LocalLocationsView({
                     <Button type="button" variant="ghost" onClick={onRefresh}>刷新目录</Button>
                   )}
                   {mount && (
-                    <Button type="button" variant="ghost" onClick={() => onRemoveMount(mount)}>移除位置</Button>
+                    <Button type="button" variant="ghost" onClick={() => void handleRemoveMount(mount)}>移除位置</Button>
                   )}
                 </>
               ) : hasSecondary ? (
@@ -209,7 +221,7 @@ export function LocalLocationsView({
                   {mount && (
                     <>
                       {(directoryMode === 'native' || mount.mode === 'native') && <DropdownMenuSeparator />}
-                      <DropdownMenuItem onSelect={() => onRemoveMount(mount)}>移除位置</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => void handleRemoveMount(mount)}>移除位置</DropdownMenuItem>
                     </>
                   )}
                 </ToolbarOverflowMenu>
@@ -219,16 +231,15 @@ export function LocalLocationsView({
         }}
       />
 
-      {listingError && (
-        <div role="alert" className="flex items-center gap-2 px-4 py-2 text-control text-danger">
-          {listingError}
-          {mount && requiresPermission && directoryMode === 'native' && (
-            <Button type="button" size="sm" onClick={() => reauthorize(mount)}>
-              重新授权
-            </Button>
-          )}
-        </div>
-      )}
+      <FeedbackModal
+        open={Boolean(listingError)}
+        tone="error"
+        title="无法读取本地目录"
+        message={listingError ?? ''}
+        testId="files-local-error-dialog"
+        retryLabel={mount && requiresPermission && directoryMode === 'native' ? '重新授权' : undefined}
+        onRetry={mount && requiresPermission && directoryMode === 'native' ? () => void reauthorize(mount) : undefined}
+      />
 
       {directoryMode === 'embedded' && (
         <label className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-supporting text-muted-foreground">

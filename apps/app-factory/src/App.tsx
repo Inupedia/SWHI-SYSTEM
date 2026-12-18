@@ -617,6 +617,13 @@ export function App() {
             />
           ) : (
             <AppPage layout="scroll" width="narrow">
+              <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center">
+                <p className="text-body font-medium text-foreground">无法加载应用详情</p>
+                <p className="mt-1 text-supporting text-muted-foreground">点击下方按钮重新加载详情数据。</p>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={refreshDetailAndList}>
+                  重试
+                </Button>
+              </div>
               <ErrorNotice
                 title="无法加载应用详情"
                 error={detail.error ?? new Error('应用详情暂不可用，请刷新后重试。')}

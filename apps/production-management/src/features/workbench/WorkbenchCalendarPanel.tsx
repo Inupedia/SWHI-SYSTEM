@@ -211,7 +211,6 @@ export function WorkbenchCalendarPanel({
           setCalendarError(
             new ServiceError(classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR', classified.message),
           )
-          notify.error(classified.message)
         })
         .finally(() => {
           if (inflightKey.current === queryKey) {
@@ -485,9 +484,7 @@ export function WorkbenchCalendarPanel({
 
       {/* Calendar Grid */}
       {calendarError ? (
-        <div className="shrink-0 border-b border-border/80 px-3 py-2" data-testid="workbench-calendar-error">
-          <Failure error={calendarError} retry={() => setRev((v) => v + 1)} />
-        </div>
+        <Failure testId="workbench-calendar-error" error={calendarError} retry={() => setRev((v) => v + 1)} />
       ) : null}
       <ScrollArea className="min-h-0 flex-1" contentClassName="p-3">
         <div className="grid grid-cols-7 gap-1 pb-1.5 text-center text-supporting font-medium text-muted-foreground">

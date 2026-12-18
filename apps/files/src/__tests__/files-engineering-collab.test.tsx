@@ -224,17 +224,18 @@ describe('P0-2 & P0-3 Picker exact versionId locking, 409 VERSION_CONFLICT recov
         ),
       }
     );
-    expect(container.querySelector('[data-testid="files-picker-version-conflict"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="files-picker-version-conflict"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="files-picker-version-conflict"]')).not.toBeNull();
     expect(resolveIntent).not.toHaveBeenCalled();
 
     // Click refresh conflict button -> loads V4 node and clears conflict
-    const refreshBtn = container.querySelector<HTMLButtonElement>('[data-testid="picker-refresh-conflict-btn"]');
+    const refreshBtn = document.body.querySelector<HTMLButtonElement>('[data-testid="picker-refresh-conflict-btn"]');
     expect(refreshBtn).not.toBeNull();
     await act(async () => {
       refreshBtn!.click();
     });
     expect(fetchNodeSpy).toHaveBeenCalledWith(NODE_ID);
-    expect(container.querySelector('[data-testid="files-picker-version-conflict"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="files-picker-version-conflict"]')).toBeNull();
     expect(container.textContent).toContain('V4');
 
     // Re-confirm submits exact V4 versionId + etag and resolves intent

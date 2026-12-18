@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { PlatformSdk } from '@swhi/api-client/platform';
 import type { UserRole } from '@swhi/system-contracts';
-import { Button, Input, SettingsGroup, SettingsRow } from '@swhi/system-ui';
+import {
+  Button,
+  FeedbackModal,
+  Input,
+  SettingsGroup,
+  SettingsRow,
+  notify,
+  useConfirm,
+} from '@swhi/system-ui';
 import { RefreshCw, ShieldCheck, ShieldOff, UserPlus } from '@swhi/system-ui/icons';
 import {
   filterGrantableCapabilities,
@@ -32,6 +40,7 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
   currentUserId,
   enterpriseManaged = false,
 }) => {
+  const confirm = useConfirm();
   const store = useMemo(() => new PermissionsStore(sdk), [sdk]);
   const state = usePermissionsStore(store);
 
@@ -44,6 +53,12 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
     void store.load();
     return () => store.reset();
   }, [store]);
+
+  useEffect(() => {
+    if (state.notice) {
+      notify.success(state.notice);
+    }
+  }, [state.notice]);
 
   const selectedUser: AdminUserItem | null =
     state.users.find((u) => u.id === state.selectedUserId) ?? null;
@@ -67,16 +82,34 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
     }
   };
 
-  const handleToggleAdminRole = (user: AdminUserItem) => {
+  const handleToggleAdminRole = async (user: AdminUserItem) => {
     const isAdmin = user.roles.includes('platform_admin');
+    if (isAdmin) {
+      const ok = await confirm({
+        title: `撤销「${user.displayName}」的平台管理员角色？`,
+        description: '撤销后该账号将仅保留普通员工权限，无法继续管理平台账号与应用授权。',
+        confirmLabel: '确认撤销',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
     const nextRoles: UserRole[] = isAdmin
       ? ['employee']
       : Array.from(new Set<UserRole>([...user.roles, 'platform_admin', 'employee']));
     void store.updateUserRoles(user.id, nextRoles).catch(() => {});
   };
 
-  const handleToggleStatus = (user: AdminUserItem) => {
+  const handleToggleStatus = async (user: AdminUserItem) => {
     const nextStatus = user.status === 'active' ? 'disabled' : 'active';
+    if (nextStatus === 'disabled') {
+      const ok = await confirm({
+        title: `停用账号「${user.displayName} (${user.login})」？`,
+        description: '停用后该账号将无法登录 InupediaOS 工作空间，可随时重新启用。',
+        confirmLabel: '确认停用',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
     void store.setUserStatus(user.id, nextStatus).catch(() => {});
   };
 
@@ -91,8 +124,15 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
       .catch(() => {});
   };
 
-  const handleRevokeApp = (appId: string) => {
+  const handleRevokeApp = async (appId: string, appName: string) => {
     if (!selectedUser) return;
+    const ok = await confirm({
+      title: `撤销「${selectedUser.displayName}」对「${appName}」的授权？`,
+      description: '撤销后该应用将从其启动台与授权列表中移除，可随时重新授权。',
+      confirmLabel: '确认撤权',
+      tone: 'danger',
+    });
+    if (!ok) return;
     void store.revokeApp(selectedUser.id, appId).catch(() => {});
   };
 
@@ -117,16 +157,15 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
         </Button>
       </div>
 
-      {state.error && (
-        <p role="alert" className="text-supporting text-danger">
-          {state.error}
-        </p>
-      )}
-      {state.notice && (
-        <p role="status" className="text-supporting text-success">
-          {state.notice}
-        </p>
-      )}
+      <FeedbackModal
+        open={Boolean(state.error)}
+        resetKey={state.error}
+        tone="error"
+        title="权限管理操作失败"
+        message={state.error ?? ''}
+        onRetry={() => void store.load()}
+        testId="permissions-error-dialog"
+      />
 
       <SettingsGroup title={`用户与角色 (${state.users.length})`}>
         {state.users.length === 0 ? (
@@ -158,7 +197,7 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
                       size="sm"
                       variant="outline"
                       disabled={state.saving || isSelf || enterpriseManaged}
-                      onClick={() => handleToggleAdminRole(user)}
+                      onClick={() => void handleToggleAdminRole(user)}
                     >
                       {isAdmin ? '撤销管理员' : '设为管理员'}
                     </Button>
@@ -167,7 +206,7 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
                       size="sm"
                       variant={user.status === 'active' ? 'destructive' : 'outline'}
                       disabled={state.saving || isSelf || enterpriseManaged}
-                      onClick={() => handleToggleStatus(user)}
+                      onClick={() => void handleToggleStatus(user)}
                     >
                       {user.status === 'active' ? '停用' : '启用'}
                     </Button>
@@ -266,7 +305,7 @@ export const PermissionsSettingsTab: React.FC<PermissionsSettingsTabProps> = ({
                     size="sm"
                     variant="destructive"
                     disabled={state.saving || !selectedUser || enterpriseManaged}
-                    onClick={() => handleRevokeApp(app.id)}
+                    onClick={() => void handleRevokeApp(app.id, app.manifest.name)}
                     className="gap-1"
                   >
                     <ShieldOff size={14} />
