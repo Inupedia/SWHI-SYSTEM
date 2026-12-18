@@ -38,8 +38,8 @@ flowchart TB
    - **深链路由联动**：监听 `client.navigation.onOpenRoute(route)` 响应桌面宿主跳转。
    - **只读上下文上报**：防抖去重调用 `client.context.publish(...)` 上报当前页面或项目摘要。
    - **减弱动效同步**：订阅 `client.theme.subscribe` 同步 `data-reduce-motion`。
-2. **`src/app/Shell.tsx` 顶部状态条**：
-   - 仅在 SDK 握手成功后，于原「演示数据」标签旁增加轻量绿色指示 `已接入 SWHI`，不改动其余任何布局、配色、导航或表单。
+2. **`src/app/Shell.tsx` 宿主身份栏收敛**：
+   - 宿主态统一通过侧栏左下角 `<AppShellIdentityFooter>` 展示系统托管身份并隐藏离线演示切换器，顶栏不渲染任何认证状态胶囊。
 3. **跨源 iframe 路由过渡兼容（`src/components/ui/page-transition.tsx`、`src/app/WorkspaceTransition.tsx`）**：
    - 在独立打开时完整保留 React 19 `<ViewTransition>`；在跨源 iframe（OOPIF）嵌入模式下自动切换为 `WorkspaceTransition` 内置 WAAPI 淡入过渡，规避 Chromium 跨源 iframe 调用 `document.startViewTransition()` 触发的合成器崩溃问题。
 
@@ -60,7 +60,7 @@ flowchart TB
 - **独立业务后端 `services/production-api`（`@swhi/production-api`）**：
   - 仅依赖 `@swhi/system-contracts` 与 `@swhi/production-domain`（复用 `computeTaskCompletionRate`、`validateWbsTree` 作为服务端权威规则，消除领域包闲置）。
   - 独立 PostgreSQL 数据库 `swhi_production` + 最小权限运行账号 `swhi_prod_app`（与 `swhi_system` 库隔离）。
-  - **ADR-011 统一认证闭环**：Host 通过受控 `MessagePort` 交付 `session.getLaunchTicket()` → `POST /api/v1/auth/redeem-ticket` → 服务端核销并签发 `HttpOnly` 业务会话 Cookie，定期核验平台锁屏/注销状态；Production Management 顶部状态实时显示 `SWHI 统一认证`。
+  - **ADR-011 统一认证闭环**：Host 通过受控 `MessagePort` 交付 `session.getLaunchTicket()` → `POST /api/v1/auth/redeem-ticket` → 服务端核销并签发 `HttpOnly` 业务会话 Cookie，定期核验平台锁屏/注销状态；用户身份统一收敛于侧栏左下角 `AppShellIdentityFooter`。
   - **P0-01 服务端分页查询**：`GET /api/v1/projects` 实现 PostgreSQL 筛选、排序、分页与任务统计聚合；`GET /api/v1/projects/:projectId` 与 `GET /api/v1/workbench/summary` 按需拉取。
   - **ADR-012 远程 Provider 网关**：`POST /api/v1/internal/providers/widget-summary` 与 `POST /api/v1/internal/providers/todos` 在 Production Management 未打开时直接向桌面提供实时在建项目指标与待办聚合。
 - **3 态应用资源生命周期（`active` / `idle` / `unloaded`）**：

@@ -425,6 +425,20 @@ const appRoots = [
   'apps/app-factory/src',
   'apps/dev-diagnostics/src',
 ];
+for (const shellCheckRoot of ['packages/system-ui/src', ...appRoots]) {
+  walk(path.join(root, shellCheckRoot), (file, source) => {
+    if (file.includes(`${path.sep}__tests__${path.sep}`) || /\.test\.[tj]sx?$/.test(file)) {
+      return;
+    }
+    const rel = path.relative(root, file);
+    if (/\bAuthStatusBadge\b|\bAppShellAuthBadge\b|\bauthBadge\b/.test(source)) {
+      failures.push(`${rel} uses removed top-bar authBadge/AuthStatusBadge; keep user identity strictly in AppShellIdentityFooter`);
+    }
+    if (source.includes('SWHI 统一认证 ·')) {
+      failures.push(`${rel} renders prohibited 'SWHI 统一认证 · ...' pill copy`);
+    }
+  });
+}
 for (const appRoot of appRoots) {
   walk(path.join(root, appRoot), (file, source) => {
     if (source.includes('dangerouslySetInnerHTML')) {

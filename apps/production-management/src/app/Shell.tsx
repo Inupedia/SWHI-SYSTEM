@@ -48,7 +48,6 @@ import {
   TooltipTrigger,
   motionTransitions,
   notify,
-  type AppShellAuthBadge,
 } from '@swhi/system-ui'
 import { Empty } from '@swhi/system-ui/patterns'
 import { useS8 } from '@/stores/s8'
@@ -499,16 +498,6 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
     )
   }
 
-  const authBadge: AppShellAuthBadge | null = hostStatus.hosted
-    ? null
-    : {
-        label: '演示数据',
-        tone: 'warning',
-        testId: 'production-management-auth-badge',
-        dataAuthMode: 'demo',
-        className: 'hidden sm:inline-flex',
-      }
-
   return (
     <AppShell
       appTitle="生产项目管理"
@@ -589,7 +578,6 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
               </BreadcrumbList>
             </Breadcrumb>
       )}
-      authBadge={authBadge}
       headerRight={(
           <div className="flex shrink-0 items-center gap-1.5">
             {!hostStatus.hosted ? (

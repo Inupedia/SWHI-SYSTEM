@@ -45,8 +45,6 @@ export {
   AppShellIdentityFooter,
   AppShellNavGroup,
   AppShellNavItem,
-  AuthStatusBadge,
-  type AppShellAuthBadge,
   type AppShellBrandProps,
   type AppShellCollapsibleSectionProps,
   type AppShellNavGroupProps,

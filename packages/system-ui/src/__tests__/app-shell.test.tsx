@@ -20,6 +20,8 @@ import {
   TooltipProvider,
 } from '../index';
 
+import * as systemUi from '../index';
+
 function renderWithProviders(node: React.ReactElement): string {
   return renderToStaticMarkup(
     <LazyMotion features={domMax}>
@@ -28,20 +30,14 @@ function renderWithProviders(node: React.ReactElement): string {
   );
 }
 
-describe('AppShell header, authBadge, and scrollStage contracts', () => {
-  it('renders authBadge in the top bar right cluster alongside headerRight', () => {
+describe('AppShell header and scrollStage contracts', () => {
+  it('renders headerRight in the top bar without legacy AuthStatusBadge or authBadge prop', () => {
     const html = renderWithProviders(
       <AppShell
         appTitle="应用工厂"
         appSubtitle="SWHI 原生应用工坊"
         appIcon={<span data-testid="brand-icon" />}
         breadcrumb={<span>工作台</span>}
-        authBadge={{
-          label: 'SWHI 统一认证',
-          tone: 'success',
-          testId: 'factory-auth-badge',
-          dataAuthMode: 'sso',
-        }}
         headerRight={<button type="button">工厂设置</button>}
         renderNavigation={() => null}
       >
@@ -49,47 +45,10 @@ describe('AppShell header, authBadge, and scrollStage contracts', () => {
       </AppShell>
     );
 
-    expect(html).toContain('data-slot="auth-status-badge"');
-    expect(html).toContain('data-testid="factory-auth-badge"');
-    expect(html).toContain('data-auth-mode="sso"');
-    expect(html).toContain('SWHI 统一认证');
+    expect(html).not.toContain('data-slot="auth-status-badge"');
+    expect(html).not.toContain('SWHI 统一认证');
     expect(html).toContain('工厂设置');
-
-    // Auth badge and headerRight share the same right cluster container
-    const badgeIdx = html.indexOf('data-testid="factory-auth-badge"');
-    const rightIdx = html.indexOf('工厂设置');
-    expect(badgeIdx).toBeGreaterThan(-1);
-    expect(rightIdx).toBeGreaterThan(badgeIdx);
-  });
-
-  it('omits authBadge cleanly when null or undefined and supports warning/neutral tones', () => {
-    const withoutBadge = renderWithProviders(
-      <AppShell
-        appTitle="文件资源"
-        appIcon={<span />}
-        breadcrumb={<span>文件</span>}
-        authBadge={null}
-        renderNavigation={() => null}
-      >
-        <div>files</div>
-      </AppShell>
-    );
-    expect(withoutBadge).not.toContain('data-slot="auth-status-badge"');
-
-    const warningBadge = renderWithProviders(
-      <AppShell
-        appTitle="生产项目管理"
-        appIcon={<span />}
-        breadcrumb={<span>工作台</span>}
-        authBadge={{ label: '演示数据', tone: 'warning', testId: 'demo-auth-badge' }}
-        renderNavigation={() => null}
-      >
-        <div>pm</div>
-      </AppShell>
-    );
-    expect(warningBadge).toContain('data-testid="demo-auth-badge"');
-    expect(warningBadge).toContain('bg-warning-soft');
-    expect(warningBadge).toContain('text-warning');
+    expect('AuthStatusBadge' in systemUi).toBe(false);
   });
 
   it('defaults to docked glass header regardless of scrollStage and supports explicit headerMode="floating"', () => {

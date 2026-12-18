@@ -16,56 +16,6 @@ export interface AppShellUserInfo {
   subtitle?: string;
 }
 
-export interface AppShellAuthBadge {
-  label: string;
-  tone?: 'success' | 'neutral' | 'warning';
-  testId?: string;
-  dataAuthMode?: string;
-  className?: string;
-}
-
-/**
- * Canonical macOS 26 unified authentication status pill ("• SWHI 统一认证")
- * shared identically across Production Management, Files, and every independent app.
- */
-export function AuthStatusBadge({
-  label,
-  tone = 'success',
-  testId,
-  dataAuthMode,
-  className,
-}: AppShellAuthBadge & { className?: string }) {
-  return (
-    <span
-      data-slot="auth-status-badge"
-      data-testid={testId}
-      data-auth-mode={dataAuthMode}
-      className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-supporting font-medium leading-none whitespace-nowrap',
-        tone === 'warning'
-          ? 'border-warning/25 bg-warning-soft text-warning'
-          : tone === 'neutral'
-            ? 'border-border bg-neutral-soft text-neutral'
-            : 'border-success/25 bg-success-soft text-success',
-        className
-      )}
-    >
-      <span
-        className={cn(
-          'size-1.5 shrink-0 rounded-full',
-          tone === 'warning'
-            ? 'bg-warning'
-            : tone === 'neutral'
-              ? 'bg-neutral'
-              : 'bg-success'
-        )}
-        aria-hidden="true"
-      />
-      {label}
-    </span>
-  );
-}
-
 export interface AppShellProps {
   /** Application title shown in the sidebar brand header. */
   appTitle: string;
@@ -89,9 +39,7 @@ export interface AppShellProps {
   renderFooter?: (collapsed: boolean) => React.ReactNode;
   /** Breadcrumb rendered in the frosted top header beside the sidebar collapse toggle. */
   breadcrumb: React.ReactNode;
-  /** Unified top-right authentication status pill (matches Production Management "• SWHI 统一认证"). */
-  authBadge?: AppShellAuthBadge | null;
-  /** Additional right-aligned controls in the frosted top header. */
+  /** Right-aligned controls in the frosted top header. */
   headerRight?: React.ReactNode;
   /** Optional banner or collapsible bar rendered between the top header and the main stage. */
   subHeader?: React.ReactNode;
@@ -648,9 +596,9 @@ export function AppShellNavItem(props: AppShellNavItemProps) {
 /**
  * Canonical macOS 26 Application Window Shell for all InupediaOS apps.
  * Guarantees 100% consistent sidebar geometry (240px/64px collapsible + Liquid Glass chrome),
- * docked top header (56px + Breadcrumb + SWHI auth pill), ScrollArea with subtle hairline
+ * docked top header (56px + Breadcrumb + optional headerRight), ScrollArea with subtle hairline
  * progress bar, and unified employee identity footer across Production Management, Files,
- * and every future independent app.
+ * and every independent app.
  */
 export function AppShell({
   appTitle,
@@ -664,7 +612,6 @@ export function AppShell({
   user,
   renderFooter,
   breadcrumb,
-  authBadge,
   headerRight,
   subHeader,
   headerMode = 'docked',
@@ -878,15 +825,6 @@ export function AppShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {authBadge ? (
-              <AuthStatusBadge
-                label={authBadge.label}
-                tone={authBadge.tone}
-                testId={authBadge.testId}
-                dataAuthMode={authBadge.dataAuthMode}
-                className={authBadge.className}
-              />
-            ) : null}
             {headerRight}
           </div>
         </header>

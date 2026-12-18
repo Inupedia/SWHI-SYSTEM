@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -215,5 +217,12 @@ describe('@swhi/dev-diagnostics utilities and panels', () => {
     expect(permissionsHtml).toContain('权限与契约核对');
     expect(permissionsHtml).toContain('已加密托管且解密校验通过');
     expect(permissionsHtml).toContain('dev.diagnostics');
+  });
+
+  it('keeps App.tsx free of deprecated top-bar authBadge or SWHI auth pill copy', () => {
+    const appSource = fs.readFileSync(path.resolve(import.meta.dirname, '../App.tsx'), 'utf8');
+    expect(appSource).not.toContain('authBadge');
+    expect(appSource).not.toContain('AuthStatusBadge');
+    expect(appSource).not.toContain('SWHI 统一认证');
   });
 });

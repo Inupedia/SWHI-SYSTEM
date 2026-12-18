@@ -240,7 +240,7 @@ describe('Stage 5: DataGate on-demand loading & fault isolation', () => {
   })
 })
 
-describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavItem & authBadge', () => {
+describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell & AppShellNavItem', () => {
   beforeEach(() => {
     resetAllStores()
     useProduction.setState({ data: createDatabase(), loading: false, error: null, actorId: CURRENT_PERSON })
@@ -285,7 +285,7 @@ describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavI
     }
   })
 
-  it('harmonizes top-bar authBadge across standalone demo mode and SWHI SSO hosted mode', () => {
+  it('omits legacy top-bar auth status pill in both standalone and hosted modes', () => {
     const demoHtml = renderRoute(
       '/workbench',
       <Routes>
@@ -294,10 +294,8 @@ describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavI
         </Route>
       </Routes>,
     )
-    expect(demoHtml).toContain('data-slot="auth-status-badge"')
-    expect(demoHtml).toContain('data-testid="production-management-auth-badge"')
-    expect(demoHtml).toContain('data-auth-mode="demo"')
-    expect(demoHtml).toContain('演示数据')
+    expect(demoHtml).not.toContain('data-slot="auth-status-badge"')
+    expect(demoHtml).not.toContain('SWHI 统一认证')
 
     useSystemHostStatus.setState({
       hosted: true,
@@ -320,7 +318,6 @@ describe('Stage 5: Shell convergence onto @swhi/system-ui AppShell, AppShellNavI
     )
     expect(hostedHtml).not.toContain('data-slot="auth-status-badge"')
     expect(hostedHtml).not.toContain('SWHI 统一认证')
-    expect(hostedHtml).not.toContain('演示数据')
   })
 
   it('preserves clean entry re-exports for the 4 decomposed feature modules', () => {

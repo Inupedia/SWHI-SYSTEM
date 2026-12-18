@@ -187,11 +187,6 @@ export function App() {
         login: currentUser.login,
         subtitle: currentUser.isPlatformAdmin ? '平台管理员' : '联调诊断权限',
       }}
-      authBadge={{
-        label: currentUser.isPlatformAdmin ? 'SWHI 统一认证 · 管理员' : 'SWHI 统一认证',
-        tone: 'success',
-        testId: 'diagnostics-auth-badge',
-      }}
       breadcrumb={
         <Breadcrumb>
           <BreadcrumbList>

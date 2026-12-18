@@ -56,7 +56,7 @@ shared_package: "@swhi/system-ui"
 ### 2.2 标准 `<AppShell>`、统一页面骨架与跨应用布局模板
 
 - **侧栏与导航规范**：展开 `240px`（`w-60`）/ 折叠 `64px`（`w-16`），窄屏 `<1024px` 切换左侧 `<Sheet>`；侧栏采用 macOS 中性灰 L1 表面（默认 `#f5f5f7` / `#232325`），与主画布（`#ffffff` / `#1c1c1e`）清晰分离；Sidebar 最多两层主要层级，复杂层级交由 Split View 承载；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
-- **顶栏与状态徽标**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，与 `scrollStage` 解耦）；`<AuthStatusBadge>`（`h-7`）与 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异。
+- **顶栏与身份栏**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，与 `scrollStage` 解耦，仅承载面包屑与业务操作区 `headerRight`，**严禁**在顶栏渲染「SWHI 统一认证」等认证状态胶囊）；用户身份与角色统一由侧栏左下角 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异承载。
 - **统一 SDK 页面解剖（全部从 `@swhi/system-ui` 根入口导出）**：
   - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
   - `<PageHeader title description meta leading actions size="default" | "compact">`：`<h1>` 始终位于卡片外顶部（`default: text-page-title 26px`；`compact: text-detail-title 18px`），右侧 `actions` 自动包裹 `<ControlSizeProvider value="sm">`（`36px`）。

@@ -85,15 +85,14 @@ describe('Stage 4: draft overwrite guard for featured scenarios and recreate', (
   });
 });
 
-describe('Stage 4: sidebar count prop, authBadge, and detail loading skeleton', () => {
-  it('renders AppShellNavItem count pill and authBadge cleanly inside AppShell', () => {
+describe('Stage 4: sidebar count prop and detail loading skeleton', () => {
+  it('renders AppShellNavItem count pill cleanly inside AppShell without legacy authBadge', () => {
     const htmlWithCount = renderWithProvider(
       <AppShell
         appTitle="应用工厂"
         appSubtitle="SWHI 原生应用工坊"
         appIcon={<span aria-hidden="true">F</span>}
         breadcrumb={<span>创建应用</span>}
-        authBadge={{ label: 'SWHI 统一认证', tone: 'success', testId: 'factory-auth-badge' }}
         renderNavigation={(collapsed) => (
           <AppShellNavGroup label="工坊" first collapsed={collapsed}>
             <AppShellNavItem
@@ -110,9 +109,8 @@ describe('Stage 4: sidebar count prop, authBadge, and detail loading skeleton', 
       </AppShell>
     );
 
-    expect(htmlWithCount).toContain('data-slot="auth-status-badge"');
-    expect(htmlWithCount).toContain('data-testid="factory-auth-badge"');
-    expect(htmlWithCount).toContain('SWHI 统一认证');
+    expect(htmlWithCount).not.toContain('data-slot="auth-status-badge"');
+    expect(htmlWithCount).not.toContain('SWHI 统一认证');
     expect(htmlWithCount).toContain('data-slot="app-shell-nav-count"');
     expect(htmlWithCount).toContain('>7</span>');
     expect(htmlWithCount).not.toContain('我的应用 (7)');
