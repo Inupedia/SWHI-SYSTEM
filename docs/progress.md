@@ -1,15 +1,20 @@
 # SWHI System 实施进度（docs/progress.md）
 
-> **基准计划**：`plan.md` v1.0（Phase 1 历史基线）+ ADR-001 ~ ADR-023  
+> **基准计划**：`plan.md` v1.0（Phase 1 历史基线）+ ADR-001 ~ ADR-024  
 > **最后更新**：2026-12-18  
 > **阶段状态**：System 核心、企业账号登录与上游 BFF（ADR-022/023）、Files M1–M4（含无网 Office 预览沙箱、S3 适配与跨应用文件协议）、Docker 基础设施封板（`swhi-web` 统一静态网关 + 5 份 Compose + 原子发布回滚）、App Factory V1（AF-S1~S15）、UX2.1/UX2.2 以及全仓清理 Wave 0–3 已完成交付。历史 Sprint 计划与验收证据已归档至 [`docs/archive/sprints/`](archive/sprints/)。
+
+## Widget System V2 · 桌面小组件三尺寸、二维引擎与 SDK 重构（2026-12-18）
+
+- **统一三尺寸与二维网格引擎（W01–W03）**：在 `@swhi/system-contracts` 固化 `sm (164×164)` / `md (344×164)` / `lg (344×344)`（`16px` 格距）与扩展标准模板协议；在 `@swhi/system-core/widgets` 落地无头二维定位与最小扰动碰撞引擎，支持历史 `order` 布局无损迁移与桌面自由留白；重构 `WidgetBoard` 拖拽与取消路径（`pointercancel` / `Escape` / `window blur` 严格回滚不提交）。
+- **解耦数据缓存、多实例配置与全新组件库（W04–W06）**：新增 `WidgetDataCacheStore` 将数据拉取与轮询解耦出 React 生命周期（拖拽与尺寸切换零重复请求、零闪烁，并保留后台标签页暂停与 `401/403/404/423` 止轮询保护）；升级 `WidgetGalleryDrawer` 支持应用分类筛选、小/中/大分段尺寸实时预览与拖拽放置；支持右键切换尺寸、编辑实例配置（`WidgetConfigDialog`）与多实例放置。
+- **Widget SDK 与真实场景闭环（W05 / W07）**：提供 `@swhi/system-sdk/widgets`（`defineWidget` / `defineAppWidgets`）与 `@swhi/system-ui/widgets` 三尺寸差异化渲染器；打通系统日历三尺寸、`file-api` 最近文件（`files.workspace.recent`）与 `production-api` 多实例项目进度（`production.management.project-progress`）受控数据源。参见 [ADR-024](adr/ADR-024-desktop-widget-system-v2.md)。
 
 ## 服务器与生产管理专项稳定性修复（2026-12-18）
 
 - **生产管理前端宿主态与错误处理闭环（`apps/production-management`）**：修复合并回归导致的 `DataGate` 跳过门控与 `/workbench` 首次挂载空引用崩溃（`Workbench.tsx` / `ProjectSpace.tsx` / `ProjectPlanningView.tsx`），同步 `SystemSdkBridge` 票据兑换期间 `businessAuth` 等待态、隔离 `standard-forms` 与二级领域 Store 的 `snapshotVersion` 同步以杜绝 `mockDatabase` 泄漏；为工作台项目目录、日历与空间一张图补齐 `AbortController` 取消与显式错误横幅，并补齐 `/favicon.svg` 与防回归单测（`hosted-mock-leak-guard.test.tsx`）。
 - **后端代理可观测性、真实客户端 IP 与企业模式防污染（`services/*`、`infra/`、`scripts/deploy/`）**：为 `production-api` `/api/v1/ext/*` 代理补齐脱敏结构化失败日志（定位外部企业上游 `sw-pm` 返回 `code=500`「服务器内部错误，请联系管理员。」）；`platform-api` / `production-api` / `file-api` / `app-factory` 统一配置单跳私有代理 `trustProxy`（附 `trust-proxy.test.ts`），恢复审计与限流按真实客户端 IP 隔离；`production-api` Provider 与 `scripts/deploy/lib/migrate.sh` 在企业模式下跳过并屏蔽 `DEMO-2026-*` 演示数据；`services/file-preview` 新增 Unix Socket `GET /health/live` 与 Compose 健康检查；Nginx `common.conf` 为 `/favicon.ico` 返回 `204`；`apps/system` 桌面小组件轮询在后台标签页或 `401/403/423` 时自动暂停。
 - **远端实机部署与卫生清理**：完成全栈实机部署与健康核验（9 个 SWHI 容器全部 `healthy`）；清理远端 `swhi_system.apps` / `swhi_files.fs_locations` 历史 `S01` / `P01-P21` 标签、禁用并移除测试容器 `sdk-test-app`、清除 `swhi_production` 演示行、删除遗留测试库 `swhi_files_test` / `swhi_production_test` 与 56 个 `filesqa_*` 测试账号、清除 777 遗留文件与废弃 `S01_*` 环境变量，并安全回收 25+ GB 过期构建缓存。
-
 ## Wave 0–3 · 全仓架构治理、PM 宿主硬化与文档门禁（2026-12-17）
 
 - **Docker 基础设施封板与零 Docker 本地开发**：收敛为统一 `swhi-web` 多端口静态网关 + 5 份模块化 Compose（`infra/compose.yml`、`compose.production.yml`、`compose.files.yml`、`compose.factory.yml`、`compose.sdk-demo.yml`）与 4 个锁定持久卷；建立 `infra/apps.catalog.json` 唯一前端清单、本地纯 Node 构建 + 原子发布/秒级回滚（`pnpm deploy:local:rollback`）及零 Docker 本地热更新工具 `pnpm dev:web`。
@@ -62,4 +67,4 @@ Platform API 已接入企业账号密码登录、可信身份建档、锁屏解�
 - **架构与设计**：[`docs/architecture/overview.md`](architecture/overview.md)、[`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md)、[`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md)、[`docs/design/design-system.md`](design/design-system.md)、[`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md)、[`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md)、[`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与运维**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md)、[`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：ADR-001 至 **ADR-023**（[`docs/adr/`](adr/)）
+- **架构决策记录**：ADR-001 至 **ADR-024**（[`docs/adr/`](adr/)）

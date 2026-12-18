@@ -1,4 +1,17 @@
-import type { UserPreferences, WidgetDefinition, WidgetLayoutItem } from '@swhi/system-contracts';
+import {
+  resolveWidgetSize,
+  type UserPreferences,
+  type WidgetDefinition,
+  type WidgetLayoutItem,
+  type WidgetSize,
+} from '@swhi/system-contracts';
+import {
+  createWidgetGridConfig,
+  findFirstAvailablePosition,
+  normalizeWidgetLayout,
+  resolveWidgetPlacement,
+  toPersistedWidgetItems,
+} from '@swhi/system-core';
 
 export interface ActiveWidgetEntry {
   item: WidgetLayoutItem;
@@ -6,8 +19,7 @@ export interface ActiveWidgetEntry {
 }
 
 /**
- * Returns currently enabled, authorized widgets sorted in the exact display order
- * used by `WidgetBoard`.
+ * Returns currently enabled, authorized widgets sorted in deterministic order.
  */
 export function getOrderedActiveWidgets(
   items: readonly WidgetLayoutItem[],
@@ -41,6 +53,24 @@ export function toggleWidgetPreference(
   }
   const def = catalog.find((d) => d.id === widgetId);
   if (!def) return prev;
+  const grid = createWidgetGridConfig();
+  const byId = new Map(catalog.map((d) => [d.id, d]));
+  const currentPlaced = normalizeWidgetLayout(
+    prev.widgets.items.filter((w) => byId.has(w.widgetId)),
+    {
+      grid,
+      resolveSize: (item) => {
+        const d = byId.get(item.widgetId);
+        return d ? resolveWidgetSize(item.size, d.allowedSizes, d.defaultSize) : item.size;
+      },
+    }
+  );
+  const pos = findFirstAvailablePosition(
+    def.defaultSize,
+    currentPlaced,
+    grid.columns,
+    grid.preferredMaxRows
+  );
   return {
     ...prev,
     widgets: {
@@ -51,6 +81,7 @@ export function toggleWidgetPreference(
           widgetId: def.id,
           size: def.defaultSize,
           order: prev.widgets.items.length,
+          position: pos,
           config: {},
         },
       ],
@@ -60,8 +91,8 @@ export function toggleWidgetPreference(
 
 /**
  * Keyboard-accessible alternative to pointer drag-and-drop in `WidgetBoard`.
- * Moves an active authorized widget one position earlier (`up`) or later (`down`)
- * while preserving any hidden/unauthorized widget entries untouched at the tail.
+ * Moves an active authorized widget one position earlier (`up`) or later (`down`),
+ * swapping 2D coordinates when present while preserving hidden/unauthorized items at the tail.
  */
 export function moveWidgetPreference(
   prev: UserPreferences,
@@ -81,14 +112,66 @@ export function moveWidgetPreference(
   }
 
   const nextAuthorized = [...authorized];
-  const [moved] = nextAuthorized.splice(index, 1);
-  nextAuthorized.splice(targetIndex, 0, moved!);
+  const current = nextAuthorized[index]!;
+  const neighbor = nextAuthorized[targetIndex]!;
+  const currentPos = current.position;
+  const neighborPos = neighbor.position;
+  nextAuthorized[index] = neighborPos ? { ...neighbor, position: currentPos } : neighbor;
+  nextAuthorized[targetIndex] = currentPos ? { ...current, position: neighborPos } : current;
 
   const hidden = prev.widgets.items.filter((w) => !authorizedIds.has(w.widgetId));
   return {
     ...prev,
     widgets: {
       items: [...nextAuthorized, ...hidden].map((w, idx) => ({ ...w, order: idx })),
+    },
+  };
+}
+
+/**
+ * Resizes an active widget instance in preferences and resolves any resulting 2D grid collisions.
+ */
+export function resizeWidgetPreference(
+  prev: UserPreferences,
+  catalog: readonly WidgetDefinition[],
+  instanceId: string,
+  nextSize: WidgetSize
+): UserPreferences {
+  const byId = new Map(catalog.map((def) => [def.id, def]));
+  const visible = prev.widgets.items.filter((w) => byId.has(w.widgetId));
+  const hidden = prev.widgets.items.filter((w) => !byId.has(w.widgetId));
+  const grid = createWidgetGridConfig();
+
+  const placed = normalizeWidgetLayout(visible, {
+    grid,
+    resolveSize: (item) => {
+      const def = byId.get(item.widgetId);
+      return def ? resolveWidgetSize(item.size, def.allowedSizes, def.defaultSize) : item.size;
+    },
+  });
+
+  const target = placed.find((p) => p.item.instanceId === instanceId);
+  if (!target) return prev;
+  const def = byId.get(target.item.widgetId);
+  if (!def) return prev;
+  const validSize = resolveWidgetSize(nextSize, def.allowedSizes, def.defaultSize);
+  if (validSize === target.size) return prev;
+
+  const nextPlaced = resolveWidgetPlacement({
+    placed,
+    item: { ...target.item, size: validSize },
+    targetPosition: target.position,
+    size: validSize,
+    grid,
+  });
+  const persistedVisible = toPersistedWidgetItems(nextPlaced);
+  return {
+    ...prev,
+    widgets: {
+      items: [
+        ...persistedVisible,
+        ...hidden.map((entry, idx) => ({ ...entry, order: persistedVisible.length + idx })),
+      ],
     },
   };
 }

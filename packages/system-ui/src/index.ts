@@ -427,3 +427,16 @@ export {
   type ResourceViewMode,
   type QuickLookProps,
 } from './app/index';
+export {
+  WIDGET_SIZE_META,
+  WIDGET_SIZE_ORDER,
+  formatWidgetSizeLabel,
+  CalendarWidgetRenderer,
+  ClockWidgetRenderer,
+  StandardWidgetRenderer,
+  WidgetInvalidFallback,
+  type WidgetSizeMeta,
+  type CalendarWidgetRendererProps,
+  type ClockWidgetRendererProps,
+  type StandardWidgetRendererProps,
+} from './widgets/index';

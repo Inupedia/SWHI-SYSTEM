@@ -426,6 +426,7 @@ if [[ "$HAS_PRODUCTION" == "1" ]]; then
   PRODUCTION_SECRET_HASH="$(printf '%s' "$PRODUCTION_SECRET_VAL" | sha256sum | awk '{print $1}')"
   CREDS_ITEMS+=("{\"id\":\"production.management\",\"appId\":\"production.management\",\"audienceOrigin\":\"${PRODUCTION_ORIGIN}\",\"secretHash\":\"${PRODUCTION_SECRET_HASH}\",\"allowEnterpriseUpstreamToken\":true}")
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"production.management\",\"id\":\"production.management.summary\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-summary\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"}")
+  PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"production.management\",\"id\":\"production.management.project-progress\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/widget-project-progress\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"}")
   PROVIDERS_ITEMS+=("{\"kind\":\"todo\",\"appId\":\"production.management\",\"id\":\"production.management.todos\",\"label\":\"生产项目管理\",\"endpoint\":\"http://production-api:3002/api/v1/internal/providers/todos\",\"token\":\"${PRODUCTION_TOKEN_VAL}\"}")
 fi
 
@@ -435,6 +436,7 @@ if [[ "$HAS_FILES" == "1" ]]; then
   FILES_SECRET_HASH="$(printf '%s' "$FILES_SECRET_VAL" | sha256sum | awk '{print $1}')"
   CREDS_ITEMS+=("{\"id\":\"files.workspace\",\"appId\":\"files.workspace\",\"audienceOrigin\":\"${FILES_ORIGIN}\",\"secretHash\":\"${FILES_SECRET_HASH}\"}")
   PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.summary\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-summary\",\"token\":\"${FILES_TOKEN_VAL}\"}")
+  PROVIDERS_ITEMS+=("{\"kind\":\"widget\",\"appId\":\"files.workspace\",\"id\":\"files.workspace.recent\",\"endpoint\":\"http://file-api:3003/api/v1/internal/providers/widget-recent-files\",\"token\":\"${FILES_TOKEN_VAL}\"}")
 fi
 
 if [[ "$HAS_FACTORY" == "1" ]]; then

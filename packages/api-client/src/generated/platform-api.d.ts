@@ -521,6 +521,21 @@ export interface operations {
                                 /** @default [] */
                                 widgets: {
                                     allowedSizes: ("sm" | "md" | "lg")[];
+                                    allowMultiple?: boolean;
+                                    configFields?: {
+                                        defaultValue?: string | number | boolean;
+                                        description?: string;
+                                        key: string;
+                                        label: string;
+                                        options?: {
+                                            label: string;
+                                            value: string;
+                                        }[];
+                                        placeholder?: string;
+                                        required?: boolean;
+                                        /** @enum {string} */
+                                        type: "text" | "select" | "boolean" | "number";
+                                    }[];
                                     dataProviderKey: string;
                                     /** @enum {string} */
                                     defaultSize: "sm" | "md" | "lg";
@@ -530,8 +545,43 @@ export interface operations {
                                     /** @default 60000 */
                                     refreshIntervalMs: number;
                                     /** @enum {string} */
-                                    rendererKind: "metric" | "list" | "timeline";
+                                    rendererKind: "metric" | "list" | "timeline" | "progress" | "chart" | "calendar" | "file-list" | "activity" | "quick-actions";
                                     title: string;
+                                    views?: {
+                                        lg?: {
+                                            maxItems?: number;
+                                            /** @enum {string} */
+                                            renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                            showBreakdown?: boolean;
+                                            showDetails?: boolean;
+                                            showLocation?: boolean;
+                                            showMilestones?: boolean;
+                                            showModifiedTime?: boolean;
+                                            showOwner?: boolean;
+                                        };
+                                        md?: {
+                                            maxItems?: number;
+                                            /** @enum {string} */
+                                            renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                            showBreakdown?: boolean;
+                                            showDetails?: boolean;
+                                            showLocation?: boolean;
+                                            showMilestones?: boolean;
+                                            showModifiedTime?: boolean;
+                                            showOwner?: boolean;
+                                        };
+                                        sm?: {
+                                            maxItems?: number;
+                                            /** @enum {string} */
+                                            renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                            showBreakdown?: boolean;
+                                            showDetails?: boolean;
+                                            showLocation?: boolean;
+                                            showMilestones?: boolean;
+                                            showModifiedTime?: boolean;
+                                            showOwner?: boolean;
+                                        };
+                                    };
                                 }[];
                                 window: {
                                     /** @default 640 */
@@ -711,6 +761,21 @@ export interface operations {
                         /** @default [] */
                         widgets?: {
                             allowedSizes: ("sm" | "md" | "lg")[];
+                            allowMultiple?: boolean;
+                            configFields?: {
+                                defaultValue?: string | number | boolean;
+                                description?: string;
+                                key: string;
+                                label: string;
+                                options?: {
+                                    label: string;
+                                    value: string;
+                                }[];
+                                placeholder?: string;
+                                required?: boolean;
+                                /** @enum {string} */
+                                type: "text" | "select" | "boolean" | "number";
+                            }[];
                             dataProviderKey: string;
                             /** @enum {string} */
                             defaultSize: "sm" | "md" | "lg";
@@ -720,8 +785,43 @@ export interface operations {
                             /** @default 60000 */
                             refreshIntervalMs?: number;
                             /** @enum {string} */
-                            rendererKind: "metric" | "list" | "timeline";
+                            rendererKind: "metric" | "list" | "timeline" | "progress" | "chart" | "calendar" | "file-list" | "activity" | "quick-actions";
                             title: string;
+                            views?: {
+                                lg?: {
+                                    maxItems?: number;
+                                    /** @enum {string} */
+                                    renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                    showBreakdown?: boolean;
+                                    showDetails?: boolean;
+                                    showLocation?: boolean;
+                                    showMilestones?: boolean;
+                                    showModifiedTime?: boolean;
+                                    showOwner?: boolean;
+                                };
+                                md?: {
+                                    maxItems?: number;
+                                    /** @enum {string} */
+                                    renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                    showBreakdown?: boolean;
+                                    showDetails?: boolean;
+                                    showLocation?: boolean;
+                                    showMilestones?: boolean;
+                                    showModifiedTime?: boolean;
+                                    showOwner?: boolean;
+                                };
+                                sm?: {
+                                    maxItems?: number;
+                                    /** @enum {string} */
+                                    renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                    showBreakdown?: boolean;
+                                    showDetails?: boolean;
+                                    showLocation?: boolean;
+                                    showMilestones?: boolean;
+                                    showModifiedTime?: boolean;
+                                    showOwner?: boolean;
+                                };
+                            };
                         }[];
                         /** @default {} */
                         window?: {
@@ -833,6 +933,21 @@ export interface operations {
                             /** @default [] */
                             widgets: {
                                 allowedSizes: ("sm" | "md" | "lg")[];
+                                allowMultiple?: boolean;
+                                configFields?: {
+                                    defaultValue?: string | number | boolean;
+                                    description?: string;
+                                    key: string;
+                                    label: string;
+                                    options?: {
+                                        label: string;
+                                        value: string;
+                                    }[];
+                                    placeholder?: string;
+                                    required?: boolean;
+                                    /** @enum {string} */
+                                    type: "text" | "select" | "boolean" | "number";
+                                }[];
                                 dataProviderKey: string;
                                 /** @enum {string} */
                                 defaultSize: "sm" | "md" | "lg";
@@ -842,8 +957,43 @@ export interface operations {
                                 /** @default 60000 */
                                 refreshIntervalMs: number;
                                 /** @enum {string} */
-                                rendererKind: "metric" | "list" | "timeline";
+                                rendererKind: "metric" | "list" | "timeline" | "progress" | "chart" | "calendar" | "file-list" | "activity" | "quick-actions";
                                 title: string;
+                                views?: {
+                                    lg?: {
+                                        maxItems?: number;
+                                        /** @enum {string} */
+                                        renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                        showBreakdown?: boolean;
+                                        showDetails?: boolean;
+                                        showLocation?: boolean;
+                                        showMilestones?: boolean;
+                                        showModifiedTime?: boolean;
+                                        showOwner?: boolean;
+                                    };
+                                    md?: {
+                                        maxItems?: number;
+                                        /** @enum {string} */
+                                        renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                        showBreakdown?: boolean;
+                                        showDetails?: boolean;
+                                        showLocation?: boolean;
+                                        showMilestones?: boolean;
+                                        showModifiedTime?: boolean;
+                                        showOwner?: boolean;
+                                    };
+                                    sm?: {
+                                        maxItems?: number;
+                                        /** @enum {string} */
+                                        renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                        showBreakdown?: boolean;
+                                        showDetails?: boolean;
+                                        showLocation?: boolean;
+                                        showMilestones?: boolean;
+                                        showModifiedTime?: boolean;
+                                        showOwner?: boolean;
+                                    };
+                                };
                             }[];
                             window: {
                                 /** @default 640 */
@@ -2525,6 +2675,21 @@ export interface operations {
                                 /** @default [] */
                                 widgets: {
                                     allowedSizes: ("sm" | "md" | "lg")[];
+                                    allowMultiple?: boolean;
+                                    configFields?: {
+                                        defaultValue?: string | number | boolean;
+                                        description?: string;
+                                        key: string;
+                                        label: string;
+                                        options?: {
+                                            label: string;
+                                            value: string;
+                                        }[];
+                                        placeholder?: string;
+                                        required?: boolean;
+                                        /** @enum {string} */
+                                        type: "text" | "select" | "boolean" | "number";
+                                    }[];
                                     dataProviderKey: string;
                                     /** @enum {string} */
                                     defaultSize: "sm" | "md" | "lg";
@@ -2534,8 +2699,43 @@ export interface operations {
                                     /** @default 60000 */
                                     refreshIntervalMs: number;
                                     /** @enum {string} */
-                                    rendererKind: "metric" | "list" | "timeline";
+                                    rendererKind: "metric" | "list" | "timeline" | "progress" | "chart" | "calendar" | "file-list" | "activity" | "quick-actions";
                                     title: string;
+                                    views?: {
+                                        lg?: {
+                                            maxItems?: number;
+                                            /** @enum {string} */
+                                            renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                            showBreakdown?: boolean;
+                                            showDetails?: boolean;
+                                            showLocation?: boolean;
+                                            showMilestones?: boolean;
+                                            showModifiedTime?: boolean;
+                                            showOwner?: boolean;
+                                        };
+                                        md?: {
+                                            maxItems?: number;
+                                            /** @enum {string} */
+                                            renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                            showBreakdown?: boolean;
+                                            showDetails?: boolean;
+                                            showLocation?: boolean;
+                                            showMilestones?: boolean;
+                                            showModifiedTime?: boolean;
+                                            showOwner?: boolean;
+                                        };
+                                        sm?: {
+                                            maxItems?: number;
+                                            /** @enum {string} */
+                                            renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                            showBreakdown?: boolean;
+                                            showDetails?: boolean;
+                                            showLocation?: boolean;
+                                            showMilestones?: boolean;
+                                            showModifiedTime?: boolean;
+                                            showOwner?: boolean;
+                                        };
+                                    };
                                 }[];
                                 window: {
                                     /** @default 640 */
@@ -3357,6 +3557,10 @@ export interface operations {
                                  *         "config": {},
                                  *         "instanceId": "w-clock",
                                  *         "order": 0,
+                                 *         "position": {
+                                 *           "x": 0,
+                                 *           "y": 0
+                                 *         },
                                  *         "size": "sm",
                                  *         "widgetId": "system.clock"
                                  *       },
@@ -3364,6 +3568,10 @@ export interface operations {
                                  *         "config": {},
                                  *         "instanceId": "w-calendar",
                                  *         "order": 1,
+                                 *         "position": {
+                                 *           "x": 1,
+                                 *           "y": 0
+                                 *         },
                                  *         "size": "sm",
                                  *         "widgetId": "system.calendar"
                                  *       }
@@ -3375,7 +3583,12 @@ export interface operations {
                                         [key: string]: string | number | boolean;
                                     };
                                     instanceId: string;
+                                    /** @default 0 */
                                     order: number;
+                                    position?: {
+                                        x: number;
+                                        y: number;
+                                    };
                                     /**
                                      * @default sm
                                      * @enum {string}
@@ -3541,6 +3754,10 @@ export interface operations {
                              *         "config": {},
                              *         "instanceId": "w-clock",
                              *         "order": 0,
+                             *         "position": {
+                             *           "x": 0,
+                             *           "y": 0
+                             *         },
                              *         "size": "sm",
                              *         "widgetId": "system.clock"
                              *       },
@@ -3548,6 +3765,10 @@ export interface operations {
                              *         "config": {},
                              *         "instanceId": "w-calendar",
                              *         "order": 1,
+                             *         "position": {
+                             *           "x": 1,
+                             *           "y": 0
+                             *         },
                              *         "size": "sm",
                              *         "widgetId": "system.calendar"
                              *       }
@@ -3559,7 +3780,12 @@ export interface operations {
                                     [key: string]: string | number | boolean;
                                 };
                                 instanceId: string;
-                                order: number;
+                                /** @default 0 */
+                                order?: number;
+                                position?: {
+                                    x: number;
+                                    y: number;
+                                };
                                 /**
                                  * @default sm
                                  * @enum {string}
@@ -3673,6 +3899,10 @@ export interface operations {
                                  *         "config": {},
                                  *         "instanceId": "w-clock",
                                  *         "order": 0,
+                                 *         "position": {
+                                 *           "x": 0,
+                                 *           "y": 0
+                                 *         },
                                  *         "size": "sm",
                                  *         "widgetId": "system.clock"
                                  *       },
@@ -3680,6 +3910,10 @@ export interface operations {
                                  *         "config": {},
                                  *         "instanceId": "w-calendar",
                                  *         "order": 1,
+                                 *         "position": {
+                                 *           "x": 1,
+                                 *           "y": 0
+                                 *         },
                                  *         "size": "sm",
                                  *         "widgetId": "system.calendar"
                                  *       }
@@ -3691,7 +3925,12 @@ export interface operations {
                                         [key: string]: string | number | boolean;
                                     };
                                     instanceId: string;
+                                    /** @default 0 */
                                     order: number;
+                                    position?: {
+                                        x: number;
+                                        y: number;
+                                    };
                                     /**
                                      * @default sm
                                      * @enum {string}
@@ -3942,7 +4181,9 @@ export interface operations {
     };
     getMyWidgetData: {
         parameters: {
-            query?: never;
+            query?: {
+                config?: string;
+            };
             header?: never;
             path: {
                 widgetId: string;
@@ -3959,10 +4200,20 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: {
+                            action?: {
+                                appId: string;
+                                route: string;
+                            };
                             delta?: string;
                             headline: string;
                             /** @enum {string} */
                             kind: "metric";
+                            secondaryMetrics?: {
+                                label: string;
+                                /** @enum {string} */
+                                tone?: "neutral" | "positive" | "warning" | "danger";
+                                value: string;
+                            }[];
                             /**
                              * @default neutral
                              * @enum {string}
@@ -3983,15 +4234,28 @@ export interface operations {
                                 };
                                 badge?: string;
                                 id: string;
+                                meta?: string;
                                 subtitle?: string;
                                 title: string;
+                                /** @enum {string} */
+                                tone?: "neutral" | "positive" | "warning" | "danger";
                             }[];
                             /** @enum {string} */
                             kind: "list";
+                            primaryAction?: {
+                                appId: string;
+                                route: string;
+                            };
+                            summary?: string;
+                            totalCount?: number;
                             /** Format: date-time */
                             updatedAt: string;
                         } | {
                             events: {
+                                action?: {
+                                    appId: string;
+                                    route: string;
+                                };
                                 detail?: string;
                                 id: string;
                                 /**
@@ -4005,6 +4269,149 @@ export interface operations {
                             heading: string;
                             /** @enum {string} */
                             kind: "timeline";
+                            summary?: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | {
+                            action?: {
+                                appId: string;
+                                route: string;
+                            };
+                            /** @default [] */
+                            breakdown: {
+                                detail?: string;
+                                id: string;
+                                label: string;
+                                percent: number;
+                                /**
+                                 * @default neutral
+                                 * @enum {string}
+                                 */
+                                status: "neutral" | "positive" | "warning" | "danger";
+                            }[];
+                            heading: string;
+                            /** @enum {string} */
+                            kind: "progress";
+                            /** @default [] */
+                            milestones: {
+                                dateLabel: string;
+                                /** @default false */
+                                done: boolean;
+                                id: string;
+                                /** @default false */
+                                overdue: boolean;
+                                title: string;
+                            }[];
+                            /** @default 0 */
+                            overdueCount: number;
+                            percent: number;
+                            stage?: string;
+                            /**
+                             * @default neutral
+                             * @enum {string}
+                             */
+                            status: "neutral" | "positive" | "warning" | "danger";
+                            subject?: string;
+                            summary?: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | {
+                            /** @default 暂无最近文件 */
+                            emptyText: string;
+                            files: {
+                                action?: {
+                                    appId: string;
+                                    route: string;
+                                };
+                                /** @default  */
+                                extension: string;
+                                id: string;
+                                locationLabel?: string;
+                                modifiedLabel?: string;
+                                name: string;
+                                ownerLabel?: string;
+                                sizeLabel?: string;
+                            }[];
+                            heading: string;
+                            /** @enum {string} */
+                            kind: "file-list";
+                            primaryAction?: {
+                                appId: string;
+                                route: string;
+                            };
+                            summary?: string;
+                            totalCount: number;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | {
+                            action?: {
+                                appId: string;
+                                route: string;
+                            };
+                            /**
+                             * @default line
+                             * @enum {string}
+                             */
+                            chartType: "line" | "bar";
+                            delta?: string;
+                            heading: string;
+                            /** @enum {string} */
+                            kind: "chart";
+                            points: {
+                                label: string;
+                                value: number;
+                            }[];
+                            /**
+                             * @default neutral
+                             * @enum {string}
+                             */
+                            status: "neutral" | "positive" | "warning" | "danger";
+                            unit?: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            value: string;
+                        } | {
+                            /** @default 暂无动态 */
+                            emptyText: string;
+                            heading: string;
+                            items: {
+                                action?: {
+                                    appId: string;
+                                    route: string;
+                                };
+                                actor: string;
+                                detail?: string;
+                                id: string;
+                                tag?: string;
+                                timeLabel: string;
+                                title: string;
+                                /** @enum {string} */
+                                tone?: "neutral" | "positive" | "warning" | "danger";
+                            }[];
+                            /** @enum {string} */
+                            kind: "activity";
+                            primaryAction?: {
+                                appId: string;
+                                route: string;
+                            };
+                            totalCount?: number;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | {
+                            actions: {
+                                action: {
+                                    appId: string;
+                                    route: string;
+                                };
+                                badge?: string;
+                                description?: string;
+                                id: string;
+                                label: string;
+                            }[];
+                            heading: string;
+                            /** @enum {string} */
+                            kind: "quick-actions";
+                            summary?: string;
                             /** Format: date-time */
                             updatedAt: string;
                         };
@@ -4147,6 +4554,21 @@ export interface operations {
                     "application/json": {
                         widgets: {
                             allowedSizes: ("sm" | "md" | "lg")[];
+                            allowMultiple?: boolean;
+                            configFields?: {
+                                defaultValue?: string | number | boolean;
+                                description?: string;
+                                key: string;
+                                label: string;
+                                options?: {
+                                    label: string;
+                                    value: string;
+                                }[];
+                                placeholder?: string;
+                                required?: boolean;
+                                /** @enum {string} */
+                                type: "text" | "select" | "boolean" | "number";
+                            }[];
                             dataProviderKey?: string;
                             /** @enum {number} */
                             dataVersion: 1;
@@ -4157,9 +4579,44 @@ export interface operations {
                             id: string;
                             refreshIntervalMs?: number;
                             /** @enum {string} */
-                            rendererKind: "clock" | "calendar" | "metric" | "list" | "timeline";
+                            rendererKind: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
                             source: "system" | string;
                             title: string;
+                            views?: {
+                                lg?: {
+                                    maxItems?: number;
+                                    /** @enum {string} */
+                                    renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                    showBreakdown?: boolean;
+                                    showDetails?: boolean;
+                                    showLocation?: boolean;
+                                    showMilestones?: boolean;
+                                    showModifiedTime?: boolean;
+                                    showOwner?: boolean;
+                                };
+                                md?: {
+                                    maxItems?: number;
+                                    /** @enum {string} */
+                                    renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                    showBreakdown?: boolean;
+                                    showDetails?: boolean;
+                                    showLocation?: boolean;
+                                    showMilestones?: boolean;
+                                    showModifiedTime?: boolean;
+                                    showOwner?: boolean;
+                                };
+                                sm?: {
+                                    maxItems?: number;
+                                    /** @enum {string} */
+                                    renderer?: "clock" | "calendar" | "metric" | "list" | "timeline" | "progress" | "chart" | "file-list" | "activity" | "quick-actions";
+                                    showBreakdown?: boolean;
+                                    showDetails?: boolean;
+                                    showLocation?: boolean;
+                                    showMilestones?: boolean;
+                                    showModifiedTime?: boolean;
+                                    showOwner?: boolean;
+                                };
+                            };
                         }[];
                     };
                 };

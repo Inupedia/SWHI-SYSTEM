@@ -53,19 +53,48 @@
   "capabilities": ["window:title", "window:control", "theme:read", "navigation:receive"],
   "widgets": [
     {
-      "id": "production.notification-summary",
-      "title": "Production Management 消息概览",
-      "description": "无需打开窗口即可查看 Production Management 未读动态",
-      "rendererKind": "metric",
-      "allowedSizes": ["sm", "md"],
-      "defaultSize": "sm",
-      "dataProviderKey": "app.notification-summary",
-      "refreshIntervalMs": 30000
+      "id": "production.management.project-progress",
+      "title": "项目进度",
+      "description": "无需打开窗口即可跟踪在建项目的完成率、专业进度与里程碑",
+      "rendererKind": "progress",
+      "allowedSizes": ["sm", "md", "lg"],
+      "defaultSize": "md",
+      "dataProviderKey": "production.management.project-progress",
+      "allowMultiple": true,
+      "refreshIntervalMs": 60000
     }
   ],
   "sdkVersion": { "min": 1, "max": 1 }
 }
 ```
+
+### 2.1 使用 `@swhi/system-sdk/widgets` 声明多尺寸与多实例 Widget
+
+业务应用推荐使用 `defineWidget` 与 `defineAppWidgets` 声明桌面小组件（自动校验命名空间 `<appId>.<name>`、尺寸集合与默认尺寸一致性）：
+
+```ts
+import { defineAppWidgets, defineWidget } from '@swhi/system-sdk/widgets';
+
+const recentFilesWidget = defineWidget({
+  id: 'files.workspace.recent',
+  title: '最近文件',
+  description: '最近访问的企业文件',
+  rendererKind: 'file-list',
+  supportedSizes: ['sm', 'md', 'lg'],
+  defaultSize: 'md',
+  provider: 'files.workspace.recent',
+  views: {
+    sm: { renderer: 'metric' },
+    md: { renderer: 'list', maxItems: 3 },
+    lg: { renderer: 'file-list', maxItems: 6, showOwner: true, showModifiedTime: true },
+  },
+  refreshInterval: 60_000,
+});
+
+export const widgets = defineAppWidgets('files.workspace', [recentFilesWidget]);
+```
+
+> 标准网格规格：`sm` 为 `1×1`（`164×164`）、`md` 为 `2×1`（`344×164`）、`lg` 为 `2×2`（`344×344`），格距 `16px`。支持 `metric`、`list`、`timeline`、`progress`、`file-list`、`chart`、`calendar`、`activity`、`quick-actions` 等标准模板；详情参见 [ADR-024](../adr/ADR-024-desktop-widget-system-v2.md)。
 
 ## 3. 快速接入示例（含主题适配器与 React StrictMode 兼容）
 

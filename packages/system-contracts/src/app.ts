@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import { AppAppearanceCapabilitySchema } from './theme.js';
+import {
+  AppWidgetRendererKindSchema,
+  WidgetConfigFieldSchema,
+  WidgetSizeSchema,
+  WidgetSizeViewsSchema,
+} from './widget-primitives.js';
 
 const SAFE_ID_REGEX = /^[a-z][a-z0-9._-]{1,63}$/;
 const SEMVER_REGEX = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -125,16 +131,29 @@ export type AppTrustMode = z.infer<typeof AppTrustModeSchema>;
 export const MAX_WIDGET_ID_LENGTH = 129;
 export const WidgetIdSchema = z.string().max(MAX_WIDGET_ID_LENGTH).regex(/^[a-z][a-z0-9._-]+$/);
 
-export const AppWidgetDeclarationSchema = z.object({
-  id: WidgetIdSchema,
-  title: z.string().trim().min(1).max(60),
-  description: z.string().trim().max(160).default(''),
-  rendererKind: z.enum(['metric', 'list', 'timeline']),
-  allowedSizes: z.array(z.enum(['sm', 'md', 'lg'])).min(1),
-  defaultSize: z.enum(['sm', 'md', 'lg']),
-  dataProviderKey: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
-  refreshIntervalMs: z.number().int().min(15_000).max(3_600_000).default(60_000),
-});
+export const AppWidgetDeclarationSchema = z
+  .object({
+    id: WidgetIdSchema,
+    title: z.string().trim().min(1).max(60),
+    description: z.string().trim().max(160).default(''),
+    rendererKind: AppWidgetRendererKindSchema,
+    allowedSizes: z.array(WidgetSizeSchema).min(1).max(3),
+    defaultSize: WidgetSizeSchema,
+    dataProviderKey: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+    refreshIntervalMs: z.number().int().min(15_000).max(3_600_000).default(60_000),
+    allowMultiple: z.boolean().optional(),
+    views: WidgetSizeViewsSchema.optional(),
+    configFields: z.array(WidgetConfigFieldSchema).max(8).optional(),
+  })
+  .superRefine((decl, ctx) => {
+    if (!decl.allowedSizes.includes(decl.defaultSize)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['defaultSize'],
+        message: 'Widget defaultSize must be included in allowedSizes',
+      });
+    }
+  });
 export type AppWidgetDeclaration = z.infer<typeof AppWidgetDeclarationSchema>;
 
 export function isAppWidgetId(appId: string, widgetId: string): boolean {

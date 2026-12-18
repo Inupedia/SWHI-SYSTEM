@@ -10,17 +10,18 @@ import {
   type PlatformApiOperations,
   type PlatformSdk,
 } from '@swhi/api-client/platform';
-import type {
-  CreateLaunchTicketResponse,
-  CreateNotificationRequest,
-  GrantedApp,
-  NotificationItem,
-  NotificationsListResponse,
-  SessionInfo,
-  UserPreferences,
-  UserPreferencesEnvelope,
-  WidgetCatalogResponse,
-  WidgetDataResponse,
+import {
+  serializeWidgetConfigParam,
+  type CreateLaunchTicketResponse,
+  type CreateNotificationRequest,
+  type GrantedApp,
+  type NotificationItem,
+  type NotificationsListResponse,
+  type SessionInfo,
+  type UserPreferences,
+  type UserPreferencesEnvelope,
+  type WidgetCatalogResponse,
+  type WidgetDataResponse,
 } from '@swhi/system-contracts';
 
 export type PlatformFactoryPreviewDescriptor =
@@ -226,8 +227,27 @@ export class PlatformApiClient {
     return this.sdk.me.listMyWidgetsCatalog({ signal });
   }
 
-  async getWidgetData(widgetId: string, signal?: AbortSignal): Promise<WidgetDataResponse> {
-    return this.sdk.me.getMyWidgetData({ widgetId }, { signal });
+  async getWidgetData(
+    widgetId: string,
+    signalOrOptions?:
+      | AbortSignal
+      | {
+          signal?: AbortSignal;
+          config?: Record<string, string | number | boolean>;
+        }
+  ): Promise<WidgetDataResponse> {
+    const signal =
+      signalOrOptions instanceof AbortSignal ? signalOrOptions : signalOrOptions?.signal;
+    const config =
+      signalOrOptions instanceof AbortSignal ? undefined : signalOrOptions?.config;
+    const configParam = serializeWidgetConfigParam(config);
+    return this.sdk.me.getMyWidgetData(
+      {
+        path: { widgetId },
+        ...(configParam ? { query: { config: configParam } } : {}),
+      },
+      { signal }
+    );
   }
 
   async createLaunchTicket(appId: string): Promise<CreateLaunchTicketResponse> {

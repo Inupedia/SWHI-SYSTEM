@@ -1,6 +1,11 @@
 export { WorkspaceSdkError } from './errors.js';
 export { defineWorkspaceApp } from './define-app.js';
 export {
+  defineAppWidgets,
+  defineWidget,
+  type DefineWidgetInput,
+} from './widgets.js';
+export {
   createWorkspaceClient,
   createWorkspaceClientFromTransport,
   type CreateWorkspaceClientOptions,

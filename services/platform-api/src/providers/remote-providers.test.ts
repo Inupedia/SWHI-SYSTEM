@@ -23,8 +23,13 @@ it('uses the configured service endpoint and app scope for real HTTP provider re
   };
   upstream.post('/widget', (request, reply) => {
     expect(request.headers.authorization).toBe(`Bearer ${token}`);
-    expect(request.body).toEqual({ appId, providerId: 'work-widget', userId: 'user-1', widgetId: 'work.app.metric' });
-    return reply.send(metric);
+    const body = request.body as Record<string, unknown>;
+    expect(body).toMatchObject({ appId, providerId: 'work-widget', userId: 'user-1', widgetId: 'work.app.metric' });
+    return reply.send(
+      body.config
+        ? { ...metric, delta: `cfg:${JSON.stringify(body.config)}` }
+        : metric
+    );
   });
   upstream.post('/todo', (request, reply) => {
     expect(request.headers.authorization).toBe(`Bearer ${token}`);
@@ -51,6 +56,9 @@ it('uses the configured service endpoint and app scope for real HTTP provider re
     };
     expect(widgets.get('other.app', 'work-widget')).toBeUndefined();
     await expect(widgets.get(appId, 'work-widget')?.(context)).resolves.toEqual(metric);
+    await expect(
+      widgets.get(appId, 'work-widget')?.({ ...context, config: { projectId: 'proj-ydjm' } })
+    ).resolves.toMatchObject({ delta: 'cfg:{"projectId":"proj-ydjm"}' });
     await expect(widgets.get(appId, 'work-redirect')?.(context)).rejects.toThrow();
     const feed = await todos.aggregateForUser({
       userId: 'user-1',

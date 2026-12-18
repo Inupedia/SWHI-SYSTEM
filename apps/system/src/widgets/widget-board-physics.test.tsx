@@ -2,52 +2,60 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserPreferences, WidgetDefinition, WidgetLayoutItem } from '@swhi/system-contracts';
+import type {
+  UserPreferences,
+  WidgetDataResponse,
+  WidgetDefinition,
+  WidgetLayoutItem,
+  WidgetSize,
+} from '@swhi/system-contracts';
 import { SystemUIProvider } from '@swhi/system-ui';
 import { WorkspaceProvider } from '../bindings/WorkspaceProvider';
 import type { WorkspaceController, WorkspaceRuntimeSnapshot } from '../services/workspace-controller';
 import { createMockWorkspaceController } from '../test-utils/mock-workspace';
 import { WidgetBoard } from './WidgetBoard';
-import {
-  DEFAULT_COL_GAP,
-  DEFAULT_COL_WIDTH,
-  DEFAULT_GRID_GAP,
-  DEFAULT_ROW_HEIGHT,
-  computeLogicalSlots,
-  findDrawerInsertIndex,
-  findHysteresisReorderIndex,
-  type BoardGridMetrics,
-} from './widget-board-layout';
+import { getWidgetPixelSize } from './widget-board-layout';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const METRICS: BoardGridMetrics = {
-  originX: 24,
-  originY: 48,
-  colWidth: DEFAULT_COL_WIDTH,
-  colGap: DEFAULT_COL_GAP,
-  cellGap: DEFAULT_GRID_GAP,
-  rowHeight: DEFAULT_ROW_HEIGHT,
-};
-
-function makeWidget(instanceId: string, widgetId: string, size: 'sm' | 'md', order: number): WidgetLayoutItem {
-  return { instanceId, widgetId, size, order, config: {} };
+function makeWidget(
+  instanceId: string,
+  widgetId: string,
+  size: WidgetSize,
+  order: number,
+  position?: { x: number; y: number },
+  config: Record<string, string | number | boolean> = {}
+): WidgetLayoutItem {
+  return {
+    instanceId,
+    widgetId,
+    size,
+    order,
+    ...(position ? { position } : {}),
+    config,
+  };
 }
 
-function makeDefinition(id: string, title: string, defaultSize: 'sm' | 'md'): WidgetDefinition {
+function makeDefinition(
+  id: string,
+  title: string,
+  options?: Partial<WidgetDefinition>
+): WidgetDefinition {
+  const defaultSize = options?.defaultSize ?? 'sm';
   return {
     id,
     title,
     description: `${title} 描述`,
     source: 'system',
-    allowedSizes: [defaultSize],
+    allowedSizes: options?.allowedSizes ?? ['sm', 'md', 'lg'],
     defaultSize,
-    rendererKind: defaultSize === 'sm' ? 'clock' : 'calendar',
+    rendererKind: options?.rendererKind ?? 'calendar',
     dataVersion: 1,
+    ...options,
   };
 }
 
-function installDomShims(reduced = false) {
+function installDomShims(reduced = true) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     writable: true,
@@ -58,6 +66,8 @@ function installDomShims(reduced = false) {
       removeEventListener: () => {},
     }),
   });
+  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1440 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 900 });
   if (typeof globalThis.ResizeObserver === 'undefined') {
     class MockResizeObserver {
       observe() {}
@@ -93,6 +103,10 @@ function createStatefulMockController(options: {
   initialItems: WidgetLayoutItem[];
   catalog: WidgetDefinition[];
   reduceMotion?: boolean;
+  getWidgetData?: (
+    widgetId: string,
+    opts?: AbortSignal | { signal?: AbortSignal; config?: Record<string, string | number | boolean> }
+  ) => Promise<WidgetDataResponse>;
 }) {
   const base = createMockWorkspaceController({
     preferences: {
@@ -112,9 +126,29 @@ function createStatefulMockController(options: {
 
   let currentSnapshot: WorkspaceRuntimeSnapshot = base.snapshot;
   const listeners = new Set<() => void>();
+  const updateSpy = vi.fn();
+  const openDeepLinkSpy = vi.fn();
+  const getWidgetDataSpy = vi.fn(
+    options.getWidgetData ??
+      (async (widgetId: string) => ({
+        widgetId,
+        source: 'system' as const,
+        data: {
+          kind: 'metric' as const,
+          headline: '测试指标',
+          value: '42',
+          status: 'positive' as const,
+          updatedAt: new Date().toISOString(),
+        },
+      }))
+  );
 
   const controller = {
     ...base.controller,
+    api: {
+      getWidgetData: getWidgetDataSpy,
+    },
+    openDeepLink: openDeepLinkSpy,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -123,6 +157,7 @@ function createStatefulMockController(options: {
     },
     getSnapshot: () => currentSnapshot,
     updatePreferences: (updater: (prev: UserPreferences) => UserPreferences) => {
+      updateSpy();
       currentSnapshot = {
         ...currentSnapshot,
         preferences: updater(currentSnapshot.preferences),
@@ -133,122 +168,21 @@ function createStatefulMockController(options: {
 
   return {
     controller,
+    updateSpy,
+    openDeepLinkSpy,
+    getWidgetDataSpy,
     getItems: () => currentSnapshot.preferences.widgets.items,
+    bumpSessionEpoch: () => {
+      currentSnapshot = {
+        ...currentSnapshot,
+        sessionEpoch: currentSnapshot.sessionEpoch + 1,
+      };
+      for (const listener of listeners) listener();
+    },
   };
 }
 
-describe('widget-board-layout static logical slots & anti-jitter hysteresis', () => {
-  it('computes accurate mixed 1×1 and 2×1 slot positions across multiple columns', () => {
-    const items = [
-      makeWidget('w1', 'a', 'sm', 0),
-      makeWidget('w2', 'b', 'md', 1), // pads row 0, lands on row 1 full width
-      makeWidget('w3', 'c', 'sm', 2), // row 2 col 0
-      makeWidget('w4', 'd', 'sm', 3), // row 2 col 1
-      makeWidget('w5', 'e', 'sm', 4), // spills to column 1 row 0 col 0
-    ];
-
-    const slots = computeLogicalSlots(items, METRICS);
-    expect(slots).toHaveLength(5);
-    expect(slots[0]).toMatchObject({ colIndex: 0, rowIndex: 0, colStart: 0, colSpan: 1 });
-    expect(slots[1]).toMatchObject({ colIndex: 0, rowIndex: 1, colStart: 0, colSpan: 2 });
-    expect(slots[2]).toMatchObject({ colIndex: 0, rowIndex: 2, colStart: 0, colSpan: 1 });
-    expect(slots[3]).toMatchObject({ colIndex: 0, rowIndex: 2, colStart: 1, colSpan: 1 });
-    expect(slots[4]).toMatchObject({ colIndex: 1, rowIndex: 0, colStart: 0, colSpan: 1 });
-    expect(slots[4]!.left).toBe(METRICS.originX + METRICS.colWidth + METRICS.colGap);
-  });
-
-  it('prevents back-and-forth oscillation across mixed 1×1 and 2×1 widgets using 20% hysteresis dead-zone', () => {
-    const initial = [
-      makeWidget('sm-1', 'clock', 'sm', 0),
-      makeWidget('md-1', 'calendar', 'md', 1),
-    ];
-
-    const slotsBefore = computeLogicalSlots(initial, METRICS);
-    const smCenterY = slotsBefore[0]!.cy;
-    const swappedList = [initial[1]!, initial[0]!];
-    const slotsAfter = computeLogicalSlots(swappedList, METRICS);
-    const swappedSmCenterY = slotsAfter[1]!.cy;
-
-    // Right at the geometric midpoint: inside the 20% dead-zone -> must NOT swap yet
-    const midpointY = (smCenterY + swappedSmCenterY) / 2;
-    expect(
-      findHysteresisReorderIndex({
-        list: initial,
-        draggedInstanceId: 'sm-1',
-        pointX: slotsBefore[0]!.cx,
-        pointY: midpointY,
-        metrics: METRICS,
-      })
-    ).toBeNull();
-
-    // Past the 20% threshold toward row 1 -> swaps cleanly to index 1
-    const pastThresholdY = swappedSmCenterY - (swappedSmCenterY - smCenterY) * 0.35;
-    const targetIdx = findHysteresisReorderIndex({
-      list: initial,
-      draggedInstanceId: 'sm-1',
-      pointX: slotsBefore[0]!.cx,
-      pointY: pastThresholdY,
-      metrics: METRICS,
-    });
-    expect(targetIdx).toBe(1);
-
-    // Immediately after swapping, at the EXACT same pointer coordinate -> MUST NOT oscillate back to 0!
-    expect(
-      findHysteresisReorderIndex({
-        list: swappedList,
-        draggedInstanceId: 'sm-1',
-        pointX: slotsBefore[0]!.cx,
-        pointY: pastThresholdY,
-        metrics: METRICS,
-      })
-    ).toBeNull();
-  });
-
-  it('computes live drawer insertion index at start, middle, or append with hysteresis stability', () => {
-    const existing = [
-      makeWidget('w1', 'clock', 'sm', 0),
-      makeWidget('w2', 'calendar', 'md', 1),
-    ];
-    const preview = makeWidget('__preview__', 'notes', 'sm', 2);
-    const existingSlots = computeLogicalSlots(existing, METRICS);
-
-    // Hovering near top-left of first widget previews insertion at index 0 (not forced append!)
-    const insertStart = findDrawerInsertIndex({
-      existingItems: existing,
-      previewItem: preview,
-      currentInsertIndex: null,
-      pointX: existingSlots[0]!.cx,
-      pointY: existingSlots[0]!.cy - 10,
-      metrics: METRICS,
-    });
-    expect(insertStart).toBe(0);
-
-    // Hovering below the last widget previews append at index 2
-    const insertEnd = findDrawerInsertIndex({
-      existingItems: existing,
-      previewItem: preview,
-      currentInsertIndex: null,
-      pointX: existingSlots[1]!.cx,
-      pointY: existingSlots[1]!.top + existingSlots[1]!.height + 80,
-      metrics: METRICS,
-    });
-    expect(insertEnd).toBe(2);
-
-    // Once active at index 0, slight movement within hysteresis band stays at 0 without flickering
-    expect(
-      findDrawerInsertIndex({
-        existingItems: existing,
-        previewItem: preview,
-        currentInsertIndex: 0,
-        pointX: existingSlots[0]!.cx + 12,
-        pointY: existingSlots[0]!.cy + 12,
-        metrics: METRICS,
-      })
-    ).toBe(0);
-  });
-});
-
-describe('WidgetBoard & WidgetGalleryDrawer Phase 2 continuous add & Escape dismissal', () => {
+describe('WidgetBoard V2 — 3-size rendering, 2D drag & cancel safety, gallery, multi-instance & cache', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -266,14 +200,21 @@ describe('WidgetBoard & WidgetGalleryDrawer Phase 2 continuous add & Escape dism
     container.remove();
   });
 
-  it('keeps the gallery drawer open when clicking add so multiple widgets can be added continuously, and closes on Escape', async () => {
-    const defA = makeDefinition('custom.alpha', 'Alpha 卡片', 'sm');
-    const defB = makeDefinition('custom.beta', 'Beta 宽卡', 'md');
-    const defC = makeDefinition('custom.gamma', 'Gamma 卡片', 'sm');
-    const { controller, getItems } = createStatefulMockController({
-      initialItems: [makeWidget('w-a', defA.id, 'sm', 0)],
-      catalog: [defA, defB, defC],
-      reduceMotion: true,
+  it('renders sm (164×164), md (344×164), and lg (344×344) with distinct calendar information densities', async () => {
+    const calendarDef = makeDefinition('system.calendar', '企业日历', {
+      rendererKind: 'calendar',
+      allowedSizes: ['sm', 'md', 'lg'],
+      defaultSize: 'sm',
+      allowMultiple: true,
+    });
+
+    const { controller } = createStatefulMockController({
+      initialItems: [
+        makeWidget('cal-sm', 'system.calendar', 'sm', 0, { x: 0, y: 0 }),
+        makeWidget('cal-md', 'system.calendar', 'md', 1, { x: 1, y: 0 }),
+        makeWidget('cal-lg', 'system.calendar', 'lg', 2, { x: 0, y: 1 }),
+      ],
+      catalog: [calendarDef],
     });
 
     await act(async () => {
@@ -286,59 +227,33 @@ describe('WidgetBoard & WidgetGalleryDrawer Phase 2 continuous add & Escape dism
       );
     });
 
-    // Open gallery drawer via the adaptive '+' tile
-    const addTrigger = container.querySelector<HTMLButtonElement>('[data-testid="widget-add-trigger"]');
-    expect(addTrigger).not.toBeNull();
-    await act(async () => {
-      addTrigger?.click();
-    });
+    const smEl = container.querySelector<HTMLElement>('[data-widget-instance="cal-sm"]')!;
+    const mdEl = container.querySelector<HTMLElement>('[data-widget-instance="cal-md"]')!;
+    const lgEl = container.querySelector<HTMLElement>('[data-widget-instance="cal-lg"]')!;
 
-    const drawerMenu = document.body.querySelector('[data-testid="widget-add-menu"]');
-    expect(drawerMenu).not.toBeNull();
+    expect(smEl.style.width).toBe(`${getWidgetPixelSize('sm').width}px`);
+    expect(smEl.style.height).toBe(`${getWidgetPixelSize('sm').height}px`);
+    expect(mdEl.style.width).toBe(`${getWidgetPixelSize('md').width}px`);
+    expect(mdEl.style.height).toBe(`${getWidgetPixelSize('md').height}px`);
+    expect(lgEl.style.width).toBe(`${getWidgetPixelSize('lg').width}px`);
+    expect(lgEl.style.height).toBe(`${getWidgetPixelSize('lg').height}px`);
 
-    // Add first widget -> drawer MUST remain open for continuous adding
-    const addBeta = document.body.querySelector<HTMLButtonElement>('[data-testid="widget-add-option-custom.beta"]');
-    expect(addBeta).not.toBeNull();
-    await act(async () => {
-      addBeta?.click();
-    });
-    expect(getItems().map((item) => item.widgetId)).toEqual(['custom.alpha', 'custom.beta']);
-    expect(document.body.querySelector('[data-testid="widget-add-menu"]')).not.toBeNull();
-
-    // Add second widget directly without reopening the drawer
-    const addGamma = document.body.querySelector<HTMLButtonElement>('[data-testid="widget-add-option-custom.gamma"]');
-    expect(addGamma).not.toBeNull();
-    await act(async () => {
-      addGamma?.click();
-    });
-    expect(getItems().map((item) => item.widgetId)).toEqual([
-      'custom.alpha',
-      'custom.beta',
-      'custom.gamma',
-    ]);
-    expect(document.body.querySelector('[data-testid="widget-drawer-empty"]')).not.toBeNull();
-
-    // Pressing Escape dismisses the drawer cleanly
-    await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    expect(addTrigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(smEl.querySelector('[data-testid="calendar-view-sm"]')).not.toBeNull();
+    expect(mdEl.querySelector('[data-testid="calendar-view-md"]')).not.toBeNull();
+    expect(lgEl.querySelector('[data-testid="calendar-view-lg"]')).not.toBeNull();
   });
 
-  it('previews live desktop insertion slot when dragging from drawer and inserts at hovered index (and cancels cleanly inside drawer)', async () => {
-    const defA = makeDefinition('custom.alpha', 'Alpha 卡片', 'sm');
-    const defB = makeDefinition('custom.beta', 'Beta 卡片', 'sm');
-    const defC = makeDefinition('custom.gamma', 'Gamma 卡片', 'sm');
-    const { controller, getItems } = createStatefulMockController({
-      initialItems: [
-        makeWidget('w-a', defA.id, 'sm', 0),
-        makeWidget('w-b', defB.id, 'sm', 1),
-      ],
-      catalog: [defA, defB, defC],
-      reduceMotion: true,
-    });
+  it('commits 2D free-space drag on pointerup, and cancels WITHOUT committing on pointercancel, Escape, or window blur', async () => {
+    const defA = makeDefinition('system.clock', '时钟', { rendererKind: 'clock', allowedSizes: ['sm'] });
+    const defB = makeDefinition('system.calendar', '日历', { rendererKind: 'calendar', allowedSizes: ['sm'] });
 
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    const { controller, getItems, updateSpy } = createStatefulMockController({
+      initialItems: [
+        makeWidget('w-a', 'system.clock', 'sm', 0, { x: 0, y: 0 }),
+        makeWidget('w-b', 'system.calendar', 'sm', 1, { x: 1, y: 0 }),
+      ],
+      catalog: [defA, defB],
+    });
 
     await act(async () => {
       root.render(
@@ -350,61 +265,276 @@ describe('WidgetBoard & WidgetGalleryDrawer Phase 2 continuous add & Escape dism
       );
     });
 
-    // Open gallery drawer
-    const addTrigger = container.querySelector<HTMLButtonElement>('[data-testid="widget-add-trigger"]');
-    await act(async () => {
-      addTrigger?.click();
-    });
-
-    const drawerMenu = document.body.querySelector<HTMLElement>('[data-testid="widget-add-menu"]');
-    expect(drawerMenu).not.toBeNull();
-    vi.spyOn(drawerMenu!, 'getBoundingClientRect').mockReturnValue({
-      left: 884,
-      top: 28,
-      right: 1280,
+    const boardGrid = container.querySelector<HTMLElement>('[data-testid="widget-board-grid"]')!;
+    vi.spyOn(boardGrid, 'getBoundingClientRect').mockReturnValue({
+      left: 24,
+      top: 48,
+      right: 1200,
       bottom: 800,
-      width: 396,
-      height: 772,
-      x: 884,
-      y: 28,
+      width: 1176,
+      height: 752,
+      x: 24,
+      y: 48,
       toJSON: () => ({}),
     });
 
-    const gammaCard = document.body.querySelector<HTMLElement>('[data-testid="widget-drawer-card-custom.gamma"]');
-    expect(gammaCard).not.toBeNull();
+    const cardAWrapper = container.querySelector<HTMLElement>('[data-widget-instance="w-a"]')!;
+    vi.spyOn(cardAWrapper, 'getBoundingClientRect').mockReturnValue({
+      left: 24,
+      top: 48,
+      right: 188,
+      bottom: 212,
+      width: 164,
+      height: 164,
+      x: 24,
+      y: 48,
+      toJSON: () => ({}),
+    });
 
-    // 1) Drag inside drawer and release inside drawer -> canceled, NOT added
+    const getCardA = () => container.querySelector<HTMLElement>('[data-instance-id="w-a"]')!;
+
+    // 1) PointerCancel must NOT commit moved position
     await act(async () => {
-      gammaCard!.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1000, clientY: 200 })
+      getCardA().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 80 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 420, clientY: 260 }));
+      window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(getItems().find((i) => i.instanceId === 'w-a')?.position).toEqual({ x: 0, y: 0 });
+
+    // 2) Escape during drag must NOT commit
+    await act(async () => {
+      getCardA().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 80 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 420, clientY: 260 }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(getItems().find((i) => i.instanceId === 'w-a')?.position).toEqual({ x: 0, y: 0 });
+
+    // 3) Window blur during drag must NOT commit
+    await act(async () => {
+      getCardA().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 80 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 420, clientY: 260 }));
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(getItems().find((i) => i.instanceId === 'w-a')?.position).toEqual({ x: 0, y: 0 });
+
+    // 4) PointerUp commits w-a into blank cell (2, 1) while leaving w-b untouched at (1, 0)
+    await act(async () => {
+      getCardA().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 80 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 60 + 360, clientY: 80 + 180 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 60 + 360, clientY: 80 + 180 }));
+    });
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(getItems().find((i) => i.instanceId === 'w-a')?.position).toEqual({ x: 2, y: 1 });
+    expect(getItems().find((i) => i.instanceId === 'w-b')?.position).toEqual({ x: 1, y: 0 });
+  });
+
+  it('reuses cached data snapshot during drag with ZERO refetch, and isolates multi-instance config fetches', async () => {
+    const progressDef = makeDefinition('production.management.project-progress', '项目进度', {
+      source: 'production.management',
+      rendererKind: 'progress',
+      allowedSizes: ['sm', 'md', 'lg'],
+      defaultSize: 'md',
+      dataProviderKey: 'production.management.project-progress',
+      allowMultiple: true,
+      refreshIntervalMs: 60_000,
+    });
+
+    const { controller, getWidgetDataSpy, openDeepLinkSpy } = createStatefulMockController({
+      initialItems: [
+        makeWidget('pm-1', 'production.management.project-progress', 'md', 0, { x: 0, y: 0 }, { projectId: 'proj-ydjm', label: '引大济岷' }),
+        makeWidget('pm-2', 'production.management.project-progress', 'lg', 1, { x: 0, y: 1 }, { projectId: 'proj-ms', label: '米市水库' }),
+      ],
+      catalog: [progressDef],
+      getWidgetData: async (widgetId, opts) => {
+        const cfg = opts && !(opts instanceof AbortSignal) ? opts.config : undefined;
+        const pid = String(cfg?.projectId ?? 'all');
+        return {
+          widgetId,
+          source: 'production.management',
+          data: {
+            kind: 'progress',
+            heading: '项目进度',
+            subject: pid === 'proj-ydjm' ? '引大济岷工程' : '米市水库工程',
+            percent: pid === 'proj-ydjm' ? 78 : 45,
+            stage: pid === 'proj-ydjm' ? '施工图阶段' : '初步设计',
+            overdueCount: pid === 'proj-ydjm' ? 0 : 2,
+            status: pid === 'proj-ydjm' ? 'positive' : 'warning',
+            action: { appId: 'production.management', route: `/projects/${pid}` },
+            breakdown: [
+              { id: 'd1', label: '水工专业', percent: 82, detail: '9/11', status: 'positive' },
+            ],
+            milestones: [
+              { id: 'm1', title: '初设评审', dateLabel: '06-30', done: true, overdue: false },
+            ],
+            updatedAt: new Date().toISOString(),
+          },
+        };
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <SystemUIProvider toaster={false} reducedMotion>
+          <WorkspaceProvider controller={controller}>
+            <WidgetBoard />
+          </WorkspaceProvider>
+        </SystemUIProvider>
       );
-      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 980, clientY: 210 }));
-      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 980, clientY: 210 }));
     });
-    expect(getItems().map((item) => item.widgetId)).toEqual(['custom.alpha', 'custom.beta']);
-
-    // 2) Drag onto desktop over top-left slot (index 0) -> shows live preview slot and inserts at index 0!
     await act(async () => {
-      gammaCard!.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1000, clientY: 200 })
+      await Promise.resolve();
+    });
+
+    // Each distinct instance config fetched exactly once
+    expect(getWidgetDataSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain('引大济岷');
+    expect(container.textContent).toContain('78%');
+    expect(container.textContent).toContain('米市水库');
+    expect(container.textContent).toContain('45%');
+    expect(container.textContent).toContain('水工专业');
+    expect(container.textContent).toContain('初设评审');
+
+    // Drag pm-1 across the board and release -> floating overlay + remount MUST reuse cached snapshot (0 extra fetches!)
+    const pm1Card = container.querySelector<HTMLElement>('[data-instance-id="pm-1"]')!;
+    await act(async () => {
+      pm1Card.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 80, clientY: 80 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 460, clientY: 80 }));
+    });
+    expect(container.querySelector('[data-testid="widget-board-drag-overlay"]')).not.toBeNull();
+    expect(getWidgetDataSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 460, clientY: 80 }));
+    });
+    expect(getWidgetDataSpy).toHaveBeenCalledTimes(2);
+
+    // Click deep-link button inside pm-1 -> navigates to /projects/proj-ydjm
+    const enterBtn = container.querySelector<HTMLButtonElement>('button[aria-label="进入 引大济岷"]');
+    expect(enterBtn).not.toBeNull();
+    await act(async () => {
+      enterBtn?.click();
+    });
+    expect(openDeepLinkSpy).toHaveBeenCalledWith('production.management', '/projects/proj-ydjm');
+  });
+
+  it('supports Gallery Drawer size selector (sm/md/lg), category filtering, multi-instance add, and drag-to-place', async () => {
+    const defSingle = makeDefinition('system.clock', '系统时钟', {
+      source: 'system',
+      rendererKind: 'clock',
+      allowedSizes: ['sm', 'md'],
+      defaultSize: 'sm',
+      allowMultiple: false,
+    });
+    const defMulti = makeDefinition('files.workspace.recent', '最近文件', {
+      source: 'files.workspace',
+      rendererKind: 'file-list',
+      allowedSizes: ['sm', 'md', 'lg'],
+      defaultSize: 'md',
+      dataProviderKey: 'files.workspace.recent',
+      allowMultiple: true,
+    });
+
+    const { controller, getItems } = createStatefulMockController({
+      initialItems: [],
+      catalog: [defSingle, defMulti],
+      getWidgetData: async (widgetId) => ({
+        widgetId,
+        source: 'files.workspace',
+        data: {
+          kind: 'file-list',
+          heading: '最近文件',
+          totalCount: 12,
+          files: [
+            {
+              id: 'f1',
+              name: '枢纽总平面图.dwg',
+              extension: '.dwg',
+              locationLabel: '项目空间',
+              ownerLabel: 'zhangsan',
+              modifiedLabel: '12-18 09:00',
+              action: { appId: 'files.workspace', route: '/location/space.project?node=f1' },
+            },
+          ],
+          emptyText: '暂无文件',
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+    });
+
+    await act(async () => {
+      root.render(
+        <SystemUIProvider toaster={false} reducedMotion>
+          <WorkspaceProvider controller={controller}>
+            <WidgetBoard />
+          </WorkspaceProvider>
+        </SystemUIProvider>
       );
-      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 960, clientY: 200 }));
-      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 60, clientY: 70 }));
     });
 
-    const previewSlot = container.querySelector('[data-testid="widget-drop-slot-custom.gamma"]');
-    expect(previewSlot).not.toBeNull();
-    expect(previewSlot?.getAttribute('data-drawer-preview')).toBe('true');
-
+    const addTrigger = container.querySelector<HTMLButtonElement>('[data-testid="widget-add-trigger"]')!;
     await act(async () => {
-      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 70 }));
+      addTrigger.click();
     });
 
-    // Inserted at hovered index 0, NOT forced append-only!
-    expect(getItems().map((item) => item.widgetId)).toEqual([
-      'custom.gamma',
-      'custom.alpha',
-      'custom.beta',
-    ]);
+    const drawerMenu = document.body.querySelector<HTMLElement>('[data-testid="widget-add-menu"]')!;
+    expect(drawerMenu).not.toBeNull();
+
+    // Filter to Files category only
+    const filesCatBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="widget-drawer-category-files.workspace"]'
+    )!;
+    expect(filesCatBtn).not.toBeNull();
+    await act(async () => {
+      filesCatBtn.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    });
+    expect(document.body.querySelector('[data-testid="widget-drawer-card-system.clock"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="widget-drawer-card-files.workspace.recent"]')).not.toBeNull();
+
+    // Switch preview & add size to `lg` (2×2)
+    const lgRadio = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="widget-drawer-size-files.workspace.recent-lg"]'
+    )!;
+    await act(async () => {
+      lgRadio.click();
+    });
+    const previewBox = document.body.querySelector('[data-testid="widget-drawer-card-files.workspace.recent"] [data-widget-preview-box]');
+    expect(previewBox?.getAttribute('data-preview-size')).toBe('lg');
+
+    // Click add -> adds a `lg` instance AND keeps multi-instance widget available in drawer!
+    const addRecentBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="widget-add-option-files.workspace.recent"]'
+    )!;
+    await act(async () => {
+      addRecentBtn.click();
+    });
+    expect(getItems()).toHaveLength(1);
+    expect(getItems()[0]?.size).toBe('lg');
+    expect(document.body.querySelector('[data-testid="widget-multi-badge-files.workspace.recent"]')?.textContent).toContain('已放 1 个');
+
+    // Switch to `sm` and add a SECOND instance of the same multi-instance widget
+    const smRadio = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="widget-drawer-size-files.workspace.recent-sm"]'
+    )!;
+    await act(async () => {
+      smRadio.click();
+    });
+    await act(async () => {
+      addRecentBtn.click();
+    });
+    expect(getItems()).toHaveLength(2);
+    expect(getItems().map((i) => i.size).sort()).toEqual(['lg', 'sm']);
+    expect(getItems()[0]?.instanceId).not.toBe(getItems()[1]?.instanceId);
+
+    // Escape closes the gallery drawer cleanly
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(addTrigger.getAttribute('aria-expanded')).toBe('false');
   });
 });

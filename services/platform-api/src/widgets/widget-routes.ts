@@ -5,8 +5,11 @@ import {
   AppManifestSchema,
   WidgetDataSchema,
   isAppWidgetId,
+  parseWidgetConfigParam,
+  type WidgetAction,
   type WidgetData,
   type WidgetDefinition,
+  type WidgetInstanceConfig,
 } from '@swhi/system-contracts';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
@@ -15,6 +18,7 @@ import { ProviderRunner, whileClientConnected } from '../providers/provider-runn
 import {
   ApiErrorEnvelopeSchema,
   WidgetCatalogResponseSchema,
+  WidgetDataQuerySchema,
   WidgetDataTypedResponseSchema,
   WidgetIdParamsSchema,
 } from '../schemas.js';
@@ -25,6 +29,7 @@ export interface WidgetProviderContext {
   userRoles?: readonly string[];
   widgetId: string;
   sourceAppId: string;
+  config?: WidgetInstanceConfig;
   signal: AbortSignal;
 }
 
@@ -37,19 +42,19 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
     id: 'system.clock',
     source: 'system',
     title: '系统时钟',
-    description: '按企业工作时区实时显示当前时间与日期',
+    description: '按企业工作时区实时显示当前时间、日期与工作时段进度',
     rendererKind: 'clock',
-    allowedSizes: ['sm'],
+    allowedSizes: ['sm', 'md', 'lg'],
     defaultSize: 'sm',
     dataVersion: 1,
   },
   {
     id: 'system.calendar',
     source: 'system',
-    title: '企业月历',
-    description: '查看当月日历与今日高亮标记',
+    title: '企业日历',
+    description: '支持今日卡片、本周安排与完整月历三种尺寸视图',
     rendererKind: 'calendar',
-    allowedSizes: ['sm'],
+    allowedSizes: ['sm', 'md', 'lg'],
     defaultSize: 'sm',
     dataVersion: 1,
   },
@@ -59,7 +64,7 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
     title: '工作空间概览',
     description: '实时展示当前账号已授权应用与未读通知指标',
     rendererKind: 'metric',
-    allowedSizes: ['sm', 'md'],
+    allowedSizes: ['sm', 'md', 'lg'],
     defaultSize: 'sm',
     dataVersion: 1,
     dataProviderKey: 'system.workspace-metric',
@@ -71,11 +76,16 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
     title: '近期通知',
     description: '汇总最新持久化系统与应用通知并支持一键跳转',
     rendererKind: 'list',
-    allowedSizes: ['md'],
+    allowedSizes: ['sm', 'md', 'lg'],
     defaultSize: 'md',
     dataVersion: 1,
     dataProviderKey: 'system.recent-notifications',
     refreshIntervalMs: 30_000,
+    views: {
+      sm: { renderer: 'metric' },
+      md: { maxItems: 3 },
+      lg: { maxItems: 6, showDetails: true },
+    },
   },
   {
     id: 'system.session-timeline',
@@ -83,13 +93,57 @@ export const BUILTIN_SYSTEM_WIDGETS: readonly WidgetDefinition[] = [
     title: '工作空间状态',
     description: '展示会话同步状态与平台服务连接健康度',
     rendererKind: 'timeline',
-    allowedSizes: ['md'],
+    allowedSizes: ['sm', 'md', 'lg'],
     defaultSize: 'md',
     dataVersion: 1,
     dataProviderKey: 'system.session-timeline',
     refreshIntervalMs: 60_000,
   },
 ];
+
+function collectWidgetActions(data: WidgetData): WidgetAction[] {
+  const actions: WidgetAction[] = [];
+  switch (data.kind) {
+    case 'metric':
+      if (data.action) actions.push(data.action);
+      break;
+    case 'list':
+      if (data.primaryAction) actions.push(data.primaryAction);
+      for (const item of data.items) {
+        if (item.action) actions.push(item.action);
+      }
+      break;
+    case 'timeline':
+      for (const ev of data.events) {
+        if (ev.action) actions.push(ev.action);
+      }
+      break;
+    case 'progress':
+      if (data.action) actions.push(data.action);
+      break;
+    case 'file-list':
+      if (data.primaryAction) actions.push(data.primaryAction);
+      for (const file of data.files) {
+        if (file.action) actions.push(file.action);
+      }
+      break;
+    case 'chart':
+      if (data.action) actions.push(data.action);
+      break;
+    case 'activity':
+      if (data.primaryAction) actions.push(data.primaryAction);
+      for (const item of data.items) {
+        if (item.action) actions.push(item.action);
+      }
+      break;
+    case 'quick-actions':
+      for (const item of data.actions) {
+        actions.push(item.action);
+      }
+      break;
+  }
+  return actions;
+}
 
 export class ServerWidgetProviderRegistry {
   private readonly providers = new Map<string, ServerWidgetDataProvider>();
@@ -138,34 +192,58 @@ export function createDefaultWidgetProviderRegistry(pool: Pool): ServerWidgetPro
       unit: '个应用',
       delta: `未读通知 ${unreadCount} 条`,
       status: grantedCount > 0 ? 'positive' : 'neutral',
+      secondaryMetrics: [
+        {
+          label: '已授权应用',
+          value: `${grantedCount} 个`,
+          tone: grantedCount > 0 ? 'positive' : 'neutral',
+        },
+        {
+          label: '未读通知',
+          value: `${unreadCount} 条`,
+          tone: unreadCount > 0 ? 'warning' : 'positive',
+        },
+      ],
       updatedAt: new Date().toISOString(),
     };
   });
 
   registry.register('system', 'system.recent-notifications', async ({ userId }) => {
-    const res = await pool.query<{
-      id: string;
-      title: string;
-      source_label: string;
-      read_at: Date | null;
-      action: { kind?: string; appId?: string; route?: string } | null;
-    }>(
-      `SELECT id, title, source_label, read_at, action
-       FROM notifications
-       WHERE user_id = $1
-       ORDER BY created_at DESC
-       LIMIT 4`,
-      [userId]
-    );
+    const [res, countRes] = await Promise.all([
+      pool.query<{
+        id: string;
+        title: string;
+        source_label: string;
+        read_at: Date | null;
+        action: { kind?: string; appId?: string; route?: string } | null;
+      }>(
+        `SELECT id, title, source_label, read_at, action
+         FROM notifications
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 6`,
+        [userId]
+      ),
+      pool.query<{ unread: string }>(
+        `SELECT COUNT(*) FILTER (WHERE read_at IS NULL)::text AS unread
+         FROM notifications
+         WHERE user_id = $1`,
+        [userId]
+      ),
+    ]);
+    const unreadCount = Number(countRes.rows[0]?.unread ?? 0);
     return {
       kind: 'list',
       heading: '近期通知',
+      totalCount: unreadCount > 0 ? unreadCount : res.rows.length,
+      summary: unreadCount > 0 ? `${unreadCount} 条未读通知` : '全部通知已读',
       emptyText: '暂无新通知',
       items: res.rows.map((r) => ({
         id: r.id,
         title: r.title,
         subtitle: r.source_label,
         badge: r.read_at ? undefined : '未读',
+        tone: r.read_at ? 'neutral' : 'warning',
         action:
           r.action?.kind === 'open-app' && r.action.appId && r.action.route
             ? { appId: r.action.appId, route: r.action.route }
@@ -191,6 +269,7 @@ export function createDefaultWidgetProviderRegistry(pool: Pool): ServerWidgetPro
     return {
       kind: 'timeline',
       heading: '工作空间状态',
+      summary: '平台服务在线',
       events: [
         {
           id: 'tl-api',
@@ -239,6 +318,10 @@ async function fetchAppNotificationSummary(pool: Pool, userId: string, sourceApp
     unit: '条应用通知',
     delta: `未读 ${unread} 条 · 后端受控拉取`,
     status: Number(unread) > 0 ? 'warning' : 'positive',
+    secondaryMetrics: [
+      { label: '累计通知', value: `${total} 条`, tone: 'neutral' },
+      { label: '未读消息', value: `${unread} 条`, tone: Number(unread) > 0 ? 'warning' : 'positive' },
+    ],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -278,6 +361,9 @@ export function registerWidgetRoutes(
           dataVersion: 1,
           dataProviderKey: decl.dataProviderKey,
           refreshIntervalMs: decl.refreshIntervalMs,
+          ...(decl.allowMultiple !== undefined ? { allowMultiple: decl.allowMultiple } : {}),
+          ...(decl.views !== undefined ? { views: decl.views } : {}),
+          ...(decl.configFields !== undefined ? { configFields: decl.configFields } : {}),
         });
       }
     }
@@ -322,6 +408,7 @@ export function registerWidgetRoutes(
         operationId: 'getMyWidgetData',
         security: [{ sessionCookie: [] }],
         params: WidgetIdParamsSchema,
+        querystring: WidgetDataQuerySchema,
         response: {
           200: WidgetDataTypedResponseSchema,
           400: ApiErrorEnvelopeSchema,
@@ -339,6 +426,11 @@ export function registerWidgetRoutes(
     async (request, reply) => {
       const session = request.activeSession!;
       const { widgetId } = request.params;
+      const parsedConfig = parseWidgetConfigParam(request.query.config);
+      if (!parsedConfig.ok) {
+        return sendApiError(reply, 400, 'INVALID_WIDGET_CONFIG', parsedConfig.error, request.id);
+      }
+
       const authorized = await loadAuthorizedWidgetsForUser(session.userId);
       const widget = authorized.find((w) => w.id === widgetId);
       if (!widget) {
@@ -368,15 +460,19 @@ export function registerWidgetRoutes(
             userRoles: session.user.roles,
             widgetId: widget.id,
             sourceAppId: widget.source,
+            config: parsedConfig.config,
             signal: providerSignal,
           }),
           signal
         ));
         if (reply.raw.destroyed) return;
         const validated = WidgetDataSchema.safeParse(rawData);
-        if (!validated.success || validated.data.kind !== widget.rendererKind ||
-            (widget.source !== 'system' && validated.data.kind === 'list' &&
-              validated.data.items.some((item) => item.action && item.action.appId !== widget.source))) {
+        if (
+          !validated.success ||
+          validated.data.kind !== widget.rendererKind ||
+          (widget.source !== 'system' &&
+            collectWidgetActions(validated.data).some((action) => action.appId !== widget.source))
+        ) {
           return sendApiError(reply, 502, 'WIDGET_DATA_INVALID', '小组件数据源返回格式非法', request.id);
         }
 

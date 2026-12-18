@@ -36,7 +36,11 @@ import {
   type SpotlightCommandItem,
   TodoItemSchema,
   UserPreferencesSchema,
+  WIDGET_GRID_CELL_SIZE,
+  WIDGET_GRID_GAP,
   WorkspaceContextRefSchema,
+  getWidgetPixelSize,
+  parseWidgetConfigParam,
 } from './index.js';
 
 describe('@swhi/system-contracts', () => {
@@ -499,5 +503,53 @@ describe('@swhi/system-contracts', () => {
         error: { code: 'UNAVAILABLE', message: 'busy', requestId: 'req-2', retryable: true },
       }).success
     ).toBe(true);
+  });
+
+  it('validates Widget V2 3-size geometry, defaultSize inclusion, 2D position compatibility, and config parsing', () => {
+    expect(WIDGET_GRID_CELL_SIZE).toBe(164);
+    expect(WIDGET_GRID_GAP).toBe(16);
+    expect(getWidgetPixelSize('sm')).toEqual({ columns: 1, rows: 1, width: 164, height: 164 });
+    expect(getWidgetPixelSize('md')).toEqual({ columns: 2, rows: 1, width: 344, height: 164 });
+    expect(getWidgetPixelSize('lg')).toEqual({ columns: 2, rows: 2, width: 344, height: 344 });
+
+    // Rejects manifest widget whose defaultSize is not in allowedSizes
+    expect(
+      AppManifestSchema.safeParse({
+        ...validManifest,
+        widgets: [
+          {
+            id: `${validManifest.id}.bad-size`,
+            title: 'Bad Size',
+            rendererKind: 'progress',
+            allowedSizes: ['sm', 'md'],
+            defaultSize: 'lg',
+            dataProviderKey: 'proj-progress',
+          },
+        ],
+      }).success
+    ).toBe(false);
+
+    // Accepts both legacy order-only and new 2D position items
+    const parsedPrefs = UserPreferencesSchema.parse({
+      widgets: {
+        items: [
+          { instanceId: 'w-legacy', widgetId: 'system.clock', size: 'sm', order: 0 },
+          {
+            instanceId: 'w-v2',
+            widgetId: 'system.calendar',
+            size: 'lg',
+            order: 1,
+            position: { x: 2, y: 0 },
+            config: { projectId: 'proj-1' },
+          },
+        ],
+      },
+    });
+    expect(parsedPrefs.widgets.items[0]?.position).toBeUndefined();
+    expect(parsedPrefs.widgets.items[1]?.position).toEqual({ x: 2, y: 0 });
+    expect(parseWidgetConfigParam('{"projectId":"proj-1"}')).toEqual({
+      ok: true,
+      config: { projectId: 'proj-1' },
+    });
   });
 });

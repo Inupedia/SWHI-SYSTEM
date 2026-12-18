@@ -44,7 +44,7 @@ export function registerRemoteProviders(
 ): void {
   for (const entry of entries) {
     if (entry.kind === 'widget') {
-      widgets.register(entry.appId, entry.id, ({ userId, userLogin, userRoles, widgetId, signal }) =>
+      widgets.register(entry.appId, entry.id, ({ userId, userLogin, userRoles, widgetId, config, signal }) =>
         fetchProvider(
           entry,
           {
@@ -52,6 +52,7 @@ export function registerRemoteProviders(
             widgetId,
             ...(userLogin ? { userLogin } : {}),
             ...(userRoles ? { userRoles } : {}),
+            ...(config && Object.keys(config).length > 0 ? { config } : {}),
           },
           signal
         )
