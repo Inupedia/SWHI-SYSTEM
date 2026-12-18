@@ -33,6 +33,7 @@ export interface ProductionApiConfig {
   sessionCookieName: string;
   trustedOrigins: string[];
   statusRevalidateMs: number;
+  diagnosticsEnabled?: boolean;
   enterprise?: EnterpriseUpstreamConfig | null;
 }
 
@@ -183,6 +184,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     .map((v) => v.trim())
     .filter(Boolean);
 
+  const rawDiag = env.DIAGNOSTICS_ENABLED?.trim().toLowerCase();
+  const diagnosticsEnabled = rawDiag === 'true' || rawDiag === '1';
+
   return {
     nodeEnv,
     host: env.PRODUCTION_API_HOST?.trim() || '0.0.0.0',
@@ -197,6 +201,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || 'swhi_production_session',
     trustedOrigins,
     statusRevalidateMs: Math.max(2_000, Number(env.STATUS_REVALIDATE_MS || 15_000)),
+    diagnosticsEnabled,
     enterprise: loadEnterpriseUpstreamConfig(env, isProd),
   };
 }

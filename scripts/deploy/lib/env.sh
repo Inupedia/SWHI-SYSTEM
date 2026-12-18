@@ -106,7 +106,8 @@ sync_remote_env() {
     "${ENTERPRISE_ENV_TMP_REMOTE:-__NONE__}" \
     "$with_production" \
     "$with_files" \
-    "$with_factory" <<'REMOTE_ENV'
+    "$with_factory" \
+    "$DIAGNOSTICS_PORT" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -127,6 +128,7 @@ ENTERPRISE_ENV_FILE="${16:-}"
 WITH_PRODUCTION="${17:-1}"
 WITH_FILES="${18:-1}"
 WITH_FACTORY="${19:-0}"
+DIAGNOSTICS_PORT="${20:-3086}"
 [[ "$FACTORY_KEY_FILE" == "__NONE__" ]] && FACTORY_KEY_FILE=""
 [[ "$ENTERPRISE_ENV_FILE" == "__NONE__" ]] && ENTERPRISE_ENV_FILE=""
 cd "$REMOTE_DIR"
@@ -146,6 +148,7 @@ chmod +x infra/postgres/init-roles.sh scripts/deploy-local.sh 2>/dev/null || tru
 PRODUCTION_ORIGIN="http://${REMOTE_IP}:${PRODUCTION_PORT}"
 FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
 FACTORY_ORIGIN="http://${REMOTE_IP}:${FACTORY_PORT}"
+DIAGNOSTICS_ORIGIN="http://${REMOTE_IP}:${DIAGNOSTICS_PORT}"
 FACTORY_ORIGIN_SCHEME="${FACTORY_ORIGIN%%://*}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -164,6 +167,9 @@ SYSTEM_HTTP_PORT=${SYSTEM_PORT}
 SDK_TEST_HTTP_PORT=${SDK_PORT}
 PRODUCTION_HTTP_PORT=${PRODUCTION_PORT}
 FILES_HTTP_PORT=${FILES_PORT}
+DIAGNOSTICS_HTTP_PORT=${DIAGNOSTICS_PORT}
+DIAGNOSTICS_ENABLED=false
+DIAGNOSTICS_PUBLIC_ORIGIN=${DIAGNOSTICS_ORIGIN}
 SYSTEM_PUBLIC_ORIGIN=http://${REMOTE_IP}:${SYSTEM_PORT}
 TRUSTED_ORIGINS=http://${REMOTE_IP}:${SYSTEM_PORT},http://127.0.0.1:${SYSTEM_PORT},http://localhost:${SYSTEM_PORT}
 ALLOWED_APP_ORIGINS=http://${REMOTE_IP}:${SDK_PORT}
@@ -179,6 +185,15 @@ else
   fi
   if ! grep -q '^FILES_HTTP_PORT=' "$ENV_FILE"; then
     echo "FILES_HTTP_PORT=${FILES_PORT}" >> "$ENV_FILE"
+  fi
+  if ! grep -q '^DIAGNOSTICS_HTTP_PORT=' "$ENV_FILE"; then
+    echo "DIAGNOSTICS_HTTP_PORT=${DIAGNOSTICS_PORT}" >> "$ENV_FILE"
+  fi
+  if ! grep -q '^DIAGNOSTICS_ENABLED=' "$ENV_FILE"; then
+    echo "DIAGNOSTICS_ENABLED=false" >> "$ENV_FILE"
+  fi
+  if ! grep -q '^DIAGNOSTICS_PUBLIC_ORIGIN=' "$ENV_FILE"; then
+    echo "DIAGNOSTICS_PUBLIC_ORIGIN=${DIAGNOSTICS_ORIGIN}" >> "$ENV_FILE"
   fi
   echo "    Reusing existing ${ENV_FILE} (existing DB & module secrets preserved)."
 fi
@@ -397,6 +412,11 @@ if [[ "$HAS_FACTORY" == "1" ]]; then
               $(seq "$_gw_prev_base" $((_gw_prev_base + _gw_prev_cnt - 1))); do
     add_allowed_origin "${_gw_scheme}://${REMOTE_IP}:${port}"
   done
+fi
+_diag_enabled="$(get_env_var DIAGNOSTICS_ENABLED)"
+_diag_origin="$(get_env_var DIAGNOSTICS_PUBLIC_ORIGIN)"
+if [[ "${_diag_enabled,,}" == "true" || "${_diag_enabled}" == "1" ]]; then
+  add_allowed_origin "${_diag_origin:-$DIAGNOSTICS_ORIGIN}"
 fi
 set_env_var "ALLOWED_APP_ORIGINS" "${ALLOWED_LINE}"
 

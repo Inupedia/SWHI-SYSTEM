@@ -21,6 +21,8 @@ import { sendError } from './auth/session.js';
 import type { ProductionApiConfig } from './config/env.js';
 import { registerEnterpriseProxyRoutes } from './ext/routes.js';
 import { UpstreamTokenCache } from './ext/token-cache.js';
+import { EnterpriseProxyTraceBuffer } from './ext/trace-buffer.js';
+import { registerDiagnosticsRoutes } from './routes/diagnostics.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { HealthDegradedResponseSchema, HealthLiveResponseSchema } from './schemas.js';
@@ -305,6 +307,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ttlMs: config.enterprise?.tokenCacheTtlMs,
     maxEntries: config.enterprise?.tokenCacheMaxEntries,
   });
+  const traceBuffer = new EnterpriseProxyTraceBuffer();
 
   registerAuthRoutes(app, pool, config, platformClient, {
     onSessionInvalidated: (platformSessionId) => {
@@ -319,7 +322,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   registerProjectRoutes(app, pool, config, platformClient);
   registerProviderRoutes(app, pool, config);
-  await registerEnterpriseProxyRoutes(app, pool, config, platformClient, tokenCache);
+  registerDiagnosticsRoutes(app, config, platformClient, tokenCache, traceBuffer);
+  await registerEnterpriseProxyRoutes(app, pool, config, platformClient, tokenCache, traceBuffer);
 
   return app;
 }

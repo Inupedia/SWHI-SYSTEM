@@ -320,6 +320,7 @@ requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
 
 requireIncludes('apps/production-management/src/App.tsx', ['<SystemUIProvider']);
 requireIncludes('apps/app-factory/src/App.tsx', ['<AppShell']);
+requireIncludes('apps/dev-diagnostics/src/App.tsx', ['<AppShell', '<Breadcrumb', 'BreadcrumbPage']);
 requireIncludes('apps/app-factory/src/components/StatusPill.tsx', ['ToneBadge']);
 for (const authSurface of [
   'apps/system/src/login/LoginScreen.tsx',
@@ -419,7 +420,13 @@ requireIncludes('services/app-factory/engineering/templates/app-template/.factor
   'fixed inset-0',
 ]);
 
-const appRoots = ['apps/system/src', 'apps/files/src', 'apps/production-management/src', 'apps/app-factory/src'];
+const appRoots = [
+  'apps/system/src',
+  'apps/files/src',
+  'apps/production-management/src',
+  'apps/app-factory/src',
+  'apps/dev-diagnostics/src',
+];
 for (const appRoot of appRoots) {
   walk(path.join(root, appRoot), (file, source) => {
     if (source.includes('dangerouslySetInnerHTML')) {
@@ -513,6 +520,7 @@ const businessAppRoots = [
   'apps/files/src',
   'apps/app-factory/src',
   'apps/production-management/src',
+  'apps/dev-diagnostics/src',
 ];
 const allUnifiedAppRoots = [...businessAppRoots, 'apps/system/src'];
 
@@ -602,6 +610,7 @@ for (const cssRel of [
   'apps/files/src/index.css',
   'apps/app-factory/src/index.css',
   'apps/production-management/src/index.css',
+  'apps/dev-diagnostics/src/index.css',
 ]) {
   const cssSource = read(cssRel).replace(/\/\*[\s\S]*?\*\//g, '');
   const bodyBlocks = cssSource.match(/(?:^|[},])\s*[^{}]*\bbody\b[^{]*\{[^}]*\}/gm) || [];

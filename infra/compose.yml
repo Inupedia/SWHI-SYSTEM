@@ -69,6 +69,9 @@ services:
       FACTORY_OFFICIAL_PORT_COUNT: ${FACTORY_OFFICIAL_PORT_COUNT:-20}
       FACTORY_PREVIEW_PORT_BASE: ${FACTORY_PREVIEW_PORT_BASE:-3210}
       FACTORY_PREVIEW_PORT_COUNT: ${FACTORY_PREVIEW_PORT_COUNT:-20}
+      # Opt-in Gateway & Integration Diagnostics app (fails closed 404 unless enabled).
+      DIAGNOSTICS_ENABLED: ${DIAGNOSTICS_ENABLED:-false}
+      DIAGNOSTICS_PUBLIC_ORIGIN: ${DIAGNOSTICS_PUBLIC_ORIGIN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,6 +102,7 @@ services:
       - '${PRODUCTION_HTTP_PORT:-3082}:8082'
       - '${FILES_HTTP_PORT:-3083}:8083'
       - '${FACTORY_HTTP_PORT:-3085}:8085'
+      - '${DIAGNOSTICS_HTTP_PORT:-3086}:8086'
     environment:
       NGINX_ENVSUBST_FILTER: '^(CSP_FRAME_SRC_ORIGINS_[1-8]|SYSTEM_PUBLIC_ORIGIN|FACTORY_API_UPSTREAM)$'
       SYSTEM_PUBLIC_ORIGIN: ${SYSTEM_PUBLIC_ORIGIN:?required}

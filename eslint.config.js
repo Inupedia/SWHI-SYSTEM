@@ -196,6 +196,7 @@ export default tseslint.config(
       'apps/system/src/**/*.{ts,tsx}',
       'apps/files/src/**/*.{ts,tsx}',
       'apps/app-factory/src/**/*.{ts,tsx}',
+      'apps/dev-diagnostics/src/**/*.{ts,tsx}',
       'examples/sdk-test-app/src/**/*.{ts,tsx}',
     ],
     languageOptions: {
@@ -268,6 +269,7 @@ export default tseslint.config(
     files: [
       'apps/files/src/**/*.{ts,tsx}',
       'apps/app-factory/src/**/*.{ts,tsx}',
+      'apps/dev-diagnostics/src/**/*.{ts,tsx}',
     ],
     rules: {
       'no-restricted-imports': [

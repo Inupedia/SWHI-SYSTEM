@@ -25,6 +25,11 @@ const EnvSchema = z.object({
     .default('factory.publisher'),
   APP_FACTORY_INTERNAL_URL: z.string().max(512).optional(),
   APP_FACTORY_INTERNAL_TOKEN: z.string().min(16).max(256).optional(),
+  DIAGNOSTICS_ENABLED: z.string().optional(),
+  DIAGNOSTICS_PUBLIC_ORIGIN: z.string().max(256).optional(),
+  DIAGNOSTICS_SESSION_COOKIE_NAME: z.string().min(3).max(64).optional(),
+  PRODUCTION_API_INTERNAL_URL: z.string().max(512).optional(),
+  PRODUCTION_PROVIDER_TOKEN: z.string().min(16).max(256).optional(),
 });
 
 export interface PlatformApiConfig {
@@ -50,15 +55,40 @@ export interface PlatformApiConfig {
   appFactoryInternalUrl: string | null;
   /** Shared secret sent as `x-factory-internal-token`; never exposed to browsers. */
   appFactoryInternalToken: string | null;
+  /** Opt-in flag enabling `/api/v1/diagnostics/*` control plane (fail closed 404 when false). */
+  diagnosticsEnabled?: boolean;
+  /** Canonical public origin of `apps/dev-diagnostics` (isolated from System `TRUSTED_ORIGINS`). */
+  diagnosticsOrigin?: string | null;
+  /** HttpOnly session cookie name used exclusively by `dev.diagnostics`. */
+  diagnosticsSessionCookieName?: string;
+  /** Private `production-api` internal base URL for trace & allowlisted probe delegation. */
+  productionDiagnosticsUrl?: string | null;
+  /** Bearer provider token sent to `production-api` internal diagnostics routes. */
+  productionDiagnosticsToken?: string | null;
 }
 
-function parseFactoryInternalUrl(raw: string | undefined): string | null {
-  if (!raw) return null;
-  const parsed = new URL(raw);
+function parseInternalUrl(raw: string | undefined, envName: string): string | null {
+  if (!raw || !raw.trim()) return null;
+  const parsed = new URL(raw.trim());
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('APP_FACTORY_INTERNAL_URL must be an http(s) URL');
+    throw new Error(`${envName} must be an http(s) URL`);
   }
-  return raw.replace(/\/+$/, '');
+  return parsed.href.replace(/\/+$/, '');
+}
+
+function parseOptionalOrigin(raw: string | undefined, envName: string): string | null {
+  if (!raw || !raw.trim()) return null;
+  const parsed = new URL(raw.trim());
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${envName} must be an http(s) origin`);
+  }
+  return parsed.origin;
+}
+
+function parseBooleanFlag(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1' || normalized === 'yes';
 }
 
 function parseOrigins(raw: string): string[] {
@@ -81,6 +111,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
   const allowedAppOrigins = parseOrigins(parsed.ALLOWED_APP_ORIGINS);
 
   const isProd = parsed.NODE_ENV === 'production';
+  const diagnosticsEnabled = parseBooleanFlag(parsed.DIAGNOSTICS_ENABLED);
+  const diagnosticsOrigin =
+    parseOptionalOrigin(parsed.DIAGNOSTICS_PUBLIC_ORIGIN, 'DIAGNOSTICS_PUBLIC_ORIGIN') ??
+    (!isProd && diagnosticsEnabled ? 'http://127.0.0.1:5178' : null);
+  const diagnosticsSessionCookieName =
+    parsed.DIAGNOSTICS_SESSION_COOKIE_NAME ??
+    (isProd ? '__Host-swhi_diag_session' : 'swhi_diagnostics_session');
 
   // Fail closed in production if cookie or origins are insecure (plan.md §9.4, §11.3, T24)
   if (isProd) {
@@ -104,7 +141,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
         'Production startup refused: SESSION_CSRF_SECRET (>= 32 chars) is required in production'
       );
     }
+    if (diagnosticsEnabled) {
+      if (!diagnosticsOrigin || !diagnosticsOrigin.startsWith('https://')) {
+        throw new Error(
+          'Production startup refused: DIAGNOSTICS_PUBLIC_ORIGIN must be https:// when DIAGNOSTICS_ENABLED=true'
+        );
+      }
+      if (!diagnosticsSessionCookieName.startsWith('__Host-')) {
+        throw new Error(
+          'Production startup refused: DIAGNOSTICS_SESSION_COOKIE_NAME must start with "__Host-" in production'
+        );
+      }
+    }
   }
+
+  const remoteProviders = loadRemoteProviders(parsed.APP_PROVIDER_ENDPOINTS, isProd);
+  const pmProvider = remoteProviders.find((entry) => entry.appId === 'production.management');
+  const productionDiagnosticsUrl =
+    parseInternalUrl(parsed.PRODUCTION_API_INTERNAL_URL, 'PRODUCTION_API_INTERNAL_URL') ??
+    (pmProvider ? new URL(pmProvider.endpoint).origin : null);
+  const productionDiagnosticsToken =
+    parsed.PRODUCTION_PROVIDER_TOKEN ?? pmProvider?.token ?? null;
 
   return {
     enterprise: loadEnterpriseConfig(env, isProd),
@@ -119,14 +176,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformApiCon
       parsed.SESSION_CSRF_SECRET ??
       crypto.createHash('sha256').update(parsed.DATABASE_URL).digest('hex'),
     serviceCredentials: loadServiceCredentials(parsed.INTERNAL_SERVICE_CREDENTIALS, allowedAppOrigins),
-    remoteProviders: loadRemoteProviders(parsed.APP_PROVIDER_ENDPOINTS, isProd),
+    remoteProviders,
     trustedOrigins,
     allowedAppOrigins,
     businessTimezone: parsed.BUSINESS_TIMEZONE,
     loginRateLimitMax: parsed.LOGIN_RATE_LIMIT_MAX,
     loginRateLimitWindowMs: parsed.LOGIN_RATE_LIMIT_WINDOW_MS,
     appFactoryPublisherServiceId: parsed.APP_FACTORY_PUBLISHER_SERVICE_ID,
-    appFactoryInternalUrl: parseFactoryInternalUrl(parsed.APP_FACTORY_INTERNAL_URL),
+    appFactoryInternalUrl: parseInternalUrl(
+      parsed.APP_FACTORY_INTERNAL_URL,
+      'APP_FACTORY_INTERNAL_URL'
+    ),
     appFactoryInternalToken: parsed.APP_FACTORY_INTERNAL_TOKEN ?? null,
+    diagnosticsEnabled,
+    diagnosticsOrigin,
+    diagnosticsSessionCookieName,
+    productionDiagnosticsUrl,
+    productionDiagnosticsToken,
   };
 }

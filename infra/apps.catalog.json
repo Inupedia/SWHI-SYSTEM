@@ -68,6 +68,23 @@
       "healthPath": "/health/ready",
       "defaultSelected": false,
       "requiredRemote": false
+    },
+    {
+      "key": "dev-diagnostics",
+      "aliases": ["dev-diagnostics", "diagnostics", "diagnostics-web"],
+      "appId": "dev.diagnostics",
+      "pkg": "@swhi/dev-diagnostics",
+      "dir": "apps/dev-diagnostics",
+      "label": "Gateway & Integration Diagnostics",
+      "localPort": 5178,
+      "remotePortEnv": "DIAGNOSTICS_HTTP_PORT",
+      "defaultRemotePort": 3086,
+      "proxyEnvVar": "VITE_DEV_API_TARGET",
+      "role": "app",
+      "module": "core",
+      "healthPath": "/health/ready",
+      "defaultSelected": false,
+      "requiredRemote": false
     }
   ]
 }

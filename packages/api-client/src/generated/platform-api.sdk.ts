@@ -67,6 +67,29 @@ export function createPlatformSdk(
       unlockAuthSession: (body: NonNullable<paths["/api/v1/auth/unlock"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/auth/unlock"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/unlock", { body }, options),
     },
+    diagnostics: {
+      /** Get diagnostics overview including auth realm, grants, upstream summary, and safe probe catalog (GET /api/v1/diagnostics/overview) */
+      getDiagnosticsOverview: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/overview"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/diagnostics/overview", undefined, options),
+      /** Get current authenticated diagnostics session status (GET /api/v1/diagnostics/auth/me) */
+      getDiagnosticsSession: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/auth/me"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/diagnostics/auth/me", undefined, options),
+      /** List recent sanitized BFF proxy trace entries from production-api (GET /api/v1/diagnostics/traces) */
+      listDiagnosticsTraces: (query?: NonNullable<paths["/api/v1/diagnostics/traces"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/traces"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/diagnostics/traces", query !== undefined ? { params: { query } } : undefined, options),
+      /** Sign out of the diagnostics app session (POST /api/v1/diagnostics/auth/logout) */
+      logoutDiagnosticsSession: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/auth/logout"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/diagnostics/auth/logout", undefined, options),
+      /** Redeem a one-time SWHI Launch Assertion Ticket for a diagnostics app session cookie (POST /api/v1/diagnostics/auth/redeem-ticket) */
+      redeemDiagnosticsLaunchTicket: (body: NonNullable<paths["/api/v1/diagnostics/auth/redeem-ticket"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/auth/redeem-ticket"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/diagnostics/auth/redeem-ticket", { body }, options),
+      /** Run layered connectivity and authentication chain diagnostics across platform, enterprise identity, and production-api BFF (POST /api/v1/diagnostics/connectivity-check) */
+      runDiagnosticsConnectivityCheck: (options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/connectivity-check"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/diagnostics/connectivity-check", undefined, options),
+      /** Execute an allowlisted read-only enterprise BFF diagnostic probe (POST /api/v1/diagnostics/probes/run) */
+      runDiagnosticsProbe: (body: NonNullable<paths["/api/v1/diagnostics/probes/run"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/diagnostics/probes/run"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/diagnostics/probes/run", { body }, options),
+    },
     health: {
       /** Liveness probe (GET /health/live) */
       getHealthLive: (options?: SwhiCallOptions) =>

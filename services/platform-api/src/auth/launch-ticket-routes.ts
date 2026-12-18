@@ -117,9 +117,16 @@ export function registerLaunchTicketRoutes(
       }
 
       const audienceOrigin = new URL(parsedManifest.data.entry).origin;
-      if (![...config.serviceCredentials.values()].some(
-        (credential) => credential.appId === appId && credential.audienceOrigin === audienceOrigin
-      )) {
+      const isPlatformHostedDiagnostics =
+        appId === 'dev.diagnostics' &&
+        config.diagnosticsEnabled === true &&
+        config.diagnosticsOrigin === audienceOrigin;
+      if (
+        !isPlatformHostedDiagnostics &&
+        ![...config.serviceCredentials.values()].some(
+          (credential) => credential.appId === appId && credential.audienceOrigin === audienceOrigin
+        )
+      ) {
         return sendApiError(reply, 503, 'INTERNAL_AUTH_DISABLED', 'No credential configured for this app origin', request.id);
       }
       const rawTicket = generateOpaqueToken(32);

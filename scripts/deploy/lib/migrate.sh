@@ -84,5 +84,16 @@ register_factory_app() {
     -e "FACTORY_APP_GRANT_LOGINS=${FACTORY_APP_GRANT_LOGINS:-}" \
     platform-api node services/platform-api/dist/scripts/register-app-factory.js </dev/null
 }
+
+register_diagnostics_app_if_enabled() {
+  local enabled="${DIAGNOSTICS_ENABLED:-false}"
+  if [[ "${enabled,,}" == "true" || "${enabled}" == "1" ]]; then
+    "${DC[@]}" run -T --rm --no-deps \
+      -e "DATABASE_URL=${MIGRATION_URL}" \
+      -e "DIAGNOSTICS_PUBLIC_ORIGIN=${DIAGNOSTICS_PUBLIC_ORIGIN:?required}" \
+      -e "DIAGNOSTICS_APP_GRANT_LOGINS=${DIAGNOSTICS_APP_GRANT_LOGINS:-}" \
+      platform-api node services/platform-api/dist/scripts/register-dev-diagnostics.js </dev/null
+  fi
+}
 MIGRATE_HELPERS
 }

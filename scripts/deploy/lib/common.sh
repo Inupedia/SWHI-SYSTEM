@@ -41,6 +41,7 @@ load_local_deploy_config() {
   PRODUCTION_PORT="$(web_app_port "production-management" 2>/dev/null || printf '%s' "${PRODUCTION_HTTP_PORT:-3082}")"
   FILES_PORT="$(web_app_port "files" 2>/dev/null || printf '%s' "${FILES_HTTP_PORT:-3083}")"
   FACTORY_PORT="$(web_app_port "app-factory" 2>/dev/null || printf '%s' "${FACTORY_HTTP_PORT:-3085}")"
+  DIAGNOSTICS_PORT="$(web_app_port "dev-diagnostics" 2>/dev/null || printf '%s' "${DIAGNOSTICS_HTTP_PORT:-3086}")"
   FACTORY_API_PORT="${FACTORY_API_PORT:-3004}"
   FACTORY_RUNNER_PORT="${FACTORY_RUNNER_PORT:-3010}"
   FACTORY_OFFICIAL_PORT_BASE="${FACTORY_OFFICIAL_PORT_BASE:-3110}"
@@ -275,7 +276,7 @@ web_app_keys() {
     printf '%s\n' "$out"
     return 0
   fi
-  printf '%s\n' "system" "production-management" "files" "app-factory"
+  printf '%s\n' "system" "production-management" "files" "app-factory" "dev-diagnostics"
 }
 
 # Normalize user-facing app aliases to canonical runtime/web/<app> directory names.
@@ -303,6 +304,9 @@ normalize_web_app() {
     app-factory|factory|factory-web)
       printf 'app-factory'
       ;;
+    dev-diagnostics|diagnostics|diagnostics-web)
+      printf 'dev-diagnostics'
+      ;;
     *)
       return 1
       ;;
@@ -325,6 +329,7 @@ web_app_pkg() {
     production-management) printf '@swhi/production-management' ;;
     files) printf '@swhi/files' ;;
     app-factory) printf '@swhi/app-factory' ;;
+    dev-diagnostics) printf '@swhi/dev-diagnostics' ;;
     *) return 1 ;;
   esac
 }
@@ -345,6 +350,7 @@ web_app_dist_rel() {
     production-management) printf 'apps/production-management/dist' ;;
     files) printf 'apps/files/dist' ;;
     app-factory) printf 'apps/app-factory/dist' ;;
+    dev-diagnostics) printf 'apps/dev-diagnostics/dist' ;;
     *) return 1 ;;
   esac
 }
@@ -376,6 +382,7 @@ web_app_port() {
     production-management) printf '%s' "${PRODUCTION_HTTP_PORT:-${PRODUCTION_PORT:-3082}}" ;;
     files) printf '%s' "${FILES_HTTP_PORT:-${FILES_PORT:-3083}}" ;;
     app-factory) printf '%s' "${FACTORY_HTTP_PORT:-${FACTORY_PORT:-3085}}" ;;
+    dev-diagnostics) printf '%s' "${DIAGNOSTICS_HTTP_PORT:-${DIAGNOSTICS_PORT:-3086}}" ;;
     *) return 1 ;;
   esac
 }
@@ -396,6 +403,7 @@ web_app_module() {
     production-management) printf 'production' ;;
     files) printf 'files' ;;
     app-factory) printf 'factory' ;;
+    dev-diagnostics) printf 'core' ;;
     *) return 1 ;;
   esac
 }

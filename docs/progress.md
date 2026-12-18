@@ -1,8 +1,13 @@
 # SWHI System 实施进度（docs/progress.md）
 
-> **基准计划**：`plan.md` v1.0（Phase 1 历史基线）+ ADR-001 ~ ADR-025  
+> **基准计划**：`plan.md` v1.0（Phase 1 历史基线）+ ADR-001 ~ ADR-026  
 > **最后更新**：2026-12-18  
-> **阶段状态**：System 核心、企业账号登录与上游 BFF（ADR-022/023）、Widget System V2（ADR-024）、Files M1–M4 与工程协作生命周期升级（ADR-025）、Docker 基础设施封板（`swhi-web` 统一静态网关 + 5 份 Compose + 原子发布回滚）、App Factory V1（AF-S1~S15）、UX2.1/UX2.2 以及全仓清理 Wave 0–3 已完成交付。历史 Sprint 计划与验收证据已归档至 [`docs/archive/sprints/`](archive/sprints/)。
+> **阶段状态**：System 核心、企业账号登录与上游 BFF（ADR-022/023）、Widget System V2（ADR-024）、Files M1–M4 与工程协作生命周期升级（ADR-025）、独立第一方「网关与联调诊断」应用（ADR-026）、Docker 基础设施封板（`swhi-web` 统一静态网关 + 5 份 Compose + 原子发布回滚）、App Factory V1（AF-S1~S15）、UX2.1/UX2.2 以及全仓清理 Wave 0–3 已完成交付。历史 Sprint 计划与验收证据已归档至 [`docs/archive/sprints/`](archive/sprints/)。
+
+## 独立第一方「网关与联调诊断」应用（ADR-026，2026-12-18）
+
+- **零新容器 / 零新表诊断控制面（`services/platform-api`、`services/production-api`）**：在 `production-api` 新增 300 条内存脱敏代理追踪环缓冲（`EnterpriseProxyTraceBuffer`）与只读白名单探针执行器（`/api/v1/internal/diagnostics/{traces,probe,public-docs-check}`），在 `platform-api` 新增受 `DIAGNOSTICS_ENABLED=true` 双闸门保护的 `/api/v1/diagnostics/*` 7 个公开 OpenAPI 3.1 接口（复用 ADR-011 Launch Ticket 与 `business_session_bindings`，支持 6 级分层链路自检、按用户隔离的脱敏追踪流、白名单只读试调与审计记录），并同步再生 `contracts/openapi/platform-api.json` 与 `@swhi/api-client`。
+- **第一方诊断工作台与按需运维接入（`apps/dev-diagnostics`、`infra/`、`scripts/deploy/`）**：基于 `@swhi/system-ui`、`@swhi/system-sdk` 与 `@swhi/api-client` 构建 4 面板诊断工作台（分层链路自检、实时转发追踪流与一键复制跨团队排查摘要、白名单契约试调、权限与上游配置核对），接入 `infra/apps.catalog.json`（`:5178` / `:3086`）、严格隔离 Nginx 模板 `infra/web/conf.d/diagnostics.conf.template`、`pnpm dev:web:diagnostics` 与 `pnpm deploy:local:diagnostics-web`，默认关闭（`DIAGNOSTICS_ENABLED=false`）且默认仅授予 `platform_admin`。参见 [ADR-026](adr/ADR-026-dev-diagnostics-app.md)。
 
 ## Files 工程协作生命周期与架构深化（ADR-025，2026-12-18）
 
@@ -72,4 +77,4 @@ Platform API 已接入企业账号密码登录、可信身份建档、锁屏解�
 - **架构与设计**：[`docs/architecture/overview.md`](architecture/overview.md)、[`docs/architecture/resource-architecture.md`](architecture/resource-architecture.md)、[`docs/architecture/storage-architecture.md`](architecture/storage-architecture.md)、[`docs/design/design-system.md`](design/design-system.md)、[`docs/design/component-api.md`](design/component-api.md)
 - **SDK、契约与安全**：[`docs/sdk/integration-guide.md`](sdk/integration-guide.md)、[`docs/guides/legacy-openapi-sdk-sync.md`](guides/legacy-openapi-sdk-sync.md)、[`docs/security/threat-model.md`](security/threat-model.md)
 - **部署与运维**：[`docs/ops/deployment-and-recovery.md`](ops/deployment-and-recovery.md)、[`docs/ops/files-backup-and-rollback.md`](ops/files-backup-and-rollback.md)
-- **架构决策记录**：ADR-001 至 **ADR-025**（[`docs/adr/`](adr/)）
+- **架构决策记录**：ADR-001 至 **ADR-026**（[`docs/adr/`](adr/)）

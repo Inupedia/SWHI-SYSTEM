@@ -36,6 +36,8 @@ services:
       ENTERPRISE_RESOURCE_BASE_URL: ${ENTERPRISE_RESOURCE_BASE_URL:-}
       ENTERPRISE_APP_ID: ${ENTERPRISE_APP_ID:-}
       ENTERPRISE_CLIENT_ID: ${ENTERPRISE_CLIENT_ID:-}
+      # Opt-in internal diagnostics traces & read-only probe runner (fails closed 404 when false).
+      DIAGNOSTICS_ENABLED: ${DIAGNOSTICS_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy

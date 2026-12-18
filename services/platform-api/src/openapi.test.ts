@@ -48,7 +48,7 @@ function makeSyntheticConfig(overrides: Partial<PlatformApiConfig> = {}): Platfo
 }
 
 describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
-  it('exports a valid OpenAPI 3.1.0 document offline with 28 public operations, 0 internal paths, and 0 DB queries', async () => {
+  it('exports a valid OpenAPI 3.1.0 document offline with 35 public operations, 0 internal paths, and 0 DB queries', async () => {
     const query = vi.fn(() => {
       throw new Error('DB query must never be invoked during offline OpenAPI export');
     });
@@ -94,6 +94,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       expect(doc.info?.title).toBe('SWHI Platform API');
       expect(doc.info?.version).toBe('1.0.0');
       expect(doc.components?.securitySchemes).toHaveProperty('sessionCookie');
+      expect(doc.components?.securitySchemes).toHaveProperty('diagnosticsSessionCookie');
       expect(doc.components?.securitySchemes).toHaveProperty('csrfToken');
 
       const paths = Object.keys(doc.paths ?? {}).sort();
@@ -110,6 +111,13 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/auth/logout',
         '/api/v1/auth/session',
         '/api/v1/auth/unlock',
+        '/api/v1/diagnostics/auth/logout',
+        '/api/v1/diagnostics/auth/me',
+        '/api/v1/diagnostics/auth/redeem-ticket',
+        '/api/v1/diagnostics/connectivity-check',
+        '/api/v1/diagnostics/overview',
+        '/api/v1/diagnostics/probes/run',
+        '/api/v1/diagnostics/traces',
         '/api/v1/me/app-factory/previews/{previewId}',
         '/api/v1/me/apps',
         '/api/v1/me/apps/{appId}/access-ticket',
@@ -128,7 +136,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(28);
+      expect(operations).toHaveLength(35);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -144,12 +152,15 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'createGeneratedAppAccessTicket',
         'createMyNotification',
         'getAuthSession',
+        'getDiagnosticsOverview',
+        'getDiagnosticsSession',
         'getHealthLive',
         'getHealthReady',
         'getMyPreferences',
         'getMyWidgetData',
         'listAdminApps',
         'listAdminUsers',
+        'listDiagnosticsTraces',
         'listMyApps',
         'listMyNotifications',
         'listMyTodos',
@@ -157,10 +168,14 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'lockAuthSession',
         'loginAuthSession',
         'logoutAuthSession',
+        'logoutDiagnosticsSession',
         'markAllMyNotificationsRead',
         'patchMyNotification',
+        'redeemDiagnosticsLaunchTicket',
         'resolveAppFactoryPreview',
         'revokeAdminGrant',
+        'runDiagnosticsConnectivityCheck',
+        'runDiagnosticsProbe',
         'unlockAuthSession',
         'updateAdminUser',
         'updateMyPreferences',

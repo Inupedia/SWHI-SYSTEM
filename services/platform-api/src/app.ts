@@ -26,6 +26,8 @@ import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
+import { registerDiagnosticsRoutes } from './diagnostics/routes.js';
+import { getDiagnosticsCookieName } from './diagnostics/session.js';
 import {
   applySecurityHeaders,
   sendApiError,
@@ -259,6 +261,11 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
           name: 'Admin',
           description: 'Platform administrator user, app catalog, and grant management',
         },
+        {
+          name: 'Diagnostics',
+          description:
+            'Opt-in gateway, enterprise auth bridge, and BFF forwarding diagnostics control plane (disabled with 404 unless DIAGNOSTICS_ENABLED=true)',
+        },
       ],
       components: {
         securitySchemes: {
@@ -269,12 +276,19 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
             description:
               'HttpOnly platform session cookie established via POST /api/v1/auth/login',
           },
+          diagnosticsSessionCookie: {
+            type: 'apiKey',
+            in: 'cookie',
+            name: getDiagnosticsCookieName(config),
+            description:
+              'HttpOnly diagnostics app session cookie established via POST /api/v1/diagnostics/auth/redeem-ticket',
+          },
           csrfToken: {
             type: 'apiKey',
             in: 'header',
             name: 'X-CSRF-Token',
             description:
-              'Session-bound HMAC CSRF token returned by /api/v1/auth/login, /api/v1/auth/session, /api/v1/auth/lock, and /api/v1/auth/unlock; required on state-changing requests',
+              'Session-bound HMAC CSRF token returned by /api/v1/auth/login, /api/v1/auth/session, /api/v1/auth/lock, /api/v1/auth/unlock, and /api/v1/diagnostics/auth/redeem-ticket; required on state-changing requests',
           },
         },
       },
@@ -289,7 +303,10 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     reply.header('X-Request-Id', request.id);
     if (request.url.startsWith('/api/')) {
       reply.header('Cache-Control', 'no-store');
-      if (!request.url.startsWith('/api/v1/internal/')) {
+      if (
+        !request.url.startsWith('/api/v1/internal/') &&
+        !request.url.startsWith('/api/v1/diagnostics/')
+      ) {
         request.activeSession = await resolveActiveSession(pool, config, request);
       }
     }
@@ -368,6 +385,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
     registerTodoRoutes(scopedApp, pool, config, todoAggregator);
     registerUserAdminRoutes(scopedApp, pool, config);
+    registerDiagnosticsRoutes(scopedApp, pool, config);
   });
 
   return {

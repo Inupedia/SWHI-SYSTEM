@@ -243,6 +243,11 @@ const SERVICES = [
         appFactoryPublisherServiceId: 'factory.publisher',
         appFactoryInternalUrl: null,
         appFactoryInternalToken: null,
+        diagnosticsEnabled: false,
+        diagnosticsOrigin: null,
+        diagnosticsSessionCookieName: 'swhi_diagnostics_session',
+        productionDiagnosticsUrl: null,
+        productionDiagnosticsToken: null,
       };
       const instance = mod.buildPlatformApiApp({
         config: syntheticConfig,

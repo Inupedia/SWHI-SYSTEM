@@ -245,14 +245,15 @@ function runDevWebCli(args, extraEnv = {}) {
 }
 
 describe('infra/apps.catalog.json loading, validation, and alias resolution', () => {
-  it('loads and validates the repository infra/apps.catalog.json with all 4 official apps', () => {
+  it('loads and validates the repository infra/apps.catalog.json with all 5 official apps', () => {
     const apps = loadAppsCatalog(DEFAULT_APPS_CATALOG_PATH);
-    expect(apps).toHaveLength(4);
+    expect(apps).toHaveLength(5);
     expect(apps.map((a) => a.key)).toEqual([
       'system',
       'production-management',
       'files',
       'app-factory',
+      'dev-diagnostics',
     ]);
 
     const system = apps[0];
@@ -281,6 +282,9 @@ describe('infra/apps.catalog.json loading, validation, and alias resolution', ()
     expect(apps[3]?.dir).toBe('apps/app-factory');
     expect(apps[3]?.module).toBe('factory');
     expect(apps[3]?.defaultSelected).toBe(false);
+    expect(apps[4]?.dir).toBe('apps/dev-diagnostics');
+    expect(apps[4]?.module).toBe('core');
+    expect(apps[4]?.defaultSelected).toBe(false);
   });
 
   it('resolves all official aliases case-insensitively and returns null for unknown names', () => {
@@ -294,6 +298,9 @@ describe('infra/apps.catalog.json loading, validation, and alias resolution', ()
     expect(resolveAppAlias('factory')).toBe('app-factory');
     expect(resolveAppAlias('factory-web')).toBe('app-factory');
     expect(resolveAppAlias('app-factory')).toBe('app-factory');
+    expect(resolveAppAlias('diagnostics')).toBe('dev-diagnostics');
+    expect(resolveAppAlias('diagnostics-web')).toBe('dev-diagnostics');
+    expect(resolveAppAlias('dev-diagnostics')).toBe('dev-diagnostics');
     expect(resolveAppAlias('unknown-app')).toBeNull();
     expect(resolveAppAlias('   ')).toBeNull();
   });

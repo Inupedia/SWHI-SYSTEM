@@ -395,6 +395,7 @@ elif [[ "\$MODE" == "api" ]]; then
   fi
   "\${DC[@]}" build "\${API_SERVICES[@]}" </dev/null
   migrate_platform_api
+  register_diagnostics_app_if_enabled
   if [[ "\$WITH_PRODUCTION" == "1" ]]; then
     migrate_production_api
   fi
@@ -447,6 +448,7 @@ else
   validate_swhi_web_config
 
   migrate_platform_api
+  register_diagnostics_app_if_enabled
   if [[ "\$WITH_PRODUCTION" == "1" ]]; then
     migrate_production_api
   fi

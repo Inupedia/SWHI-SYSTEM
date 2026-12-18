@@ -8,7 +8,7 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 5 份模块化 
 
 ### 1.1 官方前端统一清单与 `swhi-web` 多端口静态网关
 
-全部 4 个官方前端应用由唯一权威清单 [`infra/apps.catalog.json`](../../infra/apps.catalog.json) 定义，统一由单容器 `swhi-web`（`infra/web/Dockerfile` + `infra/web/conf.d/*.conf.template`）挂载只读目录 `${SWHI_WEB_RUNTIME_DIR:-../runtime/web}:/srv/swhi:ro` 提供原子化静态发布与秒级回滚，无需为每个前端维护独立 Nginx 容器：
+全部 5 个官方前端应用由唯一权威清单 [`infra/apps.catalog.json`](../../infra/apps.catalog.json) 定义，统一由单容器 `swhi-web`（`infra/web/Dockerfile` + `infra/web/conf.d/*.conf.template`）挂载只读目录 `${SWHI_WEB_RUNTIME_DIR:-../runtime/web}:/srv/swhi:ro` 提供原子化静态发布与秒级回滚，无需为每个前端维护独立 Nginx 容器：
 
 | 应用 Key | App ID | 本地 `dev:web` 端口 | 远端 `swhi-web` 宿主机端口 | Nginx 配置模板 |
 | --- | --- | --- | --- | --- |
@@ -16,6 +16,9 @@ SWHI System 采用**「统一前端静态网关（`swhi-web`）+ 5 份模块化 
 | `production-management` | `production.management` | `5177` | `${PRODUCTION_HTTP_PORT:-3082}` → `8082` | `infra/web/conf.d/production.conf.template` |
 | `files` | `files.workspace` | `5175` | `${FILES_HTTP_PORT:-3083}` → `8083` | `infra/web/conf.d/files.conf.template` |
 | `app-factory` | `factory.workspace` | `5176` | `${FACTORY_HTTP_PORT:-3085}` → `8085` | `infra/web/conf.d/factory.conf.template` |
+| `dev-diagnostics` | `dev.diagnostics` | `5178` | `${DIAGNOSTICS_HTTP_PORT:-3086}` → `8086` | `infra/web/conf.d/diagnostics.conf.template` |
+
+> **可选联调诊断说明（ADR-026）**：`dev-diagnostics` 默认关闭（`DIAGNOSTICS_ENABLED=false`，所有诊断 API 均返回 `404`）。如需在测试/联调环境开启，请在远端 `.env.local-server` 中设置 `DIAGNOSTICS_ENABLED=true`（可选 `DIAGNOSTICS_APP_GRANT_LOGINS=dev1,dev2` 显式授权外部联调账号，默认仅授权 `platform_admin`），并依次执行 `pnpm deploy:local:api`、`pnpm deploy:local:diagnostics-web` 与 `pnpm deploy:local -- --web-config`。
 
 ### 1.2 5 份模块化 Compose 编排文件
 
@@ -67,7 +70,8 @@ pnpm deploy:local:web                     # System Shell 静态发布
 pnpm deploy:local:pm                      # Production Management 静态发布
 pnpm deploy:local:files-web               # Files 静态发布
 pnpm deploy:local:factory-web             # App Factory 静态发布
-pnpm deploy:local:frontends               # 一次发布全部 4 个官方前端
+pnpm deploy:local:diagnostics-web         # 网关与联调诊断静态发布（:3086）
+pnpm deploy:local:frontends               # 一次发布全部 5 个官方前端
 
 # 秒级原子回滚（切换 current 软链并立即健康核验，零容器重启）
 pnpm deploy:local:rollback -- <app> [release_id]

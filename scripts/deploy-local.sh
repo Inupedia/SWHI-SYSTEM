@@ -14,7 +14,8 @@ set -euo pipefail
 #   pnpm deploy:local:pm                    # Pure static release: production-management
 #   pnpm deploy:local:files-web             # Pure static release: files
 #   pnpm deploy:local:factory-web           # Pure static release: app-factory
-#   pnpm deploy:local:frontends             # Pure static release: all 4 official frontends
+#   pnpm deploy:local:diagnostics-web       # Pure static release: dev-diagnostics (:3086)
+#   pnpm deploy:local:frontends             # Pure static release: all official frontends
 #   pnpm deploy:local:rollback -- <app> [id]# Atomic 1-second rollback of a single frontend app
 #   pnpm deploy:local:production            # Production module update (production-api + production-management static)
 #   pnpm deploy:local:files                 # Files module update (file-api + files-preview + files static)
@@ -100,6 +101,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --factory-web)
       MODE="factory-web"
+      shift
+      ;;
+    --diagnostics-web)
+      MODE="diagnostics-web"
       shift
       ;;
     --frontends)
@@ -264,6 +269,10 @@ case "$MODE" in
     release_web_app "app-factory" 0
     exit 0
     ;;
+  diagnostics-web)
+    release_web_app "dev-diagnostics" 0
+    exit 0
+    ;;
   frontends)
     while IFS= read -r app_key; do
       [[ -z "$app_key" ]] && continue
@@ -365,6 +374,7 @@ case "$MODE" in
     sync_remote_env "$WITH_PRODUCTION" "$WITH_FILES" "$WITH_FACTORY"
     # Stage target static bundles before retiring legacy frontend containers / starting swhi-web.
     release_web_app "system" 1
+    release_web_app "dev-diagnostics" 1
     if [[ "$WITH_PRODUCTION" -eq 1 ]]; then
       release_web_app "production-management" 1
     fi
