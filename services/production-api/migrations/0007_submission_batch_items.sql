@@ -36,4 +36,4 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE, DELETE ON pm_submission_items TO swhi_prod_app;
   END IF;
 END
-$$$;
+$$;
