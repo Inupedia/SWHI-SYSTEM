@@ -156,6 +156,14 @@ export const FilesBridgeOkResponseSchema = z.object({
 });
 export type FilesBridgeOkResponse = z.infer<typeof FilesBridgeOkResponseSchema>;
 
+export const AttachmentCommitStatusSchema = z.enum([
+  'pending',
+  'committed',
+  'failed',
+  'deleting',
+]);
+export type AttachmentCommitStatus = z.infer<typeof AttachmentCommitStatusSchema>;
+
 export const CommitBusinessAttachmentEntrySchema = z.object({
   ref: FileRefSchema,
   holdId: z.string().uuid().optional(),
@@ -173,6 +181,7 @@ export const CommitBusinessFileLinksInputSchema = z.object({
   purpose: FilesPickPurposeSchema.default('reference'),
   attachments: z.array(CommitBusinessAttachmentEntrySchema).max(50),
   syncEnterpriseOss: z.boolean().optional(),
+  idempotencyKey: z.string().trim().min(1).max(160).optional(),
 });
 export type CommitBusinessFileLinksInput = z.infer<typeof CommitBusinessFileLinksInputSchema>;
 
@@ -181,6 +190,7 @@ export const CommitBusinessFileLinksResultSchema = z.object({
   businessId: z.string(),
   items: z.array(FileAttachmentItemSchema),
   ossIds: z.array(z.string()),
+  commitStatus: AttachmentCommitStatusSchema.optional(),
 });
 export type CommitBusinessFileLinksResult = z.infer<typeof CommitBusinessFileLinksResultSchema>;
 

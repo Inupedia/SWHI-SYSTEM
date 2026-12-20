@@ -1,3 +1,4 @@
+import type { BusinessEvent, StandardBusinessEventType } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import type { FileQueries } from '../auth/scope.js';
@@ -77,6 +78,64 @@ export function mapOutboxRecord(row: OutboxRecordRow): OutboxEventDto {
     actorUserId: row.actor_user_id,
     payload: row.payload && typeof row.payload === 'object' ? row.payload : {},
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+  };
+}
+
+const FILE_OUTBOX_TO_BUSINESS_EVENT_TYPE: Record<FileOutboxEventType, StandardBusinessEventType> = {
+  'node.changed': 'file.node.changed',
+  'version.published': 'file.version.created',
+  'submission.held': 'file.submission.held',
+  'submission.confirmed': 'file.submission.committed',
+  'submission.released': 'file.submission.released',
+  'dependency.upstream_changed': 'file.dependency.upstream_changed',
+  'lock.acquired': 'file.lock.acquired',
+  'lock.renewed': 'file.lock.renewed',
+  'lock.checked_in': 'file.lock.checked_in',
+  'lock.released': 'file.lock.released',
+  'acl.updated': 'file.acl.updated',
+};
+
+/**
+ * Projects a durable `fs_event_outbox` record into the platform-wide `BusinessEvent` envelope
+ * so downstream consumers (Message, Production Management, Collaboration, AI Agents) can
+ * consume file events through one canonical schema.
+ */
+export function outboxRowToBusinessEvent(row: OutboxRecordRow): BusinessEvent {
+  const payload = row.payload && typeof row.payload === 'object' ? row.payload : {};
+  const projectId =
+    typeof payload.projectId === 'string' && payload.projectId.trim().length > 0
+      ? payload.projectId.trim()
+      : undefined;
+  const correlationId =
+    typeof payload.correlationId === 'string' && payload.correlationId.trim().length > 0
+      ? payload.correlationId.trim()
+      : undefined;
+
+  return {
+    v: 1,
+    id: row.event_id,
+    type: FILE_OUTBOX_TO_BUSINESS_EVENT_TYPE[row.event_type],
+    source: 'system.files',
+    occurredAt:
+      row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString(),
+    actorId: row.actor_user_id ?? 'system',
+    ...(projectId ? { projectId } : {}),
+    resource: {
+      v: 1,
+      type: 'file',
+      id: row.node_id ?? row.location_id,
+      provider: 'system.files',
+      ...(projectId ? { projectId } : {}),
+      ...(row.version_id ? { versionId: row.version_id } : {}),
+    },
+    payload: {
+      ...payload,
+      locationId: row.location_id,
+      ...(row.parent_id ? { parentId: row.parent_id } : {}),
+      action: row.action,
+    },
+    ...(correlationId ? { correlationId } : {}),
+    seq: Number(row.seq),
   };
 }
 

@@ -20,7 +20,10 @@ import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireBusinessSession, sendError } from '../auth/session.js';
 import type { FileApiInternalConfig, ProductionApiConfig } from '../config/env.js';
 import type { UpstreamTokenCache } from '../ext/token-cache.js';
-import { commitBusinessAttachmentLinks } from '../files-bridge/commit-links.js';
+import {
+  AttachmentLinkCommitError,
+  commitBusinessAttachmentLinks,
+} from '../files-bridge/commit-links.js';
 import {
   callFileApiJson,
   ensureEnterpriseOssBinding,
@@ -402,17 +405,31 @@ export async function registerFilesBridgeRoutes(
       if (!session) return;
       const fileApi = requireFileServiceConfigured(config, reply, request.id);
       if (!fileApi) return;
-      const committed = await commitBusinessAttachmentLinks({
-        pool,
-        config,
-        fileApi,
-        session,
-        platformClient,
-        tokenCache,
-        body: request.body,
-        requestId: request.id,
-      });
-      return reply.code(200).send(committed);
+      try {
+        const committed = await commitBusinessAttachmentLinks({
+          pool,
+          config,
+          fileApi,
+          session,
+          platformClient,
+          tokenCache,
+          body: request.body,
+          requestId: request.id,
+        });
+        return reply.code(200).send(committed);
+      } catch (err) {
+        if (err instanceof AttachmentLinkCommitError) {
+          return reply.code(err.statusCode).send({
+            error: {
+              code: err.code,
+              message: err.message,
+              requestId: request.id,
+              details: err.details,
+            },
+          });
+        }
+        throw err;
+      }
     }
   );
 
