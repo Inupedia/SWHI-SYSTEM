@@ -147,3 +147,30 @@ export async function reconcilePendingAttachmentLinks(params: {
 
   return { scanned: rows.length, committed, deleted, stillFailing };
 }
+
+export function startAttachmentReconcileWorker(params: {
+  pool: Pool;
+  fileApi: FileApiInternalConfig;
+  intervalMs?: number;
+  onError?: (err: unknown) => void;
+}): { stop: () => void } {
+  const { pool, fileApi, intervalMs = 60_000, onError } = params;
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    void reconcilePendingAttachmentLinks({ pool, fileApi })
+      .catch((err) => {
+        onError?.(err);
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, intervalMs).unref();
+
+  return {
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}

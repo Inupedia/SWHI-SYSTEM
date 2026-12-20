@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BusinessResourceRefSchema } from './business-resource.js';
 import { FileRefSchema } from './files-intent.js';
 
-export const ConversationKindSchema = z.enum(['direct', 'group', 'project']);
+export const ConversationKindSchema = z.enum(['direct', 'group', 'project', 'department']);
 export type ConversationKind = z.infer<typeof ConversationKindSchema>;
 
 export const ConversationSummarySchema = z.object({

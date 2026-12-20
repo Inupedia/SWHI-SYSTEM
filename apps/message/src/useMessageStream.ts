@@ -20,6 +20,8 @@ export function useMessageStream(params: {
   onTaskLinked: (conversationId: string, messageId: string, taskId: string) => void;
   onRefreshConversations: () => void;
   onCatchUpActive: (convId: string) => void;
+  onSessionExpired?: () => void;
+  onSessionLocked?: () => void;
 }): void {
   const {
     enabled,
@@ -29,6 +31,8 @@ export function useMessageStream(params: {
     onTaskLinked,
     onRefreshConversations,
     onCatchUpActive,
+    onSessionExpired,
+    onSessionLocked,
   } = params;
 
   useEffect(() => {
@@ -81,6 +85,14 @@ export function useMessageStream(params: {
 
     es.addEventListener('member.added', () => onRefreshConversations());
     es.addEventListener('member.removed', () => onRefreshConversations());
+    es.addEventListener('session.expired', () => {
+      es.close();
+      onSessionExpired?.();
+    });
+    es.addEventListener('session.locked', () => {
+      es.close();
+      onSessionLocked?.();
+    });
 
     const handleOnline = () => runReconnectSync();
     const handleVisibility = () => {
@@ -102,5 +114,7 @@ export function useMessageStream(params: {
     onTaskLinked,
     onRefreshConversations,
     onCatchUpActive,
+    onSessionExpired,
+    onSessionLocked,
   ]);
 }

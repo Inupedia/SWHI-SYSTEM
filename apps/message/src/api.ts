@@ -153,3 +153,51 @@ export async function searchResources(
   const res = await collabClient.searchResources(query);
   return res.items;
 }
+
+export interface ConversationMemberItem {
+  userId: string;
+  displayName: string;
+  subtitle?: string;
+  role: 'owner' | 'member';
+  lastReadSeq: number;
+  joinedAt: string;
+}
+
+export async function listConversationMembers(
+  conversationId: string
+): Promise<ConversationMemberItem[]> {
+  const res = await apiJson<{ items: ConversationMemberItem[] }>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/members`
+  );
+  return res.items;
+}
+
+export async function inviteConversationMembers(
+  conversationId: string,
+  userIds: string[]
+): Promise<{ addedUserIds: string[] }> {
+  return apiJson(`/api/v1/conversations/${encodeURIComponent(conversationId)}/members`, {
+    method: 'POST',
+    body: { userIds },
+  });
+}
+
+export async function removeConversationMember(
+  conversationId: string,
+  userId: string
+): Promise<void> {
+  await apiJson(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function transferConversationOwner(
+  conversationId: string,
+  targetUserId: string
+): Promise<void> {
+  await apiJson(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/transfer-owner`,
+    { method: 'POST', body: { targetUserId } }
+  );
+}

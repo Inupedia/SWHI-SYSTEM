@@ -33,7 +33,24 @@ export function registerStreamRoute(
     });
     reply.raw.write(`event: connected\ndata: ${JSON.stringify({ userId: session.userId })}\n\n`);
 
+    let closed = false;
+    const closeStream = (eventName?: 'session.expired' | 'session.locked', reason?: string) => {
+      if (closed) return;
+      closed = true;
+      clearInterval(keepalive);
+      unsubscribe();
+      if (eventName && !reply.raw.writableEnded) {
+        reply.raw.write(
+          `event: ${eventName}\ndata: ${JSON.stringify({ reason: reason ?? eventName })}\n\n`
+        );
+      }
+      if (!reply.raw.writableEnded) {
+        reply.raw.end();
+      }
+    };
+
     const unsubscribe = eventBus.subscribe((event) => {
+      if (closed || reply.raw.writableEnded) return;
       if (event.type === 'member.added' && event.userId === session.userId) {
         allowedConversations.add(event.conversationId);
         reply.raw.write(`event: member.added\ndata: ${JSON.stringify(event)}\n\n`);
@@ -49,12 +66,50 @@ export function registerStreamRoute(
     });
 
     const keepalive = setInterval(() => {
-      reply.raw.write(': keepalive\n\n');
+      if (closed || reply.raw.writableEnded) return;
+      void (async () => {
+        try {
+          const check = await pool.query<{ id: string }>(
+            `SELECT id FROM msg_business_sessions
+             WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`,
+            [session.id]
+          );
+          if (check.rows.length === 0) {
+            closeStream('session.expired', 'session_revoked_or_expired');
+            return;
+          }
+          if (session.platformBusinessSessionId) {
+            const status = await platformClient.checkBusinessSessionStatus(
+              session.platformBusinessSessionId
+            );
+            if (status.status === 'inactive') {
+              await pool
+                .query(`UPDATE msg_business_sessions SET revoked_at = now() WHERE id = $1`, [
+                  session.id,
+                ])
+                .catch(() => {});
+              closeStream('session.expired', 'platform_session_inactive');
+              return;
+            }
+            if (status.status === 'locked') {
+              closeStream('session.locked', 'desktop_locked');
+              return;
+            }
+          }
+          if (!closed && !reply.raw.writableEnded) {
+            reply.raw.write(': keepalive\n\n');
+          }
+        } catch {
+          // Transient DB/platform hiccup: emit keepalive and re-check on next tick
+          if (!closed && !reply.raw.writableEnded) {
+            reply.raw.write(': keepalive\n\n');
+          }
+        }
+      })();
     }, 25_000).unref();
 
     request.raw.on('close', () => {
-      clearInterval(keepalive);
-      unsubscribe();
+      closeStream();
     });
   });
 }

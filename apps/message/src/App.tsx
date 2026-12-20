@@ -26,6 +26,7 @@ import {
   type MessageAuthSession,
 } from './api';
 import { ConversationSidebar } from './ConversationSidebar';
+import { GroupMembersDrawer } from './GroupMembersDrawer';
 import { MessageComposer } from './MessageComposer';
 import { CreateTaskFromMessageDialog, NewConversationDialog } from './MessageDialogs';
 import { MessageTimeline } from './MessageTimeline';
@@ -60,6 +61,7 @@ export function App() {
   const [draftsByConv, setDraftsByConv] = useState<Record<string, ConversationDraft>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newConvOpen, setNewConvOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
   const [taskSourceMsg, setTaskSourceMsg] = useState<MessageItem | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -254,6 +256,11 @@ export function App() {
     onTaskLinked: handleStreamTaskLinked,
     onRefreshConversations: () => void refreshConversations(),
     onCatchUpActive: (cid) => void catchUpConversation(cid),
+    onSessionExpired: () => {
+      setBootError('会话已过期或被撤销，请重新连接');
+      setBootState('error');
+    },
+    onSessionLocked: () => setBootState('locked'),
   });
 
   const handleLoadOlder = async () => {
@@ -363,6 +370,7 @@ export function App() {
   const handleCreateConversation = async (input: {
     kind: ConversationKind;
     title: string;
+    projectId?: string;
     memberUserIds: string[];
   }) => {
     try {
@@ -421,10 +429,9 @@ export function App() {
       <ConversationSidebar
         conversations={conversations}
         activeConvId={activeConvId}
-        onSelect={setActiveConvId}
+        onSelect={(id) => { setActiveConvId(id); setMembersOpen(false); }}
         onCreateNew={() => setNewConvOpen(true)}
       />
-
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <div>
@@ -433,66 +440,55 @@ export function App() {
               <p className="text-xs text-muted-foreground">关联项目：{activeConversation.projectId}</p>
             ) : null}
           </div>
-          {errorText ? <span className="text-xs text-destructive">{errorText}</span> : null}
+          <div className="flex items-center gap-2">
+            {errorText ? <span className="text-xs text-destructive">{errorText}</span> : null}
+            {activeConversation && activeConversation.kind !== 'direct' ? (
+              <Button size="sm" variant="outline" onClick={() => setMembersOpen((v) => !v)}>
+                群成员 ({activeConversation.memberCount})
+              </Button>
+            ) : null}
+          </div>
         </header>
-
         <MessageTimeline
           messages={activeMessages}
           hasMore={activeHasMore}
           onLoadOlder={() => void handleLoadOlder()}
-          onConvertToTask={(msg) => {
-            setTaskSourceMsg(msg);
-            setTaskTitle((msg.body || '消息跟进任务').slice(0, 60));
-          }}
+          onConvertToTask={(msg) => { setTaskSourceMsg(msg); setTaskTitle((msg.body || '消息跟进任务').slice(0, 60)); }}
           onPreviewFile={(fileRef) => void sdkRef.current?.files.preview({ ref: fileRef }).catch(() => {})}
         />
-
         <MessageComposer
           disabled={!activeConvId}
           canSend={canSend}
           draft={activeDraft.text}
           mentions={activeDraft.mentions}
           attachments={activeDraft.attachments}
-          onDraftChange={(text) => {
-            if (activeConvId) updateDraft(activeConvId, (prev) => ({ ...prev, text }));
-          }}
+          onDraftChange={(text) => { if (activeConvId) updateDraft(activeConvId, (prev) => ({ ...prev, text })); }}
           onRemoveMention={(r) => {
             if (!activeConvId) return;
-            updateDraft(activeConvId, (prev) => ({
-              ...prev,
-              mentions: prev.mentions.filter(
-                (x) => buildBusinessResourceKey(x) !== buildBusinessResourceKey(r)
-              ),
-            }));
+            updateDraft(activeConvId, (prev) => ({ ...prev, mentions: prev.mentions.filter((x) => buildBusinessResourceKey(x) !== buildBusinessResourceKey(r)) }));
           }}
           onOpenPicker={() => setPickerOpen(true)}
           onPickFiles={() => void handlePickFiles()}
           onSend={() => void handleSend()}
         />
       </main>
-
-      <ResourcePickerDialog
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        projectId={activeConversation?.projectId ?? undefined}
-        onSearch={searchResources}
-        onSelect={handleSelectResource}
-      />
-
-      <NewConversationDialog
-        open={newConvOpen}
-        onOpenChange={setNewConvOpen}
-        currentUserId={authSession?.user.id ?? null}
-        onConfirm={(input) => void handleCreateConversation(input)}
-      />
-
-      <CreateTaskFromMessageDialog
-        open={Boolean(taskSourceMsg)}
-        onOpenChange={(o) => !o && setTaskSourceMsg(null)}
-        taskTitle={taskTitle}
-        onTaskTitleChange={setTaskTitle}
-        onConfirm={() => void handleConfirmCreateTask()}
-      />
+      {activeConversation && activeConversation.kind !== 'direct' ? (
+        <GroupMembersDrawer
+          open={membersOpen}
+          conversation={activeConversation}
+          currentUserId={authSession?.user.id ?? null}
+          onClose={() => setMembersOpen(false)}
+          onLeftGroup={(cid) => {
+            setMembersOpen(false);
+            setConversations((prev) => prev.filter((c) => c.id !== cid));
+            setActiveConvId((prev) => (prev === cid ? null : prev));
+          }}
+          onMembersChanged={() => void refreshConversations()}
+        />
+      ) : null}
+      <ResourcePickerDialog open={pickerOpen} onOpenChange={setPickerOpen} projectId={activeConversation?.projectId ?? undefined} onSearch={searchResources} onSelect={handleSelectResource} />
+      <NewConversationDialog open={newConvOpen} onOpenChange={setNewConvOpen} currentUserId={authSession?.user.id ?? null} onConfirm={(input) => void handleCreateConversation(input)} />
+      <CreateTaskFromMessageDialog open={Boolean(taskSourceMsg)} onOpenChange={(o) => !o && setTaskSourceMsg(null)} taskTitle={taskTitle} onTaskTitleChange={setTaskTitle} onConfirm={() => void handleConfirmCreateTask()} />
     </div>
   );
 }

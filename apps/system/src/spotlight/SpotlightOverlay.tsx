@@ -45,6 +45,7 @@ import {
   type SpotlightCommandRecoveryAction,
 } from './command-dispatcher';
 import { collectSpotlightHits, type SpotlightProviderId } from './providers';
+import { useCollaborationSpotlightHits } from './useCollaborationSpotlightHits';
 import {
   buildAppSpotlightCommandEntries,
   createSpotlightInputSession,
@@ -759,8 +760,13 @@ export const SpotlightOverlay: React.FC = () => {
     handleActivateAppEntry,
   ]);
 
+  const collabHits = useCollaborationSpotlightHits({
+    open: effectiveOpen,
+    query,
+    onLaunchApp: (appId, route) => { core.launchApp(appId, route ? { route } : undefined); core.setOverlay('none'); },
+  });
   const results = useMemo(() => {
-    const extensionItems: SpotlightResultItem[] = collectSpotlightHits(query, 8).map((hit) => ({
+    const extensionItems: SpotlightResultItem[] = [...collectSpotlightHits(query, 8), ...collabHits].map((hit) => ({
       id: `ext:${hit.providerId}:${hit.id}`,
       kind: 'command',
       mode: 'system',
@@ -769,29 +775,19 @@ export const SpotlightOverlay: React.FC = () => {
       title: hit.title,
       subtitle: hit.subtitle,
       keywords: [hit.title, hit.subtitle, ...hit.keywords],
-      execute: () => {
-        hit.execute();
-        core.setOverlay('none');
-      },
+      execute: () => { hit.execute(); core.setOverlay('none'); },
     }));
     const q = query.trim().toLowerCase();
     if (!q) {
-      const head =
-        appActionItems.length > 0
-          ? [...appActionItems.slice(0, 7), ...manifestActionItems.slice(0, 4), ...systemItems.slice(0, 5)]
-          : [...manifestActionItems.slice(0, 6), ...systemItems.slice(0, 8)];
+      const head = appActionItems.length > 0
+        ? [...appActionItems.slice(0, 7), ...manifestActionItems.slice(0, 4), ...systemItems.slice(0, 5)]
+        : [...manifestActionItems.slice(0, 6), ...systemItems.slice(0, 8)];
       return [...head, ...extensionItems].slice(0, 24);
     }
     const tokens = q.split(/\s+/).filter(Boolean);
-    const matches = (item: SpotlightResultItem) =>
-      tokens.every((token) => item.keywords.some((kw) => kw.toLowerCase().includes(token)));
-    return [
-      ...appActionItems.filter(matches),
-      ...manifestActionItems.filter(matches),
-      ...systemItems.filter(matches),
-      ...extensionItems,
-    ].slice(0, 24);
-  }, [appActionItems, manifestActionItems, systemItems, query, core]);
+    const matches = (item: SpotlightResultItem) => tokens.every((token) => item.keywords.some((kw) => kw.toLowerCase().includes(token)));
+    return [...appActionItems.filter(matches), ...manifestActionItems.filter(matches), ...systemItems.filter(matches), ...extensionItems].slice(0, 24);
+  }, [appActionItems, manifestActionItems, systemItems, collabHits, query, core]);
 
   useEffect(() => {
     return () => {

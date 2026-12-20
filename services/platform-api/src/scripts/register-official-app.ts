@@ -79,6 +79,37 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
   const catalog = loadCatalogEntry(options.appId);
 
   if (options.mode === 'doctor') {
+    const entryOrigin = new URL(manifest.entry).origin;
+    const allowedEnv = (process.env.ALLOWED_APP_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const isLocalhostOrigin = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(entryOrigin);
+
+    let gatewayHealth: Record<string, unknown> = { status: 'skipped' };
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3_000);
+      try {
+        const res = await fetch(`${entryOrigin}/health/ready`, { signal: controller.signal });
+        const bodyText = await res.text();
+        gatewayHealth = {
+          url: `${entryOrigin}/health/ready`,
+          httpStatus: res.status,
+          ok: res.ok,
+          body: bodyText.slice(0, 200),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      gatewayHealth = {
+        url: `${entryOrigin}/health/ready`,
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
     const summary: Record<string, unknown> = {
       appId: manifest.id,
       catalog: {
@@ -96,6 +127,12 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
         allowedOrigins: manifest.allowedOrigins,
         capabilities: manifest.capabilities,
       },
+      originCheck: {
+        entryOrigin,
+        isLocalhostOrigin,
+        inAllowedAppOrigins: allowedEnv.length === 0 ? 'not_set' : allowedEnv.includes(entryOrigin),
+      },
+      gatewayHealth,
       db: 'skipped (DATABASE_URL not set)',
     };
 
@@ -106,13 +143,13 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
         const res = await client.query<{
           enabled: boolean;
           revision: number;
-          manifest: unknown;
+          manifest_equal: boolean;
           grant_count: string;
         }>(
-          `SELECT a.enabled, a.revision, a.manifest,
+          `SELECT a.enabled, a.revision, (a.manifest = $2::jsonb) AS manifest_equal,
                   (SELECT count(*) FROM app_grants g WHERE g.app_id = a.id)::text AS grant_count
            FROM apps a WHERE a.id = $1`,
-          [manifest.id]
+          [manifest.id, JSON.stringify(manifest)]
         );
         const row = res.rows[0];
         summary.db = row
@@ -120,7 +157,7 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
               registered: true,
               enabled: row.enabled,
               revision: row.revision,
-              manifestDrift: JSON.stringify(row.manifest) !== JSON.stringify(manifest),
+              manifestDrift: !row.manifest_equal,
               grantCount: Number(row.grant_count),
             }
           : { registered: false };

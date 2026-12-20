@@ -20,9 +20,17 @@ export interface NewConversationDialogProps {
   onConfirm: (input: {
     kind: ConversationKind;
     title: string;
+    projectId?: string;
     memberUserIds: string[];
   }) => void;
 }
+
+const KIND_OPTIONS: Array<{ kind: ConversationKind; label: string }> = [
+  { kind: 'direct', label: '单聊' },
+  { kind: 'group', label: '群聊' },
+  { kind: 'project', label: '项目群' },
+  { kind: 'department', label: '部门群' },
+];
 
 export function NewConversationDialog({
   open,
@@ -30,8 +38,9 @@ export function NewConversationDialog({
   currentUserId,
   onConfirm,
 }: NewConversationDialogProps) {
-  const [kind, setKind] = useState<'direct' | 'group'>('direct');
+  const [kind, setKind] = useState<ConversationKind>('direct');
   const [title, setTitle] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [userQuery, setUserQuery] = useState('');
   const [candidates, setCandidates] = useState<ResolvedBusinessResource[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<ResolvedBusinessResource[]>([]);
@@ -81,48 +90,62 @@ export function NewConversationDialog({
     onConfirm({
       kind,
       title: finalTitle,
+      ...(kind === 'project' && projectId.trim() ? { projectId: projectId.trim() } : {}),
       memberUserIds: selectedUsers.map((u) => u.ref.id),
     });
     setTitle('');
+    setProjectId('');
     setUserQuery('');
     setSelectedUsers([]);
   };
+
+  const titlePlaceholder =
+    kind === 'project'
+      ? '项目群名称（如：东江枢纽设计协同群）'
+      : kind === 'department'
+        ? '部门群名称（如：水工设计一室）'
+        : '群聊名称（如：水工地质协调群）';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>发起聊天</DialogTitle>
-          <DialogDescription>选择协作成员发起单聊或专业群聊</DialogDescription>
+          <DialogDescription>选择协作成员发起单聊、普通群、项目群或部门群</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={kind === 'direct' ? 'default' : 'outline'}
-              onClick={() => {
-                setKind('direct');
-                setSelectedUsers((prev) => prev.slice(0, 1));
-              }}
-            >
-              单聊
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={kind === 'group' ? 'default' : 'outline'}
-              onClick={() => setKind('group')}
-            >
-              群聊
-            </Button>
+          <div className="flex flex-wrap gap-1.5">
+            {KIND_OPTIONS.map((opt) => (
+              <Button
+                key={opt.kind}
+                type="button"
+                size="sm"
+                variant={kind === opt.kind ? 'default' : 'outline'}
+                onClick={() => {
+                  setKind(opt.kind);
+                  if (opt.kind === 'direct') {
+                    setSelectedUsers((prev) => prev.slice(0, 1));
+                  }
+                }}
+              >
+                {opt.label}
+              </Button>
+            ))}
           </div>
 
-          {kind === 'group' ? (
+          {kind !== 'direct' ? (
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="群聊名称（如：水工地质协调群）"
+              placeholder={titlePlaceholder}
+            />
+          ) : null}
+
+          {kind === 'project' ? (
+            <Input
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              placeholder="关联项目编号 / ID（选填，用于项目文件与任务上下文）"
             />
           ) : null}
 

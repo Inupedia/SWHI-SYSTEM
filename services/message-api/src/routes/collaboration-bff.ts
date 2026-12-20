@@ -172,14 +172,42 @@ export function registerCollaborationBffRoutes(
         }
       );
 
-      const updated = await pool.query<{ id: string; linked_task_id: string }>(
-        `UPDATE msg_messages
-         SET linked_task_id = COALESCE(linked_task_id, $2)
-         WHERE id = $1
-         RETURNING id, linked_task_id`,
-        [msg.id, task.id]
-      );
-      const linkedTaskId = updated.rows[0]?.linked_task_id ?? task.id;
+      // Cross-service link back-propagation with retry compensation:
+      // Platform task creation uses deterministic `operationId` (`msg-task:<messageId>`),
+      // so if local DB write transiently fails, retry locally and allow safe idempotent replay.
+      let linkedTaskId = task.id;
+      let backlinkPersisted = false;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const updated = await pool.query<{ id: string; linked_task_id: string }>(
+            `UPDATE msg_messages
+             SET linked_task_id = COALESCE(linked_task_id, $2)
+             WHERE id = $1
+             RETURNING id, linked_task_id`,
+            [msg.id, task.id]
+          );
+          linkedTaskId = updated.rows[0]?.linked_task_id ?? task.id;
+          backlinkPersisted = true;
+          break;
+        } catch (err) {
+          request.log.warn(
+            { err, attempt, messageId: msg.id, taskId: task.id, operationId },
+            'Failed to persist linked_task_id back-link; retrying compensation'
+          );
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+          }
+        }
+      }
+      if (!backlinkPersisted) {
+        return sendError(
+          reply,
+          503,
+          'TASK_BACKLINK_RETRY_REQUIRED',
+          `Task ${task.id} created (operationId=${operationId}) but message back-link failed; safe to retry`,
+          request.id
+        );
+      }
 
       eventBus.publish({
         type: 'message.task_linked',

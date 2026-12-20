@@ -43,14 +43,93 @@ export function registerMemberRoutes(
          ORDER BY joined_at ASC`,
         [request.params.id]
       );
+
+      const userMeta = new Map<string, { displayName: string; subtitle?: string }>();
+      if (rows.length > 0 && platformClient.resolveCollaborationResources) {
+        try {
+          const resolved = await platformClient.resolveCollaborationResources(
+            { userId: session.userId, login: session.login, roles: session.roles },
+            rows.map((r) => ({
+              v: 1 as const,
+              type: 'user' as const,
+              id: r.user_id,
+              provider: 'system.platform',
+            }))
+          );
+          for (const item of resolved) {
+            if (item.status === 'available' && item.title) {
+              userMeta.set(item.ref.id, { displayName: item.title, subtitle: item.subtitle });
+            }
+          }
+        } catch {
+          // Graceful fallback to short user ID if platform resolution is temporarily unavailable
+        }
+      }
+
       return reply.code(200).send({
-        items: rows.map((r) => ({
-          userId: r.user_id,
-          role: r.role,
-          lastReadSeq: Number(r.last_read_seq),
-          joinedAt: r.joined_at instanceof Date ? r.joined_at.toISOString() : new Date(r.joined_at).toISOString(),
-        })),
+        items: rows.map((r) => {
+          const meta = userMeta.get(r.user_id);
+          return {
+            userId: r.user_id,
+            displayName: meta?.displayName ?? (r.user_id === session.userId ? session.displayName : `成员 ${r.user_id.slice(0, 6)}`),
+            subtitle: meta?.subtitle,
+            role: r.role,
+            lastReadSeq: Number(r.last_read_seq),
+            joinedAt: r.joined_at instanceof Date ? r.joined_at.toISOString() : new Date(r.joined_at).toISOString(),
+          };
+        }),
       });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/conversations/:id/transfer-owner',
+    {
+      schema: {
+        params: z.object({ id: z.string().uuid() }),
+        body: z.object({ targetUserId: z.string().uuid() }),
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
+      if (!session) return;
+
+      const actorRes = await pool.query<{ role: string }>(
+        `SELECT role FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, session.userId]
+      );
+      if (actorRes.rows[0]?.role !== 'owner') {
+        return sendError(reply, 403, 'FORBIDDEN', 'Only conversation owner can transfer ownership', request.id);
+      }
+
+      const targetRes = await pool.query(
+        `SELECT 1 FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, request.body.targetUserId]
+      );
+      if (targetRes.rows.length === 0) {
+        return sendError(reply, 404, 'MEMBER_NOT_FOUND', 'Target user is not a member of this conversation', request.id);
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `UPDATE msg_conversation_members SET role = 'member' WHERE conversation_id = $1 AND user_id = $2`,
+          [request.params.id, session.userId]
+        );
+        await client.query(
+          `UPDATE msg_conversation_members SET role = 'owner' WHERE conversation_id = $1 AND user_id = $2`,
+          [request.params.id, request.body.targetUserId]
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      return reply.code(200).send({ ok: true, ownerUserId: request.body.targetUserId });
     }
   );
 
