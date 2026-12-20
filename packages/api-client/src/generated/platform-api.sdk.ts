@@ -88,6 +88,32 @@ export function createPlatformSdk(
       unlockAuthSession: (body: NonNullable<paths["/api/v1/auth/unlock"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/auth/unlock"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/auth/unlock", { body }, options),
     },
+    collaboration: {
+      /** Create a directed relation between two BusinessResourceRef objects (POST /api/v1/collaboration/relations) */
+      createCollaborationRelation: (body: NonNullable<paths["/api/v1/collaboration/relations"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/relations"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/collaboration/relations", { body }, options),
+      /** Create a collaboration task (optionally derived from a message or linked resources) (POST /api/v1/collaboration/tasks) */
+      createCollaborationTask: (body: NonNullable<paths["/api/v1/collaboration/tasks"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/tasks"]["post"]['responses'][201]['content']["application/json"]>("post", "/api/v1/collaboration/tasks", { body }, options),
+      /** Delete a resource relation created by the current user or admin (DELETE /api/v1/collaboration/relations/{id}) */
+      deleteCollaborationRelation: (params: NonNullable<paths["/api/v1/collaboration/relations/{id}"]["delete"]['parameters']['path']>, options?: SwhiCallOptions) =>
+        transport.request<void>("delete", "/api/v1/collaboration/relations/{id}", { params: { path: params } }, options),
+      /** List cross-app resource relations (GET /api/v1/collaboration/relations) */
+      listCollaborationRelations: (query?: NonNullable<paths["/api/v1/collaboration/relations"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/relations"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/collaboration/relations", query !== undefined ? { params: { query } } : undefined, options),
+      /** List cross-app collaboration tasks (GET /api/v1/collaboration/tasks) */
+      listCollaborationTasks: (query?: NonNullable<paths["/api/v1/collaboration/tasks"]["get"]['parameters']['query']>, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/tasks"]["get"]['responses'][200]['content']["application/json"]>("get", "/api/v1/collaboration/tasks", query !== undefined ? { params: { query } } : undefined, options),
+      /** Batch resolve canonical BusinessResourceRef objects into display metadata (POST /api/v1/collaboration/resources/resolve) */
+      resolveCollaborationResources: (body: NonNullable<paths["/api/v1/collaboration/resources/resolve"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/resources/resolve"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/collaboration/resources/resolve", { body }, options),
+      /** Search unified business resources across users, apps, and collaboration tasks (POST /api/v1/collaboration/resources/search) */
+      searchCollaborationResources: (body: NonNullable<paths["/api/v1/collaboration/resources/search"]["post"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/resources/search"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/collaboration/resources/search", { body }, options),
+      /** Update a collaboration task status, priority, or assignee (PATCH /api/v1/collaboration/tasks/{id}) */
+      updateCollaborationTask: (input: { path: NonNullable<paths["/api/v1/collaboration/tasks/{id}"]["patch"]['parameters']['path']>; body: NonNullable<paths["/api/v1/collaboration/tasks/{id}"]["patch"]['requestBody']>['content']["application/json"] }, options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/collaboration/tasks/{id}"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/collaboration/tasks/{id}", { params: { ...(input?.path !== undefined ? { path: input.path } : {}) }, ...(input?.body !== undefined ? { body: input.body } : {}) }, options),
+    },
     diagnostics: {
       /** Get diagnostics overview including auth realm, grants, upstream summary, and safe probe catalog (GET /api/v1/diagnostics/overview) */
       getDiagnosticsOverview: (options?: SwhiCallOptions) =>

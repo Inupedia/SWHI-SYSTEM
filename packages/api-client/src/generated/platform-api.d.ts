@@ -313,6 +313,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collaboration/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List cross-app resource relations */
+        get: operations["listCollaborationRelations"];
+        put?: never;
+        /** Create a directed relation between two BusinessResourceRef objects */
+        post: operations["createCollaborationRelation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/relations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a resource relation created by the current user or admin */
+        delete: operations["deleteCollaborationRelation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/resources/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch resolve canonical BusinessResourceRef objects into display metadata */
+        post: operations["resolveCollaborationResources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/resources/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search unified business resources across users, apps, and collaboration tasks */
+        post: operations["searchCollaborationResources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List cross-app collaboration tasks */
+        get: operations["listCollaborationTasks"];
+        put?: never;
+        /** Create a collaboration task (optionally derived from a message or linked resources) */
+        post: operations["createCollaborationTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a collaboration task status, priority, or assignee */
+        patch: operations["updateCollaborationTask"];
+        trace?: never;
+    };
     "/api/v1/diagnostics/auth/logout": {
         parameters: {
             query?: never;
@@ -3989,6 +4093,1043 @@ export interface operations {
             };
             /** @description Default Response */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listCollaborationRelations: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                resourceId?: string;
+                resourceType?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdByUserId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @default {} */
+                            metadata: {
+                                [key: string]: unknown;
+                            };
+                            projectId?: string | null;
+                            /** @enum {string} */
+                            relationType: "mentions" | "derived_from" | "attaches" | "tracks" | "references" | "blocks";
+                            source: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            };
+                            target: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createCollaborationRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    metadata?: {
+                        [key: string]: unknown;
+                    };
+                    projectId?: string;
+                    /** @enum {string} */
+                    relationType: "mentions" | "derived_from" | "attaches" | "tracks" | "references" | "blocks";
+                    source: {
+                        id: string;
+                        label?: string;
+                        projectId?: string;
+                        provider: string;
+                        route?: string;
+                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        /**
+                         * @default 1
+                         * @enum {number}
+                         */
+                        v?: 1;
+                        versionId?: string;
+                    };
+                    target: {
+                        id: string;
+                        label?: string;
+                        projectId?: string;
+                        provider: string;
+                        route?: string;
+                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        /**
+                         * @default 1
+                         * @enum {number}
+                         */
+                        v?: 1;
+                        versionId?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdByUserId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @default {} */
+                            metadata: {
+                                [key: string]: unknown;
+                            };
+                            projectId?: string | null;
+                            /** @enum {string} */
+                            relationType: "mentions" | "derived_from" | "attaches" | "tracks" | "references" | "blocks";
+                            source: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            };
+                            target: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteCollaborationRelation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    resolveCollaborationResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    refs: {
+                        id: string;
+                        label?: string;
+                        projectId?: string;
+                        provider: string;
+                        route?: string;
+                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        /**
+                         * @default 1
+                         * @enum {number}
+                         */
+                        v?: 1;
+                        versionId?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @default [] */
+                            actions: {
+                                disabled?: boolean;
+                                id: string;
+                                /** @enum {string} */
+                                kind: "open" | "preview" | "download" | "reveal" | "mention" | "inspect" | "custom";
+                                label: string;
+                            }[];
+                            icon?: string;
+                            metadata?: {
+                                [key: string]: unknown;
+                            };
+                            mimeType?: string;
+                            ref: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            };
+                            /**
+                             * @default available
+                             * @enum {string}
+                             */
+                            status: "available" | "forbidden" | "not_found" | "unavailable";
+                            subtitle?: string;
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    searchCollaborationResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cursor?: string;
+                    /** @default 20 */
+                    limit?: number;
+                    projectId?: string;
+                    /** @default  */
+                    query?: string;
+                    types?: (("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string)[];
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @default [] */
+                            actions: {
+                                disabled?: boolean;
+                                id: string;
+                                /** @enum {string} */
+                                kind: "open" | "preview" | "download" | "reveal" | "mention" | "inspect" | "custom";
+                                label: string;
+                            }[];
+                            icon?: string;
+                            metadata?: {
+                                [key: string]: unknown;
+                            };
+                            mimeType?: string;
+                            ref: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            };
+                            /**
+                             * @default available
+                             * @enum {string}
+                             */
+                            status: "available" | "forbidden" | "not_found" | "unavailable";
+                            subtitle?: string;
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt?: string;
+                        }[];
+                        nextCursor?: string | null;
+                        total?: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listCollaborationTasks: {
+        parameters: {
+            query?: {
+                assigneeUserId?: string;
+                projectId?: string;
+                status?: "open" | "in_progress" | "done" | "cancelled";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            assigneeDisplayName?: string | null;
+                            assigneeUserId?: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            creatorUserId: string;
+                            /** @default  */
+                            description: string;
+                            dueAt?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @default [] */
+                            linkedResources: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            }[];
+                            /** @enum {string} */
+                            priority: "low" | "normal" | "high" | "urgent";
+                            projectId?: string | null;
+                            sourceRef?: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            } | null;
+                            /** @enum {string} */
+                            status: "open" | "in_progress" | "done" | "cancelled";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createCollaborationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    assigneeUserId?: string;
+                    description?: string;
+                    /** Format: date-time */
+                    dueAt?: string;
+                    linkedResources?: {
+                        id: string;
+                        label?: string;
+                        projectId?: string;
+                        provider: string;
+                        route?: string;
+                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        /**
+                         * @default 1
+                         * @enum {number}
+                         */
+                        v?: 1;
+                        versionId?: string;
+                    }[];
+                    /**
+                     * @default normal
+                     * @enum {string}
+                     */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    projectId?: string;
+                    sourceRef?: {
+                        id: string;
+                        label?: string;
+                        projectId?: string;
+                        provider: string;
+                        route?: string;
+                        type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                        /**
+                         * @default 1
+                         * @enum {number}
+                         */
+                        v?: 1;
+                        versionId?: string;
+                    };
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            assigneeDisplayName?: string | null;
+                            assigneeUserId?: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            creatorUserId: string;
+                            /** @default  */
+                            description: string;
+                            dueAt?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @default [] */
+                            linkedResources: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            }[];
+                            /** @enum {string} */
+                            priority: "low" | "normal" | "high" | "urgent";
+                            projectId?: string | null;
+                            sourceRef?: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            } | null;
+                            /** @enum {string} */
+                            status: "open" | "in_progress" | "done" | "cancelled";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateCollaborationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    assigneeUserId?: string | null;
+                    description?: string;
+                    dueAt?: string | null;
+                    /** @enum {string} */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    /** @enum {string} */
+                    status?: "open" | "in_progress" | "done" | "cancelled";
+                    title?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        item: {
+                            assigneeDisplayName?: string | null;
+                            assigneeUserId?: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            creatorUserId: string;
+                            /** @default  */
+                            description: string;
+                            dueAt?: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @default [] */
+                            linkedResources: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            }[];
+                            /** @enum {string} */
+                            priority: "low" | "normal" | "high" | "urgent";
+                            projectId?: string | null;
+                            sourceRef?: {
+                                id: string;
+                                label?: string;
+                                projectId?: string;
+                                provider: string;
+                                route?: string;
+                                type: ("user" | "department" | "project" | "discipline" | "engineering_object" | "task" | "file" | "drawing" | "model" | "message" | "conversation" | "submission" | "review" | "app") | string;
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                v: 1;
+                                versionId?: string;
+                            } | null;
+                            /** @enum {string} */
+                            status: "open" | "in_progress" | "done" | "cancelled";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };

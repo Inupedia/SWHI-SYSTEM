@@ -7,6 +7,8 @@ import {
   CommitBusinessFileLinksInputSchema,
   DepartmentIdentityRefSchema,
   departmentIdentityToResourceRef,
+  ExternalToolDocumentIntentSchema,
+  ExternalToolHandshakeRequestSchema,
   fileRefToBusinessResourceRef,
   ProjectIdentityRefSchema,
   projectIdentityToResourceRef,
@@ -155,5 +157,27 @@ describe('P0 collaboration foundation contracts', () => {
       attachments: [],
     });
     expect(input.idempotencyKey).toBe('sub-001:v3');
+  });
+
+  it('validates P3 CAD/WPS external tool handshake and document intents', () => {
+    const hs = ExternalToolHandshakeRequestSchema.parse({
+      hostKind: 'cad',
+      pluginId: 'swhi.autocad.hydraulic',
+      pluginVersion: '1.0.0',
+      requestedCapabilities: ['files:checkout', 'files:checkin', 'files:submit'],
+    });
+    expect(hs.protocol).toBe('swhi.external-tool');
+
+    const intent = ExternalToolDocumentIntentSchema.parse({
+      intent: 'submit',
+      fileRef: {
+        v: 1,
+        resourceId: '33333333-3333-4333-8333-333333333333',
+        revision: { mode: 'pinned', versionId: '44444444-4444-4444-8444-444444444444' },
+      },
+      projectId: 'proj-ydjm',
+      discipline: '水工专业',
+    });
+    expect(intent.intent).toBe('submit');
   });
 });

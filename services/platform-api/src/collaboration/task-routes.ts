@@ -1,0 +1,311 @@
+import {
+  CollaborationTaskSchema,
+  CreateCollaborationTaskInputSchema,
+  UpdateCollaborationTaskInputSchema,
+  type BusinessResourceRef,
+  type CollaborationTask,
+} from '@swhi/system-contracts';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { PlatformApiConfig } from '../config/env.js';
+import { sendApiError } from '../middleware/security.js';
+import { requireUnlockedSession } from '../middleware/session.js';
+import { ApiErrorEnvelopeSchema } from '../schemas.js';
+
+interface TaskRow {
+  id: string;
+  title: string;
+  description: string;
+  status: CollaborationTask['status'];
+  priority: CollaborationTask['priority'];
+  project_id: string | null;
+  assignee_user_id: string | null;
+  assignee_display_name?: string | null;
+  creator_user_id: string;
+  due_at: Date | null;
+  source_ref: BusinessResourceRef | null;
+  linked_resources: BusinessResourceRef[] | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+function mapTaskRow(row: TaskRow): CollaborationTask {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    status: row.status,
+    priority: row.priority,
+    projectId: row.project_id,
+    assigneeUserId: row.assignee_user_id,
+    assigneeDisplayName: row.assignee_display_name ?? null,
+    creatorUserId: row.creator_user_id,
+    dueAt: row.due_at
+      ? row.due_at instanceof Date
+        ? row.due_at.toISOString()
+        : new Date(row.due_at).toISOString()
+      : null,
+    sourceRef: row.source_ref ?? null,
+    linkedResources: Array.isArray(row.linked_resources) ? row.linked_resources : [],
+    createdAt:
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : new Date(row.created_at).toISOString(),
+    updatedAt:
+      row.updated_at instanceof Date
+        ? row.updated_at.toISOString()
+        : new Date(row.updated_at).toISOString(),
+  };
+}
+
+async function enqueueCollabEvent(
+  pool: Pool,
+  input: {
+    eventType: string;
+    actorId: string;
+    projectId?: string | null;
+    resource: BusinessResourceRef;
+    payload?: Record<string, unknown>;
+    correlationId?: string;
+  }
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO collab_event_outbox
+       (event_type, source, actor_id, project_id, resource, payload, correlation_id)
+     VALUES ($1, 'system.collaboration', $2, $3, $4::jsonb, $5::jsonb, $6)`,
+    [
+      input.eventType,
+      input.actorId,
+      input.projectId ?? null,
+      JSON.stringify(input.resource),
+      JSON.stringify(input.payload ?? {}),
+      input.correlationId ?? null,
+    ]
+  );
+}
+
+export function registerCollaborationTaskRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  config: PlatformApiConfig
+): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.get(
+    '/api/v1/collaboration/tasks',
+    {
+      schema: {
+        tags: ['Collaboration'],
+        summary: 'List cross-app collaboration tasks',
+        operationId: 'listCollaborationTasks',
+        querystring: z.object({
+          projectId: z.string().trim().max(128).optional(),
+          status: z.enum(['open', 'in_progress', 'done', 'cancelled']).optional(),
+          assigneeUserId: z.string().uuid().optional(),
+        }),
+        response: {
+          200: z.object({ items: z.array(CollaborationTaskSchema) }),
+          401: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = requireUnlockedSession(request, reply, config, false);
+      if (!session) return;
+      const params: unknown[] = [];
+      const where: string[] = [];
+      if (request.query.projectId) {
+        params.push(request.query.projectId);
+        where.push(`t.project_id = $${params.length}`);
+      }
+      if (request.query.status) {
+        params.push(request.query.status);
+        where.push(`t.status = $${params.length}`);
+      }
+      if (request.query.assigneeUserId) {
+        params.push(request.query.assigneeUserId);
+        where.push(`t.assignee_user_id = $${params.length}`);
+      }
+      const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+      const { rows } = await pool.query<TaskRow>(
+        `SELECT t.*, u.display_name AS assignee_display_name
+         FROM collab_tasks t
+         LEFT JOIN users u ON u.id = t.assignee_user_id
+         ${clause}
+         ORDER BY t.updated_at DESC
+         LIMIT 100`,
+        params
+      );
+      return reply.code(200).send({ items: rows.map(mapTaskRow) });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/collaboration/tasks',
+    {
+      schema: {
+        tags: ['Collaboration'],
+        summary: 'Create a collaboration task (optionally derived from a message or linked resources)',
+        operationId: 'createCollaborationTask',
+        body: CreateCollaborationTaskInputSchema,
+        response: {
+          201: z.object({ item: CollaborationTaskSchema }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = requireUnlockedSession(request, reply, config, true);
+      if (!session) return;
+      const body = request.body;
+      const { rows } = await pool.query<TaskRow>(
+        `INSERT INTO collab_tasks
+           (title, description, priority, project_id, assignee_user_id, creator_user_id,
+            due_at, source_ref, linked_resources)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+         RETURNING *`,
+        [
+          body.title,
+          body.description ?? '',
+          body.priority,
+          body.projectId ?? body.sourceRef?.projectId ?? null,
+          body.assigneeUserId ?? null,
+          session.user.id,
+          body.dueAt ?? null,
+          body.sourceRef ? JSON.stringify(body.sourceRef) : null,
+          JSON.stringify(body.linkedResources ?? []),
+        ]
+      );
+      const task = mapTaskRow(rows[0]!);
+      const taskRef: BusinessResourceRef = {
+        v: 1,
+        type: 'task',
+        id: task.id,
+        provider: 'system.collaboration',
+        ...(task.projectId ? { projectId: task.projectId } : {}),
+        label: task.title,
+      };
+
+      if (body.sourceRef) {
+        await pool.query(
+          `INSERT INTO collab_resource_relations
+             (source_provider, source_type, source_id, source_label, relation_type,
+              target_provider, target_type, target_id, target_version_id, target_label,
+              project_id, created_by_user_id)
+           VALUES ('system.collaboration', 'task', $1, $2, 'derived_from', $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            task.id,
+            task.title,
+            body.sourceRef.provider,
+            body.sourceRef.type,
+            body.sourceRef.id,
+            body.sourceRef.versionId ?? null,
+            body.sourceRef.label ?? null,
+            task.projectId ?? null,
+            session.user.id,
+          ]
+        );
+      }
+
+      await enqueueCollabEvent(pool, {
+        eventType: 'task.created',
+        actorId: session.user.id,
+        projectId: task.projectId,
+        resource: taskRef,
+        payload: {
+          title: task.title,
+          priority: task.priority,
+          assigneeUserId: task.assigneeUserId,
+          sourceRef: task.sourceRef,
+        },
+        correlationId: request.id,
+      });
+
+      return reply.code(201).send({ item: task });
+    }
+  );
+
+  typedApp.patch(
+    '/api/v1/collaboration/tasks/:id',
+    {
+      schema: {
+        tags: ['Collaboration'],
+        summary: 'Update a collaboration task status, priority, or assignee',
+        operationId: 'updateCollaborationTask',
+        params: z.object({ id: z.string().uuid() }),
+        body: UpdateCollaborationTaskInputSchema,
+        response: {
+          200: z.object({ item: CollaborationTaskSchema }),
+          401: ApiErrorEnvelopeSchema,
+          403: ApiErrorEnvelopeSchema,
+          404: ApiErrorEnvelopeSchema,
+          423: ApiErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const session = requireUnlockedSession(request, reply, config, true);
+      if (!session) return;
+      const body = request.body;
+      const sets: string[] = ['updated_at = now()'];
+      const params: unknown[] = [request.params.id];
+
+      if (body.title !== undefined) {
+        params.push(body.title);
+        sets.push(`title = $${params.length}`);
+      }
+      if (body.description !== undefined) {
+        params.push(body.description);
+        sets.push(`description = $${params.length}`);
+      }
+      if (body.status !== undefined) {
+        params.push(body.status);
+        sets.push(`status = $${params.length}`);
+      }
+      if (body.priority !== undefined) {
+        params.push(body.priority);
+        sets.push(`priority = $${params.length}`);
+      }
+      if (body.assigneeUserId !== undefined) {
+        params.push(body.assigneeUserId);
+        sets.push(`assignee_user_id = $${params.length}`);
+      }
+      if (body.dueAt !== undefined) {
+        params.push(body.dueAt);
+        sets.push(`due_at = $${params.length}`);
+      }
+
+      const { rows } = await pool.query<TaskRow>(
+        `UPDATE collab_tasks SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+        params
+      );
+      if (rows.length === 0) {
+        return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found', request.id);
+      }
+      const task = mapTaskRow(rows[0]!);
+      if (body.status === 'done' || body.assigneeUserId !== undefined) {
+        await enqueueCollabEvent(pool, {
+          eventType: body.status === 'done' ? 'task.completed' : 'task.assigned',
+          actorId: session.user.id,
+          projectId: task.projectId,
+          resource: {
+            v: 1,
+            type: 'task',
+            id: task.id,
+            provider: 'system.collaboration',
+            ...(task.projectId ? { projectId: task.projectId } : {}),
+            label: task.title,
+          },
+          payload: { status: task.status, assigneeUserId: task.assigneeUserId },
+          correlationId: request.id,
+        });
+      }
+      return reply.code(200).send({ item: task });
+    }
+  );
+}

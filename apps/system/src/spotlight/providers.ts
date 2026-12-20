@@ -1,3 +1,9 @@
+export {
+  mapResourceTypeToSpotlightProvider,
+  resolvedResourceToSpotlightHit,
+  searchCollaborationSpotlightHits,
+} from './collaboration-provider';
+
 export type SpotlightProviderId =
   | 'apps'
   | 'commands'

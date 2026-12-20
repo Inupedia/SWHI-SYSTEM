@@ -114,6 +114,13 @@ export {
   type LogDialogEntry,
   type LogDialogProps,
 } from './patterns/log-dialog';
+export {
+  BUSINESS_RESOURCE_TYPE_LABELS,
+  ResourceMentionChip,
+  ResourcePickerDialog,
+  type ResourceMentionChipProps,
+  type ResourcePickerDialogProps,
+} from './patterns/resource-picker';
 export { WorkspaceToolbar, WorkspaceSearch } from './patterns/workspace';
 
 /* Canonical Production Management shadcn / Animate UI / Radix primitives */

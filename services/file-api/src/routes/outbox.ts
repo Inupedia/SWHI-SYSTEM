@@ -1,8 +1,13 @@
+import { BusinessEventBatchResponseSchema } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import type { FileApiConfig } from '../config/env.js';
-import { acknowledgeOutboxCursor, readOutboxEvents } from '../events/outbox.js';
+import {
+  acknowledgeOutboxCursor,
+  outboxRowToBusinessEvent,
+  readOutboxEvents,
+} from '../events/outbox.js';
 import {
   ApiErrorEnvelopeSchema,
   InternalOutboxAckBodySchema,
@@ -91,6 +96,48 @@ export function registerInternalOutboxRoutes(
         ok: true as const,
         consumerId: ack.consumerId,
         lastSeq: ack.lastSeq,
+      });
+    }
+  );
+
+  // Canonical BusinessEvent projection of durable PostgreSQL Outbox events
+  typedApp.get(
+    '/api/v1/internal/outbox/business-events',
+    {
+      schema: {
+        hide: true,
+        tags: ['Internal'],
+        summary: 'Pull durable outbox events projected into canonical BusinessEvent envelopes',
+        operationId: 'listInternalBusinessEvents',
+        querystring: InternalOutboxQuerySchema,
+        response: {
+          200: BusinessEventBatchResponseSchema,
+          400: ApiErrorEnvelopeSchema,
+          401: ApiErrorEnvelopeSchema,
+        },
+      },
+      preValidation: async (request, reply) => {
+        if (!requireProviderToken(request, reply, config)) return reply;
+      },
+    },
+    async (request, reply) => {
+      const { consumerId, afterSeq, eventTypes, locationId, limit } = request.query;
+      const parsedTypes = eventTypes
+        ? eventTypes
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : undefined;
+      const res = await readOutboxEvents(pool, {
+        consumerId,
+        afterSeq,
+        eventTypes: parsedTypes,
+        locationId,
+        limit,
+      });
+      return reply.code(200).send({
+        events: res.rows.map(outboxRowToBusinessEvent),
+        cursorSeq: res.cursorSeq,
       });
     }
   );

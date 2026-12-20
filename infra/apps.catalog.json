@@ -85,6 +85,23 @@
       "healthPath": "/health/ready",
       "defaultSelected": false,
       "requiredRemote": false
+    },
+    {
+      "key": "message",
+      "aliases": ["message", "msg", "im"],
+      "appId": "system.message",
+      "pkg": "@swhi/message",
+      "dir": "apps/message",
+      "label": "Message Collaboration",
+      "localPort": 5179,
+      "remotePortEnv": "MESSAGE_HTTP_PORT",
+      "defaultRemotePort": 3087,
+      "proxyEnvVar": "VITE_DEV_API_TARGET",
+      "role": "app",
+      "module": "message",
+      "healthPath": "/health/ready",
+      "defaultSelected": false,
+      "requiredRemote": false
     }
   ]
 }

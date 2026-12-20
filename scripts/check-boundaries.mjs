@@ -68,6 +68,13 @@ const ALLOWED_WORKSPACE_DEPS = {
     '@swhi/system-theme-adapters',
     '@swhi/system-ui',
   ],
+  '@swhi/message-api': ['@swhi/system-contracts'],
+  '@swhi/message': [
+    '@swhi/system-contracts',
+    '@swhi/system-sdk',
+    '@swhi/system-theme-adapters',
+    '@swhi/system-ui',
+  ],
 };
 
 const FORBIDDEN_PACKAGES = [
@@ -89,6 +96,7 @@ const FIRST_PARTY_UI_APPS = new Set([
   '@swhi/production-management',
   '@swhi/app-factory',
   '@swhi/dev-diagnostics',
+  '@swhi/message',
 ]);
 const FORBIDDEN_APP_UI_PACKAGES = ['lucide-react', 'sonner', 'motion', 'framer-motion'];
 const FORBIDDEN_APP_UI_PREFIXES = ['@radix-ui/', '@animate-ui/', '@base-ui/', '@mui/', '@dnd-kit/'];

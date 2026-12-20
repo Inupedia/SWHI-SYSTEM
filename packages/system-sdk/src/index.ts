@@ -8,11 +8,15 @@ export {
 export {
   createWorkspaceClient,
   createWorkspaceClientFromTransport,
+  type CollaborationHttpTransportOptions,
+  type CollaborationSdk,
   type CreateWorkspaceClientOptions,
   type FilesSdk,
   type SpotlightCommandHandler,
+  type SpotlightSdk,
   type WorkspaceClient,
 } from './client.js';
+export { createCollaborationClient } from './modules/collaboration-module.js';
 export {
   connectIframePortTransport,
   createMessagePortTransport,

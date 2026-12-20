@@ -1,15 +1,6 @@
 import {
   BootInfoSchema,
-  FILES_PICK_TIMEOUT_MS,
   FactoryPreviewOpenPayloadSchema,
-  FilesIntentCancelPayloadSchema,
-  FilesIntentResolvePayloadSchema,
-  FilesOpenPayloadSchema,
-  FilesPickInputSchema,
-  FilesPickResultSchema,
-  FilesPickSubmissionResultSchema,
-  FilesPreviewPayloadSchema,
-  FilesRevealPayloadSchema,
   LifecycleStateChangedEventSchema,
   NavigationOpenRouteEventSchema,
   SdkLaunchTicketSchema,
@@ -18,57 +9,35 @@ import {
   SdkThemePayloadSchema,
   SdkUserSummarySchema,
   SetDirtyPayloadSchema,
-  SetSpotlightCommandsPayloadSchema,
   SetTitlePayloadSchema,
-  SpotlightCancelCommandEventSchema,
-  SpotlightCommandResultPayloadSchema,
-  SpotlightExecuteCommandEventSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
-  type FilesIntentCancelPayload,
-  type FilesIntentResolvePayload,
-  type FilesOpenPayload,
-  type FilesPickInput,
-  type FilesPickResult,
-  type FilesPickSubmissionResult,
-  type FilesPreviewPayload,
-  type FilesRevealPayload,
   type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
-  type SpotlightCancelCommandEvent,
-  type SpotlightCommandHandlerResult,
-  type SpotlightCommandItemInput,
-  type SpotlightExecuteCommandEvent,
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import { WorkspaceSdkError } from './errors.js';
+import {
+  createCollaborationClient,
+  type CollaborationHttpTransportOptions,
+  type CollaborationSdk,
+} from './modules/collaboration-module.js';
+import { createFilesModule, type FilesSdk } from './modules/files-module.js';
+import {
+  createSpotlightModule,
+  type SpotlightSdk,
+} from './modules/spotlight-module.js';
+import type { FilesHttpTransportOptions } from './transport/http-files-transport.js';
 import {
   connectIframePortTransport,
   type IframeHandshakeOptions,
   type RpcTransport,
 } from './transport/port-transport.js';
-import {
-  createFilesBridgeClient,
-  type FilesBridgeClient,
-  type FilesHttpTransportOptions,
-} from './transport/http-files-transport.js';
 
-export type SpotlightCommandHandler = (
-  invocation: SpotlightExecuteCommandEvent
-) => Promise<SpotlightCommandHandlerResult> | SpotlightCommandHandlerResult;
-
-export interface FilesSdk extends FilesBridgeClient {
-  pick(input: FilesPickInput & { purpose: 'submission' }): Promise<FilesPickSubmissionResult>;
-  pick(input: FilesPickInput): Promise<FilesPickResult>;
-  open(input: FilesOpenPayload): Promise<void>;
-  preview(input: FilesPreviewPayload): Promise<void>;
-  reveal(input: FilesRevealPayload): Promise<void>;
-  /** Reserved for `files.workspace` to settle an active Host-brokered pick intent session. */
-  resolveIntent(input: FilesIntentResolvePayload): Promise<void>;
-  /** Reserved for `files.workspace` to cancel an active Host-brokered pick intent session. */
-  cancelIntent(input: FilesIntentCancelPayload): Promise<void>;
-}
+export type { CollaborationHttpTransportOptions, CollaborationSdk } from './modules/collaboration-module.js';
+export type { FilesSdk } from './modules/files-module.js';
+export type { SpotlightCommandHandler, SpotlightSdk } from './modules/spotlight-module.js';
 
 export interface WorkspaceClient {
   readonly app: {
@@ -103,12 +72,7 @@ export interface WorkspaceClient {
   readonly lifecycle: {
     onStateChange(listener: (state: 'active' | 'idle') => void): () => void;
   };
-  readonly spotlight: {
-    setCommands(commands: SpotlightCommandItemInput[]): Promise<void>;
-    open(): Promise<void>;
-    onExecuteCommand(handler: SpotlightCommandHandler): () => void;
-    onCancelCommand(listener: (event: SpotlightCancelCommandEvent) => void): () => void;
-  };
+  readonly spotlight: SpotlightSdk;
   /** Host-integration actions reserved for the trusted App Factory workspace app. */
   readonly factory: {
     refreshCatalog(): Promise<void>;
@@ -116,6 +80,8 @@ export interface WorkspaceClient {
   };
   /** Cross-app file picking, opening, previewing, and reveal facade routed via Host to `files.workspace`. */
   readonly files: FilesSdk;
+  /** Unified cross-app resource search/resolve, relations, and tasks HTTP facade. */
+  readonly collaboration?: CollaborationSdk;
   isConnected(): boolean;
   dispose(): void;
 }
@@ -127,109 +93,18 @@ export interface CreateWorkspaceClientOptions extends IframeHandshakeOptions {
   autoReady?: boolean;
   /** Same-origin BFF HTTP bridge options for binary upload/download & metadata resolution. */
   filesBridge?: FilesHttpTransportOptions;
+  /** Collaboration API HTTP transport options for resource search, relations, and tasks. */
+  collaboration?: CollaborationHttpTransportOptions;
 }
 
 export function createWorkspaceClientFromTransport(
   transport: RpcTransport,
-  filesBridgeOptions?: FilesHttpTransportOptions
+  filesBridgeOptions?: FilesHttpTransportOptions,
+  collaborationOptions?: CollaborationHttpTransportOptions
 ): WorkspaceClient {
-  const filesHttp = createFilesBridgeClient(filesBridgeOptions);
-  let activeSpotlightHandler: SpotlightCommandHandler | null = null;
-  const cancelListeners = new Set<(event: SpotlightCancelCommandEvent) => void>();
-  const cancelledInvocationIds = new Set<string>();
-
-  const recordCancelledInvocation = (invocationId: string) => {
-    cancelledInvocationIds.add(invocationId);
-    if (cancelledInvocationIds.size > 128) {
-      const oldest = cancelledInvocationIds.values().next().value;
-      if (oldest !== undefined) cancelledInvocationIds.delete(oldest);
-    }
-  };
-
-  // Eagerly subscribe at client creation so `spotlight.executeCommand` is NEVER buffered
-  // by `port-transport` for late replay and missing handlers fail fast with HANDLER_NOT_REGISTERED.
-  let unsubscribeSpotlightCancel: (() => void) | null = transport.onEvent(
-    'spotlight.cancelCommand',
-    (raw) => {
-      const parsed = SpotlightCancelCommandEventSchema.safeParse(raw);
-      if (!parsed.success) return;
-      recordCancelledInvocation(parsed.data.invocationId);
-      for (const listener of Array.from(cancelListeners)) {
-        try {
-          listener(parsed.data);
-        } catch {
-          // Isolate subscriber errors
-        }
-      }
-    }
-  );
-
-  let unsubscribeSpotlightEvent: (() => void) | null = transport.onEvent(
-    'spotlight.executeCommand',
-    (raw) => {
-      const parsed = SpotlightExecuteCommandEventSchema.safeParse(raw);
-      if (!parsed.success) return;
-      const invocation = parsed.data;
-      if (cancelledInvocationIds.has(invocation.invocationId)) {
-        if (transport.isConnected()) {
-          void transport
-            .request('spotlight.commandResult', {
-              invocationId: invocation.invocationId,
-              status: 'rejected',
-              code: 'REJECTED',
-              message: '该 Spotlight 命令调用已取消，未执行',
-            })
-            .catch(() => {});
-        }
-        return;
-      }
-      const handler = activeSpotlightHandler;
-      if (!handler) {
-        if (transport.isConnected()) {
-          void transport
-            .request('spotlight.commandResult', {
-              invocationId: invocation.invocationId,
-              status: 'rejected',
-              code: 'HANDLER_NOT_REGISTERED',
-              message: '应用未注册该 Spotlight 命令处理器，已取消执行',
-            })
-            .catch(() => {});
-        }
-        return;
-      }
-
-      void Promise.resolve()
-        .then(() => handler(invocation))
-        .then((rawResult) => {
-          if (!transport.isConnected()) return;
-          // Place `invocationId` AFTER `...rawResult` so a handler return object can never spoof/overwrite it.
-          const checked = SpotlightCommandResultPayloadSchema.safeParse({
-            ...rawResult,
-            invocationId: invocation.invocationId,
-          });
-          const payload = checked.success
-            ? checked.data
-            : {
-                invocationId: invocation.invocationId,
-                status: 'rejected' as const,
-                code: 'REJECTED' as const,
-                message: '应用返回的命令执行结果无效，已取消执行',
-              };
-          return transport.request('spotlight.commandResult', payload);
-        })
-        .catch(() => {
-          if (!transport.isConnected()) return;
-          void transport
-            .request('spotlight.commandResult', {
-              invocationId: invocation.invocationId,
-              status: 'rejected',
-              code: 'REJECTED',
-              message: '应用处理 Spotlight 命令时发生异常，已取消执行',
-            })
-            .catch(() => {});
-        });
-    }
-  );
+  const spotlightModule = createSpotlightModule(transport);
+  const filesModule = createFilesModule(transport, filesBridgeOptions);
+  const collaborationModule = createCollaborationClient(collaborationOptions);
 
   return {
     app: {
@@ -350,35 +225,7 @@ export function createWorkspaceClientFromTransport(
       },
     },
 
-    spotlight: {
-      async setCommands(commands: SpotlightCommandItemInput[]) {
-        const parsed = SetSpotlightCommandsPayloadSchema.safeParse({ commands });
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid spotlight commands payload'
-          );
-        }
-        await transport.request('spotlight.setCommands', parsed.data);
-      },
-      async open() {
-        await transport.request('spotlight.open');
-      },
-      onExecuteCommand(handler: SpotlightCommandHandler) {
-        activeSpotlightHandler = handler;
-        return () => {
-          if (activeSpotlightHandler === handler) {
-            activeSpotlightHandler = null;
-          }
-        };
-      },
-      onCancelCommand(listener: (event: SpotlightCancelCommandEvent) => void) {
-        cancelListeners.add(listener);
-        return () => {
-          cancelListeners.delete(listener);
-        };
-      },
-    },
+    spotlight: spotlightModule.api,
 
     factory: {
       async refreshCatalog() {
@@ -396,86 +243,15 @@ export function createWorkspaceClientFromTransport(
       },
     },
 
-    files: {
-      ...filesHttp,
-      pick: (async (input: FilesPickInput) => {
-        const parsed = FilesPickInputSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid files.pick payload'
-          );
-        }
-        const raw = await transport.request('files.pick', parsed.data, FILES_PICK_TIMEOUT_MS);
-        if (parsed.data.purpose === 'submission') {
-          return FilesPickSubmissionResultSchema.parse(raw);
-        }
-        return FilesPickResultSchema.parse(raw);
-      }) as FilesSdk['pick'],
-      async open(input: FilesOpenPayload) {
-        const parsed = FilesOpenPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid files.open payload'
-          );
-        }
-        await transport.request('files.open', parsed.data);
-      },
-      async preview(input: FilesPreviewPayload) {
-        const parsed = FilesPreviewPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid files.preview payload'
-          );
-        }
-        await transport.request('files.preview', parsed.data);
-      },
-      async reveal(input: FilesRevealPayload) {
-        const parsed = FilesRevealPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid files.reveal payload'
-          );
-        }
-        await transport.request('files.reveal', parsed.data);
-      },
-      async resolveIntent(input: FilesIntentResolvePayload) {
-        const parsed = FilesIntentResolvePayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid files.intent.resolve payload'
-          );
-        }
-        await transport.request('files.intent.resolve', parsed.data);
-      },
-      async cancelIntent(input: FilesIntentCancelPayload) {
-        const parsed = FilesIntentCancelPayloadSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new WorkspaceSdkError(
-            'INVALID_ARGUMENT',
-            parsed.error.issues[0]?.message ?? 'Invalid files.intent.cancel payload'
-          );
-        }
-        await transport.request('files.intent.cancel', parsed.data);
-      },
-    },
+    files: filesModule,
+    collaboration: collaborationModule,
 
     isConnected() {
       return transport.isConnected();
     },
 
     dispose() {
-      activeSpotlightHandler = null;
-      cancelListeners.clear();
-      cancelledInvocationIds.clear();
-      unsubscribeSpotlightEvent?.();
-      unsubscribeSpotlightEvent = null;
-      unsubscribeSpotlightCancel?.();
-      unsubscribeSpotlightCancel = null;
+      spotlightModule.dispose();
       transport.dispose();
     },
   };
@@ -485,7 +261,11 @@ export async function createWorkspaceClient(
   options: CreateWorkspaceClientOptions = {}
 ): Promise<WorkspaceClient> {
   const transport = options.transport ?? (await connectIframePortTransport(options));
-  const client = createWorkspaceClientFromTransport(transport, options.filesBridge);
+  const client = createWorkspaceClientFromTransport(
+    transport,
+    options.filesBridge,
+    options.collaboration
+  );
   if (options.autoReady !== false) {
     await client.app.ready();
   }

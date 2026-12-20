@@ -25,6 +25,7 @@ import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerUserUpstreamTokenRoutes } from './auth/user-upstream-token-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
+import { registerCollaborationRoutes } from './collaboration/routes.js';
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
 import { registerDiagnosticsRoutes } from './diagnostics/routes.js';
@@ -255,6 +256,11 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
           description: 'Aggregated business todo projection across granted applications',
         },
         {
+          name: 'Collaboration',
+          description:
+            'Unified cross-app resource search/resolution, directed resource relations, and collaboration tasks',
+        },
+        {
           name: 'AppFactory',
           description:
             'User-scoped App Factory preview descriptors and generated app access tickets',
@@ -377,19 +383,25 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
       }
     );
 
+    // Layer 1: Platform Core (identity, sessions, catalog, preferences, notifications, admin)
     registerAuthRoutes(scopedApp, { pool, config, authProvider, authRateLimiter });
     registerLaunchTicketRoutes(scopedApp, pool, config);
     registerUserUpstreamTokenRoutes(scopedApp, pool, config);
-    registerAppFactoryPublisherRoutes(scopedApp, pool, config);
-    registerAppFactoryUserRoutes(scopedApp, pool, config);
     registerCatalogRoutes(scopedApp, pool, config, authProvider);
     registerPreferencesRoutes(scopedApp, pool, config);
     registerNotificationRoutes(scopedApp, pool, config);
-    registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
-    registerTodoRoutes(scopedApp, pool, config, todoAggregator);
     registerUserAdminRoutes(scopedApp, pool, config);
     registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
+
+    // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox)
+    registerCollaborationRoutes(scopedApp, pool, config);
+
+    // Layer 3: App Federation (widgets, todos, App Factory publishing)
+    registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);
+    registerTodoRoutes(scopedApp, pool, config, todoAggregator);
+    registerAppFactoryPublisherRoutes(scopedApp, pool, config);
+    registerAppFactoryUserRoutes(scopedApp, pool, config);
   });
 
   return {

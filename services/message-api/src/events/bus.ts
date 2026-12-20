@@ -1,0 +1,32 @@
+import type { MessageItem } from '@swhi/system-contracts';
+
+export interface MessageStreamEvent {
+  type: 'message.created' | 'message.task_linked';
+  conversationId: string;
+  message?: MessageItem;
+  messageId?: string;
+  linkedTaskId?: string;
+}
+
+type Listener = (event: MessageStreamEvent) => void;
+
+export class MessageEventBus {
+  private readonly listeners = new Set<Listener>();
+
+  publish(event: MessageStreamEvent): void {
+    for (const listener of Array.from(this.listeners)) {
+      try {
+        listener(event);
+      } catch {
+        // Isolate subscriber errors
+      }
+    }
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}

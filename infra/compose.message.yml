@@ -1,0 +1,47 @@
+# SWHI System — Message module (+1 container: message-api)
+# Combine with infra/compose.yml:
+#   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.message.yml ...
+
+services:
+  message-api:
+    image: swhi-system-message-api:${SWHI_IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: services/message-api/Dockerfile
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      MESSAGE_API_HOST: 0.0.0.0
+      MESSAGE_API_PORT: 3004
+      DATABASE_URL: postgresql://${POSTGRES_MSG_APP_USER:-swhi_msg_app}:${POSTGRES_MSG_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_MSG_DB:-swhi_message}
+      PLATFORM_API_INTERNAL_URL: http://platform-api:3001
+      SWHI_APP_ID: system.message
+      SWHI_SERVICE_ID: system.message
+      SWHI_SERVICE_SECRET: ${MESSAGE_SERVICE_SECRET:?required}
+      SWHI_AUDIENCE_ORIGIN: ${MESSAGE_PUBLIC_ORIGIN:?required}
+      TRUSTED_ORIGINS: ${MESSAGE_PUBLIC_ORIGIN:?required}
+      SESSION_COOKIE_NAME: swhi_message_session
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3004/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15

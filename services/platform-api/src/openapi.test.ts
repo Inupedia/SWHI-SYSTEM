@@ -117,6 +117,12 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         '/api/v1/auth/logout',
         '/api/v1/auth/session',
         '/api/v1/auth/unlock',
+        '/api/v1/collaboration/relations',
+        '/api/v1/collaboration/relations/{id}',
+        '/api/v1/collaboration/resources/resolve',
+        '/api/v1/collaboration/resources/search',
+        '/api/v1/collaboration/tasks',
+        '/api/v1/collaboration/tasks/{id}',
         '/api/v1/diagnostics/auth/logout',
         '/api/v1/diagnostics/auth/me',
         '/api/v1/diagnostics/auth/redeem-ticket',
@@ -142,7 +148,7 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
       const operations = Object.values(doc.paths ?? {}).flatMap((methods) =>
         Object.values(methods)
       );
-      expect(operations).toHaveLength(42);
+      expect(operations).toHaveLength(50);
       for (const op of operations) {
         expect(typeof op.operationId).toBe('string');
         expect(typeof op.summary).toBe('string');
@@ -156,9 +162,12 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'createAdminNasLocation',
         'createAdminUser',
         'createAppLaunchTicket',
+        'createCollaborationRelation',
+        'createCollaborationTask',
         'createGeneratedAppAccessTicket',
         'createMyNotification',
         'deleteAdminNasLocation',
+        'deleteCollaborationRelation',
         'getAdminStorageOverview',
         'getAuthSession',
         'getDiagnosticsOverview',
@@ -169,6 +178,8 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'getMyWidgetData',
         'listAdminApps',
         'listAdminUsers',
+        'listCollaborationRelations',
+        'listCollaborationTasks',
         'listDiagnosticsTraces',
         'listMyApps',
         'listMyNotifications',
@@ -182,15 +193,18 @@ describe('@swhi/platform-api OpenAPI 3.1 contract & route validation', () => {
         'patchMyNotification',
         'redeemDiagnosticsLaunchTicket',
         'resolveAppFactoryPreview',
+        'resolveCollaborationResources',
         'revokeAdminGrant',
         'runDiagnosticsConnectivityCheck',
         'runDiagnosticsProbe',
+        'searchCollaborationResources',
         'testAdminNasLocation',
         'testAdminStorageBackend',
         'unlockAuthSession',
         'updateAdminNasLocation',
         'updateAdminStorageBackend',
         'updateAdminUser',
+        'updateCollaborationTask',
         'updateMyPreferences',
         'upsertAdminApp',
         'upsertAdminGrant',

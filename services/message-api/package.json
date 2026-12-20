@@ -1,0 +1,26 @@
+{
+  "name": "@swhi/message-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "db:migrate": "tsx src/scripts/migrate.ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@swhi/system-contracts": "workspace:*",
+    "fastify": "^5.3.3",
+    "fastify-type-provider-zod": "^6.1.0",
+    "pg": "^8.15.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.15.2",
+    "tsx": "^4.19.4"
+  }
+}

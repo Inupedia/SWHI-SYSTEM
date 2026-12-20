@@ -245,15 +245,16 @@ function runDevWebCli(args, extraEnv = {}) {
 }
 
 describe('infra/apps.catalog.json loading, validation, and alias resolution', () => {
-  it('loads and validates the repository infra/apps.catalog.json with all 5 official apps', () => {
+  it('loads and validates the repository infra/apps.catalog.json with all 6 official apps', () => {
     const apps = loadAppsCatalog(DEFAULT_APPS_CATALOG_PATH);
-    expect(apps).toHaveLength(5);
+    expect(apps).toHaveLength(6);
     expect(apps.map((a) => a.key)).toEqual([
       'system',
       'production-management',
       'files',
       'app-factory',
       'dev-diagnostics',
+      'message',
     ]);
 
     const system = apps[0];
