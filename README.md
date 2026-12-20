@@ -161,6 +161,7 @@ pnpm test:e2e           # Playwright 全栈端到端验收（Chromium + WebKit�
 ## 关键文档索引
 
 - 产品真相与设计规范：[PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md)、[docs/design/design-system.md](docs/design/design-system.md)、[docs/design/component-api.md](docs/design/component-api.md)
+- [即时通讯交互原型](examples/message-prototype/index.html) · [设计说明与走查](docs/design/design-system.md#5-即时通讯交互原型) · [操作演示](examples/message-prototype/demo.mp4)
 - 执行约束与第三方许可：[AGENTS.md](AGENTS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - 零 Docker 本地开发与前端清单：见上文「日常本地前端开发」与 [infra/apps.catalog.json](infra/apps.catalog.json)
 - 架构总览与资源/存储：[docs/architecture/overview.md](docs/architecture/overview.md)、[docs/architecture/resource-architecture.md](docs/architecture/resource-architecture.md)、[docs/architecture/storage-architecture.md](docs/architecture/storage-architecture.md)

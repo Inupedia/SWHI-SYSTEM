@@ -13,6 +13,7 @@
 test-results
 playwright-report
 tests/e2e/__screenshots__
+examples/message-prototype
 .env
 .env.*
 !.env.example
