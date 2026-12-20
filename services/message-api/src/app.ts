@@ -7,19 +7,27 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
+import { createHttpPlatformAuthClient, type PlatformAuthClient } from './auth/platform-client.js';
+import { registerAuthRoutes } from './auth/routes.js';
 import { sendError } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus } from './events/bus.js';
+import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
+import { registerMemberRoutes } from './routes/members.js';
 import { registerMessageRoutes } from './routes/messages.js';
+import { registerStreamRoute } from './routes/stream.js';
 
 export interface BuildMessageAppOptions {
   pool: Pool;
   config: MessageApiConfig;
+  platformClient?: PlatformAuthClient;
   logger?: FastifyServerOptions['logger'];
 }
 
 export async function buildApp(options: BuildMessageAppOptions): Promise<FastifyInstance> {
   const { pool, config } = options;
+  const platformClient = options.platformClient ?? createHttpPlatformAuthClient(config);
+
   const app = Fastify({
     logger: options.logger ?? config.nodeEnv !== 'test',
     genReqId: () => randomUUID(),
@@ -51,6 +59,7 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   typedApp.get('/health/ready', async (_req, reply) => {
     try {
       await pool.query('SELECT 1');
+      await pool.query('SELECT 1 FROM msg_conversations LIMIT 0');
       return reply.code(200).send({
         status: 'ok',
         service: 'message-api',
@@ -62,7 +71,11 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   });
 
   const eventBus = new MessageEventBus();
-  registerMessageRoutes(app, pool, config, eventBus);
+  registerAuthRoutes(app, pool, config, platformClient);
+  registerMessageRoutes(app, pool, config, platformClient, eventBus);
+  registerStreamRoute(app, pool, config, platformClient, eventBus);
+  registerMemberRoutes(app, pool, config, platformClient, eventBus);
+  registerCollaborationBffRoutes(app, pool, config, platformClient, eventBus);
 
   return app;
 }

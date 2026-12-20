@@ -25,6 +25,7 @@ import { registerLaunchTicketRoutes } from './auth/launch-ticket-routes.js';
 import { registerUserUpstreamTokenRoutes } from './auth/user-upstream-token-routes.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
+import { registerInternalCollaborationRoutes } from './collaboration/internal-routes.js';
 import { registerCollaborationRoutes } from './collaboration/routes.js';
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
@@ -396,6 +397,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
 
     // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox)
     registerCollaborationRoutes(scopedApp, pool, config);
+    registerInternalCollaborationRoutes(scopedApp, pool, config);
 
     // Layer 3: App Federation (widgets, todos, App Factory publishing)
     registerWidgetRoutes(scopedApp, pool, config, widgetProviders, providerRunner);

@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Layers,
   LayoutGrid,
+  MessageSquare,
   Search,
   Settings,
   ShieldCheck,
@@ -45,6 +46,10 @@ const ICON_PRESETS: Record<
   'icon:files': {
     Icon: FolderOpen,
     gradient: 'linear-gradient(175deg, #60a5fa 0%, #0a5fd6 58%, #1e40af 100%)',
+  },
+  'icon:message': {
+    Icon: MessageSquare,
+    gradient: 'linear-gradient(175deg, #38bdf8 0%, #0ea5e9 58%, #0369a1 100%)',
   },
   'icon:analytics': {
     Icon: BarChart3,

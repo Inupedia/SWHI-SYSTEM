@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "system.message",
+  "version": "1.0.0",
+  "name": "即时通讯",
+  "description": "面向水利工程协同设计的项目群聊、专业沟通、资源引用与消息转任务工作台",
+  "aliases": ["Message", "消息", "IM"],
+  "icon": "icon:message",
+  "accentColor": "#0ea5e9",
+  "category": "communication",
+  "trustMode": "trusted_internal",
+  "entry": "http://127.0.0.1:5179/",
+  "allowedOrigins": ["http://127.0.0.1:5179"],
+  "defaultRoute": "/",
+  "window": {
+    "defaultMode": "normal",
+    "defaultWidth": 1120,
+    "defaultHeight": 740,
+    "minWidth": 720,
+    "minHeight": 520,
+    "singleton": true,
+    "resizable": true,
+    "maximizable": true
+  },
+  "sandbox": {
+    "allowSameOrigin": true,
+    "allowForms": true
+  },
+  "appearance": {
+    "support": "full"
+  },
+  "capabilities": [
+    "theme:read",
+    "session:summary",
+    "navigation:receive",
+    "files:pick",
+    "files:preview"
+  ],
+  "widgets": [],
+  "sdkVersion": {
+    "min": 1,
+    "max": 1
+  }
+}

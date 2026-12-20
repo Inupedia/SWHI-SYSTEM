@@ -81,15 +81,28 @@ function makeMockPool() {
           ],
         };
       }
-      if (sql.includes('FROM apps') && sql.includes('ILIKE')) {
+      if (sql.includes('FROM apps a') && sql.includes('INNER JOIN app_grants')) {
         return {
           rows: [
             {
-              id: 'production.management',
-              name: '生产管理系统',
-              description: '水利工程生产管理',
-              icon: 'icon:briefcase',
-              default_route: '/',
+              id: 'system.message',
+              manifest: {
+                schemaVersion: 1,
+                id: 'system.message',
+                version: '1.0.0',
+                name: '即时通讯',
+                description: '水工协同即时通讯',
+                aliases: ['Message', '消息', 'IM'],
+                icon: 'icon:message',
+                category: 'communication',
+                trustMode: 'trusted_internal',
+                entry: 'http://127.0.0.1:5179/',
+                allowedOrigins: ['http://127.0.0.1:5179'],
+                defaultRoute: '/',
+                window: { defaultMode: 'normal', minWidth: 720, minHeight: 520, singleton: true },
+                capabilities: ['theme:read', 'session:summary'],
+                sdkVersion: { min: 1, max: 1 },
+              },
             },
           ],
         };
@@ -171,12 +184,12 @@ describe('@swhi/platform-api Collaboration layer', () => {
         method: 'POST',
         url: '/api/v1/collaboration/resources/search',
         headers: { cookie: `swhi_session=${RAW_TOKEN}` },
-        payload: { query: '李工', limit: 10 },
+        payload: { query: '', limit: 10 },
       });
       expect(res.statusCode).toBe(200);
-      const body = res.json() as { items: Array<{ ref: { type: string }; title: string }> };
+      const body = res.json() as { items: Array<{ ref: { type: string; id: string }; title: string }> };
       expect(body.items.some((i) => i.ref.type === 'user' && i.title === '地质专业李工')).toBe(true);
-      expect(body.items.some((i) => i.ref.type === 'app')).toBe(true);
+      expect(body.items.some((i) => i.ref.type === 'app' && i.ref.id === 'system.message')).toBe(true);
     } finally {
       await close();
     }

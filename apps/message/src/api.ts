@@ -2,7 +2,6 @@ import type {
   BusinessResourceRef,
   BusinessResourceSearchQuery,
   ConversationSummary,
-  CreateCollaborationTaskInput,
   CreateConversationInput,
   FileRef,
   MessageItem,
@@ -21,6 +20,24 @@ const collabClient = createCollaborationClient({
   getCsrfToken: () => csrfToken,
 });
 
+export interface MessageAuthSession {
+  authenticated: true;
+  user: { id: string; login: string; displayName: string; roles: string[] };
+  csrfToken: string;
+  expiresAt: string;
+}
+
+export class MessageApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = 'MessageApiError';
+  }
+}
+
 async function apiJson<T>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const method = init?.method ?? 'GET';
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -34,12 +51,36 @@ async function apiJson<T>(url: string, init?: { method?: string; body?: unknown 
     ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
   const text = await res.text();
-  const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    parsed = {};
+  }
   if (!res.ok) {
-    const err = parsed.error as { message?: string } | undefined;
-    throw new Error(err?.message ?? `请求失败 (HTTP ${res.status})`);
+    const err = parsed.error as { code?: string; message?: string } | undefined;
+    throw new MessageApiError(
+      res.status,
+      err?.code ?? `HTTP_${res.status}`,
+      err?.message ?? `请求失败 (HTTP ${res.status})`
+    );
   }
   return parsed as T;
+}
+
+export async function getAuthSession(): Promise<MessageAuthSession> {
+  const res = await apiJson<MessageAuthSession>('/api/v1/auth/me');
+  setMessageCsrfToken(res.csrfToken);
+  return res;
+}
+
+export async function redeemLaunchTicket(ticket: string): Promise<MessageAuthSession> {
+  const res = await apiJson<MessageAuthSession>('/api/v1/auth/redeem-ticket', {
+    method: 'POST',
+    body: { ticket },
+  });
+  setMessageCsrfToken(res.csrfToken);
+  return res;
 }
 
 export async function listConversations(): Promise<ConversationSummary[]> {
@@ -55,11 +96,19 @@ export async function createConversation(input: CreateConversationInput): Promis
   return res.item;
 }
 
-export async function listMessages(conversationId: string): Promise<MessageItem[]> {
-  const res = await apiJson<{ items: MessageItem[] }>(
-    `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`
+export async function listMessages(
+  conversationId: string,
+  cursor?: { beforeSeq?: number; afterSeq?: number; limit?: number }
+): Promise<{ items: MessageItem[]; hasMore: boolean }> {
+  const qs = new URLSearchParams();
+  if (cursor?.beforeSeq !== undefined) qs.set('beforeSeq', String(cursor.beforeSeq));
+  if (cursor?.afterSeq !== undefined) qs.set('afterSeq', String(cursor.afterSeq));
+  if (cursor?.limit !== undefined) qs.set('limit', String(cursor.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await apiJson<{ items: MessageItem[]; hasMore?: boolean }>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages${suffix}`
   );
-  return res.items;
+  return { items: res.items, hasMore: Boolean(res.hasMore) };
 }
 
 export async function sendMessage(
@@ -78,12 +127,24 @@ export async function sendMessage(
   return res.item;
 }
 
-export async function linkTaskToMessage(messageId: string, taskId: string): Promise<MessageItem> {
-  const res = await apiJson<{ item: MessageItem }>(
-    `/api/v1/messages/${encodeURIComponent(messageId)}/task-link`,
-    { method: 'PATCH', body: { taskId } }
-  );
-  return res.item;
+export async function markConversationRead(
+  conversationId: string,
+  lastReadSeq: number
+): Promise<void> {
+  await apiJson(`/api/v1/conversations/${encodeURIComponent(conversationId)}/read`, {
+    method: 'POST',
+    body: { lastReadSeq },
+  });
+}
+
+export async function createTaskFromMessageBff(
+  messageId: string,
+  input: { title: string; priority?: 'low' | 'normal' | 'high' | 'urgent'; operationId?: string }
+): Promise<{ taskId: string; alreadyLinked: boolean }> {
+  return apiJson(`/api/v1/messages/${encodeURIComponent(messageId)}/create-task`, {
+    method: 'POST',
+    body: input,
+  });
 }
 
 export async function searchResources(
@@ -91,8 +152,4 @@ export async function searchResources(
 ): Promise<ResolvedBusinessResource[]> {
   const res = await collabClient.searchResources(query);
   return res.items;
-}
-
-export async function createTaskFromMessage(input: CreateCollaborationTaskInput) {
-  return collabClient.createTask(input);
 }

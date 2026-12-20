@@ -23,7 +23,7 @@ ENV NGINX_ENVSUBST_FILTER='^(CSP_FRAME_SRC_ORIGINS_[1-8]|SYSTEM_PUBLIC_ORIGIN|FA
     SYSTEM_PUBLIC_ORIGIN="'none'" \
     FACTORY_API_UPSTREAM='factory-api:3004'
 
-EXPOSE 8080 8082 8083 8085 8086
+EXPOSE 8080 8082 8083 8085 8086 8087
 
 HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=10 \
   CMD ["sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/__web_health || exit 1"]

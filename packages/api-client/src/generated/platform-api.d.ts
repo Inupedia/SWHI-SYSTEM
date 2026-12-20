@@ -389,7 +389,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List cross-app collaboration tasks */
+        /** List cross-app collaboration tasks visible to the authenticated user */
         get: operations["listCollaborationTasks"];
         put?: never;
         /** Create a collaboration task (optionally derived from a message or linked resources) */
@@ -413,7 +413,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a collaboration task status, priority, or assignee */
+        /** Update a collaboration task status, priority, or assignee (creator/assignee/admin only) */
         patch: operations["updateCollaborationTask"];
         trace?: never;
     };

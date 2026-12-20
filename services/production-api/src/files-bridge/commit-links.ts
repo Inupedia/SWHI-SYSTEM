@@ -301,6 +301,19 @@ export async function commitBusinessAttachmentLinks(params: {
     }
   }
 
+  // Guard replacement safety: if ANY new link failed to commit, DO NOT delete or tear down
+  // previously committed attachments/deliverables — fail fast while preserving existing links intact.
+  if (failedLinks.length > 0) {
+    throw new AttachmentLinkCommitError(
+      `文件关联提交失败（${failedLinks.length} 项创建失败），已保留原有生效附件未做删除`,
+      {
+        failedLinks,
+        failedDeletes,
+        committedCount: outputItems.length,
+      }
+    );
+  }
+
   // 4) Remove unretained links: mark `deleting` first and delete locally ONLY after remote confirmation (or 404)
   for (const [key, oldRow] of existingByKey.entries()) {
     if (retainedKeys.has(key)) continue;

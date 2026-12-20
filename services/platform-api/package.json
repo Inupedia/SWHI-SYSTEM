@@ -13,6 +13,8 @@
     "bootstrap:admin": "tsx src/scripts/bootstrap-admin.ts",
     "register:app-factory": "tsx src/scripts/register-app-factory.ts",
     "register:dev-diagnostics": "tsx src/scripts/register-dev-diagnostics.ts",
+    "apps:doctor": "tsx src/scripts/register-official-app.ts --doctor",
+    "apps:sync": "tsx src/scripts/register-official-app.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

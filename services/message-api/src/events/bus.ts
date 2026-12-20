@@ -1,11 +1,12 @@
 import type { MessageItem } from '@swhi/system-contracts';
 
 export interface MessageStreamEvent {
-  type: 'message.created' | 'message.task_linked';
+  type: 'message.created' | 'message.task_linked' | 'member.added' | 'member.removed';
   conversationId: string;
   message?: MessageItem;
   messageId?: string;
   linkedTaskId?: string;
+  userId?: string;
 }
 
 type Listener = (event: MessageStreamEvent) => void;

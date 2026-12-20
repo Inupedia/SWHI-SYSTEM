@@ -1,0 +1,159 @@
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
+import { requireMessageSession, sendError } from '../auth/session.js';
+import type { MessageApiConfig } from '../config/env.js';
+import type { MessageEventBus } from '../events/bus.js';
+
+export function registerMemberRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  config: MessageApiConfig,
+  platformClient: PlatformAuthClient,
+  eventBus: MessageEventBus
+): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.get(
+    '/api/v1/conversations/:id/members',
+    { schema: { params: z.object({ id: z.string().uuid() }) } },
+    async (request, reply) => {
+      const session = await requireMessageSession(request, reply, pool, config, false, platformClient);
+      if (!session) return;
+
+      const check = await pool.query(
+        `SELECT 1 FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, session.userId]
+      );
+      if (check.rows.length === 0) {
+        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+
+      const { rows } = await pool.query<{
+        user_id: string;
+        role: 'owner' | 'member';
+        last_read_seq: string | number;
+        joined_at: Date;
+      }>(
+        `SELECT user_id, role, last_read_seq, joined_at
+         FROM msg_conversation_members
+         WHERE conversation_id = $1
+         ORDER BY joined_at ASC`,
+        [request.params.id]
+      );
+      return reply.code(200).send({
+        items: rows.map((r) => ({
+          userId: r.user_id,
+          role: r.role,
+          lastReadSeq: Number(r.last_read_seq),
+          joinedAt: r.joined_at instanceof Date ? r.joined_at.toISOString() : new Date(r.joined_at).toISOString(),
+        })),
+      });
+    }
+  );
+
+  typedApp.post(
+    '/api/v1/conversations/:id/members',
+    {
+      schema: {
+        params: z.object({ id: z.string().uuid() }),
+        body: z.object({ userIds: z.array(z.string().uuid()).min(1).max(100) }),
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
+      if (!session) return;
+
+      const convRes = await pool.query<{ kind: string; role: string }>(
+        `SELECT c.kind, cm.role
+         FROM msg_conversations c
+         INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id
+         WHERE c.id = $1 AND cm.user_id = $2`,
+        [request.params.id, session.userId]
+      );
+      const conv = convRes.rows[0];
+      if (!conv) {
+        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+      if (conv.kind === 'direct') {
+        return sendError(reply, 400, 'DIRECT_CHAT_IMMUTABLE', 'Cannot invite members into a direct chat', request.id);
+      }
+
+      const added: string[] = [];
+      for (const uid of new Set(request.body.userIds)) {
+        const ins = await pool.query(
+          `INSERT INTO msg_conversation_members (conversation_id, user_id, role)
+           VALUES ($1, $2, 'member')
+           ON CONFLICT (conversation_id, user_id) DO NOTHING
+           RETURNING user_id`,
+          [request.params.id, uid]
+        );
+        if (ins.rows.length > 0) {
+          added.push(uid);
+          eventBus.publish({
+            type: 'member.added',
+            conversationId: request.params.id,
+            userId: uid,
+          });
+        }
+      }
+      return reply.code(200).send({ addedUserIds: added });
+    }
+  );
+
+  typedApp.delete(
+    '/api/v1/conversations/:id/members/:userId',
+    {
+      schema: {
+        params: z.object({ id: z.string().uuid(), userId: z.string().uuid() }),
+      },
+    },
+    async (request, reply) => {
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
+      if (!session) return;
+
+      const actorRes = await pool.query<{ role: string }>(
+        `SELECT role FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, session.userId]
+      );
+      const actor = actorRes.rows[0];
+      if (!actor) {
+        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+
+      const isSelf = request.params.userId === session.userId;
+      if (!isSelf && actor.role !== 'owner') {
+        return sendError(reply, 403, 'FORBIDDEN', 'Only conversation owner can remove other members', request.id);
+      }
+
+      await pool.query(
+        `DELETE FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+        [request.params.id, request.params.userId]
+      );
+
+      // Transfer ownership if owner left and another member remains
+      if (isSelf && actor.role === 'owner') {
+        await pool.query(
+          `UPDATE msg_conversation_members
+           SET role = 'owner'
+           WHERE conversation_id = $1
+             AND user_id = (
+               SELECT user_id FROM msg_conversation_members
+               WHERE conversation_id = $1
+               ORDER BY joined_at ASC LIMIT 1
+             )`,
+          [request.params.id]
+        );
+      }
+
+      eventBus.publish({
+        type: 'member.removed',
+        conversationId: request.params.id,
+        userId: request.params.userId,
+      });
+      return reply.code(200).send({ ok: true });
+    }
+  );
+}

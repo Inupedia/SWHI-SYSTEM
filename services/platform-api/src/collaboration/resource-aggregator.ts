@@ -1,10 +1,17 @@
-import type {
-  BusinessResourceRef,
-  BusinessResourceSearchQuery,
-  BusinessResourceType,
-  ResolvedBusinessResource,
+import {
+  AppManifestSchema,
+  type BusinessResourceRef,
+  type BusinessResourceSearchQuery,
+  type BusinessResourceType,
+  type ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import type { Pool } from 'pg';
+
+export interface ResourceSearchActor {
+  userId: string;
+  authRealm: string;
+  roles: readonly string[];
+}
 
 interface UserRow {
   id: string;
@@ -13,12 +20,9 @@ interface UserRow {
   external_login: string | null;
 }
 
-interface AppRow {
+interface GrantedAppRow {
   id: string;
-  name: string;
-  description: string | null;
-  icon: string | null;
-  default_route: string | null;
+  manifest: unknown;
 }
 
 interface TaskRow {
@@ -27,6 +31,8 @@ interface TaskRow {
   status: string;
   priority: string;
   project_id: string | null;
+  creator_user_id?: string;
+  assignee_user_id?: string | null;
   updated_at: Date;
 }
 
@@ -41,11 +47,13 @@ function escapeLike(input: string): string {
 export async function searchUnifiedResources(
   pool: Pool,
   query: BusinessResourceSearchQuery,
-  authRealm: string
+  actor: ResourceSearchActor
 ): Promise<ResolvedBusinessResource[]> {
   const q = query.query.trim();
+  const qLower = q.toLowerCase();
   const likePattern = q ? `%${escapeLike(q)}%` : '%';
   const limit = Math.min(50, Math.max(1, query.limit ?? 20));
+  const isAdmin = actor.roles.includes('platform_admin');
   const items: ResolvedBusinessResource[] = [];
 
   if (wantsType(query.types, 'user')) {
@@ -56,7 +64,7 @@ export async function searchUnifiedResources(
          AND (display_name ILIKE $2 ESCAPE '\\' OR login ILIKE $2 ESCAPE '\\' OR COALESCE(external_login, '') ILIKE $2 ESCAPE '\\')
        ORDER BY display_name ASC
        LIMIT $3`,
-      [authRealm, likePattern, limit]
+      [actor.authRealm, likePattern, limit]
     );
     for (const row of res.rows) {
       items.push({
@@ -76,38 +84,54 @@ export async function searchUnifiedResources(
     }
   }
 
+  // App Provider: ONLY return enabled apps granted to this user via app_grants,
+  // reading name/description/icon/defaultRoute from validated JSONB manifest.
   if (wantsType(query.types, 'app')) {
-    const res = await pool.query<AppRow>(
-      `SELECT id, name, description, icon, default_route
-       FROM apps
-       WHERE enabled = true
-         AND (name ILIKE $1 ESCAPE '\\' OR id ILIKE $1 ESCAPE '\\' OR COALESCE(description, '') ILIKE $1 ESCAPE '\\')
-       ORDER BY name ASC
-       LIMIT $2`,
-      [likePattern, limit]
+    const res = await pool.query<GrantedAppRow>(
+      `SELECT a.id, a.manifest
+       FROM apps a
+       INNER JOIN app_grants g ON g.app_id = a.id AND g.user_id = $1
+       WHERE a.enabled = true
+       ORDER BY a.id ASC
+       LIMIT 100`,
+      [actor.userId]
     );
     for (const row of res.rows) {
+      const parsed = AppManifestSchema.safeParse(row.manifest);
+      if (!parsed.success) continue;
+      const m = parsed.data;
+      if (qLower) {
+        const hay = [m.name, m.id, m.description ?? '', ...(m.aliases ?? [])]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(qLower)) continue;
+      }
       items.push({
         ref: {
           v: 1,
           type: 'app',
-          id: row.id,
+          id: m.id,
           provider: 'system.platform',
-          label: row.name,
-          ...(row.default_route && row.default_route.startsWith('/') ? { route: row.default_route } : {}),
+          label: m.name,
+          ...(m.defaultRoute.startsWith('/') ? { route: m.defaultRoute } : {}),
         },
-        title: row.name,
-        subtitle: row.description ?? row.id,
+        title: m.name,
+        subtitle: m.description ?? m.id,
         status: 'available',
-        icon: row.icon ?? 'icon:app',
+        icon: m.icon,
         actions: [{ id: 'open', label: '打开应用', kind: 'open' }],
       });
     }
   }
 
+  // Task Provider: enforce read authorization (creator, assignee, or platform_admin).
   if (wantsType(query.types, 'task')) {
     const params: unknown[] = [likePattern];
     const where = [`(title ILIKE $1 ESCAPE '\\' OR description ILIKE $1 ESCAPE '\\')`];
+    if (!isAdmin) {
+      params.push(actor.userId);
+      where.push(`(creator_user_id = $${params.length} OR assignee_user_id = $${params.length})`);
+    }
     if (query.projectId) {
       params.push(query.projectId);
       where.push(`project_id = $${params.length}`);
@@ -135,7 +159,10 @@ export async function searchUnifiedResources(
         subtitle: `状态: ${row.status} · 优先级: ${row.priority}`,
         status: 'available',
         icon: 'icon:check-square',
-        updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : new Date(row.updated_at).toISOString(),
+        updatedAt:
+          row.updated_at instanceof Date
+            ? row.updated_at.toISOString()
+            : new Date(row.updated_at).toISOString(),
         actions: [{ id: 'open', label: '查看任务', kind: 'open' }],
       });
     }
@@ -146,9 +173,11 @@ export async function searchUnifiedResources(
 
 export async function resolveUnifiedResources(
   pool: Pool,
-  refs: readonly BusinessResourceRef[]
+  refs: readonly BusinessResourceRef[],
+  actor: ResourceSearchActor
 ): Promise<ResolvedBusinessResource[]> {
   if (refs.length === 0) return [];
+  const isAdmin = actor.roles.includes('platform_admin');
 
   const userIds = refs.filter((r) => r.type === 'user').map((r) => r.id);
   const appIds = refs.filter((r) => r.type === 'app').map((r) => r.id);
@@ -157,26 +186,36 @@ export async function resolveUnifiedResources(
   const userMap = new Map<string, UserRow>();
   if (userIds.length > 0) {
     const res = await pool.query<UserRow>(
-      `SELECT id, login, display_name, external_login FROM users WHERE id::text = ANY($1::text[])`,
-      [userIds]
+      `SELECT id, login, display_name, external_login
+       FROM users
+       WHERE status = 'active' AND auth_realm = $1 AND id::text = ANY($2::text[])`,
+      [actor.authRealm, userIds]
     );
     for (const row of res.rows) userMap.set(row.id, row);
   }
 
-  const appMap = new Map<string, AppRow>();
+  const appMap = new Map<string, ReturnType<typeof AppManifestSchema.parse>>();
   if (appIds.length > 0) {
-    const res = await pool.query<AppRow>(
-      `SELECT id, name, description, icon, default_route FROM apps WHERE id = ANY($1::text[])`,
-      [appIds]
+    const res = await pool.query<GrantedAppRow>(
+      `SELECT a.id, a.manifest
+       FROM apps a
+       INNER JOIN app_grants g ON g.app_id = a.id AND g.user_id = $1
+       WHERE a.enabled = true AND a.id = ANY($2::text[])`,
+      [actor.userId, appIds]
     );
-    for (const row of res.rows) appMap.set(row.id, row);
+    for (const row of res.rows) {
+      const parsed = AppManifestSchema.safeParse(row.manifest);
+      if (parsed.success) appMap.set(row.id, parsed.data);
+    }
   }
 
   const taskMap = new Map<string, TaskRow>();
   if (taskIds.length > 0) {
     const res = await pool.query<TaskRow>(
-      `SELECT id, title, status, priority, project_id, updated_at FROM collab_tasks WHERE id::text = ANY($1::text[])`,
-      [taskIds]
+      isAdmin
+        ? `SELECT id, title, status, priority, project_id, updated_at FROM collab_tasks WHERE id::text = ANY($1::text[])`
+        : `SELECT id, title, status, priority, project_id, updated_at FROM collab_tasks WHERE id::text = ANY($1::text[]) AND (creator_user_id = $2 OR assignee_user_id = $2)`,
+      isAdmin ? [taskIds] : [taskIds, actor.userId]
     );
     for (const row of res.rows) taskMap.set(row.id, row);
   }
@@ -185,7 +224,7 @@ export async function resolveUnifiedResources(
     if (ref.type === 'user') {
       const u = userMap.get(ref.id);
       if (!u) {
-        return { ref, title: ref.label ?? ref.id, status: 'not_found', actions: [] };
+        return { ref, title: '无权限或不存在的用户', status: 'not_found', actions: [] };
       }
       return {
         ref: { ...ref, label: u.display_name },
@@ -198,16 +237,16 @@ export async function resolveUnifiedResources(
     }
 
     if (ref.type === 'app') {
-      const a = appMap.get(ref.id);
-      if (!a) {
-        return { ref, title: ref.label ?? ref.id, status: 'not_found', actions: [] };
+      const m = appMap.get(ref.id);
+      if (!m) {
+        return { ref, title: '受限应用', status: 'forbidden', actions: [] };
       }
       return {
-        ref: { ...ref, label: a.name },
-        title: a.name,
-        subtitle: a.description ?? a.id,
+        ref: { ...ref, label: m.name },
+        title: m.name,
+        subtitle: m.description ?? m.id,
         status: 'available',
-        icon: a.icon ?? 'icon:app',
+        icon: m.icon,
         actions: [{ id: 'open', label: '打开应用', kind: 'open' }],
       };
     }
@@ -215,7 +254,7 @@ export async function resolveUnifiedResources(
     if (ref.type === 'task') {
       const t = taskMap.get(ref.id);
       if (!t) {
-        return { ref, title: ref.label ?? ref.id, status: 'not_found', actions: [] };
+        return { ref, title: '受限或不存在的任务', status: 'forbidden', actions: [] };
       }
       return {
         ref: { ...ref, label: t.title, ...(t.project_id ? { projectId: t.project_id } : {}) },
@@ -223,12 +262,14 @@ export async function resolveUnifiedResources(
         subtitle: `状态: ${t.status} · 优先级: ${t.priority}`,
         status: 'available',
         icon: 'icon:check-square',
-        updatedAt: t.updated_at instanceof Date ? t.updated_at.toISOString() : new Date(t.updated_at).toISOString(),
+        updatedAt:
+          t.updated_at instanceof Date
+            ? t.updated_at.toISOString()
+            : new Date(t.updated_at).toISOString(),
         actions: [{ id: 'open', label: '查看任务', kind: 'open' }],
       };
     }
 
-    // Domain-owned resources (file, project, message, drawing, etc.) preserve ref metadata cleanly
     return {
       ref,
       title: ref.label ?? `${ref.type}:${ref.id}`,

@@ -5,11 +5,13 @@ import {
   type ConversationSummary,
   type FileRef,
   type MessageItem,
+  type MessageSegment,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
+import type { PlatformAuthClient } from '../auth/platform-client.js';
 import { requireMessageSession, sendError } from '../auth/session.js';
 import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
@@ -34,6 +36,7 @@ interface MessageRow {
   sender_user_id: string;
   sender_display_name: string;
   body: string;
+  segments?: MessageSegment[] | null;
   mentions: BusinessResourceRef[] | null;
   attachments: FileRef[] | null;
   linked_task_id: string | null;
@@ -68,6 +71,7 @@ function mapMessageRow(row: MessageRow): MessageItem {
     senderUserId: row.sender_user_id,
     senderDisplayName: row.sender_display_name,
     body: row.body,
+    ...(Array.isArray(row.segments) ? { segments: row.segments } : {}),
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
     attachments: Array.isArray(row.attachments) ? row.attachments : [],
     linkedTaskId: row.linked_task_id,
@@ -76,24 +80,51 @@ function mapMessageRow(row: MessageRow): MessageItem {
   };
 }
 
+async function runInTransaction<T>(
+  pool: Pool,
+  fn: (db: Pick<PoolClient, 'query'>) => Promise<T>
+): Promise<T> {
+  if (typeof (pool as { connect?: unknown }).connect !== 'function') {
+    return fn(pool);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export function buildDirectPairKey(userA: string, userB: string): string {
+  const [first, second] = [userA, userB].sort();
+  return `direct:${first}:${second}`;
+}
+
 export function registerMessageRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: MessageApiConfig,
+  platformClient: PlatformAuthClient,
   eventBus: MessageEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   typedApp.get('/api/v1/conversations', async (request, reply) => {
-    const session = await requireMessageSession(request, reply, pool, config, false);
+    const session = await requireMessageSession(request, reply, pool, config, false, platformClient);
     if (!session) return;
 
     const { rows } = await pool.query<ConversationRow>(
       `SELECT c.id, c.kind, c.title, c.project_id, c.created_at, c.updated_at,
+              COALESCE(c.last_message_preview, (SELECT left(mm.body, 120) FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_preview,
+              COALESCE(c.last_message_at, (SELECT mm.created_at FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_at,
               (SELECT count(*) FROM msg_conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count,
-              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq > cm.last_read_seq) AS unread_count,
-              (SELECT left(mm.body, 120) FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1) AS last_message_preview,
-              (SELECT mm.created_at FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1) AS last_message_at
+              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq > cm.last_read_seq) AS unread_count
        FROM msg_conversations c
        INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
        ORDER BY c.updated_at DESC
@@ -107,28 +138,65 @@ export function registerMessageRoutes(
     '/api/v1/conversations',
     { schema: { body: CreateConversationInputSchema } },
     async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true);
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
       if (!session) return;
 
       const body = request.body;
-      const { rows } = await pool.query<ConversationRow>(
-        `INSERT INTO msg_conversations (kind, title, project_id, created_by_user_id)
-         VALUES ($1, $2, $3, $4)
-         RETURNING *`,
-        [body.kind, body.title, body.projectId ?? null, session.userId]
-      );
-      const conv = rows[0]!;
-      const memberIds = Array.from(new Set([session.userId, ...body.memberUserIds]));
-      for (const uid of memberIds) {
-        await pool.query(
-          `INSERT INTO msg_conversation_members (conversation_id, user_id, role)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (conversation_id, user_id) DO NOTHING`,
-          [conv.id, uid, uid === session.userId ? 'owner' : 'member']
-        );
+      const peers = Array.from(new Set(body.memberUserIds)).filter((id) => id !== session.userId);
+      let directPairKey: string | null = null;
+
+      if (body.kind === 'direct') {
+        if (peers.length !== 1) {
+          return sendError(
+            reply,
+            400,
+            'INVALID_DIRECT_CHAT',
+            'Direct chat requires exactly one peer user other than yourself',
+            request.id
+          );
+        }
+        directPairKey = buildDirectPairKey(session.userId, peers[0]!);
       }
 
-      return reply.code(201).send({
+      const memberIds = [session.userId, ...peers];
+      const { conv, created } = await runInTransaction(pool, async (db) => {
+        if (directPairKey) {
+          const existing = await db.query<ConversationRow>(
+            `SELECT * FROM msg_conversations WHERE direct_pair_key = $1`,
+            [directPairKey]
+          );
+          if (existing.rows[0]) {
+            return { conv: existing.rows[0], created: false };
+          }
+        }
+
+        const { rows } = await db.query<ConversationRow>(
+          `INSERT INTO msg_conversations (kind, title, project_id, created_by_user_id, direct_pair_key)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (direct_pair_key) WHERE direct_pair_key IS NOT NULL
+           DO UPDATE SET updated_at = msg_conversations.updated_at
+           RETURNING *`,
+          [body.kind, body.title, body.projectId ?? null, session.userId, directPairKey]
+        );
+        const inserted = rows[0]!;
+        for (const uid of memberIds) {
+          await db.query(
+            `INSERT INTO msg_conversation_members (conversation_id, user_id, role)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (conversation_id, user_id) DO NOTHING`,
+            [inserted.id, uid, uid === session.userId ? 'owner' : 'member']
+          );
+        }
+        return { conv: inserted, created: true };
+      });
+
+      if (created) {
+        for (const uid of peers) {
+          eventBus.publish({ type: 'member.added', conversationId: conv.id, userId: uid });
+        }
+      }
+
+      return reply.code(created ? 201 : 200).send({
         item: mapConversationRow({ ...conv, member_count: memberIds.length, unread_count: 0 }),
       });
     }
@@ -140,14 +208,26 @@ export function registerMessageRoutes(
       schema: {
         params: z.object({ id: z.string().uuid() }),
         querystring: z.object({
+          beforeSeq: z.coerce.number().int().positive().optional(),
           afterSeq: z.coerce.number().int().nonnegative().optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
       },
     },
     async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, false);
+      const session = await requireMessageSession(request, reply, pool, config, false, platformClient);
       if (!session) return;
+
+      const { beforeSeq, afterSeq, limit } = request.query;
+      if (beforeSeq !== undefined && afterSeq !== undefined) {
+        return sendError(
+          reply,
+          400,
+          'INVALID_CURSOR',
+          'beforeSeq and afterSeq are mutually exclusive',
+          request.id
+        );
+      }
 
       const memberCheck = await pool.query(
         `SELECT 1 FROM msg_conversation_members WHERE conversation_id = $1 AND user_id = $2`,
@@ -157,14 +237,36 @@ export function registerMessageRoutes(
         return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
       }
 
-      const { afterSeq, limit } = request.query;
-      const { rows } = await pool.query<MessageRow>(
-        afterSeq !== undefined
-          ? `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq > $2 ORDER BY seq ASC LIMIT $3`
-          : `SELECT * FROM msg_messages WHERE conversation_id = $1 ORDER BY seq ASC LIMIT $2`,
-        afterSeq !== undefined ? [request.params.id, afterSeq, limit] : [request.params.id, limit]
-      );
-      return reply.code(200).send({ items: rows.map(mapMessageRow) });
+      const fetchLimit = limit + 1;
+      let rows: MessageRow[];
+      let reversed = false;
+
+      if (afterSeq !== undefined) {
+        const res = await pool.query<MessageRow>(
+          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq > $2 ORDER BY seq ASC LIMIT $3`,
+          [request.params.id, afterSeq, fetchLimit]
+        );
+        rows = res.rows;
+      } else if (beforeSeq !== undefined) {
+        const res = await pool.query<MessageRow>(
+          `SELECT * FROM msg_messages WHERE conversation_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT $3`,
+          [request.params.id, beforeSeq, fetchLimit]
+        );
+        rows = res.rows;
+        reversed = true;
+      } else {
+        const res = await pool.query<MessageRow>(
+          `SELECT * FROM msg_messages WHERE conversation_id = $1 ORDER BY seq DESC LIMIT $2`,
+          [request.params.id, fetchLimit]
+        );
+        rows = res.rows;
+        reversed = true;
+      }
+
+      const hasMore = rows.length > limit;
+      const sliced = hasMore ? rows.slice(0, limit) : rows;
+      if (reversed) sliced.reverse();
+      return reply.code(200).send({ items: sliced.map(mapMessageRow), hasMore });
     }
   );
 
@@ -177,104 +279,141 @@ export function registerMessageRoutes(
       },
     },
     async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true);
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
       if (!session) return;
 
-      const convRes = await pool.query<{ project_id: string | null }>(
-        `SELECT c.project_id
-         FROM msg_conversations c
-         INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id
-         WHERE c.id = $1 AND cm.user_id = $2`,
-        [request.params.id, session.userId]
-      );
-      if (convRes.rows.length === 0) {
-        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
-      }
-      const projectId = convRes.rows[0]!.project_id;
       const body = request.body;
+      const previewText =
+        body.body.trim().slice(0, 120) ||
+        (body.attachments.length > 0 ? `[附件 × ${body.attachments.length}]` : '[资源引用]');
 
-      if (body.clientMessageId) {
-        const dup = await pool.query<MessageRow>(
-          `SELECT * FROM msg_messages
-           WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3`,
-          [request.params.id, session.userId, body.clientMessageId]
+      const outcome = await runInTransaction(pool, async (db) => {
+        const convRes = await db.query<{ project_id: string | null }>(
+          `SELECT c.project_id
+           FROM msg_conversations c
+           INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id
+           WHERE c.id = $1 AND cm.user_id = $2
+           FOR UPDATE OF c`,
+          [request.params.id, session.userId]
         );
-        if (dup.rows[0]) {
-          return reply.code(200).send({ item: mapMessageRow(dup.rows[0]) });
+        if (convRes.rows.length === 0) {
+          return { status: 'forbidden' as const };
         }
-      }
+        const projectId = convRes.rows[0]!.project_id;
 
-      const { rows } = await pool.query<MessageRow>(
-        `INSERT INTO msg_messages
-           (conversation_id, sender_user_id, sender_display_name, body, mentions, attachments, client_message_id)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
-         RETURNING *`,
-        [
-          request.params.id,
-          session.userId,
-          session.displayName,
-          body.body,
-          JSON.stringify(body.mentions),
-          JSON.stringify(body.attachments),
-          body.clientMessageId ?? null,
-        ]
-      );
-      const message = mapMessageRow(rows[0]!);
+        if (body.clientMessageId) {
+          const dup = await db.query<MessageRow>(
+            `SELECT * FROM msg_messages
+             WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3`,
+            [request.params.id, session.userId, body.clientMessageId]
+          );
+          if (dup.rows[0]) {
+            if (dup.rows[0].body !== body.body) {
+              return { status: 'conflict' as const };
+            }
+            return { status: 'duplicate' as const, message: mapMessageRow(dup.rows[0]) };
+          }
+        }
 
-      for (const mention of body.mentions) {
-        await pool.query(
-          `INSERT INTO msg_message_mentions
-             (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        const { rows } = await db.query<MessageRow>(
+          `INSERT INTO msg_messages
+             (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, client_message_id)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8)
+           RETURNING *`,
           [
-            message.id,
             request.params.id,
-            mention.provider,
-            mention.type,
-            mention.id,
-            mention.versionId ?? null,
-            mention.label ?? null,
+            session.userId,
+            session.displayName,
+            body.body,
+            body.segments ? JSON.stringify(body.segments) : null,
+            JSON.stringify(body.mentions),
+            JSON.stringify(body.attachments),
+            body.clientMessageId ?? null,
           ]
         );
+        const message = mapMessageRow(rows[0]!);
+
+        for (const mention of body.mentions) {
+          await db.query(
+            `INSERT INTO msg_message_mentions
+               (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [
+              message.id,
+              request.params.id,
+              mention.provider,
+              mention.type,
+              mention.id,
+              mention.versionId ?? null,
+              mention.label ?? null,
+            ]
+          );
+        }
+
+        await db.query(
+          `UPDATE msg_conversations
+           SET last_message_preview = $2,
+               last_message_seq = GREATEST(last_message_seq, $3),
+               last_message_at = now(),
+               updated_at = now()
+           WHERE id = $1`,
+          [request.params.id, previewText, message.seq]
+        );
+        await db.query(
+          `UPDATE msg_conversation_members SET last_read_seq = GREATEST(last_read_seq, $3)
+           WHERE conversation_id = $1 AND user_id = $2`,
+          [request.params.id, session.userId, message.seq]
+        );
+
+        await db.query(
+          `INSERT INTO msg_event_outbox (event_type, conversation_id, actor_id, project_id, resource, payload)
+           VALUES ('message.sent', $1, $2, $3, $4::jsonb, $5::jsonb)`,
+          [
+            request.params.id,
+            session.userId,
+            projectId,
+            JSON.stringify({
+              v: 1,
+              type: 'message',
+              id: message.id,
+              provider: 'system.message',
+              ...(projectId ? { projectId } : {}),
+              label: previewText.slice(0, 80),
+            }),
+            JSON.stringify({
+              conversationId: request.params.id,
+              mentionsCount: body.mentions.length,
+              attachmentsCount: body.attachments.length,
+            }),
+          ]
+        );
+
+        return { status: 'created' as const, message };
+      });
+
+      if (outcome.status === 'forbidden') {
+        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
       }
-
-      await pool.query(`UPDATE msg_conversations SET updated_at = now() WHERE id = $1`, [request.params.id]);
-      await pool.query(
-        `UPDATE msg_conversation_members SET last_read_seq = GREATEST(last_read_seq, $3)
-         WHERE conversation_id = $1 AND user_id = $2`,
-        [request.params.id, session.userId, message.seq]
-      );
-
-      await pool.query(
-        `INSERT INTO msg_event_outbox (event_type, conversation_id, actor_id, project_id, resource, payload)
-         VALUES ('message.sent', $1, $2, $3, $4::jsonb, $5::jsonb)`,
-        [
-          request.params.id,
-          session.userId,
-          projectId,
-          JSON.stringify({
-            v: 1,
-            type: 'message',
-            id: message.id,
-            provider: 'system.message',
-            ...(projectId ? { projectId } : {}),
-            label: message.body.slice(0, 80),
-          }),
-          JSON.stringify({
-            conversationId: request.params.id,
-            mentionsCount: body.mentions.length,
-            attachmentsCount: body.attachments.length,
-          }),
-        ]
-      );
+      if (outcome.status === 'conflict') {
+        return sendError(
+          reply,
+          409,
+          'CLIENT_MESSAGE_CONFLICT',
+          'clientMessageId was already used with different message content',
+          request.id
+        );
+      }
+      if (outcome.status === 'duplicate') {
+        return reply.code(200).send({ item: outcome.message });
+      }
 
       eventBus.publish({
         type: 'message.created',
         conversationId: request.params.id,
-        message,
+        message: outcome.message,
       });
 
-      return reply.code(201).send({ item: message });
+      return reply.code(201).send({ item: outcome.message });
     }
   );
 
@@ -287,16 +426,20 @@ export function registerMessageRoutes(
       },
     },
     async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true);
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
       if (!session) return;
 
-      await pool.query(
+      const updated = await pool.query(
         `UPDATE msg_conversation_members
          SET last_read_seq = GREATEST(last_read_seq, $3)
-         WHERE conversation_id = $1 AND user_id = $2`,
+         WHERE conversation_id = $1 AND user_id = $2
+         RETURNING last_read_seq`,
         [request.params.id, session.userId, request.body.lastReadSeq]
       );
-      return reply.code(200).send({ ok: true });
+      if (updated.rows.length === 0) {
+        return sendError(reply, 403, 'FORBIDDEN', 'Not a member of this conversation', request.id);
+      }
+      return reply.code(200).send({ ok: true, lastReadSeq: Number(updated.rows[0]!.last_read_seq) });
     }
   );
 
@@ -309,7 +452,7 @@ export function registerMessageRoutes(
       },
     },
     async (request, reply) => {
-      const session = await requireMessageSession(request, reply, pool, config, true);
+      const session = await requireMessageSession(request, reply, pool, config, true, platformClient);
       if (!session) return;
 
       const { rows } = await pool.query<MessageRow>(
@@ -333,37 +476,4 @@ export function registerMessageRoutes(
       return reply.code(200).send({ item: message });
     }
   );
-
-  typedApp.get('/api/v1/stream', async (request, reply) => {
-    const session = await requireMessageSession(request, reply, pool, config, false);
-    if (!session) return;
-
-    const { rows } = await pool.query<{ conversation_id: string }>(
-      `SELECT conversation_id FROM msg_conversation_members WHERE user_id = $1`,
-      [session.userId]
-    );
-    const allowedConversations = new Set(rows.map((r) => r.conversation_id));
-
-    reply.raw.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    reply.raw.write(`event: connected\ndata: ${JSON.stringify({ userId: session.userId })}\n\n`);
-
-    const unsubscribe = eventBus.subscribe((event) => {
-      if (!allowedConversations.has(event.conversationId)) return;
-      reply.raw.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-    });
-
-    const keepalive = setInterval(() => {
-      reply.raw.write(': keepalive\n\n');
-    }, 25_000).unref();
-
-    request.raw.on('close', () => {
-      clearInterval(keepalive);
-      unsubscribe();
-    });
-  });
 }

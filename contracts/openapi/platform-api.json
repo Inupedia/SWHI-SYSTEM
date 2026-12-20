@@ -13182,7 +13182,7 @@
             "description": "Default Response"
           }
         },
-        "summary": "List cross-app collaboration tasks",
+        "summary": "List cross-app collaboration tasks visible to the authenticated user",
         "tags": [
           "Collaboration"
         ]
@@ -14453,7 +14453,7 @@
             "description": "Default Response"
           }
         },
-        "summary": "Update a collaboration task status, priority, or assignee",
+        "summary": "Update a collaboration task status, priority, or assignee (creator/assignee/admin only)",
         "tags": [
           "Collaboration"
         ]

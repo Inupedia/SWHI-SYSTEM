@@ -4,6 +4,7 @@ import {
   UpdateCollaborationTaskInputSchema,
   type BusinessResourceRef,
   type CollaborationTask,
+  type CreateCollaborationTaskInput,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -86,6 +87,91 @@ async function enqueueCollabEvent(
   );
 }
 
+export async function createCollaborationTaskIdempotent(params: {
+  pool: Pool;
+  actorUserId: string;
+  body: CreateCollaborationTaskInput & { operationId?: string };
+  correlationId: string;
+}): Promise<{ task: CollaborationTask; created: boolean }> {
+  const { pool, actorUserId, body, correlationId } = params;
+
+  if (body.operationId) {
+    const existing = await pool.query<TaskRow>(
+      `SELECT * FROM collab_tasks WHERE operation_id = $1`,
+      [body.operationId]
+    );
+    if (existing.rows[0]) {
+      return { task: mapTaskRow(existing.rows[0]), created: false };
+    }
+  }
+
+  const { rows } = await pool.query<TaskRow>(
+    `INSERT INTO collab_tasks
+       (title, description, priority, project_id, assignee_user_id, creator_user_id,
+        due_at, source_ref, linked_resources, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
+     RETURNING *`,
+    [
+      body.title,
+      body.description ?? '',
+      body.priority,
+      body.projectId ?? body.sourceRef?.projectId ?? null,
+      body.assigneeUserId ?? null,
+      actorUserId,
+      body.dueAt ?? null,
+      body.sourceRef ? JSON.stringify(body.sourceRef) : null,
+      JSON.stringify(body.linkedResources ?? []),
+      body.operationId ?? null,
+    ]
+  );
+  const task = mapTaskRow(rows[0]!);
+  const taskRef: BusinessResourceRef = {
+    v: 1,
+    type: 'task',
+    id: task.id,
+    provider: 'system.collaboration',
+    ...(task.projectId ? { projectId: task.projectId } : {}),
+    label: task.title,
+  };
+
+  if (body.sourceRef) {
+    await pool.query(
+      `INSERT INTO collab_resource_relations
+         (source_provider, source_type, source_id, source_label, relation_type,
+          target_provider, target_type, target_id, target_version_id, target_label,
+          project_id, created_by_user_id)
+       VALUES ('system.collaboration', 'task', $1, $2, 'derived_from', $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        task.id,
+        task.title,
+        body.sourceRef.provider,
+        body.sourceRef.type,
+        body.sourceRef.id,
+        body.sourceRef.versionId ?? null,
+        body.sourceRef.label ?? null,
+        task.projectId ?? null,
+        actorUserId,
+      ]
+    );
+  }
+
+  await enqueueCollabEvent(pool, {
+    eventType: 'task.created',
+    actorId: actorUserId,
+    projectId: task.projectId,
+    resource: taskRef,
+    payload: {
+      title: task.title,
+      priority: task.priority,
+      assigneeUserId: task.assigneeUserId,
+      sourceRef: task.sourceRef,
+    },
+    correlationId,
+  });
+
+  return { task, created: true };
+}
+
 export function registerCollaborationTaskRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -98,7 +184,7 @@ export function registerCollaborationTaskRoutes(
     {
       schema: {
         tags: ['Collaboration'],
-        summary: 'List cross-app collaboration tasks',
+        summary: 'List cross-app collaboration tasks visible to the authenticated user',
         operationId: 'listCollaborationTasks',
         querystring: z.object({
           projectId: z.string().trim().max(128).optional(),
@@ -115,8 +201,13 @@ export function registerCollaborationTaskRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, false);
       if (!session) return;
+      const isAdmin = session.user.roles.includes('platform_admin');
       const params: unknown[] = [];
       const where: string[] = [];
+      if (!isAdmin) {
+        params.push(session.user.id);
+        where.push(`(t.creator_user_id = $${params.length} OR t.assignee_user_id = $${params.length})`);
+      }
       if (request.query.projectId) {
         params.push(request.query.projectId);
         where.push(`t.project_id = $${params.length}`);
@@ -162,70 +253,12 @@ export function registerCollaborationTaskRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, true);
       if (!session) return;
-      const body = request.body;
-      const { rows } = await pool.query<TaskRow>(
-        `INSERT INTO collab_tasks
-           (title, description, priority, project_id, assignee_user_id, creator_user_id,
-            due_at, source_ref, linked_resources)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
-         RETURNING *`,
-        [
-          body.title,
-          body.description ?? '',
-          body.priority,
-          body.projectId ?? body.sourceRef?.projectId ?? null,
-          body.assigneeUserId ?? null,
-          session.user.id,
-          body.dueAt ?? null,
-          body.sourceRef ? JSON.stringify(body.sourceRef) : null,
-          JSON.stringify(body.linkedResources ?? []),
-        ]
-      );
-      const task = mapTaskRow(rows[0]!);
-      const taskRef: BusinessResourceRef = {
-        v: 1,
-        type: 'task',
-        id: task.id,
-        provider: 'system.collaboration',
-        ...(task.projectId ? { projectId: task.projectId } : {}),
-        label: task.title,
-      };
-
-      if (body.sourceRef) {
-        await pool.query(
-          `INSERT INTO collab_resource_relations
-             (source_provider, source_type, source_id, source_label, relation_type,
-              target_provider, target_type, target_id, target_version_id, target_label,
-              project_id, created_by_user_id)
-           VALUES ('system.collaboration', 'task', $1, $2, 'derived_from', $3, $4, $5, $6, $7, $8, $9)`,
-          [
-            task.id,
-            task.title,
-            body.sourceRef.provider,
-            body.sourceRef.type,
-            body.sourceRef.id,
-            body.sourceRef.versionId ?? null,
-            body.sourceRef.label ?? null,
-            task.projectId ?? null,
-            session.user.id,
-          ]
-        );
-      }
-
-      await enqueueCollabEvent(pool, {
-        eventType: 'task.created',
-        actorId: session.user.id,
-        projectId: task.projectId,
-        resource: taskRef,
-        payload: {
-          title: task.title,
-          priority: task.priority,
-          assigneeUserId: task.assigneeUserId,
-          sourceRef: task.sourceRef,
-        },
+      const { task } = await createCollaborationTaskIdempotent({
+        pool,
+        actorUserId: session.user.id,
+        body: request.body,
         correlationId: request.id,
       });
-
       return reply.code(201).send({ item: task });
     }
   );
@@ -235,7 +268,7 @@ export function registerCollaborationTaskRoutes(
     {
       schema: {
         tags: ['Collaboration'],
-        summary: 'Update a collaboration task status, priority, or assignee',
+        summary: 'Update a collaboration task status, priority, or assignee (creator/assignee/admin only)',
         operationId: 'updateCollaborationTask',
         params: z.object({ id: z.string().uuid() }),
         body: UpdateCollaborationTaskInputSchema,
@@ -251,6 +284,7 @@ export function registerCollaborationTaskRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, true);
       if (!session) return;
+      const isAdmin = session.user.roles.includes('platform_admin');
       const body = request.body;
       const sets: string[] = ['updated_at = now()'];
       const params: unknown[] = [request.params.id];
@@ -280,12 +314,18 @@ export function registerCollaborationTaskRoutes(
         sets.push(`due_at = $${params.length}`);
       }
 
+      let authClause = '';
+      if (!isAdmin) {
+        params.push(session.user.id);
+        authClause = ` AND (creator_user_id = $${params.length} OR assignee_user_id = $${params.length})`;
+      }
+
       const { rows } = await pool.query<TaskRow>(
-        `UPDATE collab_tasks SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+        `UPDATE collab_tasks SET ${sets.join(', ')} WHERE id = $1${authClause} RETURNING *`,
         params
       );
       if (rows.length === 0) {
-        return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found', request.id);
+        return sendApiError(reply, 404, 'NOT_FOUND', 'Collaboration task not found or access denied', request.id);
       }
       const task = mapTaskRow(rows[0]!);
       if (body.status === 'done' || body.assigneeUserId !== undefined) {

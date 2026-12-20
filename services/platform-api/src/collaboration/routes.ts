@@ -93,7 +93,11 @@ export function registerCollaborationRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, false);
       if (!session) return;
-      const items = await searchUnifiedResources(pool, request.body, authRealm);
+      const items = await searchUnifiedResources(pool, request.body, {
+        userId: session.user.id,
+        authRealm,
+        roles: session.user.roles,
+      });
       return reply.code(200).send({ items, total: items.length });
     }
   );
@@ -116,7 +120,11 @@ export function registerCollaborationRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, false);
       if (!session) return;
-      const items = await resolveUnifiedResources(pool, request.body.refs);
+      const items = await resolveUnifiedResources(pool, request.body.refs, {
+        userId: session.user.id,
+        authRealm,
+        roles: session.user.roles,
+      });
       return reply.code(200).send({ items });
     }
   );

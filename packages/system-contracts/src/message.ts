@@ -27,6 +27,12 @@ export const CreateConversationInputSchema = z.object({
 });
 export type CreateConversationInput = z.infer<typeof CreateConversationInputSchema>;
 
+export const MessageSegmentSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: z.string().max(8000) }),
+  z.object({ kind: z.literal('resource'), resource: BusinessResourceRefSchema }),
+]);
+export type MessageSegment = z.infer<typeof MessageSegmentSchema>;
+
 export const MessageItemSchema = z.object({
   id: z.string().uuid(),
   seq: z.number().int().nonnegative(),
@@ -34,6 +40,7 @@ export const MessageItemSchema = z.object({
   senderUserId: z.string().uuid(),
   senderDisplayName: z.string().trim().min(1).max(120),
   body: z.string().max(8000),
+  segments: z.array(MessageSegmentSchema).optional(),
   mentions: z.array(BusinessResourceRefSchema).default([]),
   attachments: z.array(FileRefSchema).default([]),
   linkedTaskId: z.string().uuid().nullable().optional(),
@@ -42,10 +49,16 @@ export const MessageItemSchema = z.object({
 });
 export type MessageItem = z.infer<typeof MessageItemSchema>;
 
-export const SendMessageInputSchema = z.object({
-  body: z.string().trim().min(1).max(8000),
-  mentions: z.array(BusinessResourceRefSchema).max(30).default([]),
-  attachments: z.array(FileRefSchema).max(20).default([]),
-  clientMessageId: z.string().trim().min(1).max(128).optional(),
-});
+export const SendMessageInputSchema = z
+  .object({
+    body: z.string().max(8000).default(''),
+    segments: z.array(MessageSegmentSchema).max(100).optional(),
+    mentions: z.array(BusinessResourceRefSchema).max(30).default([]),
+    attachments: z.array(FileRefSchema).max(20).default([]),
+    clientMessageId: z.string().trim().min(1).max(128).optional(),
+  })
+  .refine(
+    (v) => v.body.trim().length > 0 || v.attachments.length > 0 || v.mentions.length > 0,
+    'Message must contain text, attachments, or mentions'
+  );
 export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;

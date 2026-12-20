@@ -26,13 +26,22 @@
 
 ## 3. P1/P2：Message 即时通讯、统一资源选择器与 Spotlight 联动
 
-- **独立后端 `services/message-api`**（模块化 Compose：[`infra/compose.message.yml`](../../infra/compose.message.yml)）：
-  - 负责会话（`msg_conversations`）、成员与已读游标（`msg_conversation_members`）、幂等消息持久化（`msg_messages`）、结构化 `@` 引用索引（`msg_message_mentions`）、实时 SSE 流（`GET /api/v1/stream`）与 `msg_event_outbox`（`message.sent`）。
+- **官方应用注册与诊断**：
+  - 模板 [`apps/message/app.manifest.json`](../../apps/message/app.manifest.json) + 注册/诊断脚本 [`register-official-app.ts`](../../services/platform-api/src/scripts/register-official-app.ts)（`pnpm apps:doctor` / `pnpm apps:sync -- --app system.message --dry-run|--apply`），按 `appId` 幂等 upsert、仅内容变化递增 `revision`、保留手工禁用状态、不向全员自动授权。
+  - `@swhi/system-ui` 的 `AppIcon` 已注册 `icon:message` 图标令牌。
+- **独立后端 `services/message-api`（默认端口 `3005`，避开 App Factory `3004`）**：
+  - 模块化 Compose：[`infra/compose.message.yml`](../../infra/compose.message.yml)；Nginx 站点模板：[`infra/web/conf.d/message.conf.template`](../../infra/web/conf.d/message.conf.template)（`:3087 -> :8087`，SSE 关闭缓冲且超时大于心跳）。
+  - 真实业务会话认证（`GET /api/v1/auth/me`、`POST /api/v1/auth/redeem-ticket`、`POST /api/v1/auth/logout`）、平台会话状态复验与 `423` 锁屏阻断、同源 Collaboration BFF（经 Platform 内部服务凭证转发，不混用 Platform 与 Message CSRF）。
+  - 事务化消息写入（会话行锁 + `clientMessageId` 冲突检测 `409` + 仅附件发送 + 单聊 `direct_pair_key` 并发去重）、成员管理（邀请/移除/群主交接）、历史分页（`beforeSeq` / `afterSeq` 互斥）与动态成员感知 SSE。
+  - 单次幂等消息转任务 BFF（`POST /api/v1/messages/:id/create-task` + `collab_tasks.operation_id` 唯一索引）。
 - **独立前端 `apps/message`**（注册于 [`infra/apps.catalog.json`](../../infra/apps.catalog.json)，`appId: system.message`）：
-  - 支持 `@人 / @文件 / @项目 / @任务 / @App` 引用与 [`ResourcePickerDialog`](../../packages/system-ui/src/patterns/resource-picker.tsx) 统一资源选择器；
-  - 支持通过 `@swhi/system-sdk` 联动 Files 选文件与预览；
-  - 支持任意消息一键「转为任务」并双向回链。
-- **Spotlight 统一资源搜索**：[`apps/system/src/spotlight/collaboration-provider.ts`](../../apps/system/src/spotlight/collaboration-provider.ts) 将统一资源搜索结果投影为可执行 `SpotlightQueryHit`。
+  - 统一启动态控制（Launch Ticket 兑换 + `sessionEpoch` 防旧回调污染 + 锁屏/离线可重试提示）、会话筛选与草稿保留、真实选人发起单聊/群聊、`@` 资源选择器、Files 选文件与预览、消息一键「转为任务」及 Spotlight 命令处理。
+- **权限收敛与提资替换保护**：
+  - Collaboration 资源聚合器严格基于 `app_grants` + JSONB `manifest` 与任务参与者范围鉴权，无权时返回受限态不泄漏标题。
+  - 生产管理 `commit-links` 在任一新链接失败时阻断旧链接删除，保护原生效成果；新增 `pm_submission_batches` 批次指针迁移（`0006_submission_batches.sql`）。
+- **升级与回滚顺序**：
+  - 升级：数据库与凭据 → `message-api` / `platform-api` / `production-api` 增量迁移 → 网关与静态资源 → `pnpm apps:sync -- --app system.message --apply` 与小范围试用授权 → 桌面复测。
+  - 回滚：停用入口或回退静态版本，保留 `swhi_message` 持久数据与未消费 Outbox，基础应用不受影响。
 
 ## 4. P3/P4 演进边界
 

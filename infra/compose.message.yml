@@ -1,8 +1,12 @@
-# SWHI System — Message module (+1 container: message-api)
+# SWHI System — Message module (+1 container: message-api, exposes swhi-web :3087 -> :8087)
 # Combine with infra/compose.yml:
 #   docker compose --env-file .env.local-server -f infra/compose.yml -f infra/compose.message.yml ...
 
 services:
+  swhi-web:
+    ports:
+      - '${MESSAGE_HTTP_PORT:-3087}:8087'
+
   message-api:
     image: swhi-system-message-api:${SWHI_IMAGE_TAG:-latest}
     build:
@@ -18,7 +22,7 @@ services:
     environment:
       NODE_ENV: development
       MESSAGE_API_HOST: 0.0.0.0
-      MESSAGE_API_PORT: 3004
+      MESSAGE_API_PORT: 3005
       DATABASE_URL: postgresql://${POSTGRES_MSG_APP_USER:-swhi_msg_app}:${POSTGRES_MSG_APP_PASSWORD:?required}@postgres:5432/${POSTGRES_MSG_DB:-swhi_message}
       PLATFORM_API_INTERNAL_URL: http://platform-api:3001
       SWHI_APP_ID: system.message
@@ -40,7 +44,7 @@ services:
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:3004/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3005/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 5s
       timeout: 3s

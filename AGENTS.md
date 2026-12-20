@@ -62,6 +62,6 @@ pnpm test:e2e           # Playwright 端到端回归（远端测试机或 CI 执
 - 门禁：`pnpm check`
 - 验收：`pnpm deploy:local -- --status`
 - 高风险：`packages/system-contracts/**`、`packages/system-core/**`、`packages/system-sdk/**`、`services/*/migrations/`、`services/platform-api/src/auth/**`、`services/app-factory/runner/**`、`scripts/deploy/**`
-- 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`services/app-factory/engineering/templates/app-template/vendor/`
+- 禁改：`contracts/openapi/**`、`packages/api-client/src/generated/**`、`services/app-factory/engineering/templates/app-template/`（含构建期生成的 vendor 目录）
 - 重构建：`services/file-preview/`、`services/app-factory/runner/`
 - 文件上限：`500`

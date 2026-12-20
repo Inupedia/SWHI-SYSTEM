@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { buildApp } from './app.js';
+import type { PlatformAuthClient } from './auth/platform-client.js';
 import { messageCsrfToken, sha256Hex } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 
@@ -11,6 +12,7 @@ const CSRF_TOKEN = messageCsrfToken(SESSION_TOKEN);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const PEER_ID = '22222222-2222-4222-8222-222222222222';
 const CONV_ID = '33333333-3333-4333-8333-333333333333';
+const DIRECT_CONV_ID = '33333333-3333-4333-8333-333333333334';
 const MSG_ID = '44444444-4444-4444-8444-444444444444';
 const TASK_ID = '55555555-5555-4555-8555-555555555555';
 const FILE_ID = '66666666-6666-4666-8666-666666666666';
@@ -19,7 +21,7 @@ function makeConfig(): MessageApiConfig {
   return {
     nodeEnv: 'test',
     host: '127.0.0.1',
-    port: 3004,
+    port: 3005,
     databaseUrl: 'postgresql://test:test@127.0.0.1:5432/test',
     platformApiInternalUrl: 'http://platform-api:3001',
     serviceId: 'system.message',
@@ -28,41 +30,103 @@ function makeConfig(): MessageApiConfig {
     audienceOrigin: ORIGIN,
     sessionCookieName: 'swhi_message_session',
     trustedOrigins: [ORIGIN],
+    statusRevalidateMs: 60_000,
+  };
+}
+
+function makeMockPlatformClient(): PlatformAuthClient {
+  return {
+    redeemLaunchTicket: vi.fn(async (ticket: string) =>
+      ticket === 'valid-launch-ticket-0123456789'
+        ? {
+            businessSessionId: '77777777-7777-4777-8777-777777777777',
+            sessionExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+            grantedCapabilities: ['theme:read', 'session:summary', 'files:pick', 'files:preview'],
+            user: {
+              id: USER_ID,
+              login: 'hydraulic_lead',
+              displayName: '水工设总',
+              roles: ['employee'],
+              status: 'active',
+            },
+          }
+        : null
+    ),
+    checkBusinessSessionStatus: vi.fn(async () => ({
+      status: 'active' as const,
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    })),
+    createCollaborationTask: vi.fn(async (_actor, input) => ({
+      id: TASK_ID,
+      title: input.title,
+      description: input.description ?? '',
+      status: 'open',
+      priority: input.priority ?? 'normal',
+      projectId: input.projectId ?? null,
+      assigneeUserId: null,
+      assigneeDisplayName: null,
+      creatorUserId: USER_ID,
+      dueAt: null,
+      sourceRef: input.sourceRef ?? null,
+      linkedResources: input.linkedResources ?? [],
+      createdAt: '2026-12-20T09:05:00.000Z',
+      updatedAt: '2026-12-20T09:05:00.000Z',
+    })),
   };
 }
 
 function makeMockPool() {
+  const sessions: Array<Record<string, unknown>> = [
+    {
+      id: 'sess-1',
+      token_hash: TOKEN_HASH,
+      platform_business_session_id: '77777777-7777-4777-8777-777777777777',
+      user_id: USER_ID,
+      user_login: 'hydraulic_lead',
+      user_display_name: '水工设总',
+      user_roles: ['employee'],
+      expires_at: new Date(Date.now() + 3600_000),
+      last_verified_at: new Date(),
+    },
+  ];
   const conversations: Array<Record<string, unknown>> = [];
-  const members: Array<{ conversation_id: string; user_id: string }> = [];
+  const members: Array<{ conversation_id: string; user_id: string; role: string }> = [];
   const messages: Array<Record<string, unknown>> = [];
   const mentions: Array<Record<string, unknown>> = [];
   const outbox: Array<Record<string, unknown>> = [];
 
   const pool = {
     query: vi.fn(async (sql: string, params: unknown[] = []) => {
-      if (sql.includes('FROM msg_business_sessions')) {
-        if (params[0] === TOKEN_HASH) {
-          return {
-            rows: [
-              {
-                id: 'sess-1',
-                user_id: USER_ID,
-                user_login: 'hydraulic_lead',
-                user_display_name: '水工设总',
-                user_roles: ['employee'],
-              },
-            ],
-          };
-        }
+      if (sql.includes('INSERT INTO msg_business_sessions')) {
+        sessions.push({
+          id: params[0],
+          token_hash: params[1],
+          platform_business_session_id: params[2],
+          user_id: params[3],
+          user_login: params[4],
+          user_display_name: params[5],
+          user_roles: JSON.parse(String(params[6])),
+          expires_at: params[7],
+          last_verified_at: new Date(),
+        });
         return { rows: [] };
+      }
+      if (sql.includes('FROM msg_business_sessions')) {
+        const found = sessions.find((s) => s.token_hash === params[0]);
+        return { rows: found ? [found] : [] };
+      }
+      if (sql.includes('SELECT * FROM msg_conversations WHERE direct_pair_key = $1')) {
+        const found = conversations.find((c) => c.direct_pair_key === params[0]);
+        return { rows: found ? [found] : [] };
       }
       if (sql.includes('INSERT INTO msg_conversations')) {
         const row = {
-          id: CONV_ID,
+          id: params[0] === 'direct' ? DIRECT_CONV_ID : CONV_ID,
           kind: params[0],
           title: params[1],
           project_id: params[2],
           created_by_user_id: params[3],
+          direct_pair_key: params[4],
           created_at: new Date('2026-12-20T09:00:00.000Z'),
           updated_at: new Date('2026-12-20T09:00:00.000Z'),
         };
@@ -70,7 +134,17 @@ function makeMockPool() {
         return { rows: [row] };
       }
       if (sql.includes('INSERT INTO msg_conversation_members')) {
-        members.push({ conversation_id: String(params[0]), user_id: String(params[1]) });
+        const exists = members.some(
+          (m) => m.conversation_id === params[0] && m.user_id === params[1]
+        );
+        if (!exists) {
+          members.push({
+            conversation_id: String(params[0]),
+            user_id: String(params[1]),
+            role: String(params[2] ?? 'member'),
+          });
+          return { rows: [{ user_id: params[1] }] };
+        }
         return { rows: [] };
       }
       if (sql.includes('SELECT c.project_id')) {
@@ -79,6 +153,18 @@ function makeMockPool() {
         );
         return { rows: isMember ? [{ project_id: 'proj-ydjm' }] : [] };
       }
+      if (sql.includes('FROM msg_messages m') && sql.includes('INNER JOIN msg_conversations c')) {
+        const found = messages.find((m) => m.id === params[0]);
+        if (!found) return { rows: [] };
+        return {
+          rows: [
+            {
+              ...found,
+              project_id: 'proj-ydjm',
+            },
+          ],
+        };
+      }
       if (sql.includes('WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3')) {
         const found = messages.find(
           (m) => m.conversation_id === params[0] && m.client_message_id === params[2]
@@ -86,17 +172,19 @@ function makeMockPool() {
         return { rows: found ? [found] : [] };
       }
       if (sql.includes('INSERT INTO msg_messages')) {
+        const id = messages.length === 0 ? MSG_ID : `44444444-4444-4444-8444-${String(messages.length + 1).padStart(12, '0')}`;
         const row = {
-          id: MSG_ID,
+          id,
           seq: messages.length + 1,
           conversation_id: params[0],
           sender_user_id: params[1],
           sender_display_name: params[2],
           body: params[3],
-          mentions: JSON.parse(String(params[4])),
-          attachments: JSON.parse(String(params[5])),
+          segments: params[4] ? JSON.parse(String(params[4])) : null,
+          mentions: JSON.parse(String(params[5])),
+          attachments: JSON.parse(String(params[6])),
           linked_task_id: null,
-          client_message_id: params[6],
+          client_message_id: params[7],
           created_at: new Date('2026-12-20T09:01:00.000Z'),
         };
         messages.push(row);
@@ -110,11 +198,11 @@ function makeMockPool() {
         outbox.push({ event_type: 'message.sent', conversation_id: params[0], project_id: params[2] });
         return { rows: [] };
       }
-      if (sql.includes('UPDATE msg_messages m')) {
+      if (sql.includes('UPDATE msg_messages') && sql.includes('COALESCE(linked_task_id, $2)')) {
         const found = messages.find((m) => m.id === params[0]);
         if (!found) return { rows: [] };
-        found.linked_task_id = params[1];
-        return { rows: [found] };
+        found.linked_task_id = found.linked_task_id ?? params[1];
+        return { rows: [{ id: found.id, linked_task_id: found.linked_task_id }] };
       }
       return { rows: [] };
     }),
@@ -124,9 +212,37 @@ function makeMockPool() {
 }
 
 describe('@swhi/message-api', () => {
-  it('creates a project conversation, sends a message with @mentions + FileRef idempotently, emits outbox event, and links a task', async () => {
+  it('redeems a valid Launch Ticket, issues HttpOnly cookie + CSRF, and authenticates /auth/me', async () => {
+    const { pool } = makeMockPool();
+    const app = await buildApp({
+      pool,
+      config: makeConfig(),
+      platformClient: makeMockPlatformClient(),
+      logger: false,
+    });
+    try {
+      const redeem = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/redeem-ticket',
+        headers: { origin: ORIGIN },
+        payload: { ticket: 'valid-launch-ticket-0123456789' },
+      });
+      expect(redeem.statusCode).toBe(200);
+      const body = redeem.json() as { authenticated: boolean; csrfToken: string };
+      expect(body.authenticated).toBe(true);
+      expect(body.csrfToken.length).toBeGreaterThan(16);
+      const setCookie = redeem.headers['set-cookie'];
+      expect(String(setCookie)).toContain('swhi_message_session=');
+      expect(String(setCookie)).toContain('HttpOnly');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deduplicates direct chats, enforces clientMessageId conflict, supports attachment-only messages, and creates tasks idempotently via BFF', async () => {
     const { pool, mentions, outbox } = makeMockPool();
-    const app = await buildApp({ pool, config: makeConfig(), logger: false });
+    const platformClient = makeMockPlatformClient();
+    const app = await buildApp({ pool, config: makeConfig(), platformClient, logger: false });
     const headers = {
       origin: ORIGIN,
       cookie: `swhi_message_session=${SESSION_TOKEN}`,
@@ -134,61 +250,94 @@ describe('@swhi/message-api', () => {
     };
 
     try {
-      const convRes = await app.inject({
+      // Direct chat with self only -> 400
+      const selfDirect = await app.inject({
         method: 'POST',
         url: '/api/v1/conversations',
         headers,
-        payload: {
-          kind: 'project',
-          title: '水工地质协调群',
-          projectId: 'proj-ydjm',
-          memberUserIds: [PEER_ID],
-        },
+        payload: { kind: 'direct', title: 'Self', memberUserIds: [USER_ID] },
       });
-      expect(convRes.statusCode).toBe(201);
+      expect(selfDirect.statusCode).toBe(400);
 
+      // Direct chat with PEER_ID -> 201, second call -> 200 same ID
+      const d1 = await app.inject({
+        method: 'POST',
+        url: '/api/v1/conversations',
+        headers,
+        payload: { kind: 'direct', title: '与李工私聊', memberUserIds: [PEER_ID] },
+      });
+      expect(d1.statusCode).toBe(201);
+      const d2 = await app.inject({
+        method: 'POST',
+        url: '/api/v1/conversations',
+        headers,
+        payload: { kind: 'direct', title: '与李工私聊', memberUserIds: [PEER_ID] },
+      });
+      expect(d2.statusCode).toBe(200);
+      expect((d2.json() as { item: { id: string } }).item.id).toBe(
+        (d1.json() as { item: { id: string } }).item.id
+      );
+
+      // Send message with mentions + attachment
       const sendPayload = {
         body: '@地质专业李工 请提供3号隧洞最新设计条件',
         clientMessageId: 'cli-msg-001',
         mentions: [
           { v: 1, type: 'user', id: PEER_ID, provider: 'system.platform', label: '地质专业李工' },
-          { v: 1, type: 'project', id: 'proj-ydjm', provider: 'production.management', label: '引大济岷工程' },
         ],
-        attachments: [
-          { v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } },
-        ],
+        attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
       };
-
       const msgRes = await app.inject({
         method: 'POST',
-        url: `/api/v1/conversations/${CONV_ID}/messages`,
+        url: `/api/v1/conversations/${DIRECT_CONV_ID}/messages`,
         headers,
         payload: sendPayload,
       });
       expect(msgRes.statusCode).toBe(201);
-      expect(mentions).toHaveLength(2);
+      expect(mentions).toHaveLength(1);
       expect(outbox).toHaveLength(1);
-      expect(outbox[0]?.event_type).toBe('message.sent');
 
-      // Idempotent retry with same clientMessageId returns HTTP 200 without duplicating
-      const dupRes = await app.inject({
+      // Same clientMessageId + different body -> 409 conflict
+      const conflictRes = await app.inject({
         method: 'POST',
-        url: `/api/v1/conversations/${CONV_ID}/messages`,
+        url: `/api/v1/conversations/${DIRECT_CONV_ID}/messages`,
         headers,
-        payload: sendPayload,
+        payload: { ...sendPayload, body: 'Tampered content' },
       });
-      expect(dupRes.statusCode).toBe(200);
-      expect(outbox).toHaveLength(1);
+      expect(conflictRes.statusCode).toBe(409);
 
-      // Link a Collaboration Task back to the source message
-      const linkRes = await app.inject({
-        method: 'PATCH',
-        url: `/api/v1/messages/${MSG_ID}/task-link`,
+      // Attachment-only message (empty body) -> 201
+      const attachOnly = await app.inject({
+        method: 'POST',
+        url: `/api/v1/conversations/${DIRECT_CONV_ID}/messages`,
         headers,
-        payload: { taskId: TASK_ID },
+        payload: {
+          body: '',
+          attachments: [{ v: 1, resourceId: FILE_ID, revision: { mode: 'latest' } }],
+        },
       });
-      expect(linkRes.statusCode).toBe(200);
-      expect((linkRes.json() as { item: { linkedTaskId: string } }).item.linkedTaskId).toBe(TASK_ID);
+      expect(attachOnly.statusCode).toBe(201);
+
+      // Atomic Message-to-Task BFF: first creates task, second returns alreadyLinked without calling platform again
+      const t1 = await app.inject({
+        method: 'POST',
+        url: `/api/v1/messages/${MSG_ID}/create-task`,
+        headers,
+        payload: { title: '3号隧洞设计条件复核', priority: 'high' },
+      });
+      expect(t1.statusCode).toBe(201);
+      expect((t1.json() as { taskId: string }).taskId).toBe(TASK_ID);
+      expect(platformClient.createCollaborationTask).toHaveBeenCalledTimes(1);
+
+      const t2 = await app.inject({
+        method: 'POST',
+        url: `/api/v1/messages/${MSG_ID}/create-task`,
+        headers,
+        payload: { title: '3号隧洞设计条件复核', priority: 'high' },
+      });
+      expect(t2.statusCode).toBe(200);
+      expect((t2.json() as { alreadyLinked: boolean }).alreadyLinked).toBe(true);
+      expect(platformClient.createCollaborationTask).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
     }

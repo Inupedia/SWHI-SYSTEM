@@ -21,5 +21,5 @@ COPY --from=builder /workspace/services/message-api ./services/message-api
 
 USER 10001:10001
 ENV NODE_ENV=production
-EXPOSE 3004
+EXPOSE 3005
 CMD ["node", "services/message-api/dist/server.js"]
