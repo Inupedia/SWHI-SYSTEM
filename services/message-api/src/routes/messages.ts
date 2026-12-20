@@ -42,7 +42,15 @@ export function registerMessageRoutes(
               COALESCE(c.last_message_preview, (SELECT left(mm.body, 120) FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_preview,
               COALESCE(c.last_message_at, (SELECT mm.created_at FROM msg_messages mm WHERE mm.conversation_id = c.id ORDER BY mm.seq DESC LIMIT 1)) AS last_message_at,
               (SELECT count(*) FROM msg_conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count,
-              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq > cm.last_read_seq) AS unread_count
+              (SELECT count(*) FROM msg_messages mm WHERE mm.conversation_id = c.id AND mm.seq > cm.last_read_seq) AS unread_count,
+              EXISTS (
+                SELECT 1 FROM msg_message_mentions mmn
+                INNER JOIN msg_messages mm ON mm.id = mmn.message_id
+                WHERE mmn.conversation_id = c.id
+                  AND mmn.resource_type = 'user'
+                  AND mmn.resource_id = $1::text
+                  AND mm.seq > cm.last_read_seq
+              ) AS has_unread_mention_me
        FROM msg_conversations c
        INNER JOIN msg_conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $1
        ORDER BY c.updated_at DESC
@@ -227,9 +235,36 @@ export function registerMessageRoutes(
       if (!session) return;
 
       const body = request.body;
+      const derivedSegments = Array.isArray(body.segments) && body.segments.length > 0 ? body.segments : null;
+      const derivedBody = derivedSegments
+        ? derivedSegments
+            .map((seg) =>
+              seg.kind === 'text'
+                ? seg.text
+                : seg.resource.type === 'user'
+                  ? `@${seg.resource.label ?? seg.resource.id}`
+                  : (seg.resource.label ?? seg.resource.id)
+            )
+            .join('')
+            .trim()
+        : body.body.trim();
+      const effectiveBody = body.body.trim() || derivedBody;
+      const mentionMap = new Map<string, (typeof body.mentions)[number]>();
+      if (derivedSegments) {
+        for (const seg of derivedSegments) {
+          if (seg.kind === 'resource') {
+            const r = seg.resource;
+            mentionMap.set(`${r.provider}:${r.type}:${r.id}:${r.versionId ?? ''}`, r);
+          }
+        }
+      }
+      for (const m of body.mentions) {
+        mentionMap.set(`${m.provider}:${m.type}:${m.id}:${m.versionId ?? ''}`, m);
+      }
+      const effectiveMentions = Array.from(mentionMap.values()).slice(0, 30);
       const previewText =
-        body.body.trim().slice(0, 120) ||
-        (body.attachments.length > 0 ? `[附件 × ${body.attachments.length}]` : '[资源引用]');
+        effectiveBody.slice(0, 120) ||
+        (body.attachments.length > 0 ? `[文件 × ${body.attachments.length}]` : '[资源引用]');
 
       const outcome = await runInTransaction(pool, async (db) => {
         const convRes = await db.query<{ project_id: string | null }>(
@@ -252,7 +287,7 @@ export function registerMessageRoutes(
             [request.params.id, session.userId, body.clientMessageId]
           );
           if (dup.rows[0]) {
-            if (dup.rows[0].body !== body.body) {
+            if (dup.rows[0].body !== effectiveBody) {
               return { status: 'conflict' as const };
             }
             return { status: 'duplicate' as const, message: mapMessageRow(dup.rows[0]) };
@@ -261,23 +296,24 @@ export function registerMessageRoutes(
 
         const { rows } = await db.query<MessageRow>(
           `INSERT INTO msg_messages
-             (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, client_message_id)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8)
+             (conversation_id, sender_user_id, sender_display_name, body, segments, mentions, attachments, reply_to_message_id, client_message_id)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)
            RETURNING *`,
           [
             request.params.id,
             session.userId,
             session.displayName,
-            body.body,
-            body.segments ? JSON.stringify(body.segments) : null,
-            JSON.stringify(body.mentions),
+            effectiveBody,
+            derivedSegments ? JSON.stringify(derivedSegments) : null,
+            JSON.stringify(effectiveMentions),
             JSON.stringify(body.attachments),
+            body.replyToMessageId ?? null,
             body.clientMessageId ?? null,
           ]
         );
         const message = mapMessageRow(rows[0]!);
 
-        for (const mention of body.mentions) {
+        for (const mention of effectiveMentions) {
           await db.query(
             `INSERT INTO msg_message_mentions
                (message_id, conversation_id, resource_provider, resource_type, resource_id, resource_version_id, resource_label)
@@ -326,7 +362,7 @@ export function registerMessageRoutes(
             }),
             JSON.stringify({
               conversationId: request.params.id,
-              mentionsCount: body.mentions.length,
+              mentionsCount: effectiveMentions.length,
               attachmentsCount: body.attachments.length,
             }),
           ]

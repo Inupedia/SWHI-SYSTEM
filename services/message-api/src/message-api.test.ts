@@ -183,8 +183,9 @@ function makeMockPool() {
           segments: params[4] ? JSON.parse(String(params[4])) : null,
           mentions: JSON.parse(String(params[5])),
           attachments: JSON.parse(String(params[6])),
+          reply_to_message_id: params[7] ?? null,
           linked_task_id: null,
-          client_message_id: params[7],
+          client_message_id: params[8],
           created_at: new Date('2026-12-20T09:01:00.000Z'),
         };
         messages.push(row);

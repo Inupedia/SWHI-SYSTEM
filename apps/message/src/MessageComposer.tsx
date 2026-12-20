@@ -1,150 +1,268 @@
-import React from 'react';
-import {
-  buildBusinessResourceKey,
-  type BusinessResourceRef,
-  type FileRef,
+import React, { useState } from 'react';
+import type {
+  BusinessResourceRef,
+  FileRef,
+  MessageItem,
+  MessageSegment,
 } from '@swhi/system-contracts';
-import { Button, cn, ResourceMentionChip, Textarea } from '@swhi/system-ui';
-import { AtSign, FileText, Paperclip, Send, X } from '@swhi/system-ui/icons';
+import { Button, cn, IconButton } from '@swhi/system-ui';
+import {
+  ArrowDown,
+  AtSign,
+  Paperclip,
+  PlusCircle,
+  Reply,
+  Send,
+  Smile,
+  X,
+} from '@swhi/system-ui/icons';
+import type { ConversationMemberItem } from './api';
+import { fileRefKey, formatMessageSummary, getDocBadgeMeta } from './chat-format';
+import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
+
+const QUICK_EMOJIS = [
+  '👍', '👌', '👏', '🙌', '🤝', '🙏',
+  '😊', '😄', '😁', '🤔', '😅', '🥳',
+  '💡', '📌', '✅', '💪', '☕', '🎉',
+];
 
 export interface MessageComposerProps {
+  editorRef: React.RefObject<RichMessageEditorHandle | null>;
   disabled: boolean;
   canSend: boolean;
-  sending?: boolean;
-  draft: string;
-  mentions: BusinessResourceRef[];
+  currentUserId: string | null;
+  members: ConversationMemberItem[];
   attachments: FileRef[];
-  onDraftChange: (next: string) => void;
-  onRemoveMention: (ref: BusinessResourceRef) => void;
+  replyTarget: MessageItem | null;
+  unseenBelowCount: number;
+  showScrollToLatest: boolean;
+  onSegmentsChange: (segments: MessageSegment[]) => void;
   onRemoveAttachment: (ref: FileRef) => void;
-  onOpenPicker: () => void;
+  onPreviewAttachment: (ref: FileRef) => void;
+  onCancelReply: () => void;
+  onOpenResourcePicker: () => void;
   onPickFiles: () => void;
   onSend: () => void;
+  onScrollToLatest: () => void;
+  onInspectResource?: (resource: BusinessResourceRef) => void;
 }
 
 export function MessageComposer({
+  editorRef,
   disabled,
   canSend,
-  sending = false,
-  draft,
-  mentions,
+  currentUserId,
+  members,
   attachments,
-  onDraftChange,
-  onRemoveMention,
+  replyTarget,
+  unseenBelowCount,
+  showScrollToLatest,
+  onSegmentsChange,
   onRemoveAttachment,
-  onOpenPicker,
+  onPreviewAttachment,
+  onCancelReply,
+  onOpenResourcePicker,
   onPickFiles,
   onSend,
+  onScrollToLatest,
+  onInspectResource,
 }: MessageComposerProps) {
-  const hasTray = mentions.length > 0 || attachments.length > 0;
+  const [emojiOpen, setEmojiOpen] = useState(false);
 
   return (
-    <footer className="bg-background px-6 pb-4 pt-2">
+    <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-10">
+      {showScrollToLatest || unseenBelowCount > 0 ? (
+        <button
+          type="button"
+          onClick={onScrollToLatest}
+          className="msg-anim-rise absolute -top-10 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-popover/95 px-3.5 py-1.5 text-supporting font-medium text-primary shadow-float backdrop-blur-md transition-colors hover:bg-accent"
+        >
+          <ArrowDown className="size-3.5" />
+          <span>
+            {unseenBelowCount > 0 ? `${unseenBelowCount} 条新消息` : '回到最新'}
+          </span>
+        </button>
+      ) : null}
+
       <div
         className={cn(
-          'mx-auto w-full max-w-4xl rounded-2xl border border-input bg-card shadow-soft transition-all',
-          'focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15',
+          'relative rounded-[19px] border border-border bg-card shadow-soft transition-all',
+          'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',
           disabled && 'opacity-60'
         )}
       >
-        {hasTray ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 px-3.5 py-2">
-            {mentions.map((ref) => (
-              <ResourceMentionChip
-                key={buildBusinessResourceKey(ref)}
-                resource={ref}
-                onRemove={onRemoveMention}
-              />
-            ))}
-            {attachments.map((att) => (
-              <span
-                key={`${att.resourceId}:${att.revision.mode}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-muted/60 px-2.5 py-1 text-caption font-medium text-foreground"
-              >
-                <FileText className="size-3.5 text-primary" />
-                <span>附件 {att.resourceId.slice(0, 8)}</span>
-                <button
-                  type="button"
-                  aria-label="移除附件"
-                  onClick={() => onRemoveAttachment(att)}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            ))}
+        {replyTarget ? (
+          <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-lg bg-muted/75 px-3 py-1.5 text-supporting text-muted-foreground">
+            <Reply className="size-3.5 shrink-0 text-primary" />
+            <span className="truncate flex-1">
+              <strong className="font-medium text-foreground">
+                {replyTarget.senderDisplayName}
+              </strong>
+              ：{formatMessageSummary(replyTarget)}
+            </span>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              aria-label="取消回复"
+              onClick={onCancelReply}
+            >
+              <X className="size-3.5" />
+            </IconButton>
           </div>
         ) : null}
 
-        <div className="px-3.5 pt-2.5">
-          <Textarea
-            value={draft}
-            onChange={(e) => {
-              const next = e.target.value;
-              onDraftChange(next);
-              if (next.endsWith('@')) onOpenPicker();
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === 'Enter' && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                if (canSend) onSend();
-              }
-            }}
-            placeholder={
-              disabled
-                ? '请先选择左侧会话'
-                : '输入消息，输入 @ 引用人员、任务或文件...'
-            }
-            rows={2}
+        {attachments.length > 0 ? (
+          <div className="flex gap-2 overflow-x-auto px-3 pt-2.5">
+            {attachments.map((att) => {
+              const doc = getDocBadgeMeta(att.resourceId);
+              const versionLabel =
+                att.revision.mode === 'pinned'
+                  ? `固定版本 ${att.revision.versionId.slice(0, 6)}`
+                  : '跟随最新';
+              return (
+                <div
+                  key={fileRefKey(att)}
+                  className="flex w-60 shrink-0 items-center gap-2.5 rounded-xl bg-muted/70 px-2.5 py-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onPreviewAttachment(att)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  >
+                    <span className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
+                      {doc.ext}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-supporting font-medium text-foreground">
+                        文件 {att.resourceId.slice(0, 8)}
+                      </span>
+                      <span className="block truncate text-caption text-muted-foreground">
+                        {versionLabel}
+                      </span>
+                    </span>
+                  </button>
+                  <IconButton
+                    size="xs"
+                    variant="ghost"
+                    aria-label="移除附件"
+                    onClick={() => onRemoveAttachment(att)}
+                  >
+                    <X className="size-3.5" />
+                  </IconButton>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <RichMessageEditor
+          ref={editorRef}
+          disabled={disabled}
+          placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员'}
+          currentUserId={currentUserId}
+          members={members}
+          onSegmentsChange={onSegmentsChange}
+          onSubmit={() => {
+            if (canSend) onSend();
+          }}
+          onInspectResource={onInspectResource}
+        />
+
+        <div className="relative flex items-center gap-1 px-2.5 pb-2.5 pt-1">
+          {emojiOpen ? (
+            <div className="msg-anim-rise absolute bottom-full left-2 z-30 mb-2 grid w-64 grid-cols-6 gap-1 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl">
+              {QUICK_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    editorRef.current?.insertText(em);
+                    setEmojiOpen(false);
+                  }}
+                  className="flex h-9 items-center justify-center rounded-lg text-section-title transition-colors hover:bg-muted"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <IconButton
+            type="button"
+            size="sm"
+            variant={emojiOpen ? 'secondary' : 'ghost'}
+            aria-label="表情"
+            title="表情"
             disabled={disabled}
-            className="min-h-[52px] resize-none border-0 bg-transparent p-0 text-body leading-relaxed shadow-none focus-visible:ring-0"
-          />
-        </div>
+            onClick={() => setEmojiOpen((v) => !v)}
+          >
+            <Smile className="size-[19px]" />
+          </IconButton>
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="提及成员"
+            title="提及成员 (@)"
+            disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setEmojiOpen(false);
+              editorRef.current?.triggerAtMention();
+            }}
+          >
+            <AtSign className="size-[19px]" />
+          </IconButton>
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="添加附件"
+            title="添加附件"
+            disabled={disabled}
+            onClick={() => {
+              setEmojiOpen(false);
+              onPickFiles();
+            }}
+          >
+            <Paperclip className="size-[19px]" />
+          </IconButton>
 
-        <div className="flex items-center justify-between px-2.5 pb-2 pt-1">
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={onOpenPicker}
-              disabled={disabled}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <AtSign className="mr-1 size-3.5" />
-              引用
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={onPickFiles}
-              disabled={disabled}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Paperclip className="mr-1 size-3.5" />
-              附件{attachments.length > 0 ? ` (${attachments.length})` : ''}
-            </Button>
-          </div>
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
 
-          <div className="flex items-center gap-2.5">
-            <span className="hidden text-caption text-muted-foreground sm:inline">
-              Enter 发送 · Shift+Enter 换行
-            </span>
-            <Button
-              type="button"
-              size="xs"
-              onClick={onSend}
-              disabled={!canSend}
-              className="rounded-lg px-3.5"
-            >
-              <Send className="mr-1.5 size-3.5" />
-              {sending ? '发送中' : '发送'}
-            </Button>
-          </div>
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="插入任务或项目"
+            title="插入任务、项目或资源"
+            disabled={disabled}
+            onClick={() => {
+              setEmojiOpen(false);
+              onOpenResourcePicker();
+            }}
+          >
+            <PlusCircle className="size-[19px]" />
+          </IconButton>
+
+          <div className="flex-1" />
+
+          <span className="mr-2 hidden text-caption text-muted-foreground sm:inline">
+            Enter 发送
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            onClick={onSend}
+            disabled={!canSend}
+            className="rounded-xl px-4"
+          >
+            <span>发送</span>
+            <Send className="ml-1.5 size-3.5" />
+          </Button>
         </div>
       </div>
-    </footer>
+    </section>
   );
 }

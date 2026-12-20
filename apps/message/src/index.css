@@ -7,3 +7,116 @@ body,
   margin: 0;
   overflow: hidden;
 }
+
+.msg-editor {
+  min-height: 60px;
+  max-height: min(24vh, 196px);
+  overflow-y: auto;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  caret-color: var(--primary);
+}
+
+.msg-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.msg-token-armed {
+  background-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.msg-doc-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 28px;
+  height: 34px;
+  padding-bottom: 4px;
+  border-radius: 5px 8px 5px 5px;
+  color: #ffffff;
+  font-weight: 650;
+  line-height: 1.2;
+  clip-path: polygon(0 0, 67% 0, 100% 26%, 100% 100%, 0 100%);
+}
+
+.msg-doc-badge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 33%;
+  height: 26%;
+  border-bottom-left-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+@keyframes msg-popin {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  62% {
+    transform: scale(1.035);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes msg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes msg-flash {
+  0%,
+  25% {
+    background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes msg-fade {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.msg-anim-popin {
+  animation: msg-popin 230ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.msg-anim-rise {
+  animation: msg-rise 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.msg-anim-flash {
+  animation: msg-flash 1200ms ease;
+  border-radius: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-anim-popin,
+  .msg-anim-rise,
+  .msg-anim-flash {
+    animation: msg-fade 140ms ease-out !important;
+  }
+}

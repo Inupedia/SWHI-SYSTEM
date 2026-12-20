@@ -15,6 +15,7 @@ export interface ConversationRow {
   project_id: string | null;
   member_count?: string | number;
   unread_count?: string | number;
+  has_unread_mention_me?: boolean;
   last_message_preview?: string | null;
   last_message_at?: Date | null;
   created_at: Date;
@@ -31,6 +32,7 @@ export interface MessageRow {
   segments?: MessageSegment[] | null;
   mentions: BusinessResourceRef[] | null;
   attachments: FileRef[] | null;
+  reply_to_message_id?: string | null;
   linked_task_id: string | null;
   client_message_id: string | null;
   created_at: Date;
@@ -52,6 +54,7 @@ export function mapConversationRow(
     projectId: row.project_id,
     memberCount: Number(row.member_count ?? 1),
     unreadCount: Number(row.unread_count ?? 0),
+    hasUnreadMentionMe: Boolean(row.has_unread_mention_me),
     lastMessagePreview: row.last_message_preview ?? null,
     lastMessageAt: row.last_message_at ? toIso(row.last_message_at) : null,
     createdAt: toIso(row.created_at),
@@ -70,6 +73,7 @@ export function mapMessageRow(row: MessageRow): MessageItem {
     ...(Array.isArray(row.segments) ? { segments: row.segments } : {}),
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
     attachments: Array.isArray(row.attachments) ? row.attachments : [],
+    replyToMessageId: row.reply_to_message_id ?? null,
     linkedTaskId: row.linked_task_id,
     clientMessageId: row.client_message_id,
     createdAt: toIso(row.created_at),

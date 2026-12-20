@@ -1,0 +1,116 @@
+import type { BusinessResourceRef, MessageSegment } from '@swhi/system-contracts';
+import { cn } from '@swhi/system-ui';
+import { formatResourceLabel } from './chat-format';
+
+export interface MentionMatch {
+  range: Range;
+  query: string;
+}
+
+export const AT_PATTERN = /(?:^|[^A-Za-z0-9._%+@-])@([^\s@，。！？、：；]{0,20})$/u;
+
+export function createTokenElement(
+  resource: BusinessResourceRef,
+  currentUserId: string | null,
+  animate = false
+): HTMLSpanElement {
+  const el = document.createElement('span');
+  el.contentEditable = 'false';
+  el.dataset.swhiResource = JSON.stringify(resource);
+  const isMe = resource.type === 'user' && Boolean(currentUserId && resource.id === currentUserId);
+  const isTask = resource.type === 'task';
+  el.className = cn(
+    'mx-0.5 inline-flex max-w-full cursor-pointer select-all items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline text-control font-medium leading-snug',
+    isMe
+      ? 'bg-amber-500/18 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200'
+      : isTask
+        ? 'bg-violet-500/14 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200'
+        : 'bg-primary/12 text-primary dark:bg-primary/25',
+    animate && 'msg-anim-popin'
+  );
+  el.textContent = formatResourceLabel(resource);
+  return el;
+}
+
+export function readSegmentsFromDom(root: HTMLElement): MessageSegment[] {
+  const out: MessageSegment[] = [];
+  const pushText = (s: string) => {
+    if (!s) return;
+    const last = out[out.length - 1];
+    if (last && last.kind === 'text') last.text += s;
+    else out.push({ kind: 'text', text: s });
+  };
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      pushText((node.textContent ?? '').replaceAll('\u200b', ''));
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as HTMLElement;
+    if (el.dataset.swhiResource) {
+      try {
+        const resource = JSON.parse(el.dataset.swhiResource) as BusinessResourceRef;
+        out.push({ kind: 'resource', resource });
+      } catch {
+        // ignore corrupted token
+      }
+      return;
+    }
+    if (el.tagName === 'BR') {
+      pushText('\n');
+      return;
+    }
+    if (el !== root && (el.tagName === 'DIV' || el.tagName === 'P') && el.previousSibling) {
+      pushText('\n');
+    }
+    for (const child of Array.from(el.childNodes)) walk(child);
+  };
+  walk(root);
+  return out;
+}
+
+export function matchAtRangeInEditor(ed: HTMLElement, r: Range | null): MentionMatch | null {
+  if (!r || !r.collapsed) return null;
+  let node: Node | null = r.startContainer;
+  let pos = r.startOffset;
+  if (node === ed && pos > 0) {
+    node = ed.childNodes[pos - 1] ?? null;
+    pos = node?.textContent?.length ?? 0;
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE || pos <= 0) return null;
+  const before = (node.textContent ?? '').slice(0, pos);
+  if (before.endsWith('@@')) return null;
+  const match = AT_PATTERN.exec(before);
+  if (!match) return null;
+  const matchedRange = r.cloneRange();
+  matchedRange.setStart(node, pos - match[1]!.length - 1);
+  return { range: matchedRange, query: match[1]! };
+}
+
+export function findAdjacentTokenForDelete(
+  ed: HTMLElement,
+  r: Range,
+  backward: boolean
+): HTMLElement | null {
+  if (!r.collapsed) return null;
+  let target: Node | null = r.startContainer;
+  const offset = r.startOffset;
+  if (target === ed) {
+    target = ed.childNodes[offset - (backward ? 1 : 0)] ?? null;
+  } else if (target.nodeType === Node.TEXT_NODE) {
+    const text = target.textContent ?? '';
+    if (
+      (backward && offset !== 0 && !(offset === 1 && text[0] === ' ')) ||
+      (!backward && offset !== text.length)
+    ) {
+      return null;
+    }
+    target = backward ? target.previousSibling : target.nextSibling;
+  }
+  while (target?.nodeType === Node.TEXT_NODE && !(target.textContent ?? '').length) {
+    target = backward ? target.previousSibling : target.nextSibling;
+  }
+  if (target?.nodeType !== Node.ELEMENT_NODE) return null;
+  const el = target as HTMLElement;
+  return el.dataset.swhiResource ? el : null;
+}

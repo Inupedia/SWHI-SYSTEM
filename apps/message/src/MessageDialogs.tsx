@@ -29,7 +29,7 @@ export interface NewConversationDialogProps {
     title: string;
     projectId?: string;
     memberUserIds: string[];
-  }) => void;
+  }) => Promise<boolean> | boolean;
 }
 
 const KIND_OPTIONS: Array<{ kind: ConversationKind; label: string }> = [
@@ -114,24 +114,33 @@ export function NewConversationDialog({
       ? selectedUsers.length === 1
       : title.trim().length > 0 && selectedUsers.length >= 1;
 
-  const handleConfirm = () => {
-    if (!canSubmit) return;
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleConfirm = async () => {
+    if (!canSubmit || submitting) return;
     const finalTitle = kind === 'direct' ? selectedUsers[0]!.title : title.trim();
     const resolvedProjectId =
       kind === 'project'
         ? (selectedProject?.ref.projectId ?? selectedProject?.ref.id ?? projectQuery.trim()) || undefined
         : undefined;
-    onConfirm({
-      kind,
-      title: finalTitle,
-      ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
-      memberUserIds: selectedUsers.map((u) => u.ref.id),
-    });
-    setTitle('');
-    setProjectQuery('');
-    setSelectedProject(null);
-    setUserQuery('');
-    setSelectedUsers([]);
+    setSubmitting(true);
+    try {
+      const ok = await onConfirm({
+        kind,
+        title: finalTitle,
+        ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
+        memberUserIds: selectedUsers.map((u) => u.ref.id),
+      });
+      if (ok) {
+        setTitle('');
+        setProjectQuery('');
+        setSelectedProject(null);
+        setUserQuery('');
+        setSelectedUsers([]);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const titlePlaceholder =
@@ -211,7 +220,7 @@ export function NewConversationDialog({
                     placeholder={
                       kind === 'project'
                         ? '搜索或输入关联项目编号（选填）'
-                        : '搜索关联部门（选填）'
+                        : '搜索部门（选填，点击可直接使用部门名称）'
                     }
                   />
                   {projectCandidates.length > 0 ? (
@@ -221,12 +230,16 @@ export function NewConversationDialog({
                           key={p.ref.id}
                           type="button"
                           onClick={() => {
-                            setSelectedProject(p);
-                            if (!title.trim()) setTitle(`${p.title}协同群`);
+                            if (kind === 'project') {
+                              setSelectedProject(p);
+                              if (!title.trim()) setTitle(`${p.title}协同群`);
+                            } else {
+                              setTitle(p.title);
+                            }
                           }}
                           className="rounded-lg border border-border/80 bg-card px-2.5 py-1 text-caption font-medium text-foreground transition-colors hover:bg-accent"
                         >
-                          {p.title}
+                          {kind === 'department' ? `使用部门名称：${p.title}` : p.title}
                         </button>
                       ))}
                     </div>
@@ -309,8 +322,8 @@ export function NewConversationDialog({
           <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button size="sm" onClick={handleConfirm} disabled={!canSubmit}>
-            创建
+          <Button size="sm" onClick={() => void handleConfirm()} disabled={!canSubmit || submitting}>
+            {submitting ? '创建中...' : '创建'}
           </Button>
         </DialogFooter>
       </DialogContent>

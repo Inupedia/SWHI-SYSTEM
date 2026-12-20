@@ -5,6 +5,7 @@ import type {
   CreateConversationInput,
   FileRef,
   MessageItem,
+  MessageSegment,
   ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import { createCollaborationClient } from '@swhi/system-sdk';
@@ -115,8 +116,10 @@ export async function sendMessage(
   conversationId: string,
   input: {
     body: string;
+    segments?: MessageSegment[];
     mentions: BusinessResourceRef[];
     attachments: FileRef[];
+    replyToMessageId?: string;
     clientMessageId: string;
   }
 ): Promise<MessageItem> {
@@ -152,6 +155,13 @@ export async function searchResources(
 ): Promise<ResolvedBusinessResource[]> {
   const res = await collabClient.searchResources(query);
   return res.items;
+}
+
+export async function resolveResources(
+  refs: BusinessResourceRef[]
+): Promise<ResolvedBusinessResource[]> {
+  if (refs.length === 0) return [];
+  return collabClient.resolveResources(refs);
 }
 
 export interface ConversationMemberItem {

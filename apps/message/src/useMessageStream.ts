@@ -13,13 +13,15 @@ export function mergeMessagesById(
 }
 
 export interface MessageStreamHandlers {
+  currentUserId: string | null;
   activeConvRef: React.MutableRefObject<string | null>;
   canMarkReadNow: () => boolean;
   onMessageCreated: (conversationId: string, message: MessageItem) => void;
   onTaskLinked: (conversationId: string, messageId: string, taskId: string) => void;
   onRefreshConversations: () => void;
   onCatchUpActive: (convId: string) => void;
-  onMemberRemoved?: (conversationId: string) => void;
+  onSelfRemovedFromConversation?: (conversationId: string) => void;
+  onConversationMembersChanged?: (conversationId: string) => void;
   onSessionExpired?: () => void;
   onSessionLocked?: () => void;
 }
@@ -89,17 +91,37 @@ export function useMessageStream(
       }
     });
 
-    es.addEventListener('member.added', () => handlersRef.current.onRefreshConversations());
-    es.addEventListener('member.removed', (ev) => {
+    es.addEventListener('member.added', (ev) => {
+      const h = handlersRef.current;
       try {
         const data = JSON.parse((ev as MessageEvent<string>).data) as { conversationId?: string };
+        if (data.conversationId) h.onConversationMembersChanged?.(data.conversationId);
+      } catch {
+        // ignore
+      }
+      h.onRefreshConversations();
+    });
+
+    // ONLY evict local conversation & draft when the REMOVED user is the CURRENT user!
+    // When another member leaves, refresh the member list without disrupting the user's draft.
+    es.addEventListener('member.removed', (ev) => {
+      const h = handlersRef.current;
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as {
+          conversationId?: string;
+          userId?: string;
+        };
         if (data.conversationId) {
-          handlersRef.current.onMemberRemoved?.(data.conversationId);
+          if (data.userId && data.userId === h.currentUserId) {
+            h.onSelfRemovedFromConversation?.(data.conversationId);
+          } else {
+            h.onConversationMembersChanged?.(data.conversationId);
+          }
         }
       } catch {
         // ignore
       }
-      handlersRef.current.onRefreshConversations();
+      h.onRefreshConversations();
     });
 
     es.addEventListener('session.expired', () => {
