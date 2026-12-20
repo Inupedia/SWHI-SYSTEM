@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ConversationSummary, ResolvedBusinessResource } from '@swhi/system-contracts';
-import { Badge, Button, Input } from '@swhi/system-ui';
+import {
+  Avatar,
+  AvatarFallback,
+  Badge,
+  Button,
+  IconButton,
+  ScrollArea,
+  SearchInput,
+} from '@swhi/system-ui';
+import { Crown, LogOut, UserPlus, X } from '@swhi/system-ui/icons';
 import {
   inviteConversationMembers,
   listConversationMembers,
@@ -9,6 +18,7 @@ import {
   transferConversationOwner,
   type ConversationMemberItem,
 } from './api';
+import { getMonogram } from './chat-format';
 
 export interface GroupMembersDrawerProps {
   open: boolean;
@@ -126,111 +136,133 @@ export function GroupMembersDrawer({
   };
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-l border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div>
-          <h2 className="text-sm font-semibold">群成员 ({members.length})</h2>
-          <p className="text-xs text-muted-foreground">{conversation.title}</p>
+    <aside className="flex w-76 shrink-0 flex-col border-l border-border/80 bg-sidebar/70 text-foreground">
+      <div className="flex h-14 items-center justify-between border-b border-border/70 px-4">
+        <div className="min-w-0">
+          <h2 className="text-control font-semibold">
+            群成员 <span className="text-muted-foreground tabular">({members.length})</span>
+          </h2>
         </div>
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          关闭
-        </Button>
+        <IconButton variant="ghost" size="xs" aria-label="关闭群成员面板" onClick={onClose}>
+          <X className="size-4" />
+        </IconButton>
       </div>
 
-      <div className="border-b border-border p-3 space-y-2">
-        <Input
+      <div className="space-y-2.5 border-b border-border/70 p-3">
+        <SearchInput
+          size="xs"
           value={inviteQuery}
-          onChange={(e) => setInviteQuery(e.target.value)}
-          placeholder="搜索并邀请新成员..."
-          className="h-8 text-xs"
+          onChange={setInviteQuery}
+          onClear={() => setInviteQuery('')}
+          placeholder="搜索并邀请成员"
         />
         {candidates.length > 0 ? (
-          <div className="max-h-32 overflow-y-auto rounded border border-border p-1 space-y-1">
+          <div className="max-h-36 overflow-y-auto rounded-xl border border-border/80 bg-card p-1 space-y-0.5 shadow-soft">
             {candidates.map((u) => (
-              <div key={u.ref.id} className="flex items-center justify-between gap-2 px-2 py-1 text-xs">
-                <span className="truncate">{u.title}</span>
+              <div
+                key={u.ref.id}
+                className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Avatar className="size-6 shrink-0">
+                    <AvatarFallback className="bg-primary/12 text-primary text-caption font-semibold">
+                      {getMonogram(u.title)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="truncate text-supporting font-medium">{u.title}</span>
+                </div>
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="outline"
-                  className="h-6 px-2 text-xs"
                   disabled={busyId === u.ref.id}
                   onClick={() => void handleInvite(u.ref.id)}
                 >
+                  <UserPlus className="mr-1 size-3" />
                   邀请
                 </Button>
               </div>
             ))}
           </div>
         ) : null}
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p className="text-caption text-destructive">{error}</p> : null}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {loading && members.length === 0 ? (
-          <p className="text-center text-xs text-muted-foreground py-4">加载中...</p>
-        ) : (
-          members.map((m) => {
-            const isSelf = m.userId === currentUserId;
-            return (
-              <div
-                key={m.userId}
-                className="flex items-center justify-between gap-2 rounded-md border border-border/60 px-2.5 py-2"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-medium">{m.displayName}</span>
-                    {m.role === 'owner' ? (
-                      <Badge variant="secondary" className="text-[10px] px-1 py-0">
-                        群主
-                      </Badge>
-                    ) : null}
-                    {isSelf ? (
-                      <Badge variant="outline" className="text-[10px] px-1 py-0">
-                        我
-                      </Badge>
-                    ) : null}
+      <ScrollArea className="flex-1 px-2.5 py-2">
+        <div className="space-y-1">
+          {loading && members.length === 0 ? (
+            <p className="py-8 text-center text-supporting text-muted-foreground">加载中...</p>
+          ) : (
+            members.map((m) => {
+              const isSelf = m.userId === currentUserId;
+              return (
+                <div
+                  key={m.userId}
+                  className="group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted/70"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar className="size-8 shrink-0">
+                      <AvatarFallback className="bg-muted text-foreground/80 text-caption font-semibold">
+                        {getMonogram(m.displayName)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-supporting font-medium">
+                          {m.displayName}
+                        </span>
+                        {m.role === 'owner' ? (
+                          <Badge variant="secondary" className="gap-0.5 px-1.5 py-0 text-caption">
+                            <Crown className="size-3 text-amber-500" />
+                            群主
+                          </Badge>
+                        ) : null}
+                        {isSelf ? (
+                          <span className="text-caption text-muted-foreground">(我)</span>
+                        ) : null}
+                      </div>
+                      {m.subtitle ? (
+                        <p className="truncate text-caption text-muted-foreground">{m.subtitle}</p>
+                      ) : null}
+                    </div>
                   </div>
-                  {m.subtitle ? (
-                    <p className="truncate text-[11px] text-muted-foreground">{m.subtitle}</p>
+                  {isOwner && !isSelf ? (
+                    <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        disabled={busyId === m.userId}
+                        onClick={() => void handleTransferOwner(m.userId)}
+                      >
+                        设群主
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive"
+                        disabled={busyId === m.userId}
+                        onClick={() => void handleRemove(m.userId)}
+                      >
+                        移除
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
-                {isOwner && !isSelf ? (
-                  <div className="flex shrink-0 gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-1.5 text-[11px]"
-                      disabled={busyId === m.userId}
-                      onClick={() => void handleTransferOwner(m.userId)}
-                    >
-                      设群主
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-1.5 text-[11px] text-destructive"
-                      disabled={busyId === m.userId}
-                      onClick={() => void handleRemove(m.userId)}
-                    >
-                      移除
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
+              );
+            })
+          )}
+        </div>
+      </ScrollArea>
 
       {currentUserId ? (
-        <div className="border-t border-border p-3">
+        <div className="border-t border-border/70 p-3">
           <Button
             size="sm"
             variant="outline"
-            className="w-full text-destructive"
+            className="w-full text-destructive hover:text-destructive"
             disabled={busyId === currentUserId}
             onClick={() => void handleRemove(currentUserId)}
           >
+            <LogOut className="mr-1.5 size-3.5" />
             退出群聊
           </Button>
         </div>

@@ -82,7 +82,7 @@ describePg('@swhi/file-api ADR-025 Engineering Collaboration real PostgreSQL 16 
     });
     const res = await app.inject({
       method: 'POST',
-      url: '/api/v1/auth/session',
+      url: '/api/v1/auth/redeem-ticket',
       headers: { origin: ORIGIN },
       payload: { ticket },
     });

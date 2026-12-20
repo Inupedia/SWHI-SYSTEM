@@ -47,18 +47,42 @@ export async function reconcilePendingAttachmentLinks(params: {
   fileApi: FileApiInternalConfig;
   actorLogin?: string;
   maxRetries?: number;
+  pendingGraceSeconds?: number;
   limit?: number;
 }): Promise<ReconcileAttachmentLinksResult> {
-  const { pool, fileApi, actorLogin = 'system.reconciler', maxRetries = 10, limit = 50 } = params;
+  const {
+    pool,
+    fileApi,
+    actorLogin = 'system.reconciler',
+    maxRetries = 10,
+    pendingGraceSeconds = 30,
+    limit = 50,
+  } = params;
+  // Claim only stale pending rows (older than pendingGraceSeconds to avoid racing in-flight HTTP commits)
+  // and failed/deleting rows whose exponential backoff window has elapsed, using SKIP LOCKED for multi-worker safety.
   const { rows } = await pool.query<ReconcileRow>(
-    `SELECT id, business_type, business_id, project_id, resource_id, version_id,
-            revision_mode, purpose, file_link_id, commit_status, hold_id, created_by_user_id
-     FROM pm_business_attachments
-     WHERE commit_status IN ('pending', 'failed', 'deleting')
-       AND retry_count < $1
-     ORDER BY updated_at ASC
-     LIMIT $2`,
-    [maxRetries, limit]
+    `WITH claimed AS (
+       SELECT id
+       FROM pm_business_attachments
+       WHERE retry_count < $1
+         AND (
+           (commit_status = 'pending' AND updated_at < now() - ($3 * interval '1 second'))
+           OR (
+             commit_status IN ('failed', 'deleting')
+             AND updated_at < now() - (LEAST(300, POWER(2, retry_count) * 5) * interval '1 second')
+           )
+         )
+       ORDER BY updated_at ASC
+       LIMIT $2
+       FOR UPDATE SKIP LOCKED
+     )
+     UPDATE pm_business_attachments a
+     SET updated_at = now()
+     FROM claimed
+     WHERE a.id = claimed.id
+     RETURNING a.id, a.business_type, a.business_id, a.project_id, a.resource_id, a.version_id,
+               a.revision_mode, a.purpose, a.file_link_id, a.commit_status, a.hold_id, a.created_by_user_id`,
+    [maxRetries, limit, pendingGraceSeconds]
   );
 
   let committed = 0;

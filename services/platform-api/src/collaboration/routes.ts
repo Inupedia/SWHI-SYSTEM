@@ -15,7 +15,10 @@ import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError } from '../middleware/security.js';
 import { requireUnlockedSession } from '../middleware/session.js';
 import { ApiErrorEnvelopeSchema } from '../schemas.js';
-import { resolveUnifiedResources, searchUnifiedResources } from './resource-aggregator.js';
+import {
+  resolveUnifiedResources,
+  searchUnifiedResourcesWithStatus,
+} from './resource-aggregator.js';
 import { registerCollaborationTaskRoutes } from './task-routes.js';
 
 interface RelationRow {
@@ -93,12 +96,27 @@ export function registerCollaborationRoutes(
     async (request, reply) => {
       const session = requireUnlockedSession(request, reply, config, false);
       if (!session) return;
-      const items = await searchUnifiedResources(pool, request.body, {
-        userId: session.user.id,
-        authRealm,
-        roles: session.user.roles,
+      const outcome = await searchUnifiedResourcesWithStatus(
+        pool,
+        request.body,
+        {
+          userId: session.user.id,
+          authRealm,
+          roles: session.user.roles,
+        },
+        {
+          onProviderError: (providerId, op, err) => {
+            request.log.warn({ providerId, op, err }, 'Collaboration resource provider failed');
+          },
+        }
+      );
+      return reply.code(200).send({
+        items: outcome.items,
+        total: outcome.items.length,
+        ...(outcome.partial
+          ? { partial: true, failedProviders: outcome.failedProviders }
+          : {}),
       });
-      return reply.code(200).send({ items, total: items.length });
     }
   );
 

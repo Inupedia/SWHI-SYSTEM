@@ -26,6 +26,26 @@ export function resolveTargetAppForResource(ref: BusinessResourceRef): AppId | n
   }
 }
 
+export function resolveResourceRoute(ref: BusinessResourceRef): string | undefined {
+  if (ref.route) return ref.route;
+  switch (ref.type) {
+    case 'conversation':
+      return `/conversations/${encodeURIComponent(ref.id)}`;
+    case 'message':
+      return `/messages/${encodeURIComponent(ref.id)}`;
+    case 'project':
+      return `/projects/${encodeURIComponent(ref.projectId ?? ref.id)}`;
+    case 'task':
+      return `/tasks/${encodeURIComponent(ref.id)}`;
+    case 'file':
+    case 'drawing':
+    case 'submission':
+      return `/files/${encodeURIComponent(ref.id)}`;
+    default:
+      return undefined;
+  }
+}
+
 export function useCollaborationSpotlightHits(params: {
   open: boolean;
   query: string;
@@ -50,7 +70,7 @@ export function useCollaborationSpotlightHits(params: {
         onOpenResource: (ref) => {
           const targetApp = resolveTargetAppForResource(ref);
           if (targetApp) {
-            onLaunchAppRef.current(targetApp, ref.route);
+            onLaunchAppRef.current(targetApp, resolveResourceRoute(ref));
           }
         },
       })

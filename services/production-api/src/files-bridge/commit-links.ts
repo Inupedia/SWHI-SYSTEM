@@ -142,6 +142,13 @@ export async function commitBusinessAttachmentLinks(params: {
       : { ok: true as const, status: 200, data: { items: [] as FileAttachmentItem[] } };
 
   const outputItems: FileAttachmentItem[] = [];
+  const committedBatchEntries: Array<{
+    attachmentId: string | null;
+    resourceId: string;
+    versionId: string | null;
+    fileLinkId: string;
+    purpose: 'reference' | 'submission';
+  }> = [];
   for (let i = 0; i < body.attachments.length; i += 1) {
     const entry = body.attachments[i]!;
     const purpose = entry.purpose ?? body.purpose;
@@ -285,13 +292,21 @@ export async function commitBusinessAttachmentLinks(params: {
          SET commit_status = 'committed',
              file_link_id = $2,
              enterprise_oss_id = COALESCE($3, enterprise_oss_id),
+             batch_id = $4,
              last_error = NULL,
              committed_at = COALESCE(committed_at, now()),
              updated_at = now()
          WHERE id = $1`,
-        [rowId, confirmedLinkId, ossId ?? null]
+        [rowId, confirmedLinkId, ossId ?? null, body.purpose === 'submission' ? batchId : null]
       );
     }
+    committedBatchEntries.push({
+      attachmentId: rowId,
+      resourceId: entry.ref.resourceId,
+      versionId: verId,
+      fileLinkId: confirmedLinkId,
+      purpose,
+    });
 
     if (resolvedMeta) {
       outputItems.push({
@@ -315,19 +330,51 @@ export async function commitBusinessAttachmentLinks(params: {
     );
   }
 
-  // Record active submission batch pointer for formal submissions once all links are confirmed
+  // Atomically publish formal submission version, items, and active batch pointer once ALL links confirm
   if (body.purpose === 'submission') {
-    await pool.query(
-      `INSERT INTO pm_submission_batches
-         (business_type, business_id, active_batch_id, revision, updated_by_user_id, updated_at)
-       VALUES ($1, $2, $3, 1, $4, now())
-       ON CONFLICT (business_type, business_id)
-       DO UPDATE SET active_batch_id = EXCLUDED.active_batch_id,
-                     revision = pm_submission_batches.revision + 1,
-                     updated_by_user_id = EXCLUDED.updated_by_user_id,
-                     updated_at = now()`,
-      [body.businessType, body.businessId, batchId, session.user.id]
-    );
+    const client = typeof pool.connect === 'function' ? await pool.connect() : null;
+    const exec = client ? client.query.bind(client) : pool.query.bind(pool);
+    try {
+      if (client) await client.query('BEGIN');
+      const curBatch = await exec<{ revision: number }>(
+        `SELECT revision FROM pm_submission_batches
+         WHERE business_type = $1 AND business_id = $2
+         FOR UPDATE`,
+        [body.businessType, body.businessId]
+      );
+      const nextRevision = (curBatch.rows[0]?.revision ?? 0) + 1;
+      await exec(
+        `INSERT INTO pm_submission_versions
+           (batch_id, business_type, business_id, revision, created_by_user_id)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [batchId, body.businessType, body.businessId, nextRevision, session.user.id]
+      );
+      for (const item of committedBatchEntries) {
+        await exec(
+          `INSERT INTO pm_submission_items
+             (batch_id, attachment_id, resource_id, version_id, file_link_id, purpose)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [batchId, item.attachmentId, item.resourceId, item.versionId, item.fileLinkId, item.purpose]
+        );
+      }
+      await exec(
+        `INSERT INTO pm_submission_batches
+           (business_type, business_id, active_batch_id, revision, updated_by_user_id, updated_at)
+         VALUES ($1, $2, $3, $4, $5, now())
+         ON CONFLICT (business_type, business_id)
+         DO UPDATE SET active_batch_id = EXCLUDED.active_batch_id,
+                       revision = EXCLUDED.revision,
+                       updated_by_user_id = EXCLUDED.updated_by_user_id,
+                       updated_at = now()`,
+        [body.businessType, body.businessId, batchId, nextRevision, session.user.id]
+      );
+      if (client) await client.query('COMMIT');
+    } catch (err) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client?.release();
+    }
   }
 
   // 4) Remove unretained links: mark `deleting` first and delete locally ONLY after remote confirmation (or 404)

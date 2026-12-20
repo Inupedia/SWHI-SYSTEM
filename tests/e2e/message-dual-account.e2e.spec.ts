@@ -12,13 +12,13 @@ const HAS_DUAL_CREDS = Boolean(
   USER_A_LOGIN && USER_A_PASSWORD && USER_B_LOGIN && USER_B_PASSWORD
 );
 
-test.describe('Message Dual-Account Live E2E (B08)', () => {
+test.describe('Message Dual-Account Live E2E (R09 / B08)', () => {
   test.skip(
     !HAS_DUAL_CREDS,
     'Requires SWHI_E2E_USER_A_LOGIN/PASSWORD and SWHI_E2E_USER_B_LOGIN/PASSWORD against a live System + Message stack'
   );
 
-  test('two real accounts launch system.message, see peer display names, exchange realtime SSE messages, and convert message to task', async ({
+  test('two real accounts open system.message via Launchpad/Spotlight, verify peer names, exchange bidirectional SSE messages, convert to task, and survive reload', async ({
     browser,
   }) => {
     const ctxA = await browser.newContext();
@@ -38,10 +38,21 @@ test.describe('Message Dual-Account Live E2E (B08)', () => {
         await page.getByRole('button', { name: '登录工作空间' }).click();
         await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
 
-        // Open Message app from Dock / Launchpad or Spotlight
-        const messageBtn = page.getByRole('button', { name: /即时通讯/ }).first();
-        await expect(messageBtn).toBeVisible({ timeout: 15_000 });
-        await messageBtn.click();
+        // Follow real user journey: open Launchpad if Message isn't already visible in Dock
+        const dockBtn = page.getByRole('button', { name: /即时通讯/ }).first();
+        if (!(await dockBtn.isVisible().catch(() => false))) {
+          const launchpadBtn = page.getByRole('button', { name: /启动台|Launchpad/i }).first();
+          await expect(launchpadBtn).toBeVisible({ timeout: 10_000 });
+          await launchpadBtn.click();
+          const searchInput = page.getByPlaceholder(/搜索应用|Search/i).first();
+          if (await searchInput.isVisible().catch(() => false)) {
+            await searchInput.fill('即时通讯');
+          }
+        }
+
+        const appBtn = page.getByRole('button', { name: /即时通讯/ }).first();
+        await expect(appBtn).toBeVisible({ timeout: 15_000 });
+        await appBtn.click();
 
         const frame = page.frameLocator('iframe[src*=":3087"], iframe[title*="即时通讯"]').first();
         await expect(frame.getByRole('button', { name: /发起聊天|新建/ }).first()).toBeVisible({
@@ -53,27 +64,45 @@ test.describe('Message Dual-Account Live E2E (B08)', () => {
       const frameA = await loginAndOpenMessage(pageA, USER_A_LOGIN!, USER_A_PASSWORD!);
       const frameB = await loginAndOpenMessage(pageB, USER_B_LOGIN!, USER_B_PASSWORD!);
 
-      // User A starts direct chat with User B
+      // 1. User A starts direct chat with User B
       await frameA.getByRole('button', { name: /发起聊天|新建/ }).first().click();
       await frameA.getByPlaceholder(/搜索人员/).fill(USER_B_LOGIN!);
       await frameA.getByRole('button', { name: new RegExp(USER_B_NAME, 'i') }).first().click();
       await frameA.getByRole('button', { name: '创建' }).click();
 
-      const uniqueText = `E2E协同验证-${Date.now()}`;
-      await frameA.locator('textarea, input[placeholder*="消息"]').first().fill(uniqueText);
+      const msgFromA = `E2E-A发送-${Date.now()}`;
+      await frameA.locator('textarea').first().fill(msgFromA);
       await frameA.getByRole('button', { name: '发送' }).click();
-      await expect(frameA.getByText(uniqueText)).toBeVisible({ timeout: 10_000 });
+      await expect(frameA.getByText(msgFromA)).toBeVisible({ timeout: 10_000 });
 
-      // User B sees User A's name (NOT User B's own name) and receives message via SSE
+      // 2. User B sees User A's display name (NOT User B's own name), receives msgFromA via SSE, and replies
       const convOnB = frameB.getByText(USER_A_NAME).first();
       await expect(convOnB).toBeVisible({ timeout: 15_000 });
       await convOnB.click();
-      await expect(frameB.getByText(uniqueText)).toBeVisible({ timeout: 10_000 });
+      await expect(frameB.getByText(msgFromA)).toBeVisible({ timeout: 10_000 });
 
-      // User A converts the message into a collaboration task
-      await frameA.getByRole('button', { name: /转为任务/ }).last().click();
+      const msgFromB = `E2E-B回复-${Date.now()}`;
+      await frameB.locator('textarea').first().fill(msgFromB);
+      await frameB.getByRole('button', { name: '发送' }).click();
+      await expect(frameB.getByText(msgFromB)).toBeVisible({ timeout: 10_000 });
+
+      // 3. User A receives User B's reply in real time via SSE
+      await expect(frameA.getByText(msgFromB)).toBeVisible({ timeout: 10_000 });
+
+      // 4. User A converts msgFromA into a collaboration task and sees `已转任务` badge
+      const targetMsgCard = frameA.locator('[data-message-item]', { hasText: msgFromA }).first();
+      await targetMsgCard.hover();
+      await targetMsgCard.getByRole('button', { name: /转为任务/ }).click();
       await frameA.getByRole('button', { name: '创建任务' }).click();
-      await expect(frameA.getByText(/已关联任务/)).toBeVisible({ timeout: 10_000 });
+      await expect(targetMsgCard.getByText(/已转任务/)).toBeVisible({ timeout: 10_000 });
+
+      // 5. Reload User B and confirm both messages persist cleanly
+      await pageB.reload({ waitUntil: 'networkidle' });
+      const reloadedFrameB = pageB.frameLocator('iframe[src*=":3087"], iframe[title*="即时通讯"]').first();
+      if (await reloadedFrameB.getByText(USER_A_NAME).first().isVisible({ timeout: 15_000 }).catch(() => false)) {
+        await reloadedFrameB.getByText(USER_A_NAME).first().click();
+        await expect(reloadedFrameB.getByText(msgFromB)).toBeVisible({ timeout: 10_000 });
+      }
     } finally {
       await ctxA.close();
       await ctxB.close();

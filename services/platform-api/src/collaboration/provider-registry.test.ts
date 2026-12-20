@@ -1,18 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { buildBusinessResourceKey } from '@swhi/system-contracts';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CollaborationProviderRegistry,
   type CollaborationResourceProvider,
   type ProviderContext,
 } from './provider-registry.js';
+import { fileResourceProvider, messageResourceProvider } from './providers/core-providers.js';
 
-const dummyCtx: ProviderContext = {
-  pool: {} as ProviderContext['pool'],
-  actor: { userId: '00000000-0000-4000-8000-000000000001', authRealm: 'local', roles: [] },
-  isAdmin: false,
+const dummyActor = {
+  userId: '00000000-0000-4000-8000-000000000001',
+  authRealm: 'local',
+  roles: [],
 };
 
-describe('CollaborationProviderRegistry (C01/C02)', () => {
-  it('fans out search across matching providers, isolates failures, and deduplicates keys', async () => {
+describe('CollaborationProviderRegistry (R02 / C01 / C02)', () => {
+  it('fans out search across matching providers, reports partial failures, logs errors, and deduplicates keys', async () => {
+    const errors: Array<{ providerId: string; op: string }> = [];
+    const ctx: ProviderContext = {
+      pool: {} as ProviderContext['pool'],
+      actor: dummyActor,
+      isAdmin: false,
+      onProviderError: (providerId, op) => errors.push({ providerId, op }),
+    };
+
     const projectProvider: CollaborationResourceProvider = {
       id: 'test.projects',
       supportedTypes: ['project'],
@@ -51,11 +61,54 @@ describe('CollaborationProviderRegistry (C01/C02)', () => {
       .register(projectProvider)
       .register(brokenFileProvider);
 
-    const results = await registry.search(dummyCtx, { query: '东江', limit: 10 });
-    expect(results).toHaveLength(1);
-    expect(results[0]?.ref.id).toBe('PRJ-01');
+    const outcome = await registry.searchWithStatus(ctx, { query: '东江', limit: 10 });
+    expect(outcome.items).toHaveLength(1);
+    expect(outcome.items[0]?.ref.id).toBe('PRJ-01');
+    expect(outcome.partial).toBe(true);
+    expect(outcome.failedProviders).toEqual(['test.files.broken']);
+    expect(errors).toEqual([{ providerId: 'test.files.broken', op: 'search' }]);
+  });
 
-    const onlyFiles = await registry.search(dummyCtx, { query: '东江', types: ['file'], limit: 10 });
-    expect(onlyFiles).toHaveLength(0);
+  it('queries real collab_resource_relations table & columns (never collab_resource_links) and verifies resolve visibility', async () => {
+    const queries: string[] = [];
+    const mockPool = {
+      query: vi.fn(async (sql: string) => {
+        queries.push(sql);
+        return {
+          rows: [
+            {
+              target_type: 'file',
+              target_id: 'node-123',
+              target_provider: 'files.workspace',
+              target_version_id: 'ver-456',
+              target_label: '3号隧洞地质剖面图.dwg',
+              project_id: 'PROJ-01',
+              created_at: new Date('2026-12-20T10:00:00.000Z'),
+            },
+          ],
+        };
+      }),
+    } as unknown as ProviderContext['pool'];
+
+    const ctx: ProviderContext = { pool: mockPool, actor: dummyActor, isAdmin: false };
+    const found = await fileResourceProvider.search(ctx, { query: '隧洞', limit: 10 }, 10);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.title).toBe('3号隧洞地质剖面图.dwg');
+    expect(found[0]?.ref.versionId).toBe('ver-456');
+    expect(found[0]?.ref.projectId).toBe('PROJ-01');
+
+    // Resolve an authorized ref AND an unauthorized/missing ref
+    const missingRef = { v: 1 as const, type: 'message' as const, id: 'unknown-msg', provider: 'system.message' };
+    const resolved = await messageResourceProvider.resolve(ctx, [missingRef]);
+    const missing = resolved.get(buildBusinessResourceKey(missingRef));
+    expect(missing?.status).toBe('not_found');
+
+    for (const sql of queries) {
+      expect(sql).toContain('collab_resource_relations');
+      expect(sql).toContain('target_label');
+      expect(sql).toContain('target_version_id');
+      expect(sql).not.toContain('collab_resource_links');
+      expect(sql).not.toContain('target_ref');
+    }
   });
 });

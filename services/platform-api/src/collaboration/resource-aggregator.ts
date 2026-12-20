@@ -6,6 +6,7 @@ import type {
 import type { Pool } from 'pg';
 import {
   CollaborationProviderRegistry,
+  type ProviderSearchOutcome,
   type ResourceSearchActor,
 } from './provider-registry.js';
 import {
@@ -17,7 +18,12 @@ import {
   userResourceProvider,
 } from './providers/core-providers.js';
 
-export type { CollaborationResourceProvider, ProviderContext, ResourceSearchActor } from './provider-registry.js';
+export type {
+  CollaborationResourceProvider,
+  ProviderContext,
+  ProviderSearchOutcome,
+  ResourceSearchActor,
+} from './provider-registry.js';
 export { CollaborationProviderRegistry } from './provider-registry.js';
 
 export function createDefaultCollaborationRegistry(): CollaborationProviderRegistry {
@@ -32,26 +38,54 @@ export function createDefaultCollaborationRegistry(): CollaborationProviderRegis
 
 export const defaultCollaborationRegistry = createDefaultCollaborationRegistry();
 
+export async function searchUnifiedResourcesWithStatus(
+  pool: Pool,
+  query: BusinessResourceSearchQuery,
+  actor: ResourceSearchActor,
+  options?: {
+    registry?: CollaborationProviderRegistry;
+    onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
+  }
+): Promise<ProviderSearchOutcome> {
+  const registry = options?.registry ?? defaultCollaborationRegistry;
+  return registry.searchWithStatus(
+    {
+      pool,
+      actor,
+      isAdmin: actor.roles.includes('platform_admin'),
+      onProviderError: options?.onProviderError,
+    },
+    query
+  );
+}
+
 export async function searchUnifiedResources(
   pool: Pool,
   query: BusinessResourceSearchQuery,
   actor: ResourceSearchActor,
   registry: CollaborationProviderRegistry = defaultCollaborationRegistry
 ): Promise<ResolvedBusinessResource[]> {
-  return registry.search(
-    { pool, actor, isAdmin: actor.roles.includes('platform_admin') },
-    query
-  );
+  const outcome = await searchUnifiedResourcesWithStatus(pool, query, actor, { registry });
+  return outcome.items;
 }
 
 export async function resolveUnifiedResources(
   pool: Pool,
   refs: readonly BusinessResourceRef[],
   actor: ResourceSearchActor,
-  registry: CollaborationProviderRegistry = defaultCollaborationRegistry
+  options?: {
+    registry?: CollaborationProviderRegistry;
+    onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
+  }
 ): Promise<ResolvedBusinessResource[]> {
+  const registry = options?.registry ?? defaultCollaborationRegistry;
   return registry.resolve(
-    { pool, actor, isAdmin: actor.roles.includes('platform_admin') },
+    {
+      pool,
+      actor,
+      isAdmin: actor.roles.includes('platform_admin'),
+      onProviderError: options?.onProviderError,
+    },
     refs
   );
 }

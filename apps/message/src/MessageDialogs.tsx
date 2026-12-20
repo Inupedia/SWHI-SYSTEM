@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import type { ConversationKind, ResolvedBusinessResource } from '@swhi/system-contracts';
 import {
+  Avatar,
+  AvatarFallback,
   Badge,
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -10,8 +13,12 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  ScrollArea,
+  SearchInput,
 } from '@swhi/system-ui';
+import { Check, FolderKanban, X } from '@swhi/system-ui/icons';
 import { searchResources } from './api';
+import { getMonogram } from './chat-format';
 
 export interface NewConversationDialogProps {
   open: boolean;
@@ -26,7 +33,7 @@ export interface NewConversationDialogProps {
 }
 
 const KIND_OPTIONS: Array<{ kind: ConversationKind; label: string }> = [
-  { kind: 'direct', label: '单聊' },
+  { kind: 'direct', label: '私聊' },
   { kind: 'group', label: '群聊' },
   { kind: 'project', label: '项目群' },
   { kind: 'department', label: '部门群' },
@@ -40,7 +47,9 @@ export function NewConversationDialog({
 }: NewConversationDialogProps) {
   const [kind, setKind] = useState<ConversationKind>('direct');
   const [title, setTitle] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const [projectQuery, setProjectQuery] = useState('');
+  const [selectedProject, setSelectedProject] = useState<ResolvedBusinessResource | null>(null);
+  const [projectCandidates, setProjectCandidates] = useState<ResolvedBusinessResource[]>([]);
   const [userQuery, setUserQuery] = useState('');
   const [candidates, setCandidates] = useState<ResolvedBusinessResource[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<ResolvedBusinessResource[]>([]);
@@ -49,7 +58,7 @@ export function NewConversationDialog({
     if (!open) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void searchResources({ query: userQuery.trim(), types: ['user'], limit: 20 })
+      void searchResources({ query: userQuery.trim(), types: ['user'], limit: 25 })
         .then((list) => {
           if (!cancelled) {
             setCandidates(list.filter((u) => u.ref.id !== currentUserId));
@@ -64,6 +73,28 @@ export function NewConversationDialog({
       clearTimeout(timer);
     };
   }, [open, userQuery, currentUserId]);
+
+  useEffect(() => {
+    if (!open || (kind !== 'project' && kind !== 'department')) {
+      setProjectCandidates([]);
+      return;
+    }
+    let cancelled = false;
+    const targetType = kind === 'project' ? 'project' : 'department';
+    const timer = setTimeout(() => {
+      void searchResources({ query: projectQuery.trim(), types: [targetType], limit: 8 })
+        .then((list) => {
+          if (!cancelled) setProjectCandidates(list);
+        })
+        .catch(() => {
+          if (!cancelled) setProjectCandidates([]);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, kind, projectQuery]);
 
   const toggleUser = (user: ResolvedBusinessResource) => {
     if (kind === 'direct') {
@@ -85,16 +116,20 @@ export function NewConversationDialog({
 
   const handleConfirm = () => {
     if (!canSubmit) return;
-    const finalTitle =
-      kind === 'direct' ? selectedUsers[0]!.title : title.trim();
+    const finalTitle = kind === 'direct' ? selectedUsers[0]!.title : title.trim();
+    const resolvedProjectId =
+      kind === 'project'
+        ? (selectedProject?.ref.projectId ?? selectedProject?.ref.id ?? projectQuery.trim()) || undefined
+        : undefined;
     onConfirm({
       kind,
       title: finalTitle,
-      ...(kind === 'project' && projectId.trim() ? { projectId: projectId.trim() } : {}),
+      ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
       memberUserIds: selectedUsers.map((u) => u.ref.id),
     });
     setTitle('');
-    setProjectId('');
+    setProjectQuery('');
+    setSelectedProject(null);
     setUserQuery('');
     setSelectedUsers([]);
   };
@@ -111,88 +146,170 @@ export function NewConversationDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>发起聊天</DialogTitle>
-          <DialogDescription>选择协作成员发起单聊、普通群、项目群或部门群</DialogDescription>
+          <DialogDescription>选择协作成员发起私聊、群聊、项目群或部门群</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 py-2">
-          <div className="flex flex-wrap gap-1.5">
+
+        <div className="space-y-3 py-1">
+          <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted/60 p-1">
             {KIND_OPTIONS.map((opt) => (
-              <Button
+              <button
                 key={opt.kind}
                 type="button"
-                size="sm"
-                variant={kind === opt.kind ? 'default' : 'outline'}
                 onClick={() => {
                   setKind(opt.kind);
+                  setSelectedProject(null);
+                  setProjectQuery('');
                   if (opt.kind === 'direct') {
                     setSelectedUsers((prev) => prev.slice(0, 1));
                   }
                 }}
+                className={cn(
+                  'rounded-lg py-1.5 text-supporting font-medium transition-all',
+                  kind === opt.kind
+                    ? 'bg-card text-foreground shadow-soft'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
               >
                 {opt.label}
-              </Button>
+              </button>
             ))}
           </div>
 
           {kind !== 'direct' ? (
             <Input
+              size="sm"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={titlePlaceholder}
             />
           ) : null}
 
-          {kind === 'project' ? (
-            <Input
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              placeholder="关联项目编号 / ID（选填，用于项目文件与任务上下文）"
-            />
+          {kind === 'project' || kind === 'department' ? (
+            <div className="space-y-1.5">
+              {selectedProject ? (
+                <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/50 px-3 py-1.5 text-supporting">
+                  <span className="flex items-center gap-1.5 truncate font-medium">
+                    <FolderKanban className="size-3.5 text-primary" />
+                    {selectedProject.title}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="取消绑定"
+                    onClick={() => setSelectedProject(null)}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <SearchInput
+                    size="sm"
+                    value={projectQuery}
+                    onChange={setProjectQuery}
+                    onClear={() => setProjectQuery('')}
+                    placeholder={
+                      kind === 'project'
+                        ? '搜索或输入关联项目编号（选填）'
+                        : '搜索关联部门（选填）'
+                    }
+                  />
+                  {projectCandidates.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {projectCandidates.slice(0, 5).map((p) => (
+                        <button
+                          key={p.ref.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedProject(p);
+                            if (!title.trim()) setTitle(`${p.title}协同群`);
+                          }}
+                          className="rounded-lg border border-border/80 bg-card px-2.5 py-1 text-caption font-medium text-foreground transition-colors hover:bg-accent"
+                        >
+                          {p.title}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
           ) : null}
 
-          <Input
+          <SearchInput
+            size="sm"
             value={userQuery}
-            onChange={(e) => setUserQuery(e.target.value)}
+            onChange={setUserQuery}
+            onClear={() => setUserQuery('')}
             placeholder="搜索人员姓名或登录名..."
           />
 
           {selectedUsers.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {selectedUsers.map((u) => (
-                <Badge key={u.ref.id} variant="secondary" className="text-xs">
-                  {u.title}
+                <Badge key={u.ref.id} variant="secondary" className="gap-1 pr-1.5 text-caption">
+                  <span>{u.title}</span>
+                  <button
+                    type="button"
+                    aria-label={`移除 ${u.title}`}
+                    onClick={() => toggleUser(u)}
+                    className="rounded-full p-0.5 hover:bg-muted"
+                  >
+                    <X className="size-3" />
+                  </button>
                 </Badge>
               ))}
             </div>
           ) : null}
 
-          <div className="max-h-44 overflow-y-auto rounded-md border border-border p-1 space-y-0.5">
-            {candidates.length === 0 ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">暂无可选人员</div>
-            ) : (
-              candidates.map((u) => {
-                const picked = selectedUsers.some((s) => s.ref.id === u.ref.id);
-                return (
-                  <button
-                    key={u.ref.id}
-                    type="button"
-                    onClick={() => toggleUser(u)}
-                    className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs ${
-                      picked ? 'bg-accent text-accent-foreground font-medium' : 'hover:bg-muted'
-                    }`}
-                  >
-                    <span>{u.title}</span>
-                    <span className="text-muted-foreground">{u.subtitle}</span>
-                  </button>
-                );
-              })
-            )}
-          </div>
+          <ScrollArea className="h-48 rounded-xl border border-border/80 bg-card">
+            <div className="p-1.5 space-y-0.5">
+              {candidates.length === 0 ? (
+                <div className="py-10 text-center text-supporting text-muted-foreground">
+                  暂无可选人员
+                </div>
+              ) : (
+                candidates.map((u) => {
+                  const picked = selectedUsers.some((s) => s.ref.id === u.ref.id);
+                  return (
+                    <button
+                      key={u.ref.id}
+                      type="button"
+                      onClick={() => toggleUser(u)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors',
+                        picked ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/70'
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar className="size-7 shrink-0">
+                          <AvatarFallback className="bg-muted text-foreground/80 text-caption font-semibold">
+                            {getMonogram(u.title)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="truncate text-supporting font-medium">{u.title}</p>
+                          {u.subtitle ? (
+                            <p className="truncate text-caption text-muted-foreground">
+                              {u.subtitle}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      {picked ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </ScrollArea>
         </div>
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button onClick={handleConfirm} disabled={!canSubmit}>
+          <Button size="sm" onClick={handleConfirm} disabled={!canSubmit}>
             创建
           </Button>
         </DialogFooter>
@@ -221,20 +338,20 @@ export function CreateTaskFromMessageDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>消息转为协作任务</DialogTitle>
-          <DialogDescription>任务将自动关联原消息、所属项目及已提及的协作资源</DialogDescription>
+          <DialogDescription>将自动关联原消息、提及资源与附件</DialogDescription>
         </DialogHeader>
         <div className="py-2">
           <Input
             value={taskTitle}
             onChange={(e) => onTaskTitleChange(e.target.value)}
-            placeholder="任务标题"
+            placeholder="输入任务标题"
           />
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button onClick={onConfirm} disabled={!taskTitle.trim()}>
+          <Button size="sm" onClick={onConfirm} disabled={!taskTitle.trim()}>
             创建任务
           </Button>
         </DialogFooter>

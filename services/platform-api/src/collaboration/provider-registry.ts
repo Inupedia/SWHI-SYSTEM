@@ -17,6 +17,13 @@ export interface ProviderContext {
   pool: Pool;
   actor: ResourceSearchActor;
   isAdmin: boolean;
+  onProviderError?: (providerId: string, operation: 'search' | 'resolve', error: unknown) => void;
+}
+
+export interface ProviderSearchOutcome {
+  items: ResolvedBusinessResource[];
+  partial: boolean;
+  failedProviders: string[];
 }
 
 export interface CollaborationResourceProvider {
@@ -50,21 +57,24 @@ export class CollaborationProviderRegistry {
     return this.providers;
   }
 
-  async search(
+  async searchWithStatus(
     ctx: ProviderContext,
     query: BusinessResourceSearchQuery
-  ): Promise<ResolvedBusinessResource[]> {
+  ): Promise<ProviderSearchOutcome> {
     const limit = Math.min(50, Math.max(1, query.limit ?? 20));
     const requestedTypes = query.types && query.types.length > 0 ? new Set(query.types) : null;
     const matching = this.providers.filter((p) =>
       !requestedTypes || p.supportedTypes.some((t) => requestedTypes.has(t))
     );
 
+    const failedProviders: string[] = [];
     const perProviderResults = await Promise.all(
       matching.map(async (provider) => {
         try {
           return await provider.search(ctx, query, limit);
-        } catch {
+        } catch (err) {
+          failedProviders.push(provider.id);
+          ctx.onProviderError?.(provider.id, 'search', err);
           return [] as ResolvedBusinessResource[];
         }
       })
@@ -78,10 +88,28 @@ export class CollaborationProviderRegistry {
         if (seen.has(key)) continue;
         seen.add(key);
         merged.push(item);
-        if (merged.length >= limit) return merged;
+        if (merged.length >= limit) {
+          return {
+            items: merged,
+            partial: failedProviders.length > 0,
+            failedProviders,
+          };
+        }
       }
     }
-    return merged;
+    return {
+      items: merged,
+      partial: failedProviders.length > 0,
+      failedProviders,
+    };
+  }
+
+  async search(
+    ctx: ProviderContext,
+    query: BusinessResourceSearchQuery
+  ): Promise<ResolvedBusinessResource[]> {
+    const outcome = await this.searchWithStatus(ctx, query);
+    return outcome.items;
   }
 
   async resolve(
@@ -107,8 +135,8 @@ export class CollaborationProviderRegistry {
           for (const [k, v] of map.entries()) {
             resolvedMap.set(k, v);
           }
-        } catch {
-          // Per-provider isolation: leave unresolved refs to graceful fallback below
+        } catch (err) {
+          ctx.onProviderError?.(provider.id, 'resolve', err);
         }
       })
     );

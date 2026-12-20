@@ -12425,6 +12425,12 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "failedProviders": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "items": {
                       "items": {
                         "additionalProperties": false,
@@ -12599,6 +12605,9 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "partial": {
+                      "type": "boolean"
                     },
                     "total": {
                       "maximum": 9007199254740991,

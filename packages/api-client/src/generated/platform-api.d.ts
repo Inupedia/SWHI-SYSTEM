@@ -4618,6 +4618,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        failedProviders?: string[];
                         items: {
                             /** @default [] */
                             actions: {
@@ -4657,6 +4658,7 @@ export interface operations {
                             updatedAt?: string;
                         }[];
                         nextCursor?: string | null;
+                        partial?: boolean;
                         total?: number;
                     };
                 };

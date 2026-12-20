@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MessageItem } from '@swhi/system-contracts';
 import { markConversationRead } from './api';
 
@@ -12,37 +12,42 @@ export function mergeMessagesById(
   return Array.from(map.values()).sort((a, b) => a.seq - b.seq);
 }
 
-export function useMessageStream(params: {
-  enabled: boolean;
+export interface MessageStreamHandlers {
   activeConvRef: React.MutableRefObject<string | null>;
   canMarkReadNow: () => boolean;
   onMessageCreated: (conversationId: string, message: MessageItem) => void;
   onTaskLinked: (conversationId: string, messageId: string, taskId: string) => void;
   onRefreshConversations: () => void;
   onCatchUpActive: (convId: string) => void;
+  onMemberRemoved?: (conversationId: string) => void;
   onSessionExpired?: () => void;
   onSessionLocked?: () => void;
-}): void {
-  const {
-    enabled,
-    activeConvRef,
-    canMarkReadNow,
-    onMessageCreated,
-    onTaskLinked,
-    onRefreshConversations,
-    onCatchUpActive,
-    onSessionExpired,
-    onSessionLocked,
-  } = params;
+}
+
+/**
+ * Maintains ONE long-lived SSE connection per authenticated session (`enabled` + `sessionKey`).
+ * Event handlers are read through `handlersRef`, so typing, switching conversations, opening drawers,
+ * or receiving messages NEVER tears down or reconnects the EventSource (R03).
+ */
+export function useMessageStream(
+  params: {
+    enabled: boolean;
+    sessionKey: string | null;
+  } & MessageStreamHandlers
+): void {
+  const { enabled, sessionKey } = params;
+  const handlersRef = useRef<MessageStreamHandlers>(params);
+  handlersRef.current = params;
 
   useEffect(() => {
-    if (!enabled || typeof EventSource === 'undefined') return;
+    if (!enabled || !sessionKey || typeof EventSource === 'undefined') return;
     let connectedBefore = false;
     const es = new EventSource('/api/v1/stream', { withCredentials: true });
 
     const runReconnectSync = () => {
-      onRefreshConversations();
-      if (activeConvRef.current) onCatchUpActive(activeConvRef.current);
+      const h = handlersRef.current;
+      h.onRefreshConversations();
+      if (h.activeConvRef.current) h.onCatchUpActive(h.activeConvRef.current);
     };
 
     es.addEventListener('connected', () => {
@@ -56,13 +61,14 @@ export function useMessageStream(params: {
           conversationId: string;
           message?: MessageItem;
         };
+        const h = handlersRef.current;
         if (data.message) {
-          onMessageCreated(data.conversationId, data.message);
-          if (data.conversationId === activeConvRef.current && canMarkReadNow()) {
+          h.onMessageCreated(data.conversationId, data.message);
+          if (data.conversationId === h.activeConvRef.current && h.canMarkReadNow()) {
             void markConversationRead(data.conversationId, data.message.seq).catch(() => {});
           }
         }
-        onRefreshConversations();
+        h.onRefreshConversations();
       } catch {
         // ignore malformed SSE payload
       }
@@ -76,22 +82,33 @@ export function useMessageStream(params: {
           linkedTaskId?: string;
         };
         if (data.conversationId && data.messageId && data.linkedTaskId) {
-          onTaskLinked(data.conversationId, data.messageId, data.linkedTaskId);
+          handlersRef.current.onTaskLinked(data.conversationId, data.messageId, data.linkedTaskId);
         }
       } catch {
         // ignore
       }
     });
 
-    es.addEventListener('member.added', () => onRefreshConversations());
-    es.addEventListener('member.removed', () => onRefreshConversations());
+    es.addEventListener('member.added', () => handlersRef.current.onRefreshConversations());
+    es.addEventListener('member.removed', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as { conversationId?: string };
+        if (data.conversationId) {
+          handlersRef.current.onMemberRemoved?.(data.conversationId);
+        }
+      } catch {
+        // ignore
+      }
+      handlersRef.current.onRefreshConversations();
+    });
+
     es.addEventListener('session.expired', () => {
       es.close();
-      onSessionExpired?.();
+      handlersRef.current.onSessionExpired?.();
     });
     es.addEventListener('session.locked', () => {
       es.close();
-      onSessionLocked?.();
+      handlersRef.current.onSessionLocked?.();
     });
 
     const handleOnline = () => runReconnectSync();
@@ -106,15 +123,5 @@ export function useMessageStream(params: {
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [
-    enabled,
-    activeConvRef,
-    canMarkReadNow,
-    onMessageCreated,
-    onTaskLinked,
-    onRefreshConversations,
-    onCatchUpActive,
-    onSessionExpired,
-    onSessionLocked,
-  ]);
+  }, [enabled, sessionKey]);
 }

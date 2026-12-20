@@ -104,6 +104,8 @@ export const BusinessResourceSearchResultSchema = z.object({
   items: z.array(ResolvedBusinessResourceSchema),
   nextCursor: z.string().nullable().optional(),
   total: z.number().int().nonnegative().optional(),
+  partial: z.boolean().optional(),
+  failedProviders: z.array(z.string()).optional(),
 });
 export type BusinessResourceSearchResult = z.infer<typeof BusinessResourceSearchResultSchema>;
 
