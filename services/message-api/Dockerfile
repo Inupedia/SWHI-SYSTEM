@@ -1,25 +1,37 @@
-FROM node:22-alpine AS builder
-WORKDIR /workspace
-RUN corepack enable
+# syntax=docker/dockerfile:1.7
+FROM node:22-bookworm-slim AS builder
+WORKDIR /app
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY packages/system-contracts/package.json packages/system-contracts/
-COPY services/message-api/package.json services/message-api/
-RUN pnpm install --frozen-lockfile --filter @swhi/system-contracts --filter @swhi/message-api
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
+COPY packages/system-contracts/package.json ./packages/system-contracts/
+COPY services/message-api/package.json ./services/message-api/
+RUN --mount=type=cache,id=swhi-pnpm-store,target=/pnpm/store \
+    pnpm config set store-dir /pnpm/store && \
+    pnpm install --frozen-lockfile --filter @swhi/message-api...
 
-COPY packages/system-contracts packages/system-contracts
-COPY services/message-api services/message-api
+COPY packages/system-contracts/tsconfig.json ./packages/system-contracts/
+COPY packages/system-contracts/src ./packages/system-contracts/src
+COPY services/message-api/tsconfig.json ./services/message-api/
+COPY services/message-api/src ./services/message-api/src
+COPY services/message-api/migrations ./services/message-api/migrations
 RUN pnpm --filter @swhi/system-contracts build && pnpm --filter @swhi/message-api build
 
-FROM node:22-alpine AS runner
-WORKDIR /workspace
-RUN addgroup -g 10001 -S swhi && adduser -u 10001 -S swhi -G swhi
-
-COPY --from=builder /workspace/node_modules ./node_modules
-COPY --from=builder /workspace/packages/system-contracts ./packages/system-contracts
-COPY --from=builder /workspace/services/message-api ./services/message-api
-
-USER 10001:10001
+FROM node:22-bookworm-slim AS runner
+WORKDIR /app
 ENV NODE_ENV=production
+RUN groupadd -g 10001 -r swhi && useradd -u 10001 -r -g swhi -s /usr/sbin/nologin swhi
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/system-contracts/package.json ./packages/system-contracts/
+COPY --from=builder /app/packages/system-contracts/dist ./packages/system-contracts/dist
+COPY --from=builder /app/packages/system-contracts/node_modules ./packages/system-contracts/node_modules
+COPY --from=builder /app/services/message-api/package.json ./services/message-api/
+COPY --from=builder /app/services/message-api/dist ./services/message-api/dist
+COPY --from=builder /app/services/message-api/migrations ./services/message-api/migrations
+COPY --from=builder /app/services/message-api/node_modules ./services/message-api/node_modules
+USER 10001:10001
 EXPOSE 3005
 CMD ["node", "services/message-api/dist/server.js"]

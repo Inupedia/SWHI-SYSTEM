@@ -9,6 +9,7 @@ export const ConversationSummarySchema = z.object({
   id: z.string().uuid(),
   kind: ConversationKindSchema,
   title: z.string().trim().min(1).max(160),
+  peerUserId: z.string().uuid().nullable().optional(),
   projectId: z.string().trim().min(1).max(128).nullable().optional(),
   memberCount: z.number().int().nonnegative(),
   unreadCount: z.number().int().nonnegative().default(0),

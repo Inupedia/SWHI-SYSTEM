@@ -44,9 +44,18 @@ export function buildOfficialAppManifest(appId: string, publicOrigin?: string): 
     throw new Error(`Missing manifest template: ${path.relative(REPO_ROOT, templatePath)}`);
   }
   const raw = JSON.parse(fs.readFileSync(templatePath, 'utf8')) as Record<string, unknown>;
+  const isProd = process.env.NODE_ENV === 'production';
+  if (isProd && !publicOrigin) {
+    throw new Error(
+      `Public origin is required for ${catalog.appId} in production (pass --origin or set MESSAGE_PUBLIC_ORIGIN); localhost fallback is forbidden.`
+    );
+  }
   const resolvedOrigin = publicOrigin
     ? new URL(publicOrigin).origin
     : `http://127.0.0.1:${catalog.localPort}`;
+  if (isProd && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(resolvedOrigin)) {
+    throw new Error(`Refusing to register localhost origin (${resolvedOrigin}) for ${catalog.appId} in production.`);
+  }
 
   const assembled = {
     ...raw,
@@ -146,9 +155,14 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
   await client.connect();
   try {
     await client.query('BEGIN');
-    const existing = await client.query<{ manifest: unknown; enabled: boolean; revision: number }>(
-      'SELECT manifest, enabled, revision FROM apps WHERE id = $1 FOR UPDATE',
-      [manifest.id]
+    const existing = await client.query<{
+      enabled: boolean;
+      revision: number;
+      manifest_equal: boolean;
+    }>(
+      `SELECT enabled, revision, (manifest = $2::jsonb) AS manifest_equal
+       FROM apps WHERE id = $1 FOR UPDATE`,
+      [manifest.id, JSON.stringify(manifest)]
     );
     const current = existing.rows[0];
     let revision: number;
@@ -166,7 +180,7 @@ export async function runOfficialAppTool(options: SyncOfficialAppOptions): Promi
       enabled = true;
       action = 'inserted';
     } else {
-      const changed = JSON.stringify(current.manifest) !== JSON.stringify(manifest);
+      const changed = !current.manifest_equal;
       enabled = options.forceEnable ? true : current.enabled;
       if (changed) {
         const updated = await client.query<{ revision: number }>(

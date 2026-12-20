@@ -42,6 +42,7 @@ load_local_deploy_config() {
   FILES_PORT="$(web_app_port "files" 2>/dev/null || printf '%s' "${FILES_HTTP_PORT:-3083}")"
   FACTORY_PORT="$(web_app_port "app-factory" 2>/dev/null || printf '%s' "${FACTORY_HTTP_PORT:-3085}")"
   DIAGNOSTICS_PORT="$(web_app_port "dev-diagnostics" 2>/dev/null || printf '%s' "${DIAGNOSTICS_HTTP_PORT:-3086}")"
+  MESSAGE_PORT="$(web_app_port "message" 2>/dev/null || printf '%s' "${MESSAGE_HTTP_PORT:-3087}")"
   FACTORY_API_PORT="${FACTORY_API_PORT:-3004}"
   FACTORY_RUNNER_PORT="${FACTORY_RUNNER_PORT:-3010}"
   FACTORY_OFFICIAL_PORT_BASE="${FACTORY_OFFICIAL_PORT_BASE:-3110}"

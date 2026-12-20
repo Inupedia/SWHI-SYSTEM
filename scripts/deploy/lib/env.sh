@@ -82,6 +82,7 @@ sync_remote_env() {
   local with_production="${1:-1}"
   local with_files="${2:-1}"
   local with_factory="${3:-0}"
+  local with_message="${4:-1}"
 
   prepare_local_secret_transfers "$with_factory"
   stream_secret_transfers_to_remote
@@ -107,7 +108,9 @@ sync_remote_env() {
     "$with_production" \
     "$with_files" \
     "$with_factory" \
-    "$DIAGNOSTICS_PORT" <<'REMOTE_ENV'
+    "$DIAGNOSTICS_PORT" \
+    "$with_message" \
+    "$MESSAGE_PORT" <<'REMOTE_ENV'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -129,6 +132,8 @@ WITH_PRODUCTION="${17:-1}"
 WITH_FILES="${18:-1}"
 WITH_FACTORY="${19:-0}"
 DIAGNOSTICS_PORT="${20:-3086}"
+WITH_MESSAGE="${21:-1}"
+MESSAGE_PORT="${22:-3087}"
 [[ "$FACTORY_KEY_FILE" == "__NONE__" ]] && FACTORY_KEY_FILE=""
 [[ "$ENTERPRISE_ENV_FILE" == "__NONE__" ]] && ENTERPRISE_ENV_FILE=""
 cd "$REMOTE_DIR"
@@ -149,6 +154,7 @@ PRODUCTION_ORIGIN="http://${REMOTE_IP}:${PRODUCTION_PORT}"
 FILES_ORIGIN="http://${REMOTE_IP}:${FILES_PORT}"
 FACTORY_ORIGIN="http://${REMOTE_IP}:${FACTORY_PORT}"
 DIAGNOSTICS_ORIGIN="http://${REMOTE_IP}:${DIAGNOSTICS_PORT}"
+MESSAGE_ORIGIN="http://${REMOTE_IP}:${MESSAGE_PORT}"
 FACTORY_ORIGIN_SCHEME="${FACTORY_ORIGIN%%://*}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -269,6 +275,18 @@ if [[ "$WITH_FILES" == "1" ]] || [[ -n "$(get_env_var FILES_SERVICE_SECRET)" ]];
   ensure_env_var "FILES_PROVIDER_TOKEN" "$(openssl rand -hex 24)"
   ensure_env_var "NAS_CREDENTIALS_SECRET" "$(openssl rand -hex 32)"
   set_env_var "FILES_PUBLIC_ORIGIN" "${FILES_ORIGIN}"
+fi
+
+# Message module secrets (enabled when requested or already configured)
+HAS_MESSAGE=0
+if [[ "$WITH_MESSAGE" == "1" ]] || [[ -n "$(get_env_var MESSAGE_SERVICE_SECRET)" ]]; then
+  HAS_MESSAGE=1
+  ensure_env_var "POSTGRES_MSG_DB" "swhi_message"
+  ensure_env_var "POSTGRES_MSG_APP_USER" "swhi_msg_app"
+  ensure_env_var "POSTGRES_MSG_APP_PASSWORD" "$(openssl rand -hex 20)"
+  ensure_env_var "MESSAGE_HTTP_PORT" "${MESSAGE_PORT}"
+  ensure_env_var "MESSAGE_SERVICE_SECRET" "$(openssl rand -hex 24)"
+  set_env_var "MESSAGE_PUBLIC_ORIGIN" "${MESSAGE_ORIGIN}"
 fi
 
 # App Factory V1 secrets — ONLY initialized when Factory is requested;
@@ -395,6 +413,9 @@ fi
 if [[ "$HAS_FILES" == "1" ]]; then
   add_allowed_origin "${FILES_ORIGIN}"
 fi
+if [[ "$HAS_MESSAGE" == "1" ]]; then
+  add_allowed_origin "${MESSAGE_ORIGIN}"
+fi
 if [[ "$HAS_FACTORY" == "1" ]]; then
   _gw_off_base="$(get_env_var FACTORY_OFFICIAL_PORT_BASE)"
   _gw_off_cnt="$(get_env_var FACTORY_OFFICIAL_PORT_COUNT)"
@@ -466,6 +487,12 @@ if [[ "$HAS_FACTORY" == "1" ]]; then
   FACTORY_PUBLISHER_SECRET_HASH="$(printf '%s' "$FACTORY_PUBLISHER_SECRET_VAL" | sha256sum | awk '{print $1}')"
   CREDS_ITEMS+=("{\"id\":\"factory.workspace\",\"appId\":\"factory.workspace\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_SECRET_HASH}\"}")
   CREDS_ITEMS+=("{\"id\":\"factory.publisher\",\"appId\":\"factory.publisher\",\"audienceOrigin\":\"${FACTORY_ORIGIN}\",\"secretHash\":\"${FACTORY_PUBLISHER_SECRET_HASH}\"}")
+fi
+
+if [[ "$HAS_MESSAGE" == "1" ]]; then
+  MESSAGE_SECRET_VAL="$(get_env_var MESSAGE_SERVICE_SECRET)"
+  MESSAGE_SECRET_HASH="$(printf '%s' "$MESSAGE_SECRET_VAL" | sha256sum | awk '{print $1}')"
+  CREDS_ITEMS+=("{\"id\":\"system.message\",\"appId\":\"system.message\",\"audienceOrigin\":\"${MESSAGE_ORIGIN}\",\"secretHash\":\"${MESSAGE_SECRET_HASH}\"}")
 fi
 
 join_json_array() {

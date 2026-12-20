@@ -72,6 +72,8 @@
     "deploy:local:files-web": "bash scripts/deploy-local.sh --files-web",
     "deploy:local:factory-web": "bash scripts/deploy-local.sh --factory-web",
     "deploy:local:diagnostics-web": "bash scripts/deploy-local.sh --diagnostics-web",
+    "deploy:local:message-web": "bash scripts/deploy-local.sh --message-web",
+    "deploy:local:message": "bash scripts/deploy-local.sh --message",
     "deploy:local:frontends": "bash scripts/deploy-local.sh --frontends",
     "deploy:local:rollback": "bash scripts/deploy-local.sh --rollback",
     "deploy:local:production": "bash scripts/deploy-local.sh --production",

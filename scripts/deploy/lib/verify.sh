@@ -10,8 +10,9 @@ verify_deployment() {
   local check_files="${3:-0}"
   local check_factory="${4:-0}"
   local check_sdk="${5:-0}"
+  local check_message="${6:-0}"
 
-  log_step "Verifying live health endpoints (core=${check_core}, pm=${check_production}, files=${check_files}, factory=${check_factory}, sdk=${check_sdk}) ..."
+  log_step "Verifying live health endpoints (core=${check_core}, pm=${check_production}, files=${check_files}, message=${check_message}, factory=${check_factory}, sdk=${check_sdk}) ..."
 
   ssh "$SSH_HOST" bash -s -- \
     "$REMOTE_DIR" \
@@ -28,7 +29,9 @@ verify_deployment() {
     "$check_production" \
     "$check_files" \
     "$check_factory" \
-    "$check_sdk" <<'REMOTE_HEALTH'
+    "$check_sdk" \
+    "$check_message" \
+    "$MESSAGE_PORT" <<'REMOTE_HEALTH'
 set -euo pipefail
 REMOTE_DIR="$1"
 ENV_FILE="$2"
@@ -45,6 +48,8 @@ CHECK_PRODUCTION="${12}"
 CHECK_FILES="${13}"
 CHECK_FACTORY="${14}"
 CHECK_SDK="${15}"
+CHECK_MESSAGE="${16:-0}"
+MESSAGE_PORT="${17:-3087}"
 cd "$REMOTE_DIR"
 
 wait_http_ready() {
@@ -88,6 +93,11 @@ fi
 if [[ "$CHECK_FILES" == "1" ]]; then
   wait_http_ready "Files API health" "http://127.0.0.1:${FILES_PORT}/health/ready" 30
   check_html_200 "Files UI" "http://127.0.0.1:${FILES_PORT}/"
+fi
+
+if [[ "$CHECK_MESSAGE" == "1" ]]; then
+  wait_http_ready "Message API health" "http://127.0.0.1:${MESSAGE_PORT}/health/ready" 30
+  check_html_200 "Message UI" "http://127.0.0.1:${MESSAGE_PORT}/"
 fi
 
 if [[ "$CHECK_SDK" == "1" ]]; then

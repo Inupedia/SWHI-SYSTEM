@@ -87,6 +87,27 @@ async function enqueueCollabEvent(
   );
 }
 
+async function runInTaskTx<T>(
+  pool: Pool,
+  fn: (db: Pick<Pool, 'query'>) => Promise<T>
+): Promise<T> {
+  if (typeof (pool as { connect?: unknown }).connect !== 'function') {
+    return fn(pool);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client as unknown as Pick<Pool, 'query'>);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function createCollaborationTaskIdempotent(params: {
   pool: Pool;
   actorUserId: string;
@@ -95,81 +116,95 @@ export async function createCollaborationTaskIdempotent(params: {
 }): Promise<{ task: CollaborationTask; created: boolean }> {
   const { pool, actorUserId, body, correlationId } = params;
 
-  if (body.operationId) {
-    const existing = await pool.query<TaskRow>(
-      `SELECT * FROM collab_tasks WHERE operation_id = $1`,
-      [body.operationId]
-    );
-    if (existing.rows[0]) {
-      return { task: mapTaskRow(existing.rows[0]), created: false };
+  return runInTaskTx(pool, async (db) => {
+    if (body.operationId) {
+      const existing = await db.query<TaskRow>(
+        `SELECT * FROM collab_tasks WHERE operation_id = $1`,
+        [body.operationId]
+      );
+      if (existing.rows[0]) {
+        return { task: mapTaskRow(existing.rows[0]), created: false };
+      }
     }
-  }
 
-  const { rows } = await pool.query<TaskRow>(
-    `INSERT INTO collab_tasks
-       (title, description, priority, project_id, assignee_user_id, creator_user_id,
-        due_at, source_ref, linked_resources, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
-     RETURNING *`,
-    [
-      body.title,
-      body.description ?? '',
-      body.priority,
-      body.projectId ?? body.sourceRef?.projectId ?? null,
-      body.assigneeUserId ?? null,
-      actorUserId,
-      body.dueAt ?? null,
-      body.sourceRef ? JSON.stringify(body.sourceRef) : null,
-      JSON.stringify(body.linkedResources ?? []),
-      body.operationId ?? null,
-    ]
-  );
-  const task = mapTaskRow(rows[0]!);
-  const taskRef: BusinessResourceRef = {
-    v: 1,
-    type: 'task',
-    id: task.id,
-    provider: 'system.collaboration',
-    ...(task.projectId ? { projectId: task.projectId } : {}),
-    label: task.title,
-  };
-
-  if (body.sourceRef) {
-    await pool.query(
-      `INSERT INTO collab_resource_relations
-         (source_provider, source_type, source_id, source_label, relation_type,
-          target_provider, target_type, target_id, target_version_id, target_label,
-          project_id, created_by_user_id)
-       VALUES ('system.collaboration', 'task', $1, $2, 'derived_from', $3, $4, $5, $6, $7, $8, $9)`,
+    const { rows } = await db.query<TaskRow>(
+      `INSERT INTO collab_tasks
+         (title, description, priority, project_id, assignee_user_id, creator_user_id,
+          due_at, source_ref, linked_resources, operation_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
+       ON CONFLICT (operation_id) WHERE operation_id IS NOT NULL DO NOTHING
+       RETURNING *`,
       [
-        task.id,
-        task.title,
-        body.sourceRef.provider,
-        body.sourceRef.type,
-        body.sourceRef.id,
-        body.sourceRef.versionId ?? null,
-        body.sourceRef.label ?? null,
-        task.projectId ?? null,
+        body.title,
+        body.description ?? '',
+        body.priority,
+        body.projectId ?? body.sourceRef?.projectId ?? null,
+        body.assigneeUserId ?? null,
         actorUserId,
+        body.dueAt ?? null,
+        body.sourceRef ? JSON.stringify(body.sourceRef) : null,
+        JSON.stringify(body.linkedResources ?? []),
+        body.operationId ?? null,
       ]
     );
-  }
 
-  await enqueueCollabEvent(pool, {
-    eventType: 'task.created',
-    actorId: actorUserId,
-    projectId: task.projectId,
-    resource: taskRef,
-    payload: {
-      title: task.title,
-      priority: task.priority,
-      assigneeUserId: task.assigneeUserId,
-      sourceRef: task.sourceRef,
-    },
-    correlationId,
+    if (rows.length === 0 && body.operationId) {
+      const existing = await db.query<TaskRow>(
+        `SELECT * FROM collab_tasks WHERE operation_id = $1`,
+        [body.operationId]
+      );
+      if (existing.rows[0]) {
+        return { task: mapTaskRow(existing.rows[0]), created: false };
+      }
+    }
+
+    const task = mapTaskRow(rows[0]!);
+    const taskRef: BusinessResourceRef = {
+      v: 1,
+      type: 'task',
+      id: task.id,
+      provider: 'system.collaboration',
+      ...(task.projectId ? { projectId: task.projectId } : {}),
+      label: task.title,
+    };
+
+    if (body.sourceRef) {
+      await db.query(
+        `INSERT INTO collab_resource_relations
+           (source_provider, source_type, source_id, source_label, relation_type,
+            target_provider, target_type, target_id, target_version_id, target_label,
+            project_id, created_by_user_id)
+         VALUES ('system.collaboration', 'task', $1, $2, 'derived_from', $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          task.id,
+          task.title,
+          body.sourceRef.provider,
+          body.sourceRef.type,
+          body.sourceRef.id,
+          body.sourceRef.versionId ?? null,
+          body.sourceRef.label ?? null,
+          task.projectId ?? null,
+          actorUserId,
+        ]
+      );
+    }
+
+    await enqueueCollabEvent(db as Pool, {
+      eventType: 'task.created',
+      actorId: actorUserId,
+      projectId: task.projectId,
+      resource: taskRef,
+      payload: {
+        title: task.title,
+        priority: task.priority,
+        assigneeUserId: task.assigneeUserId,
+        sourceRef: task.sourceRef,
+      },
+      correlationId,
+    });
+
+    return { task, created: true };
   });
-
-  return { task, created: true };
 }
 
 export function registerCollaborationTaskRoutes(

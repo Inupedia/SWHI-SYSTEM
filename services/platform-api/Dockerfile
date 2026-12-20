@@ -20,6 +20,8 @@ COPY packages/system-contracts/src ./packages/system-contracts/src
 COPY services/platform-api/tsconfig.json ./services/platform-api/
 COPY services/platform-api/src ./services/platform-api/src
 COPY services/platform-api/migrations ./services/platform-api/migrations
+COPY infra/apps.catalog.json ./infra/apps.catalog.json
+COPY apps/message/app.manifest.json ./apps/message/app.manifest.json
 RUN pnpm --filter @swhi/system-contracts build && pnpm --filter @swhi/platform-api build
 
 FROM node:22-bookworm-slim AS runner
@@ -35,6 +37,8 @@ COPY --from=builder /app/services/platform-api/package.json ./services/platform-
 COPY --from=builder /app/services/platform-api/dist ./services/platform-api/dist
 COPY --from=builder /app/services/platform-api/migrations ./services/platform-api/migrations
 COPY --from=builder /app/services/platform-api/node_modules ./services/platform-api/node_modules
+COPY --from=builder /app/infra/apps.catalog.json ./infra/apps.catalog.json
+COPY --from=builder /app/apps/message/app.manifest.json ./apps/message/app.manifest.json
 USER 10001:10001
 EXPOSE 3001
 CMD ["node", "services/platform-api/dist/server.js"]

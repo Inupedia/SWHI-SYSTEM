@@ -179,17 +179,37 @@ describe('SynologyConnector (mocked FileStation API)', () => {
 });
 
 describe('SmbConnector guard checks', () => {
-  it('requires per-user credentials when configured in per_user mode', async () => {
-    const connector = new SmbConnector({
+  it('requires per-user credentials when reachable in per_user mode and reports offline when unreachable', async () => {
+    const net = await import('node:net');
+    const server = net.createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address() as { port: number };
+    try {
+      const reachable = new SmbConnector({
+        host: '127.0.0.1',
+        port: addr.port,
+        share: 'private',
+        authMode: 'per_user',
+      });
+      expect(await reachable.probe(undefined)).toEqual({
+        status: 'online',
+        connectionStatus: 'needs_credentials',
+      });
+      await expect(reachable.listDirectory('', undefined)).rejects.toBeInstanceOf(RemoteAuthError);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    const unreachable = new SmbConnector({
       host: '127.0.0.1',
+      port: addr.port,
       share: 'private',
       authMode: 'per_user',
     });
-    expect(await connector.probe(undefined)).toEqual({
-      status: 'online',
-      connectionStatus: 'needs_credentials',
+    expect(await unreachable.probe(undefined)).toEqual({
+      status: 'offline',
+      connectionStatus: 'offline',
     });
-    await expect(connector.listDirectory('', undefined)).rejects.toBeInstanceOf(RemoteAuthError);
   });
 });
 

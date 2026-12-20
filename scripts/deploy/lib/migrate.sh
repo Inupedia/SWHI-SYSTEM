@@ -77,6 +77,21 @@ migrate_factory_api() {
   ensure_module_db "$POSTGRES_FACTORY_DB" "$POSTGRES_FACTORY_APP_USER" "$POSTGRES_FACTORY_APP_PASSWORD"
 }
 
+migrate_message_api() {
+  local msg_url="postgresql://${POSTGRES_MIGRATOR_USER}:${POSTGRES_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_MSG_DB}"
+  ensure_module_db "$POSTGRES_MSG_DB" "$POSTGRES_MSG_APP_USER" "$POSTGRES_MSG_APP_PASSWORD"
+  "${DC[@]}" stop message-api || true
+  "${DC[@]}" run -T --rm --no-deps -e "DATABASE_URL=${msg_url}" message-api node services/message-api/dist/scripts/migrate.js </dev/null
+  ensure_module_db "$POSTGRES_MSG_DB" "$POSTGRES_MSG_APP_USER" "$POSTGRES_MSG_APP_PASSWORD"
+}
+
+register_message_app() {
+  "${DC[@]}" run -T --rm --no-deps \
+    -e "DATABASE_URL=${MIGRATION_URL}" \
+    -e "MESSAGE_PUBLIC_ORIGIN=${MESSAGE_PUBLIC_ORIGIN:?required}" \
+    platform-api node services/platform-api/dist/scripts/register-official-app.js --app system.message --apply --origin "${MESSAGE_PUBLIC_ORIGIN}" </dev/null
+}
+
 register_factory_app() {
   "${DC[@]}" run -T --rm --no-deps \
     -e "DATABASE_URL=${MIGRATION_URL}" \

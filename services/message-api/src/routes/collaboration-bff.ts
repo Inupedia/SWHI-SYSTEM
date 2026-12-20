@@ -1,7 +1,9 @@
 import {
   BusinessResourceSearchQuerySchema,
+  fileRefToBusinessResourceRef,
   ResolveBusinessResourcesInputSchema,
   type BusinessResourceRef,
+  type FileRef,
   type MessageItem,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
@@ -112,10 +114,11 @@ export function registerCollaborationBffRoutes(
         conversation_id: string;
         body: string;
         mentions: BusinessResourceRef[] | null;
+        attachments: FileRef[] | null;
         linked_task_id: string | null;
         project_id: string | null;
       }>(
-        `SELECT m.id, m.conversation_id, m.body, m.mentions, m.linked_task_id, c.project_id
+        `SELECT m.id, m.conversation_id, m.body, m.mentions, m.attachments, m.linked_task_id, c.project_id
          FROM msg_messages m
          INNER JOIN msg_conversations c ON c.id = m.conversation_id
          INNER JOIN msg_conversation_members cm ON cm.conversation_id = m.conversation_id
@@ -133,6 +136,17 @@ export function registerCollaborationBffRoutes(
           taskId: msg.linked_task_id,
           messageId: msg.id,
         });
+      }
+
+      const mentionRefs = Array.isArray(msg.mentions) ? msg.mentions : [];
+      const attachmentRefs = (Array.isArray(msg.attachments) ? msg.attachments : []).map((att) =>
+        fileRefToBusinessResourceRef(att, {
+          ...(msg.project_id ? { projectId: msg.project_id } : {}),
+        })
+      );
+      const linkedMap = new Map<string, BusinessResourceRef>();
+      for (const ref of [...mentionRefs, ...attachmentRefs]) {
+        linkedMap.set(`${ref.provider}:${ref.type}:${ref.id}:${ref.versionId ?? ''}`, ref);
       }
 
       const operationId = request.body.operationId ?? `msg-task:${msg.id}`;
@@ -153,7 +167,7 @@ export function registerCollaborationBffRoutes(
             ...(msg.project_id ? { projectId: msg.project_id } : {}),
             label: msg.body.slice(0, 80) || '消息附件',
           },
-          linkedResources: Array.isArray(msg.mentions) ? msg.mentions : [],
+          linkedResources: Array.from(linkedMap.values()).slice(0, 30),
           operationId,
         }
       );

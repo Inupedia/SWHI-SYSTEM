@@ -173,8 +173,8 @@ describePg('@swhi/file-api ADR-025 Engineering Collaboration real PostgreSQL 16 
     // Provision a dedicated project space and grant memberships
     const locationId = `space.proj_${randomUUID().slice(0, 8)}`;
     await pool.query(
-      `INSERT INTO fs_locations (id, name, category, adapter_kind, read_only, enabled)
-       VALUES ($1, '3号隧洞设计项目空间', 'project', 'managed_posix', false, true)`,
+      `INSERT INTO fs_locations (id, name, category, mode, adapter_kind, read_only, enabled)
+       VALUES ($1, '3号隧洞设计项目空间', 'project', 'managed', 'managed_posix', false, true)`,
       [locationId]
     );
     for (const [u, perm] of [

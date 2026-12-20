@@ -1090,7 +1090,7 @@ describePg('@swhi/file-api real PostgreSQL integration (zero fake pool)', () => 
       expect(bobVersions.json().versions.find((v: { versionId: string }) => v.versionId === v1VersionId)).toMatchObject({
         version: 1,
         sha256: v1Sha,
-        retentionState: 'pinned_submission',
+        retentionState: 'pending_submission',
       });
 
       expect(

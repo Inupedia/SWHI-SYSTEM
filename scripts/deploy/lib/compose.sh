@@ -1,35 +1,20 @@
 #!/usr/bin/env bash
 # Modular Docker Compose lifecycle management on the remote SSH target.
-# - Combines infra/compose.yml with optional module files
-# - Validates swhi-web via `nginx -t` BEFORE recreating or reloading
-# - Never uses `--remove-orphans` on partial module updates
-# - Removes the legacy post-API frontend `--force-recreate` hack (dynamic DNS)
-# - Smoothly retires legacy 4 frontend containers on first migration to swhi-web
-
-# Build remote compose -f flag list dynamically for read-only ops (status/logs/down)
-# so factory-less environments do not fail on compose.factory.yml required vars.
 emit_remote_detect_compose_args() {
   cat <<'DETECT_DC'
 build_active_dc() {
   DC=(docker compose --env-file "$ENV_FILE" -f infra/compose.yml)
-  if grep -q '^PRODUCTION_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null; then
-    DC+=(-f infra/compose.production.yml)
-  fi
-  if grep -q '^FILES_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null; then
-    DC+=(-f infra/compose.files.yml)
-  fi
-  if grep -q '^FACTORY_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && grep -q '^FACTORY_PUBLISHER_SECRET=.\+' "$ENV_FILE" 2>/dev/null; then
-    DC+=(-f infra/compose.factory.yml)
-  fi
-  if [[ -f infra/compose.sdk-demo.yml ]] && grep -q '^SYSTEM_PUBLIC_ORIGIN=.\+' "$ENV_FILE" 2>/dev/null; then
-    DC+=(-f infra/compose.sdk-demo.yml)
-  fi
+  grep -q '^PRODUCTION_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.production.yml)
+  grep -q '^FILES_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.files.yml)
+  grep -q '^MESSAGE_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.message.yml)
+  grep -q '^FACTORY_SERVICE_SECRET=.\+' "$ENV_FILE" 2>/dev/null && grep -q '^FACTORY_PUBLISHER_SECRET=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.factory.yml)
+  [[ -f infra/compose.sdk-demo.yml ]] && grep -q '^SYSTEM_PUBLIC_ORIGIN=.\+' "$ENV_FILE" 2>/dev/null && DC+=(-f infra/compose.sdk-demo.yml)
 }
 DETECT_DC
 }
 
 compose_status() {
-  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$SYSTEM_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" <<EOF
+  ssh "$SSH_HOST" bash -s -- "$REMOTE_DIR" "$ENV_FILE" "$SYSTEM_PORT" "$PRODUCTION_PORT" "$FILES_PORT" "$FACTORY_PORT" "$MESSAGE_PORT" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"
 ENV_FILE="\$2"
@@ -37,6 +22,7 @@ SYSTEM_PORT="\$3"
 PRODUCTION_PORT="\$4"
 FILES_PORT="\$5"
 FACTORY_PORT="\$6"
+MESSAGE_PORT="\$7"
 cd "\$REMOTE_DIR"
 $(emit_remote_detect_compose_args)
 build_active_dc
@@ -50,6 +36,8 @@ printf 'PM       (:%s/health/ready) : ' "\$PRODUCTION_PORT"
 curl -sS --max-time 3 "http://127.0.0.1:\${PRODUCTION_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
 printf 'Files    (:%s/health/ready) : ' "\$FILES_PORT"
 curl -sS --max-time 3 "http://127.0.0.1:\${FILES_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
+printf 'Message  (:%s/health/ready) : ' "\$MESSAGE_PORT"
+curl -sS --max-time 3 "http://127.0.0.1:\${MESSAGE_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
 printf 'Factory  (:%s/health/ready) : ' "\$FACTORY_PORT"
 curl -sS --max-time 3 "http://127.0.0.1:\${FACTORY_PORT}/health/ready" && echo '' || echo "OFFLINE/UNREACHABLE"
 EOF
@@ -121,13 +109,14 @@ compose_deploy_stack() {
   local with_sdk="$5"
   local prune_orphans="$6"
   local image_tag="${7:-${SWHI_IMAGE_TAG:-}}"
+  local with_message="${8:-0}"
 
   if [[ -z "$image_tag" ]]; then
     resolve_swhi_image_tag
     image_tag="$SWHI_IMAGE_TAG"
   fi
 
-  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, pm=${with_production}, files=${with_files}, factory=${with_factory}, sdk=${with_sdk}) ..."
+  log_step "Building & updating Docker containers on ${SSH_HOST} (mode=${mode}, tag=${image_tag}, pm=${with_production}, files=${with_files}, message=${with_message}, factory=${with_factory}, sdk=${with_sdk}) ..."
 
   local migrate_helpers
   migrate_helpers="$(emit_remote_migrate_helpers)"
@@ -141,7 +130,8 @@ compose_deploy_stack() {
     "$with_factory" \
     "$with_sdk" \
     "$prune_orphans" \
-    "$image_tag" <<EOF
+    "$image_tag" \
+    "$with_message" <<EOF
 set -euo pipefail
 REMOTE_DIR="\$1"
 ENV_FILE="\$2"
@@ -152,6 +142,7 @@ WITH_FACTORY="\$6"
 WITH_SDK="\$7"
 PRUNE_ORPHANS="\$8"
 IMAGE_TAG="\$9"
+WITH_MESSAGE="\${10:-0}"
 cd "\$REMOTE_DIR"
 
 mkdir -p "\${REMOTE_DIR}/runtime/web"
@@ -178,6 +169,9 @@ if [[ "\$WITH_PRODUCTION" == "1" ]]; then
 fi
 if [[ "\$WITH_FILES" == "1" ]]; then
   DC+=(-f infra/compose.files.yml)
+fi
+if [[ "\$WITH_MESSAGE" == "1" ]]; then
+  DC+=(-f infra/compose.message.yml)
 fi
 if [[ "\$WITH_FACTORY" == "1" ]]; then
   DC+=(-f infra/compose.factory.yml)
@@ -379,6 +373,14 @@ elif [[ "\$MODE" == "files" ]]; then
   migrate_file_api
   "\${DC[@]}" up -d --no-deps --force-recreate "\${FILES_SERVICES[@]}" </dev/null
   sync_core_config_without_rebuild
+elif [[ "\$MODE" == "message" ]]; then
+  "\${DC[@]}" up -d postgres </dev/null
+  wait_for_postgres
+  "\${DC[@]}" build message-api </dev/null
+  migrate_message_api
+  register_message_app
+  "\${DC[@]}" up -d --no-deps --force-recreate message-api </dev/null
+  sync_core_config_without_rebuild
 elif [[ "\$MODE" == "api" ]]; then
   # Update active backend APIs only; swhi-web dynamically re-resolves via Docker DNS (10s TTL).
   "\${DC[@]}" up -d postgres </dev/null
@@ -389,6 +391,9 @@ elif [[ "\$MODE" == "api" ]]; then
   fi
   if [[ "\$WITH_FILES" == "1" ]]; then
     API_SERVICES+=(file-api files-preview)
+  fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then
+    API_SERVICES+=(message-api)
   fi
   if [[ "\$WITH_SDK" == "1" ]]; then
     API_SERVICES+=(sdk-test-app)
@@ -401,6 +406,10 @@ elif [[ "\$MODE" == "api" ]]; then
   fi
   if [[ "\$WITH_FILES" == "1" ]]; then
     migrate_file_api
+  fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then
+    migrate_message_api
+    register_message_app
   fi
   "\${DC[@]}" up -d --no-deps --force-recreate "\${API_SERVICES[@]}" </dev/null
 elif [[ "\$MODE" == "factory" ]]; then
@@ -437,6 +446,9 @@ else
   if [[ "\$WITH_FILES" == "1" ]]; then
     BACKEND_SERVICES+=(files-preview file-api)
   fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then
+    BACKEND_SERVICES+=(message-api)
+  fi
   if [[ "\$WITH_FACTORY" == "1" ]]; then
     BACKEND_SERVICES+=(factory-api factory-runner factory-gateway)
   fi
@@ -454,6 +466,10 @@ else
   fi
   if [[ "\$WITH_FILES" == "1" ]]; then
     migrate_file_api
+  fi
+  if [[ "\$WITH_MESSAGE" == "1" ]]; then
+    migrate_message_api
+    register_message_app
   fi
   if [[ "\$WITH_FACTORY" == "1" ]]; then
     migrate_factory_api
