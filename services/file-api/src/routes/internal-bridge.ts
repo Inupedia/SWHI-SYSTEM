@@ -40,6 +40,7 @@ import {
   resolveSingleRefForActor,
   type InternalVersionRow,
 } from './internal-bridge-helpers.js';
+import { registerInternalCollaborationFileRoutes } from './internal-collaboration-routes.js';
 import { requireProviderToken } from './providers.js';
 
 export function registerInternalBridgeRoutes(
@@ -50,6 +51,7 @@ export function registerInternalBridgeRoutes(
   eventBus?: FileEventBus
 ): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  registerInternalCollaborationFileRoutes(app, pool, config, adapters);
   const providerGuard = async (request: Parameters<typeof requireProviderToken>[0], reply: FastifyReply) => {
     if (!requireProviderToken(request, reply, config)) return reply;
   };

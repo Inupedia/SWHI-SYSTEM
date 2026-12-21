@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AppId, BusinessResourceRef } from '@swhi/system-contracts';
+import type { AppId, BusinessResourceRef, FileRef } from '@swhi/system-contracts';
 import { searchCollaborationSpotlightHits } from './collaboration-provider';
 import type { SpotlightQueryHit } from './providers';
 
@@ -50,11 +50,14 @@ export function useCollaborationSpotlightHits(params: {
   open: boolean;
   query: string;
   onLaunchApp: (appId: AppId, route?: string) => void;
+  onPreviewFile?: (ref: FileRef) => void;
 }): SpotlightQueryHit[] {
-  const { open, query, onLaunchApp } = params;
+  const { open, query, onLaunchApp, onPreviewFile } = params;
   const [hits, setHits] = useState<SpotlightQueryHit[]>([]);
   const onLaunchAppRef = useRef(onLaunchApp);
   onLaunchAppRef.current = onLaunchApp;
+  const onPreviewFileRef = useRef(onPreviewFile);
+  onPreviewFileRef.current = onPreviewFile;
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -68,6 +71,17 @@ export function useCollaborationSpotlightHits(params: {
         query: trimmed,
         limit: 8,
         onOpenResource: (ref) => {
+          if (
+            (ref.type === 'file' || ref.type === 'drawing' || ref.type === 'submission') &&
+            onPreviewFileRef.current &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref.id)
+          ) {
+            const fileRef: FileRef = ref.versionId
+              ? { v: 1, resourceId: ref.id, revision: { mode: 'pinned', versionId: ref.versionId } }
+              : { v: 1, resourceId: ref.id, revision: { mode: 'latest' } };
+            onPreviewFileRef.current(fileRef);
+            return;
+          }
           const targetApp = resolveTargetAppForResource(ref);
           if (targetApp) {
             onLaunchAppRef.current(targetApp, resolveResourceRoute(ref));

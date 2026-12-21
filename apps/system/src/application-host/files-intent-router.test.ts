@@ -484,4 +484,58 @@ describe('FilesIntentRouter', () => {
       ],
     });
   });
+
+  it('uses host-native quick preview and quick picker without launching files.workspace, and supports escalation', async () => {
+    const quickPreviewed: FileRef[] = [];
+    const quickPickOpened: string[] = [];
+    const quickPickCancelled: string[] = [];
+    const { adapter, launchedRoutes } = makeHostAdapter({
+      openQuickPreview: (ref) => quickPreviewed.push(ref),
+      openQuickPicker: (req) => quickPickOpened.push(req.intentSessionId),
+      cancelQuickPicker: (id) => quickPickCancelled.push(id),
+    });
+
+    let seq = 0;
+    const router = new FilesIntentRouter({
+      host: adapter,
+      createSessionId: () => `host-sess-${++seq}`,
+    });
+
+    // 1. Direct preview routes to host quick preview overlay, never launching files.workspace
+    const ref = makePinnedRef();
+    router.openReference('preview', ref);
+    expect(quickPreviewed).toEqual([ref]);
+    expect(launchedRoutes).toEqual([]);
+
+    // 2. Reference pick routes to host quick picker and settles via resolveHostPick
+    const pickA = router.startPick(
+      { callerAppId: 'system.message', callerInstanceId: 'inst-msg-1' },
+      { purpose: 'reference', multiple: true }
+    );
+    expect(quickPickOpened).toEqual(['host-sess-1']);
+    expect(launchedRoutes).toEqual([]);
+    router.resolveHostPick('host-sess-1', [ref]);
+    await expect(pickA).resolves.toEqual({ status: 'selected', refs: [ref] });
+
+    // 3. Reference pick can escalate to files.workspace on user request
+    const pickB = router.startPick(
+      { callerAppId: 'system.message', callerInstanceId: 'inst-msg-1' },
+      { purpose: 'reference', multiple: false }
+    );
+    expect(quickPickOpened).toEqual(['host-sess-1', 'host-sess-2']);
+    router.escalatePickToFilesWorkspace('host-sess-2');
+    expect(quickPickCancelled).toEqual(['host-sess-2']);
+    expect(launchedRoutes).toHaveLength(1);
+    router.cancelPickIntent(FILES_WORKSPACE_APP_ID, { intentSessionId: 'host-sess-2' });
+    await expect(pickB).resolves.toEqual({ status: 'cancelled' });
+
+    // 4. Submission pick still launches files.workspace directly
+    const pickSub = router.startPick(
+      { callerAppId: 'production.management', callerInstanceId: 'inst-pm-1' },
+      { purpose: 'submission', multiple: true }
+    );
+    expect(launchedRoutes).toHaveLength(2);
+    router.cancelAll('cleanup');
+    await expect(pickSub).resolves.toEqual({ status: 'cancelled' });
+  });
 });

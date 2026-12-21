@@ -1,0 +1,340 @@
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import type { ConversationSummary, FileRef, MessageItem, MessageSegment } from '@swhi/system-contracts';
+import type { WorkspaceClient } from '@swhi/system-sdk';
+import {
+  createTaskFromMessageBff,
+  MessageApiError,
+  sendMessage,
+  type MessageAuthSession,
+} from './api';
+import {
+  dedupeFileRefs,
+  extractMentionsFromSegments,
+  segmentsToPlainText,
+} from './chat-format';
+import type { DisplayMessageItem } from './MessageTimeline';
+import { mergeMessagesById as mergeById } from './useMessageStream';
+
+export interface ConversationDraft {
+  segments: MessageSegment[];
+  attachments: FileRef[];
+  replyToMessageId: string | null;
+  revision: number;
+}
+
+export const EMPTY_DRAFT: ConversationDraft = {
+  segments: [],
+  attachments: [],
+  replyToMessageId: null,
+  revision: 0,
+};
+
+function isDraftEmpty(d: ConversationDraft | undefined): boolean {
+  if (!d) return true;
+  return segmentsToPlainText(d.segments).trim().length === 0 && d.attachments.length === 0;
+}
+
+export function useMessageDispatch(params: {
+  sdkRef: MutableRefObject<WorkspaceClient | null>;
+  syncedSeqByConvRef: MutableRefObject<Record<string, number>>;
+  authSession: MessageAuthSession | null;
+  activeConvId: string | null;
+  activeConversation: ConversationSummary | null;
+  activeDraft: ConversationDraft;
+  canSend: boolean;
+  setMessagesByConv: Dispatch<SetStateAction<Record<string, MessageItem[]>>>;
+  setPendingByConv: Dispatch<SetStateAction<Record<string, DisplayMessageItem[]>>>;
+  setDraftsByConv: Dispatch<SetStateAction<Record<string, ConversationDraft>>>;
+  setEditorSyncNonce: Dispatch<SetStateAction<number>>;
+  updateDraft: (
+    convId: string,
+    updater: (prev: ConversationDraft) => Omit<ConversationDraft, 'revision'>
+  ) => void;
+  refreshConversations: () => Promise<void>;
+  notifyStatus: (msg: string) => void;
+}) {
+  const {
+    sdkRef,
+    syncedSeqByConvRef,
+    authSession,
+    activeConvId,
+    activeConversation,
+    activeDraft,
+    canSend,
+    setMessagesByConv,
+    setPendingByConv,
+    setDraftsByConv,
+    setEditorSyncNonce,
+    updateDraft,
+    refreshConversations,
+    notifyStatus,
+  } = params;
+
+  const handlePickFiles = useCallback(async () => {
+    const sdk = sdkRef.current;
+    if (!sdk || !activeConvId) {
+      notifyStatus('请在桌面环境内打开即时通讯以调用统一文件选择器');
+      return;
+    }
+    const targetConvId = activeConvId;
+    try {
+      const picked = await sdk.files.pick({
+        multiple: true,
+        projectId: activeConversation?.projectId ?? undefined,
+        purpose: 'reference',
+      });
+      if (picked.status === 'selected' && picked.refs.length > 0) {
+        updateDraft(targetConvId, (prev) => ({
+          ...prev,
+          attachments: dedupeFileRefs([...prev.attachments, ...picked.refs]),
+        }));
+      }
+    } catch (err) {
+      notifyStatus(err instanceof Error ? err.message : '打开文件选择器失败');
+    }
+  }, [activeConvId, activeConversation?.projectId, notifyStatus, sdkRef, updateDraft]);
+
+  const handleEditFailedMessage = useCallback(
+    (failedMsg: DisplayMessageItem) => {
+      const cid = failedMsg.conversationId;
+      const segments: MessageSegment[] =
+        failedMsg.segments && failedMsg.segments.length > 0
+          ? failedMsg.segments
+          : failedMsg.body
+            ? [{ kind: 'text', text: failedMsg.body }]
+            : [];
+      setDraftsByConv((prev) => ({
+        ...prev,
+        [cid]: {
+          segments,
+          attachments: failedMsg.attachments,
+          replyToMessageId: failedMsg.replyToMessageId ?? null,
+          revision: (prev[cid]?.revision ?? 0) + 1,
+        },
+      }));
+      setPendingByConv((prev) => ({
+        ...prev,
+        [cid]: (prev[cid] ?? []).filter((p) => p.clientMessageId !== failedMsg.clientMessageId),
+      }));
+      setEditorSyncNonce((n) => n + 1);
+    },
+    [setDraftsByConv, setEditorSyncNonce, setPendingByConv]
+  );
+
+  const handleDiscardFailedMessage = useCallback(
+    (failedMsg: DisplayMessageItem) => {
+      setPendingByConv((prev) => ({
+        ...prev,
+        [failedMsg.conversationId]: (prev[failedMsg.conversationId] ?? []).filter(
+          (p) => p.clientMessageId !== failedMsg.clientMessageId
+        ),
+      }));
+    },
+    [setPendingByConv]
+  );
+
+  const dispatchMessage = useCallback(
+    async (convId: string, optimistic: DisplayMessageItem) => {
+      const clientMessageId = optimistic.clientMessageId!;
+      try {
+        const confirmed = await sendMessage(convId, {
+          body: optimistic.body,
+          ...(optimistic.segments && optimistic.segments.length > 0
+            ? { segments: optimistic.segments }
+            : {}),
+          mentions: optimistic.mentions,
+          attachments: optimistic.attachments,
+          ...(optimistic.replyToMessageId ? { replyToMessageId: optimistic.replyToMessageId } : {}),
+          clientMessageId,
+        });
+        setPendingByConv((prev) => ({
+          ...prev,
+          [convId]: (prev[convId] ?? []).filter((p) => p.clientMessageId !== clientMessageId),
+        }));
+        setMessagesByConv((prev) => ({
+          ...prev,
+          [convId]: mergeById(prev[convId] ?? [], [confirmed]),
+        }));
+        syncedSeqByConvRef.current[convId] = Math.max(
+          syncedSeqByConvRef.current[convId] ?? 0,
+          confirmed.seq
+        );
+        void refreshConversations();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '发送失败';
+        const isValidation4xx =
+          err instanceof MessageApiError &&
+          (err.status === 400 || err.status === 413 || err.status === 422);
+        if (isValidation4xx) {
+          notifyStatus(msg);
+          let restored = false;
+          setDraftsByConv((prev) => {
+            if (!isDraftEmpty(prev[convId])) return prev;
+            restored = true;
+            const segments: MessageSegment[] =
+              optimistic.segments && optimistic.segments.length > 0
+                ? optimistic.segments
+                : optimistic.body
+                  ? [{ kind: 'text', text: optimistic.body }]
+                  : [];
+            return {
+              ...prev,
+              [convId]: {
+                segments,
+                attachments: optimistic.attachments,
+                replyToMessageId: optimistic.replyToMessageId ?? null,
+                revision: (prev[convId]?.revision ?? 0) + 1,
+              },
+            };
+          });
+          if (restored) {
+            setPendingByConv((prev) => ({
+              ...prev,
+              [convId]: (prev[convId] ?? []).filter((p) => p.clientMessageId !== clientMessageId),
+            }));
+            setEditorSyncNonce((n) => n + 1);
+            return;
+          }
+        }
+        setPendingByConv((prev) => ({
+          ...prev,
+          [convId]: (prev[convId] ?? []).map((p) =>
+            p.clientMessageId === clientMessageId
+              ? { ...p, sendState: 'failed', sendError: msg }
+              : p
+          ),
+        }));
+      }
+    },
+    [
+      notifyStatus,
+      refreshConversations,
+      setDraftsByConv,
+      setEditorSyncNonce,
+      setMessagesByConv,
+      setPendingByConv,
+      syncedSeqByConvRef,
+    ]
+  );
+
+  const handleSend = useCallback((): boolean => {
+    const targetConvId = activeConvId;
+    const user = authSession?.user;
+    if (!targetConvId || !user || !canSend) return false;
+    const snapshot = activeDraft;
+    const bodyText = segmentsToPlainText(snapshot.segments).trim();
+    if (bodyText.length > 8000) {
+      notifyStatus('消息超过 8000 字，请精简或分段发送');
+      return false;
+    }
+    const clientMessageId = crypto.randomUUID();
+    const optimistic: DisplayMessageItem = {
+      id: `pending:${clientMessageId}`,
+      seq: Number.MAX_SAFE_INTEGER - 1,
+      conversationId: targetConvId,
+      senderUserId: user.id,
+      senderDisplayName: user.displayName,
+      body: bodyText,
+      segments: snapshot.segments,
+      mentions: extractMentionsFromSegments(snapshot.segments),
+      attachments: dedupeFileRefs(snapshot.attachments),
+      replyToMessageId: snapshot.replyToMessageId,
+      linkedTaskId: null,
+      clientMessageId,
+      createdAt: new Date().toISOString(),
+      sendState: 'sending',
+    };
+    const sentRevision = snapshot.revision;
+    setPendingByConv((prev) => ({
+      ...prev,
+      [targetConvId]: [...(prev[targetConvId] ?? []), optimistic],
+    }));
+    setDraftsByConv((prev) => {
+      const current = prev[targetConvId];
+      if (current && current.revision !== sentRevision) return prev;
+      return { ...prev, [targetConvId]: { ...EMPTY_DRAFT, revision: sentRevision + 1 } };
+    });
+    void dispatchMessage(targetConvId, optimistic);
+    return true;
+  }, [
+    activeConvId,
+    activeDraft,
+    authSession,
+    canSend,
+    dispatchMessage,
+    notifyStatus,
+    setDraftsByConv,
+    setPendingByConv,
+  ]);
+
+  const handleRetrySend = useCallback(
+    (failedMsg: DisplayMessageItem) => {
+      if (!failedMsg.clientMessageId) return;
+      const retryItem: DisplayMessageItem = {
+        ...failedMsg,
+        sendState: 'sending',
+        sendError: undefined,
+      };
+      setPendingByConv((prev) => ({
+        ...prev,
+        [failedMsg.conversationId]: (prev[failedMsg.conversationId] ?? []).map((p) =>
+          p.clientMessageId === failedMsg.clientMessageId ? retryItem : p
+        ),
+      }));
+      void dispatchMessage(failedMsg.conversationId, retryItem);
+    },
+    [dispatchMessage, setPendingByConv]
+  );
+
+  const handleConvertToTask = useCallback(
+    async (msg: MessageItem, title: string): Promise<string | null> => {
+      try {
+        const res = await createTaskFromMessageBff(msg.id, {
+          title: title.trim(),
+          priority: 'normal',
+          operationId: `msg-task:${msg.id}`,
+        });
+        setMessagesByConv((prev) => ({
+          ...prev,
+          [msg.conversationId]: (prev[msg.conversationId] ?? []).map((m) =>
+            m.id === msg.id ? { ...m, linkedTaskId: res.taskId } : m
+          ),
+        }));
+        notifyStatus('已转为协作任务并关联原消息');
+        return res.taskId;
+      } catch (err) {
+        notifyStatus(err instanceof Error ? err.message : '转为协作任务失败');
+        return null;
+      }
+    },
+    [notifyStatus, setMessagesByConv]
+  );
+
+  const previewFile = useCallback(
+    (fileRef: FileRef) => {
+      const sdk = sdkRef.current;
+      if (!sdk) {
+        notifyStatus('请在桌面环境内打开即时通讯以预览文件');
+        return;
+      }
+      void sdk.files.preview({ ref: fileRef }).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (/forbidden|403|权限/i.test(msg)) notifyStatus('无权预览该文件');
+        else if (/version|conflict|409|404/i.test(msg)) {
+          notifyStatus('该固定版本已失效或不存在，请联系发送人确认');
+        } else notifyStatus(msg || '文件预览打开失败，请稍后重试');
+      });
+    },
+    [notifyStatus, sdkRef]
+  );
+
+  return {
+    handlePickFiles,
+    handleSend,
+    handleRetrySend,
+    handleEditFailedMessage,
+    handleDiscardFailedMessage,
+    handleConvertToTask,
+    previewFile,
+  };
+}

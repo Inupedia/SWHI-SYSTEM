@@ -1,76 +1,129 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { MessageItem } from '@swhi/system-contracts';
-import { Avatar, AvatarFallback, Button, IconButton, ResourcePickerDialog } from '@swhi/system-ui';
-import {
-  ChevronDown,
-  FolderOpen,
-  MessageSquare,
-  PanelLeft,
-  Search,
-  SquarePen,
-} from '@swhi/system-ui/icons';
+import type { BusinessResourceRef, FileRef, MessageItem } from '@swhi/system-contracts';
+import { Button, ResourcePickerDialog } from '@swhi/system-ui';
+import { MessageSquare, SquarePen } from '@swhi/system-ui/icons';
 import { searchResources } from './api';
-import { CONVERSATION_KIND_LABEL, getMonogram } from './chat-format';
-import { ConversationAvatar, ConversationSidebar } from './ConversationSidebar';
+import { ConversationSidebar } from './ConversationSidebar';
 import { MessageComposer } from './MessageComposer';
 import { CreateTaskFromMessageDialog, NewConversationDialog } from './MessageDialogs';
+import { MessageHeader } from './MessageHeader';
 import {
   MessageTimeline,
   type DisplayMessageItem,
   type MessageTimelineHandle,
 } from './MessageTimeline';
+import type { ActiveMessagePopover, AnchorBox } from './popover-types';
 import type { RichMessageEditorHandle } from './RichMessageEditor';
 import { RightDetailPanel, type RightPaneState } from './RightDetailPanel';
+import { useFileMetadataCache } from './useFileMetadataCache';
 import { useMessageWorkspace } from './useMessageWorkspace';
+
+const SIDEBAR_STORAGE_KEY = 'swhi-message-sidebar-collapsed';
+
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function App() {
   const editorRef = useRef<RichMessageEditorHandle | null>(null);
   const timelineRef = useRef<MessageTimelineHandle | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readInitialSidebarCollapsed);
   const [rightPane, setRightPane] = useState<RightPaneState>(null);
   const [showScrollLatest, setShowScrollLatest] = useState(false);
   const [taskSourceMsg, setTaskSourceMsg] = useState<DisplayMessageItem | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
+  const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
 
   const ws = useMessageWorkspace(() => setNewConvOpen(true));
   const activeConv = ws.activeConversation;
 
-  // Sync contenteditable DOM cleanly when switching conversations
-  const loadedConvRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (ws.bootState !== 'ready' || !ws.activeConvId) return;
-    if (loadedConvRef.current !== ws.activeConvId) {
-      loadedConvRef.current = ws.activeConvId;
-      editorRef.current?.loadSegments(ws.activeDraft.segments);
-      setShowScrollLatest(false);
-    }
-  }, [ws.bootState, ws.activeConvId, ws.activeDraft.segments]);
+  const fileMetaByKey = useFileMetadataCache(
+    ws.bootState === 'ready',
+    ws.activeMessages,
+    ws.activeDraft.attachments
+  );
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K focuses search, Esc dismisses overlays
+  // Persist desktop collapsible sidebar state (consistent with AppShell across SWHI apps)
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  };
+
+  // P1 fix: reset loadedConvRef whenever bootState leaves 'ready' (e.g. lock screen),
+  // and reload editor DOM on conversation switch, unlock reconnect, or draft restoration.
+  const loadedConvRef = useRef<string | null>(null);
+  const lastSyncNonceRef = useRef<number>(0);
   useEffect(() => {
+    if (ws.bootState !== 'ready') {
+      loadedConvRef.current = null;
+      setActivePopover(null);
+      return;
+    }
+    if (!ws.activeConvId) return;
+    const convChanged = loadedConvRef.current !== ws.activeConvId;
+    const nonceChanged = lastSyncNonceRef.current !== ws.editorSyncNonce;
+    if (convChanged || nonceChanged) {
+      loadedConvRef.current = ws.activeConvId;
+      lastSyncNonceRef.current = ws.editorSyncNonce;
+      editorRef.current?.loadSegments(ws.activeDraft.segments);
+      if (convChanged) setShowScrollLatest(false);
+      if (nonceChanged) editorRef.current?.focus();
+    }
+  }, [ws.bootState, ws.activeConvId, ws.activeDraft.segments, ws.editorSyncNonce]);
+
+  // Unified popover dismissal: outside click, window resize, and Escape (with focus restore)
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (!activePopover) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-message-popover]')) return;
+      setActivePopover(null);
+    };
+    const onResize = () => {
+      if (activePopover) setActivePopover(null);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (e.key !== 'Escape') return;
+      if (activePopover) {
         e.preventDefault();
-        setRightPane(null);
-        setMobileSidebarOpen(true);
-        window.requestAnimationFrame(() => searchInputRef.current?.focus());
+        const shouldRestoreEditor =
+          activePopover.kind === 'mention' ||
+          activePopover.kind === 'emoji' ||
+          activePopover.kind === 'tokenMenu';
+        setActivePopover(null);
+        if (shouldRestoreEditor) editorRef.current?.focus();
         return;
       }
-      if (e.key === 'Escape') {
-        if (rightPane) setRightPane(null);
-        else if (mobileSidebarOpen) setMobileSidebarOpen(false);
-        else if (ws.activeConvId && ws.activeDraft.replyToMessageId) {
-          ws.updateDraft(ws.activeConvId, (p) => ({ ...p, replyToMessageId: null }));
-        }
+      if (rightPane) setRightPane(null);
+      else if (mobileSidebarOpen) setMobileSidebarOpen(false);
+      else if (ws.activeConvId && ws.activeDraft.replyToMessageId) {
+        ws.updateDraft(ws.activeConvId, (p) => ({ ...p, replyToMessageId: null }));
       }
     };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('resize', onResize);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileSidebarOpen, rightPane, ws]);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [activePopover, mobileSidebarOpen, rightPane, ws]);
 
   if (ws.bootState !== 'ready') {
     const statusLabel =
@@ -96,19 +149,46 @@ export function App() {
     );
   }
 
-  const replyTarget: MessageItem | null =
-    ws.activeDraft.replyToMessageId
-      ? (ws.activeMessages.find((m) => m.id === ws.activeDraft.replyToMessageId) ?? null)
-      : null;
+  const replyTarget: MessageItem | null = ws.activeDraft.replyToMessageId
+    ? (ws.activeMessages.find((m) => m.id === ws.activeDraft.replyToMessageId) ?? null)
+    : null;
 
   const togglePane = (kind: 'members' | 'history' | 'files') => {
+    setActivePopover(null);
     setRightPane((cur) => (cur?.kind === kind ? null : { kind }));
   };
 
   const handleSendAndClearEditor = () => {
+    setActivePopover(null);
     if (ws.handleSend()) {
       editorRef.current?.loadSegments([]);
       editorRef.current?.focus();
+    }
+  };
+
+  const handleInspectEditorResource = (r: BusinessResourceRef, anchor: AnchorBox) => {
+    if (r.type === 'user') {
+      const member = ws.activeMembers.find((m) => m.userId === r.id);
+      setActivePopover({
+        kind: 'contactCard',
+        anchor,
+        user: {
+          id: r.id,
+          label: member?.displayName || r.label || r.id,
+          subtitle: member?.subtitle,
+        },
+      });
+      return;
+    }
+    if (r.type === 'task') {
+      setRightPane({ kind: 'task', taskId: r.id });
+      return;
+    }
+    if (r.type === 'file' || r.type === 'drawing' || r.type === 'submission') {
+      const fRef: FileRef = r.versionId
+        ? { v: 1, resourceId: r.id, revision: { mode: 'pinned', versionId: r.versionId } }
+        : { v: 1, resourceId: r.id, revision: { mode: 'latest' } };
+      ws.previewFile(fRef);
     }
   };
 
@@ -124,19 +204,25 @@ export function App() {
       ) : null}
 
       <ConversationSidebar
-        searchInputRef={searchInputRef}
         conversations={ws.conversations}
+        membersByConv={ws.membersByConv}
         activeConvId={ws.activeConvId}
         draftPreviewsByConv={ws.draftPreviewsByConv}
         currentUser={ws.authSession?.user ?? null}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={toggleSidebarCollapsed}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onSelect={(id) => {
+          setActivePopover(null);
           ws.setActiveConvId(id);
           setRightPane(null);
           setMobileSidebarOpen(false);
         }}
-        onCreateNew={() => setNewConvOpen(true)}
+        onCreateNew={() => {
+          setActivePopover(null);
+          setNewConvOpen(true);
+        }}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col bg-background">
@@ -151,93 +237,17 @@ export function App() {
 
         {activeConv ? (
           <>
-            <header className="flex h-[68px] shrink-0 items-center gap-2 border-b border-border bg-background px-4 sm:px-6 lg:px-10">
-              <IconButton
-                size="sm"
-                variant="ghost"
-                aria-label="打开会话列表"
-                className="lg:hidden"
-                onClick={() => {
-                  setRightPane(null);
-                  setMobileSidebarOpen(true);
-                }}
-              >
-                <PanelLeft className="size-5" />
-              </IconButton>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeConv.kind !== 'direct') togglePane('members');
-                }}
-                className="flex min-w-0 max-w-[65%] items-center gap-3 rounded-xl py-1 pr-2 text-left transition-colors hover:text-primary"
-              >
-                <ConversationAvatar kind={activeConv.kind} title={activeConv.title} size="sm" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="truncate text-section-title font-semibold tracking-tight">
-                      {activeConv.title}
-                    </h2>
-                    {activeConv.kind !== 'direct' ? (
-                      <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                    ) : null}
-                  </div>
-                  <p className="truncate text-caption text-muted-foreground">
-                    {activeConv.kind === 'direct'
-                      ? '单聊会话'
-                      : `${activeConv.memberCount} 位成员 · ${CONVERSATION_KIND_LABEL[activeConv.kind]}${activeConv.projectId ? ` · ${activeConv.projectId}` : ''}`}
-                  </p>
-                </div>
-              </button>
-
-              <div className="flex-1" />
-
-              {activeConv.kind !== 'direct' ? (
-                <>
-                  <button
-                    type="button"
-                    aria-label="查看群成员"
-                    title="查看群成员"
-                    onClick={() => togglePane('members')}
-                    className="hidden items-center rounded-full px-1.5 py-1 transition-colors hover:bg-muted sm:inline-flex"
-                  >
-                    {(ws.activeMembers.length > 0
-                      ? ws.activeMembers.slice(0, 3)
-                      : [{ userId: '0', displayName: activeConv.title }]
-                    ).map((m, idx) => (
-                      <Avatar
-                        key={m.userId}
-                        className={idx > 0 ? '-ml-2 size-7 border-2 border-background' : 'size-7 border-2 border-background'}
-                      >
-                        <AvatarFallback className="bg-primary/14 text-primary text-caption font-semibold">
-                          {getMonogram(m.displayName)}
-                        </AvatarFallback>
-                      </Avatar>
-                    ))}
-                  </button>
-                  <span className="mx-1 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
-                </>
-              ) : null}
-
-              <IconButton
-                size="sm"
-                variant={rightPane?.kind === 'history' ? 'secondary' : 'ghost'}
-                aria-label="搜索聊天记录"
-                title="搜索聊天记录"
-                onClick={() => togglePane('history')}
-              >
-                <Search className="size-[19px]" />
-              </IconButton>
-              <IconButton
-                size="sm"
-                variant={rightPane?.kind === 'files' ? 'secondary' : 'ghost'}
-                aria-label="会话文件"
-                title="会话文件"
-                onClick={() => togglePane('files')}
-              >
-                <FolderOpen className="size-[19px]" />
-              </IconButton>
-            </header>
+            <MessageHeader
+              conversation={activeConv}
+              members={ws.activeMembers}
+              rightPane={rightPane}
+              onOpenMobileSidebar={() => {
+                setActivePopover(null);
+                setRightPane(null);
+                setMobileSidebarOpen(true);
+              }}
+              onTogglePane={togglePane}
+            />
 
             <MessageTimeline
               ref={timelineRef}
@@ -246,6 +256,11 @@ export function App() {
               currentUserId={ws.authSession?.user.id ?? null}
               messages={ws.activeMessages}
               hasMore={ws.activeHasMore}
+              fileMetaByKey={fileMetaByKey}
+              reactionsByMsg={ws.reactionsByMsg}
+              activePopover={activePopover}
+              onSetPopover={setActivePopover}
+              onToggleReaction={ws.toggleReaction}
               onLoadOlder={() => void ws.handleLoadOlder()}
               onReply={(msg) => {
                 ws.updateDraft(activeConv.id, (prev) => ({ ...prev, replyToMessageId: msg.id }));
@@ -260,6 +275,8 @@ export function App() {
               }
               onPreviewFile={ws.previewFile}
               onRetrySend={ws.handleRetrySend}
+              onEditFailed={ws.handleEditFailedMessage}
+              onDiscardFailed={ws.handleDiscardFailedMessage}
               onMentionUser={(u) => {
                 editorRef.current?.insertResource({
                   v: 1,
@@ -285,9 +302,12 @@ export function App() {
               currentUserId={ws.authSession?.user.id ?? null}
               members={ws.activeMembers}
               attachments={ws.activeDraft.attachments}
+              fileMetaByKey={fileMetaByKey}
               replyTarget={replyTarget}
               unseenBelowCount={ws.activeUnseenBelow}
               showScrollToLatest={showScrollLatest}
+              activePopover={activePopover}
+              onSetPopover={setActivePopover}
               onSegmentsChange={(segments) => {
                 ws.updateDraft(activeConv.id, (prev) => ({ ...prev, segments }));
               }}
@@ -296,13 +316,14 @@ export function App() {
               onCancelReply={() =>
                 ws.updateDraft(activeConv.id, (prev) => ({ ...prev, replyToMessageId: null }))
               }
-              onOpenResourcePicker={() => setPickerOpen(true)}
+              onOpenResourcePicker={() => {
+                setActivePopover(null);
+                setPickerOpen(true);
+              }}
               onPickFiles={() => void ws.handlePickFiles()}
               onSend={handleSendAndClearEditor}
               onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
-              onInspectResource={(r) => {
-                if (r.type === 'task') setRightPane({ kind: 'task', taskId: r.id });
-              }}
+              onInspectResource={handleInspectEditorResource}
             />
           </>
         ) : (
@@ -335,9 +356,10 @@ export function App() {
         <RightDetailPanel
           pane={rightPane}
           conversation={activeConv}
-          messages={ws.activeMessages}
+          messages={ws.activeConfirmed}
           members={ws.activeMembers}
           membersLoading={ws.membersLoading}
+          fileMetaByKey={fileMetaByKey}
           currentUserId={ws.authSession?.user.id ?? null}
           onClose={() => setRightPane(null)}
           onJumpToMessage={(mid) => {

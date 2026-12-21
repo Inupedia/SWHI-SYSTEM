@@ -97,6 +97,28 @@ export function useMessageSessionBootstrap(params: {
     return run;
   }, []);
 
+  // Forward Cmd/Ctrl+K inside Message directly to unified SWHI System Spotlight
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !event.repeat &&
+        !event.isComposing &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === 'k'
+      ) {
+        if (sdkRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          void sdkRef.current.spotlight.open().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+
   useEffect(() => {
     void bootstrapSession();
     return () => {

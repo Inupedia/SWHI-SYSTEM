@@ -764,6 +764,7 @@ export const SpotlightOverlay: React.FC = () => {
     open: effectiveOpen,
     query,
     onLaunchApp: (appId, route) => { core.launchApp(appId, route ? { route } : undefined); core.setOverlay('none'); },
+    onPreviewFile: (ref) => { core.setOverlay('none'); workspace.filesIntentRouter.openReference('preview', ref); },
   });
   const results = useMemo(() => {
     const extensionItems: SpotlightResultItem[] = [...collectSpotlightHits(query, 8), ...collabHits].map((hit) => ({

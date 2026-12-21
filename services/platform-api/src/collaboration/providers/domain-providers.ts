@@ -22,13 +22,14 @@ function escapeLike(input: string): string {
 
 async function fetchRemoteProviderItems(
   envUrlKey: string,
-  envTokenKey: string,
+  envTokenKeys: string | readonly string[],
   path: string,
   payload: unknown
 ): Promise<ResolvedBusinessResource[] | null> {
   const baseUrl = process.env[envUrlKey]?.trim().replace(/\/+$/, '');
   if (!baseUrl) return null;
-  const token = process.env[envTokenKey]?.trim();
+  const keyList = Array.isArray(envTokenKeys) ? envTokenKeys : [envTokenKeys];
+  const token = keyList.map((k) => process.env[k]?.trim()).find(Boolean);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1_500);
   try {
@@ -235,7 +236,7 @@ export const fileResourceProvider: CollaborationResourceProvider = {
   async search(ctx, query, limit) {
     const remote = await fetchRemoteProviderItems(
       'FILE_API_INTERNAL_URL',
-      'FILES_PROVIDER_TOKEN',
+      ['FILE_API_PROVIDER_TOKEN', 'FILES_PROVIDER_TOKEN'],
       '/api/v1/internal/collaboration/search',
       { actor: ctx.actor, query: query.query, projectId: query.projectId, limit }
     );
@@ -252,7 +253,7 @@ export const fileResourceProvider: CollaborationResourceProvider = {
   async resolve(ctx, refs) {
     const remote = await fetchRemoteProviderItems(
       'FILE_API_INTERNAL_URL',
-      'FILES_PROVIDER_TOKEN',
+      ['FILE_API_PROVIDER_TOKEN', 'FILES_PROVIDER_TOKEN'],
       '/api/v1/internal/collaboration/resolve',
       { actor: ctx.actor, refs }
     );

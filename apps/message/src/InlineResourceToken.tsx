@@ -2,7 +2,7 @@ import React from 'react';
 import type { BusinessResourceRef } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
 import { CheckSquare, FileText, FolderKanban, MessageSquare } from '@swhi/system-ui/icons';
-import { formatResourceLabel, getMonogram } from './chat-format';
+import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
 
 export interface InlineResourceTokenProps {
   resource: BusinessResourceRef;
@@ -47,8 +47,15 @@ export function InlineResourceToken({
       )}
     >
       {isUser ? (
-        <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-current/15 text-caption font-semibold leading-none">
-          {getMonogram(resource.label || resource.id).slice(0, 1)}
+        <span
+          className={cn(
+            'inline-flex size-4 shrink-0 items-center justify-center rounded-full text-caption font-semibold leading-none whitespace-nowrap',
+            isMe
+              ? 'bg-amber-500/25 text-amber-900 dark:text-amber-100'
+              : getAvatarToneClass(resource.id || resource.label || '')
+          )}
+        >
+          {getMonogram(resource.label || resource.id)}
         </span>
       ) : isTask ? (
         <CheckSquare className="size-3.5 shrink-0" />

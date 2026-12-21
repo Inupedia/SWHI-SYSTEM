@@ -16,11 +16,13 @@ import {
 import { resolveResources, type ConversationMemberItem } from './api';
 import {
   fileRefKey,
+  formatFileSize,
   formatMessageClock,
   formatMessageSummary,
   getDocBadgeMeta,
 } from './chat-format';
 import { GroupMembersContent } from './GroupMembersDrawer';
+import type { FileCardMeta } from './useFileMetadataCache';
 
 export type RightPaneState =
   | null
@@ -35,6 +37,7 @@ export interface RightDetailPanelProps {
   messages: MessageItem[];
   members: ConversationMemberItem[];
   membersLoading: boolean;
+  fileMetaByKey: Record<string, FileCardMeta>;
   currentUserId: string | null;
   onClose: () => void;
   onJumpToMessage: (messageId: string) => void;
@@ -51,6 +54,7 @@ export function RightDetailPanel({
   messages,
   members,
   membersLoading,
+  fileMetaByKey,
   currentUserId,
   onClose,
   onJumpToMessage,
@@ -92,6 +96,7 @@ export function RightDetailPanel({
     };
   }, [pane]);
 
+  // Only confirmed messages are passed here, so failed optimistic attachments never leak
   const sharedFiles = useMemo(() => {
     const map = new Map<string, { ref: FileRef; sender: string; createdAt: string }>();
     for (const msg of [...messages].reverse()) {
@@ -128,7 +133,10 @@ export function RightDetailPanel({
     pane.kind === 'files'
       ? sharedFiles.filter((f) => {
           if (!qLower) return true;
-          return `${f.ref.resourceId} ${f.sender}`.toLowerCase().includes(qLower);
+          const meta = fileMetaByKey[fileRefKey(f.ref)];
+          return `${meta?.name ?? ''} ${f.ref.resourceId} ${f.sender}`
+            .toLowerCase()
+            .includes(qLower);
         })
       : [];
 
@@ -140,7 +148,7 @@ export function RightDetailPanel({
         'max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-float'
       )}
     >
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4 pl-5">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 pl-5">
         <h2 className="text-section-title font-semibold text-foreground">{title}</h2>
         <IconButton size="xs" variant="ghost" aria-label="关闭面板" onClick={onClose}>
           <X className="size-4" />
@@ -181,7 +189,7 @@ export function RightDetailPanel({
                     key={m.id}
                     type="button"
                     onClick={() => onJumpToMessage(m.id)}
-                    className="flex w-full flex-col items-start gap-1 px-2 py-2.5 text-left transition-colors hover:bg-muted/70 rounded-lg"
+                    className="flex w-full flex-col items-start gap-1 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-muted/70"
                   >
                     <span className="text-caption text-muted-foreground tabular">
                       {m.senderDisplayName} · {formatMessageClock(m.createdAt)}
@@ -214,10 +222,24 @@ export function RightDetailPanel({
             ) : (
               <div className="space-y-1.5">
                 {matchedFiles.map((item) => {
-                  const doc = getDocBadgeMeta(item.ref.resourceId);
+                  const key = fileRefKey(item.ref);
+                  const meta = fileMetaByKey[key];
+                  const displayName = meta?.name || `文件 ${item.ref.resourceId.slice(0, 8)}`;
+                  const doc = getDocBadgeMeta(meta?.extension || displayName);
+                  const sizeStr = formatFileSize(meta?.sizeBytes);
+                  const verStr =
+                    item.ref.revision.mode === 'pinned'
+                      ? meta?.version
+                        ? `固定 V${meta.version}`
+                        : '固定版本'
+                      : meta?.version
+                        ? `V${meta.version}`
+                        : '跟随最新';
+                  const sub = [item.sender, sizeStr, verStr].filter(Boolean).join(' · ');
+
                   return (
                     <button
-                      key={fileRefKey(item.ref)}
+                      key={key}
                       type="button"
                       onClick={() => onPreviewFile(item.ref)}
                       className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted/70"
@@ -227,11 +249,10 @@ export function RightDetailPanel({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-supporting font-medium text-foreground">
-                          文件 {item.ref.resourceId.slice(0, 8)}
+                          {displayName}
                         </span>
-                        <span className="block truncate text-caption text-muted-foreground">
-                          {item.sender} ·{' '}
-                          {item.ref.revision.mode === 'pinned' ? '固定版本' : '跟随最新'}
+                        <span className="block truncate text-caption text-muted-foreground tabular">
+                          {sub}
                         </span>
                       </span>
                       <Expand className="size-4 shrink-0 text-muted-foreground" />
@@ -245,7 +266,9 @@ export function RightDetailPanel({
       ) : (
         <div className="flex flex-1 flex-col gap-4 p-5">
           {taskLoading ? (
-            <p className="py-8 text-center text-supporting text-muted-foreground">加载任务详情...</p>
+            <p className="py-8 text-center text-supporting text-muted-foreground">
+              加载任务详情...
+            </p>
           ) : resolvedTask && resolvedTask.status === 'available' ? (
             <>
               <div className="flex items-center justify-between text-supporting text-muted-foreground">

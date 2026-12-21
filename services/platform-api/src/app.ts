@@ -30,6 +30,7 @@ import { registerCollaborationRoutes } from './collaboration/routes.js';
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
 import { registerDiagnosticsRoutes } from './diagnostics/routes.js';
+import { registerSystemFilesRoutes } from './files/system-files-routes.js';
 import { getDiagnosticsCookieName } from './diagnostics/session.js';
 import {
   applySecurityHeaders,
@@ -394,6 +395,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerUserAdminRoutes(scopedApp, pool, config);
     registerStorageAdminRoutes(scopedApp, pool, config);
     registerDiagnosticsRoutes(scopedApp, pool, config);
+    registerSystemFilesRoutes(scopedApp, config);
 
     // Layer 2: Collaboration Foundation (unified resources, relations, tasks, outbox)
     registerCollaborationRoutes(scopedApp, pool, config);

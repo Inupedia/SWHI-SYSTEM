@@ -7,101 +7,121 @@ import {
 import { Avatar, AvatarFallback, cn, IconButton } from '@swhi/system-ui';
 import {
   AlertCircle,
-  AtSign,
   Check,
   CheckSquare,
   Clock,
   Ellipsis,
   Expand,
-  MessageCircle,
+  Pencil,
   Reply,
+  ThumbsUp,
+  Trash2,
 } from '@swhi/system-ui/icons';
 import {
   fileRefKey,
+  formatFileSize,
   formatMessageClock,
   formatMessageSummary,
+  getAvatarToneClass,
   getDocBadgeMeta,
   getMonogram,
 } from './chat-format';
 import { InlineResourceToken } from './InlineResourceToken';
 import type { DisplayMessageItem } from './MessageTimeline';
+import { toAnchorBox, type AnchorBox } from './popover-types';
+import type { FileCardMeta } from './useFileMetadataCache';
 
 export interface MessageBubbleRowProps {
   msg: DisplayMessageItem;
   quoted?: DisplayMessageItem;
+  grouped: boolean;
   currentUserId: string | null;
   flashed: boolean;
-  menuOpen: boolean;
-  contactCard: { id: string; label: string } | null;
-  onToggleMenu: () => void;
-  onOpenContact: (user: { id: string; label: string }) => void;
-  onCloseContact: () => void;
+  fileMetaByKey: Record<string, FileCardMeta>;
+  reactions?: Record<string, number>;
+  onToggleReaction: (messageId: string, emoji: string) => void;
+  onOpenMenu: (msgId: string, anchor: AnchorBox) => void;
+  onOpenContact: (user: { id: string; label: string }, anchor: AnchorBox) => void;
   onJumpToMessage: (messageId: string) => void;
-  onResourceClick: (ref: BusinessResourceRef) => void;
+  onResourceClick: (ref: BusinessResourceRef, anchor: AnchorBox) => void;
   onReply: (msg: DisplayMessageItem) => void;
-  onConvertToTask: (msg: DisplayMessageItem) => void;
   onOpenTask: (taskId: string, sourceMessageId?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
   onRetrySend: (msg: DisplayMessageItem) => void;
-  onMentionUser: (user: { id: string; label: string }) => void;
-  onDirectMessageUser: (user: { id: string; label: string }) => void;
+  onEditFailed: (msg: DisplayMessageItem) => void;
+  onDiscardFailed: (msg: DisplayMessageItem) => void;
 }
 
 export function MessageBubbleRow({
   msg,
   quoted,
+  grouped,
   currentUserId,
   flashed,
-  menuOpen,
-  contactCard,
-  onToggleMenu,
+  fileMetaByKey,
+  reactions,
+  onToggleReaction,
+  onOpenMenu,
   onOpenContact,
-  onCloseContact,
   onJumpToMessage,
   onResourceClick,
   onReply,
-  onConvertToTask,
   onOpenTask,
   onPreviewFile,
   onRetrySend,
-  onMentionUser,
-  onDirectMessageUser,
+  onEditFailed,
+  onDiscardFailed,
 }: MessageBubbleRowProps) {
   const isSelf = Boolean(currentUserId && msg.senderUserId === currentUserId);
   const hasSegments = Array.isArray(msg.segments) && msg.segments.length > 0;
   const hasBubbleContent =
     hasSegments || Boolean(msg.body.trim()) || Boolean(quoted) || msg.mentions.length > 0;
+  const reactionEntries = Object.entries(reactions ?? {}).filter(([, count]) => count > 0);
 
   return (
     <article
       data-message-item={msg.id}
       className={cn(
-        'group relative flex items-start gap-3 px-1 py-0.5',
+        'group relative flex items-start gap-3 px-1',
+        grouped ? 'py-0.5' : 'pt-3 pb-0.5',
         isSelf ? 'flex-row-reverse' : 'flex-row',
         flashed && 'msg-anim-flash',
         msg.sendState === 'sending' && 'msg-anim-rise'
       )}
     >
-      <button
-        type="button"
-        aria-label={msg.senderDisplayName}
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpenContact({ id: msg.senderUserId, label: msg.senderDisplayName });
-        }}
-        className="mt-0.5 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <Avatar className="size-9">
-          <AvatarFallback
-            className={cn(
-              'text-caption font-semibold',
-              isSelf ? 'bg-primary/15 text-primary' : 'bg-muted text-foreground/80'
-            )}
-          >
-            {getMonogram(msg.senderDisplayName)}
-          </AvatarFallback>
-        </Avatar>
-      </button>
+      {grouped ? (
+        <div className="flex w-9 shrink-0 items-center justify-center pt-1.5">
+          <time className="text-caption text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 tabular">
+            {formatMessageClock(msg.createdAt)}
+          </time>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-label={msg.senderDisplayName}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenContact(
+              { id: msg.senderUserId, label: msg.senderDisplayName },
+              toAnchorBox(e.currentTarget.getBoundingClientRect())
+            );
+          }}
+          className="mt-0.5 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Avatar className="size-9">
+            <AvatarFallback
+              className={cn(
+                'text-supporting font-semibold whitespace-nowrap',
+                isSelf
+                  ? 'bg-primary/15 text-primary'
+                  : getAvatarToneClass(msg.senderUserId || msg.senderDisplayName)
+              )}
+            >
+              {getMonogram(msg.senderDisplayName)}
+            </AvatarFallback>
+          </Avatar>
+        </button>
+      )}
 
       <div
         className={cn(
@@ -109,27 +129,33 @@ export function MessageBubbleRow({
           isSelf ? 'items-end' : 'items-start'
         )}
       >
-        <div
-          className={cn(
-            'flex items-baseline gap-2.5 px-0.5',
-            isSelf ? 'flex-row-reverse text-muted-foreground' : 'text-foreground'
-          )}
-        >
-          <span className="text-supporting font-medium">
-            {isSelf ? '我' : msg.senderDisplayName}
-          </span>
-          <time className="text-caption text-muted-foreground tabular">
-            {formatMessageClock(msg.createdAt)}
-          </time>
-        </div>
+        {!grouped ? (
+          <div
+            className={cn(
+              'flex items-baseline gap-2 px-0.5',
+              isSelf ? 'flex-row-reverse text-muted-foreground' : 'text-foreground'
+            )}
+          >
+            <span className="text-supporting font-medium">
+              {isSelf ? '我' : msg.senderDisplayName}
+            </span>
+            <time className="text-caption text-muted-foreground tabular">
+              {formatMessageClock(msg.createdAt)}
+            </time>
+          </div>
+        ) : null}
 
         {hasBubbleContent ? (
           <div
             className={cn(
               'max-w-full whitespace-pre-wrap break-words px-3.5 py-2.5 text-body leading-relaxed text-foreground',
               isSelf
-                ? 'rounded-[16px_5px_16px_16px] bg-primary/12 dark:bg-primary/24'
-                : 'rounded-[5px_16px_16px_16px] bg-muted/80'
+                ? grouped
+                  ? 'rounded-[16px_12px_16px_16px] bg-primary/12 dark:bg-primary/24'
+                  : 'rounded-[16px_5px_16px_16px] bg-primary/12 dark:bg-primary/24'
+                : grouped
+                  ? 'rounded-[12px_16px_16px_16px] bg-muted/80'
+                  : 'rounded-[5px_16px_16px_16px] bg-muted/80'
             )}
           >
             {quoted ? (
@@ -153,7 +179,9 @@ export function MessageBubbleRow({
                       resource={seg.resource}
                       currentUserId={currentUserId}
                       inOwnBubble={isSelf}
-                      onClick={onResourceClick}
+                      onClick={(r, el) =>
+                        onResourceClick(r, toAnchorBox(el.getBoundingClientRect()))
+                      }
                     />
                   )
                 )}
@@ -169,7 +197,9 @@ export function MessageBubbleRow({
                         resource={r}
                         currentUserId={currentUserId}
                         inOwnBubble={isSelf}
-                        onClick={onResourceClick}
+                        onClick={(res, el) =>
+                          onResourceClick(res, toAnchorBox(el.getBoundingClientRect()))
+                        }
                       />
                     ))}
                   </div>
@@ -182,27 +212,52 @@ export function MessageBubbleRow({
         {msg.attachments.length > 0 ? (
           <div className="flex w-full flex-col gap-2">
             {msg.attachments.map((att) => {
-              const doc = getDocBadgeMeta(att.resourceId);
+              const key = fileRefKey(att);
+              const meta = fileMetaByKey[key];
+              const displayName = meta?.name || `文件 ${att.resourceId.slice(0, 8)}`;
+              const doc = getDocBadgeMeta(meta?.extension || displayName);
+              const sizeStr = formatFileSize(meta?.sizeBytes);
               const verLabel =
                 att.revision.mode === 'pinned'
-                  ? `固定版本 ${att.revision.versionId.slice(0, 6)}`
-                  : '跟随最新';
+                  ? meta?.version
+                    ? `固定 V${meta.version}`
+                    : `固定版本 ${att.revision.versionId.slice(0, 6)}`
+                  : meta?.version
+                    ? `最新版 V${meta.version}`
+                    : '跟随最新';
+              const unavailable = meta && meta.status !== 'available';
+              const subLine = unavailable
+                ? meta.status === 'forbidden'
+                  ? '暂无访问权限'
+                  : '文件或版本已不可用'
+                : [sizeStr, verLabel].filter(Boolean).join(' · ');
+
               return (
                 <button
-                  key={fileRefKey(att)}
+                  key={key}
                   type="button"
                   onClick={() => onPreviewFile(att)}
-                  className="flex w-full max-w-[340px] items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-left shadow-soft transition-colors hover:border-primary/50"
+                  className={cn(
+                    'flex w-full max-w-[356px] items-center gap-3 rounded-2xl border bg-card px-3.5 py-2.5 text-left shadow-soft transition-colors',
+                    unavailable
+                      ? 'border-destructive/35 opacity-80 hover:border-destructive/60'
+                      : 'border-border hover:border-primary/50'
+                  )}
                 >
                   <span className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
                     {doc.ext}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-control font-medium text-foreground">
-                      文件 {att.resourceId.slice(0, 8)}
+                      {displayName}
                     </span>
-                    <span className="block truncate text-caption text-muted-foreground">
-                      {verLabel}
+                    <span
+                      className={cn(
+                        'block truncate text-caption tabular',
+                        unavailable ? 'text-destructive' : 'text-muted-foreground'
+                      )}
+                    >
+                      {subLine}
                     </span>
                   </span>
                   <Expand className="size-4 shrink-0 text-muted-foreground" />
@@ -223,23 +278,60 @@ export function MessageBubbleRow({
           </button>
         ) : null}
 
+        {reactionEntries.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {reactionEntries.map(([emoji, count]) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleReaction(msg.id, emoji);
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-caption font-medium text-primary transition-colors hover:bg-primary/18 tabular"
+              >
+                <span>{emoji}</span>
+                <span>{count}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {msg.sendState ? (
           <div
             className={cn(
-              'flex items-center gap-1.5 text-caption',
+              'flex flex-wrap items-center gap-2 text-caption',
               msg.sendState === 'failed' ? 'text-destructive' : 'text-muted-foreground'
             )}
           >
             {msg.sendState === 'failed' ? (
               <>
-                <AlertCircle className="size-3.5" />
-                <span>{msg.sendError || '发送失败'}</span>
+                <span className="inline-flex items-center gap-1">
+                  <AlertCircle className="size-3.5" />
+                  <span>{msg.sendError || '发送失败'}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => onRetrySend(msg)}
-                  className="ml-1 font-medium text-primary hover:underline"
+                  className="font-medium text-primary hover:underline"
                 >
                   重试
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEditFailed(msg)}
+                  className="inline-flex items-center gap-0.5 font-medium text-foreground hover:text-primary hover:underline"
+                >
+                  <Pencil className="size-3" />
+                  编辑修改
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDiscardFailed(msg)}
+                  className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-destructive"
+                  aria-label="删除失败消息"
+                >
+                  <Trash2 className="size-3" />
                 </button>
               </>
             ) : msg.sendState === 'sending' ? (
@@ -267,6 +359,18 @@ export function MessageBubbleRow({
             <IconButton
               size="xs"
               variant="ghost"
+              aria-label="点赞"
+              title="点赞 👍"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleReaction(msg.id, '👍');
+              }}
+            >
+              <ThumbsUp className="size-3.5" />
+            </IconButton>
+            <IconButton
+              size="xs"
+              variant="ghost"
               aria-label="回复"
               title="回复"
               onClick={(e) => {
@@ -283,112 +387,11 @@ export function MessageBubbleRow({
               title="更多消息操作"
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleMenu();
+                onOpenMenu(msg.id, toAnchorBox(e.currentTarget.getBoundingClientRect()));
               }}
             >
               <Ellipsis className="size-3.5" />
             </IconButton>
-          </div>
-        ) : null}
-
-        {menuOpen ? (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={cn(
-              'msg-anim-rise absolute top-6 z-20 w-44 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-float backdrop-blur-xl',
-              isSelf ? 'left-0' : 'right-0'
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                onToggleMenu();
-                onReply(msg);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-            >
-              <Reply className="size-4 text-muted-foreground" />
-              <span>回复消息</span>
-            </button>
-            <div className="my-1 h-px bg-border" />
-            {msg.linkedTaskId ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleMenu();
-                  onOpenTask(msg.linkedTaskId!, msg.id);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-              >
-                <CheckSquare className="size-4 text-violet-600 dark:text-violet-300" />
-                <span>查看任务</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleMenu();
-                  onConvertToTask(msg);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-              >
-                <CheckSquare className="size-4 text-muted-foreground" />
-                <span>转为任务</span>
-              </button>
-            )}
-          </div>
-        ) : null}
-
-        {contactCard ? (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={cn(
-              'msg-anim-rise absolute top-8 z-20 w-60 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl',
-              isSelf ? 'right-0' : 'left-0'
-            )}
-          >
-            <div className="flex items-center gap-3 px-2 py-2">
-              <Avatar className="size-10 shrink-0">
-                <AvatarFallback className="bg-primary/14 text-primary text-supporting font-semibold">
-                  {getMonogram(contactCard.label)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-control font-semibold text-foreground">
-                  {contactCard.label}
-                </p>
-                <p className="truncate text-caption text-muted-foreground">
-                  {contactCard.id === currentUserId ? '当前登录账号' : '会话协作成员'}
-                </p>
-              </div>
-            </div>
-            {contactCard.id !== currentUserId ? (
-              <>
-                <div className="my-1 h-px bg-border" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDirectMessageUser(contactCard);
-                    onCloseContact();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-                >
-                  <MessageCircle className="size-4 text-muted-foreground" />
-                  <span>发消息</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMentionUser(contactCard);
-                    onCloseContact();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-supporting text-foreground hover:bg-muted"
-                >
-                  <AtSign className="size-4 text-muted-foreground" />
-                  <span>在此提及</span>
-                </button>
-              </>
-            ) : null}
           </div>
         ) : null}
       </div>

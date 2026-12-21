@@ -4,41 +4,34 @@ import type {
   ConversationSummary,
   FileRef,
   MessageItem,
-  MessageSegment,
 } from '@swhi/system-contracts';
 import {
   createConversation,
-  createTaskFromMessageBff,
   listConversationMembers,
   listConversations,
   listMessages,
   markConversationRead,
   MessageApiError,
-  sendMessage,
   type ConversationMemberItem,
 } from './api';
-import {
-  dedupeFileRefs,
-  extractMentionsFromSegments,
-  fileRefKey,
-  segmentsToPlainText,
-} from './chat-format';
+import { fileRefKey, segmentsToPlainText } from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
+import {
+  EMPTY_DRAFT,
+  useMessageDispatch,
+  type ConversationDraft,
+} from './useMessageDispatch';
 import { useMessageSessionBootstrap } from './useMessageSessionBootstrap';
 import { mergeMessagesById as mergeById, useMessageStream } from './useMessageStream';
 
-export interface ConversationDraft {
-  segments: MessageSegment[];
-  attachments: FileRef[];
-  replyToMessageId: string | null;
-}
-
-const EMPTY_DRAFT: ConversationDraft = { segments: [], attachments: [], replyToMessageId: null };
+export type { ConversationDraft };
 
 export function useMessageWorkspace(onOpenNewDialog: () => void) {
   const nearBottomRef = useRef(true);
   const activeConvRef = useRef<string | null>(null);
   const syncedSeqByConvRef = useRef<Record<string, number>>({});
+  const reportedReadSeqByConvRef = useRef<Record<string, number>>({});
+  const inFlightReadSeqByConvRef = useRef<Record<string, number>>({});
   const catchingUpRef = useRef<Set<string>>(new Set());
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -51,6 +44,8 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
   const [membersLoading, setMembersLoading] = useState(false);
   const [unseenBelowByConv, setUnseenBelowByConv] = useState<Record<string, number>>({});
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [editorSyncNonce, setEditorSyncNonce] = useState(0);
+  const [reactionsByMsg, setReactionsByMsg] = useState<Record<string, Record<string, number>>>({});
 
   activeConvRef.current = activeConvId;
 
@@ -77,8 +72,14 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     setDraftsByConv(prune);
     setMembersByConv(prune);
     setUnseenBelowByConv(prune);
-    for (const k of Object.keys(syncedSeqByConvRef.current)) {
-      if (!validIds.has(k)) delete syncedSeqByConvRef.current[k];
+    for (const map of [
+      syncedSeqByConvRef.current,
+      reportedReadSeqByConvRef.current,
+      inFlightReadSeqByConvRef.current,
+    ]) {
+      for (const k of Object.keys(map)) {
+        if (!validIds.has(k)) delete map[k];
+      }
     }
   }, []);
 
@@ -95,9 +96,41 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
   });
 
   const canMarkReadNow = useCallback(
-    () => boot.windowActiveRef.current && document.visibilityState === 'visible' && nearBottomRef.current,
+    () =>
+      boot.windowActiveRef.current &&
+      document.visibilityState === 'visible' &&
+      nearBottomRef.current,
     [boot.windowActiveRef]
   );
+
+  // Deduplicated read-receipt reporter: never posts duplicate or lower seqs
+  const reportConversationRead = useCallback((cid: string, seq: number) => {
+    if (seq <= 0) return;
+    const highWater = Math.max(
+      reportedReadSeqByConvRef.current[cid] ?? 0,
+      inFlightReadSeqByConvRef.current[cid] ?? 0
+    );
+    if (seq <= highWater) return;
+    inFlightReadSeqByConvRef.current[cid] = seq;
+    void markConversationRead(cid, seq)
+      .then(() => {
+        reportedReadSeqByConvRef.current[cid] = Math.max(
+          reportedReadSeqByConvRef.current[cid] ?? 0,
+          seq
+        );
+        if (inFlightReadSeqByConvRef.current[cid] === seq) {
+          delete inFlightReadSeqByConvRef.current[cid];
+        }
+        setConversations((prev) =>
+          prev.map((c) => (c.id === cid ? { ...c, unreadCount: 0, hasUnreadMentionMe: false } : c))
+        );
+      })
+      .catch(() => {
+        if (inFlightReadSeqByConvRef.current[cid] === seq) {
+          delete inFlightReadSeqByConvRef.current[cid];
+        }
+      });
+  }, []);
 
   const loadMembersForConversation = useCallback(async (convId: string) => {
     setMembersLoading(true);
@@ -138,18 +171,27 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
         let newestReadSeq: number | null = null;
         while (pages < 20) {
           pages += 1;
-          const res = await listMessages(convId, cursorSeq !== undefined ? { afterSeq: cursorSeq } : undefined);
+          const res = await listMessages(
+            convId,
+            cursorSeq !== undefined ? { afterSeq: cursorSeq } : undefined
+          );
           if (res.items.length > 0) {
             const pageMax = res.items[res.items.length - 1]!.seq;
             cursorSeq = pageMax;
-            syncedSeqByConvRef.current[convId] = Math.max(syncedSeqByConvRef.current[convId] ?? 0, pageMax);
+            syncedSeqByConvRef.current[convId] = Math.max(
+              syncedSeqByConvRef.current[convId] ?? 0,
+              pageMax
+            );
             newestReadSeq = pageMax;
-            setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], res.items) }));
+            setMessagesByConv((prev) => ({
+              ...prev,
+              [convId]: mergeById(prev[convId] ?? [], res.items),
+            }));
           }
           if (!res.hasMore || res.items.length === 0) break;
         }
         if (newestReadSeq !== null && convId === activeConvRef.current && canMarkReadNow()) {
-          void markConversationRead(convId, newestReadSeq).catch(() => {});
+          reportConversationRead(convId, newestReadSeq);
         }
       } catch {
         // Resume from confirmed syncedSeq on next reconnect
@@ -157,13 +199,17 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
         catchingUpRef.current.delete(convId);
       }
     },
-    [canMarkReadNow]
+    [canMarkReadNow, reportConversationRead]
   );
   catchUpRef.current = catchUpConversation;
 
   const updateDraft = useCallback(
-    (convId: string, updater: (prev: ConversationDraft) => ConversationDraft) => {
-      setDraftsByConv((prev) => ({ ...prev, [convId]: updater(prev[convId] ?? EMPTY_DRAFT) }));
+    (convId: string, updater: (prev: ConversationDraft) => Omit<ConversationDraft, 'revision'>) => {
+      setDraftsByConv((prev) => {
+        const cur = prev[convId] ?? EMPTY_DRAFT;
+        const next = updater(cur);
+        return { ...prev, [convId]: { ...next, revision: cur.revision + 1 } };
+      });
     },
     []
   );
@@ -183,19 +229,32 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     void listMessages(targetConvId)
       .then((res) => {
         if (cancelled) return;
-        setMessagesByConv((prev) => ({ ...prev, [targetConvId]: mergeById(prev[targetConvId] ?? [], res.items) }));
+        setMessagesByConv((prev) => ({
+          ...prev,
+          [targetConvId]: mergeById(prev[targetConvId] ?? [], res.items),
+        }));
         setHasMoreByConv((prev) => ({ ...prev, [targetConvId]: res.hasMore }));
         const last = res.items[res.items.length - 1];
         syncedSeqByConvRef.current[targetConvId] = last ? last.seq : 0;
         if (last && targetConvId === activeConvRef.current && canMarkReadNow()) {
-          void markConversationRead(targetConvId, last.seq).catch(() => {});
+          reportConversationRead(targetConvId, last.seq);
         }
       })
       .catch((err: unknown) => {
         if (!cancelled) notifyStatus(err instanceof Error ? err.message : '加载消息失败');
       });
-    return () => { cancelled = true; };
-  }, [boot.bootState, activeConvId, canMarkReadNow, catchUpConversation, loadMembersForConversation, notifyStatus]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    boot.bootState,
+    activeConvId,
+    canMarkReadNow,
+    catchUpConversation,
+    loadMembersForConversation,
+    notifyStatus,
+    reportConversationRead,
+  ]);
 
   const removeLocalConversation = useCallback(
     (cid: string) => {
@@ -217,14 +276,20 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     canMarkReadNow,
     onMessageCreated: (convId, msg) => {
       setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
-      if (convId === activeConvRef.current && !nearBottomRef.current && msg.senderUserId !== boot.authSession?.user.id) {
-        setUnseenBelowByConv((prev) => ({ ...prev, [convId]: (prev[convId] ?? 0) + 1 }));
+      if (convId === activeConvRef.current) {
+        if (!nearBottomRef.current && msg.senderUserId !== boot.authSession?.user.id) {
+          setUnseenBelowByConv((prev) => ({ ...prev, [convId]: (prev[convId] ?? 0) + 1 }));
+        } else if (canMarkReadNow()) {
+          reportConversationRead(convId, msg.seq);
+        }
       }
     },
     onTaskLinked: (convId, msgId, taskId) => {
       setMessagesByConv((prev) => ({
         ...prev,
-        [convId]: (prev[convId] ?? []).map((m) => (m.id === msgId ? { ...m, linkedTaskId: taskId } : m)),
+        [convId]: (prev[convId] ?? []).map((m) =>
+          m.id === msgId ? { ...m, linkedTaskId: taskId } : m
+        ),
       }));
     },
     onRefreshConversations: () => void refreshConversations(),
@@ -241,12 +306,23 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
   });
 
   const activeConversation = conversations.find((c) => c.id === activeConvId) ?? null;
-  const activeConfirmed = useMemo(() => (activeConvId ? (messagesByConv[activeConvId] ?? []) : []), [activeConvId, messagesByConv]);
-  const activePending = useMemo(() => (activeConvId ? (pendingByConv[activeConvId] ?? []) : []), [activeConvId, pendingByConv]);
+  const activeConfirmed = useMemo(
+    () => (activeConvId ? (messagesByConv[activeConvId] ?? []) : []),
+    [activeConvId, messagesByConv]
+  );
+  const activePending = useMemo(
+    () => (activeConvId ? (pendingByConv[activeConvId] ?? []) : []),
+    [activeConvId, pendingByConv]
+  );
   const activeMessages: DisplayMessageItem[] = useMemo(() => {
     if (activePending.length === 0) return activeConfirmed;
-    const confirmedClientIds = new Set(activeConfirmed.map((m) => m.clientMessageId).filter((v): v is string => Boolean(v)));
-    return [...activeConfirmed, ...activePending.filter((p) => !p.clientMessageId || !confirmedClientIds.has(p.clientMessageId))];
+    const confirmedClientIds = new Set(
+      activeConfirmed.map((m) => m.clientMessageId).filter((v): v is string => Boolean(v))
+    );
+    return [
+      ...activeConfirmed,
+      ...activePending.filter((p) => !p.clientMessageId || !confirmedClientIds.has(p.clientMessageId)),
+    ];
   }, [activeConfirmed, activePending]);
 
   const activeHasMore = activeConvId ? Boolean(hasMoreByConv[activeConvId]) : false;
@@ -274,106 +350,32 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     if (!targetConvId || activeConfirmed.length === 0) return;
     try {
       const res = await listMessages(targetConvId, { beforeSeq: activeConfirmed[0]!.seq });
-      setMessagesByConv((prev) => ({ ...prev, [targetConvId]: mergeById(res.items, prev[targetConvId] ?? []) }));
+      setMessagesByConv((prev) => ({
+        ...prev,
+        [targetConvId]: mergeById(res.items, prev[targetConvId] ?? []),
+      }));
       setHasMoreByConv((prev) => ({ ...prev, [targetConvId]: res.hasMore }));
     } catch (err) {
       notifyStatus(err instanceof Error ? err.message : '加载历史消息失败');
     }
   };
 
-  const handlePickFiles = async () => {
-    const sdk = boot.sdkRef.current;
-    if (!sdk || !activeConvId) {
-      notifyStatus('请在桌面环境内打开即时通讯以调用统一文件选择器');
-      return;
-    }
-    const targetConvId = activeConvId;
-    try {
-      const picked = await sdk.files.pick({ multiple: true, projectId: activeConversation?.projectId ?? undefined, purpose: 'reference' });
-      if (picked.status === 'selected' && picked.refs.length > 0) {
-        updateDraft(targetConvId, (prev) => ({ ...prev, attachments: dedupeFileRefs([...prev.attachments, ...picked.refs]) }));
-      }
-    } catch (err) {
-      notifyStatus(err instanceof Error ? err.message : '打开文件选择器失败');
-    }
-  };
-
-  const dispatchMessage = useCallback(
-    async (convId: string, optimistic: DisplayMessageItem) => {
-      const clientMessageId = optimistic.clientMessageId!;
-      try {
-        const confirmed = await sendMessage(convId, {
-          body: optimistic.body,
-          ...(optimistic.segments && optimistic.segments.length > 0 ? { segments: optimistic.segments } : {}),
-          mentions: optimistic.mentions,
-          attachments: optimistic.attachments,
-          ...(optimistic.replyToMessageId ? { replyToMessageId: optimistic.replyToMessageId } : {}),
-          clientMessageId,
-        });
-        setPendingByConv((prev) => ({ ...prev, [convId]: (prev[convId] ?? []).filter((p) => p.clientMessageId !== clientMessageId) }));
-        setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [confirmed]) }));
-        syncedSeqByConvRef.current[convId] = Math.max(syncedSeqByConvRef.current[convId] ?? 0, confirmed.seq);
-        void refreshConversations();
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '发送失败';
-        setPendingByConv((prev) => ({
-          ...prev,
-          [convId]: (prev[convId] ?? []).map((p) =>
-            p.clientMessageId === clientMessageId ? { ...p, sendState: 'failed', sendError: msg } : p
-          ),
-        }));
-      }
-    },
-    [refreshConversations]
-  );
-
-  const handleSend = useCallback((): boolean => {
-    const targetConvId = activeConvId;
-    const user = boot.authSession?.user;
-    if (!targetConvId || !user || !canSend) return false;
-    const snapshot = activeDraft;
-    const bodyText = segmentsToPlainText(snapshot.segments).trim();
-    if (bodyText.length > 8000) {
-      notifyStatus('消息超过 8000 字，请分段发送');
-      return false;
-    }
-    const clientMessageId = crypto.randomUUID();
-    const optimistic: DisplayMessageItem = {
-      id: `pending:${clientMessageId}`,
-      seq: Number.MAX_SAFE_INTEGER - 1,
-      conversationId: targetConvId,
-      senderUserId: user.id,
-      senderDisplayName: user.displayName,
-      body: bodyText,
-      segments: snapshot.segments,
-      mentions: extractMentionsFromSegments(snapshot.segments),
-      attachments: dedupeFileRefs(snapshot.attachments),
-      replyToMessageId: snapshot.replyToMessageId,
-      linkedTaskId: null,
-      clientMessageId,
-      createdAt: new Date().toISOString(),
-      sendState: 'sending',
-    };
-    setPendingByConv((prev) => ({ ...prev, [targetConvId]: [...(prev[targetConvId] ?? []), optimistic] }));
-    setDraftsByConv((prev) => ({ ...prev, [targetConvId]: EMPTY_DRAFT }));
-    void dispatchMessage(targetConvId, optimistic);
-    return true;
-  }, [activeConvId, activeDraft, boot.authSession, canSend, dispatchMessage, notifyStatus]);
-
-  const handleRetrySend = useCallback(
-    (failedMsg: DisplayMessageItem) => {
-      if (!failedMsg.clientMessageId) return;
-      const retryItem: DisplayMessageItem = { ...failedMsg, sendState: 'sending', sendError: undefined };
-      setPendingByConv((prev) => ({
-        ...prev,
-        [failedMsg.conversationId]: (prev[failedMsg.conversationId] ?? []).map((p) =>
-          p.clientMessageId === failedMsg.clientMessageId ? retryItem : p
-        ),
-      }));
-      void dispatchMessage(failedMsg.conversationId, retryItem);
-    },
-    [dispatchMessage]
-  );
+  const dispatch = useMessageDispatch({
+    sdkRef: boot.sdkRef,
+    syncedSeqByConvRef,
+    authSession: boot.authSession,
+    activeConvId,
+    activeConversation,
+    activeDraft,
+    canSend,
+    setMessagesByConv,
+    setPendingByConv,
+    setDraftsByConv,
+    setEditorSyncNonce,
+    updateDraft,
+    refreshConversations,
+    notifyStatus,
+  });
 
   const handleCreateConversation = useCallback(
     async (input: {
@@ -398,45 +400,13 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
   const handleDirectMessageUser = useCallback(
     async (user: { id: string; label: string }) => {
       const existing = conversations.find((c) => c.kind === 'direct' && c.peerUserId === user.id);
-      if (existing) { setActiveConvId(existing.id); return; }
+      if (existing) {
+        setActiveConvId(existing.id);
+        return;
+      }
       await handleCreateConversation({ kind: 'direct', title: user.label, memberUserIds: [user.id] });
     },
     [conversations, handleCreateConversation]
-  );
-
-  const handleConvertToTask = async (msg: MessageItem, title: string): Promise<string | null> => {
-    try {
-      const res = await createTaskFromMessageBff(msg.id, {
-        title: title.trim(),
-        priority: 'normal',
-        operationId: `msg-task:${msg.id}`,
-      });
-      setMessagesByConv((prev) => ({
-        ...prev,
-        [msg.conversationId]: (prev[msg.conversationId] ?? []).map((m) =>
-          m.id === msg.id ? { ...m, linkedTaskId: res.taskId } : m
-        ),
-      }));
-      notifyStatus('已转为协作任务并关联原消息');
-      return res.taskId;
-    } catch (err) {
-      notifyStatus(err instanceof Error ? err.message : '转为协作任务失败');
-      return null;
-    }
-  };
-
-  const previewFile = useCallback(
-    (fileRef: FileRef) => {
-      const sdk = boot.sdkRef.current;
-      if (!sdk) { notifyStatus('请在桌面环境内打开即时通讯以预览文件'); return; }
-      void sdk.files.preview({ ref: fileRef }).catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : '';
-        if (/forbidden|403|权限/i.test(msg)) notifyStatus('无权预览该文件');
-        else if (/version|conflict|409|404/i.test(msg)) notifyStatus('该固定版本已失效或不存在，请联系发送人确认');
-        else notifyStatus(msg || '文件预览打开失败，请稍后重试');
-      });
-    },
-    [boot.sdkRef, notifyStatus]
   );
 
   const handleNearBottomChange = useCallback((near: boolean) => {
@@ -451,15 +421,9 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     (latestSeq: number) => {
       const cid = activeConvRef.current;
       if (!cid || !boot.windowActiveRef.current || document.visibilityState !== 'visible') return;
-      void markConversationRead(cid, latestSeq)
-        .then(() => {
-          setConversations((prev) =>
-            prev.map((c) => (c.id === cid ? { ...c, unreadCount: 0, hasUnreadMentionMe: false } : c))
-          );
-        })
-        .catch(() => {});
+      reportConversationRead(cid, latestSeq);
     },
-    [boot.windowActiveRef]
+    [boot.windowActiveRef, reportConversationRead]
   );
 
   const removeAttachment = useCallback(
@@ -474,14 +438,49 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     [activeConvId, updateDraft]
   );
 
+  const toggleReaction = useCallback((messageId: string, emoji: string) => {
+    setReactionsByMsg((prev) => {
+      const cur = prev[messageId] ?? {};
+      const next = { ...cur };
+      if (cur[emoji]) delete next[emoji];
+      else next[emoji] = 1;
+      return { ...prev, [messageId]: next };
+    });
+  }, []);
+
   return {
-    bootState: boot.bootState, bootError: boot.bootError, authSession: boot.authSession,
-    bootstrapSession: boot.bootstrapSession, conversations, activeConvId, setActiveConvId,
-    activeConversation, activeMessages, activeHasMore, activeDraft, activeMembers,
-    membersLoading, activeUnseenBelow, draftPreviewsByConv, statusNotice, canSend,
-    refreshConversations, removeLocalConversation, loadMembersForConversation, updateDraft,
-    removeAttachment, handleLoadOlder, handlePickFiles, handleSend, handleRetrySend,
-    handleCreateConversation, handleDirectMessageUser, handleConvertToTask, previewFile,
-    handleNearBottomChange, handleReachedBottom,
+    bootState: boot.bootState,
+    bootError: boot.bootError,
+    authSession: boot.authSession,
+    bootstrapSession: boot.bootstrapSession,
+    conversations,
+    activeConvId,
+    setActiveConvId,
+    activeConversation,
+    activeConfirmed,
+    activeMessages,
+    activeHasMore,
+    activeDraft,
+    activeMembers,
+    membersByConv,
+    membersLoading,
+    activeUnseenBelow,
+    draftPreviewsByConv,
+    statusNotice,
+    canSend,
+    editorSyncNonce,
+    reactionsByMsg,
+    refreshConversations,
+    removeLocalConversation,
+    loadMembersForConversation,
+    updateDraft,
+    removeAttachment,
+    handleLoadOlder,
+    handleCreateConversation,
+    handleDirectMessageUser,
+    handleNearBottomChange,
+    handleReachedBottom,
+    toggleReaction,
+    ...dispatch,
   };
 }

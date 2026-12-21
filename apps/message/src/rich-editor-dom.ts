@@ -1,6 +1,6 @@
 import type { BusinessResourceRef, MessageSegment } from '@swhi/system-contracts';
 import { cn } from '@swhi/system-ui';
-import { formatResourceLabel } from './chat-format';
+import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
 
 export interface MentionMatch {
   range: Range;
@@ -17,8 +17,10 @@ export function createTokenElement(
   const el = document.createElement('span');
   el.contentEditable = 'false';
   el.dataset.swhiResource = JSON.stringify(resource);
-  const isMe = resource.type === 'user' && Boolean(currentUserId && resource.id === currentUserId);
+  const isUser = resource.type === 'user';
+  const isMe = isUser && Boolean(currentUserId && resource.id === currentUserId);
   const isTask = resource.type === 'task';
+
   el.className = cn(
     'mx-0.5 inline-flex max-w-full cursor-pointer select-all items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline text-control font-medium leading-snug',
     isMe
@@ -28,7 +30,33 @@ export function createTokenElement(
         : 'bg-primary/12 text-primary dark:bg-primary/25',
     animate && 'msg-anim-popin'
   );
-  el.textContent = formatResourceLabel(resource);
+
+  if (isUser) {
+    const avatar = document.createElement('span');
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.className = cn(
+      'inline-flex size-4 shrink-0 items-center justify-center rounded-full text-caption font-semibold leading-none whitespace-nowrap',
+      isMe
+        ? 'bg-amber-500/25 text-amber-900 dark:text-amber-100'
+        : getAvatarToneClass(resource.id || resource.label || '')
+    );
+    avatar.textContent = getMonogram(resource.label || resource.id);
+    el.appendChild(avatar);
+  } else {
+    const badge = document.createElement('span');
+    badge.setAttribute('aria-hidden', 'true');
+    badge.className =
+      'inline-flex size-4 shrink-0 items-center justify-center rounded bg-current/12 text-caption font-semibold leading-none';
+    badge.textContent =
+      isTask ? '✓' : resource.type === 'file' || resource.type === 'drawing' ? '📄' : '#';
+    el.appendChild(badge);
+  }
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'truncate';
+  labelEl.textContent = formatResourceLabel(resource);
+  el.appendChild(labelEl);
+
   return el;
 }
 

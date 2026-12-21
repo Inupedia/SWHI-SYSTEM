@@ -1,0 +1,473 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FileRef, MessageSegment } from '@swhi/system-contracts';
+import {
+  formatFileSize,
+  getAvatarToneClass,
+  getDocBadgeMeta,
+  getMonogram,
+  matchesPinyinQuery,
+  shouldGroupWithPrevious,
+} from '../chat-format';
+import { ConversationSidebar } from '../ConversationSidebar';
+import { MessageComposer } from '../MessageComposer';
+import { MessageTimeline, type DisplayMessageItem } from '../MessageTimeline';
+import { computeFloatingCoords, type ActiveMessagePopover } from '../popover-types';
+import { RichMessageEditor, type RichMessageEditorHandle } from '../RichMessageEditor';
+import { RightDetailPanel } from '../RightDetailPanel';
+
+// Enable React 19 act environment + ResizeObserver polyfill for jsdom ScrollArea
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root | null = null;
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+});
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+  }
+  container.remove();
+});
+
+describe('chat-format & popover positioning', () => {
+  it('generates single-char non-wrapping monograms and deterministic avatar tones', () => {
+    expect(getMonogram('林知夏')).toBe('林');
+    expect(getMonogram('许言')).toBe('许');
+    expect(getMonogram('Alice Chen')).toBe('AC');
+    expect(getAvatarToneClass('user-1')).toBe(getAvatarToneClass('user-1'));
+  });
+
+  it('matches Chinese names by substring and pinyin initials', () => {
+    expect(matchesPinyinQuery('林知夏 水工结构', 'lzx')).toBe(true);
+    expect(matchesPinyinQuery('周远', 'zy')).toBe(true);
+    expect(matchesPinyinQuery('何嘉宁', 'hjn')).toBe(true);
+    expect(matchesPinyinQuery('许言', 'xy')).toBe(true);
+    expect(matchesPinyinQuery('林知夏', 'zy')).toBe(false);
+  });
+
+  it('formats file sizes, document badges, and consecutive message grouping', () => {
+    expect(formatFileSize(2_516_582)).toBe('2.4 MB');
+    expect(getDocBadgeMeta('溢洪道总平面布置图.pdf')).toMatchObject({ ext: 'PDF' });
+    expect(getDocBadgeMeta('主坝结构图.dwg')).toMatchObject({ ext: 'DWG' });
+    expect(
+      shouldGroupWithPrevious(
+        { senderUserId: 'u1', createdAt: '2026-12-20T10:00:00.000Z' },
+        { senderUserId: 'u1', createdAt: '2026-12-20T10:03:00.000Z' }
+      )
+    ).toBe(true);
+    expect(
+      shouldGroupWithPrevious(
+        { senderUserId: 'u1', createdAt: '2026-12-20T10:00:00.000Z' },
+        { senderUserId: 'u1', createdAt: '2026-12-20T10:09:00.000Z' }
+      )
+    ).toBe(false);
+  });
+
+  it('flips contact cards upward when anchored near bottom edge of viewport', () => {
+    const coords = computeFloatingCoords(
+      { top: 690, bottom: 726, left: 420, right: 456, width: 36, height: 36 },
+      248,
+      176,
+      { viewportWidth: 1120, viewportHeight: 740 }
+    );
+    expect(coords.placedAbove).toBe(true);
+    expect(coords.top + 176).toBeLessThanOrEqual(730);
+    expect(coords.top).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('RichMessageEditor P1 armed-token replacement', () => {
+  it('replaces an armed @member token cleanly when the user types replacement text', () => {
+    const ref = React.createRef<RichMessageEditorHandle>();
+    let latestSegments: MessageSegment[] = [];
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <RichMessageEditor
+          ref={ref}
+          disabled={false}
+          placeholder="输入消息"
+          currentUserId="u-self"
+          members={[
+            {
+              userId: 'u-lin',
+              displayName: '林知夏',
+              subtitle: '水工结构',
+              role: 'member',
+              lastReadSeq: 0,
+              joinedAt: '2026-12-20T00:00:00.000Z',
+            },
+          ]}
+          activePopover={null}
+          onSetPopover={() => {}}
+          onSegmentsChange={(segs) => {
+            latestSegments = segs;
+          }}
+          onSubmit={() => {}}
+        />
+      );
+    });
+
+    // Insert @林知夏 token
+    act(() => {
+      ref.current?.insertResource({
+        v: 1,
+        type: 'user',
+        id: 'u-lin',
+        provider: 'system.platform',
+        label: '林知夏',
+      });
+    });
+
+    expect(latestSegments.some((s) => s.kind === 'resource' && s.resource.id === 'u-lin')).toBe(
+      true
+    );
+
+    const textbox = container.querySelector<HTMLElement>('[role="textbox"]')!;
+    expect(textbox).toBeTruthy();
+
+    // Place caret right after the trailing space following the token
+    const lastText = textbox.lastChild!;
+    const range = document.createRange();
+    range.setStart(lastText, lastText.textContent?.length ?? 0);
+    range.collapse(true);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    // 1st Backspace arms the @林知夏 token (turns it highlighted)
+    act(() => {
+      textbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    });
+    const tokenEl = textbox.querySelector('[data-swhi-resource]');
+    expect(tokenEl?.classList.contains('msg-token-armed')).toBe(true);
+
+    // Typing 'a' while armed replaces the armed token instead of keeping @林知夏
+    act(() => {
+      textbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    });
+
+    expect(textbox.querySelector('[data-swhi-resource]')).toBeNull();
+    expect(latestSegments.some((s) => s.kind === 'resource')).toBe(false);
+    expect(latestSegments.map((s) => (s.kind === 'text' ? s.text : '')).join('')).toContain('a');
+  });
+});
+
+describe('MessageTimeline P2 loadOlder scroll stability & real file metadata', () => {
+  const baseFileRef: FileRef = {
+    v: 1,
+    resourceId: 'e720d320-1111-4111-8111-111111111111',
+    revision: { mode: 'pinned', versionId: 'bf3f6f00-2222-4222-8222-222222222222' },
+  };
+
+  const makeMsg = (id: string, seq: number, senderUserId: string, body: string): DisplayMessageItem => ({
+    id,
+    seq,
+    conversationId: 'conv-1',
+    senderUserId,
+    senderDisplayName: senderUserId === 'u-self' ? '许言' : '周远',
+    body,
+    segments: [{ kind: 'text', text: body }],
+    mentions: [],
+    attachments: seq === 2 ? [baseFileRef] : [],
+    linkedTaskId: null,
+    createdAt: `2026-12-20T10:0${seq}:00.000Z`,
+  });
+
+  it('does not jump scroll to bottom when prepending older messages while self is last speaker, and displays resolved file metadata', () => {
+    const scrollToSpy = vi.fn();
+    const initialMessages = [makeMsg('m2', 2, 'u-other', '总图更新了'), makeMsg('m3', 3, 'u-self', '收到')];
+    const olderPrepended = [makeMsg('m1', 1, 'u-other', '更早的消息'), ...initialMessages];
+    const fileMeta = {
+      [`${baseFileRef.resourceId}:pinned:${baseFileRef.revision.mode === 'pinned' ? baseFileRef.revision.versionId : ''}`]:
+        {
+          name: '溢洪道总平面布置图.pdf',
+          extension: 'pdf',
+          sizeBytes: 2_516_582,
+          version: 3,
+          status: 'available' as const,
+        },
+    };
+
+    const renderTimeline = (msgs: DisplayMessageItem[]) => (
+      <MessageTimeline
+        conversationId="conv-1"
+        conversationName="青溪水库设计群"
+        currentUserId="u-self"
+        messages={msgs}
+        hasMore
+        fileMetaByKey={fileMeta}
+        reactionsByMsg={{}}
+        activePopover={null}
+        onSetPopover={() => {}}
+        onToggleReaction={() => {}}
+        onLoadOlder={() => {}}
+        onReply={() => {}}
+        onConvertToTask={() => {}}
+        onOpenTask={() => {}}
+        onPreviewFile={() => {}}
+        onRetrySend={() => {}}
+        onEditFailed={() => {}}
+        onDiscardFailed={() => {}}
+        onMentionUser={() => {}}
+        onDirectMessageUser={() => {}}
+        onNearBottomChange={() => {}}
+        onReachedBottom={() => {}}
+      />
+    );
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(renderTimeline(initialMessages));
+    });
+
+    // Real resolved filename + size + version rendered instead of UUID fallback
+    expect(container.textContent).toContain('溢洪道总平面布置图.pdf');
+    expect(container.textContent).toContain('2.4 MB · 固定 V3');
+
+    const scroller = container.querySelector<HTMLDivElement>('[role="log"]')!;
+    scroller.scrollTo = scrollToSpy;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 600, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 300, configurable: true });
+    scroller.scrollTop = 40;
+
+    // Click "加载更早消息" to capture scroll snapshot, then prepend older message
+    const loadOlderBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('加载更早消息')
+    )!;
+    act(() => {
+      loadOlderBtn.click();
+    });
+
+    scrollToSpy.mockClear();
+    Object.defineProperty(scroller, 'scrollHeight', { value: 780, configurable: true });
+
+    act(() => {
+      root!.render(renderTimeline(olderPrepended));
+    });
+
+    // Must NOT auto-scroll to bottom, and scrollTop must advance by height delta (40 + 180 = 220)
+    expect(scrollToSpy).not.toHaveBeenCalled();
+    expect(scroller.scrollTop).toBe(220);
+  });
+});
+
+describe('RightDetailPanel confirmed-only shared files', () => {
+  it('renders resolved filenames for confirmed attachments only', () => {
+    const fileRef: FileRef = {
+      v: 1,
+      resourceId: '11111111-1111-4111-8111-111111111111',
+      revision: { mode: 'latest' },
+    };
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <RightDetailPanel
+          pane={{ kind: 'files' }}
+          conversation={{
+            id: 'conv-1',
+            kind: 'project',
+            title: '青溪水库设计群',
+            projectId: 'QX-2026',
+            memberCount: 4,
+            unreadCount: 0,
+            hasUnreadMentionMe: false,
+            createdAt: '2026-12-20T08:00:00.000Z',
+            updatedAt: '2026-12-20T10:00:00.000Z',
+          }}
+          messages={[
+            {
+              id: 'm1',
+              seq: 1,
+              conversationId: 'conv-1',
+              senderUserId: 'u1',
+              senderDisplayName: '周远',
+              body: '',
+              mentions: [],
+              attachments: [fileRef],
+              linkedTaskId: null,
+              createdAt: '2026-12-20T10:00:00.000Z',
+            },
+          ]}
+          members={[]}
+          membersLoading={false}
+          fileMetaByKey={{
+            [`${fileRef.resourceId}:latest`]: {
+              name: '纵剖面计算书.docx',
+              extension: 'docx',
+              sizeBytes: 512_000,
+              version: 2,
+              status: 'available',
+            },
+          }}
+          currentUserId="u-self"
+          onClose={() => {}}
+          onJumpToMessage={() => {}}
+          onPreviewFile={() => {}}
+          onReloadMembers={async () => {}}
+          onLeftGroup={() => {}}
+          onMembersChanged={() => {}}
+          onDirectMessageUser={() => {}}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('纵剖面计算书.docx');
+    expect(container.textContent).toContain('500 KB');
+  });
+});
+
+describe('ConversationSidebar member search & desktop collapse + unified popover exclusion', () => {
+  it('filters conversations by member displayName & pinyin initials and toggles collapsed rail', () => {
+    const onToggle = vi.fn();
+    root = createRoot(container);
+    act(() => {
+      root!.render(
+        <ConversationSidebar
+          conversations={[
+            {
+              id: 'c1',
+              kind: 'project',
+              title: '青溪水库设计群',
+              projectId: 'QX-2026',
+              memberCount: 4,
+              unreadCount: 2,
+              hasUnreadMentionMe: false,
+              createdAt: '2026-12-20T08:00:00.000Z',
+              updatedAt: '2026-12-20T10:00:00.000Z',
+            },
+            {
+              id: 'c2',
+              kind: 'group',
+              title: '综合讨论',
+              memberCount: 2,
+              unreadCount: 0,
+              hasUnreadMentionMe: false,
+              createdAt: '2026-12-20T08:00:00.000Z',
+              updatedAt: '2026-12-20T09:00:00.000Z',
+            },
+          ]}
+          membersByConv={{
+            c1: [
+              {
+                userId: 'u-lin',
+                displayName: '林知夏',
+                subtitle: '水工结构',
+                role: 'member',
+                lastReadSeq: 0,
+                joinedAt: '2026-12-20T00:00:00.000Z',
+              },
+            ],
+            c2: [],
+          }}
+          activeConvId="c1"
+          draftPreviewsByConv={{}}
+          currentUser={{ displayName: '许言', login: 'xuyan' }}
+          collapsed={false}
+          onToggleCollapsed={onToggle}
+          onSelect={() => {}}
+          onCreateNew={() => {}}
+        />
+      );
+    });
+
+    // Search by member pinyin initial 'lzx' -> matches 青溪水库设计群 (via 林知夏), hides 综合讨论
+    const searchInput = container.querySelector<HTMLInputElement>('input[type="search"], input')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(searchInput, 'lzx');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('青溪水库设计群');
+    expect(container.textContent).not.toContain('综合讨论');
+    // Confirm ⌘K badge is gone (Cmd+K belongs to unified System Spotlight)
+    expect(container.textContent).not.toContain('⌘K');
+
+    // Click collapse sidebar toggle
+    const collapseBtn = container.querySelector<HTMLButtonElement>('[aria-label="折叠侧边栏"]')!;
+    act(() => {
+      collapseBtn.click();
+    });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces single-popover mutual exclusion between @ mention and emoji picker', () => {
+    const editorRef = React.createRef<RichMessageEditorHandle>();
+    let currentPopover: ActiveMessagePopover = {
+      kind: 'mention',
+      anchor: { top: 500, bottom: 520, left: 320, right: 360, width: 40, height: 20 },
+    };
+
+    const renderComposer = () => (
+      <MessageComposer
+        editorRef={editorRef}
+        disabled={false}
+        canSend={false}
+        currentUserId="u-self"
+        members={[
+          {
+            userId: 'u-lin',
+            displayName: '林知夏',
+            role: 'member',
+            lastReadSeq: 0,
+            joinedAt: '2026-12-20T00:00:00.000Z',
+          },
+        ]}
+        attachments={[]}
+        fileMetaByKey={{}}
+        replyTarget={null}
+        unseenBelowCount={0}
+        showScrollToLatest={false}
+        activePopover={currentPopover}
+        onSetPopover={(next) => {
+          currentPopover = next;
+        }}
+        onSegmentsChange={() => {}}
+        onRemoveAttachment={() => {}}
+        onPreviewAttachment={() => {}}
+        onCancelReply={() => {}}
+        onOpenResourcePicker={() => {}}
+        onPickFiles={() => {}}
+        onSend={() => {}}
+        onScrollToLatest={() => {}}
+      />
+    );
+
+    root = createRoot(container);
+    act(() => {
+      root!.render(renderComposer());
+    });
+    expect(container.querySelector('[data-message-popover="mention"]')).toBeTruthy();
+    expect(container.querySelector('[data-message-popover="emoji"]')).toBeNull();
+
+    // Clicking emoji replaces mention popover cleanly (never both visible)
+    const emojiBtn = container.querySelector<HTMLButtonElement>('[aria-label="表情"]')!;
+    act(() => {
+      emojiBtn.click();
+    });
+    act(() => {
+      root!.render(renderComposer());
+    });
+    expect(container.querySelector('[data-message-popover="mention"]')).toBeNull();
+    expect(container.querySelector('[data-message-popover="emoji"]')).toBeTruthy();
+  });
+});

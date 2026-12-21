@@ -14,6 +14,8 @@ import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { ControlCenterPanel } from '../control-center/ControlCenterPanel';
 import { Dock } from '../dock/Dock';
+import { SystemFilePickerModal } from '../files-overlay/SystemFilePickerModal';
+import { SystemFilePreviewModal } from '../files-overlay/SystemFilePreviewModal';
 import { IntelligencePanel } from '../intelligence/IntelligencePanel';
 import { LaunchpadOverlay } from '../launchpad/LaunchpadOverlay';
 import { LockScreenOverlay } from '../login/LockScreenOverlay';
@@ -278,6 +280,8 @@ export const DesktopShell: React.FC = () => {
       <LaunchpadOverlay />
       <AppSwitcherOverlay />
       <SpotlightOverlay />
+      <SystemFilePreviewModal />
+      <SystemFilePickerModal />
       <ControlCenterPanel />
       <NotificationCenterPanel />
       <IntelligencePanel />

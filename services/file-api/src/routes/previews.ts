@@ -32,7 +32,7 @@ export function inferPreviewRepresentation(
   return null;
 }
 
-function isSupportedRepresentation(
+export function isSupportedRepresentation(
   filename: string,
   representation: 'office' | 'drawing' | 'worksheet'
 ): { supported: boolean; extension: string } {
@@ -47,7 +47,7 @@ function isSupportedRepresentation(
   return { supported, extension };
 }
 
-async function convert(socketPath: string, extension: string, source: Readable, signal: AbortSignal): Promise<IncomingMessage> {
+export async function convert(socketPath: string, extension: string, source: Readable, signal: AbortSignal): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const outgoing = http.request({ socketPath, path: `/${extension}`, method: 'POST', signal }, resolve);
     outgoing.once('error', reject);

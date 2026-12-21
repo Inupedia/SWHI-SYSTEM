@@ -8,8 +8,6 @@ import {
   FilesPickResultSchema,
   FilesPickSubmissionResultSchema,
   PinnedFileRefSchema,
-  ProjectFileCategorySchema,
-  SafeRelativeRouteSchema,
   type FileRef,
   type FilesIntentCancelPayload,
   type FilesIntentResolvePayload,
@@ -19,20 +17,32 @@ import {
   type ProjectFileCategory,
   type RpcErrorCode,
 } from '@swhi/system-contracts';
+import {
+  FilesIntentError,
+  buildFilesActionRoute,
+  buildFilesIntentCancelRoute,
+  buildFilesPickerRoute,
+  type FilesReferenceActionMode,
+} from './files-intent-routes';
+
+export {
+  FilesIntentError,
+  buildFilesActionRoute,
+  buildFilesIntentCancelRoute,
+  buildFilesPickerRoute,
+  type FilesReferenceActionMode,
+};
 
 /** Unique first-party broker app permitted to settle or cancel host-brokered file intents. */
 export const FILES_WORKSPACE_APP_ID = 'files.workspace' as const;
 
-export type FilesReferenceActionMode = 'open' | 'preview' | 'reveal';
-
-export class FilesIntentError extends Error {
-  readonly code: RpcErrorCode;
-
-  constructor(code: RpcErrorCode, message: string) {
-    super(message);
-    this.name = 'FilesIntentError';
-    this.code = code;
-  }
+export interface QuickFilePickRequest {
+  intentSessionId: string;
+  purpose: FilesPickPurpose;
+  multiple: boolean;
+  accept?: readonly string[];
+  projectId?: string;
+  category?: ProjectFileCategory;
 }
 
 export interface FilesIntentHostAdapter {
@@ -42,6 +52,12 @@ export interface FilesIntentHostAdapter {
   launchFilesWorkspace(route: string): { ok: boolean; code?: string; message?: string };
   /** Delivers a cancellation route to `files.workspace` ONLY if a live window is currently open. */
   notifyFilesWorkspaceIfOpen(route: string): void;
+  /** Optional host-native direct preview overlay (backed by file-api + files-preview, avoids switching to files.workspace). */
+  openQuickPreview?: (ref: FileRef) => void;
+  /** Optional host-native lightweight file picker overlay for `purpose: 'reference'`. */
+  openQuickPicker?: (request: QuickFilePickRequest) => void;
+  /** Dismisses an active host-native quick picker session on cancel/timeout/lock. */
+  cancelQuickPicker?: (intentSessionId: string, reason: string) => void;
 }
 
 export interface FilesIntentRouterOptions {
@@ -58,6 +74,8 @@ interface ActivePickSession {
   purpose: FilesPickPurpose;
   multiple: boolean;
   maxItems: number;
+  delivery: 'host' | 'files_workspace';
+  route: string;
   createdAt: number;
   expiresAt: number;
   timer: ReturnType<typeof setTimeout>;
@@ -77,94 +95,6 @@ function defaultCreateSessionId(): string {
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
   throw new FilesIntentError('INTERNAL', 'Secure random generator is unavailable');
-}
-
-function assertSafeRelativeRoute(route: string, contextLabel: string): string {
-  const checked = SafeRelativeRouteSchema.safeParse(route);
-  if (!checked.success) {
-    throw new FilesIntentError(
-      'INVALID_ARGUMENT',
-      `${contextLabel} route is invalid or exceeds maximum allowed length`
-    );
-  }
-  return checked.data;
-}
-
-/**
- * Builds a controlled, validated relative route for launching `files.workspace` in Picker mode.
- * Never carries credentials or absolute filesystem paths.
- */
-export function buildFilesPickerRoute(input: {
-  intentSessionId: string;
-  purpose: FilesPickPurpose;
-  multiple: boolean;
-  accept?: readonly string[];
-  projectId?: string;
-  category?: ProjectFileCategory;
-}): string {
-  const params = new URLSearchParams();
-  params.set('mode', 'picker');
-  params.set('intentSessionId', input.intentSessionId);
-  params.set('purpose', input.purpose);
-  params.set('multiple', input.multiple ? '1' : '0');
-
-  if (input.accept && input.accept.length > 0) {
-    const cleaned = input.accept
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0);
-    if (cleaned.some((entry) => /[\r\n\0,]/.test(entry))) {
-      throw new FilesIntentError('INVALID_ARGUMENT', 'Invalid accept filter entry');
-    }
-    if (cleaned.length > 0) {
-      params.set('accept', cleaned.join(','));
-    }
-  }
-
-  if (input.projectId) {
-    const trimmedProjectId = input.projectId.trim();
-    if (trimmedProjectId.length > 0) {
-      params.set('projectId', trimmedProjectId);
-    }
-  }
-
-  if (input.category && ProjectFileCategorySchema.safeParse(input.category).success) {
-    params.set('category', input.category);
-  }
-
-  return assertSafeRelativeRoute(`/?${params.toString()}`, 'Files picker');
-}
-
-/**
- * Builds a controlled relative route telling an open `files.workspace` window that a pending
- * pick session has been cancelled (caller closed, disconnected, timed out, locked, or logged out).
- */
-export function buildFilesIntentCancelRoute(intentSessionId: string, reason?: string): string {
-  const params = new URLSearchParams();
-  params.set('mode', 'picker-cancel');
-  params.set('intentSessionId', intentSessionId);
-  if (reason && reason.trim().length > 0) {
-    params.set('reason', reason.trim().slice(0, 64));
-  }
-  return assertSafeRelativeRoute(`/?${params.toString()}`, 'Files picker cancel');
-}
-
-/**
- * Builds a controlled relative route for `files.open`, `files.preview`, or `files.reveal`.
- * Only serializes `resourceId`, `revisionMode`, and (when pinned) `versionId`.
- */
-export function buildFilesActionRoute(mode: FilesReferenceActionMode, ref: FileRef): string {
-  const checked = FileRefSchema.safeParse(ref);
-  if (!checked.success) {
-    throw new FilesIntentError('INVALID_ARGUMENT', 'Invalid FileRef payload');
-  }
-  const params = new URLSearchParams();
-  params.set('mode', mode);
-  params.set('resourceId', checked.data.resourceId);
-  params.set('revisionMode', checked.data.revision.mode);
-  if (checked.data.revision.mode === 'pinned') {
-    params.set('versionId', checked.data.revision.versionId);
-  }
-  return assertSafeRelativeRoute(`/?${params.toString()}`, `Files ${mode}`);
 }
 
 /**
@@ -224,7 +154,13 @@ export class FilesIntentRouter {
   ): void {
     if (!this.sessions.delete(session.intentSessionId)) return;
     clearTimeout(session.timer);
-    if (notifyBroker) {
+    if (session.delivery === 'host') {
+      try {
+        this.host.cancelQuickPicker?.(session.intentSessionId, reason);
+      } catch {
+        // Best-effort overlay dismiss
+      }
+    } else if (notifyBroker) {
       try {
         this.host.notifyFilesWorkspaceIfOpen(
           buildFilesIntentCancelRoute(session.intentSessionId, reason)
@@ -283,6 +219,7 @@ export class FilesIntentRouter {
         this.settleSessionCancelled(active, 'timeout', true);
       }, this.timeoutMs);
 
+      const useHostPicker = input.purpose === 'reference' && Boolean(this.host.openQuickPicker);
       const session: ActivePickSession = {
         intentSessionId,
         callerAppId: caller.callerAppId,
@@ -290,6 +227,8 @@ export class FilesIntentRouter {
         purpose: input.purpose,
         multiple,
         maxItems: FILES_PICK_MAX_ITEMS,
+        delivery: useHostPicker ? 'host' : 'files_workspace',
+        route,
         createdAt,
         expiresAt,
         timer,
@@ -298,7 +237,18 @@ export class FilesIntentRouter {
       this.sessions.set(intentSessionId, session);
 
       try {
-        this.launchFilesWorkspaceOrThrow(route);
+        if (useHostPicker && this.host.openQuickPicker) {
+          this.host.openQuickPicker({
+            intentSessionId,
+            purpose: input.purpose,
+            multiple,
+            ...(input.accept ? { accept: input.accept } : {}),
+            ...(input.projectId ? { projectId: input.projectId } : {}),
+            ...(input.category ? { category: input.category } : {}),
+          });
+        } else {
+          this.launchFilesWorkspaceOrThrow(route);
+        }
       } catch (err) {
         clearTimeout(timer);
         this.sessions.delete(intentSessionId);
@@ -426,9 +376,39 @@ export class FilesIntentRouter {
     session.resolve({ status: 'cancelled' });
   }
 
-  openReference(mode: FilesReferenceActionMode, rawRef: FileRef): void {
+  /** Settles an active host-overlay pick session directly without routing through files.workspace. */
+  resolveHostPick(intentSessionId: string, refs: FileRef[]): void {
+    this.resolvePickIntent(FILES_WORKSPACE_APP_ID, { intentSessionId, refs });
+  }
+
+  /** Cancels an active host-overlay pick session cleanly. */
+  cancelHostPick(intentSessionId: string): void {
+    const session = this.sessions.get(intentSessionId);
+    if (!session) return;
+    this.settleSessionCancelled(session, 'user_cancelled', false);
+  }
+
+  /** Escalates an active host-overlay pick session to the full `files.workspace` window on user request. */
+  escalatePickToFilesWorkspace(intentSessionId: string): void {
+    const session = this.sessions.get(intentSessionId);
+    if (!session || session.delivery !== 'host') return;
     this.assertFilesWorkspaceAvailable();
-    const route = buildFilesActionRoute(mode, rawRef);
+    session.delivery = 'files_workspace';
+    this.host.cancelQuickPicker?.(intentSessionId, 'escalated_to_files');
+    this.launchFilesWorkspaceOrThrow(session.route);
+  }
+
+  openReference(mode: FilesReferenceActionMode, rawRef: FileRef): void {
+    const checked = FileRefSchema.safeParse(rawRef);
+    if (!checked.success) {
+      throw new FilesIntentError('INVALID_ARGUMENT', 'Invalid FileRef payload');
+    }
+    if (mode === 'preview' && this.host.openQuickPreview) {
+      this.host.openQuickPreview(checked.data);
+      return;
+    }
+    this.assertFilesWorkspaceAvailable();
+    const route = buildFilesActionRoute(mode, checked.data);
     this.launchFilesWorkspaceOrThrow(route);
   }
 

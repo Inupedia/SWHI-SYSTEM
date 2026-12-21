@@ -3,6 +3,7 @@ import {
   SafeRelativeRouteSchema,
   type AppManifest,
   type CreateNotificationRequest,
+  type FileRef,
   type NotificationItem,
   type SdkThemeState,
   type SessionInfo,
@@ -40,6 +41,7 @@ import { PlatformApiClient, PlatformApiError } from './platform-api-client';
 import {
   FILES_WORKSPACE_APP_ID,
   FilesIntentRouter,
+  type QuickFilePickRequest,
 } from '../application-host/files-intent-router';
 
 export type { PendingDeepLink };
@@ -66,6 +68,10 @@ export interface WorkspaceRuntimeSnapshot {
   resolvedTheme: 'light' | 'dark';
   themeSnapshot: ResolvedThemeSnapshot;
   bannerMessage: { kind: 'info' | 'error'; text: string } | null;
+  /** Active host-native direct file preview overlay (backed by file-api + files-preview). */
+  activeFilePreviewRef: FileRef | null;
+  /** Active host-native lightweight file picker overlay for reference attachment selection. */
+  activeFilePickRequest: QuickFilePickRequest | null;
 }
 
 function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
@@ -136,6 +142,17 @@ export class WorkspaceController {
             this.core.setWindowRoute(filesWin.id, route);
           }
         },
+        openQuickPreview: (ref) => {
+          this.patchState({ activeFilePreviewRef: ref });
+        },
+        openQuickPicker: (request) => {
+          this.patchState({ activeFilePickRequest: request });
+        },
+        cancelQuickPicker: (intentSessionId) => {
+          if (this.state.activeFilePickRequest?.intentSessionId === intentSessionId) {
+            this.patchState({ activeFilePickRequest: null });
+          }
+        },
       },
     });
 
@@ -167,6 +184,8 @@ export class WorkspaceController {
       resolvedTheme: initialSnapshot.resolvedTheme,
       themeSnapshot: initialSnapshot,
       bannerMessage: null,
+      activeFilePreviewRef: null,
+      activeFilePickRequest: null,
     };
 
     this.registerLifecycleServices();
@@ -358,6 +377,18 @@ export class WorkspaceController {
 
   getSnapshot = (): WorkspaceRuntimeSnapshot => this.state;
 
+  closeQuickFilePreview = (): void => {
+    if (this.state.activeFilePreviewRef !== null) {
+      this.patchState({ activeFilePreviewRef: null });
+    }
+  };
+
+  closeQuickFilePicker = (): void => {
+    if (this.state.activeFilePickRequest !== null) {
+      this.patchState({ activeFilePickRequest: null });
+    }
+  };
+
   private patchState(partial: Partial<WorkspaceRuntimeSnapshot>): void {
     this.state = { ...this.state, ...partial };
     this.listeners.forEach((l) => l());
@@ -532,7 +563,11 @@ export class WorkspaceController {
     const info = await this.api.lock();
     this.filesIntentRouter.cancelAll('session_locked');
     this.core.setOverlay('none');
-    this.patchState({ session: info });
+    this.patchState({
+      session: info,
+      activeFilePreviewRef: null,
+      activeFilePickRequest: null,
+    });
     this.runtime.lifecycle.broadcastSignal({ type: 'session.locked', timestamp: Date.now() });
   }
 
@@ -618,6 +653,8 @@ export class WorkspaceController {
       widgetCatalog: [],
       resolvedTheme: cleanSnapshot.resolvedTheme,
       themeSnapshot: cleanSnapshot,
+      activeFilePreviewRef: null,
+      activeFilePickRequest: null,
     });
   }
 

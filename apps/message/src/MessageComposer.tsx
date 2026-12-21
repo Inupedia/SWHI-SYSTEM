@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type {
   BusinessResourceRef,
   FileRef,
@@ -17,8 +17,15 @@ import {
   X,
 } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
-import { fileRefKey, formatMessageSummary, getDocBadgeMeta } from './chat-format';
+import { fileRefKey, formatFileSize, formatMessageSummary, getDocBadgeMeta } from './chat-format';
+import {
+  computeFloatingCoords,
+  toAnchorBox,
+  type ActiveMessagePopover,
+  type AnchorBox,
+} from './popover-types';
 import { RichMessageEditor, type RichMessageEditorHandle } from './RichMessageEditor';
+import type { FileCardMeta } from './useFileMetadataCache';
 
 const QUICK_EMOJIS = [
   '👍', '👌', '👏', '🙌', '🤝', '🙏',
@@ -33,9 +40,12 @@ export interface MessageComposerProps {
   currentUserId: string | null;
   members: ConversationMemberItem[];
   attachments: FileRef[];
+  fileMetaByKey: Record<string, FileCardMeta>;
   replyTarget: MessageItem | null;
   unseenBelowCount: number;
   showScrollToLatest: boolean;
+  activePopover: ActiveMessagePopover;
+  onSetPopover: (next: ActiveMessagePopover) => void;
   onSegmentsChange: (segments: MessageSegment[]) => void;
   onRemoveAttachment: (ref: FileRef) => void;
   onPreviewAttachment: (ref: FileRef) => void;
@@ -44,7 +54,7 @@ export interface MessageComposerProps {
   onPickFiles: () => void;
   onSend: () => void;
   onScrollToLatest: () => void;
-  onInspectResource?: (resource: BusinessResourceRef) => void;
+  onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
 }
 
 export function MessageComposer({
@@ -54,9 +64,12 @@ export function MessageComposer({
   currentUserId,
   members,
   attachments,
+  fileMetaByKey,
   replyTarget,
   unseenBelowCount,
   showScrollToLatest,
+  activePopover,
+  onSetPopover,
   onSegmentsChange,
   onRemoveAttachment,
   onPreviewAttachment,
@@ -67,7 +80,10 @@ export function MessageComposer({
   onScrollToLatest,
   onInspectResource,
 }: MessageComposerProps) {
-  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiOpen = activePopover?.kind === 'emoji';
+  const emojiPos = emojiOpen
+    ? computeFloatingCoords(activePopover.anchor, 256, 148, { preferAbove: true })
+    : null;
 
   return (
     <section className="relative mx-auto w-full max-w-[1020px] shrink-0 px-4 pb-5 pt-2.5 sm:px-6 lg:px-10">
@@ -78,9 +94,7 @@ export function MessageComposer({
           className="msg-anim-rise absolute -top-10 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-popover/95 px-3.5 py-1.5 text-supporting font-medium text-primary shadow-float backdrop-blur-md transition-colors hover:bg-accent"
         >
           <ArrowDown className="size-3.5" />
-          <span>
-            {unseenBelowCount > 0 ? `${unseenBelowCount} 条新消息` : '回到最新'}
-          </span>
+          <span>{unseenBelowCount > 0 ? `${unseenBelowCount} 条新消息` : '回到最新'}</span>
         </button>
       ) : null}
 
@@ -94,7 +108,7 @@ export function MessageComposer({
         {replyTarget ? (
           <div className="mx-3 mt-2.5 flex items-center gap-2 rounded-lg bg-muted/75 px-3 py-1.5 text-supporting text-muted-foreground">
             <Reply className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate flex-1">
+            <span className="flex-1 truncate">
               <strong className="font-medium text-foreground">
                 {replyTarget.senderDisplayName}
               </strong>
@@ -114,15 +128,24 @@ export function MessageComposer({
         {attachments.length > 0 ? (
           <div className="flex gap-2 overflow-x-auto px-3 pt-2.5">
             {attachments.map((att) => {
-              const doc = getDocBadgeMeta(att.resourceId);
-              const versionLabel =
+              const key = fileRefKey(att);
+              const meta = fileMetaByKey[key];
+              const displayName = meta?.name || `文件 ${att.resourceId.slice(0, 8)}`;
+              const doc = getDocBadgeMeta(meta?.extension || displayName);
+              const sizeStr = formatFileSize(meta?.sizeBytes);
+              const verLabel =
                 att.revision.mode === 'pinned'
-                  ? `固定版本 ${att.revision.versionId.slice(0, 6)}`
-                  : '跟随最新';
+                  ? meta?.version
+                    ? `固定 V${meta.version}`
+                    : `固定版本 ${att.revision.versionId.slice(0, 6)}`
+                  : meta?.version
+                    ? `V${meta.version} · 跟随最新`
+                    : '跟随最新';
+              const subLine = [sizeStr, verLabel].filter(Boolean).join(' · ');
               return (
                 <div
-                  key={fileRefKey(att)}
-                  className="flex w-60 shrink-0 items-center gap-2.5 rounded-xl bg-muted/70 px-2.5 py-2"
+                  key={key}
+                  className="flex w-64 shrink-0 items-center gap-2.5 rounded-xl bg-muted/70 px-2.5 py-2"
                 >
                   <button
                     type="button"
@@ -134,10 +157,10 @@ export function MessageComposer({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-supporting font-medium text-foreground">
-                        文件 {att.resourceId.slice(0, 8)}
+                        {displayName}
                       </span>
-                      <span className="block truncate text-caption text-muted-foreground">
-                        {versionLabel}
+                      <span className="block truncate text-caption text-muted-foreground tabular">
+                        {subLine}
                       </span>
                     </span>
                   </button>
@@ -161,6 +184,8 @@ export function MessageComposer({
           placeholder={disabled ? '请先选择左侧会话' : '输入消息，@ 提及成员'}
           currentUserId={currentUserId}
           members={members}
+          activePopover={activePopover}
+          onSetPopover={onSetPopover}
           onSegmentsChange={onSegmentsChange}
           onSubmit={() => {
             if (canSend) onSend();
@@ -169,8 +194,14 @@ export function MessageComposer({
         />
 
         <div className="relative flex items-center gap-1 px-2.5 pb-2.5 pt-1">
-          {emojiOpen ? (
-            <div className="msg-anim-rise absolute bottom-full left-2 z-30 mb-2 grid w-64 grid-cols-6 gap-1 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl">
+          {emojiOpen && emojiPos ? (
+            <div
+              data-message-popover="emoji"
+              role="dialog"
+              aria-label="选择表情"
+              style={{ position: 'fixed', left: emojiPos.left, top: emojiPos.top }}
+              className="msg-anim-rise z-50 grid w-64 grid-cols-6 gap-1 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl"
+            >
               {QUICK_EMOJIS.map((em) => (
                 <button
                   key={em}
@@ -178,7 +209,7 @@ export function MessageComposer({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     editorRef.current?.insertText(em);
-                    setEmojiOpen(false);
+                    onSetPopover(null);
                   }}
                   className="flex h-9 items-center justify-center rounded-lg text-section-title transition-colors hover:bg-muted"
                 >
@@ -195,7 +226,17 @@ export function MessageComposer({
             aria-label="表情"
             title="表情"
             disabled={disabled}
-            onClick={() => setEmojiOpen((v) => !v)}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (emojiOpen) {
+                onSetPopover(null);
+              } else {
+                onSetPopover({
+                  kind: 'emoji',
+                  anchor: toAnchorBox(e.currentTarget.getBoundingClientRect()),
+                });
+              }
+            }}
           >
             <Smile className="size-[19px]" />
           </IconButton>
@@ -208,7 +249,7 @@ export function MessageComposer({
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              setEmojiOpen(false);
+              if (activePopover && activePopover.kind !== 'mention') onSetPopover(null);
               editorRef.current?.triggerAtMention();
             }}
           >
@@ -222,7 +263,7 @@ export function MessageComposer({
             title="添加附件"
             disabled={disabled}
             onClick={() => {
-              setEmojiOpen(false);
+              onSetPopover(null);
               onPickFiles();
             }}
           >
@@ -239,7 +280,7 @@ export function MessageComposer({
             title="插入任务、项目或资源"
             disabled={disabled}
             onClick={() => {
-              setEmojiOpen(false);
+              onSetPopover(null);
               onOpenResourcePicker();
             }}
           >
@@ -258,7 +299,7 @@ export function MessageComposer({
             disabled={!canSend}
             className="rounded-xl px-4"
           >
-            <span>发送</span>
+            发送
             <Send className="ml-1.5 size-3.5" />
           </Button>
         </div>

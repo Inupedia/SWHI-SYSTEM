@@ -71,7 +71,9 @@ test.describe('Message Dual-Account Live E2E (R09 / B08)', () => {
       await frameA.getByRole('button', { name: '创建' }).click();
 
       const msgFromA = `E2E-A发送-${Date.now()}`;
-      await frameA.locator('textarea').first().fill(msgFromA);
+      const editorA = frameA.locator('[role="textbox"][contenteditable="true"]').first();
+      await editorA.click();
+      await editorA.fill(msgFromA);
       await frameA.getByRole('button', { name: '发送' }).click();
       await expect(frameA.getByText(msgFromA)).toBeVisible({ timeout: 10_000 });
 
@@ -82,7 +84,9 @@ test.describe('Message Dual-Account Live E2E (R09 / B08)', () => {
       await expect(frameB.getByText(msgFromA)).toBeVisible({ timeout: 10_000 });
 
       const msgFromB = `E2E-B回复-${Date.now()}`;
-      await frameB.locator('textarea').first().fill(msgFromB);
+      const editorB = frameB.locator('[role="textbox"][contenteditable="true"]').first();
+      await editorB.click();
+      await editorB.fill(msgFromB);
       await frameB.getByRole('button', { name: '发送' }).click();
       await expect(frameB.getByText(msgFromB)).toBeVisible({ timeout: 10_000 });
 
@@ -92,7 +96,8 @@ test.describe('Message Dual-Account Live E2E (R09 / B08)', () => {
       // 4. User A converts msgFromA into a collaboration task and sees `已转任务` badge
       const targetMsgCard = frameA.locator('[data-message-item]', { hasText: msgFromA }).first();
       await targetMsgCard.hover();
-      await targetMsgCard.getByRole('button', { name: /转为任务/ }).click();
+      await targetMsgCard.getByRole('button', { name: /更多消息操作/ }).click();
+      await frameA.getByRole('menuitem', { name: /转为任务/ }).click();
       await frameA.getByRole('button', { name: '创建任务' }).click();
       await expect(targetMsgCard.getByText(/已转任务/)).toBeVisible({ timeout: 10_000 });
 

@@ -90,6 +90,8 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     resolvedTheme,
     themeSnapshot,
     bannerMessage: null,
+    activeFilePreviewRef: null,
+    activeFilePickRequest: null,
     ...options.snapshotOverrides,
   };
 
@@ -138,6 +140,8 @@ export function createMockWorkspaceController(options: MockWorkspaceOptions = {}
     reloadPreferencesFromServer: async () => {},
     flushPreferences: async () => {},
     clearBanner: () => {},
+    closeQuickFilePreview: () => {},
+    closeQuickFilePicker: () => {},
   } as unknown as WorkspaceController;
 
   return { core, controller, snapshot };
