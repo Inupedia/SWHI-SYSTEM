@@ -1,6 +1,5 @@
 import {
   BootInfoSchema,
-  FactoryPreviewOpenPayloadSchema,
   FilesIntentCancelPayloadSchema,
   FilesIntentResolvePayloadSchema,
   FilesOpenPayloadSchema,
@@ -32,6 +31,7 @@ import {
   type FilesPreviewPayload,
   type FilesRevealPayload,
   type GrantedApp,
+  type NavigationOpenAppPayload,
   type RpcErrorCode,
   type RpcEventName,
   type RpcMethod,
@@ -45,6 +45,11 @@ import {
   type WorkspaceContextRef,
 } from '@swhi/system-contracts';
 import { FILES_WORKSPACE_APP_ID, FilesIntentError } from './files-intent-router';
+import {
+  dispatchFactoryOpenPreview,
+  dispatchFactoryRefreshCatalog,
+  dispatchNavigationOpenApp,
+} from './host-rpc-navigation';
 
 const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'window.setTitle': 'window:title',
@@ -60,6 +65,7 @@ const METHOD_REQUIRED_CAPABILITY: Partial<Record<RpcMethod, AppCapability>> = {
   'session.getPermissions': 'session:summary',
   'spotlight.setCommands': 'navigation:receive',
   'spotlight.commandResult': 'navigation:receive',
+  'navigation.openApp': 'navigation:open-app',
   'files.pick': 'files:pick',
   'files.open': 'files:open',
   'files.preview': 'files:preview',
@@ -86,6 +92,7 @@ export interface HostBridgeHandlers {
   onPublishContext(context: WorkspaceContextRef): void;
   onSetSpotlightCommands?(commands: SpotlightRegisteredCommandItem[]): void;
   onOpenSpotlight?(): void;
+  onOpenApp?(input: NavigationOpenAppPayload): Promise<void> | void;
   /** Called whenever the explicit bridge connection lifecycle state changes. */
   onConnectionStateChange?(state: HostBridgeConnectionState): void;
   /** Called when a liveness probe (initial or secondary confirmation) proves the document is alive. */
@@ -1175,6 +1182,20 @@ export class HostRpcBridge {
           return;
         }
 
+        case 'navigation.openApp': {
+          await dispatchNavigationOpenApp(
+            {
+              isInactive: () => this.disposed || this.frozen,
+              replyOk: (id, r) => this.replyOk(id, r),
+              replyError: (id, c, m) => this.replyError(id, c, m),
+            },
+            requestId,
+            payload,
+            this.opts.handlers.onOpenApp
+          );
+          return;
+        }
+
         case 'spotlight.commandResult': {
           const parsed = SpotlightCommandResultPayloadSchema.safeParse(payload);
           if (!parsed.success) {
@@ -1195,56 +1216,31 @@ export class HostRpcBridge {
         }
 
         case 'factory.refreshCatalog': {
-          if (!this.canInvokeFactoryHandler()) {
-            this.replyError(
-              requestId,
-              'UNAUTHORIZED',
-              'Catalog refresh is reserved for the App Factory workspace app'
-            );
-            return;
-          }
-          if (!this.opts.handlers.onFactoryRefreshCatalog) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Catalog refresh is not configured');
-            return;
-          }
-          try {
-            await this.opts.handlers.onFactoryRefreshCatalog();
-          } catch {
-            // Stale window generation / revoked session: never disclose internals.
-            this.replyError(requestId, 'UNAUTHORIZED', 'Catalog refresh is not available');
-            return;
-          }
-          if (this.disposed || this.frozen) return;
-          this.replyOk(requestId, { ok: true });
+          await dispatchFactoryRefreshCatalog(
+            {
+              isInactive: () => this.disposed || this.frozen,
+              replyOk: (id, r) => this.replyOk(id, r),
+              replyError: (id, c, m) => this.replyError(id, c, m),
+            },
+            requestId,
+            this.canInvokeFactoryHandler(),
+            this.opts.handlers.onFactoryRefreshCatalog
+          );
           return;
         }
 
         case 'factory.openPreview': {
-          if (!this.canInvokeFactoryHandler()) {
-            this.replyError(
-              requestId,
-              'UNAUTHORIZED',
-              'Preview opening is reserved for the App Factory workspace app'
-            );
-            return;
-          }
-          if (!this.opts.handlers.onFactoryOpenPreview) {
-            this.replyError(requestId, 'NOT_SUPPORTED', 'Preview opening is not configured');
-            return;
-          }
-          const parsed = FactoryPreviewOpenPayloadSchema.safeParse(payload);
-          if (!parsed.success) {
-            this.replyError(requestId, 'INVALID_ARGUMENT', 'Invalid preview identifier');
-            return;
-          }
-          try {
-            await this.opts.handlers.onFactoryOpenPreview(parsed.data);
-          } catch {
-            this.replyError(requestId, 'UNAUTHORIZED', 'Preview is not available');
-            return;
-          }
-          if (this.disposed || this.frozen) return;
-          this.replyOk(requestId, { ok: true });
+          await dispatchFactoryOpenPreview(
+            {
+              isInactive: () => this.disposed || this.frozen,
+              replyOk: (id, r) => this.replyOk(id, r),
+              replyError: (id, c, m) => this.replyError(id, c, m),
+            },
+            requestId,
+            payload,
+            this.canInvokeFactoryHandler(),
+            this.opts.handlers.onFactoryOpenPreview
+          );
           return;
         }
 

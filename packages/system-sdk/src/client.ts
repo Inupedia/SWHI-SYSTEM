@@ -2,6 +2,7 @@ import {
   BootInfoSchema,
   FactoryPreviewOpenPayloadSchema,
   LifecycleStateChangedEventSchema,
+  NavigationOpenAppPayloadSchema,
   NavigationOpenRouteEventSchema,
   SdkLaunchTicketSchema,
   SdkNotificationPayloadSchema,
@@ -12,6 +13,7 @@ import {
   SetTitlePayloadSchema,
   WorkspaceContextRefSchema,
   type BootInfo,
+  type NavigationOpenAppPayload,
   type SdkLaunchTicket,
   type SdkThemeState,
   type SdkUserSummary,
@@ -63,6 +65,7 @@ export interface WorkspaceClient {
   };
   readonly navigation: {
     onOpenRoute(listener: (route: string) => void): () => void;
+    openApp(input: NavigationOpenAppPayload): Promise<void>;
   };
   readonly session: {
     getUserSummary(): Promise<SdkUserSummary>;
@@ -197,6 +200,16 @@ export function createWorkspaceClientFromTransport(
             listener(parsed.data.route);
           }
         });
+      },
+      async openApp(input) {
+        const parsed = NavigationOpenAppPayloadSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new WorkspaceSdkError(
+            'INVALID_ARGUMENT',
+            parsed.error.issues[0]?.message ?? 'Invalid navigation.openApp payload'
+          );
+        }
+        await transport.request('navigation.openApp', parsed.data);
       },
     },
 

@@ -12,7 +12,9 @@ import { registerAuthRoutes } from './auth/routes.js';
 import { sendError } from './auth/session.js';
 import type { MessageApiConfig } from './config/env.js';
 import { MessageEventBus } from './events/bus.js';
+import { registerCollabActionRoutes } from './routes/collab-actions.js';
 import { registerCollaborationBffRoutes } from './routes/collaboration-bff.js';
+import { registerInternalCollabRoutes } from './routes/internal-collab.js';
 import { registerMemberRoutes } from './routes/members.js';
 import { registerMessageRoutes } from './routes/messages.js';
 import { registerStreamRoute } from './routes/stream.js';
@@ -76,6 +78,8 @@ export async function buildApp(options: BuildMessageAppOptions): Promise<Fastify
   registerStreamRoute(app, pool, config, platformClient, eventBus);
   registerMemberRoutes(app, pool, config, platformClient, eventBus);
   registerCollaborationBffRoutes(app, pool, config, platformClient, eventBus);
+  registerInternalCollabRoutes(app, pool, config, eventBus);
+  await registerCollabActionRoutes(app, pool, config, platformClient, eventBus);
 
   return app;
 }

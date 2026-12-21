@@ -61,6 +61,7 @@ function createFakeClient() {
     },
     navigation: {
       onOpenRoute: vi.fn(() => () => {}),
+      openApp: vi.fn(async () => {}),
     },
     window: {
       setTitle,

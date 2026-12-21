@@ -64,6 +64,7 @@ import { useSystemHostStatus } from '@/integration/host-status'
 const globalNav: [string, string, LucideIcon][] = [
   ['/workbench', '我的工作台', LayoutDashboard],
   ['/projects', '全部项目', FolderKanban],
+  ['/collab', '协同设计流程', Workflow],
   ['/applications', '立项申请', ClipboardList],
   ['/hours', '个人工时', Clock3],
   ['/hours-review', '工时核对与审批', ClipboardCheck],

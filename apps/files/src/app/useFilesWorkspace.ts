@@ -207,6 +207,7 @@ export function useFilesWorkspace() {
     setWindowDirty,
     resolveIntent,
     cancelIntent,
+    openApp,
   } = useFilesSession({
     section,
     locations: locationsState.items,
@@ -685,6 +686,7 @@ export function useFilesWorkspace() {
     authState,
     authMessage,
     userSummary,
+    openApp,
     transferOwner,
     section,
     parentId,

@@ -28,9 +28,12 @@ services:
       SWHI_APP_ID: system.message
       SWHI_SERVICE_ID: system.message
       SWHI_SERVICE_SECRET: ${MESSAGE_SERVICE_SECRET:?required}
+      MESSAGE_PROVIDER_TOKEN: ${MESSAGE_PROVIDER_TOKEN:-${MESSAGE_SERVICE_SECRET:?required}}
       SWHI_AUDIENCE_ORIGIN: ${MESSAGE_PUBLIC_ORIGIN:?required}
       TRUSTED_ORIGINS: ${MESSAGE_PUBLIC_ORIGIN:?required}
       SESSION_COOKIE_NAME: swhi_message_session
+      FILE_API_INTERNAL_URL: ${FILE_API_INTERNAL_URL:-http://file-api:3003}
+      FILE_API_PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy

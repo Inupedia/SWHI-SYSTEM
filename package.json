@@ -85,7 +85,8 @@
     "app-factory:prepare-template": "node scripts/app-factory-prepare-template.mjs",
     "clean": "turbo run clean && rm -rf .turbo",
     "test:visual": "playwright test visual",
-    "test:quality": "playwright test design-system"
+    "test:quality": "playwright test design-system",
+    "collab:e2e": "node scripts/collab-workflow-e2e.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

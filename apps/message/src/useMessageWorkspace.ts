@@ -12,6 +12,7 @@ import {
   listMessages,
   markConversationRead,
   MessageApiError,
+  toggleMessageReaction,
   type ConversationMemberItem,
 } from './api';
 import { buildAvatarByUserId, fileRefKey, segmentsToPlainText } from './chat-format';
@@ -26,7 +27,10 @@ import { mergeMessagesById as mergeById, useMessageStream } from './useMessageSt
 
 export type { ConversationDraft };
 
-export function useMessageWorkspace(onOpenNewDialog: () => void) {
+export function useMessageWorkspace(
+  onOpenNewDialog: () => void,
+  onOpenRouteTask?: (taskId: string) => void
+) {
   const nearBottomRef = useRef(true);
   const activeConvRef = useRef<string | null>(null);
   const syncedSeqByConvRef = useRef<Record<string, number>>({});
@@ -36,6 +40,7 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [pendingJumpMsgId, setPendingJumpMsgId] = useState<string | null>(null);
   const [messagesByConv, setMessagesByConv] = useState<Record<string, MessageItem[]>>({});
   const [pendingByConv, setPendingByConv] = useState<Record<string, DisplayMessageItem[]>>({});
   const [hasMoreByConv, setHasMoreByConv] = useState<Record<string, boolean>>({});
@@ -88,6 +93,28 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
 
   const boot = useMessageSessionBootstrap({
     onOpenNewDialog,
+    onOpenRoute: (route) => {
+      if (route === '/new') {
+        onOpenNewDialog();
+        return;
+      }
+      const taskMatch = /^\/tasks\/([^/?#]+)/.exec(route);
+      if (taskMatch) {
+        onOpenRouteTask?.(decodeURIComponent(taskMatch[1]!));
+        return;
+      }
+      const convMatch = /^\/conversations\/([^/?#]+)(?:\?(.*))?$/.exec(route);
+      if (convMatch) {
+        const cid = decodeURIComponent(convMatch[1]!);
+        setActiveConvId(cid);
+        const query = convMatch[2];
+        if (query) {
+          const msgId = new URLSearchParams(query).get('msg');
+          if (msgId) setPendingJumpMsgId(msgId);
+        }
+        void refreshConversationsRef.current();
+      }
+    },
     onWindowBecameActive: () => {
       if (activeConvRef.current) void catchUpRef.current(activeConvRef.current);
       void refreshConversationsRef.current();
@@ -284,6 +311,9 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
         }
       }
     },
+    onMessageUpdated: (convId, msg) => {
+      setMessagesByConv((prev) => ({ ...prev, [convId]: mergeById(prev[convId] ?? [], [msg]) }));
+    },
     onTaskLinked: (convId, msgId, taskId) => {
       setMessagesByConv((prev) => ({
         ...prev,
@@ -438,15 +468,30 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     [activeConvId, updateDraft]
   );
 
-  const toggleReaction = useCallback((messageId: string, emoji: string) => {
-    setReactionsByMsg((prev) => {
-      const cur = prev[messageId] ?? {};
-      const next = { ...cur };
-      if (cur[emoji]) delete next[emoji];
-      else next[emoji] = 1;
-      return { ...prev, [messageId]: next };
-    });
-  }, []);
+  const toggleReaction = useCallback(
+    (messageId: string, emoji: string) => {
+      setReactionsByMsg((prev) => {
+        const cur = prev[messageId] ?? {};
+        const next = { ...cur };
+        if (cur[emoji]) delete next[emoji];
+        else next[emoji] = 1;
+        return { ...prev, [messageId]: next };
+      });
+      if (!messageId.startsWith('pending:')) {
+        void toggleMessageReaction(messageId, emoji)
+          .then(({ message }) => {
+            setMessagesByConv((prev) => ({
+              ...prev,
+              [message.conversationId]: mergeById(prev[message.conversationId] ?? [], [message]),
+            }));
+          })
+          .catch(() => {
+            // Keep optimistic toggle if backend reactions unavailable
+          });
+      }
+    },
+    []
+  );
 
   const avatarByUserId = useMemo(
     () => buildAvatarByUserId(conversations, membersByConv, boot.hostUser),
@@ -463,6 +508,8 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     conversations,
     activeConvId,
     setActiveConvId,
+    pendingJumpMsgId,
+    clearPendingJumpMsgId: () => setPendingJumpMsgId(null),
     activeConversation,
     activeConfirmed,
     activeMessages,

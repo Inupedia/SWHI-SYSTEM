@@ -28,6 +28,7 @@ import { InlineResourceToken } from './InlineResourceToken';
 import type { DisplayMessageItem } from './MessageTimeline';
 import { toAnchorBox, type AnchorBox } from './popover-types';
 import type { FileCardMeta } from './useFileMetadataCache';
+import { WorkflowCard } from './WorkflowCard';
 
 export interface MessageBubbleRowProps {
   msg: DisplayMessageItem;
@@ -46,6 +47,8 @@ export interface MessageBubbleRowProps {
   onReply: (msg: DisplayMessageItem) => void;
   onOpenTask: (taskId: string, sourceMessageId?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
+  onRevealFile?: (ref: FileRef) => void;
+  onOpenApp?: (appId: string, route?: string) => void;
   onRetrySend: (msg: DisplayMessageItem) => void;
   onEditFailed: (msg: DisplayMessageItem) => void;
   onDiscardFailed: (msg: DisplayMessageItem) => void;
@@ -68,6 +71,8 @@ export function MessageBubbleRow({
   onReply,
   onOpenTask,
   onPreviewFile,
+  onRevealFile,
+  onOpenApp,
   onRetrySend,
   onEditFailed,
   onDiscardFailed,
@@ -76,7 +81,15 @@ export function MessageBubbleRow({
   const hasSegments = Array.isArray(msg.segments) && msg.segments.length > 0;
   const hasBubbleContent =
     hasSegments || Boolean(msg.body.trim()) || Boolean(quoted) || msg.mentions.length > 0;
-  const reactionEntries = Object.entries(reactions ?? {}).filter(([, count]) => count > 0);
+  const persistedReactions = msg.reactions
+    ? Object.entries(msg.reactions)
+        .filter(([, users]) => Array.isArray(users) && users.length > 0)
+        .map(([emoji, users]): [string, number] => [emoji, users.length])
+    : [];
+  const reactionEntries =
+    persistedReactions.length > 0
+      ? persistedReactions
+      : Object.entries(reactions ?? {}).filter(([, count]) => count > 0);
 
   return (
     <article
@@ -145,7 +158,14 @@ export function MessageBubbleRow({
           </div>
         ) : null}
 
-        {hasBubbleContent ? (
+        {msg.card ? (
+          <WorkflowCard
+            card={msg.card}
+            onOpenApp={(appId, route) => onOpenApp?.(appId, route)}
+            onPreviewFile={onPreviewFile}
+            onRevealFile={(r) => onRevealFile?.(r)}
+          />
+        ) : hasBubbleContent ? (
           <div
             className={cn(
               'max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] px-3.5 py-2.5 text-body leading-relaxed text-foreground',
@@ -213,7 +233,15 @@ export function MessageBubbleRow({
           <div className="flex w-full flex-col gap-2">
             {msg.attachments.map((att) => {
               const key = fileRefKey(att);
-              return <AttachmentButton key={key} file={att} meta={fileMetaByKey[key]} onPreview={onPreviewFile} />;
+              return (
+                <AttachmentButton
+                  key={key}
+                  file={att}
+                  meta={fileMetaByKey[key]}
+                  onPreview={onPreviewFile}
+                  onReveal={onRevealFile}
+                />
+              );
             })}
           </div>
         ) : null}

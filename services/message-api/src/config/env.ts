@@ -1,3 +1,8 @@
+export interface FileApiInternalConfig {
+  internalUrl: string;
+  providerToken: string;
+}
+
 export interface MessageApiConfig {
   nodeEnv: string;
   host: string;
@@ -6,11 +11,13 @@ export interface MessageApiConfig {
   platformApiInternalUrl: string;
   serviceId: string;
   serviceSecret: string;
+  providerToken: string;
   appId: string;
   audienceOrigin: string;
   sessionCookieName: string;
   trustedOrigins: string[];
   statusRevalidateMs: number;
+  fileApi?: FileApiInternalConfig | null;
 }
 
 export function loadMessageApiConfig(): MessageApiConfig {
@@ -21,6 +28,10 @@ export function loadMessageApiConfig(): MessageApiConfig {
     .filter(Boolean);
 
   const serviceSecret = process.env.SWHI_SERVICE_SECRET ?? 'dev-message-service-secret';
+  const providerToken =
+    process.env.MESSAGE_PROVIDER_TOKEN?.trim() ||
+    process.env.PROVIDER_TOKEN?.trim() ||
+    serviceSecret;
   const audienceOrigin = process.env.SWHI_AUDIENCE_ORIGIN ?? trustedOrigins[0] ?? 'http://127.0.0.1:5179';
 
   if (nodeEnv === 'production') {
@@ -32,6 +43,18 @@ export function loadMessageApiConfig(): MessageApiConfig {
     }
   }
 
+  const fileApiToken =
+    process.env.FILE_API_PROVIDER_TOKEN?.trim() ||
+    process.env.FILES_PROVIDER_TOKEN?.trim() ||
+    '';
+  const fileApiInternalUrl = (
+    process.env.FILE_API_INTERNAL_URL?.trim() || 'http://file-api:3003'
+  ).replace(/\/+$/, '');
+  const fileApi: FileApiInternalConfig | null =
+    fileApiToken.length >= 16
+      ? { internalUrl: fileApiInternalUrl, providerToken: fileApiToken }
+      : null;
+
   return {
     nodeEnv,
     host: process.env.MESSAGE_API_HOST ?? '127.0.0.1',
@@ -42,10 +65,12 @@ export function loadMessageApiConfig(): MessageApiConfig {
     platformApiInternalUrl: process.env.PLATFORM_API_INTERNAL_URL ?? 'http://127.0.0.1:3001',
     serviceId: process.env.SWHI_SERVICE_ID ?? 'system.message',
     serviceSecret,
+    providerToken,
     appId: process.env.SWHI_APP_ID ?? 'system.message',
     audienceOrigin,
     sessionCookieName: process.env.SESSION_COOKIE_NAME ?? 'swhi_message_session',
     trustedOrigins,
     statusRevalidateMs: Number(process.env.STATUS_REVALIDATE_MS ?? 60_000),
+    fileApi,
   };
 }

@@ -24,6 +24,11 @@ export interface FileApiInternalConfig {
   providerToken: string;
 }
 
+export interface MessageApiInternalConfig {
+  internalUrl: string;
+  providerToken: string;
+}
+
 export interface ProductionApiConfig {
   nodeEnv: 'development' | 'test' | 'production';
   host: string;
@@ -41,6 +46,7 @@ export interface ProductionApiConfig {
   diagnosticsEnabled?: boolean;
   enterprise?: EnterpriseUpstreamConfig | null;
   fileApi?: FileApiInternalConfig | null;
+  messageApi?: MessageApiInternalConfig | null;
 }
 
 function parseOptionalUpstreamBaseUrl(
@@ -209,6 +215,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
         }
       : null;
 
+  const messageApiToken = (
+    env.MESSAGE_API_PROVIDER_TOKEN?.trim() ||
+    env.MESSAGE_PROVIDER_TOKEN?.trim() ||
+    ''
+  );
+  const messageApiInternalUrl = (
+    env.MESSAGE_API_INTERNAL_URL?.trim() || 'http://message-api:3005'
+  ).replace(/\/+$/, '');
+  const messageApi: MessageApiInternalConfig | null =
+    messageApiToken.length >= 16
+      ? {
+          internalUrl: messageApiInternalUrl,
+          providerToken: messageApiToken,
+        }
+      : null;
+
   return {
     nodeEnv,
     host: env.PRODUCTION_API_HOST?.trim() || '0.0.0.0',
@@ -226,5 +248,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProductionApiC
     diagnosticsEnabled,
     enterprise: loadEnterpriseUpstreamConfig(env, isProd),
     fileApi,
+    messageApi,
   };
 }

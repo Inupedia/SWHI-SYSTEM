@@ -55,6 +55,7 @@ export const RpcMethodSchema = z.enum([
   'spotlight.setCommands',
   'spotlight.open',
   'spotlight.commandResult',
+  'navigation.openApp',
   'factory.refreshCatalog',
   'factory.openPreview',
   'files.pick',
@@ -246,6 +247,12 @@ export type SdkPermissions = z.infer<typeof SdkPermissionsSchema>;
 export const NavigationOpenRouteEventSchema = z.object({
   route: SafeRelativeRouteSchema,
 });
+
+export const NavigationOpenAppPayloadSchema = z.object({
+  appId: AppIdSchema,
+  route: SafeRelativeRouteSchema.optional(),
+});
+export type NavigationOpenAppPayload = z.infer<typeof NavigationOpenAppPayloadSchema>;
 
 export {
   SetSpotlightCommandsPayloadSchema,

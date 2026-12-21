@@ -72,6 +72,13 @@ services:
       # Opt-in Gateway & Integration Diagnostics app (fails closed 404 unless enabled).
       DIAGNOSTICS_ENABLED: ${DIAGNOSTICS_ENABLED:-false}
       DIAGNOSTICS_PUBLIC_ORIGIN: ${DIAGNOSTICS_PUBLIC_ORIGIN:-}
+      # Cross-app Collaboration Provider internal bridges (safe no-op when modules are off).
+      PRODUCTION_API_INTERNAL_URL: ${PRODUCTION_API_INTERNAL_URL:-http://production-api:3002}
+      PRODUCTION_PROVIDER_TOKEN: ${PRODUCTION_PROVIDER_TOKEN:-}
+      FILE_API_INTERNAL_URL: ${FILE_API_INTERNAL_URL:-http://file-api:3003}
+      FILES_PROVIDER_TOKEN: ${FILES_PROVIDER_TOKEN:-}
+      MESSAGE_API_INTERNAL_URL: ${MESSAGE_API_INTERNAL_URL:-http://message-api:3005}
+      MESSAGE_PROVIDER_TOKEN: ${MESSAGE_PROVIDER_TOKEN:-${MESSAGE_SERVICE_SECRET:-}}
     depends_on:
       postgres:
         condition: service_healthy
