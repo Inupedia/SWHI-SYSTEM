@@ -14,6 +14,7 @@ import {
   buildFallbackDictionaries,
   buildFallbackUsersAndDeptTree,
   ENTERPRISE_DICT_TYPES,
+  isEnterpriseOssId,
   mapDeptAndUserTreeVos,
   mapDictDataVosToOptions,
   mapEngineeringFormToBo,
@@ -150,6 +151,15 @@ let referenceRequestSeq = 0
 function isStandaloneOfflineMode(): boolean {
   const host = useSystemHostStatus.getState()
   return !host.hosted && host.businessAuth === 'idle'
+}
+
+function ossIdsForPostSaveSync(
+  recordOssIds: readonly string[],
+  submittedOssIds?: readonly string[],
+): string[] {
+  const fromRecord = recordOssIds.map((id) => id.trim()).filter(isEnterpriseOssId)
+  if (fromRecord.length > 0) return fromRecord
+  return (submittedOssIds ?? []).map((id) => id.trim()).filter(isEnterpriseOssId)
 }
 
 function filterFallbackEngineerings(
@@ -330,7 +340,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       void syncPmProjectSpaceAndLinks({
         businessType: 'pm.engineering.archive',
         businessId: record.id,
-        ossIds: record.ossIds,
+        ossIds: ossIdsForPostSaveSync(record.ossIds, input.ossIds),
         category: 'approval',
       })
       return record
@@ -360,7 +370,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
       void syncPmProjectSpaceAndLinks({
         businessType: 'pm.engineering.archive',
         businessId: record.id,
-        ossIds: record.ossIds,
+        ossIds: ossIdsForPostSaveSync(record.ossIds, input.ossIds),
         category: 'approval',
       })
       return record
@@ -507,7 +517,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         projectId: record.id,
         projectName: record.projectName,
         projectCode: record.projectCode,
-        ossIds: record.ossIds,
+        ossIds: ossIdsForPostSaveSync(record.ossIds, input.ossIds),
         category: 'approval',
       })
       return record
@@ -551,7 +561,7 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
         projectId: record.id,
         projectName: record.projectName,
         projectCode: record.projectCode,
-        ossIds: record.ossIds,
+        ossIds: ossIdsForPostSaveSync(record.ossIds, input.ossIds),
         category: 'approval',
       })
       return record

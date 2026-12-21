@@ -10,6 +10,7 @@ import { loadMapProjects } from '@/services/enterprise-map'
 import { loadProjectDirectory, projectPage } from '@/services/enterprise-directory'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { useProduction } from '@/stores/production'
+import { useProjectSetup } from '@/stores/project-setup'
 import { resetDomainLoadTracker } from '@/app/domain-stores'
 import App from '@/App'
 
@@ -83,6 +84,7 @@ afterEach(async () => {
   clearEnterpriseSnapshot()
   useSystemHostStatus.setState({ hosted: false, businessAuth: 'idle', userSummary: null })
   useProduction.setState(useProduction.getInitialState())
+  useProjectSetup.setState(useProjectSetup.getInitialState())
   Reflect.deleteProperty(Element.prototype, 'animate')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()

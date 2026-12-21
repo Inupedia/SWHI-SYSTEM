@@ -22,6 +22,9 @@ import {
   mapSysOssUploadVoToAttachment,
   mapSysOssVoToAttachment,
   mapSysUserVosToOptions,
+  collectEnterpriseOssIds,
+  isEnterpriseOssId,
+  joinOssIdList,
   parseOssIdList,
   toIdString,
 } from '@/services/enterprise-archiving'
@@ -256,6 +259,28 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(projUpdated?.id).toBe(SNOWFLAKE_PROJ_ID)
 
     expect(calls.every((c) => c.method === 'POST' && c.csrf === 'csrf-enterprise-initial-token')).toBe(true)
+
+    const createdEngineering = await useEnterpriseArchiving.getState().createEngineering({
+      engineeringName: '带附件新建工程',
+      engineeringType: '01',
+      ossIds: [SNOWFLAKE_OSS_1, SNOWFLAKE_OSS_2],
+    })
+    expect(createdEngineering.ossIds).toEqual([SNOWFLAKE_OSS_1, SNOWFLAKE_OSS_2])
+    expect(calls.find((c) => c.path === '/api/v1/ext/pm/engineering/v1/add' && (c.body as { engineeringName?: string })?.engineeringName === '带附件新建工程')?.body).toMatchObject({
+      ossId: `${SNOWFLAKE_OSS_1},${SNOWFLAKE_OSS_2}`,
+    })
+
+    const createdProject = await useEnterpriseArchiving.getState().createProject({
+      engineeringId: SNOWFLAKE_ENG_ID,
+      projectName: '带附件新建项目',
+      chiefUserId: SNOWFLAKE_CHIEF_ID,
+      constructionStage: '初步设计',
+      ossIds: [SNOWFLAKE_OSS_1],
+    })
+    expect(createdProject.ossIds).toEqual([SNOWFLAKE_OSS_1])
+    expect(calls.find((c) => c.path === '/api/v1/ext/pm/project/v1/add' && (c.body as { projectName?: string })?.projectName === '带附件新建项目')?.body).toMatchObject({
+      ossId: SNOWFLAKE_OSS_1,
+    })
   })
 
   it('2) reads enterprise-system dictionaries, user list, and dept/user tree strictly via GET', async () => {
@@ -921,6 +946,12 @@ describe('Phase 1 enterprise integration: archiving, system readonly, OSS, and r
     expect(projBo.chiefUserId).toBe('1')
     expect(projBo.contractAmount).toBe(1280.5)
     expect(projBo.ossId).toBe(`5001,${SNOWFLAKE_OSS_1}`)
+    expect(isEnterpriseOssId(SNOWFLAKE_OSS_1)).toBe(true)
+    expect(isEnterpriseOssId('swhi-ref:abc')).toBe(false)
+    expect(joinOssIdList([SNOWFLAKE_OSS_1, 'swhi-ref:abc', 'pending-1'])).toBe(SNOWFLAKE_OSS_1)
+    expect(collectEnterpriseOssIds([{ ossId: SNOWFLAKE_OSS_1 }, { ossId: 'swhi-ref:abc' }])).toEqual([
+      SNOWFLAKE_OSS_1,
+    ])
 
     // End-to-end store round-trip with numeric upstream IDs + Snowflake IDs
     const submittedBodies: Array<{ path: string; body: unknown }> = []

@@ -12,6 +12,8 @@ import { ServiceError } from './production'
 import type { ApplicationStatus, ApprovalStep, ProjectApplication } from '@/types/domain'
 
 const projects = new Map<string, PmProjectVo>()
+/** 立项审批流程模板。后端要求先写死，其余流程操作的模板稍后另行对接。 */
+const APPLICATION_APPROVAL_TEMPLATE_ID = '2133823718183325696'
 
 function remember(project: PmProjectVo) {
   const id = toIdString(project.id)
@@ -224,6 +226,7 @@ export async function submitEnterpriseApplication(id: string) {
     bo: draftToBo(project, draftFromProject(project)),
     formData: {},
     projectId: id,
+    templateId: APPLICATION_APPROVAL_TEMPLATE_ID,
   })
   const processInstanceId = started?.processInstanceId?.trim() || project.processInstanceId?.trim()
   if (processInstanceId) {

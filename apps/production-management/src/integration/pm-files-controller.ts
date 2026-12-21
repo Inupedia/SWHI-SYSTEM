@@ -9,6 +9,7 @@ import {
   type FilesSubmissionHoldItem,
   type ProjectFileCategory,
 } from '@swhi/system-sdk'
+import { isEnterpriseOssId } from '@/services/enterprise-archiving'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 import { getPmWorkspaceClient, useSystemHostStatus } from './host-status'
 import { getProductionCsrfToken } from './production-api'
@@ -21,6 +22,14 @@ export const pmFilesBridge = createFilesBridgeClient({
 function isStandaloneOffline(): boolean {
   const host = useSystemHostStatus.getState()
   return !host.hosted && host.businessAuth === 'idle'
+}
+
+function requireEnterpriseOssId(item: FileAttachmentItem, fileName?: string): FileAttachmentItem {
+  const ossId = item.ossId?.trim() ?? ''
+  if (!isEnterpriseOssId(ossId)) {
+    throw new Error(`「${fileName || item.name}」上传完成，但未返回有效的企业 ossId，请重试。`)
+  }
+  return { ...item, ossId }
 }
 
 export interface UsePmFileControllerOptions {
@@ -74,7 +83,8 @@ export function usePmFileAttachmentController(
             onProgress: input.onProgress,
             signal: input.signal,
           })
-          return res.item
+          const shouldSyncOss = input.syncEnterpriseOss ?? syncEnterpriseOss
+          return shouldSyncOss ? requireEnterpriseOssId(res.item, input.fileName) : res.item
         } catch (error) {
           const msg = error instanceof Error ? error.message : ''
           // Graceful fallback ONLY if file-api module is undeployed in a partial stack
@@ -82,15 +92,18 @@ export function usePmFileAttachmentController(
             const legacy = await useEnterpriseArchiving
               .getState()
               .uploadAttachment(input.file, input.fileName)
-            return {
-              key: buildFileAttachmentKey({ ossId: legacy.ossId }),
-              ossId: legacy.ossId,
-              name: legacy.originalName,
-              sizeBytes: Number(legacy.fileSize) || undefined,
-              status: 'legacy_oss',
-              downloadUrl: legacy.downloadUrl,
-              actions: ['download'],
-            }
+            return requireEnterpriseOssId(
+              {
+                key: buildFileAttachmentKey({ ossId: legacy.ossId }),
+                ossId: legacy.ossId,
+                name: legacy.originalName,
+                sizeBytes: Number(legacy.fileSize) || undefined,
+                status: 'legacy_oss',
+                downloadUrl: legacy.downloadUrl,
+                actions: ['download'],
+              },
+              input.fileName,
+            )
           }
           throw error
         }
@@ -161,12 +174,13 @@ export function usePmFileAttachmentController(
                 ? `${ref.resourceId}:${ref.revision.versionId}`
                 : ''
             const hold = holdKey ? holdByRefKey.get(holdKey) : undefined
-            return {
+            const next = {
               ...item,
               ...(hold && !businessId
                 ? { holdId: hold.holdId, holdExpiresAt: hold.holdExpiresAt }
                 : {}),
             }
+            return syncEnterpriseOss ? requireEnterpriseOssId(next) : next
           })
         }
 
@@ -275,7 +289,7 @@ export async function syncPmProjectSpaceAndLinks(params: {
         projectCode: params.projectCode,
       })
     }
-    const cleanOssIds = (params.ossIds ?? []).map((s) => s.trim()).filter(Boolean)
+    const cleanOssIds = (params.ossIds ?? []).map((s) => s.trim()).filter(isEnterpriseOssId)
     if (cleanOssIds.length === 0) return
     const resolved = await pmFilesBridge.resolve({ ossIds: cleanOssIds })
     const linkedEntries: CommitBusinessAttachmentEntry[] = resolved

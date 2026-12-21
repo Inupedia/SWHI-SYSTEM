@@ -858,7 +858,7 @@ export function EnterpriseArchivingPanel() {
               </div>
             )}
 
-            <EnterpriseAttachmentField ossIds={engForm.ossIds ?? []} onChange={(ossIds) => setEngForm({ ...engForm, ossIds })} category="approval" businessType="pm.engineering.archive" businessId={editingEngId ?? undefined} disabled={engSaving} />
+            <EnterpriseAttachmentField ossIds={engForm.ossIds ?? []} onChange={(ossIds) => setEngForm((prev) => ({ ...prev, ossIds }))} category="approval" businessType="pm.engineering.archive" businessId={editingEngId ?? undefined} disabled={engSaving} />
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEngDialogOpen(false)}>
@@ -950,7 +950,7 @@ export function EnterpriseArchivingPanel() {
               </FormField>
             </div>
 
-            <EnterpriseAttachmentField ossIds={projForm.ossIds ?? []} onChange={(ossIds) => setProjForm({ ...projForm, ossIds })} projectId={editingProjId ?? undefined} projectName={projForm.projectName || undefined} category="approval" businessType="pm.project.approval" businessId={editingProjId ?? undefined} disabled={projSaving} />
+            <EnterpriseAttachmentField ossIds={projForm.ossIds ?? []} onChange={(ossIds) => setProjForm((prev) => ({ ...prev, ossIds }))} projectId={editingProjId ?? undefined} projectName={projForm.projectName || undefined} category="approval" businessType="pm.project.approval" businessId={editingProjId ?? undefined} disabled={projSaving} />
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setProjDialogOpen(false)}>

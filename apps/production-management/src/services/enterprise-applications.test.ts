@@ -72,8 +72,10 @@ describe('立项申请流程接口对应', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({
       projectId: project.id,
       formData: {},
+      templateId: '2133823718183325696',
       bo: expect.objectContaining(narrative),
     }))
+    expect(typeof vi.mocked(start).mock.calls[0]?.[0]?.templateId).toBe('string')
 
     vi.mocked(enterpriseApi.pm.project.details).mockResolvedValue(project)
     vi.mocked(enterpriseApi.pm.project.workflowSync).mockResolvedValue(project)

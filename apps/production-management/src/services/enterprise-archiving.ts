@@ -169,6 +169,26 @@ export function toIdString(value: string | number | null | undefined): string {
   return String(value).trim()
 }
 
+/** Enterprise RuoYi `ossId` values are decimal strings, including 19-digit Snowflakes. */
+export function isEnterpriseOssId(value?: string | number | null): boolean {
+  return /^[0-9]+$/.test(toIdString(value))
+}
+
+export function collectEnterpriseOssIds(
+  items: readonly { ossId?: string | null }[],
+): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of items) {
+    const ossId = toIdString(item.ossId)
+    if (isEnterpriseOssId(ossId) && !seen.has(ossId)) {
+      seen.add(ossId)
+      result.push(ossId)
+    }
+  }
+  return result
+}
+
 /**
  * Splits a comma-separated RuoYi `ossId` value into lossless decimal string IDs.
  * Never coerces Snowflake 64-bit IDs to JS numbers.
@@ -190,7 +210,7 @@ export function parseOssIdList(raw?: string | number | null): string[] {
 
 export function joinOssIdList(ossIds?: readonly (string | number)[]): string | undefined {
   if (!ossIds || ossIds.length === 0) return undefined
-  const normalized = [...new Set(ossIds.map((id) => toIdString(id)).filter(Boolean))]
+  const normalized = [...new Set(ossIds.map((id) => toIdString(id)).filter(isEnterpriseOssId))]
   return normalized.length > 0 ? normalized.join(',') : undefined
 }
 

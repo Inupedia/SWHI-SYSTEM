@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildFileAttachmentKey,
+  type FileAttachmentController,
   type FileAttachmentItem,
   type FilesPickPurpose,
   type ProjectFileCategory,
 } from '@swhi/system-sdk'
-import { FileAttachmentField } from '@swhi/system-ui'
+import { FileAttachmentField, notify } from '@swhi/system-ui'
 import { usePmFileAttachmentController } from '@/integration/pm-files-controller'
+import {
+  collectEnterpriseOssIds,
+  isEnterpriseOssId,
+} from '@/services/enterprise-archiving'
 import { useEnterpriseArchiving } from '@/stores/enterprise-archiving'
 
 export interface EnterpriseAttachmentFieldProps {
   ossIds?: string[]
   onChange?: (nextOssIds: string[]) => void
+  onBusyChange?: (busy: boolean) => void
   items?: FileAttachmentItem[]
   onItemsChange?: (nextItems: FileAttachmentItem[]) => void
   projectId?: string
@@ -31,6 +37,7 @@ export interface EnterpriseAttachmentFieldProps {
 export function EnterpriseAttachmentField({
   ossIds = [],
   onChange,
+  onBusyChange,
   items: controlledItems,
   onItemsChange,
   projectId,
@@ -46,13 +53,48 @@ export function EnterpriseAttachmentField({
   disabled = false,
   label = '关联文件与工程资料',
 }: EnterpriseAttachmentFieldProps) {
-  const controller = usePmFileAttachmentController({
+  const baseController = usePmFileAttachmentController({
     businessType,
     businessId,
     syncEnterpriseOss,
   })
   const cachedByOssId = useEnterpriseArchiving((state) => state.attachmentsByOssId)
   const [internalItems, setInternalItems] = useState<FileAttachmentItem[]>([])
+  const busyCountRef = useRef(0)
+  const onBusyChangeRef = useRef(onBusyChange)
+
+  useEffect(() => {
+    onBusyChangeRef.current = onBusyChange
+  }, [onBusyChange])
+
+  const controller = useMemo<FileAttachmentController>(() => {
+    const beginBusy = () => {
+      busyCountRef.current += 1
+      if (busyCountRef.current === 1) onBusyChangeRef.current?.(true)
+    }
+    const endBusy = () => {
+      busyCountRef.current = Math.max(0, busyCountRef.current - 1)
+      if (busyCountRef.current === 0) onBusyChangeRef.current?.(false)
+    }
+    const wrap = async <T,>(task: () => Promise<T>): Promise<T> => {
+      beginBusy()
+      try {
+        return await task()
+      } finally {
+        endBusy()
+      }
+    }
+    return {
+      ...baseController,
+      uploadFile: (input) => wrap(() => baseController.uploadFile(input)),
+      pickFromFiles: baseController.pickFromFiles
+        ? (input) => wrap(() => baseController.pickFromFiles!(input))
+        : undefined,
+      importLegacyOssItem: baseController.importLegacyOssItem
+        ? (item, context) => wrap(() => baseController.importLegacyOssItem!(item, context))
+        : undefined,
+    }
+  }, [baseController])
 
   const effectiveItems = controlledItems ?? internalItems
   const ossIdsKey = ossIds.map((id) => id.trim()).filter(Boolean).join(',')
@@ -106,14 +148,11 @@ export function EnterpriseAttachmentField({
     }
     onItemsChange?.(next)
     if (onChange) {
-      const nextOssIds = [
-        ...new Set(
-          next
-            .map((item) => item.ossId?.trim() || (item.ref ? `swhi-ref:${item.ref.resourceId}` : ''))
-            .filter(Boolean),
-        ),
-      ]
-      onChange(nextOssIds)
+      const missingOssId = next.some((item) => !isEnterpriseOssId(item.ossId))
+      if (missingOssId) {
+        notify.error('部分附件尚未取得企业 ossId，请重新上传后再提交。')
+      }
+      onChange(collectEnterpriseOssIds(next))
     }
   }
 
