@@ -24,6 +24,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { compareCodeUnit, formatSplitStats, parseEnvUrlList } from './lib/legacy-openapi-cli.mjs';
+
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(SCRIPT_PATH), '..');
 const OUTPUT_DIR = path.join(REPO_ROOT, 'contracts', 'openapi', 'legacy');
@@ -278,10 +280,6 @@ export function missingTokenMessage() {
     '离线校验（无需令牌）：pnpm openapi:sync:legacy --input-file <openapi.json> --dry-run',
     '在线导出模式仅限本机手动执行，绝不接入 CI，也不要在缺少令牌时写入占位 JSON。',
   ].join('\n');
-}
-
-function compareCodeUnit(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function isPlainObject(value) {
@@ -1693,14 +1691,6 @@ export async function exportOpenApiModulesFromApifox({
 // Sync Orchestrator
 // ============================================================================
 
-function parseEnvUrlList(value) {
-  if (typeof value !== 'string' || !value.trim()) return [];
-  return value
-    .split(/[\s,]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 function runPnpmGenerateTypes() {
   const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
   const result = spawnSync(pnpmCommand, ['api:types:generate'], {
@@ -1714,25 +1704,6 @@ function runPnpmGenerateTypes() {
   if (result.status !== 0) {
     throw new Error(`❌ pnpm api:types:generate 失败 (exit ${String(result.status)})`);
   }
-}
-
-function formatCountMap(counter) {
-  const entries = Object.entries(counter).sort(([a], [b]) => compareCodeUnit(a, b));
-  if (entries.length === 0) return 'none';
-  return entries.map(([key, count]) => `${key} ${count}`).join(', ');
-}
-
-function formatSplitStats(split) {
-  const stats = split.stats;
-  return [
-    `${split.fileName}: ${stats.includedOperations} routes across ${stats.includedPaths} paths`,
-    `[${formatCountMap(stats.methodCounts)}]`,
-    `skipped ${stats.skippedOperations} [${formatCountMap(stats.skippedReasons)}]`,
-    `schemas kept ${stats.keptSchemas}/pruned ${stats.prunedSchemas}`,
-    `defaults cleaned ${stats.cleanedDefaults}`,
-    `int64->string ${stats.int64Converted}`,
-    `operationId renamed ${stats.dedupedOperationIds}`,
-  ].join('; ');
 }
 
 export async function runSync(options = {}) {
