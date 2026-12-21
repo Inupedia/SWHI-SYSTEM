@@ -238,9 +238,9 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
 
   return (
     <>
-      <SettingsGroup title="外部 NAS 共享存储（管理员配置地址，员工在「文件」中心各自登录账号）">
-        <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1">
-          <span className="text-caption text-muted-foreground">
+      <SettingsGroup title="外部 NAS 共享存储" description="管理员配置地址，员工在「文件」中心使用各自的 NAS 账号登录。">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
+          <span className="min-w-0 flex-[1_1_16rem] text-caption text-muted-foreground">
             支持群晖 Synology DSM (FileStation) 与通用 SMB 共享；系统不存公共明文密码，按员工各自 NAS 账号权限只读浏览、预览与下载。
           </span>
           <Button
@@ -257,7 +257,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
 
         {locations.length === 0 ? (
           <div className="px-3 py-4 text-caption text-muted-foreground">
-            暂未配置外部 NAS 服务器。点击右上角「添加 NAS 服务器」即可接入院内群晖或 SMB 共享卷。
+            暂未配置外部 NAS 服务器。点击「添加 NAS 服务器」即可接入院内群晖或 SMB 共享卷。
           </div>
         ) : (
           locations.map((loc) => {
@@ -271,35 +271,38 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                 label={loc.name}
                 hint={`${loc.protocol === 'synology' ? '群晖 DSM' : 'SMB 共享'} · ${endpointText}${loc.description ? ` · ${loc.description}` : ''} · 已绑定 ${loc.connectedUsers ?? 0} 人`}
                 control={
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <ToneBadge tone="neutral">只读按用户登录</ToneBadge>
                     {loc.enabled ? (
                       renderStorageStatusBadge(loc.status)
                     ) : (
                       <ToneBadge tone="neutral">已停用</ToneBadge>
                     )}
-                    <Switch
-                      checked={loc.enabled}
-                      onCheckedChange={(checked) => void handleToggleEnabled(loc, checked)}
-                    />
-                    <IconButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openEdit(loc)}
-                      aria-label={`编辑 ${loc.name}`}
-                    >
-                      <Edit3 size={14} aria-hidden="true" />
-                    </IconButton>
-                    <IconButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void handleDelete(loc)}
-                      aria-label={`移除 ${loc.name}`}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </IconButton>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Switch
+                        aria-label={`启用 ${loc.name}`}
+                        checked={loc.enabled}
+                        onCheckedChange={(checked) => void handleToggleEnabled(loc, checked)}
+                      />
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEdit(loc)}
+                        aria-label={`编辑 ${loc.name}`}
+                      >
+                        <Edit3 size={14} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleDelete(loc)}
+                        aria-label={`移除 ${loc.name}`}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </IconButton>
+                    </div>
                   </div>
                 }
               />
@@ -309,7 +312,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
       </SettingsGroup>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="@container/nas max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Server size={16} aria-hidden="true" />
@@ -338,7 +341,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 @[24rem]/nas:grid-cols-2">
               <label className="space-y-1">
                 <span className="text-caption font-medium text-foreground">显示名称</span>
                 <Input
@@ -367,8 +370,8 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                 />
               </label>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className="space-y-1 sm:col-span-2">
+              <div className="grid grid-cols-1 gap-3 @[24rem]/nas:grid-cols-3">
+                <label className="space-y-1 @[24rem]/nas:col-span-2">
                   <span className="text-caption font-medium text-foreground">服务器 IP / 主机名</span>
                   <Input
                     value={form.host}
@@ -416,7 +419,7 @@ export const ExternalNasSection: React.FC<ExternalNasSectionProps> = ({
                 <HardDrive size={13} aria-hidden="true" />
                 可选：输入测试账号当次验证登录与容量（系统不会保存该密码）
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 @[24rem]/nas:grid-cols-2">
                 <Input
                   value={form.testUsername}
                   onChange={(e) => setForm((p) => ({ ...p, testUsername: e.target.value }))}

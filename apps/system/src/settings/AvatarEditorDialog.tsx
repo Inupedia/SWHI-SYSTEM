@@ -280,13 +280,13 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
             </div>
           </aside>
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card @container/avatar">
             {draft.kind === 'waterline' ? (
               <ScrollArea className="min-h-0 flex-1">
                 <div className="p-5">
                   <h3 className="text-section-title font-semibold">水脉系列</h3>
                   <p className="mt-1 text-supporting text-muted-foreground">从勘测现场到设计室，选择你的形象。</p>
-                  <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
+                  <div className="mt-5 grid grid-cols-3 gap-2 @[27rem]/avatar:grid-cols-4 @[27rem]/avatar:gap-3">
                     {WATERLINE_PORTRAITS.map((portrait) => {
                       const spec = { ...draft, portrait };
                       return (
@@ -296,9 +296,9 @@ export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
                           aria-pressed={draft.portrait === portrait}
                           disabled={saving}
                           onClick={() => setHistory((prev) => pushAvatarDraft(prev, spec))}
-                          className="flex flex-col items-center gap-2 rounded-xl border border-border px-1 py-2 sm:gap-3 sm:px-2 sm:py-4 text-control font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                          className="flex flex-col items-center gap-2 rounded-xl border border-border px-1 py-2 @[27rem]/avatar:gap-3 @[27rem]/avatar:px-2 @[27rem]/avatar:py-4 text-control font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
                         >
-                          <UserAvatar avatar={spec} className="size-14 sm:size-20" decorative />
+                          <UserAvatar avatar={spec} className="size-14 @[27rem]/avatar:size-20" decorative />
                           {portraitNames[portrait]}
                         </button>
                       );

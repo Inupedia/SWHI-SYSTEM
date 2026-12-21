@@ -1,7 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { UserPreferencesSchema, type WidgetDefinition } from '@swhi/system-contracts';
-import { SystemUIProvider } from '@swhi/system-ui';
 import { describe, expect, it } from 'vitest';
 import { MissionControlProvider } from '../mission-control/MissionControlContext';
 import { withMockWorkspace } from '../test-utils/mock-workspace';
@@ -9,9 +8,7 @@ import { AboutSettingsTab } from './AboutSettingsTab';
 import { AccessibilitySettingsTab } from './AccessibilitySettingsTab';
 import { AppearanceSettingsTab } from './AppearanceSettingsTab';
 import { SettingsWindow } from './SettingsWindow';
-import { PermissionsSettingsTab } from './PermissionsSettingsTab';
 import { WidgetsSettingsTab } from './WidgetsSettingsTab';
-import { createPlatformSdk } from '@swhi/api-client/platform';
 
 describe('SettingsWindow landmark & widget keyboard reorder', () => {
   it('does not render a nested <main> landmark and renders a single official badge with icon', () => {
@@ -32,11 +29,11 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     expect(html).not.toMatch(/<main\b/i);
     expect(html).toContain('aria-label="系统设置：外观与壁纸"');
     expect(html.match(/data-testid="window-official-badge-settings"/g)?.length).toBe(1);
-    // Default mock session is employee, so admin-only Permissions tab is hidden
+    expect(html).not.toContain('data-testid="settings-tab-storage"');
     expect(html).not.toContain('data-testid="settings-tab-permissions"');
   });
 
-  it('shows the admin permissions tab when signed in as platform_admin', () => {
+  it('shows storage management without the retired permissions tab when signed in as platform_admin', () => {
     const html = renderToStaticMarkup(
       withMockWorkspace(
         <MissionControlProvider>
@@ -68,21 +65,8 @@ describe('SettingsWindow landmark & widget keyboard reorder', () => {
     );
 
     expect(html).toContain('data-testid="settings-tab-account"');
-    expect(html).toContain('data-testid="settings-tab-permissions"');
-  });
-
-  it('renders PermissionsSettingsTab in read-only mode without local user creation when enterpriseManaged is true', () => {
-    const sdk = createPlatformSdk({
-      baseUrl: 'http://platform.test',
-      fetch: async () => new Response(JSON.stringify({ users: [], apps: [] }), { status: 200 }),
-    });
-    const html = renderToStaticMarkup(
-      <SystemUIProvider toaster={false}>
-        <PermissionsSettingsTab sdk={sdk} currentUserId="11111111-1111-4111-8111-111111111111" enterpriseManaged />
-      </SystemUIProvider>
-    );
-    expect(html).toContain('企业统一权限中心');
-    expect(html).not.toContain('新建本地用户');
+    expect(html).toContain('data-testid="settings-tab-storage"');
+    expect(html).not.toContain('data-testid="settings-tab-permissions"');
   });
 
   it('renders accessible keyboard move-up / move-down controls for active desktop widgets', () => {

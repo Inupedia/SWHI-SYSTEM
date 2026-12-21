@@ -17,11 +17,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AppShellNavItem,
-  Button,
   FeedbackModal,
-  ScrollArea,
-  SidebarContent,
   ThemeFrameEffect,
   WindowResizeHandles,
   WindowTitlebar,
@@ -31,80 +27,17 @@ import {
 } from '@swhi/system-ui';
 import type { MinimizeEffect, WindowBounds } from '@swhi/system-contracts';
 import type { RuntimeCapabilities } from '@swhi/system-runtime';
-import {
-  Accessibility,
-  BadgeCheck,
-  ChevronLeft,
-  ChevronRight,
-  HardDrive,
-  Info,
-  LayoutGrid,
-  Palette,
-  PanelBottom,
-  Shield,
-  Users,
-} from '@swhi/system-ui/icons';
+import { BadgeCheck } from '@swhi/system-ui/icons';
+import { SettingsBody, type SettingsTab } from './SettingsBody';
 import { useSystemCore, useSystemSelector } from '../bindings/useSystemCore';
 import { useWorkspace, useWorkspaceSnapshot } from '../bindings/useWorkspace';
 import { useMissionControl } from '../mission-control/MissionControlContext';
-import { resolveEffectiveWidgetCatalog } from '../widgets/widget-registry';
 import { MissionControlWindowOverlay } from '../windows/MissionControlWindowOverlay';
 import { useWindowInteraction } from '../windows/useWindowInteraction';
 import { useWindowMotion } from '../windows/useWindowMotion';
-import { AboutSettingsTab } from './AboutSettingsTab';
-import { AccessibilitySettingsTab } from './AccessibilitySettingsTab';
-import { AccountSettingsTab } from './AccountSettingsTab';
-import { AppearanceSettingsTab } from './AppearanceSettingsTab';
-import { DockSettingsTab } from './DockSettingsTab';
-import { PermissionsSettingsTab } from './PermissionsSettingsTab';
-import { StorageSettingsTab } from './StorageSettingsTab';
-import { WidgetsSettingsTab } from './WidgetsSettingsTab';
-
-type SettingsTab =
-  | 'appearance'
-  | 'dock'
-  | 'widgets'
-  | 'accessibility'
-  | 'account'
-  | 'permissions'
-  | 'storage'
-  | 'about';
 
 const SETTINGS_MIN_WIDTH = 680;
 const SETTINGS_MIN_HEIGHT = 480;
-const SETTINGS_STACKED_NAV_WIDTH = 520;
-
-const SETTINGS_TABS: ReadonlyArray<{
-  id: SettingsTab;
-  label: string;
-  Icon: React.ComponentType<{ size?: number; className?: string }>;
-  adminOnly?: boolean;
-}> = [
-  { id: 'appearance', label: '外观与壁纸', Icon: Palette },
-  { id: 'dock', label: '程序坞', Icon: PanelBottom },
-  { id: 'widgets', label: '桌面小组件', Icon: LayoutGrid },
-  { id: 'accessibility', label: '辅助功能', Icon: Accessibility },
-  { id: 'account', label: '账户与会话', Icon: Shield },
-  { id: 'permissions', label: '权限与授权', Icon: Users, adminOnly: true },
-  { id: 'storage', label: '存储管理', Icon: HardDrive, adminOnly: true },
-  { id: 'about', label: '关于系统', Icon: Info },
-];
-
-function useStackedSettingsNav(open: boolean, ref: React.RefObject<HTMLElement | null>) {
-  const [stacked, setStacked] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? element.clientWidth;
-      setStacked(width < SETTINGS_STACKED_NAV_WIDTH);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [open, ref]);
-  return stacked;
-}
 
 function computeDefaultSettingsBounds(workArea: WindowBounds): WindowBounds {
   const width = Math.min(900, Math.max(SETTINGS_MIN_WIDTH, workArea.width - 32));
@@ -126,17 +59,9 @@ export const SettingsWindow: React.FC = () => {
   const isFrontmost = useSystemSelector(selectIsSettingsFrontmost);
   const workArea = useSystemSelector((s) => s.workArea);
   const prefs = useWorkspaceSnapshot((s) => s.preferences);
-  const resolvedTheme = useWorkspaceSnapshot((s) => s.resolvedTheme);
   const revision = useWorkspaceSnapshot((s) => s.preferencesRevision);
   const prefSync = useWorkspaceSnapshot((s) => s.preferencesSync);
   const prefError = useWorkspaceSnapshot((s) => s.preferencesError);
-  const serverWidgetCatalog = useWorkspaceSnapshot((s) => s.widgetCatalog);
-  const session = useWorkspaceSnapshot((s) => s.session);
-
-  const effectiveWidgets = useMemo(
-    () => resolveEffectiveWidgetCatalog(serverWidgetCatalog),
-    [serverWidgetCatalog]
-  );
 
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities | null>(null);
@@ -145,52 +70,14 @@ export const SettingsWindow: React.FC = () => {
   const [normalBounds, setNormalBounds] = useState<WindowBounds>(() =>
     computeDefaultSettingsBounds(workArea)
   );
-  const [navScrollAffordance, setNavScrollAffordance] = useState({ left: false, right: false });
 
   const sectionRef = useRef<HTMLElement>(null);
   const prevOpenRef = useRef(open);
   const settingsOpenerRef = useRef<HTMLElement | null>(null);
-  const settingsBodyRef = useRef<HTMLDivElement>(null);
-  const stackedNavTrackRef = useRef<HTMLDivElement>(null);
-  const stackedNav = useStackedSettingsNav(open, settingsBodyRef);
 
   const reduceMotion = prefs.accessibility.reduceMotion;
   const minimizeEffect: MinimizeEffect = prefs.dock.minimizeEffect ?? 'scale';
   const missionControl = useMissionControl();
-
-  const updateNavScrollAffordance = useCallback(() => {
-    const track = stackedNavTrackRef.current;
-    if (!track) {
-      setNavScrollAffordance({ left: false, right: false });
-      return;
-    }
-    const left = track.scrollLeft > 2;
-    const right = track.scrollLeft + track.clientWidth < track.scrollWidth - 2;
-    setNavScrollAffordance((prev) =>
-      prev.left === left && prev.right === right ? prev : { left, right }
-    );
-  }, []);
-
-  useEffect(() => {
-    if (!open || !stackedNav) {
-      setNavScrollAffordance({ left: false, right: false });
-      return;
-    }
-    const track = stackedNavTrackRef.current;
-    if (!track) return;
-    updateNavScrollAffordance();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateNavScrollAffordance);
-    observer.observe(track);
-    return () => observer.disconnect();
-  }, [open, stackedNav, updateNavScrollAffordance]);
-
-  const scrollStackedNav = (delta: number) => {
-    stackedNavTrackRef.current?.scrollBy({
-      left: delta,
-      behavior: reduceMotion ? 'auto' : 'smooth',
-    });
-  };
 
   // Re-center on fresh open (not when un-minimizing)
   useEffect(() => {
@@ -308,7 +195,7 @@ export const SettingsWindow: React.FC = () => {
     if (!open || minimized) return;
     void workspace.runtime.getCapabilities().then(setCapabilities);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       // Never close Settings when a shell overlay or nested modal/menu is active above it
       if (activeOverlay !== 'none' || !isFrontmost || resetConfirmOpen) return;
       if (
@@ -324,50 +211,6 @@ export const SettingsWindow: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, minimized, activeOverlay, isFrontmost, resetConfirmOpen, workspace, core]);
-
-  const isPlatformAdmin = Boolean(session?.user?.roles?.includes('platform_admin'));
-  const visibleTabs = useMemo(
-    () => SETTINGS_TABS.filter((item) => !item.adminOnly || isPlatformAdmin),
-    [isPlatformAdmin]
-  );
-
-  useEffect(() => {
-    if (!isPlatformAdmin && tab === 'permissions') {
-      setTab('appearance');
-    }
-  }, [isPlatformAdmin, tab]);
-
-  const activeTabMeta = visibleTabs.find((item) => item.id === tab) ?? visibleTabs[0]!;
-
-  const handleSettingsNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    const prevKey = stackedNav ? 'ArrowLeft' : 'ArrowUp';
-    const nextKey = stackedNav ? 'ArrowRight' : 'ArrowDown';
-    if (
-      event.key !== prevKey &&
-      event.key !== nextKey &&
-      event.key !== 'Home' &&
-      event.key !== 'End'
-    ) {
-      return;
-    }
-    const buttons = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-slot="app-shell-nav-item"]')
-    );
-    const currentIndex = buttons.findIndex((btn) => btn === document.activeElement);
-    if (currentIndex < 0 || buttons.length === 0) return;
-    event.preventDefault();
-    const targetIndex =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? buttons.length - 1
-          : event.key === nextKey
-            ? (currentIndex + 1) % buttons.length
-            : (currentIndex - 1 + buttons.length) % buttons.length;
-    const nextTab = visibleTabs[targetIndex];
-    if (nextTab) setTab(nextTab.id);
-    buttons[targetIndex]?.focus();
-  };
 
   return (
     <AnimatePresence>
@@ -540,197 +383,13 @@ export const SettingsWindow: React.FC = () => {
                       }}
                     />
 
-                    {/* Canonical macOS 26 Sidebar + Crisp ScrollArea Stage */}
-                    <div
-                      ref={settingsBodyRef}
-                      className={`flex min-h-0 flex-1 ${stackedNav ? 'flex-col' : ''}`}
-                    >
-                      <aside
-                        aria-label="设置分类"
-                        onKeyDown={handleSettingsNavKeyDown}
-                        className={
-                          stackedNav
-                            ? 'macos-sidebar-glass relative shrink-0 border-b border-sidebar-border'
-                            : 'macos-sidebar-glass flex w-56 shrink-0 flex-col overflow-hidden rounded-bl-[15px] border-r border-sidebar-border'
-                        }
-                      >
-                        {stackedNav ? (
-                          <div className="relative flex items-center">
-                            {navScrollAffordance.left && (
-                              <div className="absolute inset-y-0 left-0 z-10 flex items-center bg-gradient-to-r from-sidebar via-sidebar/90 to-transparent pl-1 pr-3">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label="向左滚动设置分类"
-                                  onClick={() => scrollStackedNav(-160)}
-                                >
-                                  <ChevronLeft size={14} aria-hidden="true" />
-                                </Button>
-                              </div>
-                            )}
-                            <div
-                              ref={stackedNavTrackRef}
-                              onScroll={updateNavScrollAffordance}
-                              data-testid="settings-stacked-nav-track"
-                              data-can-scroll-left={String(navScrollAffordance.left)}
-                              data-can-scroll-right={String(navScrollAffordance.right)}
-                              className="no-scrollbar flex w-full gap-1 overflow-x-auto px-2.5 py-2"
-                            >
-                              {visibleTabs.map(({ id, label, Icon }) => (
-                                <div key={id} className="shrink-0">
-                                  <AppShellNavItem
-                                    testId={`settings-tab-${id}`}
-                                    active={tab === id}
-                                    indicatorGroup="settings-nav"
-                                    icon={<Icon size={17} />}
-                                    label={label}
-                                    onClick={(e) => {
-                                      setTab(id);
-                                      e.currentTarget.scrollIntoView({
-                                        inline: 'nearest',
-                                        block: 'nearest',
-                                        behavior: reduceMotion ? 'auto' : 'smooth',
-                                      });
-                                    }}
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                            {navScrollAffordance.right && (
-                              <div className="absolute inset-y-0 right-0 z-10 flex items-center bg-gradient-to-l from-sidebar via-sidebar/90 to-transparent pl-3 pr-1">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label="向右滚动设置分类"
-                                  onClick={() => scrollStackedNav(160)}
-                                >
-                                  <ChevronRight size={14} aria-hidden="true" />
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <SidebarContent className="px-2.5 py-3">
-                            <div className="space-y-0.5">
-                              {visibleTabs.map(({ id, label, Icon }) => (
-                                <AppShellNavItem
-                                  key={id}
-                                  testId={`settings-tab-${id}`}
-                                  active={tab === id}
-                                  indicatorGroup="settings-nav"
-                                  icon={<Icon size={17} />}
-                                  label={label}
-                                  onClick={() => setTab(id)}
-                                />
-                              ))}
-                            </div>
-                          </SidebarContent>
-                        )}
-                      </aside>
-
-                      <ScrollArea
-                        className={`macos-stage-surface min-h-0 flex-1 overflow-hidden ${
-                          stackedNav ? 'rounded-b-[15px]' : 'rounded-br-[15px]'
-                        }`}
-                        contentClassName={stackedNav ? 'p-4' : 'p-6'}
-                      >
-                        <section aria-label={`系统设置：${activeTabMeta.label}`}>
-                          <AnimatePresence mode="wait" initial={false}>
-                            <motion.div
-                              key={tab}
-                              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-                              transition={pickTransition(reduceMotion, {
-                                duration: 0.14,
-                                ease: EASE_APPLE,
-                              })}
-                            >
-                              {tab === 'appearance' && (
-                                <AppearanceSettingsTab
-                                  prefs={prefs}
-                                  resolvedTheme={resolvedTheme}
-                                  onUpdatePreferences={(updater) =>
-                                    workspace.updatePreferences(updater)
-                                  }
-                                />
-                              )}
-
-                              {tab === 'dock' && (
-                                <DockSettingsTab
-                                  prefs={prefs}
-                                  minimizeEffect={minimizeEffect}
-                                  onUpdatePreferences={(updater) =>
-                                    workspace.updatePreferences(updater)
-                                  }
-                                />
-                              )}
-
-                              {tab === 'widgets' && (
-                                <WidgetsSettingsTab
-                                  prefs={prefs}
-                                  effectiveWidgets={effectiveWidgets}
-                                  onUpdatePreferences={(updater) =>
-                                    workspace.updatePreferences(updater)
-                                  }
-                                />
-                              )}
-
-                              {tab === 'accessibility' && (
-                                <AccessibilitySettingsTab
-                                  prefs={prefs}
-                                  onUpdatePreferences={(updater) =>
-                                    workspace.updatePreferences(updater)
-                                  }
-                                  onRequestReset={() => setResetConfirmOpen(true)}
-                                />
-                              )}
-
-                              {tab === 'account' && (
-                                <AccountSettingsTab
-                                  session={session}
-                                  onLock={() => {
-                                    core.setSettingsOpen(false);
-                                    void workspace.lock();
-                                  }}
-                                  onLogout={() => {
-                                    core.setSettingsOpen(false);
-                                    void workspace.logout();
-                                  }}
-                                  onChangePassword={(currentPassword, newPassword) =>
-                                    workspace.changePassword(currentPassword, newPassword)
-                                  }
-                                  onUpdateAvatar={async (avatar) => {
-                                    await workspace.updateAvatar(avatar);
-                                  }}
-                                />
-                              )}
-
-                              {tab === 'permissions' && isPlatformAdmin && (
-                                <PermissionsSettingsTab
-                                  sdk={workspace.api.sdk}
-                                  currentUserId={session?.user?.id}
-                                  enterpriseManaged={Boolean(session?.user?.enterpriseLogin)}
-                                />
-                              )}
-
-                              {tab === 'storage' && isPlatformAdmin && (
-                                <StorageSettingsTab sdk={workspace.api.sdk} />
-                              )}
-
-                              {tab === 'about' && (
-                                <AboutSettingsTab
-                                  runtimeKind={workspace.runtime.kind}
-                                  capabilities={capabilities}
-                                />
-                              )}
-                            </motion.div>
-                          </AnimatePresence>
-                        </section>
-                      </ScrollArea>
-                    </div>
+                    <SettingsBody
+                      tab={tab}
+                      setTab={setTab}
+                      capabilities={capabilities}
+                      minimizeEffect={minimizeEffect}
+                      onRequestReset={() => setResetConfirmOpen(true)}
+                    />
 
                     {/* 8-Edge & Corner Resize Handles (matching WindowFrame) */}
                     {!maximized && !inLiveOverview && (

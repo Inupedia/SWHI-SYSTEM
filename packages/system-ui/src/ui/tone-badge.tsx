@@ -35,6 +35,7 @@ export function ToneBadge({
   const resolved = (tone in toneClass ? tone : 'neutral') as Tone
   return (
     <Badge
+      data-slot="tone-badge"
       variant="outline"
       className={cn(
         'min-h-5 gap-1 rounded-full border px-2 text-supporting font-medium',
