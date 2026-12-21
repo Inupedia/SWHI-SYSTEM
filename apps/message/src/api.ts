@@ -213,3 +213,64 @@ export async function transferConversationOwner(
     { method: 'POST', body: { targetUserId } }
   );
 }
+
+export async function toggleMessageReaction(
+  messageId: string,
+  emoji: string
+): Promise<{ message: MessageItem; reactions: Record<string, string[]> }> {
+  return apiJson(`/api/v1/messages/${encodeURIComponent(messageId)}/reactions`, {
+    method: 'POST',
+    body: { emoji },
+  });
+}
+
+export async function recallMessage(messageId: string): Promise<{ message: MessageItem }> {
+  return apiJson(`/api/v1/messages/${encodeURIComponent(messageId)}/recall`, {
+    method: 'POST',
+  });
+}
+
+export async function searchConversationMessages(
+  conversationId: string,
+  q: string
+): Promise<MessageItem[]> {
+  const qs = new URLSearchParams({ q });
+  const res = await apiJson<{ items: MessageItem[] }>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/search?${qs.toString()}`
+  );
+  return res.items;
+}
+
+export async function uploadMessageAttachment(
+  conversationId: string,
+  file: File
+): Promise<{ ref?: FileRef; name: string }> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const headers: Record<string, string> = {};
+  if (csrfToken) headers['x-csrf-token'] = csrfToken;
+  const qs = new URLSearchParams({ conversationId, fileName: file.name });
+  const res = await fetch(`/api/v1/messages/upload-attachment?${qs.toString()}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: form,
+  });
+  const text = await res.text();
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    parsed = {};
+  }
+  if (!res.ok) {
+    const err = parsed.error as { code?: string; message?: string } | undefined;
+    throw new MessageApiError(
+      res.status,
+      err?.code ?? `HTTP_${res.status}`,
+      err?.message ?? '上传附件失败'
+    );
+  }
+  const item = parsed.item as { ref?: FileRef; name?: string } | undefined;
+  return { ref: item?.ref, name: item?.name ?? file.name };
+}

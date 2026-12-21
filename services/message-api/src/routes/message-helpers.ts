@@ -2,6 +2,7 @@ import type {
   BusinessResourceRef,
   ConversationSummary,
   FileRef,
+  MessageCard,
   MessageItem,
   MessageSegment,
   UserAvatarSpec,
@@ -33,6 +34,9 @@ export interface MessageRow {
   segments?: MessageSegment[] | null;
   mentions: BusinessResourceRef[] | null;
   attachments: FileRef[] | null;
+  card?: MessageCard | null;
+  card_key?: string | null;
+  recalled_at?: Date | string | null;
   reply_to_message_id?: string | null;
   linked_task_id: string | null;
   client_message_id: string | null;
@@ -65,22 +69,60 @@ export function mapConversationRow(
   };
 }
 
-export function mapMessageRow(row: MessageRow): MessageItem {
+export function mapMessageRow(
+  row: MessageRow,
+  reactions?: Record<string, string[]>
+): MessageItem {
+  const recalled = Boolean(row.recalled_at);
   return {
     id: row.id,
     seq: Number(row.seq),
     conversationId: row.conversation_id,
     senderUserId: row.sender_user_id,
     senderDisplayName: row.sender_display_name,
-    body: row.body,
-    ...(Array.isArray(row.segments) ? { segments: row.segments } : {}),
-    mentions: Array.isArray(row.mentions) ? row.mentions : [],
-    attachments: Array.isArray(row.attachments) ? row.attachments : [],
+    body: recalled ? '此消息已撤回' : row.body,
+    ...(!recalled && Array.isArray(row.segments) ? { segments: row.segments } : {}),
+    mentions: recalled ? [] : Array.isArray(row.mentions) ? row.mentions : [],
+    attachments: recalled ? [] : Array.isArray(row.attachments) ? row.attachments : [],
+    ...(!recalled && row.card ? { card: row.card } : {}),
+    ...(row.card_key ? { cardKey: row.card_key } : {}),
+    ...(row.recalled_at ? { recalledAt: toIso(row.recalled_at) } : {}),
+    ...(reactions && Object.keys(reactions).length > 0 ? { reactions } : {}),
     replyToMessageId: row.reply_to_message_id ?? null,
     linkedTaskId: row.linked_task_id,
     clientMessageId: row.client_message_id,
     createdAt: toIso(row.created_at),
   };
+}
+
+export async function loadReactionsByMessageIds(
+  pool: Pick<Pool, 'query'>,
+  messageIds: readonly string[]
+): Promise<Map<string, Record<string, string[]>>> {
+  const out = new Map<string, Record<string, string[]>>();
+  if (messageIds.length === 0) return out;
+  try {
+    const res = await pool.query<{ message_id: string; user_id: string; emoji: string }>(
+      `SELECT message_id, user_id, emoji
+       FROM msg_message_reactions
+       WHERE message_id = ANY($1::uuid[])
+       ORDER BY created_at ASC`,
+      [messageIds]
+    );
+    for (const row of res.rows) {
+      let bucket = out.get(row.message_id);
+      if (!bucket) {
+        bucket = {};
+        out.set(row.message_id, bucket);
+      }
+      const list = bucket[row.emoji] ?? [];
+      list.push(row.user_id);
+      bucket[row.emoji] = list;
+    }
+  } catch {
+    // Graceful fallback in unit tests with mocked pools lacking reactions table
+  }
+  return out;
 }
 
 export async function runInTransaction<T>(

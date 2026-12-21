@@ -328,6 +328,15 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
             if (isStale()) return;
             core.setOverlay('spotlight');
           },
+          onOpenApp: ({ appId, route }) => {
+            if (isStale()) {
+              throw new Error('Stale window generation or session epoch');
+            }
+            const res = workspace.openDeepLink(appId, route ?? '/');
+            if (!res.ok) {
+              throw new Error(res.error ?? '无法打开目标应用');
+            }
+          },
           onConnectionStateChange: () => {
             if (isStale()) return;
             notifySpotlightBridgeStateChanged(win.id, bridge.bridgeToken);

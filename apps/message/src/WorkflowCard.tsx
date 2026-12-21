@@ -1,0 +1,110 @@
+import React from 'react';
+import type { FileRef, MessageCard, MessageCardAction } from '@swhi/system-contracts';
+import { Button, ToneBadge } from '@swhi/system-ui';
+import {
+  ArrowUpRight,
+  CheckSquare,
+  Eye,
+  FolderKanban,
+  FolderOpen,
+  PackageCheck,
+  Send,
+} from '@swhi/system-ui/icons';
+
+const KIND_META: Record<
+  MessageCard['kind'],
+  { label: string; Icon: React.ComponentType<{ className?: string }> }
+> = {
+  project_created: { label: '项目启动', Icon: FolderKanban },
+  task_assigned: { label: '设计派工', Icon: CheckSquare },
+  review_updated: { label: '三审校审', Icon: CheckSquare },
+  handoff_updated: { label: '跨专业提资', Icon: Send },
+  delivery_archived: { label: '交付归档', Icon: PackageCheck },
+};
+
+export interface WorkflowCardProps {
+  card: MessageCard;
+  onOpenApp: (appId: string, route?: string) => void;
+  onPreviewFile: (ref: FileRef) => void;
+  onRevealFile: (ref: FileRef) => void;
+}
+
+export function WorkflowCard({
+  card,
+  onOpenApp,
+  onPreviewFile,
+  onRevealFile,
+}: WorkflowCardProps) {
+  const { label: kindLabel, Icon } = KIND_META[card.kind] ?? KIND_META.task_assigned;
+  const tone = card.statusTone ?? 'neutral';
+
+  const handleAction = (action: MessageCardAction) => {
+    if (action.kind === 'open_app' && action.appId) {
+      onOpenApp(action.appId, action.route);
+      return;
+    }
+    if (action.kind === 'preview_file' && action.fileRef) {
+      onPreviewFile(action.fileRef);
+      return;
+    }
+    if (action.kind === 'reveal_file' && action.fileRef) {
+      onRevealFile(action.fileRef);
+    }
+  };
+
+  return (
+    <div
+      data-testid={`workflow-card-${card.kind}`}
+      className="w-full max-w-[420px] rounded-2xl border border-border bg-card p-3.5 text-left shadow-soft"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
+          <Icon className="size-3.5 text-primary" />
+          <span>{kindLabel}</span>
+        </span>
+        {card.statusLabel ? <ToneBadge tone={tone}>{card.statusLabel}</ToneBadge> : null}
+      </div>
+
+      <h4 className="mt-2 text-control font-semibold leading-snug text-foreground">
+        {card.title}
+      </h4>
+      {card.subtitle ? (
+        <p className="mt-0.5 text-caption text-muted-foreground">{card.subtitle}</p>
+      ) : null}
+
+      {card.fields && card.fields.length > 0 ? (
+        <dl className="mt-2.5 space-y-1 rounded-xl bg-muted/50 px-3 py-2 text-caption">
+          {card.fields.map((f, idx) => (
+            <div key={`${f.label}-${idx}`} className="flex items-start justify-between gap-3">
+              <dt className="shrink-0 text-muted-foreground">{f.label}</dt>
+              <dd className="text-right font-medium text-foreground">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      {card.actions && card.actions.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/70 pt-2.5">
+          {card.actions.map((action) => (
+            <Button
+              key={action.id}
+              type="button"
+              size="xs"
+              variant={action.primary ? 'default' : 'outline'}
+              onClick={() => handleAction(action)}
+            >
+              {action.kind === 'preview_file' ? (
+                <Eye className="mr-1 size-3.5" />
+              ) : action.kind === 'reveal_file' ? (
+                <FolderOpen className="mr-1 size-3.5" />
+              ) : (
+                <ArrowUpRight className="mr-1 size-3.5" />
+              )}
+              {action.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

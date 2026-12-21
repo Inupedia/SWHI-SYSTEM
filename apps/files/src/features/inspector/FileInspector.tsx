@@ -11,7 +11,7 @@ import {
   Skeleton,
   ToneBadge,
 } from '@swhi/system-ui';
-import { Download, Eye, GitBranch, Link2, Lock, LockOpen, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
+import { ArrowUpRight, Download, Eye, GitBranch, Link2, Lock, LockOpen, RefreshCw, Upload, X } from '@swhi/system-ui/icons';
 import {
   checkinFile,
   checkoutFile,
@@ -47,6 +47,7 @@ export interface FileInspectorProps {
   onVersionUpload: (file: File) => void;
   onVersionPreview?: (version: FileVersion) => void;
   onVersionDownload: (version: FileVersion) => void;
+  onOpenBusinessLink?: (link: ResourceLink) => void;
   onChange: () => Promise<void>;
   onClose?: () => void;
   embedded?: boolean;
@@ -60,6 +61,7 @@ export function FileInspector({
   onVersionUpload,
   onVersionPreview,
   onVersionDownload,
+  onOpenBusinessLink,
   onChange,
   onClose,
   embedded = false,
@@ -701,9 +703,22 @@ export function FileInspector({
                         <span>{link.versionId ? `锁定版本 (${link.versionId.slice(0, 8)})` : '跟随最新版'}</span>
                         {link.projectId && <span>· 项目 {link.projectId}</span>}
                       </div>
-                      <time className="block tabular text-muted-foreground">
-                        {new Date(link.createdAt).toLocaleString('zh-CN')}
-                      </time>
+                      <div className="flex items-center justify-between gap-2">
+                        <time className="block tabular text-muted-foreground">
+                          {new Date(link.createdAt).toLocaleString('zh-CN')}
+                        </time>
+                        {onOpenBusinessLink && link.targetType.startsWith('pm.') && link.projectId && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => onOpenBusinessLink(link)}
+                          >
+                            <ArrowUpRight className="size-3" />
+                            前往生产管理
+                          </Button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>

@@ -24,9 +24,11 @@ import { UpstreamTokenCache } from './ext/token-cache.js';
 import { EnterpriseProxyTraceBuffer } from './ext/trace-buffer.js';
 import { registerDiagnosticsRoutes } from './routes/diagnostics.js';
 import { registerFilesBridgeRoutes } from './routes/files-bridge.js';
+import { registerInternalCollaborationRoutes } from './routes/internal-collaboration.js';
 import { registerInternalFilesBridgeRoutes } from './routes/internal-files-bridge.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerWorkflowRoutes } from './routes/workflow.js';
 import { HealthDegradedResponseSchema, HealthLiveResponseSchema } from './schemas.js';
 
 export interface BuildAppOptions {
@@ -323,6 +325,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
   registerProjectRoutes(app, pool, config, platformClient);
+  registerWorkflowRoutes(app, pool, config, platformClient, tokenCache);
+  registerInternalCollaborationRoutes(app, pool, config);
   registerProviderRoutes(app, pool, config);
   registerDiagnosticsRoutes(app, config, platformClient, tokenCache, traceBuffer);
   registerInternalFilesBridgeRoutes(app, pool, config);

@@ -5,6 +5,7 @@ import {
   createTaskFromMessageBff,
   MessageApiError,
   sendMessage,
+  uploadMessageAttachment,
   type MessageAuthSession,
 } from './api';
 import {
@@ -336,13 +337,68 @@ export function useMessageDispatch(params: {
     [notifyStatus, sdkRef]
   );
 
+  const revealFile = useCallback(
+    (fileRef: FileRef) => {
+      const sdk = sdkRef.current;
+      if (!sdk) {
+        notifyStatus('请在桌面环境内打开即时通讯以在文件中心定位');
+        return;
+      }
+      void sdk.files.reveal({ ref: fileRef }).catch((err: unknown) => {
+        notifyStatus(err instanceof Error ? err.message : '无法在文件中心定位该文件');
+      });
+    },
+    [notifyStatus, sdkRef]
+  );
+
+  const openApp = useCallback(
+    (appId: string, route?: string) => {
+      const sdk = sdkRef.current;
+      if (!sdk) {
+        notifyStatus('请在桌面环境内打开即时通讯以跨应用跳转');
+        return;
+      }
+      void sdk.navigation.openApp({ appId, ...(route ? { route } : {}) }).catch((err: unknown) => {
+        notifyStatus(err instanceof Error ? err.message : '无法打开目标应用');
+      });
+    },
+    [notifyStatus, sdkRef]
+  );
+
+  const handleUploadFiles = useCallback(
+    async (files: File[]) => {
+      if (!activeConvId || files.length === 0) return;
+      const targetConvId = activeConvId;
+      const uploaded: FileRef[] = [];
+      for (const f of files.slice(0, 10)) {
+        try {
+          const res = await uploadMessageAttachment(targetConvId, f);
+          if (res.ref) uploaded.push(res.ref);
+        } catch (err) {
+          notifyStatus(err instanceof Error ? err.message : `上传「${f.name}」失败`);
+        }
+      }
+      if (uploaded.length > 0) {
+        updateDraft(targetConvId, (prev) => ({
+          ...prev,
+          attachments: dedupeFileRefs([...prev.attachments, ...uploaded]),
+        }));
+        notifyStatus(`已上传 ${uploaded.length} 个文件至文件中心并添加为附件`);
+      }
+    },
+    [activeConvId, notifyStatus, updateDraft]
+  );
+
   return {
     handlePickFiles,
+    handleUploadFiles,
     handleSend,
     handleRetrySend,
     handleEditFailedMessage,
     handleDiscardFailedMessage,
     handleConvertToTask,
     previewFile,
+    revealFile,
+    openApp,
   };
 }

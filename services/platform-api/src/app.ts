@@ -27,6 +27,7 @@ import { registerAuthRoutes } from './auth/routes.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
 import { registerInternalCollaborationRoutes } from './collaboration/internal-routes.js';
 import { registerCollaborationRoutes } from './collaboration/routes.js';
+import { createCollaborationTaskTodoProvider } from './collaboration/collab-todo-provider.js';
 import type { PlatformApiConfig } from './config/env.js';
 import { createDbPool } from './db/pool.js';
 import { registerDiagnosticsRoutes } from './diagnostics/routes.js';
@@ -328,6 +329,9 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
   const widgetProviders = options.widgetProviders ?? createDefaultWidgetProviderRegistry(pool);
   const providerRunner = new ProviderRunner();
   const todoAggregator = options.todoAggregator ?? new TodoAggregatorService(providerRunner);
+  if (!options.todoAggregator) {
+    todoAggregator.registerProvider(createCollaborationTaskTodoProvider(pool));
+  }
   registerRemoteProviders(config.remoteProviders, widgetProviders, todoAggregator);
 
   // Register routes in a child plugin queued after @fastify/swagger so swagger's

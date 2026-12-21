@@ -37,6 +37,47 @@ export const MessageSegmentSchema = z.discriminatedUnion('kind', [
 ]);
 export type MessageSegment = z.infer<typeof MessageSegmentSchema>;
 
+export const MessageCardKindSchema = z.enum([
+  'project_created',
+  'task_assigned',
+  'review_updated',
+  'handoff_updated',
+  'delivery_archived',
+]);
+export type MessageCardKind = z.infer<typeof MessageCardKindSchema>;
+
+export const MessageCardActionSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(40),
+  kind: z.enum(['open_app', 'preview_file', 'reveal_file']),
+  appId: z.string().trim().min(1).max(64).optional(),
+  route: z.string().trim().min(1).max(512).optional(),
+  fileRef: FileRefSchema.optional(),
+  primary: z.boolean().optional(),
+});
+export type MessageCardAction = z.infer<typeof MessageCardActionSchema>;
+
+export const MessageCardSchema = z.object({
+  kind: MessageCardKindSchema,
+  title: z.string().trim().min(1).max(160),
+  subtitle: z.string().trim().max(240).optional(),
+  statusLabel: z.string().trim().max(40).optional(),
+  statusTone: z.enum(['neutral', 'brand', 'success', 'warning', 'danger']).optional(),
+  fields: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(40),
+        value: z.string().trim().max(200),
+      })
+    )
+    .max(8)
+    .optional(),
+  resourceRef: BusinessResourceRefSchema.optional(),
+  actions: z.array(MessageCardActionSchema).max(4).optional(),
+  updatedAt: z.string().datetime().optional(),
+});
+export type MessageCard = z.infer<typeof MessageCardSchema>;
+
 export const MessageItemSchema = z.object({
   id: z.string().uuid(),
   seq: z.number().int().nonnegative(),
@@ -47,6 +88,10 @@ export const MessageItemSchema = z.object({
   segments: z.array(MessageSegmentSchema).optional(),
   mentions: z.array(BusinessResourceRefSchema).default([]),
   attachments: z.array(FileRefSchema).default([]),
+  card: MessageCardSchema.nullable().optional(),
+  cardKey: z.string().trim().max(160).nullable().optional(),
+  recalledAt: z.string().datetime().nullable().optional(),
+  reactions: z.record(z.string().min(1).max(16), z.array(z.string().uuid()).max(200)).optional(),
   replyToMessageId: z.string().uuid().nullable().optional(),
   linkedTaskId: z.string().uuid().nullable().optional(),
   clientMessageId: z.string().trim().max(128).nullable().optional(),

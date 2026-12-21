@@ -37,6 +37,8 @@ const SystemAdministration = lazy(() => import('./features/Administration').then
 const StandardForms = lazy(() => import('./features/StandardForms').then((module) => ({ default: module.StandardForms })))
 const StandardFormDetail = lazy(() => import('./features/StandardForms').then((module) => ({ default: module.StandardFormDetail })))
 const ComponentShowcase = lazy(() => import('./features/ComponentShowcase').then((module) => ({ default: module.ComponentShowcase })))
+const HostedCollabProjectsIndex = lazy(() => import('./features/HostedCollabProjectsIndex').then((module) => ({ default: module.HostedCollabProjectsIndex })))
+const HostedCollabWorkflow = lazy(() => import('./features/HostedCollabWorkflow').then((module) => ({ default: module.HostedCollabWorkflow })))
 
 function ProjectScopeGate() {
   const { projectId, stageId } = useParams()
@@ -66,6 +68,9 @@ function ProjectScopeGate() {
     return <p role="status" className="p-6 text-supporting text-muted-foreground">正在读取项目目录…</p>
   }
   if (!projectId || !stageId || !canAccessProjectStage(projectId, stageId, actorId)) {
+    if (hosted && projectId && stageId) {
+      return <HostedCollabWorkflow />
+    }
     return (
       <AppPage layout="viewport">
         <Empty
@@ -156,6 +161,8 @@ function App() {
             <Route path="map" element={<DomainGate domains={S8_ONLY}><ProjectMapIndex /></DomainGate>} />
             <Route path="settings" element={hosted ? <HostedSessionGate><HostedSettingsUnavailable /></HostedSessionGate> : <DomainGate domains={S8_ONLY}><SystemAdministration /></DomainGate>} />
             <Route path="projects" element={<DomainGate domains={PLANNING_ONLY}><Projects /></DomainGate>} />
+            <Route path="collab" element={hosted ? <HostedSessionGate><HostedCollabProjectsIndex /></HostedSessionGate> : <HostedCollabProjectsIndex />} />
+            <Route path="collab/:projectId/:stageId" element={hosted ? <HostedSessionGate><HostedCollabWorkflow /></HostedSessionGate> : <HostedCollabWorkflow />} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/new" element={<ApplicationDetail />} />
             <Route path="applications/:applicationId" element={<ApplicationDetail />} />

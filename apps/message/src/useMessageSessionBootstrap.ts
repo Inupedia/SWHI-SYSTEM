@@ -13,6 +13,7 @@ export type BootState = 'loading' | 'ready' | 'locked' | 'error';
 
 export function useMessageSessionBootstrap(params: {
   onOpenNewDialog: () => void;
+  onOpenRoute?: (route: string) => void;
   onWindowBecameActive: () => void;
   onSessionReady: () => Promise<void>;
 }) {
@@ -45,6 +46,17 @@ export function useMessageSessionBootstrap(params: {
             windowActiveRef.current = state === 'active';
             if (state === 'active') callbacksRef.current.onWindowBecameActive();
           });
+          sdk.navigation.onOpenRoute((route) => {
+            callbacksRef.current.onOpenRoute?.(route);
+          });
+          void sdk.app
+            .getBootInfo()
+            .then((info) => {
+              if (info.initialRoute && info.initialRoute !== '/') {
+                callbacksRef.current.onOpenRoute?.(info.initialRoute);
+              }
+            })
+            .catch(() => {});
           sdk.session.onUserUpdated?.((updated) => {
             setHostUser((prev) =>
               prev && prev.id === updated.id ? { ...prev, ...updated } : updated

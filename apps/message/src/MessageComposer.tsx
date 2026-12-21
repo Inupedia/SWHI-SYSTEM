@@ -53,6 +53,7 @@ export interface MessageComposerProps {
   onCancelReply: () => void;
   onOpenResourcePicker: () => void;
   onPickFiles: () => void;
+  onUploadFiles?: (files: File[]) => void;
   onSend: () => void;
   onScrollToLatest: () => void;
   onInspectResource?: (resource: BusinessResourceRef, anchor: AnchorBox) => void;
@@ -77,6 +78,7 @@ export function MessageComposer({
   onCancelReply,
   onOpenResourcePicker,
   onPickFiles,
+  onUploadFiles,
   onSend,
   onScrollToLatest,
   onInspectResource,
@@ -100,6 +102,25 @@ export function MessageComposer({
       ) : null}
 
       <div
+        onPaste={(e) => {
+          if (disabled || !onUploadFiles) return;
+          const files = Array.from(e.clipboardData?.files ?? []);
+          if (files.length > 0) {
+            e.preventDefault();
+            onUploadFiles(files);
+          }
+        }}
+        onDragOver={(e) => {
+          if (!disabled && onUploadFiles) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (disabled || !onUploadFiles) return;
+          const files = Array.from(e.dataTransfer?.files ?? []);
+          if (files.length > 0) {
+            e.preventDefault();
+            onUploadFiles(files);
+          }
+        }}
         className={cn(
           'relative rounded-2xl border border-border bg-card transition-colors',
           'focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/10',

@@ -14,6 +14,7 @@ import type { MessageApiConfig } from '../config/env.js';
 import type { MessageEventBus } from '../events/bus.js';
 import {
   buildDirectPairKey,
+  loadReactionsByMessageIds,
   mapConversationRow,
   mapMessageRow,
   runInTransaction,
@@ -225,7 +226,13 @@ export function registerMessageRoutes(
       const hasMore = rows.length > limit;
       const sliced = hasMore ? rows.slice(0, limit) : rows;
       if (reversed) sliced.reverse();
-      return reply.code(200).send({ items: sliced.map(mapMessageRow), hasMore });
+      const reactionsMap = await loadReactionsByMessageIds(
+        pool,
+        sliced.map((r) => r.id)
+      );
+      return reply
+        .code(200)
+        .send({ items: sliced.map((r) => mapMessageRow(r, reactionsMap.get(r.id))), hasMore });
     }
   );
 

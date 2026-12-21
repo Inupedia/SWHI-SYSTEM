@@ -63,6 +63,8 @@ export interface MessageTimelineProps {
   onConvertToTask: (msg: DisplayMessageItem) => void;
   onOpenTask: (taskId: string, sourceMessageId?: string) => void;
   onPreviewFile: (ref: FileRef) => void;
+  onRevealFile?: (ref: FileRef) => void;
+  onOpenApp?: (appId: string, route?: string) => void;
   onRetrySend: (msg: DisplayMessageItem) => void;
   onEditFailed: (msg: DisplayMessageItem) => void;
   onDiscardFailed: (msg: DisplayMessageItem) => void;
@@ -91,6 +93,8 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       onConvertToTask,
       onOpenTask,
       onPreviewFile,
+      onRevealFile,
+      onOpenApp,
       onRetrySend,
       onEditFailed,
       onDiscardFailed,
@@ -236,7 +240,22 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
         return;
       }
       if (refItem.type === 'task') {
+        if (refItem.provider === 'production.management') {
+          onOpenApp?.('production.management', refItem.route || '/projects');
+          return;
+        }
         onOpenTask(refItem.id, msgId);
+        return;
+      }
+      if (refItem.type === 'project' || refItem.type === 'department') {
+        onOpenApp?.(
+          'production.management',
+          refItem.route || `/projects/${encodeURIComponent(refItem.projectId ?? refItem.id)}`
+        );
+        return;
+      }
+      if (refItem.type === 'submission' && refItem.provider === 'production.management') {
+        onOpenApp?.('production.management', refItem.route || '/projects');
         return;
       }
       if (refItem.type === 'file' || refItem.type === 'drawing' || refItem.type === 'submission') {
@@ -336,6 +355,8 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   onReply={onReply}
                   onOpenTask={onOpenTask}
                   onPreviewFile={onPreviewFile}
+                  onRevealFile={onRevealFile}
+                  onOpenApp={onOpenApp}
                   onRetrySend={onRetrySend}
                   onEditFailed={onEditFailed}
                   onDiscardFailed={onDiscardFailed}

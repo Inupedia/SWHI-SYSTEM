@@ -40,8 +40,20 @@ export function App() {
   const [taskTitle, setTaskTitle] = useState('');
   const [activePopover, setActivePopover] = useState<ActiveMessagePopover>(null);
 
-  const ws = useMessageWorkspace(() => setNewConvOpen(true));
+  const ws = useMessageWorkspace(
+    () => setNewConvOpen(true),
+    (taskId) => setRightPane({ kind: 'task', taskId })
+  );
   const activeConv = ws.activeConversation;
+
+  useEffect(() => {
+    if (!ws.pendingJumpMsgId || ws.activeMessages.length === 0) return;
+    if (ws.activeMessages.some((m) => m.id === ws.pendingJumpMsgId)) {
+      const targetId = ws.pendingJumpMsgId;
+      ws.clearPendingJumpMsgId();
+      window.requestAnimationFrame(() => timelineRef.current?.scrollToMessage(targetId));
+    }
+  }, [ws]);
 
   const filteredConversations = useMemo(
     () => filterConversations(ws.conversations, ws.membersByConv, filterTab, sidebarSearch),
@@ -170,7 +182,18 @@ export function App() {
       return;
     }
     if (r.type === 'task') {
+      if (r.provider === 'production.management') {
+        ws.openApp('production.management', r.route || '/projects');
+        return;
+      }
       setRightPane({ kind: 'task', taskId: r.id });
+      return;
+    }
+    if (r.type === 'project' || r.type === 'department') {
+      ws.openApp(
+        'production.management',
+        r.route || `/projects/${encodeURIComponent(r.projectId ?? r.id)}`
+      );
       return;
     }
     if (r.type === 'file' || r.type === 'drawing' || r.type === 'submission') {
@@ -312,6 +335,8 @@ export function App() {
                     setRightPane({ kind: 'task', taskId, sourceMessageId })
                   }
                   onPreviewFile={ws.previewFile}
+                  onRevealFile={ws.revealFile}
+                  onOpenApp={ws.openApp}
                   onRetrySend={ws.handleRetrySend}
                   onEditFailed={ws.handleEditFailedMessage}
                   onDiscardFailed={ws.handleDiscardFailedMessage}
@@ -359,6 +384,7 @@ export function App() {
                     setPickerOpen(true);
                   }}
                   onPickFiles={() => void ws.handlePickFiles()}
+                  onUploadFiles={(files) => void ws.handleUploadFiles(files)}
                   onSend={handleSendAndClearEditor}
                   onScrollToLatest={() => timelineRef.current?.scrollToBottom('smooth')}
                   onInspectResource={handleInspectEditorResource}

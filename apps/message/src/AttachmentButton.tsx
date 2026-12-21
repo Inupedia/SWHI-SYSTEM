@@ -1,7 +1,7 @@
 import React from 'react';
 import type { FileRef } from '@swhi/system-contracts';
-import { cn } from '@swhi/system-ui';
-import { Expand } from '@swhi/system-ui/icons';
+import { cn, IconButton } from '@swhi/system-ui';
+import { Expand, FolderOpen } from '@swhi/system-ui/icons';
 import { formatFileSize, getDocBadgeMeta } from './chat-format';
 import type { FileCardMeta } from './useFileMetadataCache';
 
@@ -11,9 +11,10 @@ interface AttachmentButtonProps {
   sender?: string;
   draft?: boolean;
   onPreview: (file: FileRef) => void;
+  onReveal?: (file: FileRef) => void;
 }
 
-export function AttachmentButton({ file, meta, sender, draft, onPreview }: AttachmentButtonProps) {
+export function AttachmentButton({ file, meta, sender, draft, onPreview, onReveal }: AttachmentButtonProps) {
   const name = meta?.name || '正在读取附件…';
   const doc = getDocBadgeMeta(meta?.extension || name);
   const version = file.revision.mode === 'pinned'
@@ -26,27 +27,50 @@ export function AttachmentButton({ file, meta, sender, draft, onPreview }: Attac
     .filter(Boolean).join(' · ');
 
   return (
-    <button
-      type="button"
-      title={`预览 ${name}`}
-      aria-label={`预览 ${name}，${detail}`}
-      onClick={() => onPreview(file)}
+    <div
       className={cn(
-        'group/file flex min-w-0 items-center gap-3 rounded-xl text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-        draft ? 'flex-1 px-2 py-2 hover:bg-muted' :
-          'w-full max-w-[356px] border border-border bg-card p-3 hover:border-primary/50 hover:bg-accent'
+        'group/file flex min-w-0 items-center gap-1 rounded-xl transition-colors',
+        draft
+          ? 'flex-1'
+          : 'w-full max-w-[380px] border border-border bg-card pr-1.5 hover:border-primary/50 hover:bg-accent'
       )}
     >
-      <span aria-hidden className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
-        {doc.ext}
-      </span>
-      <span className="min-w-0 flex-1 space-y-0.5">
-        <span className="block truncate text-control font-medium text-foreground">{name}</span>
-        <span className={cn('block truncate text-caption tabular', issue ? 'text-destructive' : 'text-muted-foreground')}>
-          {detail}
+      <button
+        type="button"
+        title={`预览 ${name}`}
+        aria-label={`预览 ${name}，${detail}`}
+        onClick={() => onPreview(file)}
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring',
+          draft ? 'px-2 py-2 hover:bg-muted' : 'p-3'
+        )}
+      >
+        <span aria-hidden className={cn('msg-doc-badge shrink-0 text-caption', doc.toneClass)}>
+          {doc.ext}
         </span>
-      </span>
-      {!draft && <Expand className="size-4 shrink-0 text-muted-foreground group-hover/file:text-foreground" />}
-    </button>
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block truncate text-control font-medium text-foreground">{name}</span>
+          <span className={cn('block truncate text-caption tabular', issue ? 'text-destructive' : 'text-muted-foreground')}>
+            {detail}
+          </span>
+        </span>
+        {!draft && <Expand className="size-4 shrink-0 text-muted-foreground group-hover/file:text-foreground" />}
+      </button>
+      {!draft && onReveal ? (
+        <IconButton
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label={`在文件中心定位 ${name}`}
+          title="在文件中心定位"
+          onClick={(e) => {
+            e.stopPropagation();
+            onReveal(file);
+          }}
+        >
+          <FolderOpen className="size-3.5 text-muted-foreground" />
+        </IconButton>
+      ) : null}
+    </div>
   );
 }

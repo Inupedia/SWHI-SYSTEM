@@ -569,6 +569,17 @@ export const App: React.FC = () => {
                         );
                         ws.showToast(`已开始下载历史版本 V${version.version}`);
                       }}
+                      onOpenBusinessLink={(link) => {
+                        if (!link.projectId) return;
+                        void ws
+                          .openApp('production.management', `/collab`)
+                          .then((ok) => {
+                            if (!ok) ws.showToast('请在桌面宿主环境中打开以跨应用跳转');
+                          })
+                          .catch((err: unknown) => {
+                            ws.showToast(err instanceof Error ? err.message : '无法打开生产管理');
+                          });
+                      }}
                       onVersionUpload={(file) => {
                         ws.uploads.enqueue(
                           [file],

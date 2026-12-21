@@ -1,7 +1,12 @@
 import type { MessageItem } from '@swhi/system-contracts';
 
 export interface MessageStreamEvent {
-  type: 'message.created' | 'message.task_linked' | 'member.added' | 'member.removed';
+  type:
+    | 'message.created'
+    | 'message.updated'
+    | 'message.task_linked'
+    | 'member.added'
+    | 'member.removed';
   conversationId: string;
   message?: MessageItem;
   messageId?: string;

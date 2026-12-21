@@ -414,6 +414,13 @@ export function useFilesSession({
     await client.files.cancelIntent(payload);
   }, []);
 
+  const openApp = useCallback(async (appId: string, route?: string) => {
+    const client = sdkClientRef.current;
+    if (!client) return false;
+    await client.navigation.openApp({ appId, ...(route ? { route } : {}) });
+    return true;
+  }, []);
+
   return {
     authState,
     authMessage,
@@ -422,5 +429,6 @@ export function useFilesSession({
     setWindowDirty,
     resolveIntent,
     cancelIntent,
+    openApp,
   };
 }

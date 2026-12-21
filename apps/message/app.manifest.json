@@ -33,8 +33,10 @@
     "theme:read",
     "session:summary",
     "navigation:receive",
+    "navigation:open-app",
     "files:pick",
-    "files:preview"
+    "files:preview",
+    "files:reveal"
   ],
   "widgets": [],
   "sdkVersion": {

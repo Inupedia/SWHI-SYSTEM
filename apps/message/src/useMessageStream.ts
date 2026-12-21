@@ -17,6 +17,7 @@ export interface MessageStreamHandlers {
   activeConvRef: React.MutableRefObject<string | null>;
   canMarkReadNow: () => boolean;
   onMessageCreated: (conversationId: string, message: MessageItem) => void;
+  onMessageUpdated?: (conversationId: string, message: MessageItem) => void;
   onTaskLinked: (conversationId: string, messageId: string, taskId: string) => void;
   onRefreshConversations: () => void;
   onCatchUpActive: (convId: string) => void;
@@ -71,6 +72,21 @@ export function useMessageStream(
           }
         }
         h.onRefreshConversations();
+      } catch {
+        // ignore malformed SSE payload
+      }
+    });
+
+    es.addEventListener('message.updated', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as {
+          conversationId: string;
+          message?: MessageItem;
+        };
+        if (data.message) {
+          handlersRef.current.onMessageUpdated?.(data.conversationId, data.message);
+        }
+        handlersRef.current.onRefreshConversations();
       } catch {
         // ignore malformed SSE payload
       }
