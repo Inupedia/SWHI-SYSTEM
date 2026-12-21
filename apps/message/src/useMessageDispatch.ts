@@ -35,6 +35,22 @@ function isDraftEmpty(d: ConversationDraft | undefined): boolean {
   return segmentsToPlainText(d.segments).trim().length === 0 && d.attachments.length === 0;
 }
 
+function createClientMessageId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') {
+    return c.randomUUID();
+  }
+  if (typeof c?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    c.getRandomValues(bytes);
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function useMessageDispatch(params: {
   sdkRef: MutableRefObject<WorkspaceClient | null>;
   syncedSeqByConvRef: MutableRefObject<Record<string, number>>;
@@ -236,7 +252,7 @@ export function useMessageDispatch(params: {
       notifyStatus('消息超过 8000 字，请精简或分段发送');
       return false;
     }
-    const clientMessageId = crypto.randomUUID();
+    const clientMessageId = createClientMessageId();
     const optimistic: DisplayMessageItem = {
       id: `pending:${clientMessageId}`,
       seq: Number.MAX_SAFE_INTEGER - 1,
