@@ -114,7 +114,7 @@ function DesktopScene({
         highContrast={highContrast}
         compact
       />
-      <div className="relative z-10 flex min-h-[220px] flex-col gap-3 p-3 sm:p-4">
+      <div className="relative z-10 flex min-h-[220px] flex-col gap-3 p-3 @[38rem]/settings:p-4">
         <div
           data-menubar-tone={menubarTone}
           className="swhi-menubar-glass flex h-7 items-center justify-between rounded-lg px-2.5 text-caption"
@@ -179,8 +179,8 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
     { name: '测站照片', meta: '文件夹 · 36 项', selected: false },
   ];
   return (
-    <div className="grid overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[148px_minmax(0,1fr)_168px]">
-      <div className="hidden flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2.5 text-sidebar-foreground sm:flex">
+    <div className="grid overflow-hidden rounded-2xl border border-border bg-card @[38rem]/settings:grid-cols-[148px_minmax(0,1fr)_168px]">
+      <div className="hidden flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2.5 text-sidebar-foreground @[38rem]/settings:flex">
         <div className="rounded-lg bg-sidebar-accent px-2.5 py-1.5 text-caption font-semibold text-sidebar-accent-foreground">
           项目资料
         </div>
@@ -215,7 +215,7 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
           ))}
         </ul>
       </div>
-      <aside className="border-t border-border bg-surface-secondary p-3 sm:border-t-0 sm:border-l">
+      <aside className="border-t border-border bg-surface-secondary p-3 @[38rem]/settings:border-t-0 @[38rem]/settings:border-l">
         <p className="text-caption font-medium text-muted-foreground">预览</p>
         <p className="mt-2 truncate text-control font-medium text-foreground">可研报告.pdf</p>
         <p className="mt-1 text-caption text-muted-foreground">只读 · 已同步</p>
@@ -226,7 +226,7 @@ function FilesScene({ wallpaperName }: { wallpaperName: string }) {
 
 function BusinessScene() {
   return (
-    <div className="space-y-3 rounded-2xl border border-border bg-background p-3 sm:p-4">
+    <div className="space-y-3 rounded-2xl border border-border bg-background p-3 @[38rem]/settings:p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="min-w-[180px] flex-1 space-y-1">
           <span className="text-caption text-muted-foreground">项目名称</span>

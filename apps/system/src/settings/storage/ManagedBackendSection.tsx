@@ -132,9 +132,9 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
   };
 
   return (
-    <SettingsGroup title="系统托管存储引擎（新上传文件落盘位置，支持在线平滑切换）">
+    <SettingsGroup title="系统托管存储引擎" description="选择新上传文件的存储位置，支持在线切换。">
       <div className="space-y-3 p-3">
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2.5 @[58rem]/settings:grid-cols-3">
           {BACKEND_OPTIONS.map((opt) => {
             const Icon = opt.icon;
             const isSelected = selected === opt.kind;
@@ -144,6 +144,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
               <button
                 key={opt.kind}
                 type="button"
+                aria-pressed={isSelected}
                 disabled={Boolean(wgUnavailable)}
                 onClick={() => {
                   setSelected(opt.kind);
@@ -151,16 +152,16 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                 }}
                 data-testid={`storage-backend-option-${opt.kind}`}
                 className={cn(
-                  'flex flex-col items-start gap-2 rounded-xl border p-3.5 text-left transition-colors',
+                  'flex min-w-0 flex-col items-start gap-2 rounded-xl border p-3.5 [overflow-wrap:anywhere] text-left transition-colors',
                   isSelected
                     ? 'border-primary bg-primary/8'
                     : 'border-border/70 bg-surface-secondary/40 hover:border-border',
                   wgUnavailable && 'cursor-not-allowed opacity-55'
                 )}
               >
-                <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex w-full flex-col items-start gap-2 @[21rem]/settings:flex-row @[21rem]/settings:flex-wrap @[21rem]/settings:items-center @[21rem]/settings:justify-between">
                   <span className="inline-flex items-center gap-2 text-control font-semibold text-foreground">
-                    <Icon size={15} aria-hidden="true" />
+                    <Icon className="shrink-0" size={15} aria-hidden="true" />
                     {opt.title}
                   </span>
                   {isActive ? (
@@ -181,7 +182,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
         </div>
 
         {selected === 's3' && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border/70 bg-surface-secondary/30 p-3.5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border/70 bg-surface-secondary/30 p-3.5 @[32rem]/settings:grid-cols-2">
             <label className="space-y-1">
               <span className="text-caption font-medium text-foreground">S3 Endpoint 地址</span>
               <Input
@@ -225,7 +226,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
                 placeholder="us-east-1"
               />
             </label>
-            <div className="flex items-center justify-between pt-5">
+            <div className="flex items-center justify-between gap-3 @[32rem]/settings:pt-5">
               <span className="text-caption text-foreground">启用 Path-Style 寻址（内网对象存储推荐开启）</span>
               <Switch checked={s3ForcePathStyle} onCheckedChange={setS3ForcePathStyle} />
             </div>
@@ -256,11 +257,12 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
             切换后仅对新上传文件生效；历史已上传文件按存储键前缀自动路由读取。单文件上限{' '}
             {formatStorageBytes(overview.maxUploadBytes)}。
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 @[21rem]/settings:w-auto">
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="grow @[21rem]/settings:grow-0"
               disabled={testing || saving}
               onClick={() => void handleTest()}
             >
@@ -271,6 +273,7 @@ export const ManagedBackendSection: React.FC<ManagedBackendSectionProps> = ({
               type="button"
               variant="default"
               size="sm"
+              className="grow @[21rem]/settings:grow-0"
               disabled={saving || testing}
               onClick={() => void handleSave()}
               data-testid="btn-apply-storage-backend"

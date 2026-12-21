@@ -62,7 +62,7 @@ export const AvatarStudioGrids: React.FC<AvatarStudioGridsProps> = ({
       <div
         role="radiogroup"
         aria-label="精选预设方案"
-        className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+        className="grid grid-cols-2 gap-2.5 @[27rem]/avatar:grid-cols-4"
       >
         {PINECONE_CURATED_PRESETS.map((preset) => {
           const selected = isSameAvatarSpec(draft, preset.spec);
@@ -105,7 +105,7 @@ export const AvatarStudioGrids: React.FC<AvatarStudioGridsProps> = ({
       <div
         role="radiogroup"
         aria-label="发型选择"
-        className="grid grid-cols-3 gap-2 sm:grid-cols-4"
+        className="grid grid-cols-3 gap-2 @[27rem]/avatar:grid-cols-4"
       >
         {PINECONE_HAIR_OPTIONS.map((item) => {
           const selected = activePinecone.hair === item.id;
@@ -151,7 +151,7 @@ export const AvatarStudioGrids: React.FC<AvatarStudioGridsProps> = ({
       <div
         role="radiogroup"
         aria-label="表情选择"
-        className="grid grid-cols-3 gap-2 sm:grid-cols-4"
+        className="grid grid-cols-3 gap-2 @[27rem]/avatar:grid-cols-4"
       >
         {PINECONE_EXPRESSION_OPTIONS.map((item) => {
           const selected = activePinecone.expression === item.id;
@@ -204,7 +204,7 @@ export const AvatarStudioGrids: React.FC<AvatarStudioGridsProps> = ({
         <div
           role="radiogroup"
           aria-label="服饰颜色"
-          className="grid grid-cols-3 gap-2 sm:grid-cols-5"
+          className="grid grid-cols-3 gap-2 @[27rem]/avatar:grid-cols-5"
         >
           {PINECONE_TSHIRT_OPTIONS.map((item) => {
             const selected = activePinecone.tshirt === item.id;

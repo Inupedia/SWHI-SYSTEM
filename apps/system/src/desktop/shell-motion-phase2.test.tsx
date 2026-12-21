@@ -57,8 +57,9 @@ describe('Phase 2 Desktop Shell motion & physical interaction contracts', () => 
     expect(dock).toContain('renderOverlay=');
     expect(dock).toContain('useEffectiveReduceMotion');
     // Preserve O(n) prefix-sum magnification hot path without getBoundingClientRect in pointermove
-    expect(dock).toContain('computeDockFrameLayout');
-    expect(dock).toContain('cachedDockRectRef');
+    const magnification = readSystemSource('dock/useDockMagnification.ts');
+    expect(magnification).toContain('computeDockFrameLayout');
+    expect(magnification).toContain('cachedDockRectRef');
   });
 
   it('polishes NotificationCenterPanel, ControlCenterPanel, DesktopShell, LockScreenOverlay, and SpotlightOverlay with SDK tokens', () => {

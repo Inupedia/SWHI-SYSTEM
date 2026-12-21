@@ -84,7 +84,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
       {showCustomBanner && sourcePreset && (
         <div
           data-testid="appearance-custom-state"
-          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
         >
           <div className="min-w-0">
             <p className="text-control font-medium text-foreground">已自定义搭配</p>
@@ -251,7 +251,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
               <span>工作台主题</span>
               <span className="tabular">{workspaceThemes.length}</span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 @[26rem]/settings:grid-cols-2">
               {workspaceThemes.map((pkg) => {
                 const active = prefs.themeId === pkg.manifest.id;
                 const previewCanvas =
@@ -311,7 +311,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
               <span>节日限定皮肤</span>
               <span className="tabular">{seasonalThemes.length}</span>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 @[22rem]/settings:grid-cols-2 @[34rem]/settings:grid-cols-3">
               {seasonalThemes.map((pkg) => {
                 const preset = SEASONAL_PRESET_MAP.get(pkg.manifest.id);
                 const active = prefs.themeId === pkg.manifest.id;
@@ -405,7 +405,7 @@ export const AppearanceSettingsTab: React.FC<AppearanceSettingsTabProps> = ({
                   <span>{groupLabel}</span>
                   <span className="tabular">{items.length}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 @[22rem]/settings:grid-cols-2 @[34rem]/settings:grid-cols-3">
                   {items.map((wp) => {
                     const active = prefs.wallpaperId === wp.id;
                     return (

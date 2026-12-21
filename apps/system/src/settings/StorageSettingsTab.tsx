@@ -41,7 +41,7 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
   return (
     <div className="space-y-5" data-testid="settings-storage-tab">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-[1_1_18rem]">
           <h3 className="text-section-title font-semibold text-foreground">统一文件存储与 NAS 管理</h3>
           <p className="text-supporting text-muted-foreground">
             在线切换托管存储引擎（企业 wg-api 对象存储 / S3 / 本地卷），管理员工按账号登录的外部群晖 / SMB NAS 服务器。
@@ -125,7 +125,7 @@ export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ sdk }) =
                 label={loc.name}
                 hint={`${loc.id} · ${loc.readOnly ? '只读' : '读写'} · ${loc.activeFileCount} 个文件 (${formatStorageBytes(loc.activeBytes)})`}
                 control={
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {!loc.enabled && <ToneBadge tone="neutral">已停用</ToneBadge>}
                     {renderStorageStatusBadge(loc.status)}
                   </div>

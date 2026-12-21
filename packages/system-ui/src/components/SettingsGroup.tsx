@@ -14,7 +14,13 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
   children,
   className,
 }) => (
-  <section className={cn('space-y-2.5', className)}>
+  <section
+    className={cn(
+      'min-w-0 space-y-2.5',
+      '[&_[data-slot=tone-badge]]:shrink-0 [&_[data-slot=tone-badge]]:whitespace-nowrap',
+      className
+    )}
+  >
     <div>
       <h3 className="text-section-title font-semibold text-foreground">{title}</h3>
       {description && (
@@ -34,11 +40,11 @@ export interface SettingsRowProps {
 }
 
 export const SettingsRow: React.FC<SettingsRowProps> = ({ label, hint, control }) => (
-  <div className="flex min-h-14 items-center justify-between gap-4 px-4 py-2.5">
-    <div className="min-w-0">
+  <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
+    <div className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
       <div className="text-control font-medium text-foreground">{label}</div>
       {hint && <div className="mt-0.5 text-supporting text-muted-foreground">{hint}</div>}
     </div>
-    <div className="shrink-0">{control}</div>
+    <div className="min-w-0 max-w-full [overflow-wrap:anywhere]">{control}</div>
   </div>
 );

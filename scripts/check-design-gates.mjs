@@ -228,7 +228,20 @@ requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
   '--z-popover: 880;',
 ]);
 requireIncludes('docs/design/design-system.md', ['`--z-dock` | `620`', '`--z-dialog` | `860`']);
-requireIncludes('apps/system/src/settings/SettingsWindow.tsx', ['useStackedSettingsNav', 'SETTINGS_STACKED_NAV_WIDTH']);
+requireIncludes('apps/system/src/settings/SettingsBody.tsx', [
+  'useStackedSettingsNav', 'SETTINGS_STACKED_NAV_WIDTH', '@container/settings',
+]);
+requireIncludes('packages/system-ui/src/ui/tone-badge.tsx', ['data-slot="tone-badge"']);
+requireIncludes('packages/system-ui/src/components/SettingsGroup.tsx', [
+  '[&_[data-slot=tone-badge]]:shrink-0',
+  '[&_[data-slot=tone-badge]]:whitespace-nowrap',
+  'flex-wrap', 'max-w-full', '[overflow-wrap:anywhere]',
+]);
+walkNonTestSources(path.join(root, 'apps/system/src/settings'), (file, source) => {
+  if (/(?:^|[\s"'`])(?:sm|md|lg|xl|2xl):(?:grid-cols-|col-span-)/m.test(source)) {
+    failures.push(`${path.relative(root, file)} must size settings grids against their container`);
+  }
+});
 const tooltip = requireIncludes('packages/system-ui/src/ui/tooltip.tsx', [
   'bg-popover',
   'text-popover-foreground',
@@ -245,8 +258,10 @@ requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
 const dock = requireIncludes('apps/system/src/dock/Dock.tsx', [
   'swhi-dock-glass',
   'ContextMenuContent',
-  'TooltipContent',
   'data-testid={`dock-suspend-${entry.app.manifest.id}`}',
+]);
+requireIncludes('apps/system/src/dock/DockTile.tsx', [
+  'TooltipContent',
   '`${testId}-tooltip`',
 ]);
 if (dock.includes('role="menu"')) {

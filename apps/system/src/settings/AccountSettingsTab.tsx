@@ -82,7 +82,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
     <div className="space-y-4">
       <SettingsGroup title="个人中心与会话">
         {user && (
-          <div className="flex items-center justify-between gap-4 border-b border-border/75 px-3.5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/75 px-3.5 py-3.5">
             <div className="flex min-w-0 items-center gap-3.5">
               {onUpdateAvatar ? (
                 <button
@@ -185,7 +185,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
         <SettingsRow
           label="会话操作"
           control={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={onLock}>
                 <Lock size={15} />
                 锁定屏幕
@@ -207,7 +207,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       {!session?.user?.enterpriseLogin && onChangePassword && (
         <SettingsGroup title="修改登录密码">
           <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3 p-3.5">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 @[36rem]/settings:grid-cols-3">
               <label className="space-y-1 text-supporting text-muted-foreground">
                 <span className="block font-medium text-foreground">当前密码</span>
                 <Input
