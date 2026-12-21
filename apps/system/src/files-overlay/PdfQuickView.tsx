@@ -3,6 +3,9 @@ import { Button, Spinner } from '@swhi/system-ui';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
+// Bust previously poisoned 1-year `immutable` browser cache entries served before .mjs MIME fix.
+const WORKER_SRC = `${workerUrl}${workerUrl.includes('?') ? '&' : '?'}v=mjs-mime-1`;
+
 function describePdfLoadError(err: unknown): string {
   const status =
     typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
@@ -43,13 +46,14 @@ export function PdfQuickView({ url, zoom, onError }: {
     async function open() {
       const lib = await import('pdfjs-dist');
       if (stopped) return;
-      lib.GlobalWorkerOptions.workerSrc = workerUrl;
+      lib.GlobalWorkerOptions.workerSrc = WORKER_SRC;
       task = lib.getDocument({ url, withCredentials: true, isEvalSupported: false,
         disableAutoFetch: true, disableStream: true });
       const doc = await task.promise;
       if (!stopped) setPdf(doc);
     }
     void open().catch((err: unknown) => {
+      console.error('[PdfQuickView] failed to load document:', err);
       if (!stopped) onError(describePdfLoadError(err));
     });
     return () => {
