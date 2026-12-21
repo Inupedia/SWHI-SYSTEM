@@ -519,7 +519,19 @@ export const useEnterpriseArchiving = create<EnterpriseArchivingState>((set, get
   },
 
   async updateProject(id, input) {
-    const bo = mapProjectFormToBo(input, id)
+    const current =
+      get().projects.find((item) => item.id === id) ??
+      (get().selectedProject?.id === id ? get().selectedProject : null)
+    const bo = {
+      ...mapProjectFormToBo(input, id),
+      ...(current?.approvalBasis ? { approvalBasis: current.approvalBasis } : {}),
+      ...(current?.workContent ? { workContent: current.workContent } : {}),
+      ...(current?.resourceDivision ? { resourceDivision: current.resourceDivision } : {}),
+      ...(current?.technicalRequirement ? { technicalRequirement: current.technicalRequirement } : {}),
+      ...(current?.timeRequirement ? { timeRequirement: current.timeRequirement } : {}),
+      ...(current?.safetyRequirement ? { safetyRequirement: current.safetyRequirement } : {}),
+      ...(current?.otherMatters ? { otherMatters: current.otherMatters } : {}),
+    }
     try {
       const vo = await enterpriseApi.pm.project.update(bo)
       if (!vo) {

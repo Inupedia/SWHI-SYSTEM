@@ -322,6 +322,13 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
             contractAmount: '1200',
             plannedStartDate: '2026-01-01',
             plannedEndDate: '2026-12-31',
+            approvalBasis: '',
+            workContent: '',
+            resourceDivision: '',
+            technicalRequirement: '',
+            timeRequirement: '',
+            safetyRequirement: '',
+            otherMatters: '',
             location: '杭州市',
             ownerName: '浙江省水利厅',
             ossIds: [],
@@ -364,6 +371,10 @@ describe('Hosted-mode Mock leak prevention (T2-06)', () => {
     vi.spyOn(enterpriseApi.pm.workbench, 'calendar').mockRejectedValue(
       new Error('Calendar upstream unavailable'),
     )
+    vi.spyOn(enterpriseApi.pm.workbench, 'summary').mockResolvedValue({ todoCount: 0, doneCount: 0, overdueCount: 0, dueSoonCount: 0, projectStageGroupCount: 0 })
+    vi.spyOn(enterpriseApi.pm.workbench, 'items').mockResolvedValue([])
+    vi.spyOn(enterpriseApi.pm.workbench, 'todoPage').mockResolvedValue({ rows: [], total: 0, current: 1, size: 100 })
+    vi.spyOn(enterpriseApi.pm.workbench, 'donePage').mockResolvedValue({ rows: [], total: 0, current: 1, size: 100 })
 
     window.history.replaceState({}, '', '/workbench?view=calendar')
     useSystemHostStatus.setState({

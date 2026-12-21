@@ -46,6 +46,7 @@ import {
   ListChecks,
 } from '@swhi/system-ui/icons'
 import { WorkbenchCalendarPanel } from './workbench/WorkbenchCalendarPanel'
+import { useHostedWorkbenchQueue } from './workbench/useHostedWorkbenchQueue'
 import { useProduction } from '@/stores/production'
 import { usePlanning } from '@/stores/planning'
 import { useSystemHostStatus } from '@/integration/host-status'
@@ -230,7 +231,9 @@ function WorkbenchContent({ data }: { data: Database }) {
   const safeAssignments = data?.assignments ?? []
   const safeStages = data?.stages ?? []
   const safeProjects = data?.projects ?? []
-  const pendingItems: WorkbenchRow[] = safeTodos
+  const hostedReady = hostStatus.hosted && hostStatus.businessAuth === 'authenticated'
+  const hostedQueue = useHostedWorkbenchQueue(hostedReady, safeStages)
+  const localPendingItems: WorkbenchRow[] = safeTodos
     .filter((todo) => todo.assigneeId === actorId)
     .flatMap((todo) => {
       const task = safeTasks.find((item) => item.id === todo.businessId)
@@ -265,18 +268,22 @@ function WorkbenchContent({ data }: { data: Database }) {
         },
       ]
     })
-  const handledItems: WorkbenchRow[] = data
+  const localHandledItems: WorkbenchRow[] = data
     ? listHandledWorkbenchRecords(data, actorId).map((record) => ({
         ...record,
         state: '已办理',
         deadline: '',
       }))
     : []
+  const pendingItems = hostedReady ? hostedQueue.pending : localPendingItems
+  const handledItems = hostedReady ? hostedQueue.handled : localHandledItems
   const all = view === 'handled' ? handledItems : pendingItems
   const itemIsOverdue = (item: WorkbenchRow) =>
     item.task ? isOverdue(item.task) : Boolean(item.deadline && new Date(item.deadline).getTime() < currentTimeMillis)
   const itemOverdueText = (item: WorkbenchRow) => (item.task ? overdueText(item.task) : '已超过要求日期')
-  const overdueCount = pendingItems.filter(itemIsOverdue).length
+  const overdueCount = hostedReady && hostedQueue.summary?.overdueCount != null
+    ? hostedQueue.summary.overdueCount
+    : pendingItems.filter(itemIsOverdue).length
   const currentDay = today()
   const dayStart = new Date(`${currentDay}T00:00:00+08:00`).getTime()
   const sevenDayEnd = dayStart + 7 * 86400000
@@ -288,7 +295,9 @@ function WorkbenchContent({ data }: { data: Database }) {
     const deadline = new Date(item.deadline).getTime()
     return Number.isFinite(deadline) && deadline >= dayStart && deadline < sevenDayEnd
   }
-  const dueThisWeekCount = pendingItems.filter((item) => itemDueThisWeek(item) && !itemIsOverdue(item)).length
+  const dueThisWeekCount = hostedReady && hostedQueue.summary?.dueSoonCount != null
+    ? hostedQueue.summary.dueSoonCount
+    : pendingItems.filter((item) => itemDueThisWeek(item) && !itemIsOverdue(item)).length
 
   const filtered = all
     .filter(
@@ -398,6 +407,11 @@ function WorkbenchContent({ data }: { data: Database }) {
       {directoryError ? (
         <Failure testId="workbench-directory-error" error={directoryError} retry={() => void reloadProduction()} />
       ) : null}
+      {hostedQueue.error ? (
+        <div className="shrink-0" data-testid="workbench-queue-error">
+          <Failure error={hostedQueue.error} retry={hostedQueue.reload} />
+        </div>
+      ) : null}
       <BentoGrid className="min-h-0 flex-1 grid-cols-1 auto-rows-auto gap-4 md:grid-cols-3 xl:auto-rows-[minmax(7.25rem,1fr)] xl:grid-cols-12">
       <section
         className="relative flex flex-col justify-center gap-3 overflow-hidden rounded-2xl border border-border/90 bg-card p-5 shadow-soft max-md:p-4 md:col-span-3 xl:col-span-6"
@@ -417,7 +431,7 @@ function WorkbenchContent({ data }: { data: Database }) {
                 weekday: 'short',
               }).format(currentTime)}
               <span aria-hidden="true">·</span>
-              <span>{workstreams.size} 个项目阶段组</span>
+              <span>{hostedReady && hostedQueue.summary?.projectStageGroupCount != null ? hostedQueue.summary.projectStageGroupCount : workstreams.size} 个项目阶段组</span>
             </p>
           </div>
           {view === 'pending' && overdueCount > 0 ? (
@@ -439,7 +453,7 @@ function WorkbenchContent({ data }: { data: Database }) {
       <div className="grid grid-cols-3 gap-2 md:contents">
         <WorkbenchMetric
           label="我的待办"
-          value={pendingItems.length}
+          value={hostedReady && hostedQueue.summary?.todoCount != null ? hostedQueue.summary.todoCount : pendingItems.length}
           icon={<ListChecks size={16} aria-hidden="true" />}
           sublabel="全部待处理事项"
           tone="accent"

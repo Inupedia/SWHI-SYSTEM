@@ -26,10 +26,12 @@ export function NewApplicationProjectFields({
   form,
   people,
   onApply,
+  onProjectId,
 }: {
   form: ApplicationDraftInput
   people: readonly { id: string; name: string }[]
   onApply: (next: ApplicationDraftInput, leadLabel: string, stageLocked: boolean) => void
+  onProjectId?: (projectId: string) => void
 }) {
   const hosted = useSystemHostStatus((state) => state.hosted)
   const businessAuth = useSystemHostStatus((state) => state.businessAuth)
@@ -69,6 +71,7 @@ export function NewApplicationProjectFields({
 
   function chooseProject(projectId: string) {
     setSelectedProjectId(projectId)
+    onProjectId?.(projectId)
     const project = catalog.projects.find((item) => toIdString(item.id) === projectId)
     if (!project) {
       onApply(clearApplicationProjectFields(form), '', false)

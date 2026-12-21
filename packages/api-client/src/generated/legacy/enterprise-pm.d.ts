@@ -2707,7 +2707,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 在工程下建立项目
+         * 在工程下建立项目（保存立项草稿）
          * @description 在工程下建立项目
          *     自动生成 XM 编码，返回完整项目详情及所属工程信息
          */
@@ -3145,10 +3145,121 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 同意工作流接口
-         * @description 同意工作流接口
+         * 同意立项审批
+         * @description 同意立项审批
+         *     调用流程引擎同意当前待办任务，并实时拉取同步最新审批状态
          */
-        post: operations["agreeWorkFlow_6"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["HandlerWorkFlowBoPmProjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/project/v1/workflow/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 流程引擎 HTTP 触发器回调
+         * @description 流程引擎 HTTP 触发器回调
+         *     供 ydjm-workflow-service 的 TriggerServiceTask 节点回调，使用 X-Workflow-Secret 请求头鉴权
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Workflow-Secret"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkflowCallbackBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmProjectVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/project/v1/workflow/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询立项流程实例详情
+         * @description 查询立项流程实例详情
+         *     返回流程审批进度、历史意见以及当前用户的按钮操作权限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkflowInstanceBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RInstanceDetailVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3165,10 +3276,33 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 拒绝工作流接口
-         * @description 拒绝工作流接口
+         * 拒绝或驳回立项审批
+         * @description 拒绝或驳回立项审批
+         *     调用流程引擎拒绝当前待办任务，并实时拉取同步最新审批状态（3-拒绝 / 5-驳回）
          */
-        post: operations["refuseWorkFlow_6"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["HandlerWorkFlowBoPmProjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RVoid"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3185,10 +3319,76 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 发起工作流接口
-         * @description 发起工作流接口
+         * 发起立项审批流程
+         * @description 发起立项审批流程
+         *     与 Lowcode 工作流协议对齐；支持从请求体、请求头 templateId 或系统默认配置解析流程模板，自动写入项目核心变量
          */
-        post: operations["startWorkFlow_6"];
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["StartWorkflowBoPmProjectBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RStartProcessInstanceVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/project/v1/workflow/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 同步立项流程状态
+         * @description 同步立项流程状态
+         *     主动向流程引擎查询最新实例状态并回写 pm_project.verify_status
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkflowInstanceBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmProjectVo"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5879,10 +6079,208 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ext/pm/workbench/done/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询我的已办事项
+         * @description 分页查询我的已办事项
+         *     按最近更新时间倒序排列，支持项目、关键字、事项类型、状态、优先级筛选
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkbenchQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmWorkbenchItemVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/workbench/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询工作台待办/已办事项列表
+         * @description 查询工作台待办/已办事项列表
+         *     全量聚合设计校审、踏勘、跨专业交接、成果交付、时间调整与会议事项，提供办理期限与逾期状态，支持 category=TODO/DONE/ALL 切换
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkbenchQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RListPmWorkbenchItemVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/workbench/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 查询工作台概览统计
+         * @description 查询工作台概览统计
+         *     返回我的待办、已办、已逾期、未来 N 天到期（默认 7 天）及项目阶段组数量统计，支持项目/关键字/类型/优先级联动筛选
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkbenchQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RPmWorkbenchSummaryVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ext/pm/workbench/todo/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分页查询我的待办事项
+         * @description 分页查询我的待办事项
+         *     按逾期与办理期限紧急度排序，支持项目、关键字、事项类型、状态、优先级、期限状态筛选
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PmWorkbenchQueryBo"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageDataVoPmWorkbenchItemVo"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AttachmentBo: {
+            /** @description 名称 */
+            name?: string;
+            /** @description 存储ID */
+            ossId?: string;
+            /** @description 类型 */
+            type?: string;
+            /** @description 地址 */
+            url?: string;
+        };
+        CommentBo: {
+            /** @description 附件信息 */
+            attachments?: components["schemas"]["AttachmentBo"][];
+            /** @description 评论 */
+            comment?: string;
+            /** @description 创建时间 */
+            createTime?: string;
+            /** @description 用户昵称 */
+            nickName?: string;
+            /** @description 意见 */
+            opinion?: string;
+            /** @description 签名信息 */
+            signInfo?: string;
+            /** @description 用户id */
+            userId?: string;
+        };
         /** @description 单个查询条件DTO */
         ConditionBo: {
             /** @description 字段名 */
@@ -5891,6 +6289,20 @@ export interface components {
             operator?: string;
             /** @description 字段值 */
             value?: Record<string, never>;
+        };
+        ExternSetting: {
+            /** @description 模板管理人员或者部门 */
+            admin?: components["schemas"]["UserInfo"][];
+            /** @description 是否打印 */
+            customPrint?: boolean;
+            /** @description 支持取消 */
+            enableCancel?: boolean;
+            /** @description 支持签名 */
+            enableSign?: boolean;
+            /** @description 通知方式 */
+            notify?: components["schemas"]["TemplateNotify"];
+            /** @description 模板很长 */
+            printTemplate?: string;
         };
         /** @description 同意对象 */
         HandlerWorkFlowBoPmCollectTaskBo: {
@@ -5942,14 +6354,15 @@ export interface components {
         };
         /** @description 同意对象 */
         HandlerWorkFlowBoPmProjectBo: {
+            /** @description 业务BO（低代码业务模块的新增/修改入参） */
             bo: components["schemas"]["PmProjectBo"];
+            /** @description 审批意见 */
             comments?: string;
-            formData?: {
-                empty?: boolean;
-            } & {
-                [key: string]: Record<string, never>;
-            };
+            /** @description 表单数据 */
+            formData?: components["schemas"]["JSONObject"];
+            /** @description 流程实例ID（必填） */
             processInstanceId?: string;
+            /** @description 签名信息 */
             signInfo?: string;
         };
         /** @description 同意对象 */
@@ -6189,10 +6602,124 @@ export interface components {
             /** @description 项目id */
             projectId?: string;
         };
+        InstanceDetailVo: {
+            /** @description 自定义ID */
+            busKey?: string;
+            /** @description 外部设置 */
+            externSetting?: components["schemas"]["ExternSetting"];
+            /** @description 完成时间 */
+            finishTime?: string;
+            /** @description 表单值 */
+            formData?: components["schemas"]["JSONObject"];
+            /** @description 表单项 */
+            formItems?: components["schemas"]["JSONObject"][];
+            /** @description 流程实例ID */
+            instanceId?: string;
+            /** @description logo */
+            logo?: string;
+            /** @description 按钮权限 */
+            operationPerm?: components["schemas"]["OperationPerm"];
+            /** @description 模板很长 */
+            printTemplate?: string;
+            /** @description 流程模板实例ID */
+            processDefinitionId?: string;
+            /** @description 表单名称 */
+            processDefName?: string;
+            /** @description 流程进展 */
+            progress?: components["schemas"]["InstanceProgress"][];
+            /** @description 发起时间 */
+            startTime?: string;
+            /** @description 发起人 */
+            staterUser?: components["schemas"]["WorkflowUserInfoVO"];
+            /** @description 流程状态，1-正在处理，2-撤销，3-拒绝，4-已结束,5-驳回 */
+            status?: string;
+            /** @description 当前节点的任务ID */
+            taskId?: string;
+            /** @description 流程模板ID,用于查询流程模板详情 */
+            templateId?: string;
+            /** @description 流程版本号 */
+            version?: number;
+        };
+        InstanceProgress: {
+            /** @description 审批模式,AND-并签，OR-或签，NEXT-顺序签 */
+            approvalMode?: string;
+            /** @description 抄送用户 */
+            ccUsers?: components["schemas"]["WorkflowUserInfoVO"][];
+            /** @description 描述 */
+            desc?: string;
+            /** @description 完成时间 */
+            finishTime?: string;
+            /** @description 节点名称 */
+            name?: string;
+            /** @description 节点ID */
+            nodeId?: string;
+            /** @description 节点标识符 */
+            nodeKey?: string;
+            /** @description 节点类型,CONCURRENTS、CONDITIONS、APPROVAL、ROOT、EMPTY、ROOT、CC、TRIGGER、DELAY */
+            nodeType?: string;
+            /** @description 0-待处理，1-正在处理，4-已完成 */
+            result?: string;
+            /** @description 顺序 */
+            sequenceCounter?: number;
+            /** @description 子任务 */
+            taskItems?: components["schemas"]["TaskItem"][];
+        };
         JsonNode: Record<string, never>;
-        key: Record<string, never>;
-        MapObject: {
+        JSONObject: {
             key?: components["schemas"]["key"];
+        };
+        key: {
+            /** @description 标段 ID，，作为审核人时需要传入所有的标段Id，以逗号分割。 */
+            bidId?: string;
+            /** @description 用户昵称 */
+            nickName: string;
+            /** @description 建管的项目 ID，作为审核人时需要传入所有的项目Id，以逗号分割。 */
+            projectId?: string;
+            /**
+             * @description 租户 ID,默认000000
+             * @default 000000
+             */
+            tenantId: string;
+            /** @description 用户 ID */
+            userId: string;
+        };
+        key3: Record<string, never>;
+        MapInteger: {
+            key?: number;
+        };
+        MapListUserInfoBo: {
+            key?: components["schemas"]["key"][];
+        };
+        MapObject: {
+            key?: components["schemas"]["key3"];
+        };
+        NotifyType: {
+            /** @description 名称 */
+            name?: string;
+            /** @description 方式 */
+            type?: string;
+        };
+        Operation: {
+            /** @description 名称 */
+            alisa?: string;
+            /** @description 是否展示 */
+            show?: boolean;
+        };
+        OperationPerm: {
+            /** @description 同意 */
+            agree?: components["schemas"]["Operation"];
+            /** @description 评论 */
+            comment?: components["schemas"]["Operation"];
+            /** @description 委派 */
+            delegate?: components["schemas"]["Operation"];
+            /** @description 退回 */
+            recall?: components["schemas"]["Operation"];
+            /** @description 拒绝 */
+            refuse?: components["schemas"]["Operation"];
+            /** @description 撤销 */
+            revoke?: components["schemas"]["Operation"];
+            /** @description 转办 */
+            transfer?: components["schemas"]["Operation"];
         };
         /** @description 表格分页数据对象 */
         PageDataVoPmCollectTaskVo: {
@@ -6458,6 +6985,20 @@ export interface components {
             msg?: string;
             /** @description 列表数据 */
             rows?: components["schemas"]["PmTimeAdjustmentVo"][];
+            /** @description 每页大小 */
+            size?: number;
+            /** @description 总记录数 */
+            total?: number;
+        };
+        PageDataVoPmWorkbenchItemVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 当前页 */
+            current?: number;
+            /** @description 消息内容 */
+            msg?: string;
+            /** @description 列表数据 */
+            rows?: components["schemas"]["PmWorkbenchItemVo"][];
             /** @description 每页大小 */
             size?: number;
             /** @description 总记录数 */
@@ -6984,6 +7525,8 @@ export interface components {
         };
         /** @description 项目入参。 */
         PmProjectBo: {
+            /** @description 立项依据 */
+            approvalBasis?: string;
             chiefUserId?: string;
             constructionNature?: string;
             /** @description 建设阶段别名（V1.2 统一口径，传此字段时与 designStage 等价）。 */
@@ -7001,10 +7544,22 @@ export interface components {
             latitude?: number;
             longitude?: number;
             ossId?: string;
+            /** @description 其他事项 */
+            otherMatters?: string;
             plannedEndDate?: string;
             plannedStartDate?: string;
             projectCode?: string;
             projectName?: string;
+            /** @description 资源分工 */
+            resourceDivision?: string;
+            /** @description 安全要求 */
+            safetyRequirement?: string;
+            /** @description 技术要求 */
+            technicalRequirement?: string;
+            /** @description 时间要求 */
+            timeRequirement?: string;
+            /** @description 工作内容 */
+            workContent?: string;
         };
         /** @description 项目导入。这一批不单独做导入。 */
         PmProjectImportVo: {
@@ -7114,6 +7669,9 @@ export interface components {
         };
         /** @description 项目返回。合同金额用字符串。 */
         PmProjectVo: {
+            approval?: boolean;
+            /** @description 立项依据 */
+            approvalBasis?: string;
             chiefUserId?: string;
             chiefUserName?: string;
             constructionNature?: string;
@@ -7132,18 +7690,35 @@ export interface components {
             engineeringSubTypes?: string;
             engineeringType?: string;
             engineeringTypeName?: string;
+            historyProcessInstanceId?: string;
             id?: string;
             latitude?: number;
             location?: string;
             longitude?: number;
             ossId?: string;
+            /** @description 其他事项 */
+            otherMatters?: string;
             ownerName?: string;
             plannedEndDate?: string;
             plannedStartDate?: string;
+            processDefinitionId?: string;
+            processInstanceId?: string;
             projectCode?: string;
             projectName?: string;
+            /** @description 资源分工 */
+            resourceDivision?: string;
+            /** @description 安全要求 */
+            safetyRequirement?: string;
+            /** @description 技术要求 */
+            technicalRequirement?: string;
+            /** @description 时间要求 */
+            timeRequirement?: string;
             updateBy?: string;
             updateTime?: string;
+            verifyStatus?: string;
+            verifyStatusName?: string;
+            /** @description 工作内容 */
+            workContent?: string;
         };
         /** @description 提资任务。 */
         PmProvideTask: {
@@ -7627,10 +8202,109 @@ export interface components {
             status?: string;
             updateTime?: string;
         };
+        PmWorkbenchItemVo: {
+            /** @description 当前用户在事项中的办理角色/动作提示。 */
+            actionRole?: string;
+            /** @description 事项归类：TODO（待办）、DONE（已办）。 */
+            category?: string;
+            constructionStage?: string;
+            /** @description 期限状态：OVERDUE（已逾期）、DUE_SOON（未来 N 天到期）、NORMAL（正常）、NONE（无期限）。 */
+            deadlineStatus?: string;
+            detailSummary?: string;
+            /** @description 明确办理期限（计划完成日期 / 会议结束日期）。 */
+            dueDate?: string;
+            /** @description 精确结束时间（会议类含时分）。 */
+            endTime?: string;
+            /** @description 当前处理状态。 */
+            handleStatus?: string;
+            /** @description 事项类型：设计校审、踏勘、跨专业交接、成果交付、时间调整、会议。 */
+            itemType?: string;
+            location?: string;
+            /** @description 已逾期天数（仅逾期时大于 0，否则 0）。 */
+            overdueDays?: string;
+            pmProjectId?: string;
+            /** @description 优先级：普通、紧急。 */
+            priority?: string;
+            projectCode?: string;
+            projectName?: string;
+            /** @description 距离办理期限的剩余天数（已逾期为负数，当天到期为 0，无期限为 null）。 */
+            remainingDays?: string;
+            sourceId?: string;
+            /** @description 来源模块：DESIGN_TASK、SURVEY、EXCHANGE、DELIVERABLE、TIME_ADJUSTMENT、MEETING。 */
+            sourceModule?: string;
+            /** @description 计划开始日期 / 会议开始日期。 */
+            startDate?: string;
+            /** @description 精确开始时间（会议类含时分）。 */
+            startTime?: string;
+            title?: string;
+            updateTime?: string;
+        };
+        PmWorkbenchQueryBo: {
+            /** @description 事项归类：TODO（待办）、DONE（已办）、ALL（全部）。/workbench/items 默认 TODO。 */
+            category?: string;
+            /** @description 期限状态筛选：OVERDUE（已逾期）、DUE_SOON（未来 N 天到期）、NORMAL（正常）、NONE（无期限）。 */
+            deadlineStatus?: string;
+            /** @description 未来到期统计窗口天数，默认 7（范围 1~365）。 */
+            dueSoonDays?: number;
+            /** @description 处理状态筛选。 */
+            handleStatus?: string;
+            /** @description 事项类型筛选：设计校审（兼容 校审）、踏勘、跨专业交接、成果交付、时间调整、会议。 */
+            itemType?: string;
+            /** @description 关键字搜索（匹配事项标题、项目名称、项目编码、详情说明）。 */
+            keyword?: string;
+            /** @description 分页页码（分页接口使用，默认 1）。 */
+            pageNum?: number;
+            /** @description 分页页大小（分页接口使用，默认 20，范围 1~100）。 */
+            pageSize?: number;
+            /** @description 所属项目 ID 筛选（为空表示全部项目）。 */
+            pmProjectId?: string;
+            /** @description 优先级筛选：普通、紧急。 */
+            priority?: string;
+        };
+        PmWorkbenchSummaryVo: {
+            /** @description 我的已办总数。 */
+            doneCount?: number;
+            /** @description 未来 N 天到期事项数（待办中今天起 N 天内到期，默认 7 天）。 */
+            dueSoonCount?: number;
+            /** @description 未来到期统计窗口天数（默认 7）。 */
+            dueSoonDays?: number;
+            /** @description 已逾期事项数（待办中办理期限早于今天）。 */
+            overdueCount?: number;
+            /** @description 涉及的项目阶段组数（按 pmProjectId + constructionStage 去重）。 */
+            projectStageGroupCount?: number;
+            /** @description 我的待办总数。 */
+            todoCount?: number;
+            /** @description 待办事项涉及的项目阶段组数（按 pmProjectId + constructionStage 去重）。 */
+            todoProjectStageGroupCount?: number;
+            /** @description 待办事项按事项类型分布统计。 */
+            todoTypeCounts?: components["schemas"]["MapInteger"];
+        };
+        PmWorkflowCallbackBo: {
+            /** @description 业务主键 ID（pm_project.id，流程触发器可绑定流程变量 businessId）。 */
+            businessId?: string;
+            /** @description 流程运行实例 ID（流程触发器可绑定内置占位符 instanceId）。 */
+            processInstanceId?: string;
+            /** @description 触发器期望同步的目标状态（可选，如 4 表示已结束；服务端优先反查流程引擎权威状态）。 */
+            targetStatus?: string;
+        };
+        PmWorkflowInstanceBo: {
+            /** @description 项目主键 ID（pm_project.id）。 */
+            id?: string;
+            /** @description 流程实例 ID。 */
+            processInstanceId?: string;
+        };
         /** @description 通用查询条件DTO */
         QueryBo: {
             /** @description 通用查询参数 */
             conditions?: components["schemas"]["ConditionBo"][];
+        };
+        RInstanceDetailVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["InstanceDetailVo"];
+            /** @description 消息内容 */
+            msg?: string;
         };
         /** @description 响应信息主体 */
         RJsonNode: {
@@ -7992,6 +8666,14 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RListPmWorkbenchItemVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmWorkbenchItemVo"][];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         RPmBasemapConfigVo: {
             /** @description 消息状态码 */
             code?: number;
@@ -8296,13 +8978,19 @@ export interface components {
             /** @description 消息内容 */
             msg?: string;
         };
+        RPmWorkbenchSummaryVo: {
+            /** @description 消息状态码 */
+            code?: number;
+            /** @description 数据对象 */
+            data?: components["schemas"]["PmWorkbenchSummaryVo"];
+            /** @description 消息内容 */
+            msg?: string;
+        };
         /** @description 响应信息主体 */
         RStartProcessInstanceVo: {
-            /**
-             * Format: int32
-             * @description 消息状态码
-             */
+            /** @description 消息状态码 */
             code?: number;
+            /** @description 数据对象 */
             data?: components["schemas"]["StartProcessInstanceVo"];
             /** @description 消息内容 */
             msg?: string;
@@ -8434,17 +9122,12 @@ export interface components {
         StartWorkflowBoPmProjectBo: {
             /** @description 标段ID */
             bidId?: string;
+            /** @description 业务BO（低代码业务模块的新增/修改入参） */
             bo: components["schemas"]["PmProjectBo"];
             /** @description 流程表单数据 */
-            formData: {
-                empty?: boolean;
-            } & {
-                [key: string]: Record<string, never>;
-            };
+            formData: components["schemas"]["JSONObject"];
             /** @description 流程自选审核人 Map<节点标识, 审核人列表> */
-            processUsers?: {
-                [key: string]: components["schemas"]["UserInfoBo"][];
-            };
+            processUsers?: components["schemas"]["MapListUserInfoBo"];
             /** @description 所属项目ID */
             projectId?: string;
             /** @description 后端处理类 */
@@ -8584,6 +9267,52 @@ export interface components {
             /** @description 模板ID */
             templateId?: string;
         };
+        TaskItem: {
+            /** @description 任务经办人用户ID */
+            assignee?: string;
+            /** @description 评论信息 */
+            comments?: components["schemas"]["CommentBo"][];
+            /** @description 完成时间 */
+            finishTime?: string;
+            /** @description 0-待处理，1-正在处理，2-撤销，3-拒绝，4-已完成 */
+            result?: string;
+            /** @description 开始 */
+            startTime?: string;
+            /** @description 任务ID */
+            taskId?: string;
+            /** @description 经办人用户信息 */
+            user?: components["schemas"]["WorkflowUserInfoVO"];
+        };
+        TemplateNotify: {
+            /** @description 通知方式 */
+            notifyTypes?: components["schemas"]["NotifyType"][];
+            /** @description 通知标题 */
+            title?: string;
+        };
+        UserInfo: {
+            /** @description 头像地址 */
+            avatar?: string;
+            /** @description 用户所在标段 */
+            bidIds?: string[];
+            /** @description 部门ID */
+            deptId?: string;
+            /** @description 部门名称 */
+            deptName?: string;
+            /** @description 名字 */
+            nickName?: string;
+            /** @description 用户所在建管的项目集合 */
+            projectIds?: string[];
+            /** @description 是否已选择 */
+            selected?: boolean;
+            /** @description 性别 */
+            sex?: string;
+            /** @description 租户id */
+            tenantId?: string;
+            /** @description 类型,user表示用户，dept表示部门 */
+            type?: string;
+            /** @description id */
+            userId?: string;
+        };
         /** @description 用户信息 */
         UserInfoBo: {
             /** @description 标段 ID，，作为审核人时需要传入所有的标段Id，以逗号分割。 */
@@ -8596,6 +9325,14 @@ export interface components {
             tenantId?: string;
             /** @description 用户 ID */
             userId: string;
+        };
+        WorkflowUserInfoVO: {
+            /** @description 头像 */
+            avatar?: string;
+            /** @description 名字 */
+            nickName?: string;
+            /** @description id */
+            userId?: string;
         };
     };
     responses: never;
@@ -10620,78 +11357,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
-                };
-            };
-        };
-    };
-    agreeWorkFlow_6: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HandlerWorkFlowBoPmProjectBo"];
-            };
-        };
-        responses: {
-            /** @description 流程实例信息 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RStartProcessInstanceVo"];
-                };
-            };
-        };
-    };
-    refuseWorkFlow_6: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HandlerWorkFlowBoPmProjectBo"];
-            };
-        };
-        responses: {
-            /** @description 流程实例信息 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RStartProcessInstanceVo"];
-                };
-            };
-        };
-    };
-    startWorkFlow_6: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartWorkflowBoPmProjectBo"];
-            };
-        };
-        responses: {
-            /** @description 流程实例信息 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RStartProcessInstanceVo"];
                 };
             };
         };

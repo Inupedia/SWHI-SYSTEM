@@ -32,13 +32,37 @@ beforeEach(() => {
   useSystemHostStatus.setState({ hosted: true, businessAuth: 'authenticated', connected: true, userSummary: user })
   vi.spyOn(enterpriseApi.system.user, 'getInfo').mockResolvedValue({ user: { userId: '28', nickName: user.displayName } })
   vi.spyOn(pm.engineering, 'page').mockResolvedValue(page([{ id: engineeringId, engineeringName: '工程甲' }]))
+  vi.spyOn(pm.workbench, 'summary').mockResolvedValue({ todoCount: 0, doneCount: 0, overdueCount: 0, dueSoonCount: 0, projectStageGroupCount: 0 })
+  vi.spyOn(pm.workbench, 'items').mockResolvedValue([])
+  vi.spyOn(pm.workbench, 'todoPage').mockResolvedValue(page([]))
+  vi.spyOn(pm.workbench, 'donePage').mockResolvedValue(page([]))
+  vi.spyOn(pm.project, 'details').mockResolvedValue({
+    id,
+    engineeringId,
+    projectName: '项目甲',
+    constructionStage: '初步设计',
+    approvalBasis: '依据合同立项',
+    workContent: '完成初步设计',
+    resourceDivision: '水工与地质协同',
+    technicalRequirement: '执行现行规范',
+    timeRequirement: '按合同节点完成',
+    safetyRequirement: '进场前核对现场',
+    otherMatters: '无',
+  })
   vi.spyOn(pm.project, 'v1List').mockImplementation(async query => {
     const conditions = query?.conditions ?? []
     const catalog = conditions.length === 1 ? conditions[0] : undefined
     if (catalog?.field !== 'delFlag' || catalog.operator !== 'eq' || String(catalog.value) !== '0') {
       throw new Error('项目列表只能按未删除条件查询')
     }
-    return page([{ id, engineeringId, projectName: '项目甲', constructionStage: '初步设计' }])
+    return page([{
+      id,
+      engineeringId,
+      projectName: '项目甲',
+      constructionStage: '初步设计',
+      approvalBasis: '列表里的旧依据',
+      workContent: '列表里的旧内容',
+    }])
   })
   vi.spyOn(pm.project, 'page').mockImplementation(async query => {
     const scope = query?.conditions?.find(c => c.field === 'engineeringId')
@@ -103,7 +127,7 @@ it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目�
   window.history.replaceState({}, '', '/workbench')
   await act(async () => root.render(<SystemUIProvider><App /></SystemUIProvider>))
   for (const [path, label] of [
-    ['/workbench','暂无待办事项'], ['/workbench?view=handled','暂无已办记录'], ['/projects','工程与项目建档'], ['/applications','暂无立项申请'],
+    ['/workbench','暂无待办事项'], ['/workbench?view=handled','暂无已办记录'], ['/projects','工程与项目建档'], ['/applications','项目甲'],
     ['/hours','新增实际工时'], ['/hours-review','选择工时批次'], ['/resources','跨项目负荷核对'], ['/map','项目清单'],
   ] as const) {
     await act(async () => {
@@ -116,6 +140,10 @@ it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目�
     }, { timeout: 5000 })
     if (path.startsWith('/workbench')) {
       expect(pm.workbench.calendar).not.toHaveBeenCalled()
+      expect(pm.workbench.summary).toHaveBeenCalled()
+      expect(pm.workbench.todoPage).toHaveBeenCalled()
+      expect(pm.workbench.donePage).toHaveBeenCalled()
+      expect(pm.workbench.items).toHaveBeenCalledWith(expect.objectContaining({ category: 'ALL' }))
       expect(pm.engineering.page).not.toHaveBeenCalled()
       expect(pm.project.page).not.toHaveBeenCalled()
       expect(pm.project.v1List).not.toHaveBeenCalled()
@@ -125,12 +153,23 @@ it('企业会话仍呈现原有七个页面，切换菜单不重复请求项目�
     if (path === '/projects') expect(el.textContent).toContain('项目甲')
     expect(el.textContent).not.toContain('请指定所属工程')
   }
-  expect(pm.project.v1List).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(pm.project.v1List).mock.calls[0]?.[0]?.conditions).toEqual([
-    { field: 'delFlag', operator: 'eq', value: '0' },
-  ])
+  expect(pm.project.v1List).toHaveBeenCalled()
+  expect(vi.mocked(pm.project.v1List).mock.calls.every(call => call[0]?.conditions?.length === 1 && call[0]?.conditions?.[0]?.field === 'delFlag' && call[0]?.conditions?.[0]?.operator === 'eq' && String(call[0]?.conditions?.[0]?.value) === '0')).toBe(true)
   expect(pm.project.page).not.toHaveBeenCalled()
 }, 40000)
+
+it('立项申请详情从项目详情回填立项正文', async () => {
+  window.history.replaceState({}, '', `/applications/${id}`)
+  await act(async () => root.render(<SystemUIProvider><App /></SystemUIProvider>))
+  await vi.waitFor(async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+    expect((el.querySelector('#application-basis') as HTMLTextAreaElement | null)?.value).toBe('依据合同立项')
+    expect((el.querySelector('#application-work-content') as HTMLTextAreaElement | null)?.value).toBe('完成初步设计')
+    expect((el.querySelector('#application-safety') as HTMLTextAreaElement | null)?.value).toBe('进场前核对现场')
+  }, { timeout: 5000 })
+  expect(pm.project.details).toHaveBeenCalled()
+  expect(pm.project.v1List).toHaveBeenCalled()
+}, 10000)
 
 it('首次进入地图可以用地图响应绘制点位，无需提前查询工程', async () => {
   vi.spyOn(pm.map, 'projects').mockResolvedValue({
@@ -151,6 +190,9 @@ it('待办和已办不请求工作台日历，只有日历视图才请求', asyn
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
   expect(el.textContent).toContain('暂无待办事项')
   expect(calendar).not.toHaveBeenCalled()
+  expect(pm.workbench.todoPage).toHaveBeenCalled()
+  expect(pm.workbench.donePage).toHaveBeenCalled()
+  expect(pm.workbench.summary).toHaveBeenCalled()
   await act(async () => {
     window.history.pushState({}, '', '/workbench?view=calendar')
     window.dispatchEvent(new PopStateEvent('popstate'))

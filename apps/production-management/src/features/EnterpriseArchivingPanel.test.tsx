@@ -109,6 +109,21 @@ function buildEnterpriseFetchMock(capturedPaths: string[], capturedCsrfByPath: R
         ],
       })
     }
+    if (url.pathname === '/api/v1/ext/pm/project/v1/details') {
+      return json({
+        code: 200,
+        msg: 'ok',
+        data: {
+          id: SNOWFLAKE_PROJ_ID,
+          engineeringId: SNOWFLAKE_ENG_ID,
+          projectCode: 'XM-2026-0801',
+          projectName: '钱塘江防洪可行性研究',
+          chiefUserId: 1,
+          chiefUserName: '总院管理员',
+          constructionStage: '可行性研究',
+        },
+      })
+    }
     if (url.pathname === '/api/v1/ext/pm/project/v1/page') {
       const body = await req.json()
       expect(body.conditions).toContainEqual({ field: 'engineeringId', operator: 'eq', value: SNOWFLAKE_ENG_ID })
@@ -157,6 +172,10 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
         }),
       })
     }
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value: () => ({ finished: Promise.resolve(), cancel() {} }),
+    })
     if (typeof globalThis.ResizeObserver !== 'function') {
       globalThis.ResizeObserver = class ResizeObserver {
         observe() {}
@@ -370,5 +389,103 @@ describe('EnterpriseArchivingPanel host auth handshake & reload behavior', () =>
     expect(createProject).toBeInstanceOf(HTMLButtonElement)
     expect((createEngineering as HTMLButtonElement).disabled).toBe(false)
     expect((createProject as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('hides create-dialog helper text and titles the project dialog 工程下新建项目', async () => {
+    const capturedPaths: string[] = []
+    const capturedCsrfByPath: Record<string, string | null> = {}
+    buildEnterpriseFetchMock(capturedPaths, capturedCsrfByPath)
+    productionApiClient.csrf.set('csrf-create-dialog-copy')
+    useSystemHostStatus.setState({
+      hosted: true,
+      connected: true,
+      businessAuth: 'authenticated',
+      userSummary: { id: '1', login: 'admin', displayName: '总院管理员' },
+    })
+
+    await act(async () => {
+      root.render(
+        <SystemUIProvider>
+          <EnterpriseArchivingPanel />
+        </SystemUIProvider>,
+      )
+    })
+    await flushAsync()
+
+    const createEngineering = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '新建工程')
+    expect(createEngineering).toBeInstanceOf(HTMLButtonElement)
+    await act(async () => {
+      createEngineering?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await flushAsync()
+
+    const engineeringDialog = document.querySelector('[role="dialog"]')
+    expect(engineeringDialog?.textContent).toContain('新建工程档案')
+    expect(engineeringDialog?.textContent).not.toContain('/api/v1/ext/pm/engineering/v1/add')
+    expect(engineeringDialog?.textContent).not.toContain('由企业后端自动生成 GC 编码')
+
+    await act(async () => {
+      engineeringDialog?.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+
+    const engineeringRow = Array.from(container.querySelectorAll('button, [role="button"], tr, li')).find((node) =>
+      node.textContent?.includes('钱塘江防洪枢纽工程'),
+    )
+    await act(async () => {
+      engineeringRow?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await flushAsync()
+
+    const createProject = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '新建项目')
+    expect(createProject).toBeInstanceOf(HTMLButtonElement)
+    expect((createProject as HTMLButtonElement).disabled).toBe(false)
+    await act(async () => {
+      createProject?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await flushAsync()
+
+    const projectDialog = document.querySelector('[role="dialog"]')
+    expect(projectDialog?.textContent).toContain('工程下新建项目')
+    expect(projectDialog?.textContent).not.toContain('在工程下新建项目')
+    expect(projectDialog?.textContent).not.toContain('/api/v1/ext/pm/project/v1/add')
+    expect(projectDialog?.textContent).not.toContain('自动生成 XM 编码并关联所属工程')
+  })
+
+  it('echoes department and chief when editing a project archive', async () => {
+    const capturedPaths: string[] = []
+    const capturedCsrfByPath: Record<string, string | null> = {}
+    buildEnterpriseFetchMock(capturedPaths, capturedCsrfByPath)
+    productionApiClient.csrf.set('csrf-edit-project-echo')
+    useSystemHostStatus.setState({
+      hosted: true,
+      connected: true,
+      businessAuth: 'authenticated',
+      userSummary: { id: '1', login: 'admin', displayName: '总院管理员' },
+    })
+
+    await act(async () => {
+      root.render(
+        <SystemUIProvider>
+          <EnterpriseArchivingPanel />
+        </SystemUIProvider>,
+      )
+    })
+    await flushAsync()
+
+    const editProject = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.getAttribute('aria-label') === '编辑项目 钱塘江防洪可行性研究',
+    )
+    expect(editProject).toBeInstanceOf(HTMLButtonElement)
+    await act(async () => {
+      editProject?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await flushAsync()
+
+    const projectDialog = document.querySelector('[role="dialog"]')
+    expect(projectDialog?.textContent).toContain('编辑项目档案')
+    expect(projectDialog?.textContent).not.toContain('正在修改项目')
+    expect(projectDialog?.textContent).not.toContain('项目编码与所属工程不可修改')
+    expect(projectDialog?.querySelector('[aria-label="部门筛选"]')?.textContent).toContain('水利设计总院')
+    expect(projectDialog?.querySelector('[aria-label="项目设总"]')?.textContent).toContain('总院管理员')
   })
 })

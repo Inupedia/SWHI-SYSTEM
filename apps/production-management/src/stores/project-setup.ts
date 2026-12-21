@@ -28,6 +28,15 @@ import {
 import { addTeamAppointment, addTeamAppointments, endTeamAppointment, updateParticipatingDisciplines, type TeamAppointmentInput } from '../services/team'
 import { mockDatabase, productionService, ServiceError } from '../services/production'
 import { useProduction } from './production'
+import { classifyEnterpriseApiError } from '../integration/enterprise-api'
+import { useSystemHostStatus } from '../integration/host-status'
+import {
+  decideEnterpriseApplication,
+  getEnterpriseApplication,
+  listEnterpriseApplications,
+  saveEnterpriseApplicationDraft,
+  submitEnterpriseApplication,
+} from '../services/enterprise-applications'
 import type {
   ApplicationStatus,
   ContractReference,
@@ -48,6 +57,9 @@ interface State {
   loading: boolean
   error: ServiceError | null
   load: () => Promise<void>
+  openApplication: (id: string) => Promise<ProjectApplication>
+  rememberApplicationProject: (projectId: string) => void
+  selectedProjectId: string
   saveApplication: (
     input: ApplicationDraftInput,
     id?: string,
@@ -104,6 +116,11 @@ function syncProductionFromSetup() {
   )
 }
 
+function hostedApplicationsReady() {
+  const host = useSystemHostStatus.getState()
+  return host.hosted && host.businessAuth === 'authenticated'
+}
+
 function updateApplication(
   set: (partial: Partial<State> | ((state: State) => Partial<State>)) => void,
   application: ProjectApplication,
@@ -119,13 +136,16 @@ function updateApplication(
         }
       : state.data,
   }))
-  syncProductionFromSetup()
+  if (!hostedApplicationsReady()) syncProductionFromSetup()
 }
 
 function asServiceError(error: unknown) {
-  return error instanceof ServiceError
-    ? error
-    : new ServiceError('SERVICE_ERROR', '操作失败，请稍后重试。')
+  if (error instanceof ServiceError) return error
+  const classified = classifyEnterpriseApiError(error)
+  return new ServiceError(
+    classified.kind === 'forbidden' ? 'FORBIDDEN' : 'SERVICE_ERROR',
+    classified.message,
+  )
 }
 
 export const useProjectSetup = create<State>((set, get) => ({
@@ -133,8 +153,24 @@ export const useProjectSetup = create<State>((set, get) => ({
   loading: false,
   error: null,
   applicationStatusFilter: '',
+  selectedProjectId: '',
+  rememberApplicationProject(projectId) {
+    set({ selectedProjectId: projectId })
+  },
   async load() {
     set({ loading: true, error: null })
+    if (hostedApplicationsReady()) {
+      try {
+        const applications = await listEnterpriseApplications()
+        set({
+          data: { contracts: [], applications, teamAppointments: [] },
+          loading: false,
+        })
+      } catch (error) {
+        set({ error: asServiceError(error), loading: false })
+      }
+      return
+    }
     try {
       const data = await productionService.bootstrap(useProduction.getState().scenario)
       set({
@@ -150,8 +186,28 @@ export const useProjectSetup = create<State>((set, get) => ({
       set({ error: asServiceError(error), loading: false })
     }
   },
+  async openApplication(id) {
+    try {
+      if (!hostedApplicationsReady()) {
+        const application = get().data?.applications.find((item) => item.id === id)
+        if (!application) throw new ServiceError('NOT_FOUND', '没有找到这条立项申请。')
+        return application
+      }
+      const application = await getEnterpriseApplication(id)
+      updateApplication(set, application)
+      return application
+    } catch (error) {
+      throw asServiceError(error)
+    }
+  },
   async saveApplication(input, id, expectedRevision) {
     try {
+      if (hostedApplicationsReady()) {
+        const projectId = id || get().selectedProjectId
+        const application = await saveEnterpriseApplicationDraft(input, projectId)
+        updateApplication(set, application)
+        return application
+      }
       const actorId = useProduction.getState().actorId
       const application = await saveApplicationDraft(input, actorId, id, expectedRevision)
       updateApplication(set, application)
@@ -163,6 +219,11 @@ export const useProjectSetup = create<State>((set, get) => ({
   },
   async submitApplication(id) {
     try {
+      if (hostedApplicationsReady()) {
+        const application = await submitEnterpriseApplication(id)
+        updateApplication(set, application)
+        return application
+      }
       const application = await submitApplication(id, useProduction.getState().actorId)
       updateApplication(set, application)
       return application
@@ -173,6 +234,9 @@ export const useProjectSetup = create<State>((set, get) => ({
   },
   async withdrawApplication(id) {
     try {
+      if (hostedApplicationsReady()) {
+        throw new ServiceError('CONFLICT', '当前立项流程没有提供撤回接口。')
+      }
       const application = await withdrawApplication(id, useProduction.getState().actorId)
       updateApplication(set, application)
       return application
@@ -183,6 +247,11 @@ export const useProjectSetup = create<State>((set, get) => ({
   },
   async decideApplication(id, decision, opinion) {
     try {
+      if (hostedApplicationsReady()) {
+        const application = await decideEnterpriseApplication(id, decision, opinion)
+        updateApplication(set, application)
+        return application
+      }
       const application = await decideApplication(
         id,
         useProduction.getState().actorId,
@@ -198,6 +267,9 @@ export const useProjectSetup = create<State>((set, get) => ({
   },
   async archiveApplication(id, code) {
     try {
+      if (hostedApplicationsReady()) {
+        throw new ServiceError('CONFLICT', '当前立项流程没有提供建档确认接口。')
+      }
       const application = await confirmApplicationArchive(
         id,
         useProduction.getState().actorId,
@@ -213,6 +285,7 @@ export const useProjectSetup = create<State>((set, get) => ({
   },
   async listApplicationMaterialReferences(contractId) {
     try {
+      if (hostedApplicationsReady()) return []
       return await listApplicationMaterialReferences(contractId, useProduction.getState().actorId)
     } catch (error) {
       const serviceError = asServiceError(error)

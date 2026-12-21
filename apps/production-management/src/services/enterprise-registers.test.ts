@@ -44,10 +44,20 @@ describe('企业台账使用生成的 SDK 和实际请求序列化', () => {
   })
   it('只暴露九组业务方法，禁用本期不支持的档案删除', () => {
     const pm = enterpriseApi.pm
-    expect(Object.values(pm).flatMap(group => Object.keys(group))).toHaveLength(78)
+    expect(Object.values(pm).flatMap(group => Object.keys(group))).toHaveLength(87)
     expect(pm.engineering).not.toHaveProperty('delete')
     expect(pm.project).not.toHaveProperty('delete')
-    for (const group of Object.values(pm)) {
+    expect(pm.project).not.toHaveProperty('workflowCallback')
+    expect(Object.keys(pm.workbench).sort()).toEqual(['calendar', 'donePage', 'items', 'summary', 'todoPage'])
+    expect(Object.keys(pm.project).filter(key => key.startsWith('workflow')).sort()).toEqual([
+      'workflowAgree',
+      'workflowDetail',
+      'workflowRefuse',
+      'workflowStart',
+      'workflowSync',
+    ])
+    for (const [name, group] of Object.entries(pm)) {
+      if (name === 'project') continue
       expect(Object.keys(group).some(key => /^(import|export|workflow|pdf|word)/i.test(key))).toBe(false)
     }
     expect(pm).not.toHaveProperty('collectTask')

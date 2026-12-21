@@ -53,6 +53,8 @@ import {
   ENTERPRISE_DICT_TYPES,
   type EngineeringArchiveInput,
   type EngineeringArchiveRecord,
+  type EnterpriseDeptUserNode,
+  type EnterpriseUserOption,
   type ProjectArchiveInput,
   type ProjectArchiveRecord,
 } from '@/services/enterprise-archiving'
@@ -90,6 +92,33 @@ function emptyProjectForm(engineeringId: string): ProjectArchiveInput {
     plannedEndDate: '',
     ossIds: [],
   }
+}
+
+function collectDirectoryUsers(
+  users: readonly EnterpriseUserOption[],
+  deptUserTree: readonly EnterpriseDeptUserNode[],
+): EnterpriseUserOption[] {
+  const byId = new Map<string, EnterpriseUserOption>()
+  for (const user of users) {
+    if (user.userId) byId.set(user.userId, user)
+  }
+  for (const dept of deptUserTree) {
+    for (const user of dept.users) {
+      const existing = byId.get(user.userId)
+      byId.set(user.userId, {
+        userId: user.userId,
+        userName: user.userName || existing?.userName || '',
+        nickName: user.nickName || existing?.nickName || user.userId,
+        deptId: user.deptId || existing?.deptId || dept.deptId,
+        deptName: user.deptName || existing?.deptName || dept.deptName,
+      })
+    }
+  }
+  return [...byId.values()]
+}
+
+function leaderOptionLabel(user: EnterpriseUserOption) {
+  return user.deptName ? `${user.nickName}（${user.deptName}）` : user.nickName
 }
 
 export function EnterpriseArchivingPanel() {
@@ -211,19 +240,36 @@ export function EnterpriseArchivingPanel() {
     [deptUserTree],
   )
 
+  const directoryUsers = useMemo(
+    () => collectDirectoryUsers(users, deptUserTree),
+    [deptUserTree, users],
+  )
+
   const filteredLeaderOptions = useMemo(() => {
     const candidates = deptFilterId
       ? (deptUserTree.find((d) => d.deptId === deptFilterId)?.users ??
-          users.filter((u) => u.deptId === deptFilterId))
-      : users
-    return [
+          directoryUsers.filter((u) => u.deptId === deptFilterId))
+      : directoryUsers
+    const options = [
       { value: '', label: '暂未指定设总' },
       ...candidates.map((user) => ({
         value: user.userId,
-        label: user.deptName ? `${user.nickName}（${user.deptName}）` : user.nickName,
+        label: leaderOptionLabel(user),
       })),
     ]
-  }, [deptFilterId, deptUserTree, users])
+    const currentChiefId = projForm.chiefUserId?.trim() ?? ''
+    if (currentChiefId && !options.some((option) => option.value === currentChiefId)) {
+      const currentChief = directoryUsers.find((user) => user.userId === currentChiefId)
+      options.push({
+        value: currentChiefId,
+        label: currentChief
+          ? leaderOptionLabel(currentChief)
+          : projects.find((project) => project.chiefUserId === currentChiefId)?.chiefUserName ||
+            `用户 ${currentChiefId}`,
+      })
+    }
+    return options
+  }, [deptFilterId, deptUserTree, directoryUsers, projForm.chiefUserId, projects])
 
   function openCreateEngineering() {
     setEditingEngId(null)
@@ -280,26 +326,35 @@ export function EnterpriseArchivingPanel() {
     setProjDialogOpen(true)
   }
 
-  function openEditProject(record: ProjectArchiveRecord) {
-    setEditingProjId(record.id)
-    setDeptFilterId('')
+  async function openEditProject(record: ProjectArchiveRecord) {
+    let current = record
+    try {
+      const detail = await loadProjectDetail(record.id)
+      if (detail) current = detail
+    } catch {
+      current = record
+    }
+    const chiefUserId = current.chiefUserId.trim()
+    const chief = directoryUsers.find((user) => user.userId === chiefUserId)
+    setEditingProjId(current.id)
+    setDeptFilterId(chief?.deptId ?? '')
     setProjForm({
-      engineeringId: record.engineeringId,
-      projectName: record.projectName,
-      chiefUserId: record.chiefUserId,
-      constructionStage: record.constructionStage || '可行性研究',
-      engineeringType: record.engineeringType || record.engineeringTypeName,
-      engineeringSubTypes: record.engineeringSubTypes,
-      engineeringGrade: record.engineeringGrade,
-      engineeringScale: record.engineeringScale,
-      constructionNature: record.constructionNature,
-      contractNo: record.contractNo,
-      contractAmount: record.contractAmount,
-      plannedStartDate: record.plannedStartDate,
-      plannedEndDate: record.plannedEndDate,
-      longitude: record.longitude,
-      latitude: record.latitude,
-      ossIds: record.ossIds,
+      engineeringId: current.engineeringId,
+      projectName: current.projectName,
+      chiefUserId,
+      constructionStage: current.constructionStage || '可行性研究',
+      engineeringType: current.engineeringType || current.engineeringTypeName,
+      engineeringSubTypes: current.engineeringSubTypes,
+      engineeringGrade: current.engineeringGrade,
+      engineeringScale: current.engineeringScale,
+      constructionNature: current.constructionNature,
+      contractNo: current.contractNo,
+      contractAmount: current.contractAmount,
+      plannedStartDate: current.plannedStartDate,
+      plannedEndDate: current.plannedEndDate,
+      longitude: current.longitude,
+      latitude: current.latitude,
+      ossIds: current.ossIds,
     })
     setProjDialogOpen(true)
   }
@@ -656,7 +711,7 @@ export function EnterpriseArchivingPanel() {
                                   variant="ghost"
                                   size="sm"
                                   aria-label={`编辑项目 ${proj.projectName}`}
-                                  onClick={() => openEditProject(proj)}
+                                  onClick={() => void openEditProject(proj)}
                                 >
                                   <Pencil size={14} aria-hidden="true" />
                                 </Button>
@@ -699,11 +754,13 @@ export function EnterpriseArchivingPanel() {
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingEngId ? '编辑工程档案' : '新建工程档案'}</DialogTitle>
-            <DialogDescription>
-              {editingEngId
-                ? `正在修改工程（ID: ${editingEngId}），工程编码由服务端锁定不可修改。`
-                : '提交至 /api/v1/ext/pm/engineering/v1/add，由企业后端自动生成 GC 编码。'}
-            </DialogDescription>
+            {editingEngId ? (
+              <DialogDescription>
+                {`正在修改工程（ID: ${editingEngId}），工程编码由服务端锁定不可修改。`}
+              </DialogDescription>
+            ) : (
+              <DialogDescription className="sr-only">填写工程档案信息后提交建档。</DialogDescription>
+            )}
           </DialogHeader>
           <form className="space-y-4" onSubmit={(event) => void handleSubmitEngineering(event)}>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -819,11 +876,9 @@ export function EnterpriseArchivingPanel() {
       <Dialog open={projDialogOpen} onOpenChange={setProjDialogOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{editingProjId ? '编辑项目档案' : '在工程下新建项目'}</DialogTitle>
-            <DialogDescription>
-              {editingProjId
-                ? `正在修改项目（ID: ${editingProjId}），项目编码与所属工程不可修改。`
-                : '提交至 /api/v1/ext/pm/project/v1/add，自动生成 XM 编码并关联所属工程。'}
+            <DialogTitle>{editingProjId ? '编辑项目档案' : '工程下新建项目'}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {editingProjId ? '修改当前项目档案后保存。' : '填写项目档案信息后提交建档。'}
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={(event) => void handleSubmitProject(event)}>

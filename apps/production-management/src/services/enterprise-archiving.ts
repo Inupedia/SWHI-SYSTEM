@@ -86,6 +86,13 @@ export interface ProjectArchiveRecord {
   contractAmount: string
   plannedStartDate: string
   plannedEndDate: string
+  approvalBasis: string
+  workContent: string
+  resourceDivision: string
+  technicalRequirement: string
+  timeRequirement: string
+  safetyRequirement: string
+  otherMatters: string
   location: string
   ownerName: string
   longitude?: number
@@ -286,6 +293,13 @@ export function mapProjectVoToRecord(vo: PmProjectVo): ProjectArchiveRecord {
     contractAmount: toIdString(vo.contractAmount),
     plannedStartDate: vo.plannedStartDate ?? '',
     plannedEndDate: vo.plannedEndDate ?? '',
+    approvalBasis: vo.approvalBasis ?? '',
+    workContent: vo.workContent ?? '',
+    resourceDivision: vo.resourceDivision ?? '',
+    technicalRequirement: vo.technicalRequirement ?? '',
+    timeRequirement: vo.timeRequirement ?? '',
+    safetyRequirement: vo.safetyRequirement ?? '',
+    otherMatters: vo.otherMatters ?? '',
     location: vo.location ?? '',
     ownerName: vo.ownerName ?? '',
     ...(typeof vo.longitude === 'number' ? { longitude: vo.longitude } : {}),
@@ -629,6 +643,13 @@ export function buildFallbackArchivingRecords(): {
         contractAmount: '',
         plannedStartDate: stage?.start ?? '',
         plannedEndDate: stage?.end ?? '',
+        approvalBasis: '',
+        workContent: '',
+        resourceDivision: '',
+        technicalRequirement: '',
+        timeRequirement: '',
+        safetyRequirement: '',
+        otherMatters: '',
         location: p.location ?? p.region,
         ownerName: p.owner,
         ossIds: parseOssIdList(p.ossId),

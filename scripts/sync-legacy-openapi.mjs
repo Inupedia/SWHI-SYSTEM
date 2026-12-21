@@ -79,6 +79,10 @@ const PM_RELATIVE_ROUTES = new Set([
   '/timeAdjustment/page',
   '/timeAdjustment/submit',
   '/workbench/calendar',
+  '/workbench/done/page',
+  '/workbench/items',
+  '/workbench/summary',
+  '/workbench/todo/page',
 ]);
 // Some exports keep "工程与项目建档" endpoints as service-relative paths without /sw-pm.
 const PM_PROJECT_ARCHIVE_PREFIXES = ['/project/v1/', '/engineering/v1/'];

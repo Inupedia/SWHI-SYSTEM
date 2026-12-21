@@ -270,13 +270,17 @@ export function Applications() {
 
 export function ApplicationDetail() {
   const { applicationId = 'new' } = useParams()
-  const { data, loading, error, load } = useProjectSetup()
+  const { data, loading, error, load, openApplication } = useProjectSetup()
   const isNew = applicationId === 'new'
   const application = data?.applications.find((item) => item.id === applicationId)
 
   useEffect(() => {
     if (!data) void load()
   }, [data, load])
+  const setupReady = Boolean(data)
+  useEffect(() => {
+    if (!isNew && setupReady) void openApplication(applicationId).catch(() => undefined)
+  }, [applicationId, setupReady, isNew, openApplication])
 
   if (loading && !data)
     return (
@@ -347,17 +351,35 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
   const backLabel = backTo.startsWith('/workbench') ? '返回我的工作台' : '返回立项申请'
   const actorId = useProduction((state) => state.actorId)
   const globalData = useProduction((state) => state.data)
-  const { data, saveApplication, submitApplication, withdrawApplication, decideApplication, archiveApplication, listApplicationMaterialReferences } = useProjectSetup()
+  const { data, saveApplication, submitApplication, withdrawApplication, decideApplication, archiveApplication, listApplicationMaterialReferences, rememberApplicationProject } = useProjectSetup()
   const defaultContractId = data?.contracts[0]?.id ?? ''
   const [form, setForm] = useState<ApplicationDraftInput>(() => application ? toDraftInput(application) : blankDraft(defaultContractId))
   const [leadLabel, setLeadLabel] = useState('')
   const [stageLocked, setStageLocked] = useState(false)
+  const applicationStamp = application
+    ? [
+        application.id,
+        application.updatedAt,
+        application.status,
+        application.basis,
+        application.workContent,
+        application.resources,
+        application.technicalRequirements,
+        application.timeRequirements,
+        application.safetyPoints,
+        application.otherMatters,
+      ].join('\0')
+    : ''
   /* oxlint-disable react/set-state-in-effect -- Populate default contract when project-setup data finishes loading for a new draft. */
   useEffect(() => {
     if (isNew && !form.contractId && defaultContractId) {
       setForm((current) => current.contractId ? current : { ...current, contractId: defaultContractId })
     }
   }, [defaultContractId, form.contractId, isNew])
+  useEffect(() => {
+    if (!application || isNew) return
+    setForm(toDraftInput(application))
+  }, [application, applicationStamp, isNew])
   /* oxlint-enable react/set-state-in-effect */
   const leadOptions = useMemo(() => {
     const options = (globalData?.people ?? []).map((person) => ({
@@ -519,6 +541,7 @@ function ApplicationEditor({ application, isNew }: { application: ProjectApplica
                 <NewApplicationProjectFields
                   form={form}
                   people={globalData?.people ?? []}
+                  onProjectId={rememberApplicationProject}
                   onApply={(next, nextLeadLabel, nextStageLocked) => {
                     setLeadLabel(nextLeadLabel)
                     setStageLocked(nextStageLocked)
