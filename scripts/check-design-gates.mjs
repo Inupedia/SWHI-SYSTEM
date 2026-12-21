@@ -245,8 +245,10 @@ requireIncludes('packages/system-ui/src/styles/desktop-glass.css', [
 const dock = requireIncludes('apps/system/src/dock/Dock.tsx', [
   'swhi-dock-glass',
   'ContextMenuContent',
-  'TooltipContent',
   'data-testid={`dock-suspend-${entry.app.manifest.id}`}',
+]);
+requireIncludes('apps/system/src/dock/DockTile.tsx', [
+  'TooltipContent',
   '`${testId}-tooltip`',
 ]);
 if (dock.includes('role="menu"')) {
