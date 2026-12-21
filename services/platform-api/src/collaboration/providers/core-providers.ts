@@ -16,10 +16,23 @@ interface UserRow {
   id: string;
   login: string;
   display_name: string;
+  department_name?: string | null;
   external_login: string | null;
   avatar_config?: unknown;
   avatar_revision?: number | null;
 }
+
+function userSubtitle(row: UserRow): string {
+  const handle = '@' + (row.external_login || row.login);
+  return row.department_name ? row.department_name + ' · ' + handle : handle;
+}
+
+const directoryUsers = `SELECT id, login, display_name, external_login, avatar_config, avatar_revision,
+       CASE WHEN p.parent_id IS NOT NULL THEN left(p.name, 80) || ' / ' || left(d.name, 80)
+            ELSE d.name END AS department_name
+       FROM users LEFT JOIN directory_departments d USING (auth_realm, dept_id)
+       LEFT JOIN directory_departments p ON p.auth_realm = d.auth_realm AND p.dept_id = d.parent_id
+       WHERE status = 'active' AND users.auth_realm = $1`;
 
 function buildUserAvatarMetadata(row: UserRow): Record<string, unknown> | undefined {
   const avatar = parseUserAvatarSpec(row.avatar_config);
@@ -59,11 +72,10 @@ export const userResourceProvider: CollaborationResourceProvider = {
     const q = query.query.trim();
     const likePattern = q ? `%${escapeLike(q)}%` : '%';
     const res = await ctx.pool.query<UserRow>(
-      `SELECT id, login, display_name, external_login, avatar_config, avatar_revision
-       FROM users
-       WHERE status = 'active' AND auth_realm = $1
-         AND (display_name ILIKE $2 ESCAPE '\\' OR login ILIKE $2 ESCAPE '\\' OR COALESCE(external_login, '') ILIKE $2 ESCAPE '\\')
-       ORDER BY display_name ASC
+      `${directoryUsers}
+         AND (display_name ILIKE $2 ESCAPE '\\' OR d.name ILIKE $2 OR p.name ILIKE $2
+              OR login ILIKE $2 ESCAPE '\\' OR COALESCE(external_login, '') ILIKE $2 ESCAPE '\\')
+       ORDER BY (display_name ILIKE $2) DESC, display_name, id
        LIMIT $3`,
       [ctx.actor.authRealm, likePattern, limit]
     );
@@ -72,7 +84,7 @@ export const userResourceProvider: CollaborationResourceProvider = {
       return {
         ref: { v: 1, type: 'user', id: row.id, provider: 'system.platform', label: row.display_name },
         title: row.display_name,
-        subtitle: row.external_login ? `@${row.external_login}` : `@${row.login}`,
+        subtitle: userSubtitle(row),
         status: 'available',
         icon: 'icon:user',
         actions: [{ id: 'mention', label: '提及', kind: 'mention' }],
@@ -85,9 +97,7 @@ export const userResourceProvider: CollaborationResourceProvider = {
     const ids = refs.map((r) => r.id);
     if (ids.length === 0) return map;
     const res = await ctx.pool.query<UserRow>(
-      `SELECT id, login, display_name, external_login, avatar_config, avatar_revision
-       FROM users
-       WHERE status = 'active' AND auth_realm = $1 AND id::text = ANY($2::text[])`,
+      `${directoryUsers} AND id::text = ANY($2::text[])`,
       [ctx.actor.authRealm, ids]
     );
     const byId = new Map(res.rows.map((r) => [r.id, r]));
@@ -100,7 +110,7 @@ export const userResourceProvider: CollaborationResourceProvider = {
           ? {
               ref: { ...ref, label: u.display_name },
               title: u.display_name,
-              subtitle: u.external_login ? `@${u.external_login}` : `@${u.login}`,
+              subtitle: userSubtitle(u),
               status: 'available',
               icon: 'icon:user',
               actions: [{ id: 'mention', label: '提及', kind: 'mention' }],

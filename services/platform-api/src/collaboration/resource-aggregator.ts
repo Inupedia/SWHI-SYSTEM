@@ -19,6 +19,8 @@ import {
   userResourceProvider,
 } from './providers/core-providers.js';
 
+import { departmentResourceProvider } from './providers/departments.js';
+
 export type {
   CollaborationResourceProvider,
   ProviderContext,
@@ -32,6 +34,7 @@ export function createDefaultCollaborationRegistry(): CollaborationProviderRegis
     .register(userResourceProvider)
     .register(appResourceProvider)
     .register(taskResourceProvider)
+    .register(departmentResourceProvider)
     .register(projectResourceProvider)
     .register(fileResourceProvider)
     .register(messageResourceProvider);

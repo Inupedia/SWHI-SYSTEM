@@ -164,13 +164,13 @@ async function resolveRelationsByRefs(
 
 export const projectResourceProvider: CollaborationResourceProvider = {
   id: 'production.management.projects',
-  supportedTypes: ['project', 'department'],
+  supportedTypes: ['project'],
   async search(ctx, query, limit) {
     const remote = await fetchRemoteProviderItems(
       'PRODUCTION_API_INTERNAL_URL',
       'PRODUCTION_PROVIDER_TOKEN',
       '/api/v1/internal/collaboration/search',
-      { actor: ctx.actor, query: query.query, types: query.types ?? ['project', 'department'], limit }
+      { actor: ctx.actor, query: query.query, types: query.types ?? ['project'], limit }
     );
     if (remote && remote.length > 0) return remote.slice(0, limit);
 
@@ -209,7 +209,7 @@ export const projectResourceProvider: CollaborationResourceProvider = {
     }));
     const linked = await searchRelationsByTypes(
       ctx,
-      ['project', 'department'],
+      ['project'],
       query,
       limit,
       'icon:folder',

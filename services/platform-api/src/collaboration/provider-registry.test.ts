@@ -1,3 +1,4 @@
+import { createDefaultCollaborationRegistry } from './resource-aggregator.js';
 import { buildBusinessResourceKey } from '@swhi/system-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -14,6 +15,28 @@ const dummyActor = {
 };
 
 describe('CollaborationProviderRegistry (R02 / C01 / C02)', () => {
+  it('scopes directory lookups to the actor realm and distinguishes people by department', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ dept_id: '42', name: '设计院', parent_name: '公司' }] })
+      .mockResolvedValueOnce({ rows: [{ dept_id: '42', name: '设计院', parent_name: '公司' }] })
+      .mockResolvedValueOnce({ rows: [{ id: dummyActor.userId, display_name: '李工', external_login: 'li', department_name: '设计院' }] });
+    const ctx = {
+      actor: { ...dummyActor, authRealm: 'enterprise:example' },
+      pool: { query } as unknown as ProviderContext['pool'],
+      isAdmin: false,
+    };
+    const registry = createDefaultCollaborationRegistry();
+    const [dept] = await registry.search(ctx, { query: '设计', types: ['department'], limit: 8 });
+    expect(dept?.ref).toMatchObject({ type: 'department', provider: 'system.platform', id: '42' });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[1]).toEqual([ctx.actor.authRealm, '设计', 8]);
+    expect(await registry.resolve(ctx, [dept!.ref])).toEqual([dept]);
+    expect(query.mock.calls[1]?.[1]).toEqual([ctx.actor.authRealm, ['42']]);
+    const [person] = await registry.search(ctx, { query: '设计', types: ['user'], limit: 25 });
+    expect(person).toMatchObject({ title: '李工', subtitle: '设计院 · @li' });
+    expect(query.mock.calls[2]?.[1]).toEqual([ctx.actor.authRealm, '%设计%', 25]);
+  });
+
   it('resolves a pinned file using the configured service and signed-in identity', async () => {
     const ctx: ProviderContext = {
       pool: {} as ProviderContext['pool'],
