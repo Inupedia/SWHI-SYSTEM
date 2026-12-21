@@ -7,6 +7,7 @@ import type {
   MessageItem,
   MessageSegment,
   ResolvedBusinessResource,
+  UserAvatarSpec,
 } from '@swhi/system-contracts';
 import { createCollaborationClient } from '@swhi/system-sdk';
 
@@ -168,6 +169,7 @@ export interface ConversationMemberItem {
   userId: string;
   displayName: string;
   subtitle?: string;
+  avatar?: UserAvatarSpec | null;
   role: 'owner' | 'member';
   lastReadSeq: number;
   joinedAt: string;

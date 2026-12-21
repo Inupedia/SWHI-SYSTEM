@@ -8,6 +8,7 @@ import {
   Input,
   MOTION_DURATIONS,
   REDUCED_OPACITY_TRANSITION,
+  UserAvatar,
   WallpaperLayer,
   motionTransitions,
   useEffectiveReduceMotion,
@@ -126,9 +127,21 @@ export const LockScreenOverlay: React.FC = () => {
         }`}
       >
         <div className="mb-4 flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/25">
-            <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
-          </div>
+          {user ? (
+            <div className="rounded-full p-0.5 shadow-lg ring-1 ring-white/25">
+              <UserAvatar
+                avatar={user.avatar}
+                displayName={user.displayName}
+                seed={user.id || user.login}
+                size="2xl"
+                decorative
+              />
+            </div>
+          ) : (
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/25">
+              <BrandLogo className="h-full w-full" aria-label="InupediaOS 标识" />
+            </div>
+          )}
           <div className="mt-2.5 text-section-title font-semibold">{user?.displayName ?? '当前用户'}</div>
           {user && (
             <div className="mt-0.5 text-caption text-white/60">

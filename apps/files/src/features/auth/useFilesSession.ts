@@ -132,6 +132,7 @@ export function useFilesSession({
     const ac = new AbortController();
     let unsubTheme: (() => void) | null = null;
     let unsubRoute: (() => void) | null = null;
+    let unsubUserUpdated: (() => void) | null = null;
     let unsubSpotlightExecute: (() => void) | null = null;
     let unsubSpotlightCancel: (() => void) | null = null;
 
@@ -250,6 +251,14 @@ export function useFilesSession({
           let hostUser: SdkUserSummary | null = null;
           if (boot.capabilities.includes('session:summary')) {
             hostUser = await client.session.getUserSummary().catch(() => null);
+            unsubUserUpdated =
+              client.session.onUserUpdated?.((updated) => {
+                if (ac.signal.aborted) return;
+                hostUser = updated;
+                setUserSummary((prev) =>
+                  prev && prev.id === updated.id ? { ...prev, ...updated } : updated
+                );
+              }) ?? null;
           }
 
           // ADR-011 + Identity Consistency Check (fast user switch defense)
@@ -268,6 +277,10 @@ export function useFilesSession({
               displayName: existing.user.displayName,
               login: existing.user.login,
               ...(hostUser?.enterpriseLogin ? { enterpriseLogin: hostUser.enterpriseLogin } : {}),
+              ...(hostUser?.avatar !== undefined ? { avatar: hostUser.avatar } : {}),
+              ...(hostUser?.avatarRevision !== undefined
+                ? { avatarRevision: hostUser.avatarRevision }
+                : {}),
             });
             setAuthState('authenticated');
             activateRoute();
@@ -290,6 +303,10 @@ export function useFilesSession({
               displayName: redeemed.user.displayName,
               login: redeemed.user.login,
               ...(hostUser?.enterpriseLogin ? { enterpriseLogin: hostUser.enterpriseLogin } : {}),
+              ...(hostUser?.avatar !== undefined ? { avatar: hostUser.avatar } : {}),
+              ...(hostUser?.avatarRevision !== undefined
+                ? { avatarRevision: hostUser.avatarRevision }
+                : {}),
             });
             setAuthState('authenticated');
             activateRoute();
@@ -316,6 +333,7 @@ export function useFilesSession({
       spotlightController.reset();
       unsubTheme?.();
       unsubRoute?.();
+      unsubUserUpdated?.();
       unsubSpotlightExecute?.();
       unsubSpotlightCancel?.();
       const client = sdkClientRef.current;

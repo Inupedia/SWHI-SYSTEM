@@ -18,8 +18,10 @@ import {
   type NotificationItem,
   type NotificationsListResponse,
   type SessionInfo,
+  type UserAvatarSpec,
   type UserPreferences,
   type UserPreferencesEnvelope,
+  type UserSummary,
   type WidgetCatalogResponse,
   type WidgetDataResponse,
 } from '@swhi/system-contracts';
@@ -171,6 +173,11 @@ export class PlatformApiClient {
       { currentPassword, newPassword },
       { suppressAuthHook: true }
     );
+  }
+
+  async updateMyAvatar(avatar: UserAvatarSpec): Promise<UserSummary> {
+    const res = await this.sdk.me.updateMyAvatar({ avatar });
+    return res.user;
   }
 
   async getMyApps(

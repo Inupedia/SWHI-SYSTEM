@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UserAvatarSpecSchema } from './avatar.js';
 import { BusinessResourceRefSchema } from './business-resource.js';
 import { FileRefSchema } from './files-intent.js';
 
@@ -10,6 +11,7 @@ export const ConversationSummarySchema = z.object({
   kind: ConversationKindSchema,
   title: z.string().trim().min(1).max(160),
   peerUserId: z.string().uuid().nullable().optional(),
+  peerAvatar: UserAvatarSpecSchema.nullable().optional(),
   projectId: z.string().trim().min(1).max(128).nullable().optional(),
   memberCount: z.number().int().nonnegative(),
   unreadCount: z.number().int().nonnegative().default(0),

@@ -14,7 +14,7 @@ import {
   MessageApiError,
   type ConversationMemberItem,
 } from './api';
-import { fileRefKey, segmentsToPlainText } from './chat-format';
+import { buildAvatarByUserId, fileRefKey, segmentsToPlainText } from './chat-format';
 import type { DisplayMessageItem } from './MessageTimeline';
 import {
   EMPTY_DRAFT,
@@ -448,10 +448,17 @@ export function useMessageWorkspace(onOpenNewDialog: () => void) {
     });
   }, []);
 
+  const avatarByUserId = useMemo(
+    () => buildAvatarByUserId(conversations, membersByConv, boot.hostUser),
+    [conversations, membersByConv, boot.hostUser]
+  );
+
   return {
     bootState: boot.bootState,
     bootError: boot.bootError,
     authSession: boot.authSession,
+    hostUser: boot.hostUser,
+    avatarByUserId,
     bootstrapSession: boot.bootstrapSession,
     conversations,
     activeConvId,

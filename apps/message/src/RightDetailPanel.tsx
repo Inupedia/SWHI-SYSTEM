@@ -5,6 +5,7 @@ import type {
   FileRef,
   MessageItem,
   ResolvedBusinessResource,
+  UserAvatarSpec,
 } from '@swhi/system-contracts';
 import { Button, cn, IconButton, ScrollArea, SearchInput } from '@swhi/system-ui';
 import {
@@ -34,6 +35,7 @@ export interface RightDetailPanelProps {
   conversation: ConversationSummary;
   messages: MessageItem[];
   members: ConversationMemberItem[];
+  avatarByUserId?: Record<string, UserAvatarSpec | null>;
   membersLoading: boolean;
   fileMetaByKey: Record<string, FileCardMeta>;
   currentUserId: string | null;
@@ -51,6 +53,7 @@ export function RightDetailPanel({
   conversation,
   messages,
   members,
+  avatarByUserId,
   membersLoading,
   fileMetaByKey,
   currentUserId,
@@ -157,6 +160,7 @@ export function RightDetailPanel({
         <GroupMembersContent
           conversation={conversation}
           members={members}
+          avatarByUserId={avatarByUserId}
           loading={membersLoading}
           currentUserId={currentUserId}
           onReloadMembers={onReloadMembers}

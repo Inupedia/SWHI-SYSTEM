@@ -2,9 +2,12 @@ import {
   buildBusinessResourceKey,
   type BusinessResourceRef,
   type ConversationKind,
+  type ConversationSummary,
   type FileRef,
   type MessageItem,
   type MessageSegment,
+  type SdkUserSummary,
+  type UserAvatarSpec,
 } from '@swhi/system-contracts';
 
 export const CONVERSATION_KIND_LABEL: Record<ConversationKind, string> = {
@@ -31,6 +34,30 @@ export function getAvatarToneClass(seed: string): string {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
   return AVATAR_TONES[hash % AVATAR_TONES.length]!;
+}
+
+export function buildAvatarByUserId(
+  conversations: readonly ConversationSummary[],
+  membersByConv: Record<string, ReadonlyArray<{ userId: string; avatar?: UserAvatarSpec | null }>>,
+  hostUser: SdkUserSummary | null
+): Record<string, UserAvatarSpec | null> {
+  const map: Record<string, UserAvatarSpec | null> = {};
+  for (const conv of conversations) {
+    if (conv.kind === 'direct' && conv.peerUserId && conv.peerAvatar) {
+      map[conv.peerUserId] = conv.peerAvatar;
+    }
+  }
+  for (const list of Object.values(membersByConv)) {
+    for (const m of list) {
+      if (m.avatar !== undefined) {
+        map[m.userId] = m.avatar;
+      }
+    }
+  }
+  if (hostUser) {
+    map[hostUser.id] = hostUser.avatar ?? null;
+  }
+  return map;
 }
 
 /**

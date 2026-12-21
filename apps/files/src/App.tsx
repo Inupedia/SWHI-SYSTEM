@@ -139,8 +139,10 @@ export const App: React.FC = () => {
         user={
           ws.userSummary
             ? {
+                id: ws.userSummary.id,
                 displayName: ws.userSummary.displayName,
                 login: ws.userSummary.enterpriseLogin ?? ws.userSummary.login,
+                avatar: ws.userSummary.avatar,
               }
             : null
         }

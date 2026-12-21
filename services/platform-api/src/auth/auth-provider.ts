@@ -1,5 +1,10 @@
 import type { Pool } from 'pg';
-import type { UserRole, UserStatus, UserSummary } from '@swhi/system-contracts';
+import {
+  parseUserAvatarSpec,
+  type UserRole,
+  type UserStatus,
+  type UserSummary,
+} from '@swhi/system-contracts';
 import { verifyDummyPassword, verifyPassword } from './crypto.js';
 
 export interface AuthVerificationResult {
@@ -51,9 +56,11 @@ export class LocalAuthProvider implements AuthProvider {
       display_name: string;
       password_hash: string;
       status: UserStatus;
+      avatar_config?: unknown;
+      avatar_revision?: number | null;
       roles: UserRole[] | null;
     }>(
-      `SELECT u.id, u.login, u.display_name, u.password_hash, u.status,
+      `SELECT u.id, u.login, u.display_name, u.password_hash, u.status, u.avatar_config, u.avatar_revision,
               COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -77,6 +84,12 @@ export class LocalAuthProvider implements AuthProvider {
       return { authenticated: false, reason: 'account_disabled' };
     }
 
+    const avatar = parseUserAvatarSpec(row.avatar_config);
+    const avatarRevision =
+      typeof row.avatar_revision === 'number' && Number.isFinite(row.avatar_revision)
+        ? row.avatar_revision
+        : undefined;
+
     return {
       authenticated: true,
       user: {
@@ -85,6 +98,11 @@ export class LocalAuthProvider implements AuthProvider {
         displayName: row.display_name,
         status: row.status,
         roles: row.roles ?? [],
+        ...(avatar
+          ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
+          : avatarRevision && avatarRevision > 0
+            ? { avatar: null, avatarRevision }
+            : {}),
       },
     };
   }

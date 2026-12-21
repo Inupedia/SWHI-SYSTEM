@@ -69,6 +69,10 @@ function userFromSession(
     login: session.user.login,
     displayName: session.user.displayName,
     ...(hostUser?.enterpriseLogin ? { enterpriseLogin: hostUser.enterpriseLogin } : {}),
+    ...(hostUser?.avatar !== undefined ? { avatar: hostUser.avatar } : {}),
+    ...(hostUser?.avatarRevision !== undefined
+      ? { avatarRevision: hostUser.avatarRevision }
+      : {}),
   };
 }
 
@@ -103,6 +107,7 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
     let workspace: WorkspaceClient | null = null;
     let unsubscribeTheme: (() => void) | null = null;
     let unsubscribeRoute: (() => void) | null = null;
+    let unsubscribeUserUpdated: (() => void) | null = null;
     const abort = new AbortController();
 
     setStatus('connecting');
@@ -163,6 +168,14 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
         if (bootInfo.capabilities.includes('session:summary')) {
           hostUser = await workspace.session.getUserSummary().catch(() => null);
           if (disposed) return;
+          unsubscribeUserUpdated =
+            workspace.session.onUserUpdated?.((updated) => {
+              if (disposed) return;
+              hostUser = updated;
+              setUser((prev) =>
+                prev && prev.id === updated.id ? { ...prev, ...updated } : updated
+              );
+            }) ?? null;
         }
 
         unsubscribeTheme = bindWorkspaceTheme(workspace, { adapter: shadcnAdapter() });
@@ -246,6 +259,7 @@ export function useFactorySession({ onRoute }: UseFactorySessionOptions): Factor
       setFactoryAuthIssueHandler(null);
       unsubscribeTheme?.();
       unsubscribeRoute?.();
+      unsubscribeUserUpdated?.();
       workspace?.dispose();
     };
   }, [attempt]);

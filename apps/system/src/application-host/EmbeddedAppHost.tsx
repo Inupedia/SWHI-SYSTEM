@@ -256,6 +256,8 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
               displayName: u.displayName,
               login: u.login,
               ...(u.enterpriseLogin ? { enterpriseLogin: u.enterpriseLogin } : {}),
+              ...(u.avatar !== undefined ? { avatar: u.avatar } : {}),
+              ...(u.avatarRevision !== undefined ? { avatarRevision: u.avatarRevision } : {}),
             };
           },
           getLaunchTicket: async () => {
@@ -510,12 +512,28 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
   useEffect(() => {
     if (win.runtimeState === 'active' || win.runtimeState === 'idle') {
       bridgeRef.current?.sendEvent('lifecycle.stateChanged', { state: win.runtimeState });
-      // Sync latest theme revision when an idle/hidden app returns to active foreground
+      // Sync latest theme & user profile snapshot when an idle/hidden app returns to active foreground
       if (win.runtimeState === 'active') {
         bridgeRef.current?.sendEvent(
           'theme.changed',
           workspace.getThemePayloadForApp(grantedAppRef.current.manifest)
         );
+        const snap = workspace.getSnapshot();
+        if (
+          snap.session?.status === 'authenticated' &&
+          snap.session.user &&
+          grantedAppRef.current.grantedCapabilities.includes('session:summary')
+        ) {
+          const u = snap.session.user;
+          bridgeRef.current?.sendEvent('session.userUpdated', {
+            id: u.id,
+            displayName: u.displayName,
+            login: u.login,
+            ...(u.enterpriseLogin ? { enterpriseLogin: u.enterpriseLogin } : {}),
+            ...(u.avatar !== undefined ? { avatar: u.avatar } : {}),
+            ...(u.avatarRevision !== undefined ? { avatarRevision: u.avatarRevision } : {}),
+          });
+        }
       }
     }
   }, [win.runtimeState, workspace]);
@@ -528,6 +546,26 @@ export const EmbeddedAppHost: React.FC<EmbeddedAppHostProps> = ({ win, grantedAp
       workspace.getThemePayloadForApp(grantedAppRef.current.manifest)
     );
   }, [themeSnapshot, workspace, win.runtimeState]);
+
+  // Push updated user profile (e.g. avatar changes) over dedicated MessagePort without remounting iframe
+  useEffect(() => {
+    if (
+      win.runtimeState === 'idle' ||
+      sessionStatus !== 'authenticated' ||
+      !user ||
+      !grantedAppRef.current.grantedCapabilities.includes('session:summary')
+    ) {
+      return;
+    }
+    bridgeRef.current?.sendEvent('session.userUpdated', {
+      id: user.id,
+      displayName: user.displayName,
+      login: user.login,
+      ...(user.enterpriseLogin ? { enterpriseLogin: user.enterpriseLogin } : {}),
+      ...(user.avatar !== undefined ? { avatar: user.avatar } : {}),
+      ...(user.avatarRevision !== undefined ? { avatarRevision: user.avatarRevision } : {}),
+    });
+  }, [user, sessionStatus, win.runtimeState]);
 
   // P0-04: Freeze bridge on Lock Screen, unfreeze on authenticated unlock, permanently dispose on logout
   useEffect(() => {

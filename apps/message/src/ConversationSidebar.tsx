@@ -1,14 +1,13 @@
 import React from 'react';
-import type { ConversationKind, ConversationSummary } from '@swhi/system-contracts';
+import type { ConversationKind, ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
 import {
   AppShellCollapsibleSection,
-  Avatar,
-  AvatarFallback,
   cn,
   SearchInput,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  UserAvatar,
 } from '@swhi/system-ui';
 import {
   Building2,
@@ -21,7 +20,6 @@ import type { ConversationMemberItem } from './api';
 import {
   formatRelativeChatTime,
   getAvatarToneClass,
-  getMonogram,
   matchesPinyinQuery,
 } from './chat-format';
 
@@ -59,27 +57,27 @@ export function ConversationAvatar({
   kind,
   title,
   seed,
+  avatar,
   size = 'md',
 }: {
   kind: ConversationKind;
   title: string;
   seed?: string;
+  avatar?: UserAvatarSpec | null;
   size?: 'sm' | 'md';
 }) {
   const dim = size === 'sm' ? 'size-8' : 'size-9';
   const iconCls = size === 'sm' ? 'size-4' : 'size-[18px]';
   if (kind === 'direct') {
     return (
-      <Avatar className={cn(dim, 'shrink-0 rounded-full')}>
-        <AvatarFallback
-          className={cn(
-            'text-supporting font-semibold whitespace-nowrap',
-            getAvatarToneClass(seed || title)
-          )}
-        >
-          {getMonogram(title)}
-        </AvatarFallback>
-      </Avatar>
+      <UserAvatar
+        avatar={avatar}
+        displayName={title}
+        seed={seed || title}
+        size={size === 'sm' ? 'md' : 'lg'}
+        toneClassName={getAvatarToneClass(seed || title)}
+        decorative
+      />
     );
   }
   const Icon =
@@ -259,6 +257,7 @@ export function ConversationSidebarList({
                 kind={conv.kind}
                 title={conv.title}
                 seed={conv.peerUserId ?? conv.id}
+                avatar={conv.peerAvatar}
               />
               {collapsed && conv.unreadCount > 0 ? (
                 <span

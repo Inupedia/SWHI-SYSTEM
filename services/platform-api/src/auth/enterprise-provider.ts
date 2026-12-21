@@ -1,5 +1,11 @@
 import type { Pool, PoolClient } from 'pg';
-import { AppManifestSchema, type UserSummary } from '@swhi/system-contracts';
+import {
+  AppManifestSchema,
+  parseUserAvatarSpec,
+  type UserRole,
+  type UserStatus,
+  type UserSummary,
+} from '@swhi/system-contracts';
 import type {
   AuthProvider,
   AuthVerificationResult,
@@ -18,14 +24,41 @@ const LIVE_SYNC_COOLDOWN_MS = 5_000;
 
 async function selectUserSummary(client: PoolClient, userId: string): Promise<UserSummary> {
   const {
-    rows: [user],
-  } = await client.query<UserSummary>(
+    rows: [row],
+  } = await client.query<{
+    id: string;
+    login: string;
+    enterpriseLogin?: string | null;
+    displayName: string;
+    status: UserStatus;
+    roles: UserRole[];
+    avatar_config?: unknown;
+    avatar_revision?: number | null;
+  }>(
     `SELECT u.id, u.login, u.external_login AS "enterpriseLogin", u.display_name AS "displayName",
-            u.status, array_agg(r.role_name ORDER BY r.role_name) AS roles
+            u.status, u.avatar_config, u.avatar_revision,
+            array_agg(r.role_name ORDER BY r.role_name) AS roles
      FROM users u JOIN user_roles r ON r.user_id = u.id WHERE u.id = $1 GROUP BY u.id`,
     [userId]
   );
-  return user!;
+  const avatar = parseUserAvatarSpec(row?.avatar_config);
+  const avatarRevision =
+    typeof row?.avatar_revision === 'number' && Number.isFinite(row.avatar_revision)
+      ? row.avatar_revision
+      : undefined;
+  return {
+    id: row!.id,
+    login: row!.login,
+    ...(row!.enterpriseLogin ? { enterpriseLogin: row!.enterpriseLogin } : {}),
+    displayName: row!.displayName,
+    status: row!.status,
+    roles: row!.roles ?? [],
+    ...(avatar
+      ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
+      : avatarRevision && avatarRevision > 0
+        ? { avatar: null, avatarRevision }
+        : {}),
+  };
 }
 
 async function syncEnterpriseAuthorization(

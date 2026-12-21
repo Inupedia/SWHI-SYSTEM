@@ -44,6 +44,7 @@ import { ProviderRunner } from './providers/provider-runner.js';
 import { registerRemoteProviders } from './providers/remote-providers.js';
 import { HealthResponseSchema } from './schemas.js';
 import { registerTodoRoutes, TodoAggregatorService } from './todos/todo-routes.js';
+import { registerMeProfileRoutes } from './users/me-routes.js';
 import { registerUserAdminRoutes } from './users/routes.js';
 import { registerStorageAdminRoutes } from './users/storage-admin-routes.js';
 import {
@@ -391,6 +392,7 @@ export function buildPlatformApiApp(options: BuildPlatformApiOptions): PlatformA
     registerUserUpstreamTokenRoutes(scopedApp, pool, config);
     registerCatalogRoutes(scopedApp, pool, config, authProvider);
     registerPreferencesRoutes(scopedApp, pool, config);
+    registerMeProfileRoutes(scopedApp, pool, config);
     registerNotificationRoutes(scopedApp, pool, config);
     registerUserAdminRoutes(scopedApp, pool, config);
     registerStorageAdminRoutes(scopedApp, pool, config);

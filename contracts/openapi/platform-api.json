@@ -7530,6 +7530,149 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "avatar": {
+                            "anyOf": [
+                              {
+                                "oneOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "enum": [
+                                          "monogram"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "background": {
+                                        "enum": [
+                                          "babyBlue",
+                                          "coralRed",
+                                          "darkGray",
+                                          "lightGray",
+                                          "mintGreen",
+                                          "pastelGreen",
+                                          "peach",
+                                          "softPink"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "expression": {
+                                        "enum": [
+                                          "angry",
+                                          "focused",
+                                          "furious",
+                                          "happy",
+                                          "laughing",
+                                          "sad",
+                                          "shocked",
+                                          "sideGlance",
+                                          "sleepy",
+                                          "starry",
+                                          "suspicious",
+                                          "tired",
+                                          "worried"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "hair": {
+                                        "enum": [
+                                          "afroPuffs",
+                                          "asymmetricBuns",
+                                          "bob",
+                                          "bobSidePart",
+                                          "bowlCut",
+                                          "braids",
+                                          "bunnyEars",
+                                          "curlyHeadband",
+                                          "curlyMessy",
+                                          "curlyPigtails",
+                                          "curlyPuff",
+                                          "fullCurly",
+                                          "longAfro",
+                                          "longPeak",
+                                          "longStraight",
+                                          "messyArtistic",
+                                          "pigtailBuns",
+                                          "shortBuns",
+                                          "shortBuzz",
+                                          "shortCurly",
+                                          "sideBangs",
+                                          "spaceBuns",
+                                          "spikyEarmuffs",
+                                          "tinyBun",
+                                          "topKnot",
+                                          "wavyCenterPart",
+                                          "wavyPuffs"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "pinecone"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "skin": {
+                                        "default": "softPeach",
+                                        "enum": [
+                                          "softPeach"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "tshirt": {
+                                        "enum": [
+                                          "amber",
+                                          "blue",
+                                          "charcoal",
+                                          "green",
+                                          "orange",
+                                          "pink",
+                                          "raspberry",
+                                          "white",
+                                          "yellow"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "default": 1,
+                                        "enum": [
+                                          1
+                                        ],
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "version",
+                                      "background",
+                                      "skin",
+                                      "tshirt",
+                                      "expression",
+                                      "hair"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "avatarRevision": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
                           "displayName": {
                             "maxLength": 80,
                             "minLength": 1,
@@ -7825,6 +7968,149 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "avatar": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "monogram"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "background": {
+                                  "enum": [
+                                    "babyBlue",
+                                    "coralRed",
+                                    "darkGray",
+                                    "lightGray",
+                                    "mintGreen",
+                                    "pastelGreen",
+                                    "peach",
+                                    "softPink"
+                                  ],
+                                  "type": "string"
+                                },
+                                "expression": {
+                                  "enum": [
+                                    "angry",
+                                    "focused",
+                                    "furious",
+                                    "happy",
+                                    "laughing",
+                                    "sad",
+                                    "shocked",
+                                    "sideGlance",
+                                    "sleepy",
+                                    "starry",
+                                    "suspicious",
+                                    "tired",
+                                    "worried"
+                                  ],
+                                  "type": "string"
+                                },
+                                "hair": {
+                                  "enum": [
+                                    "afroPuffs",
+                                    "asymmetricBuns",
+                                    "bob",
+                                    "bobSidePart",
+                                    "bowlCut",
+                                    "braids",
+                                    "bunnyEars",
+                                    "curlyHeadband",
+                                    "curlyMessy",
+                                    "curlyPigtails",
+                                    "curlyPuff",
+                                    "fullCurly",
+                                    "longAfro",
+                                    "longPeak",
+                                    "longStraight",
+                                    "messyArtistic",
+                                    "pigtailBuns",
+                                    "shortBuns",
+                                    "shortBuzz",
+                                    "shortCurly",
+                                    "sideBangs",
+                                    "spaceBuns",
+                                    "spikyEarmuffs",
+                                    "tinyBun",
+                                    "topKnot",
+                                    "wavyCenterPart",
+                                    "wavyPuffs"
+                                  ],
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "pinecone"
+                                  ],
+                                  "type": "string"
+                                },
+                                "skin": {
+                                  "default": "softPeach",
+                                  "enum": [
+                                    "softPeach"
+                                  ],
+                                  "type": "string"
+                                },
+                                "tshirt": {
+                                  "enum": [
+                                    "amber",
+                                    "blue",
+                                    "charcoal",
+                                    "green",
+                                    "orange",
+                                    "pink",
+                                    "raspberry",
+                                    "white",
+                                    "yellow"
+                                  ],
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "default": 1,
+                                  "enum": [
+                                    1
+                                  ],
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "version",
+                                "background",
+                                "skin",
+                                "tshirt",
+                                "expression",
+                                "hair"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "avatarRevision": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "displayName": {
                       "maxLength": 80,
                       "minLength": 1,
@@ -9317,6 +9603,149 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "avatar": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "monogram"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "background": {
+                                          "enum": [
+                                            "babyBlue",
+                                            "coralRed",
+                                            "darkGray",
+                                            "lightGray",
+                                            "mintGreen",
+                                            "pastelGreen",
+                                            "peach",
+                                            "softPink"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "expression": {
+                                          "enum": [
+                                            "angry",
+                                            "focused",
+                                            "furious",
+                                            "happy",
+                                            "laughing",
+                                            "sad",
+                                            "shocked",
+                                            "sideGlance",
+                                            "sleepy",
+                                            "starry",
+                                            "suspicious",
+                                            "tired",
+                                            "worried"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hair": {
+                                          "enum": [
+                                            "afroPuffs",
+                                            "asymmetricBuns",
+                                            "bob",
+                                            "bobSidePart",
+                                            "bowlCut",
+                                            "braids",
+                                            "bunnyEars",
+                                            "curlyHeadband",
+                                            "curlyMessy",
+                                            "curlyPigtails",
+                                            "curlyPuff",
+                                            "fullCurly",
+                                            "longAfro",
+                                            "longPeak",
+                                            "longStraight",
+                                            "messyArtistic",
+                                            "pigtailBuns",
+                                            "shortBuns",
+                                            "shortBuzz",
+                                            "shortCurly",
+                                            "sideBangs",
+                                            "spaceBuns",
+                                            "spikyEarmuffs",
+                                            "tinyBun",
+                                            "topKnot",
+                                            "wavyCenterPart",
+                                            "wavyPuffs"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "enum": [
+                                            "pinecone"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "skin": {
+                                          "default": "softPeach",
+                                          "enum": [
+                                            "softPeach"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "tshirt": {
+                                          "enum": [
+                                            "amber",
+                                            "blue",
+                                            "charcoal",
+                                            "green",
+                                            "orange",
+                                            "pink",
+                                            "raspberry",
+                                            "white",
+                                            "yellow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "default": 1,
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "background",
+                                        "skin",
+                                        "tshirt",
+                                        "expression",
+                                        "hair"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatarRevision": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "displayName": {
                               "maxLength": 80,
                               "minLength": 1,
@@ -9605,6 +10034,149 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "avatar": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "monogram"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "background": {
+                                          "enum": [
+                                            "babyBlue",
+                                            "coralRed",
+                                            "darkGray",
+                                            "lightGray",
+                                            "mintGreen",
+                                            "pastelGreen",
+                                            "peach",
+                                            "softPink"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "expression": {
+                                          "enum": [
+                                            "angry",
+                                            "focused",
+                                            "furious",
+                                            "happy",
+                                            "laughing",
+                                            "sad",
+                                            "shocked",
+                                            "sideGlance",
+                                            "sleepy",
+                                            "starry",
+                                            "suspicious",
+                                            "tired",
+                                            "worried"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hair": {
+                                          "enum": [
+                                            "afroPuffs",
+                                            "asymmetricBuns",
+                                            "bob",
+                                            "bobSidePart",
+                                            "bowlCut",
+                                            "braids",
+                                            "bunnyEars",
+                                            "curlyHeadband",
+                                            "curlyMessy",
+                                            "curlyPigtails",
+                                            "curlyPuff",
+                                            "fullCurly",
+                                            "longAfro",
+                                            "longPeak",
+                                            "longStraight",
+                                            "messyArtistic",
+                                            "pigtailBuns",
+                                            "shortBuns",
+                                            "shortBuzz",
+                                            "shortCurly",
+                                            "sideBangs",
+                                            "spaceBuns",
+                                            "spikyEarmuffs",
+                                            "tinyBun",
+                                            "topKnot",
+                                            "wavyCenterPart",
+                                            "wavyPuffs"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "enum": [
+                                            "pinecone"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "skin": {
+                                          "default": "softPeach",
+                                          "enum": [
+                                            "softPeach"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "tshirt": {
+                                          "enum": [
+                                            "amber",
+                                            "blue",
+                                            "charcoal",
+                                            "green",
+                                            "orange",
+                                            "pink",
+                                            "raspberry",
+                                            "white",
+                                            "yellow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "default": 1,
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "background",
+                                        "skin",
+                                        "tshirt",
+                                        "expression",
+                                        "hair"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatarRevision": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "displayName": {
                               "maxLength": 80,
                               "minLength": 1,
@@ -10129,6 +10701,149 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "avatar": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "monogram"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "background": {
+                                          "enum": [
+                                            "babyBlue",
+                                            "coralRed",
+                                            "darkGray",
+                                            "lightGray",
+                                            "mintGreen",
+                                            "pastelGreen",
+                                            "peach",
+                                            "softPink"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "expression": {
+                                          "enum": [
+                                            "angry",
+                                            "focused",
+                                            "furious",
+                                            "happy",
+                                            "laughing",
+                                            "sad",
+                                            "shocked",
+                                            "sideGlance",
+                                            "sleepy",
+                                            "starry",
+                                            "suspicious",
+                                            "tired",
+                                            "worried"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hair": {
+                                          "enum": [
+                                            "afroPuffs",
+                                            "asymmetricBuns",
+                                            "bob",
+                                            "bobSidePart",
+                                            "bowlCut",
+                                            "braids",
+                                            "bunnyEars",
+                                            "curlyHeadband",
+                                            "curlyMessy",
+                                            "curlyPigtails",
+                                            "curlyPuff",
+                                            "fullCurly",
+                                            "longAfro",
+                                            "longPeak",
+                                            "longStraight",
+                                            "messyArtistic",
+                                            "pigtailBuns",
+                                            "shortBuns",
+                                            "shortBuzz",
+                                            "shortCurly",
+                                            "sideBangs",
+                                            "spaceBuns",
+                                            "spikyEarmuffs",
+                                            "tinyBun",
+                                            "topKnot",
+                                            "wavyCenterPart",
+                                            "wavyPuffs"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "enum": [
+                                            "pinecone"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "skin": {
+                                          "default": "softPeach",
+                                          "enum": [
+                                            "softPeach"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "tshirt": {
+                                          "enum": [
+                                            "amber",
+                                            "blue",
+                                            "charcoal",
+                                            "green",
+                                            "orange",
+                                            "pink",
+                                            "raspberry",
+                                            "white",
+                                            "yellow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "default": 1,
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "background",
+                                        "skin",
+                                        "tshirt",
+                                        "expression",
+                                        "hair"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatarRevision": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "displayName": {
                               "maxLength": 80,
                               "minLength": 1,
@@ -10353,6 +11068,149 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "avatar": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "monogram"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "background": {
+                                          "enum": [
+                                            "babyBlue",
+                                            "coralRed",
+                                            "darkGray",
+                                            "lightGray",
+                                            "mintGreen",
+                                            "pastelGreen",
+                                            "peach",
+                                            "softPink"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "expression": {
+                                          "enum": [
+                                            "angry",
+                                            "focused",
+                                            "furious",
+                                            "happy",
+                                            "laughing",
+                                            "sad",
+                                            "shocked",
+                                            "sideGlance",
+                                            "sleepy",
+                                            "starry",
+                                            "suspicious",
+                                            "tired",
+                                            "worried"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "hair": {
+                                          "enum": [
+                                            "afroPuffs",
+                                            "asymmetricBuns",
+                                            "bob",
+                                            "bobSidePart",
+                                            "bowlCut",
+                                            "braids",
+                                            "bunnyEars",
+                                            "curlyHeadband",
+                                            "curlyMessy",
+                                            "curlyPigtails",
+                                            "curlyPuff",
+                                            "fullCurly",
+                                            "longAfro",
+                                            "longPeak",
+                                            "longStraight",
+                                            "messyArtistic",
+                                            "pigtailBuns",
+                                            "shortBuns",
+                                            "shortBuzz",
+                                            "shortCurly",
+                                            "sideBangs",
+                                            "spaceBuns",
+                                            "spikyEarmuffs",
+                                            "tinyBun",
+                                            "topKnot",
+                                            "wavyCenterPart",
+                                            "wavyPuffs"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "enum": [
+                                            "pinecone"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "skin": {
+                                          "default": "softPeach",
+                                          "enum": [
+                                            "softPeach"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "tshirt": {
+                                          "enum": [
+                                            "amber",
+                                            "blue",
+                                            "charcoal",
+                                            "green",
+                                            "orange",
+                                            "pink",
+                                            "raspberry",
+                                            "white",
+                                            "yellow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "default": 1,
+                                          "enum": [
+                                            1
+                                          ],
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "version",
+                                        "background",
+                                        "skin",
+                                        "tshirt",
+                                        "expression",
+                                        "hair"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatarRevision": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "displayName": {
                               "maxLength": 80,
                               "minLength": 1,
@@ -19212,6 +20070,659 @@
         "summary": "Issue a gateway access ticket for a granted generated application",
         "tags": [
           "AppFactory"
+        ]
+      }
+    },
+    "/api/v1/me/avatar": {
+      "patch": {
+        "operationId": "updateMyAvatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "avatar": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "monogram"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "background": {
+                            "enum": [
+                              "babyBlue",
+                              "coralRed",
+                              "darkGray",
+                              "lightGray",
+                              "mintGreen",
+                              "pastelGreen",
+                              "peach",
+                              "softPink"
+                            ],
+                            "type": "string"
+                          },
+                          "expression": {
+                            "enum": [
+                              "angry",
+                              "focused",
+                              "furious",
+                              "happy",
+                              "laughing",
+                              "sad",
+                              "shocked",
+                              "sideGlance",
+                              "sleepy",
+                              "starry",
+                              "suspicious",
+                              "tired",
+                              "worried"
+                            ],
+                            "type": "string"
+                          },
+                          "hair": {
+                            "enum": [
+                              "afroPuffs",
+                              "asymmetricBuns",
+                              "bob",
+                              "bobSidePart",
+                              "bowlCut",
+                              "braids",
+                              "bunnyEars",
+                              "curlyHeadband",
+                              "curlyMessy",
+                              "curlyPigtails",
+                              "curlyPuff",
+                              "fullCurly",
+                              "longAfro",
+                              "longPeak",
+                              "longStraight",
+                              "messyArtistic",
+                              "pigtailBuns",
+                              "shortBuns",
+                              "shortBuzz",
+                              "shortCurly",
+                              "sideBangs",
+                              "spaceBuns",
+                              "spikyEarmuffs",
+                              "tinyBun",
+                              "topKnot",
+                              "wavyCenterPart",
+                              "wavyPuffs"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "pinecone"
+                            ],
+                            "type": "string"
+                          },
+                          "skin": {
+                            "default": "softPeach",
+                            "enum": [
+                              "softPeach"
+                            ],
+                            "type": "string"
+                          },
+                          "tshirt": {
+                            "enum": [
+                              "amber",
+                              "blue",
+                              "charcoal",
+                              "green",
+                              "orange",
+                              "pink",
+                              "raspberry",
+                              "white",
+                              "yellow"
+                            ],
+                            "type": "string"
+                          },
+                          "version": {
+                            "default": 1,
+                            "enum": [
+                              1
+                            ],
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "background",
+                          "tshirt",
+                          "expression",
+                          "hair"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "avatar"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "avatar": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "monogram"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "background": {
+                                      "enum": [
+                                        "babyBlue",
+                                        "coralRed",
+                                        "darkGray",
+                                        "lightGray",
+                                        "mintGreen",
+                                        "pastelGreen",
+                                        "peach",
+                                        "softPink"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "expression": {
+                                      "enum": [
+                                        "angry",
+                                        "focused",
+                                        "furious",
+                                        "happy",
+                                        "laughing",
+                                        "sad",
+                                        "shocked",
+                                        "sideGlance",
+                                        "sleepy",
+                                        "starry",
+                                        "suspicious",
+                                        "tired",
+                                        "worried"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "hair": {
+                                      "enum": [
+                                        "afroPuffs",
+                                        "asymmetricBuns",
+                                        "bob",
+                                        "bobSidePart",
+                                        "bowlCut",
+                                        "braids",
+                                        "bunnyEars",
+                                        "curlyHeadband",
+                                        "curlyMessy",
+                                        "curlyPigtails",
+                                        "curlyPuff",
+                                        "fullCurly",
+                                        "longAfro",
+                                        "longPeak",
+                                        "longStraight",
+                                        "messyArtistic",
+                                        "pigtailBuns",
+                                        "shortBuns",
+                                        "shortBuzz",
+                                        "shortCurly",
+                                        "sideBangs",
+                                        "spaceBuns",
+                                        "spikyEarmuffs",
+                                        "tinyBun",
+                                        "topKnot",
+                                        "wavyCenterPart",
+                                        "wavyPuffs"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "enum": [
+                                        "pinecone"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "skin": {
+                                      "default": "softPeach",
+                                      "enum": [
+                                        "softPeach"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "tshirt": {
+                                      "enum": [
+                                        "amber",
+                                        "blue",
+                                        "charcoal",
+                                        "green",
+                                        "orange",
+                                        "pink",
+                                        "raspberry",
+                                        "white",
+                                        "yellow"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "default": 1,
+                                      "enum": [
+                                        1
+                                      ],
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "version",
+                                    "background",
+                                    "skin",
+                                    "tshirt",
+                                    "expression",
+                                    "hair"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "avatarRevision": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "displayName": {
+                          "maxLength": 80,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "enterpriseLogin": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "login": {
+                          "maxLength": 64,
+                          "minLength": 2,
+                          "type": "string"
+                        },
+                        "roles": {
+                          "items": {
+                            "enum": [
+                              "platform_admin",
+                              "employee"
+                            ],
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "status": {
+                          "enum": [
+                            "active",
+                            "disabled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "login",
+                        "displayName",
+                        "roles",
+                        "status"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "fieldErrors": {
+                          "additionalProperties": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "message": {
+                          "maxLength": 400,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "security": [
+          {
+            "csrfToken": [],
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Update the current signed-in user avatar configuration",
+        "tags": [
+          "Auth"
         ]
       }
     },

@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import type { ConversationSummary, ResolvedBusinessResource } from '@swhi/system-contracts';
+import {
+  parseUserAvatarSpec,
+  type ConversationSummary,
+  type ResolvedBusinessResource,
+  type UserAvatarSpec,
+} from '@swhi/system-contracts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,12 +14,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Avatar,
-  AvatarFallback,
   Badge,
   Button,
   ScrollArea,
   SearchInput,
+  UserAvatar,
 } from '@swhi/system-ui';
 import { Crown, LogOut, MessageCircle, UserPlus } from '@swhi/system-ui/icons';
 import {
@@ -24,11 +28,11 @@ import {
   transferConversationOwner,
   type ConversationMemberItem,
 } from './api';
-import { getMonogram } from './chat-format';
 
 export interface GroupMembersContentProps {
   conversation: ConversationSummary;
   members: ConversationMemberItem[];
+  avatarByUserId?: Record<string, UserAvatarSpec | null>;
   loading: boolean;
   currentUserId: string | null;
   onReloadMembers: () => Promise<void>;
@@ -45,6 +49,7 @@ type PendingAction =
 export function GroupMembersContent({
   conversation,
   members,
+  avatarByUserId,
   loading,
   currentUserId,
   onReloadMembers,
@@ -184,11 +189,14 @@ export function GroupMembersContent({
                 className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <Avatar className="size-6 shrink-0">
-                    <AvatarFallback className="bg-primary/12 text-primary text-caption font-semibold">
-                      {getMonogram(u.title)}
-                    </AvatarFallback>
-                  </Avatar>
+                  <UserAvatar
+                    avatar={parseUserAvatarSpec(u.metadata?.avatar)}
+                    displayName={u.title}
+                    seed={u.ref.id || u.title}
+                    size="xs"
+                    toneClassName="bg-primary/12 text-primary"
+                    decorative
+                  />
                   <span className="truncate text-supporting font-medium">{u.title}</span>
                 </div>
                 <Button
@@ -229,11 +237,14 @@ export function GroupMembersContent({
                     }}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:cursor-default"
                   >
-                    <Avatar className="size-8 shrink-0">
-                      <AvatarFallback className="bg-muted text-foreground/80 text-caption font-semibold">
-                        {getMonogram(m.displayName)}
-                      </AvatarFallback>
-                    </Avatar>
+                    <UserAvatar
+                      avatar={avatarByUserId?.[m.userId] ?? m.avatar}
+                      displayName={m.displayName}
+                      seed={m.userId || m.displayName}
+                      size="md"
+                      toneClassName="bg-muted text-foreground/80"
+                      decorative
+                    />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-supporting font-medium text-foreground">

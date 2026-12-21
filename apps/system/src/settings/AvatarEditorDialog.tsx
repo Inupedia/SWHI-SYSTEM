@@ -1,0 +1,365 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  isSameAvatarSpec,
+  type PineconeAvatarSpec,
+  type UserAvatarSpec,
+} from '@swhi/system-contracts';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  generateRandomPineconeAvatar,
+  IconButton,
+  PINECONE_EXPRESSION_OPTIONS,
+  PINECONE_HAIR_OPTIONS,
+  ScrollArea,
+  SegmentedControl,
+  UserAvatar,
+} from '@swhi/system-ui';
+import { Redo2, RotateCcw, Shuffle, Undo2 } from '@swhi/system-ui/icons';
+import {
+  createInitialAvatarEditorState,
+  pushAvatarDraft,
+  redoAvatarDraft,
+  switchAvatarMode,
+  undoAvatarDraft,
+  updatePineconeField,
+} from './avatar-editor-state';
+import { AvatarStudioGrids, type AvatarStudioTab } from './AvatarStudioGrids';
+
+const MODE_OPTIONS = [
+  { value: 'pinecone' as const, label: '虚拟形象' },
+  { value: 'monogram' as const, label: '姓名头像' },
+];
+
+const STUDIO_TAB_OPTIONS: ReadonlyArray<{ value: AvatarStudioTab; label: string }> = [
+  { value: 'presets', label: '精选' },
+  { value: 'hair', label: '发型' },
+  { value: 'expression', label: '表情' },
+  { value: 'style', label: '服饰与背景' },
+];
+
+export interface AvatarEditorDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  displayName: string;
+  userSeed: string;
+  currentAvatar: UserAvatarSpec | null | undefined;
+  onSave: (avatar: UserAvatarSpec) => Promise<void>;
+}
+
+function findLabel<T extends string>(
+  items: readonly { id: T; label: string }[],
+  id: T
+): string {
+  return items.find((item) => item.id === id)?.label ?? id;
+}
+
+export const AvatarEditorDialog: React.FC<AvatarEditorDialogProps> = ({
+  open,
+  onOpenChange,
+  displayName,
+  userSeed,
+  currentAvatar,
+  onSave,
+}) => {
+  const [history, setHistory] = useState(() => createInitialAvatarEditorState(currentAvatar));
+  const [studioTab, setStudioTab] = useState<AvatarStudioTab>('presets');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setHistory(createInitialAvatarEditorState(currentAvatar));
+      setStudioTab(currentAvatar?.kind === 'pinecone' ? 'hair' : 'presets');
+      setError(null);
+      setSaving(false);
+    }
+  }, [open, currentAvatar]);
+
+  const draft = history.present;
+  const activePinecone: PineconeAvatarSpec =
+    draft.kind === 'pinecone' ? draft : history.lastPinecone;
+  const dirty = !isSameAvatarSpec(draft, currentAvatar);
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
+
+  const handleUndo = useCallback(() => {
+    setHistory((prev) => undoAvatarDraft(prev));
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setHistory((prev) => redoAvatarDraft(prev));
+  }, []);
+
+  const handleRandomize = useCallback(() => {
+    setHistory((prev) => {
+      const seedSpec = prev.present.kind === 'pinecone' ? prev.present : prev.lastPinecone;
+      return pushAvatarDraft(prev, generateRandomPineconeAvatar(seedSpec));
+    });
+  }, []);
+
+  const handleReset = useCallback(() => {
+    const saved: UserAvatarSpec = currentAvatar ?? { kind: 'monogram' };
+    setHistory((prev) => pushAvatarDraft(prev, saved));
+  }, [currentAvatar]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        handleUndo();
+      } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+        event.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, handleUndo, handleRedo]);
+
+  const summaryText = useMemo(() => {
+    if (draft.kind === 'monogram') {
+      return '姓名缩写 · 自动配色';
+    }
+    return `${findLabel(PINECONE_HAIR_OPTIONS, draft.hair)} · ${findLabel(PINECONE_EXPRESSION_OPTIONS, draft.expression)}`;
+  }, [draft]);
+
+  const handleSubmit = async () => {
+    if (saving || !dirty) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(draft);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存头像失败，请稍后重试。');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
+      <DialogContent
+        scrollable={false}
+        data-testid="avatar-editor-dialog"
+        className="flex max-h-[88dvh] w-[min(94vw,49rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:p-0"
+      >
+        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-4 border-b border-border/80 bg-card px-5 py-3.5 pr-14 text-left">
+          <div className="min-w-0">
+            <DialogTitle className="text-detail-title font-semibold text-foreground">
+              自定义头像
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              搭配虚拟形象或切换为姓名头像，保存后自动同步至系统与全部已授权应用。
+            </DialogDescription>
+          </div>
+          <SegmentedControl<UserAvatarSpec['kind']>
+            size="sm"
+            ariaLabel="头像模式"
+            value={draft.kind}
+            onValueChange={(mode) => setHistory((prev) => switchAvatarMode(prev, mode))}
+            options={MODE_OPTIONS}
+          />
+        </DialogHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:h-[456px] md:flex-none md:flex-row">
+          <aside className="flex shrink-0 flex-col items-center justify-between gap-4 border-b border-border/80 bg-sidebar/80 px-5 py-5 md:w-[248px] md:border-b-0 md:border-r">
+            <div className="flex flex-col items-center text-center">
+              <div className="relative rounded-full bg-card p-1 shadow-float ring-1 ring-border/75">
+                <UserAvatar
+                  data-testid="avatar-editor-preview"
+                  avatar={draft}
+                  displayName={displayName}
+                  seed={userSeed}
+                  className="size-36 text-display"
+                />
+              </div>
+              <div className="mt-3.5 text-body font-semibold text-foreground">{displayName}</div>
+              <div className="mt-0.5 text-caption text-muted-foreground">{summaryText}</div>
+            </div>
+
+            <div className="w-full rounded-xl border border-border/75 bg-card/85 px-3 py-2.5">
+              <div className="mb-2 text-center text-caption text-muted-foreground">多尺寸效果</div>
+              <div className="flex items-end justify-around gap-2">
+                <div className="flex flex-col items-center gap-1">
+                  <UserAvatar avatar={draft} displayName={displayName} seed={userSeed} size="lg" decorative />
+                  <span className="text-caption text-muted-foreground">侧栏</span>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+                  <UserAvatar avatar={draft} displayName={displayName} seed={userSeed} size="sm" decorative />
+                  <span className="text-caption text-muted-foreground">消息</span>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+                  <UserAvatar
+                    avatar={draft}
+                    displayName={displayName}
+                    seed={userSeed}
+                    size="2xs"
+                    presence="online"
+                    decorative
+                  />
+                  <span className="text-caption text-muted-foreground">顶栏</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex w-full items-center justify-between gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={draft.kind !== 'pinecone'}
+                onClick={handleRandomize}
+                data-testid="avatar-randomize-btn"
+                className="flex-1 gap-1.5"
+              >
+                <Shuffle size={14} aria-hidden="true" />
+                <span>随机</span>
+              </Button>
+              <IconButton
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label="撤销（⌘Z）"
+                title="撤销（⌘Z）"
+                disabled={!canUndo}
+                onClick={handleUndo}
+              >
+                <Undo2 size={14} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label="重做（⇧⌘Z）"
+                title="重做（⇧⌘Z）"
+                disabled={!canRedo}
+                onClick={handleRedo}
+              >
+                <Redo2 size={14} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label="还原当前保存"
+                title="还原当前保存"
+                disabled={!dirty}
+                onClick={handleReset}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+              </IconButton>
+            </div>
+          </aside>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+            {draft.kind === 'pinecone' ? (
+              <>
+                <div className="shrink-0 border-b border-border/75 px-4 py-3">
+                  <SegmentedControl<AvatarStudioTab>
+                    size="sm"
+                    fullWidth
+                    ariaLabel="虚拟形象部位分类"
+                    value={studioTab}
+                    onValueChange={setStudioTab}
+                    options={STUDIO_TAB_OPTIONS}
+                  />
+                </div>
+
+                <ScrollArea className="min-h-0 flex-1">
+                  <div className="p-4 pr-5">
+                    <AvatarStudioGrids
+                      studioTab={studioTab}
+                      draft={draft}
+                      activePinecone={activePinecone}
+                      onSelectPreset={(spec) => setHistory((prev) => pushAvatarDraft(prev, spec))}
+                      onSelectHair={(hair) =>
+                        setHistory((prev) => updatePineconeField(prev, 'hair', hair))
+                      }
+                      onSelectExpression={(expression) =>
+                        setHistory((prev) => updatePineconeField(prev, 'expression', expression))
+                      }
+                      onSelectTshirt={(tshirt) =>
+                        setHistory((prev) => updatePineconeField(prev, 'tshirt', tshirt))
+                      }
+                      onSelectBackground={(background) =>
+                        setHistory((prev) => updatePineconeField(prev, 'background', background))
+                      }
+                    />
+                  </div>
+                </ScrollArea>
+              </>
+            ) : (
+              <div className="flex h-[348px] flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
+                <UserAvatar
+                  avatar={{ kind: 'monogram' }}
+                  displayName={displayName}
+                  seed={userSeed}
+                  size="2xl"
+                  decorative
+                />
+                <div className="max-w-sm space-y-1.5">
+                  <div className="text-section-title font-semibold text-foreground">姓名缩写头像</div>
+                  <p className="text-control text-muted-foreground">
+                    依据当前姓名与账号自动生成稳定配色标识，保存后将替换当前虚拟形象并同步至所有应用。
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setHistory((prev) => switchAvatarMode(prev, 'pinecone'))}
+                >
+                  切换为虚拟形象搭配
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter className="mt-0 shrink-0 flex-row items-center justify-between gap-3 border-t border-border/80 bg-card px-5 py-3.5 pt-3.5 sm:justify-between">
+          <div className="min-w-0 flex-1">
+            {error ? (
+              <p role="alert" className="truncate text-supporting text-danger">
+                {error}
+              </p>
+            ) : (
+              <p className="truncate text-supporting text-muted-foreground">
+                {dirty ? '保存后将实时同步至桌面与全部已打开应用' : '当前无未保存修改'}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => onOpenChange(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving || !dirty}
+              data-testid="avatar-save-btn"
+              onClick={() => void handleSubmit()}
+            >
+              {saving ? '正在保存…' : '保存头像'}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};

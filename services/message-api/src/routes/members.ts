@@ -1,3 +1,4 @@
+import { parseUserAvatarSpec, type UserAvatarSpec } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
@@ -44,7 +45,10 @@ export function registerMemberRoutes(
         [request.params.id]
       );
 
-      const userMeta = new Map<string, { displayName: string; subtitle?: string }>();
+      const userMeta = new Map<
+        string,
+        { displayName: string; subtitle?: string; avatar?: UserAvatarSpec | null }
+      >();
       if (rows.length > 0 && platformClient.resolveCollaborationResources) {
         try {
           const resolved = await platformClient.resolveCollaborationResources(
@@ -58,7 +62,12 @@ export function registerMemberRoutes(
           );
           for (const item of resolved) {
             if (item.status === 'available' && item.title) {
-              userMeta.set(item.ref.id, { displayName: item.title, subtitle: item.subtitle });
+              const avatar = parseUserAvatarSpec(item.metadata?.avatar);
+              userMeta.set(item.ref.id, {
+                displayName: item.title,
+                subtitle: item.subtitle,
+                ...(avatar ? { avatar } : {}),
+              });
             }
           }
         } catch {
@@ -73,6 +82,7 @@ export function registerMemberRoutes(
             userId: r.user_id,
             displayName: meta?.displayName ?? (r.user_id === session.userId ? session.displayName : `成员 ${r.user_id.slice(0, 6)}`),
             subtitle: meta?.subtitle,
+            ...(meta?.avatar ? { avatar: meta.avatar } : {}),
             role: r.role,
             lastReadSeq: Number(r.last_read_seq),
             joinedAt: r.joined_at instanceof Date ? r.joined_at.toISOString() : new Date(r.joined_at).toISOString(),

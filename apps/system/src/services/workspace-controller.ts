@@ -8,7 +8,9 @@ import {
   type SdkThemeState,
   type SessionInfo,
   type ThemeMode,
+  type UserAvatarSpec,
   type UserPreferences,
+  type UserSummary,
   type WidgetDefinition,
 } from '@swhi/system-contracts';
 import {
@@ -584,6 +586,20 @@ export class WorkspaceController {
 
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
     await this.api.changePassword(currentPassword, newPassword);
+  }
+
+  async updateAvatar(avatar: UserAvatarSpec): Promise<UserSummary> {
+    const capturedEpoch = this.state.sessionEpoch;
+    const updatedUser = await this.api.updateMyAvatar(avatar);
+    if (this.state.sessionEpoch === capturedEpoch && this.state.session) {
+      this.patchState({
+        session: {
+          ...this.state.session,
+          user: updatedUser,
+        },
+      });
+    }
+    return updatedUser;
   }
 
   async logout(): Promise<void> {

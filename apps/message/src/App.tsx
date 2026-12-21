@@ -212,8 +212,10 @@ export function App() {
         user={
           ws.authSession?.user
             ? {
-                displayName: ws.authSession.user.displayName,
-                login: ws.authSession.user.login,
+                id: ws.authSession.user.id,
+                displayName: ws.hostUser?.displayName ?? ws.authSession.user.displayName,
+                login: ws.hostUser?.enterpriseLogin ?? ws.authSession.user.login,
+                avatar: ws.hostUser?.avatar ?? ws.avatarByUserId[ws.authSession.user.id],
               }
             : null
         }
@@ -261,6 +263,7 @@ export function App() {
             <ConversationHeaderActions
               conversation={activeConv}
               members={ws.activeMembers}
+              avatarByUserId={ws.avatarByUserId}
               rightPane={rightPane}
               onTogglePane={togglePane}
             />
@@ -285,6 +288,7 @@ export function App() {
                   conversationId={activeConv.id}
                   conversationName={activeConv.title}
                   currentUserId={ws.authSession?.user.id ?? null}
+                  avatarByUserId={ws.avatarByUserId}
                   messages={ws.activeMessages}
                   hasMore={ws.activeHasMore}
                   fileMetaByKey={fileMetaByKey}
@@ -392,6 +396,7 @@ export function App() {
               conversation={activeConv}
               messages={ws.activeConfirmed}
               members={ws.activeMembers}
+              avatarByUserId={ws.avatarByUserId}
               membersLoading={ws.membersLoading}
               fileMetaByKey={fileMetaByKey}
               currentUserId={ws.authSession?.user.id ?? null}

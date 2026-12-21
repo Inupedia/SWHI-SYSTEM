@@ -66,6 +66,7 @@ export interface DiagnosticsSessionState {
   status: DiagnosticsAuthStatus;
   message: string;
   session: DiagnosticsAuthenticatedSession | null;
+  hostUser: SdkUserSummary | null;
   sdkCapabilities: string[];
   sdkVersion: number | null;
   client: WorkspaceClient | null;
@@ -86,6 +87,7 @@ export function useDiagnosticsSession(
   const [status, setStatus] = useState<DiagnosticsAuthStatus>('connecting');
   const [message, setMessage] = useState('正在连接 InupediaOS 宿主并建立诊断会话…');
   const [session, setSession] = useState<DiagnosticsAuthenticatedSession | null>(null);
+  const [hostUser, setHostUser] = useState<SdkUserSummary | null>(null);
   const [sdkCapabilities, setSdkCapabilities] = useState<string[]>([]);
   const [sdkVersion, setSdkVersion] = useState<number | null>(null);
   const [client, setClient] = useState<WorkspaceClient | null>(null);
@@ -113,11 +115,13 @@ export function useDiagnosticsSession(
     let workspace: WorkspaceClient | null = null;
     let unsubscribeTheme: (() => void) | null = null;
     let unsubscribeRoute: (() => void) | null = null;
+    let unsubscribeUserUpdated: (() => void) | null = null;
     const abort = new AbortController();
 
     setStatus('connecting');
     setMessage('正在连接 InupediaOS 宿主并建立诊断会话…');
     setSession(null);
+    setHostUser(null);
     setClient(null);
     setDiagnosticsCsrfToken('');
 
@@ -162,10 +166,19 @@ export function useDiagnosticsSession(
         setSdkCapabilities(bootInfo.capabilities);
         setSdkVersion(bootInfo.sdkProtocolVersion ?? 1);
 
-        let hostUser: SdkUserSummary | null = null;
+        let resolvedHostUser: SdkUserSummary | null = null;
         if (bootInfo.capabilities.includes('session:summary')) {
-          hostUser = await workspace.session.getUserSummary().catch(() => null);
+          resolvedHostUser = await workspace.session.getUserSummary().catch(() => null);
           if (disposed) return;
+          setHostUser(resolvedHostUser);
+          unsubscribeUserUpdated =
+            workspace.session.onUserUpdated?.((updated) => {
+              if (disposed) return;
+              resolvedHostUser = updated;
+              setHostUser((prev) =>
+                prev && prev.id === updated.id ? { ...prev, ...updated } : updated
+              );
+            }) ?? null;
         }
 
         unsubscribeTheme = bindWorkspaceTheme(workspace, { adapter: shadcnAdapter() });
@@ -196,7 +209,7 @@ export function useDiagnosticsSession(
           }
         });
 
-        const established = await establishSession(workspace, hostUser);
+        const established = await establishSession(workspace, resolvedHostUser);
         if (disposed) return;
         setSession(established);
         setStatus('authenticated');
@@ -231,6 +244,7 @@ export function useDiagnosticsSession(
       setDiagnosticsAuthIssueHandler(null);
       unsubscribeTheme?.();
       unsubscribeRoute?.();
+      unsubscribeUserUpdated?.();
       workspace?.dispose();
     };
   }, [attempt]);
@@ -239,6 +253,7 @@ export function useDiagnosticsSession(
     status,
     message,
     session,
+    hostUser,
     sdkCapabilities,
     sdkVersion,
     client,

@@ -140,6 +140,28 @@ export {
   AlertDialogCancel,
 } from './ui/alert-dialog';
 export { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
+export {
+  UserAvatar,
+  AvatarGroup,
+  getAvatarMonogram,
+  getAvatarToneClass,
+  type UserAvatarProps,
+  type UserAvatarSize,
+  type UserAvatarPresence,
+  type AvatarGroupProps,
+  type AvatarGroupItem,
+} from './ui/user-avatar';
+export {
+  getPineconeAvatarDataUrl,
+  generateRandomPineconeAvatar,
+  PINECONE_BACKGROUND_OPTIONS,
+  PINECONE_TSHIRT_OPTIONS,
+  PINECONE_EXPRESSION_OPTIONS,
+  PINECONE_HAIR_OPTIONS,
+  PINECONE_CURATED_PRESETS,
+  type PineconeOptionMeta,
+  type PineconeAvatarPreset,
+} from './lib/pinecone-avatar';
 export { Badge, badgeVariants, type BadgeProps } from './ui/badge';
 export { ToneBadge, type Tone } from './ui/tone-badge';
 export {

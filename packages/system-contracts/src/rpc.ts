@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, InstanceIdSchema, SafeRelativeRouteSchema } from './app.js';
+import { UserAvatarSpecSchema } from './avatar.js';
 import { FontScaleSchema, SkinIdSchema } from './preferences.js';
 import {
   AccentColorIdSchema,
@@ -70,6 +71,7 @@ export const RpcEventNameSchema = z.enum([
   'navigation.openRoute',
   'window.closeRequested',
   'session.locked',
+  'session.userUpdated',
   'lifecycle.stateChanged',
   'spotlight.executeCommand',
   'spotlight.cancelCommand',
@@ -233,6 +235,8 @@ export const SdkUserSummarySchema = z.object({
   displayName: z.string().min(1).max(80),
   login: z.string().min(2).max(64),
   enterpriseLogin: z.string().min(1).max(64).optional(),
+  avatar: UserAvatarSpecSchema.nullable().optional(),
+  avatarRevision: z.number().int().nonnegative().optional(),
 });
 export type SdkUserSummary = z.infer<typeof SdkUserSummarySchema>;
 

@@ -179,6 +179,9 @@ export function createPlatformSdk(
       /** Resolve an App Factory preview descriptor for the current user (POST /api/v1/me/app-factory/previews/{previewId}) */
       resolveAppFactoryPreview: (params: NonNullable<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['parameters']['path']>, options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/app-factory/previews/{previewId}"]["post"]['responses'][200]['content']["application/json"]>("post", "/api/v1/me/app-factory/previews/{previewId}", { params: { path: params } }, options),
+      /** Update the current signed-in user avatar configuration (PATCH /api/v1/me/avatar) */
+      updateMyAvatar: (body: NonNullable<paths["/api/v1/me/avatar"]["patch"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
+        transport.request<paths["/api/v1/me/avatar"]["patch"]['responses'][200]['content']["application/json"]>("patch", "/api/v1/me/avatar", { body }, options),
       /** Update current user desktop preferences with optimistic revision concurrency (PUT /api/v1/me/preferences) */
       updateMyPreferences: (body: NonNullable<paths["/api/v1/me/preferences"]["put"]['requestBody']>['content']["application/json"], options?: SwhiCallOptions) =>
         transport.request<paths["/api/v1/me/preferences"]["put"]['responses'][200]['content']["application/json"]>("put", "/api/v1/me/preferences", { body }, options),

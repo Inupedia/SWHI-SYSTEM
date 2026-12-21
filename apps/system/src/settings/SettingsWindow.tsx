@@ -702,6 +702,9 @@ export const SettingsWindow: React.FC = () => {
                                   onChangePassword={(currentPassword, newPassword) =>
                                     workspace.changePassword(currentPassword, newPassword)
                                   }
+                                  onUpdateAvatar={async (avatar) => {
+                                    await workspace.updateAvatar(avatar);
+                                  }}
                                 />
                               )}
 

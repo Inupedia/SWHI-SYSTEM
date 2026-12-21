@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UserAvatarSpecSchema } from './avatar.js';
 
 export const UserRoleSchema = z.enum(['platform_admin', 'employee']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
@@ -13,6 +14,8 @@ export const UserSummarySchema = z.object({
   displayName: z.string().min(1).max(80),
   roles: z.array(UserRoleSchema),
   status: UserStatusSchema,
+  avatar: UserAvatarSpecSchema.nullable().optional(),
+  avatarRevision: z.number().int().nonnegative().optional(),
 });
 export type UserSummary = z.infer<typeof UserSummarySchema>;
 

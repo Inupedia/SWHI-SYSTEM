@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SdkUserSummary } from '@swhi/system-contracts';
 import { createWorkspaceClient, type WorkspaceClient } from '@swhi/system-sdk';
 import { bindWorkspaceTheme, shadcnAdapter } from '@swhi/system-theme-adapters';
 import {
@@ -25,6 +26,7 @@ export function useMessageSessionBootstrap(params: {
   const [bootState, setBootState] = useState<BootState>('loading');
   const [bootError, setBootError] = useState<string | null>(null);
   const [authSession, setAuthSession] = useState<MessageAuthSession | null>(null);
+  const [hostUser, setHostUser] = useState<SdkUserSummary | null>(null);
 
   const bootstrapSession = useCallback(async () => {
     if (initPromiseRef.current) return initPromiseRef.current;
@@ -43,6 +45,17 @@ export function useMessageSessionBootstrap(params: {
             windowActiveRef.current = state === 'active';
             if (state === 'active') callbacksRef.current.onWindowBecameActive();
           });
+          sdk.session.onUserUpdated?.((updated) => {
+            setHostUser((prev) =>
+              prev && prev.id === updated.id ? { ...prev, ...updated } : updated
+            );
+          });
+          void sdk.session
+            .getUserSummary()
+            .then((summary) => {
+              setHostUser(summary);
+            })
+            .catch(() => {});
           sdk.spotlight.onExecuteCommand((invocation) => {
             if (invocation.commandId === 'message.new-conversation') {
               callbacksRef.current.onOpenNewDialog();
@@ -136,6 +149,7 @@ export function useMessageSessionBootstrap(params: {
     bootError,
     setBootError,
     authSession,
+    hostUser,
     bootstrapSession,
   };
 }

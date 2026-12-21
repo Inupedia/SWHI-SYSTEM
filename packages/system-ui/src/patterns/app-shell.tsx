@@ -1,4 +1,5 @@
 import * as React from 'react';
+import type { UserAvatarSpec } from '@swhi/system-contracts';
 import { Slot, Slottable } from '@radix-ui/react-slot';
 import { ChevronDown, ChevronLeft, Menu } from 'lucide-react';
 import * as m from 'motion/react-m';
@@ -9,11 +10,14 @@ import { ScrollArea } from '../ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet';
 import { Sidebar, SidebarContent } from '../ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { UserAvatar } from '../ui/user-avatar';
 
 export interface AppShellUserInfo {
+  id?: string;
   displayName: string;
   login?: string;
   subtitle?: string;
+  avatar?: UserAvatarSpec | null;
 }
 
 export interface AppShellProps {
@@ -134,9 +138,14 @@ export function AppShellIdentityFooter({
         className="flex w-full items-center overflow-hidden rounded-lg py-2 pl-1 pr-2 text-left"
         title={`${displayName}（${subtitle}）`}
       >
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-control font-semibold text-accent-foreground">
-          {displayName.slice(0, 1)}
-        </span>
+        <UserAvatar
+          avatar={user.avatar}
+          displayName={displayName}
+          seed={user.id ?? user.login ?? displayName}
+          size="lg"
+          toneClassName="bg-accent text-accent-foreground"
+          decorative
+        />
         <span
           data-slot="app-shell-identity-text"
           data-motion-opacity-confirm=""

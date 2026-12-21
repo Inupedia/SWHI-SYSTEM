@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
-import type { UserRole, UserStatus, UserSummary } from '@swhi/system-contracts';
+import {
+  parseUserAvatarSpec,
+  type UserRole,
+  type UserStatus,
+  type UserSummary,
+} from '@swhi/system-contracts';
 import { sha256Hex, timingSafeEqualHex } from '../auth/crypto.js';
 import type { PlatformApiConfig } from '../config/env.js';
 import { sendApiError, verifyTrustedOrigin } from './security.js';
@@ -53,10 +58,12 @@ export async function resolveActiveSession(
     external_login: string | null;
     display_name: string;
     status: UserStatus;
+    avatar_config?: unknown;
+    avatar_revision?: number | null;
     roles: UserRole[] | null;
   }>(
     `SELECT s.id AS session_id, s.family_id, s.user_id, s.csrf_hash, s.expires_at, s.locked_at,
-            u.login, u.external_login, u.display_name, u.status,
+            u.login, u.external_login, u.display_name, u.status, u.avatar_config, u.avatar_revision,
             COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
      FROM sessions s
      INNER JOIN session_families f ON f.id = s.family_id AND f.revoked_at IS NULL
@@ -80,6 +87,12 @@ export async function resolveActiveSession(
     return null;
   }
 
+  const avatar = parseUserAvatarSpec(row.avatar_config);
+  const avatarRevision =
+    typeof row.avatar_revision === 'number' && Number.isFinite(row.avatar_revision)
+      ? row.avatar_revision
+      : undefined;
+
   return {
     sessionId: row.session_id,
     familyId: row.family_id,
@@ -94,6 +107,11 @@ export async function resolveActiveSession(
       displayName: row.display_name,
       status: row.status,
       roles: row.roles ?? [],
+      ...(avatar
+        ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
+        : avatarRevision && avatarRevision > 0
+          ? { avatar: null, avatarRevision }
+          : {}),
     },
   };
 }

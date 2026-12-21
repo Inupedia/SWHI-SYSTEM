@@ -257,8 +257,10 @@ export function Shell({ initialCollapsed }: { initialCollapsed?: boolean } = {})
   const shellUser = hostStatus.hosted
     ? hostStatus.userSummary
       ? {
+          id: hostStatus.userSummary.id,
           displayName: hostStatus.userSummary.displayName,
           login: hostStatus.userSummary.enterpriseLogin ?? hostStatus.userSummary.login,
+          avatar: hostStatus.userSummary.avatar,
         }
       : null
     : person

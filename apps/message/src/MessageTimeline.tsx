@@ -7,8 +7,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { BusinessResourceRef, FileRef, MessageItem } from '@swhi/system-contracts';
-import { Avatar, AvatarFallback, Button, cn } from '@swhi/system-ui';
+import type {
+  BusinessResourceRef,
+  FileRef,
+  MessageItem,
+  UserAvatarSpec,
+} from '@swhi/system-contracts';
+import { Button, UserAvatar } from '@swhi/system-ui';
 import {
   AtSign,
   CheckSquare,
@@ -19,7 +24,6 @@ import {
 import {
   formatDateDivider,
   getAvatarToneClass,
-  getMonogram,
   isSameCalendarDay,
   shouldGroupWithPrevious,
 } from './chat-format';
@@ -46,6 +50,7 @@ export interface MessageTimelineProps {
   conversationId: string;
   conversationName: string;
   currentUserId: string | null;
+  avatarByUserId?: Record<string, UserAvatarSpec | null>;
   messages: DisplayMessageItem[];
   hasMore: boolean;
   fileMetaByKey: Record<string, FileCardMeta>;
@@ -73,6 +78,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
       conversationId,
       conversationName,
       currentUserId,
+      avatarByUserId,
       messages,
       hasMore,
       fileMetaByKey,
@@ -310,6 +316,7 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
                   quoted={quoted}
                   grouped={grouped}
                   currentUserId={currentUserId}
+                  senderAvatar={avatarByUserId?.[msg.senderUserId]}
                   flashed={flashedId === msg.id}
                   fileMetaByKey={fileMetaByKey}
                   reactions={reactionsByMsg[msg.id]}
@@ -414,16 +421,15 @@ export const MessageTimeline = forwardRef<MessageTimelineHandle, MessageTimeline
             className="msg-anim-rise z-50 w-62 rounded-2xl border border-border bg-popover/95 p-2 shadow-float backdrop-blur-xl"
           >
             <div className="flex items-center gap-3 px-2 py-2">
-              <Avatar className="size-10 shrink-0">
-                <AvatarFallback
-                  className={cn(
-                    'text-supporting font-semibold whitespace-nowrap',
-                    getAvatarToneClass(contactPopover.user.id || contactPopover.user.label)
-                  )}
-                >
-                  {getMonogram(contactPopover.user.label)}
-                </AvatarFallback>
-              </Avatar>
+              <UserAvatar
+                avatar={avatarByUserId?.[contactPopover.user.id]}
+                displayName={contactPopover.user.label}
+                seed={contactPopover.user.id || contactPopover.user.label}
+                size="lg"
+                toneClassName={getAvatarToneClass(contactPopover.user.id || contactPopover.user.label)}
+                className="size-10"
+                decorative
+              />
               <div className="min-w-0">
                 <p className="truncate text-control font-semibold text-foreground">
                   {contactPopover.user.label}

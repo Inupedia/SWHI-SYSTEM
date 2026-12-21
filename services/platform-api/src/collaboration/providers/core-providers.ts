@@ -1,6 +1,7 @@
 import {
   AppManifestSchema,
   buildBusinessResourceKey,
+  parseUserAvatarSpec,
   type ResolvedBusinessResource,
 } from '@swhi/system-contracts';
 import type { CollaborationResourceProvider } from '../provider-registry.js';
@@ -16,6 +17,21 @@ interface UserRow {
   login: string;
   display_name: string;
   external_login: string | null;
+  avatar_config?: unknown;
+  avatar_revision?: number | null;
+}
+
+function buildUserAvatarMetadata(row: UserRow): Record<string, unknown> | undefined {
+  const avatar = parseUserAvatarSpec(row.avatar_config);
+  const avatarRevision =
+    typeof row.avatar_revision === 'number' && Number.isFinite(row.avatar_revision)
+      ? row.avatar_revision
+      : undefined;
+  if (!avatar && (!avatarRevision || avatarRevision <= 0)) return undefined;
+  return {
+    ...(avatar ? { avatar } : { avatar: null }),
+    ...(avatarRevision !== undefined ? { avatarRevision } : {}),
+  };
 }
 
 interface GrantedAppRow {
@@ -43,7 +59,7 @@ export const userResourceProvider: CollaborationResourceProvider = {
     const q = query.query.trim();
     const likePattern = q ? `%${escapeLike(q)}%` : '%';
     const res = await ctx.pool.query<UserRow>(
-      `SELECT id, login, display_name, external_login
+      `SELECT id, login, display_name, external_login, avatar_config, avatar_revision
        FROM users
        WHERE status = 'active' AND auth_realm = $1
          AND (display_name ILIKE $2 ESCAPE '\\' OR login ILIKE $2 ESCAPE '\\' OR COALESCE(external_login, '') ILIKE $2 ESCAPE '\\')
@@ -51,21 +67,25 @@ export const userResourceProvider: CollaborationResourceProvider = {
        LIMIT $3`,
       [ctx.actor.authRealm, likePattern, limit]
     );
-    return res.rows.map((row) => ({
-      ref: { v: 1, type: 'user', id: row.id, provider: 'system.platform', label: row.display_name },
-      title: row.display_name,
-      subtitle: row.external_login ? `@${row.external_login}` : `@${row.login}`,
-      status: 'available',
-      icon: 'icon:user',
-      actions: [{ id: 'mention', label: '提及', kind: 'mention' }],
-    }));
+    return res.rows.map((row) => {
+      const metadata = buildUserAvatarMetadata(row);
+      return {
+        ref: { v: 1, type: 'user', id: row.id, provider: 'system.platform', label: row.display_name },
+        title: row.display_name,
+        subtitle: row.external_login ? `@${row.external_login}` : `@${row.login}`,
+        status: 'available',
+        icon: 'icon:user',
+        actions: [{ id: 'mention', label: '提及', kind: 'mention' }],
+        ...(metadata ? { metadata } : {}),
+      };
+    });
   },
   async resolve(ctx, refs) {
     const map = new Map<string, ResolvedBusinessResource>();
     const ids = refs.map((r) => r.id);
     if (ids.length === 0) return map;
     const res = await ctx.pool.query<UserRow>(
-      `SELECT id, login, display_name, external_login
+      `SELECT id, login, display_name, external_login, avatar_config, avatar_revision
        FROM users
        WHERE status = 'active' AND auth_realm = $1 AND id::text = ANY($2::text[])`,
       [ctx.actor.authRealm, ids]
@@ -73,6 +93,7 @@ export const userResourceProvider: CollaborationResourceProvider = {
     const byId = new Map(res.rows.map((r) => [r.id, r]));
     for (const ref of refs) {
       const u = byId.get(ref.id);
+      const metadata = u ? buildUserAvatarMetadata(u) : undefined;
       map.set(
         buildBusinessResourceKey(ref),
         u
@@ -83,6 +104,7 @@ export const userResourceProvider: CollaborationResourceProvider = {
               status: 'available',
               icon: 'icon:user',
               actions: [{ id: 'mention', label: '提及', kind: 'mention' }],
+              ...(metadata ? { metadata } : {}),
             }
           : { ref, title: '无权限或不存在的用户', status: 'not_found', actions: [] }
       );

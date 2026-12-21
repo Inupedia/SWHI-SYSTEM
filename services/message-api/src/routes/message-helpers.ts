@@ -4,6 +4,7 @@ import type {
   FileRef,
   MessageItem,
   MessageSegment,
+  UserAvatarSpec,
 } from '@swhi/system-contracts';
 import type { Pool, PoolClient } from 'pg';
 
@@ -44,13 +45,15 @@ function toIso(d: Date | string): string {
 
 export function mapConversationRow(
   row: ConversationRow,
-  resolvedPeerName?: string
+  resolvedPeerName?: string,
+  resolvedPeerAvatar?: UserAvatarSpec | null
 ): ConversationSummary {
   return {
     id: row.id,
     kind: row.kind,
     title: row.kind === 'direct' && resolvedPeerName ? resolvedPeerName : row.title,
     ...(row.peer_user_id ? { peerUserId: row.peer_user_id } : {}),
+    ...(row.kind === 'direct' && resolvedPeerAvatar ? { peerAvatar: resolvedPeerAvatar } : {}),
     projectId: row.project_id,
     memberCount: Number(row.member_count ?? 1),
     unreadCount: Number(row.unread_count ?? 0),

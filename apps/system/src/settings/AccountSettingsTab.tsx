@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Button, Input, SettingsGroup, SettingsRow } from '@swhi/system-ui';
-import type { SessionInfo } from '@swhi/system-contracts';
-import { KeyRound, Lock, LogOut } from '@swhi/system-ui/icons';
+import { Button, Input, SettingsGroup, SettingsRow, UserAvatar } from '@swhi/system-ui';
+import type { SessionInfo, UserAvatarSpec } from '@swhi/system-contracts';
+import { KeyRound, Lock, LogOut, Pencil } from '@swhi/system-ui/icons';
+import { AvatarEditorDialog } from './AvatarEditorDialog';
 
 const ROLE_LABELS: Record<string, string> = {
   platform_admin: '平台管理员',
@@ -18,6 +19,7 @@ export interface AccountSettingsTabProps {
   onLock: () => void;
   onLogout: () => void;
   onChangePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
+  onUpdateAvatar?: (avatar: UserAvatarSpec) => Promise<void>;
 }
 
 export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
@@ -25,7 +27,10 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
   onLock,
   onLogout,
   onChangePassword,
+  onUpdateAvatar,
 }) => {
+  const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -69,9 +74,82 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
     }
   };
 
+  const user = session?.user ?? null;
+  const userHandle = user?.enterpriseLogin ?? user?.login ?? '';
+  const avatarKindLabel = user?.avatar?.kind === 'pinecone' ? '虚拟形象' : '姓名头像';
+
   return (
     <div className="space-y-4">
       <SettingsGroup title="个人中心与会话">
+        {user && (
+          <div className="flex items-center justify-between gap-4 border-b border-border/75 px-3.5 py-3.5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              {onUpdateAvatar ? (
+                <button
+                  type="button"
+                  data-testid="account-avatar-trigger"
+                  aria-label="自定义个人头像"
+                  onClick={() => {
+                    setAvatarNotice(null);
+                    setAvatarDialogOpen(true);
+                  }}
+                  className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <UserAvatar
+                    avatar={user.avatar}
+                    displayName={user.displayName}
+                    seed={user.id || user.login}
+                    size="2xl"
+                    decorative
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border border-border bg-card text-foreground shadow-soft transition-transform duration-150 group-hover:scale-105"
+                  >
+                    <Pencil size={12} />
+                  </span>
+                </button>
+              ) : (
+                <UserAvatar
+                  avatar={user.avatar}
+                  displayName={user.displayName}
+                  seed={user.id || user.login}
+                  size="2xl"
+                  decorative
+                />
+              )}
+              <div className="min-w-0">
+                <div className="truncate text-detail-title font-semibold text-foreground">
+                  {user.displayName}
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-supporting text-muted-foreground">
+                  <span className="font-mono">@{userHandle}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{avatarKindLabel}</span>
+                </div>
+                {avatarNotice && (
+                  <p role="status" className="mt-1 text-caption text-success">
+                    {avatarNotice}
+                  </p>
+                )}
+              </div>
+            </div>
+            {onUpdateAvatar && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="account-edit-avatar-btn"
+                onClick={() => {
+                  setAvatarNotice(null);
+                  setAvatarDialogOpen(true);
+                }}
+              >
+                更换头像
+              </Button>
+            )}
+          </div>
+        )}
         <SettingsRow
           label="姓名"
           control={
@@ -181,6 +259,19 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
             </div>
           </form>
         </SettingsGroup>
+      )}
+      {user && onUpdateAvatar && (
+        <AvatarEditorDialog
+          open={avatarDialogOpen}
+          onOpenChange={setAvatarDialogOpen}
+          displayName={user.displayName}
+          userSeed={user.id || user.login}
+          currentAvatar={user.avatar}
+          onSave={async (nextAvatar) => {
+            await onUpdateAvatar(nextAvatar);
+            setAvatarNotice('头像已更新并同步至所有应用');
+          }}
+        />
       )}
     </div>
   );

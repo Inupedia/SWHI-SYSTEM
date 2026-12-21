@@ -1,9 +1,9 @@
 import React from 'react';
 import type { BusinessResourceRef } from '@swhi/system-contracts';
-import { Avatar, AvatarFallback, cn } from '@swhi/system-ui';
+import { cn, UserAvatar } from '@swhi/system-ui';
 import { CornerDownLeft, PanelRight, X } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
-import { formatResourceLabel, getAvatarToneClass, getMonogram } from './chat-format';
+import { formatResourceLabel, getAvatarToneClass } from './chat-format';
 import { computeFloatingCoords, type ActiveMessagePopover, type AnchorBox } from './popover-types';
 
 export interface EditorPopoversProps {
@@ -86,16 +86,14 @@ export function EditorPopovers({
                       active ? 'bg-primary/12 text-primary dark:text-blue-200' : 'text-foreground hover:bg-muted/70'
                     )}
                   >
-                    <Avatar className="size-7 shrink-0">
-                      <AvatarFallback
-                        className={cn(
-                          'text-caption font-semibold whitespace-nowrap',
-                          getAvatarToneClass(m.userId)
-                        )}
-                      >
-                        {getMonogram(m.displayName)}
-                      </AvatarFallback>
-                    </Avatar>
+                    <UserAvatar
+                      avatar={m.avatar}
+                      displayName={m.displayName}
+                      seed={m.userId || m.displayName}
+                      size="sm"
+                      toneClassName={getAvatarToneClass(m.userId)}
+                      decorative
+                    />
                     <span className="truncate text-control font-medium">{m.displayName}</span>
                     {m.subtitle ? (
                       <span className="ml-auto truncate text-caption text-muted-foreground">

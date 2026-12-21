@@ -183,9 +183,11 @@ export function App() {
       storageKey="swhi.dev-diagnostics.sidebar"
       testId="dev-diagnostics-shell"
       user={{
+        id: currentUser.id,
         displayName: currentUser.displayName,
-        login: currentUser.login,
+        login: auth.hostUser?.enterpriseLogin ?? currentUser.login,
         subtitle: currentUser.isPlatformAdmin ? '平台管理员' : '联调诊断权限',
+        avatar: auth.hostUser?.avatar,
       }}
       breadcrumb={
         <Breadcrumb>

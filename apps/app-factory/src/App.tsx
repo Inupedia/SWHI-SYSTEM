@@ -414,9 +414,11 @@ export function App() {
       user={
         auth.user
           ? {
+              id: auth.user.id,
               displayName: auth.user.displayName,
               login: auth.user.enterpriseLogin ?? auth.user.login,
               subtitle: '应用工厂 · 系统统一授权',
+              avatar: auth.user.avatar,
             }
           : null
       }

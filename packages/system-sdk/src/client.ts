@@ -66,6 +66,7 @@ export interface WorkspaceClient {
   };
   readonly session: {
     getUserSummary(): Promise<SdkUserSummary>;
+    onUserUpdated(listener: (user: SdkUserSummary) => void): () => void;
     getLaunchTicket(): Promise<SdkLaunchTicket>;
     getPermissions(): Promise<string[]>;
   };
@@ -203,6 +204,14 @@ export function createWorkspaceClientFromTransport(
       async getUserSummary() {
         const res = await transport.request('session.getUserSummary');
         return SdkUserSummarySchema.parse(res);
+      },
+      onUserUpdated(listener) {
+        return transport.onEvent('session.userUpdated', (raw) => {
+          const parsed = SdkUserSummarySchema.safeParse(raw);
+          if (parsed.success) {
+            listener(parsed.data);
+          }
+        });
       },
       async getLaunchTicket() {
         const res = await transport.request('session.getLaunchTicket');

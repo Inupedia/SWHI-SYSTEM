@@ -1,9 +1,9 @@
 import React from 'react';
-import type { ConversationSummary } from '@swhi/system-contracts';
-import { Avatar, AvatarFallback, cn, IconButton } from '@swhi/system-ui';
+import type { ConversationSummary, UserAvatarSpec } from '@swhi/system-contracts';
+import { cn, IconButton, UserAvatar } from '@swhi/system-ui';
 import { ChevronDown, FolderOpen, Search } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
-import { CONVERSATION_KIND_LABEL, getAvatarToneClass, getMonogram } from './chat-format';
+import { CONVERSATION_KIND_LABEL, getAvatarToneClass } from './chat-format';
 import { ConversationAvatar } from './ConversationSidebar';
 import type { RightPaneState } from './RightDetailPanel';
 
@@ -26,6 +26,7 @@ export function ConversationHeaderBreadcrumb({
         kind={conversation.kind}
         title={conversation.title}
         seed={conversation.peerUserId ?? conversation.id}
+        avatar={conversation.peerAvatar}
         size="sm"
       />
       <div className="min-w-0">
@@ -50,11 +51,13 @@ export function ConversationHeaderBreadcrumb({
 export function ConversationHeaderActions({
   conversation,
   members,
+  avatarByUserId,
   rightPane,
   onTogglePane,
 }: {
   conversation: ConversationSummary;
   members: ConversationMemberItem[];
+  avatarByUserId?: Record<string, UserAvatarSpec | null>;
   rightPane: RightPaneState;
   onTogglePane: (kind: 'members' | 'history' | 'files') => void;
 }) {
@@ -71,21 +74,18 @@ export function ConversationHeaderActions({
           >
             {(members.length > 0
               ? members.slice(0, 3)
-              : [{ userId: conversation.id, displayName: conversation.title }]
+              : [{ userId: conversation.id, displayName: conversation.title, avatar: undefined }]
             ).map((m, idx) => (
-              <Avatar
+              <UserAvatar
                 key={m.userId}
-                className={cn('size-7 border-2 border-background', idx > 0 && '-ml-2')}
-              >
-                <AvatarFallback
-                  className={cn(
-                    'text-caption font-semibold whitespace-nowrap',
-                    getAvatarToneClass(m.userId || m.displayName)
-                  )}
-                >
-                  {getMonogram(m.displayName)}
-                </AvatarFallback>
-              </Avatar>
+                avatar={avatarByUserId?.[m.userId] ?? m.avatar}
+                displayName={m.displayName}
+                seed={m.userId || m.displayName}
+                size="sm"
+                toneClassName={getAvatarToneClass(m.userId || m.displayName)}
+                decorative
+                className={cn('ring-2 ring-background', idx > 0 && '-ml-2')}
+              />
             ))}
           </button>
           <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />

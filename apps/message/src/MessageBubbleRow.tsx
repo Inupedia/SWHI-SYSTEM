@@ -4,8 +4,9 @@ import {
   buildBusinessResourceKey,
   type BusinessResourceRef,
   type FileRef,
+  type UserAvatarSpec,
 } from '@swhi/system-contracts';
-import { Avatar, AvatarFallback, cn, IconButton } from '@swhi/system-ui';
+import { cn, IconButton, UserAvatar } from '@swhi/system-ui';
 import {
   AlertCircle,
   Check,
@@ -22,7 +23,6 @@ import {
   formatMessageClock,
   formatMessageSummary,
   getAvatarToneClass,
-  getMonogram,
 } from './chat-format';
 import { InlineResourceToken } from './InlineResourceToken';
 import type { DisplayMessageItem } from './MessageTimeline';
@@ -34,6 +34,7 @@ export interface MessageBubbleRowProps {
   quoted?: DisplayMessageItem;
   grouped: boolean;
   currentUserId: string | null;
+  senderAvatar?: UserAvatarSpec | null;
   flashed: boolean;
   fileMetaByKey: Record<string, FileCardMeta>;
   reactions?: Record<string, number>;
@@ -55,6 +56,7 @@ export function MessageBubbleRow({
   quoted,
   grouped,
   currentUserId,
+  senderAvatar,
   flashed,
   fileMetaByKey,
   reactions,
@@ -106,18 +108,18 @@ export function MessageBubbleRow({
           }}
           className="mt-0.5 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <Avatar className="size-9">
-            <AvatarFallback
-              className={cn(
-                'text-supporting font-semibold whitespace-nowrap',
-                isSelf
-                  ? 'bg-primary/15 text-primary dark:text-blue-200'
-                  : getAvatarToneClass(msg.senderUserId || msg.senderDisplayName)
-              )}
-            >
-              {getMonogram(msg.senderDisplayName)}
-            </AvatarFallback>
-          </Avatar>
+          <UserAvatar
+            avatar={senderAvatar}
+            displayName={msg.senderDisplayName}
+            seed={msg.senderUserId || msg.senderDisplayName}
+            size="lg"
+            toneClassName={
+              isSelf
+                ? 'bg-primary/15 text-primary dark:text-blue-200'
+                : getAvatarToneClass(msg.senderUserId || msg.senderDisplayName)
+            }
+            decorative
+          />
         </button>
       )}
 

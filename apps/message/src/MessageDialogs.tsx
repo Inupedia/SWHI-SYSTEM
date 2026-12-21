@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import type { ConversationKind, ResolvedBusinessResource } from '@swhi/system-contracts';
 import {
-  Avatar,
-  AvatarFallback,
+  parseUserAvatarSpec,
+  type ConversationKind,
+  type ResolvedBusinessResource,
+} from '@swhi/system-contracts';
+import {
   Badge,
   Button,
   cn,
@@ -15,10 +17,10 @@ import {
   Input,
   ScrollArea,
   SearchInput,
+  UserAvatar,
 } from '@swhi/system-ui';
 import { Check, FolderKanban, X } from '@swhi/system-ui/icons';
 import { searchResources } from './api';
-import { getMonogram } from './chat-format';
 
 export interface NewConversationDialogProps {
   open: boolean;
@@ -295,11 +297,14 @@ export function NewConversationDialog({
                       )}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar className="size-7 shrink-0">
-                          <AvatarFallback className="bg-muted text-foreground/80 text-caption font-semibold">
-                            {getMonogram(u.title)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <UserAvatar
+                          avatar={parseUserAvatarSpec(u.metadata?.avatar)}
+                          displayName={u.title}
+                          seed={u.ref.id || u.title}
+                          size="sm"
+                          toneClassName="bg-muted text-foreground/80"
+                          decorative
+                        />
                         <div className="min-w-0">
                           <p className="truncate text-supporting font-medium">{u.title}</p>
                           {u.subtitle ? (

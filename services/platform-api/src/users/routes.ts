@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
-import type { UserRole, UserStatus } from '@swhi/system-contracts';
+import {
+  parseUserAvatarSpec,
+  type UserRole,
+  type UserStatus,
+} from '@swhi/system-contracts';
 import { recordAuditEvent } from '../audit/audit-service.js';
 import { hashPassword } from '../auth/crypto.js';
 import type { PlatformApiConfig } from '../config/env.js';
@@ -49,9 +53,11 @@ export function registerUserAdminRoutes(
         login: string;
         display_name: string;
         status: UserStatus;
+        avatar_config?: unknown;
+        avatar_revision?: number | null;
         roles: UserRole[] | null;
       }>(
-        `SELECT u.id, u.login, u.display_name, u.status,
+        `SELECT u.id, u.login, u.display_name, u.status, u.avatar_config, u.avatar_revision,
                 COALESCE(array_agg(ur.role_name) FILTER (WHERE ur.role_name IS NOT NULL), '{}') AS roles
          FROM users u
          LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -60,13 +66,25 @@ export function registerUserAdminRoutes(
       );
 
       return reply.code(200).send({
-        users: res.rows.map((r) => ({
-          id: r.id,
-          login: r.login,
-          displayName: r.display_name,
-          status: r.status,
-          roles: r.roles ?? [],
-        })),
+        users: res.rows.map((r) => {
+          const avatar = parseUserAvatarSpec(r.avatar_config);
+          const avatarRevision =
+            typeof r.avatar_revision === 'number' && Number.isFinite(r.avatar_revision)
+              ? r.avatar_revision
+              : undefined;
+          return {
+            id: r.id,
+            login: r.login,
+            displayName: r.display_name,
+            status: r.status,
+            roles: r.roles ?? [],
+            ...(avatar
+              ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
+              : avatarRevision && avatarRevision > 0
+                ? { avatar: null, avatarRevision }
+                : {}),
+          };
+        }),
       });
     }
   );

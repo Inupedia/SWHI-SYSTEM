@@ -158,6 +158,7 @@ export function SystemSdkBridge() {
     let unsubRoute: (() => void) | null = null
     let unsubTheme: (() => void) | null = null
     let unsubLifecycle: (() => void) | null = null
+    let unsubUserUpdated: (() => void) | null = null
 
     createWorkspaceClient({
       timeoutMs: 10_000,
@@ -187,6 +188,16 @@ export function SystemSdkBridge() {
           } catch {
             userSummary = null
           }
+          unsubUserUpdated = client.session.onUserUpdated?.((updated) => {
+            if (ac.signal.aborted) return
+            userSummary = updated
+            useSystemHostStatus.setState((prev) => ({
+              userSummary:
+                prev.userSummary && prev.userSummary.id === updated.id
+                  ? { ...prev.userSummary, ...updated }
+                  : updated,
+            }))
+          }) ?? null
         }
 
         const canExchangeSession = boot.capabilities.includes('session:summary')
@@ -234,13 +245,16 @@ export function SystemSdkBridge() {
                 existing.user.login === userSummary.login,
             )
             if (identityMatches && existing?.user) {
+              const latest = useSystemHostStatus.getState().userSummary ?? userSummary
               useSystemHostStatus.setState({
                 businessAuth: 'authenticated',
                 userSummary: {
                   id: existing.user.id,
                   displayName: existing.user.displayName,
                   login: existing.user.login,
-                  ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
+                  ...(latest?.enterpriseLogin ? { enterpriseLogin: latest.enterpriseLogin } : {}),
+                  ...(latest?.avatar !== undefined ? { avatar: latest.avatar } : {}),
+                  ...(latest?.avatarRevision !== undefined ? { avatarRevision: latest.avatarRevision } : {}),
                 },
               })
               return
@@ -258,13 +272,16 @@ export function SystemSdkBridge() {
               const redeemed = await redeemProductionLaunchTicket(issued.ticket)
               if (ac.signal.aborted) return
               if (redeemed?.authenticated && redeemed.user) {
+                const latest = useSystemHostStatus.getState().userSummary ?? userSummary
                 useSystemHostStatus.setState({
                   businessAuth: 'authenticated',
                   userSummary: {
                     id: redeemed.user.id,
                     displayName: redeemed.user.displayName,
                     login: redeemed.user.login,
-                    ...(userSummary?.enterpriseLogin ? { enterpriseLogin: userSummary.enterpriseLogin } : {}),
+                    ...(latest?.enterpriseLogin ? { enterpriseLogin: latest.enterpriseLogin } : {}),
+                    ...(latest?.avatar !== undefined ? { avatar: latest.avatar } : {}),
+                    ...(latest?.avatarRevision !== undefined ? { avatarRevision: latest.avatarRevision } : {}),
                   },
                 })
               } else {
@@ -314,6 +331,7 @@ export function SystemSdkBridge() {
       unsubRoute?.()
       unsubTheme?.()
       unsubLifecycle?.()
+      unsubUserUpdated?.()
       clientRef.current?.dispose()
       clientRef.current = null
       setPmWorkspaceClient(null)

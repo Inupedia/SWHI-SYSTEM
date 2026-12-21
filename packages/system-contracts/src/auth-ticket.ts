@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, PermissionCodeSchema, SafeOriginSchema } from './app.js';
+import { UserAvatarSpecSchema } from './avatar.js';
 
 /**
  * P0-02: Server-to-server single-use Launch Assertion Ticket contracts (ADR-011).
@@ -32,6 +33,8 @@ export const RedeemLaunchTicketResponseSchema = z.object({
     login: z.string().min(1).max(64),
     displayName: z.string().min(1).max(80),
     roles: z.array(z.string()),
+    avatar: UserAvatarSpecSchema.nullable().optional(),
+    avatarRevision: z.number().int().nonnegative().optional(),
   }),
   appId: AppIdSchema,
   audienceOrigin: SafeOriginSchema,

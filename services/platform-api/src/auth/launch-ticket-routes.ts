@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import {
   AppCapabilitySchema,
   AppManifestSchema,
+  parseUserAvatarSpec,
   type AppCapability,
   type RedeemLaunchTicketResponse,
 } from '@swhi/system-contracts';
@@ -453,6 +454,8 @@ async function redeemLaunchTicket(
       user_id: string;
       login: string;
       display_name: string;
+      avatar_config?: unknown;
+      avatar_revision?: number | null;
       family_id: string;
       expires_at: Date;
       manifest: unknown;
@@ -469,7 +472,7 @@ async function redeemLaunchTicket(
          AND u.id = t.user_id AND u.status = 'active' AND u.auth_realm = $4
          AND a.id = t.app_id AND a.enabled = true
          AND g.user_id = t.user_id AND g.app_id = t.app_id
-       RETURNING u.id AS user_id, u.login, u.display_name, s.family_id,
+       RETURNING u.id AS user_id, u.login, u.display_name, u.avatar_config, u.avatar_revision, s.family_id,
                  s.expires_at, a.manifest, g.allowed_capabilities, g.granted_permissions`,
       [ticketHash, service.appId, service.audienceOrigin, realm]
     );
@@ -491,6 +494,11 @@ async function redeemLaunchTicket(
     const granted = new Set(row.allowed_capabilities.filter(
       (capability): capability is AppCapability => AppCapabilitySchema.safeParse(capability).success
     ));
+    const avatar = parseUserAvatarSpec(row.avatar_config);
+    const avatarRevision =
+      typeof row.avatar_revision === 'number' && Number.isFinite(row.avatar_revision)
+        ? row.avatar_revision
+        : undefined;
     const response = RedeemLaunchTicketResponseSchema.parse({
       verified: true,
       user: {
@@ -498,6 +506,11 @@ async function redeemLaunchTicket(
         login: row.login,
         displayName: row.display_name,
         roles: roles.rows.map((role) => role.role_name),
+        ...(avatar
+          ? { avatar, ...(avatarRevision !== undefined ? { avatarRevision } : {}) }
+          : avatarRevision && avatarRevision > 0
+            ? { avatar: null, avatarRevision }
+            : {}),
       },
       appId: service.appId,
       audienceOrigin: service.audienceOrigin,

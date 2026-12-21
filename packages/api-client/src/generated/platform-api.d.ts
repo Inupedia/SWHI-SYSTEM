@@ -587,6 +587,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the current signed-in user avatar configuration */
+        patch: operations["updateMyAvatar"];
+        trace?: never;
+    };
     "/api/v1/me/notifications": {
         parameters: {
             query?: never;
@@ -3063,6 +3080,32 @@ export interface operations {
                 content: {
                     "application/json": {
                         users: {
+                            avatar?: ({
+                                /** @enum {string} */
+                                kind: "monogram";
+                            } | {
+                                /** @enum {string} */
+                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                                /** @enum {string} */
+                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                                /** @enum {string} */
+                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                                /** @enum {string} */
+                                kind: "pinecone";
+                                /**
+                                 * @default softPeach
+                                 * @enum {string}
+                                 */
+                                skin: "softPeach";
+                                /** @enum {string} */
+                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                version: 1;
+                            }) | null;
+                            avatarRevision?: number;
                             displayName: string;
                             enterpriseLogin?: string;
                             /** Format: uuid */
@@ -3164,6 +3207,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        avatar?: ({
+                            /** @enum {string} */
+                            kind: "monogram";
+                        } | {
+                            /** @enum {string} */
+                            background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                            /** @enum {string} */
+                            expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                            /** @enum {string} */
+                            hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                            /** @enum {string} */
+                            kind: "pinecone";
+                            /**
+                             * @default softPeach
+                             * @enum {string}
+                             */
+                            skin: "softPeach";
+                            /** @enum {string} */
+                            tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                            /**
+                             * @default 1
+                             * @enum {number}
+                             */
+                            version: 1;
+                        }) | null;
+                        avatarRevision?: number;
                         displayName: string;
                         enterpriseLogin?: string;
                         /** Format: uuid */
@@ -3676,6 +3745,32 @@ export interface operations {
                         /** @default Asia/Shanghai */
                         timezone: string;
                         user: {
+                            avatar?: ({
+                                /** @enum {string} */
+                                kind: "monogram";
+                            } | {
+                                /** @enum {string} */
+                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                                /** @enum {string} */
+                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                                /** @enum {string} */
+                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                                /** @enum {string} */
+                                kind: "pinecone";
+                                /**
+                                 * @default softPeach
+                                 * @enum {string}
+                                 */
+                                skin: "softPeach";
+                                /** @enum {string} */
+                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                version: 1;
+                            }) | null;
+                            avatarRevision?: number;
                             displayName: string;
                             enterpriseLogin?: string;
                             /** Format: uuid */
@@ -3761,6 +3856,32 @@ export interface operations {
                         /** @default Asia/Shanghai */
                         timezone: string;
                         user: {
+                            avatar?: ({
+                                /** @enum {string} */
+                                kind: "monogram";
+                            } | {
+                                /** @enum {string} */
+                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                                /** @enum {string} */
+                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                                /** @enum {string} */
+                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                                /** @enum {string} */
+                                kind: "pinecone";
+                                /**
+                                 * @default softPeach
+                                 * @enum {string}
+                                 */
+                                skin: "softPeach";
+                                /** @enum {string} */
+                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                version: 1;
+                            }) | null;
+                            avatarRevision?: number;
                             displayName: string;
                             enterpriseLogin?: string;
                             /** Format: uuid */
@@ -3938,6 +4059,32 @@ export interface operations {
                         /** @default Asia/Shanghai */
                         timezone: string;
                         user: {
+                            avatar?: ({
+                                /** @enum {string} */
+                                kind: "monogram";
+                            } | {
+                                /** @enum {string} */
+                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                                /** @enum {string} */
+                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                                /** @enum {string} */
+                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                                /** @enum {string} */
+                                kind: "pinecone";
+                                /**
+                                 * @default softPeach
+                                 * @enum {string}
+                                 */
+                                skin: "softPeach";
+                                /** @enum {string} */
+                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                version: 1;
+                            }) | null;
+                            avatarRevision?: number;
                             displayName: string;
                             enterpriseLogin?: string;
                             /** Format: uuid */
@@ -4003,6 +4150,32 @@ export interface operations {
                         /** @default Asia/Shanghai */
                         timezone: string;
                         user: {
+                            avatar?: ({
+                                /** @enum {string} */
+                                kind: "monogram";
+                            } | {
+                                /** @enum {string} */
+                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                                /** @enum {string} */
+                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                                /** @enum {string} */
+                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                                /** @enum {string} */
+                                kind: "pinecone";
+                                /**
+                                 * @default softPeach
+                                 * @enum {string}
+                                 */
+                                skin: "softPeach";
+                                /** @enum {string} */
+                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                version: 1;
+                            }) | null;
+                            avatarRevision?: number;
                             displayName: string;
                             enterpriseLogin?: string;
                             /** Format: uuid */
@@ -6577,6 +6750,188 @@ export interface operations {
             };
             /** @description Default Response */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateMyAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    avatar: {
+                        /** @enum {string} */
+                        kind: "monogram";
+                    } | {
+                        /** @enum {string} */
+                        background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                        /** @enum {string} */
+                        expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                        /** @enum {string} */
+                        hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                        /** @enum {string} */
+                        kind: "pinecone";
+                        /**
+                         * @default softPeach
+                         * @enum {string}
+                         */
+                        skin?: "softPeach";
+                        /** @enum {string} */
+                        tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                        /**
+                         * @default 1
+                         * @enum {number}
+                         */
+                        version?: 1;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: {
+                            avatar?: ({
+                                /** @enum {string} */
+                                kind: "monogram";
+                            } | {
+                                /** @enum {string} */
+                                background: "babyBlue" | "coralRed" | "darkGray" | "lightGray" | "mintGreen" | "pastelGreen" | "peach" | "softPink";
+                                /** @enum {string} */
+                                expression: "angry" | "focused" | "furious" | "happy" | "laughing" | "sad" | "shocked" | "sideGlance" | "sleepy" | "starry" | "suspicious" | "tired" | "worried";
+                                /** @enum {string} */
+                                hair: "afroPuffs" | "asymmetricBuns" | "bob" | "bobSidePart" | "bowlCut" | "braids" | "bunnyEars" | "curlyHeadband" | "curlyMessy" | "curlyPigtails" | "curlyPuff" | "fullCurly" | "longAfro" | "longPeak" | "longStraight" | "messyArtistic" | "pigtailBuns" | "shortBuns" | "shortBuzz" | "shortCurly" | "sideBangs" | "spaceBuns" | "spikyEarmuffs" | "tinyBun" | "topKnot" | "wavyCenterPart" | "wavyPuffs";
+                                /** @enum {string} */
+                                kind: "pinecone";
+                                /**
+                                 * @default softPeach
+                                 * @enum {string}
+                                 */
+                                skin: "softPeach";
+                                /** @enum {string} */
+                                tshirt: "amber" | "blue" | "charcoal" | "green" | "orange" | "pink" | "raspberry" | "white" | "yellow";
+                                /**
+                                 * @default 1
+                                 * @enum {number}
+                                 */
+                                version: 1;
+                            }) | null;
+                            avatarRevision?: number;
+                            displayName: string;
+                            enterpriseLogin?: string;
+                            /** Format: uuid */
+                            id: string;
+                            login: string;
+                            roles: ("platform_admin" | "employee")[];
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            fieldErrors?: {
+                                [key: string]: string[];
+                            };
+                            message: string;
+                            requestId: string;
+                            retryable?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };

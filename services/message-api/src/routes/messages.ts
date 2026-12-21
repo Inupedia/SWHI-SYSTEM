@@ -1,6 +1,8 @@
 import {
   CreateConversationInputSchema,
+  parseUserAvatarSpec,
   SendMessageInputSchema,
+  type UserAvatarSpec,
 } from '@swhi/system-contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -62,7 +64,7 @@ export function registerMessageRoutes(
     const peerIds = Array.from(
       new Set(rows.filter((r) => r.kind === 'direct' && r.peer_user_id).map((r) => r.peer_user_id!))
     );
-    const peerNames = new Map<string, string>();
+    const peerMeta = new Map<string, { title: string; avatar?: UserAvatarSpec | null }>();
     if (peerIds.length > 0 && platformClient.resolveCollaborationResources) {
       try {
         const resolved = await platformClient.resolveCollaborationResources(
@@ -71,7 +73,11 @@ export function registerMessageRoutes(
         );
         for (const item of resolved) {
           if (item.status === 'available' && item.title) {
-            peerNames.set(item.ref.id, item.title);
+            const avatar = parseUserAvatarSpec(item.metadata?.avatar);
+            peerMeta.set(item.ref.id, {
+              title: item.title,
+              ...(avatar ? { avatar } : {}),
+            });
           }
         }
       } catch {
@@ -80,9 +86,10 @@ export function registerMessageRoutes(
     }
 
     return reply.code(200).send({
-      items: rows.map((r) =>
-        mapConversationRow(r, r.peer_user_id ? peerNames.get(r.peer_user_id) : undefined)
-      ),
+      items: rows.map((r) => {
+        const peer = r.peer_user_id ? peerMeta.get(r.peer_user_id) : undefined;
+        return mapConversationRow(r, peer?.title, peer?.avatar);
+      }),
     });
   });
 

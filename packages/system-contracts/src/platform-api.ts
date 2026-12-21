@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppCapabilitySchema, AppIdSchema, AppManifestSchema, GrantedAppSchema, isAppWidgetId } from './app.js';
+import { UserAvatarSpecSchema } from './avatar.js';
 import { UserRoleSchema, UserStatusSchema, UserSummarySchema } from './session.js';
 
 export const ApiErrorEnvelopeSchema = z.object({
@@ -78,3 +79,13 @@ export type AdminRevokeAppRequest = z.infer<typeof AdminRevokeAppRequestSchema>;
 export const AdminUsersListResponseSchema = z.object({
   users: z.array(UserSummarySchema),
 });
+
+export const UpdateMyAvatarRequestSchema = z.object({
+  avatar: UserAvatarSpecSchema,
+});
+export type UpdateMyAvatarRequest = z.infer<typeof UpdateMyAvatarRequestSchema>;
+
+export const UpdateMyAvatarResponseSchema = z.object({
+  user: UserSummarySchema,
+});
+export type UpdateMyAvatarResponse = z.infer<typeof UpdateMyAvatarResponseSchema>;

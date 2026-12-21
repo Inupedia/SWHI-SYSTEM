@@ -14,6 +14,7 @@ import {
   MenubarSeparator,
   MenubarShortcut,
   MenubarTrigger,
+  UserAvatar,
   getWallpaperTopTone,
 } from '@swhi/system-ui';
 import {
@@ -472,14 +473,24 @@ export const MenuBar: React.FC = () => {
                 userMenuPointerOpenRef.current = false;
               }}
             >
-              <User className="size-3.5 shrink-0" aria-hidden="true" />
+              {user ? (
+                <UserAvatar
+                  avatar={user.avatar}
+                  displayName={user.displayName}
+                  seed={user.id || user.login}
+                  size="2xs"
+                  decorative
+                />
+              ) : (
+                <User className="size-3.5 shrink-0" aria-hidden="true" />
+              )}
               <span className="hidden max-w-24 truncate leading-none sm:inline">{user?.displayName ?? '未登录'}</span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
             sideOffset={8}
-            className="w-52 p-1.5"
+            className="w-56 p-1.5"
             onCloseAutoFocus={(event) => {
               if (userMenuPointerOpenRef.current) {
                 event.preventDefault();
@@ -487,9 +498,20 @@ export const MenuBar: React.FC = () => {
               }
             }}
           >
-            <div className="px-2.5 py-1.5">
-              <div className="text-control font-semibold">{user?.displayName}</div>
-              <div className="text-caption text-muted-foreground">@{user?.enterpriseLogin ?? user?.login}</div>
+            <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+              {user && (
+                <UserAvatar
+                  avatar={user.avatar}
+                  displayName={user.displayName}
+                  seed={user.id || user.login}
+                  size="md"
+                  decorative
+                />
+              )}
+              <div className="min-w-0">
+                <div className="truncate text-control font-semibold">{user?.displayName}</div>
+                <div className="truncate text-caption text-muted-foreground">@{user?.enterpriseLogin ?? user?.login}</div>
+              </div>
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem

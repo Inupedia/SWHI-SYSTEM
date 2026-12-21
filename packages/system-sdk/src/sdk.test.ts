@@ -180,8 +180,38 @@ describe('@swhi/system-sdk — Client, Transport & Contract Tests (T13, T14)', (
     await new Promise((r) => setTimeout(r, 20));
     expect(themes).toEqual(['light']);
 
+    // Live session.userUpdated event delivery (avatar change sync)
+    const userUpdates: Array<{ displayName: string; avatarKind?: string | null }> = [];
+    const unsubUser = client.session.onUserUpdated((u) =>
+      userUpdates.push({ displayName: u.displayName, avatarKind: u.avatar?.kind ?? null })
+    );
+    channel.port1.postMessage({
+      protocol: RPC_PROTOCOL,
+      version: RPC_VERSION,
+      kind: 'event',
+      event: 'session.userUpdated',
+      payload: {
+        id: '11111111-1111-4111-8111-111111111111',
+        displayName: '张敏',
+        login: 'alice',
+        avatar: {
+          kind: 'pinecone',
+          version: 1,
+          background: 'babyBlue',
+          skin: 'softPeach',
+          tshirt: 'blue',
+          expression: 'happy',
+          hair: 'shortBuzz',
+        },
+        avatarRevision: 3,
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(userUpdates).toEqual([{ displayName: '张敏', avatarKind: 'pinecone' }]);
+
     unsubRoute();
     unsubTheme();
+    unsubUser();
     client.dispose();
     channel.port1.close();
     expect(client.isConnected()).toBe(false);

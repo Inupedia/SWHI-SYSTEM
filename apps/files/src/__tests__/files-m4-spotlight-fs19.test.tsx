@@ -363,6 +363,7 @@ describe('Files M4 — Spotlight V1 Dynamic Commands, Execute/Cancel & Logout Is
           login: 'alice',
           displayName: 'Alice',
         }),
+        onUserUpdated: vi.fn().mockReturnValue(() => {}),
         getLaunchTicket: vi.fn().mockResolvedValue({ ticket: 't'.repeat(40) }),
         getPermissions: vi.fn().mockResolvedValue([]),
       },
