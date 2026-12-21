@@ -319,6 +319,8 @@ requireIncludes('docs/design/component-api.md', [
 requireIncludes('DESIGN.md', ['text-display', 'text-caption']);
 
 requireIncludes('apps/production-management/src/App.tsx', ['<SystemUIProvider']);
+requireIncludes('apps/files/src/App.tsx', ['<AppShell']);
+requireIncludes('apps/message/src/App.tsx', ['<AppShell']);
 requireIncludes('apps/app-factory/src/App.tsx', ['<AppShell']);
 requireIncludes('apps/dev-diagnostics/src/App.tsx', ['<AppShell', '<Breadcrumb', 'BreadcrumbPage']);
 requireIncludes('apps/app-factory/src/components/StatusPill.tsx', ['ToneBadge']);

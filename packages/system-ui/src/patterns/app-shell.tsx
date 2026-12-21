@@ -25,12 +25,20 @@ export interface AppShellProps {
   appIcon: React.ReactNode;
   /** Optional click handler on the sidebar brand header (e.g., navigate home). */
   onBrandClick?: () => void;
+  /** Optional compact action rendered on the trailing edge of the brand header when expanded (e.g. "New chat"). */
+  brandAction?: React.ReactNode;
   /** Optional custom brand header renderer (e.g., React Router Link). */
   renderBrand?: (collapsed: boolean, closeMobile?: () => void) => React.ReactNode;
+  /** Sidebar expanded width preset: 'default' (240px) or 'wide' (288px, for master-detail/messaging lists). Both collapse to 64px with the same centered edge toggle. */
+  sidebarWidth?: 'default' | 'wide';
   /** Accessible label for the desktop sidebar and mobile drawer (default: `${appTitle}导航`). */
   sidebarLabel?: string;
+  /** Optional custom labels for the canonical centered right-edge collapse toggle. */
+  sidebarToggleLabel?: { expand: string; collapse: string };
   /** Extra classes on SidebarContent (default: `px-2.5 py-3`). */
   sidebarContentClassName?: string;
+  /** Optional pinned top zone rendered between the brand header and scrollable SidebarContent (e.g. search + filter pills wrapped in AppShellCollapsibleSection). */
+  renderSidebarTop?: (collapsed: boolean, closeMobile?: () => void) => React.ReactNode;
   /** Sidebar navigation renderer; receives collapsed state & mobile sheet close callback. */
   renderNavigation: (collapsed: boolean, closeMobile?: () => void) => React.ReactNode;
   /** Unified bottom-left employee identity info (from SWHI System SDK). */
@@ -204,6 +212,8 @@ export interface AppShellBrandProps {
   icon: React.ReactNode;
   /** Sidebar collapsed state; keeps icon locked on the x = 32px axis (0px jump). */
   collapsed?: boolean;
+  /** Optional trailing action button shown when expanded and smoothly hidden when collapsed. */
+  action?: React.ReactNode;
   /** Render as a custom interactive element (e.g. React Router Link) via Radix Slot. */
   asChild?: boolean;
   onClick?: React.MouseEventHandler<HTMLElement>;
@@ -220,11 +230,28 @@ export function AppShellBrand({
   subtitle,
   icon,
   collapsed = false,
+  action,
   asChild = false,
   onClick,
   className,
   children,
 }: AppShellBrandProps) {
+  const actionNode = action ? (
+    <span
+      data-slot="app-shell-brand-action"
+      data-motion-opacity-confirm=""
+      aria-hidden={collapsed || undefined}
+      className={cn(
+        'ml-auto shrink-0 overflow-hidden transition-[opacity,max-width,transform] duration-(--motion-collapse-label) ease-(--motion-ease-label)',
+        collapsed
+          ? 'pointer-events-none max-w-0 -translate-x-1 opacity-0 delay-0'
+          : 'max-w-16 translate-x-0 opacity-100 delay-[90ms]'
+      )}
+    >
+      {action}
+    </span>
+  ) : null;
+
   const content = (
     <>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-soft">
@@ -257,7 +284,7 @@ export function AppShellBrand({
 
   const cls = cn(
     'flex h-14 w-full shrink-0 items-center overflow-hidden border-b border-sidebar-border pl-3.5 pr-3 text-left transition-colors',
-    (onClick || asChild) && 'hover:bg-muted/60',
+    (onClick || asChild) && !action && 'hover:bg-muted/60',
     className
   );
 
@@ -274,6 +301,22 @@ export function AppShellBrand({
         {content}
         <Slottable>{children}</Slottable>
       </Slot>
+    );
+  }
+
+  if (onClick && action) {
+    return (
+      <div data-slot="app-shell-brand" className={cls}>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={title}
+          className="flex min-w-0 flex-1 items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {content}
+        </button>
+        {actionNode}
+      </div>
     );
   }
 
@@ -297,6 +340,7 @@ export function AppShellBrand({
   return (
     <div data-slot="app-shell-brand" className={cls}>
       {content}
+      {actionNode}
     </div>
   );
 }
@@ -605,9 +649,13 @@ export function AppShell({
   appSubtitle,
   appIcon,
   onBrandClick,
+  brandAction,
   renderBrand: customRenderBrand,
+  sidebarWidth = 'default',
   sidebarLabel,
+  sidebarToggleLabel,
   sidebarContentClassName = 'px-2.5 py-3',
+  renderSidebarTop,
   renderNavigation,
   user,
   renderFooter,
@@ -691,10 +739,14 @@ export function AppShell({
       title={appTitle}
       subtitle={appSubtitle}
       icon={appIcon}
+      action={brandAction}
       collapsed={isCollapsed}
       onClick={onClick}
     />
   );
+
+  const toggleExpandLabel = sidebarToggleLabel?.expand ?? '展开导航';
+  const toggleCollapseLabel = sidebarToggleLabel?.collapse ?? '收起导航';
 
   const footer = (isCollapsed: boolean) =>
     renderFooter ? renderFooter(isCollapsed) : <AppShellIdentityFooter user={user} collapsed={isCollapsed} />;
@@ -719,10 +771,20 @@ export function AppShell({
 
       {/* Desktop macOS 26 Collapsible Frosted Sidebar with centered edge toggle */}
       <div className="relative hidden shrink-0 lg:flex" data-print-hide>
-        <Sidebar collapsed={collapsed} aria-label={resolvedSidebarLabel} className="flex">
+        <Sidebar
+          collapsed={collapsed}
+          width={sidebarWidth}
+          aria-label={resolvedSidebarLabel}
+          className="flex"
+        >
           <div data-slot="app-shell-sidebar-header" className="w-full shrink-0">
             {customRenderBrand ? customRenderBrand(collapsed) : renderBrand(collapsed, onBrandClick)}
           </div>
+          {renderSidebarTop ? (
+            <div data-slot="app-shell-sidebar-top" className="w-full shrink-0">
+              {renderSidebarTop(collapsed)}
+            </div>
+          ) : null}
           <SidebarContent className={sidebarContentClassName}>
             {renderNavigation(collapsed)}
           </SidebarContent>
@@ -735,7 +797,7 @@ export function AppShell({
               variant="ghost"
               size="icon-xs"
               data-slot="app-shell-sidebar-toggle"
-              aria-label={collapsed ? '展开导航' : '收起导航'}
+              aria-label={collapsed ? toggleExpandLabel : toggleCollapseLabel}
               aria-expanded={!collapsed}
               onClick={toggleCollapsed}
               className="touch-target absolute top-1/2 right-0 z-30 h-10 w-5 -translate-y-1/2 translate-x-1/2 rounded-full border border-border/80 bg-card/95 p-0 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card hover:text-foreground"
@@ -751,7 +813,7 @@ export function AppShell({
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right">
-            {collapsed ? '展开导航' : '收起导航'}
+            {collapsed ? toggleExpandLabel : toggleCollapseLabel}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -787,6 +849,11 @@ export function AppShell({
                   setMobileOpen(false);
                 })}
           </div>
+          {renderSidebarTop ? (
+            <div data-slot="app-shell-sidebar-top" className="w-full shrink-0">
+              {renderSidebarTop(false, () => setMobileOpen(false))}
+            </div>
+          ) : null}
           <AppShellNavScopeContext.Provider value="mobile">
             <SidebarContent className={sidebarContentClassName}>
               {renderNavigation(false, () => setMobileOpen(false))}

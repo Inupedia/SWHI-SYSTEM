@@ -55,7 +55,7 @@ shared_package: "@swhi/system-ui"
 
 ### 2.2 标准 `<AppShell>`、统一页面骨架与跨应用布局模板
 
-- **侧栏与导航规范**：展开 `240px`（`w-60`）/ 折叠 `64px`（`w-16`），窄屏 `<1024px` 切换左侧 `<Sheet>`；侧栏采用 macOS 中性灰 L1 表面（默认 `#f5f5f7` / `#232325`），与主画布（`#ffffff` / `#1c1c1e`）清晰分离；Sidebar 最多两层主要层级，复杂层级交由 Split View 承载；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
+- **侧栏与折叠规范（全应用统一，禁止自造侧栏）**：所有第一方业务应用必须使用 `@swhi/system-ui` 的 `<AppShell>`，禁止另起 `<aside>` 或在顶栏自造折叠图标按钮。侧栏提供标准宽度 `sidebarWidth="default"`（`240px` / `w-60`，适用项目/文件/工坊/诊断）与宽列表预设 `sidebarWidth="wide"`（`288px` / `w-72`，适用即时通讯等主从列表应用）；两者折叠后均平滑收窄至 `64px`（`w-16`），统一通过侧栏右侧垂直居中的边缘折叠胶囊（`data-slot="app-shell-sidebar-toggle"`，内置旋转 `ChevronLeft` 与右侧 `Tooltip`）切换，窄屏 `<1024px` 自动切换左侧 `<Sheet>`。品牌图标、折叠态列表项头像/图标及底部 `<AppShellIdentityFooter>` 全部锁定在 `x = 32px` 垂直中轴（0px 水平跳动）；侧栏搜索/筛选区通过 `renderSidebarTop` + `<AppShellCollapsibleSection>` 平滑收放，品牌区主动作通过 `brandAction` 承载。侧栏采用 macOS 中性灰 L1 表面（默认 `#f5f5f7` / `#232325`），与主画布（`#ffffff` / `#1c1c1e`）清晰分离；导航项 `<AppShellNavItem>` 统一 `40px`（`min-h-11 lg:min-h-10`）与 `text-control`（`14px`）。
 - **顶栏与身份栏**：固定 `56px`，默认 `headerMode="docked"`（纯白磨砂停靠顶栏 + `border-b`，与 `scrollStage` 解耦，仅承载面包屑与业务操作区 `headerRight`，**严禁**在顶栏渲染「SWHI 统一认证」等认证状态胶囊）；用户身份与角色统一由侧栏左下角 `<AppShellIdentityFooter>`（`size-9` 圆形头像 + 姓名 + 授权说明）跨应用零差异承载。
 - **统一 SDK 页面解剖（全部从 `@swhi/system-ui` 根入口导出）**：
   - `<AppPage layout="viewport" | "scroll" width="full" | "contained" | "narrow">`：锁定全平台统一外边距（`px-5 py-4 lg:px-6 lg:py-5`）与区块间距（`gap-4`），`contained = max-w-6xl mx-auto`、`narrow = max-w-4xl mx-auto`。
@@ -70,6 +70,7 @@ shared_package: "@swhi/system-ui"
   - **管理系统**（如生产项目管理）：`Sidebar + Docked Header + AppPage + PageHeader + ContentSurface(card) + PageToolbar(attached)`
   - **文件系统**（如文件资源）：`Sidebar + Docked Header + AppPage(viewport) + PageHeader + ContentSurface(card/split) + PageToolbar(attached)`
   - **工坊 / 卡片网格类**（如应用工厂）：`Sidebar + Docked Header + AppPage(scroll, contained/narrow) + PageHeader + PageToolbar(standalone) + ContentSurface(plain)`
+  - **即时协作 / 主从列表类**（如即时通讯）：`AppShell(sidebarWidth="wide", brandAction, renderSidebarTop + AppShellCollapsibleSection, scrollStage=false) + Docked Header(会话标题与右侧操作) + 主舞台(时间线与输入区 + 按需右侧详情面板)`
   - **GIS / 图纸类**：`Map Canvas + Floating Inspector`
   - **工具类 / 轻量应用**：`Compact Workspace`（单主舞台 + 精简顶栏）
 

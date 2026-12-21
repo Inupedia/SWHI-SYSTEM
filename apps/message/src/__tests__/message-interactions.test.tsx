@@ -11,7 +11,13 @@ import {
   matchesPinyinQuery,
   shouldGroupWithPrevious,
 } from '../chat-format';
-import { ConversationSidebar } from '../ConversationSidebar';
+import { AppShell, SystemUIProvider } from '@swhi/system-ui';
+import {
+  ConversationSidebarControls,
+  ConversationSidebarList,
+  filterConversations,
+  type ConversationFilterTab,
+} from '../ConversationSidebar';
 import { MessageComposer } from '../MessageComposer';
 import { MessageTimeline, type DisplayMessageItem } from '../MessageTimeline';
 import { computeFloatingCoords, type ActiveMessagePopover } from '../popover-types';
@@ -26,6 +32,18 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     unobserve() {}
     disconnect() {}
   };
+}
+if (typeof window.matchMedia !== 'function') {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
 }
 
 let container: HTMLDivElement;
@@ -336,58 +354,89 @@ describe('RightDetailPanel confirmed-only shared files', () => {
   });
 });
 
-describe('ConversationSidebar member search & desktop collapse + unified popover exclusion', () => {
-  it('filters conversations by member displayName & pinyin initials and toggles collapsed rail', () => {
-    const onToggle = vi.fn();
+describe('AppShell canonical sidebar collapse & member search + unified popover exclusion', () => {
+  it('filters conversations by member displayName & pinyin initials and toggles canonical AppShell edge pill', () => {
+    const conversations = [
+      {
+        id: 'c1',
+        kind: 'project' as const,
+        title: '青溪水库设计群',
+        projectId: 'QX-2026',
+        memberCount: 4,
+        unreadCount: 2,
+        hasUnreadMentionMe: false,
+        createdAt: '2026-12-20T08:00:00.000Z',
+        updatedAt: '2026-12-20T10:00:00.000Z',
+      },
+      {
+        id: 'c2',
+        kind: 'group' as const,
+        title: '综合讨论',
+        memberCount: 2,
+        unreadCount: 0,
+        hasUnreadMentionMe: false,
+        createdAt: '2026-12-20T08:00:00.000Z',
+        updatedAt: '2026-12-20T09:00:00.000Z',
+      },
+    ];
+    const membersByConv = {
+      c1: [
+        {
+          userId: 'u-lin',
+          displayName: '林知夏',
+          subtitle: '水工结构',
+          role: 'member' as const,
+          lastReadSeq: 0,
+          joinedAt: '2026-12-20T00:00:00.000Z',
+        },
+      ],
+      c2: [],
+    };
+
+    function Harness() {
+      const [search, setSearch] = React.useState('');
+      const [tab, setTab] = React.useState<ConversationFilterTab>('all');
+      const visible = filterConversations(conversations, membersByConv, tab, search);
+      return (
+        <SystemUIProvider>
+          <AppShell
+            appTitle="即时通讯"
+            appIcon={<span>M</span>}
+            sidebarWidth="wide"
+            sidebarToggleLabel={{ expand: '展开会话列表', collapse: '收起会话列表' }}
+            breadcrumb={<span>青溪水库设计群</span>}
+            user={{ displayName: '许言', login: 'xuyan' }}
+            renderSidebarTop={(collapsed) => (
+              <ConversationSidebarControls
+                collapsed={collapsed}
+                search={search}
+                filterTab={tab}
+                onSearchChange={setSearch}
+                onFilterTabChange={setTab}
+                onCreateNew={() => {}}
+              />
+            )}
+            renderNavigation={(collapsed) => (
+              <ConversationSidebarList
+                conversations={visible}
+                totalCount={conversations.length}
+                search={search}
+                activeConvId="c1"
+                draftPreviewsByConv={{}}
+                collapsed={collapsed}
+                onSelect={() => {}}
+              />
+            )}
+          >
+            <div>stage</div>
+          </AppShell>
+        </SystemUIProvider>
+      );
+    }
+
     root = createRoot(container);
     act(() => {
-      root!.render(
-        <ConversationSidebar
-          conversations={[
-            {
-              id: 'c1',
-              kind: 'project',
-              title: '青溪水库设计群',
-              projectId: 'QX-2026',
-              memberCount: 4,
-              unreadCount: 2,
-              hasUnreadMentionMe: false,
-              createdAt: '2026-12-20T08:00:00.000Z',
-              updatedAt: '2026-12-20T10:00:00.000Z',
-            },
-            {
-              id: 'c2',
-              kind: 'group',
-              title: '综合讨论',
-              memberCount: 2,
-              unreadCount: 0,
-              hasUnreadMentionMe: false,
-              createdAt: '2026-12-20T08:00:00.000Z',
-              updatedAt: '2026-12-20T09:00:00.000Z',
-            },
-          ]}
-          membersByConv={{
-            c1: [
-              {
-                userId: 'u-lin',
-                displayName: '林知夏',
-                subtitle: '水工结构',
-                role: 'member',
-                lastReadSeq: 0,
-                joinedAt: '2026-12-20T00:00:00.000Z',
-              },
-            ],
-            c2: [],
-          }}
-          activeConvId="c1"
-          draftPreviewsByConv={{}}
-          currentUser={{ displayName: '许言', login: 'xuyan' }}
-          collapsed={false}
-          onToggleCollapsed={onToggle}
-          onSelect={() => {}}
-          onCreateNew={() => {}}
-        />
-      );
+      root!.render(<Harness />);
     });
 
     // Search by member pinyin initial 'lzx' -> matches 青溪水库设计群 (via 林知夏), hides 综合讨论
@@ -402,12 +451,17 @@ describe('ConversationSidebar member search & desktop collapse + unified popover
     // Confirm ⌘K badge is gone (Cmd+K belongs to unified System Spotlight)
     expect(container.textContent).not.toContain('⌘K');
 
-    // Click collapse sidebar toggle
-    const collapseBtn = container.querySelector<HTMLButtonElement>('[aria-label="折叠侧边栏"]')!;
+    // Click canonical AppShell centered right-edge collapse pill
+    const sidebar = container.querySelector<HTMLElement>('[data-slot="sidebar"]')!;
+    const toggleBtn = container.querySelector<HTMLButtonElement>(
+      '[data-slot="app-shell-sidebar-toggle"]'
+    )!;
+    expect(sidebar.dataset.width).toBe('wide');
+    expect(sidebar.dataset.state).toBe('expanded');
     act(() => {
-      collapseBtn.click();
+      toggleBtn.click();
     });
-    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(sidebar.dataset.state).toBe('collapsed');
   });
 
   it('enforces single-popover mutual exclusion between @ mention and emoji picker', () => {

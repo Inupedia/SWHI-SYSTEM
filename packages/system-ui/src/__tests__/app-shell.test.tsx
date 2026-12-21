@@ -378,6 +378,34 @@ describe('AppShellNavItem and AppShellNavGroup contracts', () => {
     expect(stageHtml).toContain('role="region"');
     expect(stageHtml).toContain('aria-label="页面工作区"');
   });
+
+  it('supports wide master-detail sidebarWidth, brandAction, and renderSidebarTop with identical centered edge toggle', () => {
+    const html = renderWithProviders(
+      <AppShell
+        appTitle="即时通讯"
+        appSubtitle="实时协作消息"
+        appIcon={<span>M</span>}
+        sidebarWidth="wide"
+        brandAction={<button type="button" aria-label="发起聊天">+</button>}
+        renderSidebarTop={(collapsed) => (
+          <AppShellCollapsibleSection collapsed={collapsed}>
+            <div data-testid="sidebar-search">search</div>
+          </AppShellCollapsibleSection>
+        )}
+        breadcrumb={<span>青溪水库设计群</span>}
+        renderNavigation={() => <div>nav</div>}
+      >
+        <div>stage</div>
+      </AppShell>
+    );
+
+    expect(html).toContain('data-width="wide"');
+    expect(html).toContain('w-72');
+    expect(html).toContain('data-slot="app-shell-sidebar-toggle"');
+    expect(html).toContain('data-slot="app-shell-brand-action"');
+    expect(html).toContain('data-slot="app-shell-sidebar-top"');
+    expect(html).toContain('data-testid="sidebar-search"');
+  });
 });
 
 describe('Legacy packages/system-ui/src/app/* ScrollArea & deprecation hygiene', () => {

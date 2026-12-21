@@ -1,71 +1,65 @@
 import React from 'react';
 import type { ConversationSummary } from '@swhi/system-contracts';
 import { Avatar, AvatarFallback, cn, IconButton } from '@swhi/system-ui';
-import { ChevronDown, FolderOpen, PanelLeft, Search } from '@swhi/system-ui/icons';
+import { ChevronDown, FolderOpen, Search } from '@swhi/system-ui/icons';
 import type { ConversationMemberItem } from './api';
 import { CONVERSATION_KIND_LABEL, getAvatarToneClass, getMonogram } from './chat-format';
 import { ConversationAvatar } from './ConversationSidebar';
 import type { RightPaneState } from './RightDetailPanel';
 
-export interface MessageHeaderProps {
+export function ConversationHeaderBreadcrumb({
+  conversation,
+  onOpenMembers,
+}: {
   conversation: ConversationSummary;
-  members: ConversationMemberItem[];
-  rightPane: RightPaneState;
-  onOpenMobileSidebar: () => void;
-  onTogglePane: (kind: 'members' | 'history' | 'files') => void;
+  onOpenMembers: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (conversation.kind !== 'direct') onOpenMembers();
+      }}
+      className="flex min-w-0 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left transition-colors hover:text-primary"
+    >
+      <ConversationAvatar
+        kind={conversation.kind}
+        title={conversation.title}
+        seed={conversation.peerUserId ?? conversation.id}
+        size="sm"
+      />
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          <h2 className="truncate text-section-title font-semibold tracking-tight text-foreground">
+            {conversation.title}
+          </h2>
+          {conversation.kind !== 'direct' ? (
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          ) : null}
+        </div>
+        <p className="truncate text-caption text-muted-foreground">
+          {conversation.kind === 'direct'
+            ? '单聊会话'
+            : `${conversation.memberCount} 位成员 · ${CONVERSATION_KIND_LABEL[conversation.kind]}${conversation.projectId ? ` · ${conversation.projectId}` : ''}`}
+        </p>
+      </div>
+    </button>
+  );
 }
 
-export function MessageHeader({
+export function ConversationHeaderActions({
   conversation,
   members,
   rightPane,
-  onOpenMobileSidebar,
   onTogglePane,
-}: MessageHeaderProps) {
+}: {
+  conversation: ConversationSummary;
+  members: ConversationMemberItem[];
+  rightPane: RightPaneState;
+  onTogglePane: (kind: 'members' | 'history' | 'files') => void;
+}) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-4 sm:px-6 lg:px-8">
-      <IconButton
-        size="sm"
-        variant="ghost"
-        aria-label="打开会话列表"
-        className="lg:hidden"
-        onClick={onOpenMobileSidebar}
-      >
-        <PanelLeft className="size-5" />
-      </IconButton>
-
-      <button
-        type="button"
-        onClick={() => {
-          if (conversation.kind !== 'direct') onTogglePane('members');
-        }}
-        className="flex min-w-0 max-w-[65%] items-center gap-3 rounded-xl py-1 pr-2 text-left transition-colors hover:text-primary"
-      >
-        <ConversationAvatar
-          kind={conversation.kind}
-          title={conversation.title}
-          seed={conversation.peerUserId ?? conversation.id}
-          size="sm"
-        />
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <h2 className="truncate text-section-title font-semibold tracking-tight">
-              {conversation.title}
-            </h2>
-            {conversation.kind !== 'direct' ? (
-              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : null}
-          </div>
-          <p className="truncate text-caption text-muted-foreground">
-            {conversation.kind === 'direct'
-              ? '单聊会话'
-              : `${conversation.memberCount} 位成员 · ${CONVERSATION_KIND_LABEL[conversation.kind]}${conversation.projectId ? ` · ${conversation.projectId}` : ''}`}
-          </p>
-        </div>
-      </button>
-
-      <div className="flex-1" />
-
+    <>
       {conversation.kind !== 'direct' ? (
         <>
           <button
@@ -94,10 +88,9 @@ export function MessageHeader({
               </Avatar>
             ))}
           </button>
-          <span className="mx-1 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
+          <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
         </>
       ) : null}
-
       <IconButton
         size="sm"
         variant={rightPane?.kind === 'history' ? 'secondary' : 'ghost'}
@@ -116,6 +109,6 @@ export function MessageHeader({
       >
         <FolderOpen className="size-[19px]" />
       </IconButton>
-    </header>
+    </>
   );
 }

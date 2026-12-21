@@ -5,16 +5,23 @@ import { ScrollArea, type ScrollAreaMetrics } from './scroll-area'
 
 export function Sidebar({
   collapsed = false,
+  width = 'default',
   className,
   ...props
-}: ComponentProps<'aside'> & { collapsed?: boolean }) {
+}: ComponentProps<'aside'> & {
+  collapsed?: boolean
+  /** Expanded sidebar width preset: 'default' (240px / w-60) or 'wide' (288px / w-72 for master-detail lists). Both collapse to 64px (w-16). */
+  width?: 'default' | 'wide'
+}) {
   return (
     <aside
       {...props}
       data-slot="sidebar"
       data-state={collapsed ? 'collapsed' : 'expanded'}
+      data-width={width}
       className={cn(
-        'macos-sidebar-glass hidden w-60 shrink-0 flex-col overflow-hidden border-r border-sidebar-border transition-[width] duration-(--motion-collapse) ease-out-soft motion-reduce:transition-none data-[state=collapsed]:w-16 lg:flex',
+        'macos-sidebar-glass hidden shrink-0 flex-col overflow-hidden border-r border-sidebar-border transition-[width] duration-(--motion-collapse) ease-out-soft motion-reduce:transition-none data-[state=collapsed]:w-16 lg:flex',
+        width === 'wide' ? 'w-72' : 'w-60',
         className,
       )}
     />

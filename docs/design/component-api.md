@@ -8,7 +8,7 @@
 
 | 组件 | 来源 | 用途 |
 |---|---|---|
-| `AppShell` | `@swhi/system-ui` | 应用主壳（侧栏 + `56px` 顶栏 + 实色画布舞台）；`headerMode` 默认 `'docked'`，与 `scrollStage` 解耦 |
+| `AppShell` | `@swhi/system-ui` | 全部第一方应用唯一主壳（侧栏 + 右缘居中折叠胶囊 `app-shell-sidebar-toggle` + `56px` 顶栏 + 实色画布舞台 + 左下角 `AppShellIdentityFooter`）；支持 `sidebarWidth`（`'default'` `240px` / `'wide'` `288px`，统一折叠至 `64px` 且图标锁定 `x = 32px` 轴线零跳动）、`brandAction`、`renderSidebarTop`（配合 `AppShellCollapsibleSection`）与 `headerMode`（默认 `'docked'`） |
 | `AppPage` | `@swhi/system-ui` | 统一业务页容器：`layout`（`'scroll'` / `'viewport'`）、`width`（`'full'` / `'contained'` `max-w-6xl` / `'narrow'` `max-w-4xl`），锁定 `px-5 py-4 lg:px-6 lg:py-5` 与 `gap-4` |
 | `PageHeader` | `@swhi/system-ui` | 页面主标题（始终位于卡片外顶部）、`description`、`meta`、`leading`、`size`（`'default'` `26px` / `'compact'` `18px`）与 `actions`（自动包裹 `ControlSizeProvider value="sm"` = `36px`） |
 | `PageToolbar` | `@swhi/system-ui` | 容器宽度感知工具栏（内置 `ResizeObserver` 与 `PageToolbarContext`）：`variant`（`'attached'` / `'standalone'`）、`density`（默认 `'toolbar'` -> `36px`；`'comfortable'` -> `40px`；`'compact'` -> `32px`）、`collapseBelow`（默认 `820`）、`narrowBelow`（默认 `540`）、语义插槽 `start` / `search`（锁定最小可用宽 `min-w-[10.5rem]`）/ `filters` / `end`（支持渲染函数按 `{ width, isCompact, isNarrow }` 折叠次要控件），配套 `ToolbarGroup`（默认 `flex-nowrap`）、`ToolbarButtonGroup`、`ToolbarSeparator`、`ToolbarFilterPopover`、`ToolbarOverflowMenu` |
